@@ -1,0 +1,93 @@
+app-id: io.github.sknowledge1.Coldplate
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: coldplate
+
+finish-args:
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  - --device=dri
+  # Devices are reached through /dev/hidraw*. Flatpak has no narrower
+  # permission that covers hidraw nodes.
+  - --device=all
+  # "Start the service when I log in" and "Start Coldplate when I log in"
+  # each write one file into the desktop's autostart folder.
+  - --filesystem=xdg-config/autostart:create
+  # The black or the white finish of the icon for the task bar is a copy in
+  # the user's own icon folder.
+  - --filesystem=xdg-data/icons:create
+
+  # Window screenshots saved in the Coldplate folder under Pictures.
+  - --filesystem=xdg-pictures/Coldplate:create
+  # Exports written automatically to the Coldplate folder under Documents.
+  - --filesystem=xdg-documents/Coldplate:create
+  # Drive space read for the boot partition and disks mounted under /run/media or /mnt.
+  - --filesystem=/boot:ro
+  - --filesystem=/run/media:ro
+  - --filesystem=/mnt:ro
+
+  # Output actions that send e-mail or publish to an MQTT server.
+  - --share=network
+  # Output actions that play a sound.
+  - --socket=pulseaudio
+  # Output actions that show a notification.
+  - --talk-name=org.freedesktop.Notifications
+  # Output actions that shut the computer down, restart or suspend it.
+  - --system-talk-name=org.freedesktop.login1
+  # The icon in the system tray.
+  - --talk-name=org.kde.StatusNotifierWatcher
+  # Desktop mode on KDE Plasma: the compositor is handed a script that
+  # keeps the page behind other windows.
+  - --talk-name=org.kde.KWin
+  # Through flatpak-spawn --host: "Run a command" runs it outside the
+  # sandbox, as the user would; "Start a systemd unit" calls the user's
+  # systemctl; "System log" hands its line to logger where the journal's
+  # socket is missing; the settings page opens an event log with the host's
+  # xdg-open; rules for a running program see the user's programs. This
+  # lets the application run commands on the host.
+  - --talk-name=org.freedesktop.Flatpak
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/coldplate/cargo
+    CARGO_NET_OFFLINE: 'true'
+
+modules:
+  - name: coldplate
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --locked --offline -p coldplate-ui -p coldplatectl -p coldplate-engine
+      - install -Dm755 target/release/coldplate ${FLATPAK_DEST}/bin/coldplate
+      - install -Dm755 target/release/coldplatectl ${FLATPAK_DEST}/bin/coldplatectl
+      - install -Dm755 target/release/coldplated ${FLATPAK_DEST}/bin/coldplated
+      - install -Dm644 packaging/io.github.sknowledge1.Coldplate.desktop
+        ${FLATPAK_DEST}/share/applications/io.github.sknowledge1.Coldplate.desktop
+      - install -Dm644 packaging/io.github.sknowledge1.Coldplate.metainfo.xml
+        ${FLATPAK_DEST}/share/metainfo/io.github.sknowledge1.Coldplate.metainfo.xml
+      - install -Dm644 assets/icons/flow-window/copper/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg
+        ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg
+      - install -Dm644 packaging/udev/70-coldplate.rules ${FLATPAK_DEST}/share/coldplate/udev/70-coldplate.rules
+      # The licences of the program, of its typeface and of everything it
+      # is built from.
+      - install -Dm644 LICENSE ${FLATPAK_DEST}/share/licenses/coldplate/LICENSE
+      - install -Dm644 THIRD-PARTY-NOTICES.md ${FLATPAK_DEST}/share/licenses/coldplate/THIRD-PARTY-NOTICES.md
+      - install -Dm644 crates/coldplate-ui/ui/fonts/LICENSE-Selawik.txt
+        ${FLATPAK_DEST}/share/licenses/coldplate/LICENSE-Selawik.txt
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - target
+          - dist
+          - private
+          - .flatpak-builder
+          - packaging/flatpak/build
+          - packaging/flatpak/repo
+          - packaging/appimage/build
+      # Written by tools/build-flatpak.sh from Cargo.lock.
+      - generated/cargo-sources.json

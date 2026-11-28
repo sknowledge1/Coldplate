@@ -1,0 +1,34 @@
+#!/bin/sh
+# Entry point of the Coldplate AppImage.
+#
+#   Coldplate.AppImage                  start the application
+#   Coldplate.AppImage coldplatectl ...    run the command-line tool
+#   Coldplate.AppImage coldplated ...      run the background service
+#   Coldplate.AppImage --install-udev-rule
+#                                    grant the desktop user access to the
+#                                    devices (asks for administrator rights)
+here="$(dirname "$(readlink -f "$0")")"
+
+case "${1:-}" in
+    coldplatectl | coldplated)
+        tool="$1"
+        shift
+        exec "$here/usr/bin/$tool" "$@"
+        ;;
+    --install-udev-rule)
+        # Root cannot read inside the AppImage mount, which belongs to the
+        # user who started it, so the two files are copied out first.
+        staging="$(mktemp -d)" || exit 1
+        trap 'rm -rf "$staging"' EXIT
+        cp "$here/usr/share/coldplate/udev/70-coldplate.rules" \
+           "$here/usr/share/coldplate/udev/install-udev-rule.sh" "$staging/" || exit 1
+        if command -v pkexec >/dev/null 2>&1; then
+            pkexec sh "$staging/install-udev-rule.sh" "$staging/70-coldplate.rules"
+        else
+            sudo sh "$staging/install-udev-rule.sh" "$staging/70-coldplate.rules"
+        fi
+        exit $?
+        ;;
+esac
+
+exec "$here/usr/bin/coldplate" "$@"

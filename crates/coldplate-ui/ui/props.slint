@@ -1,0 +1,487 @@
+import { Theme } from "theme.slint";
+import { Icon } from "icons.slint";
+import { Button, NumberField, Slider, TextField, Toggle } from "widgets.slint";
+import { PropRow, Pages } from "state.slint";
+
+export component Chips inherits HorizontalLayout {
+    in property <[string]> choices;
+    in property <int> choice;
+    callback chosen(index: int);
+    alignment: start;
+    spacing: 3px;
+    for text[index] in root.choices: Rectangle {
+        width: label.preferred-width + 12px;
+        height: 22px;
+        border-radius: 3px;
+        background: index == root.choice ? Theme.selection : touch.has-hover ? Theme.tile-hover : Theme.field;
+        label := Text {
+            text: text;
+            font-size: 11px;
+            color: index == root.choice ? Theme.selection-text : Theme.text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        touch := TouchArea {
+            clicked => {
+                root.chosen(index);
+            }
+        }
+    }
+}
+
+export component Picker inherits Rectangle {
+    in property <[string]> choices;
+    in property <[string]> details;
+    in property <int> choice;
+    callback chosen(index: int);
+    property <string> chosen-detail: root.choice >= 0 && root.choice < root.details.length ? root.details[root.choice] : "";
+    height: 24px;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: touch.has-hover ? Theme.text-dim : Theme.field-border;
+    background: Theme.field;
+
+    chosen-text := Text {
+        x: 8px;
+        width: root.chosen-detail == "" ? parent.width - 28px : Math.min(self.preferred-width, (parent.width - 28px) * 0.7);
+        text: root.choice >= 0 && root.choice < root.choices.length ? root.choices[root.choice] : "";
+        font-size: 12px;
+        color: Theme.text;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    if root.chosen-detail != "": Text {
+        x: chosen-text.x + chosen-text.width + 8px;
+        width: Math.max(0px, parent.width - 20px - self.x);
+        text: root.chosen-detail;
+        font-size: 11px;
+        color: Theme.text-dim;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    Path {
+        x: parent.width - 16px;
+        y: 9px;
+        width: 9px;
+        height: 6px;
+        commands: "M0 0 L10 0 L5 7 Z";
+        fill: Theme.text-dim;
+        stroke-width: 0px;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            list.show();
+        }
+    }
+
+    list := PopupWindow {
+        x: 0px;
+        y: root.height + 2px;
+        width: Math.max(root.width, 160px);
+        height: Math.min(330px, entries.preferred-height + 2px);
+
+        Rectangle {
+            background: Theme.popup;
+            border-width: 1px;
+            border-color: Theme.field-border;
+            Flickable {
+                x: 1px;
+                y: 1px;
+                width: parent.width - 2px;
+                height: parent.height - 2px;
+                content-height: entries.preferred-height;
+                entries := VerticalLayout {
+                    width: parent.width;
+                    height: self.preferred-height;
+                    for text[index] in root.choices: picker-choice := Rectangle {
+                        property <string> detail: index < root.details.length ? root.details[index] : "";
+                        property <bool> lit: choice-touch.has-hover || index == root.choice;
+                        height: self.detail == "" ? 22px : 36px;
+                        background: self.lit ? Theme.selection : transparent;
+                        Text {
+                            x: 8px;
+                            y: picker-choice.detail == "" ? 0px : 3px;
+                            width: parent.width - 12px;
+                            height: picker-choice.detail == "" ? parent.height : 16px;
+                            text: text;
+                            font-size: 12px;
+                            color: picker-choice.lit ? Theme.selection-text : Theme.text;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        if picker-choice.detail != "": picker-detail := Text {
+                            x: 8px;
+                            y: 19px;
+                            width: parent.width - 12px;
+                            height: 14px;
+                            text: picker-choice.detail;
+                            font-size: 11px;
+                            color: picker-choice.lit ? Theme.selection-text : Theme.text-dim;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        choice-touch := TouchArea {
+                            clicked => {
+                                root.chosen(index);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component PropLine inherits Rectangle {
+    in property <PropRow> setting;
+    in property <length> label-width: 130px;
+    in-out property <string> open-colour;
+    callback set(key: string, value: string);
+
+    property <length> at: root.label-width + 4px;
+    property <int> icons-across: Math.max(1, Math.floor((root.width - root.at) / 30px));
+    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 10 ? 92px : setting.kind == 4 && root.open-colour == setting.key ? 26px + 8 * 19px : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : 26px;
+
+    if setting.kind == 0 && setting.on: Rectangle {
+        x: 0px;
+        y: 10px;
+        width: 10px;
+        height: 10px;
+        border-radius: 5px;
+        background: setting.choice == 1 ? Theme.met : Theme.not-met;
+    }
+    if setting.kind == 0: Text {
+        x: setting.on ? 16px : 0px;
+        y: 6px;
+        text: setting.label;
+        font-size: 12px;
+        font-weight: 600;
+        color: Theme.text;
+    }
+    if setting.kind != 0 && setting.kind != 6 && setting.kind != 7: Text {
+        x: 0px;
+        y: 0px;
+        width: root.label-width;
+        height: 24px;
+        text: setting.label;
+        font-size: 12px;
+        color: Theme.text;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if setting.kind == 1: prop-number := NumberField {
+        x: root.at;
+        y: 0px;
+        width: 100px;
+        value: setting.number;
+        scale: Math.max(1, setting.scale);
+        decimals: setting.decimals;
+        minimum: setting.minimum;
+        maximum: setting.maximum;
+        refuse-outside: setting.refuse;
+        edited(value) => {
+            root.set(setting.key, "\{value}");
+        }
+    }
+    if setting.kind == 2: prop-text := TextField {
+        x: root.at;
+        y: 0px;
+        width: parent.width - root.at;
+        value: setting.text;
+        max-length: setting.maximum;
+        edited(text) => {
+            root.set(setting.key, text);
+        }
+    }
+    if setting.kind == 3: prop-switch := Toggle {
+        x: root.at;
+        y: 2px;
+        on: setting.on;
+        toggled(on) => {
+            root.set(setting.key, on ? "1" : "0");
+        }
+    }
+    if setting.kind == 4: Rectangle {
+        x: root.at;
+        y: 0px;
+        width: parent.width - root.at;
+        swatch := Rectangle {
+            x: 0px;
+            y: 2px;
+            width: 28px;
+            height: 20px;
+            border-width: 1px;
+            border-color: swatch-touch.has-hover ? Theme.bright : Theme.field-border;
+            background: Theme.swatch-back;
+            Rectangle {
+                x: 1px;
+                y: 1px;
+                width: parent.width - 2px;
+                height: parent.height - 2px;
+                background: setting.colour;
+            }
+
+            swatch-touch := TouchArea {
+                clicked => {
+                    root.open-colour = root.open-colour == setting.key ? "" : setting.key;
+                }
+            }
+        }
+
+        prop-colour := TextField {
+            x: 34px;
+            y: 0px;
+            width: 90px;
+            value: setting.text;
+            edited(text) => {
+                root.set(setting.key, text);
+            }
+        }
+
+        if root.open-colour == setting.key: Rectangle {
+            x: 0px;
+            y: 28px;
+            width: 10 * 19px;
+            height: 8 * 19px;
+            for entry[index] in Pages.palette: Rectangle {
+                x: Math.mod(index, 10) * 19px;
+                y: Math.floor(index / 10) * 19px;
+                width: 17px;
+                height: 17px;
+                border-width: 1px;
+                border-color: pick.has-hover ? Theme.bright : Theme.control;
+                background: entry.colour;
+                pick := TouchArea {
+                    clicked => {
+                        root.set(setting.key, entry.text);
+                        root.open-colour = "";
+                    }
+                }
+            }
+        }
+    }
+    if setting.kind == 12: Text {
+        x: root.at;
+        y: 0px;
+        width: 40px;
+        height: 24px;
+        text: setting.number;
+        font-size: 12px;
+        color: Theme.text;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    if setting.kind == 12: prop-slider := Slider {
+        x: root.at + 48px;
+        y: 2px;
+        width: Math.max(60px, parent.width - root.at - 48px);
+        value: setting.number;
+        minimum: setting.minimum;
+        maximum: setting.maximum;
+        edited(value) => {
+            root.set(setting.key, "\{value}");
+        }
+    }
+    if setting.kind == 5: Chips {
+        x: root.at;
+        y: 1px;
+        choices: setting.choices;
+        choice: setting.choice;
+        chosen(index) => {
+            root.set(setting.key, "\{index}");
+        }
+    }
+    if setting.kind == 6: prop-button := Button {
+        x: 0px;
+        y: 0px;
+        text: setting.label;
+        takes-focus: true;
+        clicked => {
+            root.set(setting.key, "");
+        }
+    }
+    if setting.kind == 13: HorizontalLayout {
+        x: 0px;
+        y: 0px;
+        height: 23px;
+        spacing: 6px;
+        alignment: start;
+        for label[index] in setting.choices: prop-buttons := Button {
+            text: label;
+            takes-focus: true;
+            clicked => {
+                root.set(setting.key, "\{index}");
+            }
+        }
+    }
+    note := Text {
+        visible: setting.kind == 7;
+        x: 0px;
+        y: 2px;
+        width: parent.width;
+        text: setting.kind == 7 ? setting.label : "";
+        font-size: 11px;
+        color: Theme.text-dim;
+        wrap: word-wrap;
+    }
+
+    if setting.kind == 8: prop-picker := Picker {
+        x: root.at;
+        y: 0px;
+        width: Math.min(260px, parent.width - root.at);
+        choices: setting.choices;
+        details: setting.details;
+        choice: setting.choice;
+        chosen(index) => {
+            root.set(setting.key, "\{index}");
+        }
+    }
+    if setting.kind == 9: Rectangle {
+        x: root.at;
+        y: 0px;
+        width: parent.width - root.at;
+        Text {
+            x: 0px;
+            width: parent.width - 86px;
+            height: 24px;
+            text: setting.text;
+            font-size: 12px;
+            color: Theme.text-dim;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        prop-pick := Button {
+            x: parent.width - 80px;
+            y: 0px;
+            text: @tr("Change…");
+            clicked => {
+                root.set(setting.key, "");
+            }
+        }
+    }
+    if setting.kind == 11: Rectangle {
+        x: root.at;
+        y: 0px;
+        width: parent.width - root.at;
+        icon-swatch := Rectangle {
+            x: 0px;
+            y: 0px;
+            width: 28px;
+            height: 24px;
+            border-radius: 3px;
+            border-width: 1px;
+            border-color: icon-swatch-touch.has-hover ? Theme.bright : Theme.field-border;
+            background: Theme.field;
+            if setting.text != "": Icon {
+                x: 5px;
+                y: 3px;
+                width: 18px;
+                height: 18px;
+                icon: setting.text;
+            }
+            if setting.text == "": Text {
+                text: "–";
+                font-size: 12px;
+                color: Theme.text-dim;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            icon-swatch-touch := TouchArea {
+                clicked => {
+                    root.open-colour = root.open-colour == setting.key ? "" : setting.key;
+                }
+            }
+        }
+
+        if root.open-colour == setting.key: Rectangle {
+            x: 0px;
+            y: 30px;
+            for outline[index] in setting.choices: icon-choice := Rectangle {
+                x: Math.mod(index, root.icons-across) * 30px;
+                y: Math.floor(index / root.icons-across) * 30px;
+                width: 28px;
+                height: 28px;
+                border-radius: 3px;
+                border-width: 1px;
+                border-color: index == setting.choice ? Theme.bright : pick-icon.has-hover ? Theme.text-dim : Theme.field-border;
+                background: index == setting.choice ? Theme.selection : Theme.field;
+                if outline != "": Icon {
+                    x: 4px;
+                    y: 4px;
+                    width: 20px;
+                    height: 20px;
+                    icon: outline;
+                    colour: index == setting.choice ? Theme.selection-text : Theme.text;
+                }
+                if outline == "": Text {
+                    text: "–";
+                    font-size: 12px;
+                    color: Theme.text-dim;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                pick-icon := TouchArea {
+                    clicked => {
+                        root.set(setting.key, "\{index}");
+                        root.open-colour = "";
+                    }
+                }
+            }
+        }
+    }
+    if setting.kind == 10: Rectangle {
+        x: root.at;
+        y: 0px;
+        width: parent.width - root.at;
+        height: 88px;
+        border-width: 1px;
+        border-color: Theme.field-border;
+        background: Theme.field;
+        long-text := TextInput {
+            x: 6px;
+            y: 4px;
+            width: parent.width - 12px;
+            height: parent.height - 8px;
+            text: setting.text;
+            font-size: 12px;
+            color: Theme.text;
+            single-line: false;
+            wrap: word-wrap;
+            edited => {
+                root.set(setting.key, self.text);
+            }
+        }
+    }
+}
+
+export component PropList inherits Rectangle {
+    in property <[PropRow]> settings;
+    in property <length> label-width: 130px;
+    out property <length> needed: rows.preferred-height;
+    callback set(key: string, value: string);
+    property <string> open-colour;
+
+    Flickable {
+        interactive: false;
+        content-height: rows.preferred-height;
+        rows := VerticalLayout {
+            spacing: 2px;
+            alignment: start;
+            for setting in root.settings: PropLine {
+                setting: setting;
+                label-width: root.label-width;
+                open-colour <=> root.open-colour;
+                set(key, value) => {
+                    root.set(key, value);
+                }
+            }
+        }
+    }
+}

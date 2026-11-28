@@ -1,0 +1,216 @@
+import { Theme } from "theme.slint";
+import { Panel, NumberField, Toggle, Radio, PageScroll, Units } from "widgets.slint";
+import { Octo, SensorInfo } from "state.slint";
+
+component Label inherits Text {
+    font-size: 12px;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+component AlarmRow inherits Rectangle {
+    in property <string> name;
+    in property <string> value;
+    in property <string> second-value;
+    in property <int> state;
+    height: 62px;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: Theme.frame;
+
+    Text {
+        x: 10px;
+        y: 8px;
+        text: root.name;
+        font-size: 12px;
+        color: Theme.text;
+    }
+
+    Text {
+        x: 240px;
+        y: 8px;
+        width: 70px;
+        text: root.value;
+        font-size: 12px;
+        color: Theme.text;
+        horizontal-alignment: right;
+    }
+
+    Text {
+        x: 330px;
+        y: 8px;
+        text: root.second-value;
+        font-size: 12px;
+        color: Theme.text;
+    }
+
+    if root.state > 0: Rectangle {
+        x: 200px;
+        y: 9px;
+        width: 14px;
+        height: 14px;
+        background: root.state == 2 ? Theme.alarm-now : Theme.alarm-earlier;
+    }
+
+    HorizontalLayout {
+        x: 10px;
+        y: 31px;
+        height: 25px;
+        width: parent.width - 20px;
+        alignment: start;
+        spacing: 20px;
+        @children
+    }
+}
+
+export component AlarmsPage inherits Rectangle {
+    clip: true;
+
+    PageScroll {
+        Panel {
+            title: @tr("Signal output");
+            Radio {
+                text: @tr("Pulse for 1 second when an alarm is raised (for Aqua Computer article 53216)");
+                selected: Octo.signal-output == 1;
+                clicked => {
+                    Octo.set("alarm.signal-output", 1);
+                }
+            }
+
+            Radio {
+                text: @tr("Pass on a speed signal, stopped while an alarm is raised (for Aqua Computer article 53294)");
+                selected: Octo.signal-output == 0;
+                clicked => {
+                    Octo.set("alarm.signal-output", 0);
+                }
+            }
+
+            Radio {
+                text: @tr("On while an alarm is raised");
+                selected: Octo.signal-output == 2;
+                clicked => {
+                    Octo.set("alarm.signal-output", 2);
+                }
+            }
+
+            Radio {
+                text: @tr("On all the time, off while an alarm is raised");
+                selected: Octo.signal-output == 3;
+                clicked => {
+                    Octo.set("alarm.signal-output", 3);
+                }
+            }
+        }
+
+        Panel {
+            title: @tr("Alarm reporting and limits");
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                height: 20px;
+                Rectangle {
+                    width: 14px;
+                    Rectangle {
+                        y: 3px;
+                        height: 14px;
+                        background: Theme.alarm-now;
+                    }
+                }
+
+                Label {
+                    // i18n: explains the red mark beside an alarm
+                    text: @tr("raised now");
+                }
+
+                Rectangle {
+                    width: 12px;
+                }
+
+                Rectangle {
+                    width: 14px;
+                    Rectangle {
+                        y: 3px;
+                        height: 14px;
+                        background: Theme.alarm-earlier;
+                    }
+                }
+
+                Label {
+                    // i18n: explains the orange mark beside an alarm
+                    text: @tr("raised earlier, since the device was switched on");
+                }
+            }
+
+            for row in 5: AlarmRow {
+                property <SensorInfo> sensor: Octo.sensors[row];
+                name: sensor.name;
+                value: sensor.value;
+                state: Octo.alarm-states[row];
+
+                if sensor.kind == 0: Toggle {
+                    text: @tr("Watch this limit");
+                    on: sensor.alarm;
+                    toggled(on) => {
+                        Octo.set("alarm.sensor\{sensor.number}", on ? 1 : 0);
+                    }
+                }
+                if sensor.kind == 0: Label {
+                    text: @tr("Upper limit");
+                }
+                if sensor.kind == 0: limit-field := NumberField {
+                    refuse-outside: true;
+                    value: Units.temperature(sensor.limit);
+                    scale: 100;
+                    decimals: 1;
+                    step: 100;
+                    minimum: Units.temperature(-2000);
+                    maximum: Units.temperature(10000);
+                    edited(value) => {
+                        Octo.set("alarm.sensor\{sensor.number}.limit", Units.celsius(value));
+                    }
+                }
+                if sensor.kind == 0: Label {
+                    text: Units.temperature-unit;
+                }
+                if sensor.kind == 1: flow-alarm := Toggle {
+                    text: @tr("Watch this limit");
+                    on: Octo.flow-alarm;
+                    toggled(on) => {
+                        Octo.set("alarm.flow", on ? 1 : 0);
+                    }
+                }
+                if sensor.kind == 1: Label {
+                    text: @tr("Lower limit");
+                }
+                if sensor.kind == 1: flow-limit-field := NumberField {
+                    refuse-outside: true;
+                    width: 80px;
+                    value: Units.flow-shown(Octo.flow-limit);
+                    scale: Units.flow-scale;
+                    decimals: Units.flow-decimals;
+                    step: Units.flow-scale;
+                    maximum: Units.flow-shown(3000);
+                    edited(value) => {
+                        Octo.set("alarm.flow.limit", Units.flow-tenths(value));
+                    }
+                }
+                if sensor.kind == 1: Label {
+                    text: Units.flow-unit;
+                }
+            }
+            for fan[index] in Octo.fans: AlarmRow {
+                name: fan.name;
+                value: "\{Octo.fans-live[index].rpm} rpm";
+                second-value: "\{(Octo.fans-live[index].output / 100).to-fixed(1)} %";
+                state: Octo.alarm-states[5 + index];
+                Toggle {
+                    text: @tr("Alarm when the fan has power but no speed");
+                    on: fan.alarm;
+                    toggled(on) => {
+                        Octo.set("alarm.fan\{index + 1}", on ? 1 : 0);
+                    }
+                }
+            }
+        }
+    }
+}

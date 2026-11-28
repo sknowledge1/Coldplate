@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Runs a command inside the coldplate-dev container, from the repository root.
+#
+#   tools/dev cargo test --workspace
+#   tools/dev cargo build --release
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+if [ "$#" -eq 0 ]; then
+    echo "usage: tools/dev <command> [arguments...]" >&2
+    exit 2
+fi
+
+exec distrobox enter coldplate-dev -- bash -c \
+    'source "$HOME/.cargo/env" && cd "$1" && shift && exec "$@"' _ "$root" "$@"

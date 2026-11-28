@@ -1,0 +1,2592 @@
+use std::collections::HashMap;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc_static, trf};
+use coldplate_ipc::values::{FanValue, Source, ValueInfo};
+use coldplate_ipc::{ControlKind, InputControl};
+use coldplate_proto::octo::Setting;
+use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
+
+mod looks;
+
+use super::props::{
+    button_row, choice_row, colour_row, heading_row, number_row, picker_row, refusing, switch_row,
+    text_row,
+};
+use super::{Controller, sync, sync_props};
+use crate::chart;
+use crate::pages::drawing::{
+    self, Align, Bound, Brush, Kind as NodeKind, Motion, Node, Paint, Part, Shape,
+};
+use crate::pages::model::{
+    ChartRange, ControlFace, DIAL_SWEEP, Element, Exchange, Handle, Look, NameLook, NumberLook,
+    PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_octo, whole_degrees,
+};
+use crate::pages::palette::Colour;
+use crate::pages::render::{self, Shown};
+use crate::pages::ring::{self, Cap};
+use crate::pages::{icons, page_import};
+use crate::{AxisTick, PageElement, PageInfo, Pages, Prim, PropRow, RingFace, RingStretch, Swatch};
+
+mod edit;
+
+pub(super) use edit::connect as connect_editing;
+const FAN_MARGINS: (f32, f32) = (150.0, 54.0);
+const FAN_SAMPLES: usize = 300;
+const NO_VALUE: &str = "- - -";
+
+struct Nested {
+    prims: Rc<VecModel<Prim>>,
+    y_ticks: Rc<VecModel<AxisTick>>,
+    x_ticks: Rc<VecModel<AxisTick>>,
+    ring: Rc<VecModel<RingStretch>>,
+    track: Rc<VecModel<RingStretch>>,
+}
+
+impl Nested {
+    fn new() -> Self {
+        Self {
+            prims: Rc::default(),
+            y_ticks: Rc::default(),
+            x_ticks: Rc::default(),
+            ring: Rc::default(),
+            track: Rc::default(),
+        }
+    }
+}
+
+pub(super) struct PagesState {
+    path: Option<PathBuf>,
+    read_at: Option<std::time::SystemTime>,
+    pages: Vec<PageDef>,
+    starter_pending: bool,
+    starter_blocks: usize,
+    unsaved: bool,
+    selection: Vec<usize>,
+    nested: Vec<Nested>,
+    pictures: HashMap<String, Option<slint::Image>>,
+    page_model: Rc<VecModel<PageInfo>>,
+    element_model: Rc<VecModel<PageElement>>,
+    property_model: Rc<VecModel<PropRow>>,
+    clipboard: Vec<Element>,
+    page_settings: Rc<VecModel<PropRow>>,
+}
+
+fn color(colour: Colour) -> Color {
+    Color::from_argb_u8(colour.alpha(), colour.red(), colour.green(), colour.blue())
+}
+
+fn fill(brush: &Brush) -> (Color, Option<(Color, f32)>) {
+    match brush {
+        Brush::Solid(colour) => (color(*colour), None),
+        Brush::Gradient { from, to, stops } => {
+            let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+            let angle = dx.atan2(-dy).to_degrees();
+            let first = stops.first().map_or(Colour::TRANSPARENT, |stop| stop.1);
+            let last = stops.last().map_or(first, |stop| stop.1);
+            (color(first), Some((color(last), angle)))
+        }
+    }
+}
+
+fn align_number(align: Align) -> i32 {
+    match align {
+        Align::Stretch | Align::Start => 0,
+        Align::Centre => 1,
+        Align::End => 2,
+    }
+}
+
+fn ellipse(w: f32, h: f32, inset: f32) -> String {
+    let (rx, ry) = ((w / 2.0 - inset).max(0.1), (h / 2.0 - inset).max(0.1));
+    let (cx, cy) = (w / 2.0, h / 2.0);
+    format!(
+        "M{:.2} {cy:.2} A{rx:.2} {ry:.2} 0 1 1 {:.2} {cy:.2} A{rx:.2} {ry:.2} 0 1 1 {:.2} {cy:.2} Z",
+        cx - rx,
+        cx + rx,
+        cx - rx
+    )
+}
+
+fn polygon(points: &[(f32, f32)], w: f32, h: f32) -> String {
+    let mut commands = String::new();
+    for (index, (x, y)) in points.iter().enumerate() {
+        let command = if index == 0 { 'M' } else { 'L' };
+        commands.push_str(&format!("{command}{:.2} {:.2} ", x * w, y * h));
+    }
+    commands.push('Z');
+    commands
+}
+
+struct Drawn {
+    row: PageElement,
+    prims: Vec<drawing::Prim>,
+    y_ticks: Vec<AxisTick>,
+    x_ticks: Vec<AxisTick>,
+    ring: Vec<RingStretch>,
+    track: Vec<RingStretch>,
+}
+
+fn ring_stretches(stretches: Vec<ring::Stretch>) -> Vec<RingStretch> {
+    stretches
+        .into_iter()
+        .map(|stretch| RingStretch {
+            from: stretch.from,
+            to: stretch.to,
+            from_colour: color(stretch.from_colour),
+            to_colour: color(stretch.to_colour),
+        })
+        .collect()
+}
+
+fn shade(hue: f32, strength: f32, light: f32) -> Colour {
+    let spread = strength * light.min(1.0 - light);
+    let part = |shift: f32| {
+        let turn = (shift + hue / 30.0) % 12.0;
+        let level = light - spread * (turn - 3.0).min(9.0 - turn).clamp(-1.0, 1.0);
+        (level * 255.0).round() as u32
+    };
+    Colour::rgb(part(0.0) << 16 | part(8.0) << 8 | part(4.0))
+}
+
+fn palette() -> Vec<Swatch> {
+    const HUES: [f32; 8] = [172.0, 200.0, 224.0, 262.0, 322.0, 8.0, 38.0, 112.0];
+    const LIGHTS: [f32; 7] = [0.22, 0.32, 0.42, 0.52, 0.62, 0.72, 0.82];
+    let mut colours: Vec<Colour> = LIGHTS
+        .iter()
+        .flat_map(|light| HUES.iter().map(|hue| shade(*hue, 0.55, *light)))
+        .collect();
+    colours.extend((0..11).map(|step| shade(212.0, 0.18, 0.06 + 0.085 * step as f32)));
+    colours.extend([Colour::WHITE, Colour::rgb(0), Colour::TRANSPARENT]);
+    colours
+        .into_iter()
+        .map(|colour| Swatch {
+            colour: color(colour),
+            text: colour.to_string().into(),
+        })
+        .collect()
+}
+
+impl PagesState {
+    pub(super) fn install(pages: &Pages, path: Option<PathBuf>) -> Self {
+        let stored = path
+            .as_ref()
+            .and_then(|path| fs::read_to_string(path).ok())
+            .and_then(|text| PagesFile::parse(&text).ok())
+            .map(|file| file.pages)
+            .filter(|pages| !pages.is_empty());
+        let starter_pending = stored.is_none();
+        let read_at = path
+            .as_ref()
+            .and_then(|path| fs::metadata(path).and_then(|file| file.modified()).ok());
+        let state = Self {
+            path,
+            read_at,
+            // i18n: the name the first overview page starts out with
+            pages: stored.unwrap_or_else(|| vec![PageDef::new(&tr("Page"), Vec::new())]),
+            starter_pending,
+            starter_blocks: 1,
+            unsaved: false,
+            selection: Vec::new(),
+            nested: Vec::new(),
+            pictures: HashMap::new(),
+            page_model: Rc::default(),
+            element_model: Rc::default(),
+            property_model: Rc::default(),
+            clipboard: Vec::new(),
+            page_settings: Rc::default(),
+        };
+        pages.set_pages(ModelRc::from(state.page_model.clone()));
+        pages.set_page_settings(ModelRc::from(state.page_settings.clone()));
+        pages.set_elements(ModelRc::from(state.element_model.clone()));
+        pages.set_properties(ModelRc::from(state.property_model.clone()));
+        pages.set_palette(ModelRc::from(Rc::new(VecModel::from(palette()))));
+        pages.set_current(state.opens_on().unwrap_or(0) as i32);
+        state
+    }
+
+    pub(super) fn opens_on(&self) -> Option<usize> {
+        self.pages.iter().position(|page| page.autoload)
+    }
+
+    fn save(&mut self) -> io::Result<()> {
+        self.unsaved = false;
+        let Some(path) = &self.path else {
+            return Ok(());
+        };
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        let file = PagesFile::new(self.pages.clone());
+        let temporary = path.with_extension("json.tmp");
+        fs::write(&temporary, serde_json::to_string_pretty(&file)?)?;
+        fs::rename(temporary, path)?;
+        self.read_at = fs::metadata(path).and_then(|file| file.modified()).ok();
+        Ok(())
+    }
+
+    fn picture(&mut self, path: &str) -> Option<slint::Image> {
+        if let Some(known) = self.pictures.get(path) {
+            return known.clone();
+        }
+        let direct = Path::new(path);
+        let beside = self.path.as_ref().and_then(|pages| {
+            let name = path.rsplit(['/', '\\']).next()?;
+            Some(pages.parent()?.join(name))
+        });
+        let loaded = [Some(direct.to_path_buf()), beside]
+            .into_iter()
+            .flatten()
+            .find(|candidate| candidate.is_file())
+            .and_then(|candidate| slint::Image::load_from_path(&candidate).ok());
+        self.pictures.insert(path.to_string(), loaded.clone());
+        loaded
+    }
+
+    pub(super) fn prim_row(&mut self, prim: &drawing::Prim) -> Prim {
+        let mut row = Prim {
+            x: prim.x,
+            y: prim.y,
+            w: prim.w,
+            h: prim.h,
+            stroke: prim
+                .stroke
+                .as_ref()
+                .map(|stroke| fill(stroke).0)
+                .unwrap_or_default(),
+            stroke_width: prim.stroke_width,
+            radius: prim.radius,
+            motion: match prim.motion {
+                Motion::Still => 0,
+                Motion::Blink => 1,
+                Motion::Spin => 2,
+            },
+            ..Prim::default()
+        };
+        if let Some(brush) = &prim.fill {
+            let (start, blend) = fill(brush);
+            row.fill = start;
+            if let Some((end, angle)) = blend {
+                row.blend = true;
+                row.fill_end = end;
+                row.angle = angle;
+            }
+        }
+        match &prim.shape {
+            Shape::Rectangle => row.kind = 0,
+            Shape::Ellipse => {
+                row.kind = 5;
+                row.commands = ellipse(prim.w, prim.h, prim.stroke_width / 2.0).into();
+            }
+            Shape::Polygon(points) => {
+                row.kind = 5;
+                row.commands = polygon(points, prim.w, prim.h).into();
+            }
+            Shape::Outline(commands) => {
+                row.kind = 5;
+                row.commands = commands.as_str().into();
+            }
+            Shape::Text {
+                text,
+                size,
+                bold,
+                wrap,
+                across,
+                down,
+                turns,
+                face,
+            } => {
+                row.kind = 2;
+                row.text = text.as_str().into();
+                row.size = *size;
+                row.bold = *bold;
+                row.family = face.family.as_str().into();
+                row.weight = match face.weight {
+                    0 if *bold => 600,
+                    0 => 400,
+                    weight => i32::from(weight),
+                };
+                row.wrap = *wrap;
+                row.across = align_number(*across);
+                row.down = align_number(*down);
+                row.turns = i32::from(*turns);
+            }
+            Shape::Icon(name) => {
+                row.kind = 3;
+                row.commands = icons::commands(name).into();
+            }
+            Shape::Image(path) => match self.picture(path) {
+                Some(picture) => {
+                    row.kind = 4;
+                    row.picture = picture;
+                }
+                None => {
+                    row.kind = 3;
+                    row.commands = icons::commands("picture").into();
+                    row.fill = Color::from_argb_u8(90, 255, 255, 255);
+                }
+            },
+        }
+        row
+    }
+}
+
+// i18n: how many decimal places: as many as the value itself asks for
+const DECIMALS: [&str; 5] = [tr_later("Auto"), "0", "1", "2", "3"];
+// i18n: where a text stands in the room it has
+const ALIGNS: [&str; 3] = [tr_later("Left"), tr_later("Centre"), tr_later("Right")];
+// i18n: where a text stands in the room it has, from top to bottom
+const DOWNS: [&str; 3] = [tr_later("Top"), tr_later("Middle"), tr_later("Bottom")];
+const WEIGHTS: [u16; 4] = [300, 400, 600, 700];
+
+fn weight_names() -> [&'static str; 4] {
+    [
+        trc_static("font weight", "Light"),
+        trc_static("font weight", "Normal"),
+        trc_static("font weight", "Semibold"),
+        trc_static("font weight", "Bold"),
+    ]
+}
+const STATISTICS_PLACES: [&str; 2] = [
+    // i18n: where the statistics of a value element are written
+    tr_later("At the right"),
+    // i18n: where the statistics of a value element are written
+    tr_later("Below"),
+];
+const RANGES: [&str; 3] = [
+    // i18n: how a chart finds the range of its value axis: as it is set
+    tr_later("Fixed"),
+    // i18n: how a chart finds the range of its value axis: from the values shown
+    tr_later("Around the values"),
+    // i18n: how a chart finds the range of its value axis: from the values shown,
+    // i18n: but never narrower than a distance that is set
+    tr_later("Around the values, at least"),
+];
+
+fn weight_choice(weight: u16) -> usize {
+    WEIGHTS
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, offered)| offered.abs_diff(weight))
+        .map_or(1, |(place, _)| place)
+}
+const HANDLES: [&str; 4] = [
+    // i18n: a kind of control on a page
+    tr_later("Slider"),
+    // i18n: a kind of control on a page
+    tr_later("Button"),
+    // i18n: a kind of control on a page: the thing that is on or off
+    tr_later("Switch"),
+    // i18n: a kind of control on a page: a field to type a number into
+    tr_later("Field"),
+];
+
+fn decimals_choice(decimals: Option<u8>) -> usize {
+    decimals.map_or(0, |decimals| usize::from(decimals.min(3)) + 1)
+}
+
+fn decimals_from(choice: usize) -> Option<u8> {
+    choice.checked_sub(1).map(|decimals| decimals.min(3) as u8)
+}
+
+fn sole_text(node: &Node) -> Option<&drawing::Text> {
+    match &node.kind {
+        NodeKind::Text(text) => Some(text),
+        _ => None,
+    }
+}
+
+fn sole_text_mut(node: &mut Node) -> Option<&mut drawing::Text> {
+    match &mut node.kind {
+        NodeKind::Text(text) => Some(text),
+        _ => None,
+    }
+}
+
+fn offered_controls<'a>(controls: &'a [InputControl], used: &str) -> Vec<&'a InputControl> {
+    controls
+        .iter()
+        .filter(|known| known.kind != ControlKind::Action || known.id == used)
+        .collect()
+}
+
+fn solid(paint: &Option<Paint>) -> Colour {
+    match paint {
+        Some(Paint::Solid(colour)) => *colour,
+        _ => Colour::TRANSPARENT,
+    }
+}
+
+fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -> Vec<PropRow> {
+    let mut rows = vec![
+        heading_row(&tr("Place")),
+        number_row("x", &tr("Left"), f64::from(element.x), 1, 0, (0.0, 6000.0)),
+        number_row("y", &tr("Top"), f64::from(element.y), 1, 0, (0.0, 6000.0)),
+        number_row("w", &tr("Width"), f64::from(element.w), 1, 0, (5.0, 4000.0)),
+        number_row(
+            "h",
+            &tr("Height"),
+            f64::from(element.h),
+            1,
+            0,
+            (5.0, 4000.0),
+        ),
+        number_row(
+            "opacity",
+            &tr("Opacity (%)"),
+            f64::from(element.opacity) * 100.0,
+            1,
+            0,
+            (5.0, 100.0),
+        ),
+        switch_row("snap", &tr("Snap to the grid"), element.snap),
+        number_row(
+            "grid",
+            &tr("Grid size"),
+            f64::from(element.grid),
+            1,
+            0,
+            (1.0, 100.0),
+        ),
+    ];
+    match &element.look {
+        Look::Value(look) => {
+            let style = Style::ALL
+                .iter()
+                .position(|style| *style == look.style)
+                .unwrap_or(0);
+            let names: Vec<&str> = Style::ALL.iter().map(|style| style.name()).collect();
+            rows.push(heading_row(&tr("Display")));
+            rows.push(choice_row("style", &tr("Style"), &names, style));
+            rows.push(switch_row(
+                "show-title",
+                &tr("Show the name"),
+                look.show_title,
+            ));
+            rows.push(text_row(
+                "title",
+                &tr("Own name"),
+                look.title.as_deref().unwrap_or(""),
+            ));
+            rows.push(choice_row(
+                "decimals",
+                &tr("Decimal places"),
+                &DECIMALS.map(tr_static),
+                decimals_choice(look.decimals),
+            ));
+            if look.style != Style::Headline {
+                rows.push(text_row("family", &tr("Font"), &look.family));
+                rows.push(choice_row(
+                    "weight",
+                    &tr("Font weight"),
+                    &weight_names(),
+                    weight_choice(look.weight),
+                ));
+                rows.push(number_row(
+                    "size",
+                    &tr("Font size"),
+                    f64::from(look.size),
+                    1,
+                    0,
+                    (6.0, 200.0),
+                ));
+                rows.push(colour_row("colour", &tr("Text colour"), look.colour));
+                rows.push(colour_row("background", &tr("Background"), look.background));
+                value_rows(look, &mut rows);
+            }
+            match look.style {
+                Style::Chart => {
+                    rows.push(heading_row(&tr("Chart")));
+                    rows.push(number_row(
+                        "minutes",
+                        &tr("Minutes shown"),
+                        f64::from(look.minutes),
+                        1,
+                        0,
+                        (1.0, 15.0),
+                    ));
+                    rows.push(colour_row("line", &tr("Line"), look.line));
+                    rows.push(number_row(
+                        "line-width",
+                        &tr("Line width"),
+                        f64::from(look.line_width),
+                        10,
+                        1,
+                        (0.5, 10.0),
+                    ));
+                    rows.push(colour_row("area-low", &tr("Fill"), look.area[0]));
+                    rows.push(switch_row(
+                        "area-blend",
+                        &tr("Blend the fill upwards"),
+                        look.area_blend,
+                    ));
+                    if look.area_blend {
+                        rows.push(colour_row(
+                            "area-high",
+                            &tr("Fill at the top"),
+                            look.area[1],
+                        ));
+                    }
+                    // i18n: the line at the side of a chart that its values are read off
+                    rows.push(switch_row("y-axis", &tr("Value axis"), look.y_axis));
+                    if look.y_axis {
+                        rows.push(switch_row(
+                            "y-labels",
+                            &tr("Numbers at the side"),
+                            look.y_labels,
+                        ));
+                    }
+                    // i18n: the line below a chart that its times are read off
+                    rows.push(switch_row("x-axis", &tr("Time axis"), look.x_axis));
+                    if look.x_axis {
+                        rows.push(switch_row("x-labels", &tr("Times below"), look.x_labels));
+                    }
+                    rows.push(colour_row("axis", &tr("Axes"), look.axis));
+                    rows.push(number_row(
+                        "axis-size",
+                        &tr("Font size of the axes"),
+                        f64::from(look.axis_size),
+                        1,
+                        0,
+                        (6.0, 100.0),
+                    ));
+                    rows.push(colour_row(
+                        "axis-text",
+                        &tr("Text of the axes"),
+                        look.axis_text.unwrap_or_else(|| look.colour.faded(0.85)),
+                    ));
+                    rows.push(colour_row("grid", &tr("Grid lines"), look.grid));
+                }
+                Style::Bar => {
+                    rows.push(heading_row(&tr("Bar")));
+                    rows.push(colour_row("line", &tr("Bar colour"), look.line));
+                    rows.push(switch_row("upright", &tr("Standing"), look.upright));
+                    rows.push(switch_row("steps", &tr("In steps"), look.steps));
+                    rows.push(switch_row(
+                        "bar-value",
+                        &tr("Write the value"),
+                        look.bar_value,
+                    ));
+                    rows.push(number_row(
+                        "thickness",
+                        &tr("Thickness"),
+                        f64::from(look.thickness),
+                        1,
+                        0,
+                        (2.0, 1000.0),
+                    ));
+                    rows.push(colour_row("border", &tr("Outline"), look.border));
+                    rows.push(number_row(
+                        "border-width",
+                        &tr("Outline width"),
+                        f64::from(look.border_width),
+                        1,
+                        0,
+                        (0.0, 50.0),
+                    ));
+                    rows.push(colour_row(
+                        "bar-back",
+                        // i18n: the colour of the part of a bar the value does not reach
+                        &tr("Unlit part"),
+                        look.bar_back,
+                    ));
+                }
+                Style::Gauge => {
+                    rows.push(heading_row(&tr("Dial")));
+                    rows.push(refusing(number_row(
+                        "sweep",
+                        &tr("Angle"),
+                        f64::from(look.sweep),
+                        1,
+                        0,
+                        (f64::from(DIAL_SWEEP.0), f64::from(DIAL_SWEEP.1)),
+                    )));
+                    rows.push(number_row(
+                        "major",
+                        &tr("Numbered every"),
+                        f64::from(look.major),
+                        100,
+                        2,
+                        (0.0, 1.0e6),
+                    ));
+                    rows.push(number_row(
+                        "minor",
+                        &tr("Marked every"),
+                        f64::from(look.minor),
+                        100,
+                        2,
+                        (0.0, 1.0e6),
+                    ));
+                    rows.push(colour_row("needle", &tr("Needle"), look.needle));
+                    rows.push(number_row(
+                        "band-width",
+                        // i18n: how far the colours of a dial reach in from its scale
+                        &tr("Width of the colours"),
+                        f64::from(look.band_width),
+                        1,
+                        0,
+                        (1.0, 100.0),
+                    ));
+                    rows.push(switch_row(
+                        "marker",
+                        // i18n: a switch: a dial marks the stretch between the lowest
+                        // i18n: and the highest value of the time its statistics cover
+                        &tr("Mark lowest to highest"),
+                        look.marker,
+                    ));
+                    if look.marker {
+                        rows.push(colour_row(
+                            "marker-colour",
+                            &tr("Marker colour"),
+                            look.marker_colour,
+                        ));
+                        rows.push(number_row(
+                            "marker-width",
+                            &tr("Marker width"),
+                            f64::from(look.marker_width),
+                            1,
+                            0,
+                            (1.0, 50.0),
+                        ));
+                    }
+                    for (index, band) in look.bands.iter().enumerate() {
+                        rows.push(number_row(
+                            &format!("band{index}-to"),
+                            // i18n: {0} numbers a colour of a dial; the row holds
+                            // i18n: the value that colour reaches up to
+                            &trf("Colour {0} up to", &[&(index + 1)]),
+                            f64::from(band.to),
+                            100,
+                            2,
+                            (-1.0e6, 1.0e6),
+                        ));
+                        rows.push(colour_row(&format!("band{index}-colour"), "", band.colour));
+                    }
+                    rows.push(button_row("band-add", &tr("Add a colour")));
+                    if !look.bands.is_empty() {
+                        rows.push(button_row("band-remove", &tr("Remove the last colour")));
+                    }
+                }
+                Style::Headline | Style::Text => {}
+            }
+        }
+        Look::Ring(look) => looks::ring_rows(look, &mut rows),
+        Look::Number(look) => {
+            rows.push(heading_row(&tr("Display")));
+            rows.push(choice_row(
+                "decimals",
+                &tr("Decimal places"),
+                &DECIMALS.map(tr_static),
+                decimals_choice(look.decimals),
+            ));
+            rows.push(switch_row(
+                "show-value",
+                &tr("Write the value"),
+                look.show_value,
+            ));
+            rows.push(switch_row("unit", &tr("Write the unit"), look.unit));
+            rows.push(number_row(
+                "size",
+                &tr("Font size"),
+                f64::from(look.size),
+                1,
+                0,
+                (6.0, 200.0),
+            ));
+            rows.push(colour_row("colour", &tr("Colour"), look.colour));
+            rows.push(choice_row(
+                "align",
+                &tr("Placed"),
+                &ALIGNS.map(tr_static),
+                align_number(look.align) as usize,
+            ));
+            rows.push(choice_row(
+                "down",
+                &tr("Placed from top to bottom"),
+                &DOWNS.map(tr_static),
+                align_number(look.down) as usize,
+            ));
+        }
+        Look::Name(look) => {
+            rows.push(heading_row(&tr("Display")));
+            rows.push(number_row(
+                "size",
+                &tr("Font size"),
+                f64::from(look.size),
+                1,
+                0,
+                (6.0, 200.0),
+            ));
+            rows.push(colour_row("colour", &tr("Colour"), look.colour));
+            rows.push(choice_row(
+                "align",
+                &tr("Placed"),
+                &ALIGNS.map(tr_static),
+                align_number(look.across) as usize,
+            ));
+            rows.push(choice_row(
+                "down",
+                &tr("Placed from top to bottom"),
+                &DOWNS.map(tr_static),
+                align_number(look.down) as usize,
+            ));
+        }
+        Look::Fan { colour } => {
+            rows.push(heading_row(&tr("Display")));
+            rows.push(colour_row("colour", &tr("Colour"), *colour));
+        }
+        Look::LogChart {
+            chart,
+            refresh,
+            background,
+        } => {
+            rows.push(heading_row(&tr("Display")));
+            looks::log_chart_rows(*refresh, *background, &mut rows);
+            if charts.is_empty() {
+                rows.push(super::props::note_row(&tr(
+                    "There are no saved charts yet. Make one on the \"Analyze data\" page and \
+                     save it in its chart manager.",
+                )));
+            } else {
+                let names: Vec<&str> = charts.iter().map(String::as_str).collect();
+                let chosen = names
+                    .iter()
+                    .position(|name| name == chart)
+                    .unwrap_or(usize::MAX);
+                rows.push(picker_row("chart", &tr("Chart selection"), &names, chosen));
+            }
+        }
+        Look::Control {
+            handle,
+            to,
+            label,
+            control,
+            face,
+        } => {
+            let position = match handle {
+                Handle::Slider => 0,
+                Handle::Button => 1,
+                Handle::Switch => 2,
+                Handle::Field => 3,
+            };
+            rows.push(heading_row(&tr("Control")));
+            let offered = offered_controls(controls, control);
+            let used = offered.iter().position(|known| &known.id == control);
+            if !offered.is_empty() {
+                let mut among = vec![tr("A control of its own")];
+                among.extend(
+                    offered
+                        .iter()
+                        .map(|known| format!("{} ({})", known.name, known.kind.name())),
+                );
+                let among: Vec<&str> = among.iter().map(String::as_str).collect();
+                rows.push(picker_row(
+                    "uses",
+                    &tr("Uses"),
+                    &among,
+                    used.map_or(0, |place| place + 1),
+                ));
+            }
+            if used.is_none() {
+                rows.push(choice_row(
+                    "handle",
+                    &tr("Kind"),
+                    &HANDLES.map(tr_static),
+                    position,
+                ));
+            }
+            rows.push(text_row("label", &tr("Label"), label));
+            if used.is_none() && *handle == Handle::Button {
+                rows.push(number_row(
+                    "to",
+                    &tr("Sets the value to"),
+                    *to,
+                    100,
+                    2,
+                    (-1.0e6, 1.0e6),
+                ));
+            }
+            looks::face_rows(face, &mut rows);
+        }
+        Look::Drawing { node } => {
+            rows.push(heading_row(&tr("Display")));
+            match &node.kind {
+                NodeKind::Text(text) => {
+                    let words = match text.parts.first() {
+                        Some(Part::Words(words)) => words.first().map_or("", String::as_str),
+                        _ => "",
+                    };
+                    if text.parts.len() == 1 && matches!(text.parts[0], Part::Words(_)) {
+                        rows.push(text_row("words", &tr("Text"), words));
+                    }
+                    rows.push(number_row(
+                        "size",
+                        &tr("Font size"),
+                        f64::from(text.size),
+                        1,
+                        0,
+                        (6.0, 300.0),
+                    ));
+                    rows.push(colour_row("colour", &tr("Colour"), solid(&text.colour)));
+                    rows.push(switch_row("bold", &tr("Bold"), text.bold));
+                    rows.push(choice_row(
+                        "align",
+                        &tr("Placed"),
+                        &ALIGNS.map(tr_static),
+                        align_number(node.across) as usize,
+                    ));
+                }
+                NodeKind::Rectangle | NodeKind::Ellipse => {
+                    rows.push(colour_row("fill", &tr("Fill"), solid(&node.fill)));
+                    rows.push(colour_row("stroke", &tr("Outline"), solid(&node.stroke)));
+                    rows.push(number_row(
+                        "stroke-width",
+                        &tr("Outline width"),
+                        f64::from(node.stroke_width),
+                        1,
+                        0,
+                        (0.0, 50.0),
+                    ));
+                    if node.kind == NodeKind::Rectangle {
+                        rows.push(number_row(
+                            "radius",
+                            &tr("Rounded corners"),
+                            f64::from(node.radius),
+                            1,
+                            0,
+                            (0.0, 500.0),
+                        ));
+                    }
+                }
+                NodeKind::Image { path } => {
+                    rows.push(text_row("path", &tr("Picture file"), path));
+                    rows.push(button_row("choose-picture", &tr("Choose a picture…")));
+                }
+                NodeKind::Icon { name } => {
+                    let names: Vec<&str> = icons::names().collect();
+                    let position = names.iter().position(|known| known == name).unwrap_or(0);
+                    rows.push(text_row("icon", &tr("Icon"), names[position]));
+                    rows.push(colour_row("fill", &tr("Colour"), solid(&node.fill)));
+                }
+                _ => {
+                    if matches!(node.fill, Some(Paint::Solid(_))) {
+                        rows.push(colour_row("fill", &tr("Background"), solid(&node.fill)));
+                    }
+                    for (index, child) in node.children.iter().enumerate() {
+                        if let Some(text) = sole_text(child) {
+                            rows.push(number_row(
+                                &format!("child{index}-size"),
+                                // i18n: {0} is the number of a text inside a drawing
+                                &trf("Font size {0}", &[&(index + 1)]),
+                                f64::from(text.size),
+                                1,
+                                0,
+                                (6.0, 300.0),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    rows
+}
+
+fn value_rows(look: &ValueLook, rows: &mut Vec<PropRow>) {
+    rows.push(heading_row(&tr("Statistics")));
+    rows.push(switch_row(
+        "statistics",
+        &tr("Highest, lowest, average"),
+        look.statistics,
+    ));
+    if look.statistics {
+        let place = match look.statistics_place {
+            StatisticsPlace::Right => 0,
+            StatisticsPlace::Bottom => 1,
+        };
+        rows.push(choice_row(
+            "statistics-place",
+            &tr("Placed"),
+            &STATISTICS_PLACES.map(tr_static),
+            place,
+        ));
+        rows.push(number_row(
+            "statistics-size",
+            &tr("Font size"),
+            f64::from(look.statistics_size),
+            1,
+            0,
+            (6.0, 200.0),
+        ));
+        rows.push(colour_row(
+            "statistics-colour",
+            &tr("Colour"),
+            look.statistics_colour.unwrap_or(look.colour),
+        ));
+    }
+    if !matches!(look.style, Style::Bar | Style::Chart | Style::Gauge) {
+        return;
+    }
+    rows.push(heading_row(&tr("Range")));
+    let fixed = look.style != Style::Chart || look.range == ChartRange::Manual;
+    if look.style == Style::Chart {
+        let range = match look.range {
+            ChartRange::Manual => 0,
+            ChartRange::Auto => 1,
+            ChartRange::AtLeast => 2,
+        };
+        rows.push(picker_row(
+            "range",
+            &tr("Range"),
+            &RANGES.map(tr_static),
+            range,
+        ));
+        if look.range == ChartRange::AtLeast {
+            rows.push(number_row(
+                "smallest",
+                // i18n: how far a chart's value axis reaches at least above and
+                // i18n: below the middle of the values shown
+                &tr("Reach at least ±"),
+                look.smallest,
+                100,
+                2,
+                (0.01, 1.0e6),
+            ));
+        }
+    }
+    if fixed {
+        rows.push(number_row(
+            "low",
+            &tr("From"),
+            look.low,
+            100,
+            2,
+            (-1.0e6, 1.0e6),
+        ));
+        rows.push(number_row(
+            "high",
+            &tr("To"),
+            look.high,
+            100,
+            2,
+            (-1.0e6, 1.0e6),
+        ));
+    }
+    if look.style == Style::Chart && look.range == ChartRange::Manual {
+        rows.push(switch_row(
+            "grow",
+            &tr("Widen to fit the values"),
+            look.grow,
+        ));
+    }
+}
+
+fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
+    let before = element.clone();
+    let number = text.trim().parse::<f64>().ok();
+    let on = text.trim() == "1";
+    let colour = Colour::parse(text);
+    let choice = text.trim().parse::<usize>().ok();
+    let hundredths = number.map(|value| value / 100.0);
+    let own_title = |text: &str| {
+        let trimmed = text.trim();
+        (!trimmed.is_empty()).then(|| trimmed.chars().take(60).collect::<String>())
+    };
+    match (key, number) {
+        ("x", Some(value)) => element.x = element.snapped(value as f32).max(0.0),
+        ("y", Some(value)) => element.y = element.snapped(value as f32).max(0.0),
+        ("snap", _) => element.snap = on,
+        ("grid", Some(value)) => element.grid = (value as f32).clamp(1.0, 100.0),
+        ("w", Some(value)) => element.w = (value as f32).max(element.least().0),
+        ("h", Some(value)) => element.h = (value as f32).max(element.least().1),
+        ("opacity", Some(value)) => element.opacity = (value as f32 / 100.0).clamp(0.05, 1.0),
+        _ => match &mut element.look {
+            Look::Value(look) => match key {
+                "style" => {
+                    if let Some(style) = choice.and_then(|choice| Style::ALL.get(choice)) {
+                        look.style = *style;
+                    }
+                }
+                "show-title" => look.show_title = on,
+                "title" => look.title = own_title(text),
+                "decimals" => look.decimals = choice.and_then(decimals_from),
+                "size" => {
+                    look.size = number
+                        .map_or(look.size, |size| size as f32)
+                        .clamp(6.0, 200.0)
+                }
+                "colour" => look.colour = colour.unwrap_or(look.colour),
+                "family" => look.family = text.trim().chars().take(80).collect(),
+                "weight" => {
+                    if let Some(weight) = choice.and_then(|choice| WEIGHTS.get(choice)) {
+                        look.weight = *weight;
+                    }
+                }
+                "background" => look.background = colour.unwrap_or(look.background),
+                "statistics" => look.statistics = on,
+                "statistics-place" => {
+                    look.statistics_place = match choice {
+                        Some(1) => StatisticsPlace::Bottom,
+                        _ => StatisticsPlace::Right,
+                    }
+                }
+                "statistics-size" => {
+                    look.statistics_size = number
+                        .map_or(look.statistics_size, |size| size as f32)
+                        .clamp(6.0, 200.0)
+                }
+                "statistics-colour" => {
+                    look.statistics_colour = colour.or(look.statistics_colour);
+                }
+                "range" => {
+                    look.range = match choice {
+                        Some(1) => ChartRange::Auto,
+                        Some(2) => ChartRange::AtLeast,
+                        _ => ChartRange::Manual,
+                    }
+                }
+                "smallest" => {
+                    look.smallest = hundredths.map_or(look.smallest, |reach| reach.max(0.01));
+                }
+                "area-blend" => look.area_blend = on,
+                "x-axis" => look.x_axis = on,
+                "y-axis" => look.y_axis = on,
+                "axis-size" => {
+                    look.axis_size = number
+                        .map_or(look.axis_size, |size| size as f32)
+                        .clamp(6.0, 100.0)
+                }
+                "axis-text" => look.axis_text = colour.or(look.axis_text),
+                "thickness" => {
+                    look.thickness = number
+                        .map_or(look.thickness, |size| size as f32)
+                        .clamp(2.0, 1000.0)
+                }
+                "border" => look.border = colour.unwrap_or(look.border),
+                "border-width" => {
+                    look.border_width = number
+                        .map_or(look.border_width, |width| width as f32)
+                        .clamp(0.0, 50.0)
+                }
+                "bar-back" => look.bar_back = colour.unwrap_or(look.bar_back),
+                "low" => look.low = hundredths.unwrap_or(look.low),
+                "high" => look.high = hundredths.unwrap_or(look.high),
+                "grow" => look.grow = on,
+                "minutes" => {
+                    look.minutes = number.map_or(look.minutes, |m| m.clamp(1.0, 15.0) as u16)
+                }
+                "line" => look.line = colour.unwrap_or(look.line),
+                "line-width" => {
+                    look.line_width =
+                        number.map_or(look.line_width, |w| (w / 10.0).clamp(0.5, 10.0) as f32);
+                }
+                "area-low" => look.area[0] = colour.unwrap_or(look.area[0]),
+                "area-high" => look.area[1] = colour.unwrap_or(look.area[1]),
+                "x-labels" => look.x_labels = on,
+                "y-labels" => look.y_labels = on,
+                "axis" => look.axis = colour.unwrap_or(look.axis),
+                "grid" => look.grid = colour.unwrap_or(look.grid),
+                "upright" => look.upright = on,
+                "steps" => look.steps = on,
+                "bar-value" => look.bar_value = on,
+                "needle" => look.needle = colour.unwrap_or(look.needle),
+                "band-width" => {
+                    look.band_width = number.map_or(look.band_width, |w| w.clamp(1.0, 100.0) as f32)
+                }
+                "marker" => look.marker = on,
+                "marker-colour" => look.marker_colour = colour.unwrap_or(look.marker_colour),
+                "marker-width" => {
+                    look.marker_width =
+                        number.map_or(look.marker_width, |w| w.clamp(1.0, 50.0) as f32)
+                }
+                "sweep" => {
+                    look.sweep = number.map_or(look.sweep, |angle| {
+                        whole_degrees(angle, DIAL_SWEEP, look.sweep)
+                    })
+                }
+                "major" => look.major = hundredths.map_or(look.major, |step| step.max(0.0) as f32),
+                "minor" => look.minor = hundredths.map_or(look.minor, |step| step.max(0.0) as f32),
+                "band-add" => {
+                    let to = look.bands.last().map_or(look.high as f32, |band| band.to);
+                    look.bands.push(crate::pages::model::Band {
+                        to,
+                        colour: look.line,
+                    });
+                }
+                "band-remove" => {
+                    look.bands.pop();
+                }
+                _ => {
+                    let band = key
+                        .strip_prefix("band")
+                        .and_then(|rest| rest.split_once('-'))
+                        .and_then(|(index, what)| {
+                            Some((look.bands.get_mut(index.parse::<usize>().ok()?)?, what))
+                        });
+                    match band {
+                        Some((band, "to")) => band.to = hundredths.map_or(band.to, |to| to as f32),
+                        Some((band, "colour")) => band.colour = colour.unwrap_or(band.colour),
+                        _ => {}
+                    }
+                }
+            },
+            Look::Ring(look) => looks::set_ring(look, key, text),
+            Look::Number(look) => match key {
+                "decimals" => look.decimals = choice.and_then(decimals_from),
+                "show-value" => look.show_value = on,
+                "unit" => look.unit = on,
+                "size" => {
+                    look.size = number.map_or(look.size, |size| size.clamp(6.0, 200.0) as f32)
+                }
+                "colour" => look.colour = colour.unwrap_or(look.colour),
+                "align" => {
+                    look.align =
+                        [Align::Start, Align::Centre, Align::End][choice.unwrap_or(0).min(2)];
+                }
+                "down" => {
+                    look.down =
+                        [Align::Start, Align::Centre, Align::End][choice.unwrap_or(1).min(2)];
+                }
+                _ => {}
+            },
+            Look::Name(look) => match key {
+                "size" => {
+                    look.size = number.map_or(look.size, |size| size.clamp(6.0, 200.0) as f32)
+                }
+                "colour" => look.colour = colour.unwrap_or(look.colour),
+                "align" => {
+                    look.across =
+                        [Align::Start, Align::Centre, Align::End][choice.unwrap_or(0).min(2)];
+                }
+                "down" => {
+                    look.down =
+                        [Align::Start, Align::Centre, Align::End][choice.unwrap_or(0).min(2)];
+                }
+                _ => {}
+            },
+            Look::Fan { colour: fan_colour } => {
+                if key == "colour" {
+                    *fan_colour = colour.unwrap_or(*fan_colour);
+                }
+            }
+            Look::LogChart {
+                chart,
+                refresh,
+                background,
+            } => {
+                if key == "chart" {
+                    *chart = text.trim().to_string();
+                } else {
+                    looks::set_log_chart(refresh, background, key, text);
+                }
+            }
+            Look::Control {
+                handle,
+                to,
+                label,
+                control,
+                face,
+            } => match key {
+                "uses" => *control = text.trim().to_string(),
+                "handle" => {
+                    *handle = [
+                        Handle::Slider,
+                        Handle::Button,
+                        Handle::Switch,
+                        Handle::Field,
+                    ][choice.unwrap_or(0).min(3)];
+                }
+                "label" => *label = text.trim().chars().take(40).collect(),
+                "to" => *to = hundredths.unwrap_or(*to),
+                _ => {
+                    looks::set_face(face, key, text);
+                }
+            },
+            Look::Drawing { node } => {
+                let paint = |colour: Option<Colour>, current: &Option<Paint>| match colour {
+                    Some(colour) if colour.alpha() == 0 => None,
+                    Some(colour) => Some(Paint::Solid(colour)),
+                    None => current.clone(),
+                };
+                match key {
+                    "fill" => node.fill = paint(colour, &node.fill),
+                    "stroke" => {
+                        node.stroke = paint(colour, &node.stroke);
+                        if node.stroke.is_some() && node.stroke_width <= 0.0 {
+                            node.stroke_width = 2.0;
+                        }
+                    }
+                    "stroke-width" => {
+                        node.stroke_width =
+                            number.map_or(node.stroke_width, |w| w.clamp(0.0, 50.0) as f32)
+                    }
+                    "radius" => {
+                        node.radius = number.map_or(node.radius, |r| r.clamp(0.0, 500.0) as f32)
+                    }
+                    "align" => {
+                        node.across =
+                            [Align::Start, Align::Centre, Align::End][choice.unwrap_or(0).min(2)];
+                    }
+                    "path" => {
+                        if let NodeKind::Image { path } = &mut node.kind {
+                            *path = text.trim().to_string();
+                        }
+                    }
+                    "icon" => {
+                        if let NodeKind::Icon { name } = &mut node.kind
+                            && icons::names().any(|known| known == text.trim())
+                        {
+                            *name = text.trim().to_string();
+                        }
+                    }
+                    _ => {
+                        let child = key
+                            .strip_prefix("child")
+                            .and_then(|rest| rest.split_once('-'))
+                            .and_then(|(index, what)| Some((index.parse::<usize>().ok()?, what)));
+                        if let Some((index, "size")) = child
+                            && let Some(text) = node.children.get_mut(index).and_then(sole_text_mut)
+                        {
+                            text.size =
+                                number.map_or(text.size, |size| size.clamp(6.0, 300.0) as f32);
+                        } else if let Some(node_text) = sole_text_mut(node) {
+                            match key {
+                                "words" => {
+                                    node_text.parts = vec![Part::Words(vec![text.to_string()])]
+                                }
+                                "size" => {
+                                    node_text.size = number
+                                        .map_or(node_text.size, |s| s.clamp(6.0, 300.0) as f32);
+                                }
+                                "colour" => {
+                                    node_text.colour =
+                                        colour.map(Paint::Solid).or(node_text.colour.take());
+                                }
+                                "bold" => node_text.bold = on,
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+            }
+        },
+    }
+    if let Look::Value(look) = &mut element.look
+        && look.high <= look.low
+    {
+        look.high = look.low + 1.0;
+    }
+    if let Look::Ring(look) = &mut element.look
+        && look.high <= look.low
+    {
+        look.high = look.low + 1.0;
+    }
+    *element != before
+}
+
+fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
+    let value_look = |style: Style| ValueLook {
+        style,
+        line: colour,
+        area: [colour.faded(0.45), colour.faded(0.45)],
+        area_blend: false,
+        range: ChartRange::AtLeast,
+        ..ValueLook::default()
+    };
+    let (size, look) = match kind {
+        0 => ((190.0, 190.0), Look::Ring(RingLook::coloured())),
+        1 => ((430.0, 210.0), {
+            let mut look = value_look(Style::Chart);
+            look.size = 16.0;
+            Look::Value(look)
+        }),
+        2 => ((210.0, 100.0), {
+            let mut look = value_look(Style::Text);
+            look.background = colour;
+            Look::Value(look)
+        }),
+        3 => ((430.0, 210.0), Look::Fan { colour }),
+        4 => ((280.0, 20.0), {
+            let mut look = value_look(Style::Headline);
+            look.size = 14.0;
+            Look::Value(look)
+        }),
+        5 => ((280.0, 100.0), {
+            let mut look = value_look(Style::Bar);
+            look.size = 14.0;
+            Look::Value(look)
+        }),
+        6 => ((280.0, 150.0), {
+            let mut look = value_look(Style::Gauge);
+            look.size = 14.0;
+            Look::Value(look)
+        }),
+        7 => ((100.0, 30.0), Look::Number(NumberLook::default())),
+        8 => ((150.0, 50.0), Look::Name(NameLook::default())),
+        20 => (
+            (200.0, 40.0),
+            Look::Drawing {
+                node: {
+                    let mut node = Node::words(&tr("Text"), 22.0);
+                    if let NodeKind::Text(text) = &mut node.kind {
+                        text.colour = Some(Paint::Solid(Colour::WHITE));
+                    }
+                    node.down = Align::Centre;
+                    node
+                },
+            },
+        ),
+        21 => (
+            (200.0, 100.0),
+            Look::Drawing {
+                node: Node {
+                    kind: NodeKind::Rectangle,
+                    fill: Some(Paint::Solid(colour)),
+                    ..Node::default()
+                },
+            },
+        ),
+        22 => (
+            (100.0, 100.0),
+            Look::Drawing {
+                node: Node {
+                    kind: NodeKind::Ellipse,
+                    fill: Some(Paint::Solid(colour)),
+                    ..Node::default()
+                },
+            },
+        ),
+        23 => (
+            (200.0, 150.0),
+            Look::Drawing {
+                node: Node {
+                    kind: NodeKind::Image {
+                        path: String::new(),
+                    },
+                    ..Node::default()
+                },
+            },
+        ),
+        24 => (
+            (210.0, 210.0),
+            Look::Drawing {
+                node: Node::panel(crate::pages::model::CARD),
+            },
+        ),
+        25 => (
+            (400.0, 250.0),
+            Look::LogChart {
+                chart: String::new(),
+                refresh: 300,
+                background: true,
+            },
+        ),
+        30 => (
+            (300.0, 80.0),
+            Look::Control {
+                handle: Handle::Slider,
+                to: 0.0,
+                label: String::new(),
+                control: String::new(),
+                face: ControlFace::default(),
+            },
+        ),
+        _ => return None,
+    };
+    Some(Element::new((0.0, 0.0, size.0, size.1), value, look))
+}
+
+impl Controller {
+    fn value_info(&self, id: &str) -> Option<&ValueInfo> {
+        self.catalogue
+            .iter()
+            .chain(&self.unlisted)
+            .find(|info| info.id == id)
+    }
+
+    pub fn set_starter_blocks(&mut self, blocks: usize) {
+        self.pages.starter_blocks = blocks.max(1);
+    }
+
+    fn pages_global(&self) -> Option<crate::AppWindow> {
+        self.window.upgrade()
+    }
+
+    fn current_page(&self) -> usize {
+        let current = self
+            .window
+            .upgrade()
+            .map_or(0, |window| window.global::<Pages>().get_current());
+        usize::try_from(current)
+            .unwrap_or(0)
+            .min(self.pages.pages.len().saturating_sub(1))
+    }
+
+    fn save_pages(&mut self) {
+        if let Err(error) = self.pages.save() {
+            self.problem(&trf("Cannot save the overview pages: {0}", &[&error]));
+        }
+    }
+
+    pub(super) fn make_starter_page(&mut self) {
+        if !self.pages.starter_pending || self.device.is_none() {
+            return;
+        }
+        self.pages.starter_pending = false;
+        self.push_starter_page();
+    }
+
+    fn push_starter_page(&mut self) {
+        let mut elements = Vec::new();
+        for block in 0..self.pages.starter_blocks {
+            let (column, row) = ((block % 2) as f32, (block / 2) as f32);
+            elements.extend(starter_octo(1670.0 * column, 890.0 * row));
+        }
+        let device = self.device_name();
+        let name = (1..)
+            .map(|number| {
+                if number == 1 {
+                    device.clone()
+                } else {
+                    format!("{device} {number}")
+                }
+            })
+            .find(|name| self.pages.pages.iter().all(|page| &page.name != name))
+            .expect("there is always an unused number");
+        self.pages.pages.push(PageDef::new(&name, elements));
+        let index = self.pages.pages.len() - 1;
+        if let Some(window) = self.window.upgrade() {
+            window.global::<Pages>().set_current(index as i32);
+        }
+        self.save_pages();
+    }
+
+    pub(super) fn add_starter_page(&mut self) {
+        if self.device.is_none() && self.play.ui.known_device.is_empty() {
+            self.problem(&tr(
+                "An overview page can be generated once a device is connected.",
+            ));
+            return;
+        }
+        self.push_starter_page();
+        self.clear_selection();
+        self.refresh_pages();
+        if let Some(window) = self.window.upgrade() {
+            window.set_page(crate::Page::Overview);
+        }
+    }
+
+    fn clear_selection(&mut self) {
+        self.pages.selection.clear();
+        if let Some(window) = self.pages_global() {
+            window.global::<Pages>().set_picking(false);
+        }
+    }
+
+    pub(super) fn show_page(&mut self, index: i32) {
+        if let Some(window) = self.window.upgrade() {
+            window.global::<Pages>().set_current(index);
+        }
+        self.apply_lock();
+        self.clear_selection();
+        self.refresh_pages();
+    }
+
+    pub(super) fn add_page(&mut self) {
+        let name = (1..)
+            // i18n: the name a new overview page starts out with; {0} is a number
+            .map(|number| trf("Page {0}", &[&number]))
+            .find(|name| self.pages.pages.iter().all(|page| &page.name != name))
+            .expect("there is always an unused number");
+        let mut page = PageDef::new(&name, Vec::new());
+        page.unlocked = true;
+        self.pages.pages.push(page);
+        if let Some(window) = self.window.upgrade() {
+            let pages = window.global::<Pages>();
+            pages.set_current(self.pages.pages.len() as i32 - 1);
+        }
+        self.apply_lock();
+        self.clear_selection();
+        self.save_pages();
+        self.refresh_pages();
+    }
+
+    pub(super) fn delete_page(&mut self) {
+        if self.pages.pages.len() <= 1 {
+            return;
+        }
+        let current = self.current_page();
+        self.pages.pages.remove(current);
+        if let Some(window) = self.window.upgrade() {
+            let pages = window.global::<Pages>();
+            pages.set_current(current.min(self.pages.pages.len() - 1) as i32);
+        }
+        self.apply_lock();
+        self.clear_selection();
+        self.save_pages();
+        self.refresh_pages();
+    }
+
+    pub(super) fn rename_page(&mut self, name: &str) {
+        let name = name.trim();
+        if name.is_empty() {
+            return;
+        }
+        let current = self.current_page();
+        self.pages.pages[current].name = name.chars().take(40).collect();
+        self.save_pages();
+        self.refresh_pages();
+    }
+
+    pub(super) fn move_page(&mut self, index: i32, by: i32) {
+        let count = self.pages.pages.len();
+        let Some(from) = usize::try_from(index).ok().filter(|from| *from < count) else {
+            return;
+        };
+        let Some(to) = from
+            .checked_add_signed(by as isize)
+            .filter(|to| *to < count)
+        else {
+            return;
+        };
+        let current = self.current_page();
+        self.pages.pages.swap(from, to);
+        let follows = if current == from {
+            to
+        } else if current == to {
+            from
+        } else {
+            current
+        };
+        if let Some(window) = self.window.upgrade() {
+            window.global::<Pages>().set_current(follows as i32);
+        }
+        self.save_pages();
+        self.refresh_pages();
+    }
+
+    pub(super) fn add_element(&mut self, kind: i32, value: &str) {
+        const COLOURS: [Colour; 8] = crate::pages::model::SERIES;
+        let current = self.current_page();
+        let elements = &self.pages.pages[current].elements;
+        let colour = COLOURS[elements.len() % COLOURS.len()];
+        let Some(mut element) = new_element(kind, value, colour) else {
+            return;
+        };
+        if matches!(element.look, Look::Fan { .. })
+            && !matches!(
+                Source::parse(value, &self.host_sensors, &self.host_sources),
+                Some(Source::Fan(_, FanValue::Speed))
+            )
+        {
+            self.problem(&tr(
+                "The fan element shows a fan's speed; choose a fan's speed for it.",
+            ));
+            return;
+        }
+        if matches!(element.look, Look::Control { .. }) && !value.starts_with("host/input/") {
+            self.problem(&tr(
+                "A control sets an input value; choose one for it. Input values are made on the \
+                 \"Input values\" page of the automation.",
+            ));
+            return;
+        }
+        if let Look::LogChart { chart, .. } = &mut element.look {
+            *chart = self
+                .data
+                .chart_names()
+                .into_iter()
+                .next()
+                .unwrap_or_default();
+        }
+        if let Some(info) = self.catalogue.iter().find(|info| info.id == value) {
+            match &mut element.look {
+                Look::Value(look) => {
+                    look.high = info.scale;
+                    let numbered = render::axis_values(look.low, look.high, 5);
+                    if let [first, second, ..] = numbered[..] {
+                        look.major = (second - first) as f32;
+                        look.minor = look.major / 2.0;
+                    }
+                }
+                Look::Ring(look) => {
+                    let stretch = info.scale / look.high;
+                    for stop in look.stops.iter_mut().chain(look.track_stops.iter_mut()) {
+                        stop.at *= stretch;
+                    }
+                    look.high = info.scale;
+                }
+                _ => {}
+            }
+        }
+        let (w, h) = (element.w, element.h);
+        let free = |x: f32, y: f32| {
+            elements.iter().all(|other| {
+                x + w <= other.x
+                    || other.x + other.w <= x
+                    || y + h <= other.y
+                    || other.y + other.h <= y
+            })
+        };
+        let (x, y) = (0..200)
+            .flat_map(|row| (0..14).map(move |column| (column, row)))
+            .map(|(column, row)| (10.0 + 110.0 * column as f32, 10.0 + 110.0 * row as f32))
+            .find(|&(x, y)| free(x, y))
+            .unwrap_or((10.0, 10.0));
+        (element.x, element.y) = (x, y);
+        element.grid = self.pages.pages[current].grid;
+        self.pages.pages[current].elements.push(element);
+        self.pages.selection = vec![self.pages.pages[current].elements.len() - 1];
+        self.save_pages();
+        self.refresh_elements();
+    }
+
+    pub(super) fn select(&mut self, index: i32, extend: bool) {
+        let count = self.pages.pages[self.current_page()].elements.len();
+        let index = usize::try_from(index).ok().filter(|index| *index < count);
+        let selection = &mut self.pages.selection;
+        match (index, extend) {
+            (None, _) => selection.clear(),
+            (Some(index), false) => *selection = vec![index],
+            (Some(index), true) => {
+                if let Some(position) = selection.iter().position(|selected| *selected == index) {
+                    selection.remove(position);
+                } else {
+                    selection.push(index);
+                }
+            }
+        }
+        if let Some(window) = self.pages_global() {
+            window.global::<Pages>().set_picking(false);
+        }
+        self.refresh_elements();
+    }
+
+    pub(super) fn move_selected(&mut self, dx: f32, dy: f32) {
+        let current = self.current_page();
+        let Some(&lead) = self.pages.selection.last() else {
+            return;
+        };
+        let elements = &mut self.pages.pages[current].elements;
+        let Some(leading) = elements.get(lead) else {
+            return;
+        };
+        let mut shift = (
+            leading.snapped(leading.x + dx) - leading.x,
+            leading.snapped(leading.y + dy) - leading.y,
+        );
+        for &index in &self.pages.selection {
+            if let Some(element) = elements.get(index) {
+                shift.0 = shift.0.max(-element.x);
+                shift.1 = shift.1.max(-element.y);
+            }
+        }
+        if shift == (0.0, 0.0) {
+            return;
+        }
+        self.pages.unsaved = true;
+        for &index in &self.pages.selection {
+            let Some(element) = elements.get_mut(index) else {
+                continue;
+            };
+            element.x += shift.0;
+            element.y += shift.1;
+            if let Some(mut drawn) = self.pages.element_model.row_data(index) {
+                drawn.x = element.x;
+                drawn.y = element.y;
+                self.pages.element_model.set_row_data(index, drawn);
+            }
+        }
+        self.refresh_properties();
+    }
+
+    pub(super) fn resize_element(&mut self, index: i32, w: f32, h: f32) {
+        let current = self.current_page();
+        let Some(element) = usize::try_from(index)
+            .ok()
+            .and_then(|index| self.pages.pages[current].elements.get_mut(index))
+        else {
+            return;
+        };
+        let (least_w, least_h) = element.least();
+        let (w, h) = (
+            element.snapped(w).max(least_w),
+            element.snapped(h).max(least_h),
+        );
+        if (element.w, element.h) == (w, h) {
+            return;
+        }
+        (element.w, element.h) = (w, h);
+        self.pages.unsaved = true;
+        self.refresh_elements();
+    }
+
+    fn selected_sorted(&self) -> Vec<usize> {
+        let mut selected = self.pages.selection.clone();
+        selected.sort_unstable();
+        selected.dedup();
+        selected
+    }
+
+    pub(super) fn delete_selected(&mut self) {
+        let current = self.current_page();
+        let selected = self.selected_sorted();
+        let elements = &mut self.pages.pages[current].elements;
+        for index in selected.into_iter().rev() {
+            if index < elements.len() {
+                elements.remove(index);
+            }
+        }
+        self.clear_selection();
+        self.save_pages();
+        self.refresh_elements();
+    }
+
+    pub(super) fn duplicate_selected(&mut self) {
+        let current = self.current_page();
+        let selected = self.selected_sorted();
+        let elements = &mut self.pages.pages[current].elements;
+        let mut copies = Vec::new();
+        for index in selected {
+            if let Some(element) = elements.get(index) {
+                let mut copy = element.clone();
+                copy.x += copy.grid;
+                copy.y += copy.grid;
+                copies.push(copy);
+            }
+        }
+        let first = elements.len();
+        elements.extend(copies);
+        self.pages.selection = (first..elements.len()).collect();
+        self.save_pages();
+        self.refresh_elements();
+    }
+
+    pub(super) fn restack_selected(&mut self, to_front: bool) {
+        let current = self.current_page();
+        let selected = self.selected_sorted();
+        if selected.is_empty() {
+            return;
+        }
+        let elements = std::mem::take(&mut self.pages.pages[current].elements);
+        let (mut chosen, mut rest) = (Vec::new(), Vec::new());
+        for (index, element) in elements.into_iter().enumerate() {
+            if selected.binary_search(&index).is_ok() {
+                chosen.push(element);
+            } else {
+                rest.push(element);
+            }
+        }
+        let count = chosen.len();
+        let page = &mut self.pages.pages[current].elements;
+        if to_front {
+            let first = rest.len();
+            *page = rest;
+            page.extend(chosen);
+            self.pages.selection = (first..first + count).collect();
+        } else {
+            *page = chosen;
+            page.extend(rest);
+            self.pages.selection = (0..count).collect();
+        }
+        self.save_pages();
+        self.refresh_elements();
+    }
+
+    pub(super) fn set_element_property(&mut self, key: &str, text: &str) {
+        let current = self.current_page();
+        let Some(&index) = self.pages.selection.last() else {
+            return;
+        };
+        let used;
+        let text = if key == "uses" {
+            let element = self.pages.pages[current].elements.get(index);
+            let controls = element
+                .map(|element| self.controls_of(&element.value))
+                .unwrap_or_default();
+            let chosen = match element.map(|element| &element.look) {
+                Some(Look::Control { control, .. }) => control.as_str(),
+                _ => "",
+            };
+            used = text
+                .trim()
+                .parse::<usize>()
+                .ok()
+                .and_then(|place| place.checked_sub(1))
+                .and_then(|place| offered_controls(&controls, chosen).get(place).copied())
+                .map_or_else(String::new, |control| control.id.clone());
+            used.as_str()
+        } else {
+            text
+        };
+        let chart;
+        let text = if key == "chart" {
+            chart = text
+                .trim()
+                .parse::<usize>()
+                .ok()
+                .and_then(|place| self.data.chart_names().into_iter().nth(place));
+            match &chart {
+                Some(name) => name.as_str(),
+                None => return,
+            }
+        } else {
+            text
+        };
+        let Some(element) = self.pages.pages[current].elements.get_mut(index) else {
+            return;
+        };
+        if set_property(element, key, text) {
+            if key == "path" {
+                self.pages.pictures.remove(text.trim());
+            }
+            self.save_pages();
+            self.refresh_elements();
+        }
+    }
+
+    pub fn set_picture(&mut self, path: &str) {
+        self.pages.pictures.remove(path);
+        self.set_element_property("path", path);
+    }
+
+    pub(super) fn bind_selected(&mut self, id: &str) {
+        let current = self.current_page();
+        let Some(&index) = self.pages.selection.last() else {
+            return;
+        };
+        let Some(element) = self.pages.pages[current].elements.get_mut(index) else {
+            return;
+        };
+        element.value = id.to_string();
+        if let Some(window) = self.pages_global() {
+            window.global::<Pages>().set_picking(false);
+        }
+        self.save_pages();
+        self.refresh_elements();
+    }
+
+    pub fn page_export(&self, selected_only: bool) -> Option<(String, String)> {
+        let page = &self.pages.pages[self.current_page()];
+        let elements: Vec<Element> = if selected_only {
+            self.selected_sorted()
+                .into_iter()
+                .filter_map(|index| page.elements.get(index).cloned())
+                .collect()
+        } else {
+            page.elements.clone()
+        };
+        if elements.is_empty() {
+            return None;
+        }
+        let name_of = |id: &str| self.value_info(id).map(|info| info.title.clone());
+        let text = crate::pages::page_file::write(page, &elements, &name_of);
+        let name: String = page
+            .name
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        Some((format!("{name}.page"), text))
+    }
+
+    pub fn import_page_text(&mut self, text: &str, replace: bool) -> Result<(), String> {
+        let trimmed = text.trim_start_matches('\u{feff}').trim_start();
+        let mut grid = None;
+        let (name, elements, remarks) = if trimmed.starts_with('{') {
+            let exchange: Exchange = serde_json::from_str(trimmed)
+                .map_err(|error| trf("The file is not an Coldplate page: {0}", &[&error]))?;
+            if exchange.format != Exchange::FORMAT {
+                return Err(tr("The file is not an Coldplate page."));
+            }
+            let mut elements = exchange.elements;
+            for element in &mut elements {
+                element.upgrade_unversioned();
+                element.settle();
+            }
+            (exchange.name, elements, None)
+        } else {
+            let known = page_import::Known {
+                inputs: &self.play.inputs,
+                sensors: &self.play.sensors,
+            };
+            let imported = page_import::import(trimmed, known)?;
+            let sizes =
+                tr("Places and sizes are taken from the file as they are: one unit to one pixel.");
+            let remarks = match imported.remarks() {
+                Some(remarks) => format!("{remarks} {sizes}"),
+                None => sizes,
+            };
+            grid = Some(imported.page.grid);
+            (imported.page.name, imported.page.elements, Some(remarks))
+        };
+        if elements.is_empty() {
+            return Err(tr("The file has no elements in it."));
+        }
+        let current = self.current_page();
+        let page = &mut self.pages.pages[current];
+        if replace {
+            page.elements = elements;
+            if !name.is_empty() {
+                page.name = name.chars().take(40).collect();
+            }
+            if let Some(grid) = grid {
+                page.grid = grid;
+            }
+            self.pages.selection.clear();
+        } else {
+            let first = page.elements.len();
+            page.elements.extend(elements);
+            self.pages.selection = (first..page.elements.len()).collect();
+        }
+        self.pages.pictures.clear();
+        if let Some(window) = self.pages_global() {
+            window
+                .global::<Pages>()
+                .set_notice(remarks.unwrap_or_default().into());
+        }
+        self.save_pages();
+        self.refresh_pages();
+        Ok(())
+    }
+
+    pub(super) fn dismiss_notice(&mut self) {
+        if let Some(window) = self.pages_global() {
+            window.global::<Pages>().set_notice(SharedString::new());
+        }
+    }
+
+    pub(super) fn edit_finished(&mut self) {
+        if self.pages.unsaved {
+            self.save_pages();
+        }
+    }
+
+    pub(super) fn refresh_pages(&mut self) {
+        let pages = self
+            .pages
+            .pages
+            .iter()
+            .map(|page| PageInfo {
+                name: page.name.as_str().into(),
+                unlocked: page.unlocked,
+            })
+            .collect();
+        sync(&self.pages.page_model, pages);
+        self.refresh_desktop_mark();
+        self.refresh_elements();
+    }
+
+    pub fn page_name(&self, index: i32) -> Option<String> {
+        let index = usize::try_from(index).ok()?;
+        Some(self.pages.pages.get(index)?.name.clone())
+    }
+
+    pub fn show_page_named(&mut self, name: &str) -> bool {
+        let found = self.pages.pages.iter().position(|page| page.name == name);
+        if let Some(index) = found {
+            self.show_page(index as i32);
+        }
+        found.is_some()
+    }
+
+    pub fn reload_pages(&mut self) {
+        let Some(path) = self.pages.path.clone() else {
+            return;
+        };
+        let written = fs::metadata(&path).and_then(|file| file.modified()).ok();
+        if written == self.pages.read_at {
+            return;
+        }
+        self.pages.read_at = written;
+        let Some(stored) = fs::read_to_string(&path)
+            .ok()
+            .and_then(|text| PagesFile::parse(&text).ok())
+            .map(|file| file.pages)
+            .filter(|pages| !pages.is_empty())
+        else {
+            return;
+        };
+        let looked_at = self
+            .pages
+            .pages
+            .get(self.current_page())
+            .map(|page| page.name.clone());
+        self.pages.pages = stored;
+        self.pages.selection.clear();
+        let index = looked_at
+            .and_then(|name| self.pages.pages.iter().position(|page| page.name == name))
+            .unwrap_or(0);
+        if let Some(window) = self.window.upgrade() {
+            window.global::<Pages>().set_current(index as i32);
+        }
+        self.apply_lock();
+        self.refresh_pages();
+    }
+
+    pub(super) fn refresh_elements(&mut self) {
+        let current = self.current_page();
+        let count = self.pages.pages[current].elements.len();
+        self.pages.selection.retain(|index| *index < count);
+        self.pages.nested.resize_with(count, Nested::new);
+        let now = chrono::Local::now();
+        let drawn: Vec<Drawn> = self.pages.pages[current]
+            .elements
+            .iter()
+            .enumerate()
+            .map(|(index, element)| {
+                let mut drawn = self.draw_element(element, &now);
+                drawn.row.selected = self.pages.selection.contains(&index);
+                drawn
+            })
+            .collect();
+        let mut rows = Vec::with_capacity(count);
+        for (index, drawn) in drawn.into_iter().enumerate() {
+            let prims: Vec<Prim> = drawn
+                .prims
+                .iter()
+                .map(|prim| self.pages.prim_row(prim))
+                .collect();
+            let nested = &self.pages.nested[index];
+            sync(&nested.prims, prims);
+            sync(&nested.y_ticks, drawn.y_ticks);
+            sync(&nested.x_ticks, drawn.x_ticks);
+            sync(&nested.ring, drawn.ring);
+            sync(&nested.track, drawn.track);
+            let mut row = drawn.row;
+            row.ring.stretches = ModelRc::from(nested.ring.clone());
+            row.ring.track = ModelRc::from(nested.track.clone());
+            row.prims = ModelRc::from(nested.prims.clone());
+            row.y_ticks = ModelRc::from(nested.y_ticks.clone());
+            row.x_ticks = ModelRc::from(nested.x_ticks.clone());
+            rows.push(row);
+        }
+        sync(&self.pages.element_model, rows);
+        self.refresh_properties();
+        let charts: Vec<(String, u32)> = self.pages.pages[current]
+            .elements
+            .iter()
+            .filter_map(|element| match &element.look {
+                Look::LogChart { chart, refresh, .. } if !chart.is_empty() => {
+                    Some((chart.clone(), *refresh))
+                }
+                _ => None,
+            })
+            .collect();
+        if !charts.is_empty() {
+            self.refresh_page_charts(&charts);
+        }
+    }
+
+    fn refresh_properties(&mut self) {
+        self.refresh_page_settings();
+        let Some(window) = self.pages_global() else {
+            return;
+        };
+        let pages = window.global::<Pages>();
+        let current = self.current_page();
+        let lead = self.pages.selection.last().copied();
+        let element = lead.and_then(|index| self.pages.pages[current].elements.get(index));
+        pages.set_selected(lead.map_or(-1, |index| index as i32));
+        pages.set_selected_count(self.pages.selection.len() as i32);
+        let Some(element) = element else {
+            self.pages.property_model.set_vec(Vec::new());
+            pages.set_selected_kind(SharedString::new());
+            return;
+        };
+        pages.set_selected_kind(element.description().into());
+        let bound = !matches!(&element.look, Look::Drawing { node } if !node.uses_value())
+            && !matches!(element.look, Look::LogChart { .. });
+        pages.set_selected_bound(bound);
+        let title = self.value_info(&element.value).map_or_else(
+            || {
+                if element.value.is_empty() {
+                    // i18n: stands where the value an element shows is named
+                    tr("nothing yet")
+                } else {
+                    // i18n: {0} is the ID of a value that nothing gives right now
+                    trf("{0} (not there now)", &[&element.value])
+                }
+            },
+            |info| info.title.clone(),
+        );
+        pages.set_selected_value(title.into());
+        let rows = properties(
+            element,
+            &self.data.chart_names(),
+            &self.controls_of(&element.value),
+        );
+        sync_props(&self.pages.property_model, rows);
+    }
+
+    fn time_labels(
+        now: &chrono::DateTime<chrono::Local>,
+        visible: usize,
+        width: f32,
+        size: f32,
+    ) -> Vec<(f32, String)> {
+        use chrono::Timelike as _;
+        if visible < 2 || width < 120.0 {
+            return Vec::new();
+        }
+        let room = size * 7.5;
+        let most = (width / room).floor().max(1.0) as usize;
+        let step = [60, 120, 180, 300, 600, 900]
+            .into_iter()
+            .find(|step| visible / step <= most)
+            .unwrap_or(900);
+        let fine = [10, 15, 20, 30]
+            .into_iter()
+            .find(|step| visible / step <= (width / (size * 6.0)).floor() as usize)
+            .filter(|_| visible / 60 < 3);
+        let step = fine.unwrap_or(step);
+        let format = if step < 60 { "%H:%M:%S" } else { "%H:%M" };
+        let seconds_now = (now.minute() * 60 + now.second()) as usize;
+        let mut labels = Vec::new();
+        let mut age = seconds_now % step;
+        while age < visible {
+            let time = *now - chrono::Duration::seconds(age as i64);
+            labels.push((
+                1.0 - age as f32 / (visible - 1) as f32,
+                time.format(format).to_string(),
+            ));
+            age += step;
+        }
+        labels
+    }
+
+    fn draw_element(&self, element: &Element, now: &chrono::DateTime<chrono::Local>) -> Drawn {
+        let info = self.value_info(&element.value);
+        let reading = self.reading(&element.value);
+        let mut drawn = Drawn {
+            row: PageElement {
+                kind: 8,
+                x: element.x,
+                y: element.y,
+                w: element.w,
+                h: element.h,
+                opacity: element.opacity,
+                missing: reading.is_none(),
+                ..PageElement::default()
+            },
+            prims: Vec::new(),
+            y_ticks: Vec::new(),
+            x_ticks: Vec::new(),
+            ring: Vec::new(),
+            track: Vec::new(),
+        };
+        let name = info.map_or(element.value.as_str(), |info| info.title.as_str());
+        let unit = info.map_or("", |info| info.unit);
+        let number = |decimals: Option<u8>| match (reading, info) {
+            (Some(value), Some(info)) => {
+                let decimals = decimals.map_or(info.decimals, usize::from);
+                format!("{value:.decimals$}")
+            }
+            _ => NO_VALUE.to_string(),
+        };
+        let with_unit = |number: &str| {
+            if unit.is_empty() {
+                number.to_string()
+            } else {
+                format!("{number} {unit}")
+            }
+        };
+        let (w, h) = (element.w, element.h);
+
+        match &element.look {
+            Look::Ring(look) => {
+                let inside = |offset: f32, size: f32| {
+                    let reach = (h / 2.0 - size * 0.65).max(0.0);
+                    offset.clamp(-reach, reach)
+                };
+                let span = (look.high - look.low).max(f64::MIN_POSITIVE);
+                let value = look.fixed.or(reading);
+                let row = &mut drawn.row;
+                row.kind = 0;
+                row.title = if look.show_title {
+                    look.title.as_deref().unwrap_or(name).into()
+                } else {
+                    SharedString::new()
+                };
+                row.value = match (look.show_value, look.fixed) {
+                    (false, _) => SharedString::new(),
+                    (true, Some(fixed)) => {
+                        let decimals = look
+                            .decimals
+                            .map_or(info.map_or(1, |info| info.decimals), usize::from);
+                        format!("{fixed:.decimals$}").into()
+                    }
+                    (true, None) => number(look.decimals).into(),
+                };
+                row.unit = if look.show_unit {
+                    look.unit.as_deref().unwrap_or(unit).into()
+                } else {
+                    SharedString::new()
+                };
+                row.thickness = look.thickness;
+                row.start = look.start;
+                row.sweep = look.sweep;
+                row.show_range = look.show_range;
+                row.low = format!("{}", look.low).into();
+                row.high = format!("{}", look.high).into();
+                row.size = look.value_size;
+                row.title_size = look.title_size;
+                row.fraction = value.map_or(0.0, |value| ((value - look.low) / span) as f32);
+                row.ring = RingFace {
+                    cap: match look.cap {
+                        Cap::Round => 0,
+                        Cap::Flat => 1,
+                        Cap::Triangle => 2,
+                    },
+                    animate: look.animate,
+                    value_colour: color(look.value_colour),
+                    value_offset: inside(look.value_offset, look.value_size),
+                    unit_size: look.unit_size,
+                    unit_colour: color(look.unit_colour),
+                    unit_below: look.unit_below,
+                    unit_gap: look.unit_gap,
+                    title_colour: color(look.title_colour),
+                    title_offset: inside(look.title_offset, look.title_size),
+                    range_size: look.range_size,
+                    range_colour: color(look.range_colour),
+                    range_offset: inside(look.range_offset, look.range_size),
+                    range_gap: look
+                        .range_gap
+                        .min(
+                            w - render::likely_width(
+                                row.low.chars().count() + row.high.chars().count(),
+                                look.range_size,
+                            ) - 4.0,
+                        )
+                        .max(0.0),
+                    ..RingFace::default()
+                };
+                let range = (look.low, look.high);
+                let at = value.unwrap_or(look.low);
+                drawn.ring = ring_stretches(ring::stretches(
+                    &look.foreground(),
+                    look.blend,
+                    range,
+                    look.sweep,
+                    at,
+                ));
+                drawn.track = ring_stretches(ring::stretches(
+                    &look.background(),
+                    look.blend,
+                    range,
+                    look.sweep,
+                    at,
+                ));
+            }
+            Look::Value(look) => {
+                let title = look.title.as_deref().unwrap_or(name);
+                let text = number(look.decimals);
+                let visible = (usize::from(look.minutes.max(1)) * 60).min(super::HISTORY_LEN);
+                let marked = look.style == Style::Gauge && look.marker;
+                let needs_history = look.style == Style::Chart || look.statistics || marked;
+                let history = if needs_history {
+                    self.readings(&element.value)
+                } else {
+                    Vec::new()
+                };
+                let window = &history[history.len().saturating_sub(visible)..];
+                let shown = Shown {
+                    title,
+                    number: &text,
+                    unit,
+                    statistics: if look.statistics || marked {
+                        render::statistics(window)
+                    } else {
+                        None
+                    },
+                    decimals: look
+                        .decimals
+                        .map_or(info.map_or(1, |info| info.decimals), usize::from),
+                };
+                let span = (look.high - look.low).max(f64::MIN_POSITIVE);
+                let fraction = reading.map(|value| ((value - look.low) / span) as f32);
+                match look.style {
+                    Style::Headline => drawn.prims = render::headline(look, w, h, &shown),
+                    Style::Text => drawn.prims = render::text_box(look, w, h, &shown),
+                    Style::Gauge => drawn.prims = render::dial(look, w, h, &shown, fraction),
+                    Style::Bar => {
+                        let fraction = fraction.unwrap_or(0.0).clamp(0.0, 1.0);
+                        let plan = render::bar(look, w, h, &shown, fraction);
+                        drawn.prims = plan.prims;
+                        let row = &mut drawn.row;
+                        row.kind = 5;
+                        row.title = if look.show_title {
+                            title.into()
+                        } else {
+                            SharedString::new()
+                        };
+                        row.text = with_unit(&text).into();
+                        row.fraction = fraction;
+                        row.upright = look.upright;
+                        row.steps = look.steps;
+                        (row.plot_x, row.plot_y, row.plot_w, row.plot_h) = plan.bar;
+                        row.line = plan.lit.into();
+                        row.area = plan.unlit.into();
+                        row.line_colour = color(look.line);
+                        row.track = color(look.bar_back);
+                        row.background = slint::Brush::SolidColor(color(look.background));
+                    }
+                    Style::Chart => {
+                        let draft = render::chart(look, w, h, &shown, window, &[]);
+                        let labels = if look.x_axis && look.x_labels {
+                            Self::time_labels(now, visible, draft.plot.2, look.axis_size)
+                        } else {
+                            Vec::new()
+                        };
+                        let plan = render::chart(look, w, h, &shown, window, &labels);
+                        let (plot_x, plot_y, plot_w, plot_h) = plan.plot;
+                        let range = (plan.high - plan.low) as f32;
+                        let line = chart::history(
+                            history
+                                .iter()
+                                .map(|value| value.map(|value| value - plan.low as f32)),
+                            range,
+                            plot_w,
+                            plot_h,
+                            visible,
+                        );
+                        drawn.y_ticks = plan
+                            .y_ticks
+                            .iter()
+                            .map(|position| AxisTick {
+                                position: *position,
+                                text: SharedString::new(),
+                            })
+                            .collect();
+                        drawn.x_ticks = labels
+                            .iter()
+                            .map(|(position, _)| AxisTick {
+                                position: *position,
+                                text: SharedString::new(),
+                            })
+                            .collect();
+                        drawn.prims = plan.prims;
+                        let row = &mut drawn.row;
+                        row.kind = 1;
+                        row.area = line.area.into();
+                        row.line = line.line.into();
+                        row.pan_max = line.pan_max;
+                        row.plot_x = plot_x;
+                        row.plot_y = plot_y;
+                        row.plot_w = plot_w;
+                        row.plot_h = plot_h;
+                        row.line_colour = color(look.line);
+                        row.line_width = look.line_width;
+                        row.area_low = color(look.area[0]);
+                        row.area_high = color(look.area[usize::from(look.area_blend)]);
+                        row.axis_colour = color(look.axis);
+                        row.x_axis = look.x_axis;
+                        row.y_axis = look.y_axis;
+                        row.grid_colour = color(look.grid);
+                        row.background = slint::Brush::SolidColor(color(look.background));
+                    }
+                }
+            }
+            Look::Number(look) => {
+                let text = number(look.decimals);
+                let shown = Shown {
+                    title: name,
+                    number: &text,
+                    unit,
+                    statistics: None,
+                    decimals: 0,
+                };
+                drawn.prims = render::number(look, w, h, &shown);
+            }
+            Look::Name(look) => {
+                let shown = match info {
+                    Some(info) => info.title.as_str(),
+                    None => look.fallback.as_str(),
+                };
+                drawn.prims = render::name(look, w, h, shown);
+            }
+            Look::Fan { colour } => self.draw_fan(element, *colour, info, &mut drawn),
+            Look::LogChart {
+                chart, background, ..
+            } => {
+                drawn.row.kind = 9;
+                drawn.prims = self.log_chart_prims(chart, w, h, *background);
+            }
+            Look::Drawing { node } => {
+                let bound = Bound {
+                    name,
+                    value: reading,
+                    unit,
+                    decimals: info.map_or(0, |info| info.decimals),
+                    language: usize::from(i18n::language().starts_with("de")),
+                };
+                drawn.prims = drawing::lay_out(node, w, h, &bound);
+            }
+            Look::Control {
+                handle,
+                to,
+                label,
+                control,
+                face,
+            } => {
+                let controls = self.controls_of(&element.value);
+                let used = controls.iter().find(|known| &known.id == control);
+                let row = &mut drawn.row;
+                row.kind = match (used.map(|used| used.kind), handle) {
+                    (Some(ControlKind::Slider), _) => 10,
+                    (Some(ControlKind::Button | ControlKind::Action), _) => 11,
+                    (Some(ControlKind::Dial), _) => 13,
+                    (Some(ControlKind::Number), _) | (None, Handle::Field) => 14,
+                    (None, Handle::Slider) => 10,
+                    (None, Handle::Button) => 11,
+                    (None, Handle::Switch) => 12,
+                };
+                row.title = match (face.show_name, label.is_empty(), used) {
+                    (false, _, _) => SharedString::new(),
+                    (true, false, _) => label.as_str().into(),
+                    (true, true, Some(used)) if used.kind.presses() => used.name.as_str().into(),
+                    (true, true, _) => name.into(),
+                };
+                row.text = if face.show_value {
+                    with_unit(&number(None)).into()
+                } else {
+                    SharedString::new()
+                };
+                let icon = used
+                    .map(|used| used.icon.as_str())
+                    .filter(|icon| !icon.is_empty())
+                    .unwrap_or_else(|| self.input_icon(&element.value));
+                row.icon = if face.show_icon {
+                    super::play::outline(icon).into()
+                } else {
+                    SharedString::new()
+                };
+                row.icon_size = face.icon_size;
+                row.colour = color(face.colour);
+                row.size = face.size;
+                row.background = slint::Brush::SolidColor(color(crate::pages::model::TILE));
+                let (low, high, step) = self.input_range(&element.value);
+                row.control_low = (low * 100.0).round() as i32;
+                row.control_high = if used.is_none() && *handle == Handle::Button {
+                    (to * 100.0).round() as i32
+                } else {
+                    (high * 100.0).round() as i32
+                };
+                row.control_step = (step * 100.0).round().max(1.0) as i32;
+                row.control_value = self
+                    .reading_raw(&element.value)
+                    .map_or(row.control_low, |value| (value * 100.0).round() as i32);
+            }
+        }
+        drawn
+    }
+
+    fn draw_fan(
+        &self,
+        element: &Element,
+        colour: Colour,
+        info: Option<&ValueInfo>,
+        drawn: &mut Drawn,
+    ) {
+        let row = &mut drawn.row;
+        let source = Source::parse(&element.value, &self.host_sensors, &self.host_sources);
+        let reading = self.reading(&element.value);
+        let mut scale = info.map_or(100.0, |info| info.scale);
+        if let (Some(Source::Fan(fan, FanValue::Speed)), Some(settings)) = (source, &self.shown) {
+            scale = f64::from(settings.get(Setting::ChartMaximumSpeed(fan))).max(1.0);
+        }
+        row.kind = 3;
+        let title = info.map_or(element.value.as_str(), |info| info.title.as_str());
+        let value = info.map_or_else(|| NO_VALUE.to_string(), |info| info.text(reading));
+        row.title = title.into();
+        row.colour = color(colour);
+        let dim = |channel: u8| (f32::from(channel) * 0.38 + 14.0) as u8;
+        row.area_low =
+            Color::from_rgb_u8(dim(colour.red()), dim(colour.green()), dim(colour.blue()));
+        row.scale = scale as f32;
+        let (plot_w, plot_h) = (element.w - FAN_MARGINS.0, element.h - FAN_MARGINS.1);
+        if plot_w >= 2.0 && plot_h >= 2.0 {
+            let readings = self.readings(&element.value);
+            let shown = &readings[readings.len().saturating_sub(FAN_SAMPLES)..];
+            let chart = chart::history(
+                shown.iter().copied(),
+                scale as f32,
+                plot_w,
+                plot_h,
+                FAN_SAMPLES,
+            );
+            row.area = chart.area.into();
+            row.line = chart.line.into();
+            row.plot_w = plot_w;
+            row.plot_h = plot_h;
+            row.pan_max = chart.pan_max;
+        }
+        let mut sides = [String::new(), String::new(), String::new()];
+        if let Some(Source::Fan(fan, _)) = source {
+            for (side, key) in sides.iter_mut().zip(["current", "voltage", "power"]) {
+                let id = format!("octo/fan{}/{key}", fan.number());
+                if let Some(info) = self.catalogue.iter().find(|info| info.id == id) {
+                    *side = info.text(self.reading(&id));
+                }
+            }
+            let output = self.reading(&format!("octo/fan{}/output", fan.number()));
+            row.fraction = output.map_or(0.0, |percent| (percent / 100.0) as f32);
+        }
+        drawn.prims = render::fan_words(
+            (element.w, element.h),
+            title,
+            &value,
+            scale as f32,
+            [&sides[0], &sides[1], &sides[2]],
+            &format!("{:.0} %", row.fraction * 100.0),
+            colour,
+        );
+    }
+
+    fn controls_of(&self, value: &str) -> Vec<InputControl> {
+        value
+            .strip_prefix("host/input/")
+            .and_then(|id| self.play.inputs.iter().find(|input| input.id == id))
+            .map_or_else(Vec::new, |input| input.controls.clone())
+    }
+
+    fn input_icon(&self, value: &str) -> &str {
+        value
+            .strip_prefix("host/input/")
+            .and_then(|id| self.play.inputs.iter().find(|input| input.id == id))
+            .map_or("", |input| input.icon.as_str())
+    }
+
+    pub(super) fn control_used(&mut self, index: i32, hundredths: i32) {
+        let current = self.current_page();
+        let Some(element) = usize::try_from(index)
+            .ok()
+            .and_then(|index| self.pages.pages[current].elements.get(index))
+        else {
+            return;
+        };
+        let id = element.value.clone();
+        let pressed = match &element.look {
+            Look::Control { control, .. } => self
+                .controls_of(&id)
+                .into_iter()
+                .find(|known| &known.id == control && known.kind.presses()),
+            _ => None,
+        };
+        match (pressed, id.strip_prefix("host/input/")) {
+            (Some(control), Some(input)) => {
+                let input = input.to_string();
+                self.press_control(&input, &control.id);
+            }
+            _ => self.set_input_value(&id, f64::from(hundredths) / 100.0),
+        }
+    }
+}

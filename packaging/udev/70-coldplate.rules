@@ -1,0 +1,11 @@
+# Coldplate: let the logged-in desktop user talk to Aqua Computer devices
+# (USB vendor ID 0c70) without root.
+#
+# This file must sort before 73-seat-late.rules, which is where udev applies
+# the "uaccess" tag.
+
+# HID interface: settings and telemetry reports.
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c70", TAG+="uaccess"
+
+# Raw USB device node: the vendor bulk interface.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0c70", TAG+="uaccess"

@@ -1,0 +1,768 @@
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use coldplate_engine::config::{Automation, Config};
+use coldplate_engine::effects::{Delivery, Doer, Errand, Mail, Message, Note};
+use coldplate_engine::play::Clock;
+use coldplate_engine::session::{Port, Session};
+use coldplate_ipc::graph::{Block, Graph, Input, Kind};
+use coldplate_ipc::i18n::tr;
+use coldplate_ipc::{
+    Accounts, Action, Category, ControlKind, DeviceInfo, Event, HostSensorInfo, InputControl,
+    InputValue, LogSet, MailAccount, MqttAccount, OutputAction, Power, Press, Request, Unit,
+    VirtualSensor,
+};
+use coldplate_proto::checksum::seal_report;
+use coldplate_proto::octo::{
+    CONTROLLERS_PER_STRIP, CurvePoint, FIRST_STRIP_CHANNEL, Fan, FanStatus, LedController,
+    LedRecord, NAMES_REPORT_ID, NAMES_REPORT_LEN, NameSlot, Names, OVERRIDE_CHANNELS, Override,
+    SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STRIP_COUNT, Setting, Settings, SoftwareSensor,
+    SoftwareSensorValue, Status, StripStatus, Temperature, TemperatureSensor, strip_of,
+};
+
+use crate::client::{Backend, Deliver, Incoming};
+use crate::firmware::{Firmware, SoftwareSensors};
+
+const HISTORY: u64 = 900;
+const FULL_SPEED: [f32; 8] = [
+    1680.0, 1450.0, 1380.0, 1335.0, 1465.0, 1360.0, 2780.0, 1500.0,
+];
+
+pub struct Demo {
+    requests: Sender<Asked>,
+}
+
+enum Asked {
+    Request(Request),
+    Stop,
+    Start { safe_mode: bool },
+}
+
+impl Backend for Demo {
+    fn send(&self, request: Request) {
+        let _ = self.requests.send(Asked::Request(request));
+    }
+
+    fn stop_service(&self) {
+        let _ = self.requests.send(Asked::Stop);
+    }
+
+    fn start_service(&self, safe_mode: bool) {
+        let _ = self.requests.send(Asked::Start { safe_mode });
+    }
+}
+
+pub fn start(deliver: Deliver, live: bool) -> Demo {
+    let (requests, queue) = mpsc::channel();
+    thread::spawn(move || run(&queue, &deliver, live));
+    Demo { requests }
+}
+
+fn run(queue: &Receiver<Asked>, deliver: &Deliver, live: bool) {
+    let mut device = Device::new();
+    let connect = |device: &mut Device| {
+        deliver(Incoming::Connected);
+        for event in device.snapshot() {
+            deliver(Incoming::Event(event));
+        }
+    };
+    connect(&mut device);
+    let mut running = true;
+    let mut next = Instant::now() + Duration::from_secs(1);
+    loop {
+        match queue.recv_timeout(next.saturating_duration_since(Instant::now())) {
+            Ok(Asked::Request(request)) if running => {
+                for event in device.handle(request) {
+                    deliver(Incoming::Event(event));
+                }
+            }
+            Ok(Asked::Request(_)) => {}
+            Ok(Asked::Stop) => {
+                if std::mem::take(&mut running) {
+                    deliver(Incoming::Disconnected);
+                }
+            }
+            Ok(Asked::Start { safe_mode }) => {
+                if !running {
+                    running = true;
+                    if safe_mode {
+                        device.enter_safe_mode();
+                    }
+                    connect(&mut device);
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                next += Duration::from_secs(1);
+                if live && running {
+                    for event in device.sample(now()) {
+                        deliver(Incoming::Event(event));
+                    }
+                }
+            }
+            Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
+}
+
+struct Noise(u32);
+
+impl Noise {
+    fn next(&mut self) -> f32 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 17;
+        self.0 ^= self.0 << 5;
+        (self.0 >> 8) as f32 / (1 << 24) as f32 - 0.5
+    }
+}
+
+#[derive(Default)]
+struct Quiet {
+    tests: Vec<Errand>,
+}
+
+impl Doer for Quiet {
+    fn sound(&mut self, _sound: &str) {}
+
+    fn notify(&mut self, _note: &Note) {}
+
+    fn journal(&mut self, _source: &str, _text: &str, _category: Category) {}
+
+    fn start_unit(&mut self, _unit: &str) {}
+
+    fn command(&mut self, _command: &str) {}
+
+    fn power(&mut self, _what: Power) {}
+
+    fn mail(&mut self, _account: &MailAccount, _mail: &Mail, errand: Errand) {
+        if matches!(errand, Errand::Test(..)) {
+            self.tests.push(errand);
+        }
+    }
+
+    fn mqtt(&mut self, _account: &MqttAccount, _message: &Message, errand: Errand) {
+        if matches!(errand, Errand::Test(..)) {
+            self.tests.push(errand);
+        }
+    }
+
+    fn delivered(&mut self) -> Vec<Delivery> {
+        self.tests
+            .drain(..)
+            .map(|errand| Delivery {
+                errand,
+                // i18n: the outcome of the test of an account in the demo, which has no network
+                result: Err(tr("the demo sends nothing")),
+            })
+            .collect()
+    }
+
+    fn processes(&mut self) -> HashSet<String> {
+        HashSet::new()
+    }
+
+    fn clock(&self) -> Clock {
+        use chrono::{Datelike as _, Timelike as _};
+        let now = chrono::Local::now();
+        Clock {
+            seconds: now.num_seconds_from_midnight(),
+            weekday: now.weekday().num_days_from_monday() as u8,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Spin {
+    turns: bool,
+    since: u8,
+    reading: u16,
+    stalled: u8,
+}
+
+impl Spin {
+    const STOPS: f32 = 0.05;
+    const STARTS: f32 = 0.10;
+
+    fn signal(&self) -> bool {
+        if self.turns {
+            self.since >= 2
+        } else {
+            self.reading > 0
+        }
+    }
+
+    fn second(&mut self, power: f32, speed: f32) -> bool {
+        if self.turns && power <= Self::STOPS {
+            *self = Self {
+                turns: false,
+                since: 0,
+                ..*self
+            };
+        } else if !self.turns && power >= Self::STARTS {
+            *self = Self {
+                turns: true,
+                since: 0,
+                ..*self
+            };
+        }
+        self.since = self.since.saturating_add(1);
+        if self.turns {
+            self.reading = speed as u16;
+        } else if self.since > 3 {
+            self.reading = 0;
+        }
+        self.stalled = if power > 0.0 && self.reading == 0 {
+            self.stalled.saturating_add(1)
+        } else {
+            0
+        };
+        self.stalled >= 5
+    }
+}
+
+struct Hardware {
+    settings: Settings,
+    names: Names,
+    fed: SoftwareSensors,
+    overrides: [Override; Fan::COUNT],
+    strip_scales: [u16; STRIP_COUNT],
+}
+
+type DeviceError = coldplate_engine::session::DeviceError;
+
+impl Port for Hardware {
+    fn read_settings(&mut self) -> Result<Settings, DeviceError> {
+        Ok(self.settings.clone())
+    }
+
+    fn write_settings(&mut self, settings: &Settings) -> Result<(), DeviceError> {
+        self.settings = settings.clone();
+        Ok(())
+    }
+
+    fn read_names(&mut self) -> Result<Names, DeviceError> {
+        Ok(self.names.clone())
+    }
+
+    fn query(&mut self) -> Result<u8, DeviceError> {
+        Ok(self.settings.get(Setting::ActiveProfile) as u8)
+    }
+
+    fn write_names(&mut self, names: &Names) -> Result<(), DeviceError> {
+        self.names = names.clone();
+        Ok(())
+    }
+
+    fn save(&mut self) -> Result<(), DeviceError> {
+        Ok(())
+    }
+
+    fn send_software_sensors(
+        &mut self,
+        values: &[Option<SoftwareSensorValue>; SoftwareSensor::COUNT],
+    ) -> Result<(), DeviceError> {
+        self.fed.supply(values);
+        Ok(())
+    }
+
+    fn send_overrides(
+        &mut self,
+        overrides: &[Override; OVERRIDE_CHANNELS],
+    ) -> Result<(), DeviceError> {
+        self.overrides
+            .copy_from_slice(&overrides[..FIRST_STRIP_CHANNEL]);
+        for (scale, strip) in self
+            .strip_scales
+            .iter_mut()
+            .zip(&overrides[FIRST_STRIP_CHANNEL..])
+        {
+            *scale = strip.output_scale as u16;
+        }
+        Ok(())
+    }
+}
+
+pub struct Device {
+    session: Session,
+    hardware: Hardware,
+    noise: Noise,
+    firmware: Firmware,
+    water: f32,
+    cpu: f32,
+    speeds: [f32; 8],
+    fans: [Spin; 8],
+    uptime: u32,
+    folder: PathBuf,
+}
+
+fn host_sensors() -> Vec<HostSensorInfo> {
+    [
+        ("demo/cpu", "CPU", Unit::Celsius),
+        ("demo/gpu", "Graphics card", Unit::Celsius),
+        ("demo/disk", "Disk", Unit::Celsius),
+    ]
+    .into_iter()
+    .map(|(id, name, unit)| HostSensorInfo {
+        id: id.into(),
+        name: name.into(),
+        unit,
+        folder: Vec::new(),
+    })
+    .collect()
+}
+
+const FACTORY_LED_RECORDS: [&str; CONTROLLERS_PER_STRIP] = [
+    "00000f030000ffff0f19000003e80164000003e801ff0032006400000000000000000000000000000000000000000000ffff0000ffff0000ffff0000ffff0000ffff0000ffff",
+    "000f0f080000ffff0f19000003e80164000003e801ff0019002800140000000000000000000000000000000000000000000f03e7ffff00feffff0000ffff0000ffff0000ffff",
+    "001e0f0b0000ffff0f19000003e80164000003e801ff001e0028000100060050000000000000000000000000000002ff02ff01fbffff0525ffff00c5ffff03f5ffff05f3ffff",
+    "002d0f130000ffff0f19000003e80164000003e801ff0019000a0005000500190000000000000000000000000000000000ff0200ff780000ffff0000ffff0000ffff0000ffff",
+    "003c0f040006ffff0f19000003e80164000003e801ff0028000500000000000000000000000000000000000000000000000f0000ffff01fdffff03ffffff00faffff01ce10ff",
+    "004b0f0f0000ffff0f19000003e80164000003e801ff00280004001e001e0000000000000000000000000000000000000000007800780000ffff0000ffff0000ffff0000ffff",
+];
+
+pub fn factory_led_record(controller: LedController) -> LedRecord {
+    let record = FACTORY_LED_RECORDS[controller.index() % CONTROLLERS_PER_STRIP];
+    let bytes: Vec<u8> = (0..record.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&record[at..at + 2], 16).expect("hexadecimal"))
+        .collect();
+    let mut record = LedRecord::parse(&bytes).expect("a whole record");
+    record.strip = strip_of(controller) as u8;
+    record
+}
+
+fn hardware() -> Hardware {
+    let mut report = vec![0u8; SETTINGS_REPORT_LEN];
+    report[0] = SETTINGS_REPORT_ID;
+    report[2] = 2;
+    seal_report(&mut report);
+    let mut settings = Settings::from_report(&report).expect("a sealed report is valid");
+    let mut set = |setting: Setting, value: i32| {
+        settings
+            .set(setting, value)
+            .expect("sample values are in range");
+    };
+    for fan in Fan::all() {
+        let mode = match fan.number() {
+            3 | 7 => 2,
+            8 => 0,
+            _ => 5,
+        };
+        set(Setting::Mode(fan), mode);
+        set(Setting::Source(fan), 0);
+        set(Setting::MinimumPower(fan), 300);
+        set(Setting::MaximumPower(fan), 10_000);
+        set(Setting::FallbackPower(fan), 10_000);
+        set(Setting::ChartMaximumSpeed(fan), 2000);
+        set(Setting::TargetTemperature(fan), 3500);
+        set(Setting::FactorP(fan), 1400);
+        set(Setting::FactorI(fan), 1200);
+        set(Setting::ResetTime(fan), 40);
+        set(Setting::Hysteresis(fan), 20);
+        set(Setting::StartupTemperature(fan), 1350);
+        for point in CurvePoint::all() {
+            let along = point.index() as f32 / 15.0;
+            set(
+                Setting::CurveTemperature(fan, point),
+                1000 + 233 * point.index() as i32,
+            );
+            set(
+                Setting::CurvePower(fan, point),
+                (300.0 + 8700.0 * along.powf(2.2)) as i32,
+            );
+        }
+    }
+    set(
+        Setting::ChartMaximumSpeed(Fan::new(6).expect("fan 7 exists")),
+        3000,
+    );
+    for sensor in TemperatureSensor::all() {
+        set(Setting::TemperatureAlarmLimit(sensor), 5000);
+    }
+    set(Setting::FlowPulsesPerLitre, 169);
+    set(Setting::FlowAlarmLimit, 350);
+    set(Setting::SignalOutput, 1);
+    set(Setting::ActiveProfile, 1);
+    set(Setting::LedBrightness, 255);
+    for controller in LedController::all() {
+        for (field, value) in factory_led_record(controller).fields() {
+            set(Setting::Led(controller, field), value);
+        }
+    }
+
+    let mut report = vec![0u8; NAMES_REPORT_LEN];
+    report[0] = NAMES_REPORT_ID;
+    seal_report(&mut report);
+    let mut names = Names::from_report(&report).expect("a sealed report is valid");
+    let mut name = |slot: NameSlot, text: String| {
+        names.set(slot, &text).expect("sample names fit");
+    };
+    for fan in Fan::all() {
+        let text = if fan.number() == 7 {
+            "Pump".to_string()
+        } else {
+            format!("Fan {}", fan.number())
+        };
+        name(NameSlot::Fan(fan), text);
+    }
+    for sensor in TemperatureSensor::all() {
+        let text = if sensor.number() == 1 {
+            "Water Temperature".to_string()
+        } else {
+            format!("Sensor {}", sensor.number())
+        };
+        name(NameSlot::TemperatureSensor(sensor), text);
+    }
+    name(NameSlot::Flow, "Flow".to_string());
+    for sensor in SoftwareSensor::all() {
+        name(
+            NameSlot::SoftwareSensor(sensor),
+            format!("Soft. Sensor {}", sensor.number()),
+        );
+    }
+    Hardware {
+        settings,
+        names,
+        fed: SoftwareSensors::default(),
+        overrides: [Override::NONE; Fan::COUNT],
+        strip_scales: [1000; STRIP_COUNT],
+    }
+}
+
+fn graph_of(first: Kind, second: Kind, joint: Kind) -> Graph {
+    let mut joint = Block::new(4, joint, 330.0, 110.0);
+    joint.set_input(0, Input::From { from: 2 });
+    joint.set_input(1, Input::From { from: 3 });
+    let mut out = Block::new(1, Kind::Out, 600.0, 110.0);
+    out.set_input(0, Input::From { from: 4 });
+    Graph {
+        blocks: vec![
+            out,
+            Block::new(2, first, 60.0, 50.0),
+            Block::new(3, second, 60.0, 190.0),
+            joint,
+        ],
+    }
+}
+
+fn accounts() -> Accounts {
+    Accounts {
+        mail: vec![MailAccount {
+            name: "Home mail".into(),
+            server: "smtp.example.org".into(),
+            port: coldplate_ipc::play::MAIL_PORT,
+            user: "me@example.org".into(),
+            from: "me@example.org".into(),
+            sender_name: "Coldplate".into(),
+            ..MailAccount::default()
+        }],
+        mqtt: vec![MqttAccount {
+            name: "Home broker".into(),
+            server: "broker.local".into(),
+            port: coldplate_ipc::play::MQTT_PORT,
+            ..MqttAccount::default()
+        }],
+    }
+}
+
+fn automation() -> Automation {
+    let source = |value: &str| Kind::source(value.to_string());
+    Automation {
+        inputs: vec![InputValue {
+            id: "boost".into(),
+            name: "Fan boost".into(),
+            active: true,
+            unit: Unit::Percent,
+            decimals: 0,
+            minimum: 0.0,
+            maximum: 100.0,
+            startup: 25.0,
+            restore: false,
+            controls: vec![
+                InputControl {
+                    tray: true,
+                    ..InputControl::slider()
+                },
+                InputControl {
+                    id: "button".into(),
+                    kind: ControlKind::Button,
+                    name: "Step up".into(),
+                    press: Press::Loop,
+                    value: 25.0,
+                    tray: true,
+                    icon: "plus".into(),
+                },
+                InputControl {
+                    id: "action".into(),
+                    kind: ControlKind::Action,
+                    name: "Back to start".into(),
+                    press: Press::Reset,
+                    value: 0.0,
+                    tray: false,
+                    icon: "reset".into(),
+                },
+            ],
+            icon: "fan".into(),
+        }],
+        sensors: vec![VirtualSensor {
+            id: "hottest".into(),
+            name: "Hottest part".into(),
+            active: true,
+            unit: Unit::Celsius,
+            keep: false,
+            graph: graph_of(
+                source("host/demo/cpu"),
+                source("host/demo/gpu"),
+                Kind::Larger,
+            ),
+        }],
+        actions: vec![OutputAction {
+            name: "Water is warm".into(),
+            active: true,
+            graph: graph_of(
+                source("octo/sensor1"),
+                Kind::Constant { value: 45.0 },
+                Kind::Greater,
+            ),
+            action: Action::Notification {
+                title: "Coldplate".into(),
+                text: "The water is warmer than 45 °C.".into(),
+                seconds: coldplate_ipc::play::DISPLAY_SECONDS,
+                sound: String::new(),
+            },
+            category: Category::Warning,
+            delay: 5,
+            limit: 60,
+            repeat: 0,
+            log: true,
+        }],
+        ..Automation::default()
+    }
+}
+
+impl Device {
+    pub fn new() -> Self {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let folder = std::env::temp_dir().join(format!(
+            "coldplate-demo-{}-{}",
+            std::process::id(),
+            COUNT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let config = Config {
+            logs: vec![LogSet {
+                id: "cooling".into(),
+                name: "Cooling".into(),
+                values: vec!["octo/sensor1".into(), "octo/fan7/speed".into()],
+                ..LogSet::default()
+            }],
+            play: automation(),
+            accounts: accounts(),
+            ..Config::default()
+        };
+        let mut hardware = hardware();
+        let mut session = Session::new(
+            config,
+            Some(folder.join("config").join("engine.toml")),
+            folder.join("data"),
+            host_sensors(),
+            Box::new(Quiet::default()),
+        );
+        session
+            .connected(
+                &mut hardware,
+                DeviceInfo {
+                    name: "OCTO".into(),
+                    serial: "00000-00000".into(),
+                    firmware: 1021,
+                    hardware: 1000,
+                },
+            )
+            .expect("the made-up device answers");
+        let mut device = Self {
+            session,
+            hardware,
+            noise: Noise(0x2F6E_2B1D),
+            firmware: Firmware::default(),
+            water: 33.5,
+            cpu: 52.0,
+            speeds: [0.0; 8],
+            fans: [Spin::default(); 8],
+            uptime: 0,
+            folder,
+        };
+        let end = now();
+        for second in 0..HISTORY {
+            device.sample(end - (HISTORY - second));
+        }
+        device
+    }
+
+    pub fn snapshot(&mut self) -> Vec<Event> {
+        self.session.snapshot()
+    }
+
+    pub fn enter_safe_mode(&mut self) {
+        let settings = self.session.service_settings().clone().in_safe_mode();
+        self.handle(Request::SetService { settings });
+    }
+
+    pub fn handle(&mut self, request: Request) -> Vec<Event> {
+        if request == Request::Subscribe {
+            return Vec::new();
+        }
+        let outcome = self
+            .session
+            .handle(request, Some(&mut self.hardware), Instant::now());
+        let mut events = outcome.broadcast;
+        events.extend(outcome.reply);
+        let read = self.session.log_answers(true);
+        events.extend(read.into_iter().map(|(_, event)| event));
+        events
+    }
+
+    fn status(&mut self) -> Status {
+        self.water =
+            (self.water + self.noise.next() * 0.06 + (33.5 - self.water) * 0.01).clamp(20.0, 45.0);
+        let turning: [bool; 8] = std::array::from_fn(|index| self.fans[index].signal());
+        self.hardware.fed.pass(1000);
+        let (water, fed) = (self.water, self.hardware.fed.values());
+        let source = move |number: i32| match usize::try_from(number) {
+            Ok(0) => Some(water),
+            Ok(index @ 5..=20) => fed[index - 5].map(|value| f32::from(value.held()) / 100.0),
+            _ => None,
+        };
+        let drives = self.firmware.step(
+            &self.hardware.settings,
+            &source,
+            &self.hardware.overrides,
+            turning,
+        );
+        let (alarms_now, alarms_seen) = self.firmware.alarms(
+            &self.hardware.settings,
+            [Some(self.water), None, None, None],
+            0.0,
+            &drives,
+            turning,
+        );
+
+        let mut fans = [FanStatus::default(); 8];
+        let mut total_current = 0u16;
+        let mut total_power = 0u16;
+        for fan in Fan::all() {
+            let index = fan.index();
+            let unused = fan.number() == 8;
+            let power = drives[index].output / 100.0;
+            let spin = &mut self.fans[index];
+            let target = if unused || !spin.turns {
+                0.0
+            } else {
+                FULL_SPEED[index] * power
+            };
+            self.speeds[index] += (target - self.speeds[index]) * 0.3;
+            let speed = (self.speeds[index] + self.noise.next() * 6.0).max(0.0);
+            let no_speed = if unused {
+                let stalled = if power > 0.0 {
+                    spin.stalled.saturating_add(1)
+                } else {
+                    0
+                };
+                *spin = Spin {
+                    stalled,
+                    ..Spin::default()
+                };
+                stalled >= 5
+            } else {
+                spin.second(power, speed)
+            };
+            let rpm = spin.reading;
+            let current = if unused || power <= 0.0 {
+                0.0
+            } else {
+                20.0 + 380.0 * power * power
+            };
+            let over = self.hardware.overrides[index];
+            fans[index] = FanStatus {
+                power_centipercent: (power * 10_000.0).round() as u16,
+                voltage_centivolts: if power > 0.0 { 1217 } else { 0 },
+                current_milliamps: current as u16,
+                power_centiwatts: (current * 12.17 / 10.0) as u16,
+                rpm,
+                torque_centinewton_cm: if rpm > 1 {
+                    (current * 12.17 / 1000.0 / (f32::from(rpm) * std::f32::consts::TAU / 60.0)
+                        * 10_000.0) as u16
+                } else {
+                    0
+                },
+                controller_centipercent: (drives[index].controller * 100.0).round() as u16,
+                no_speed,
+                boosting: drives[index].boosting,
+                input_offset: over.input_offset,
+                output_offset: over.output_offset,
+                output_scale: over.output_scale as u16,
+            };
+            total_current += fans[index].current_milliamps;
+            total_power += fans[index].power_centiwatts;
+        }
+        let mut software_sensors = [None; SoftwareSensor::COUNT];
+        for (shown, fed) in software_sensors.iter_mut().zip(&fed) {
+            *shown = fed.map(|value| Temperature(value.held()));
+        }
+        self.uptime = self.uptime.saturating_add(10);
+        Status {
+            serial: (0, 0),
+            hardware: 1000,
+            firmware: 1021,
+            settings_checksum: self.hardware.settings.checksum(),
+            uptime_deciseconds: self.uptime,
+            starts: 1,
+            operating_seconds: self.uptime / 10 / 1200 * 1200,
+            supply_centivolts: 1217,
+            total_current_milliamps: total_current,
+            total_power_centiwatts: total_power,
+            flow_decilitres_per_hour: 0,
+            temperatures: [
+                Some(Temperature((self.water * 100.0) as i16)),
+                None,
+                None,
+                None,
+            ],
+            software_sensors,
+            fans,
+            strips: self.hardware.strip_scales.map(|output_scale| StripStatus {
+                output_scale,
+                output_centipercent: 10_000,
+            }),
+            alarms_now,
+            alarms_seen,
+        }
+    }
+
+    pub fn sample(&mut self, time: u64) -> Vec<Event> {
+        self.cpu =
+            (self.cpu + self.noise.next() * 2.0 + (52.0 - self.cpu) * 0.05).clamp(30.0, 95.0);
+        let host = vec![
+            Some((self.cpu * 100.0) as i64),
+            Some(4100 + (self.noise.next() * 60.0) as i64),
+            Some(3800),
+        ];
+        let report = self.status().to_report();
+        self.session
+            .sample(time, Some(&report), host, Some(&mut self.hardware))
+            .expect("the made-up device answers")
+    }
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.folder);
+    }
+}

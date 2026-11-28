@@ -1,0 +1,37 @@
+name: Something does not work
+description: Coldplate does something wrong, or does not do what it should
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen again
+  - type: input
+    id: version
+    attributes:
+      label: Coldplate version and package
+      description: The version is at the bottom of the navigation. Flatpak, AppImage or built from source?
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and firmware
+      description: Shown on the device's System page, or by `coldplatectl info`. Leave the serial number out.
+  - type: input
+    id: desktop
+    attributes:
+      label: Distribution and desktop
+      description: For example Fedora 45, KDE Plasma 6.8, Wayland
+  - type: textarea
+    id: log
+    attributes:
+      label: Event log
+      description: The newest lines from Settings, if they say anything about it
+      render: text

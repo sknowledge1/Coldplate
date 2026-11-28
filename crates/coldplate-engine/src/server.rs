@@ -1,0 +1,678 @@
+use std::collections::HashMap;
+use std::fs;
+use std::io::{self, BufReader, Write as _};
+use std::net::Shutdown;
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TrySendError};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use coldplate_device::hidraw;
+use coldplate_device::octo::{Error as DeviceError, Octo, OctoBulk};
+use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::{Audio, DeviceInfo, Event, HostSensorInfo, Request, SeenDevice, read_message};
+use coldplate_proto::devices::{self, USB_VENDOR_ID};
+use coldplate_proto::octo::USB_PRODUCT_ID;
+use coldplate_proto::octo::{
+    Names, OVERRIDE_CHANNELS, Override, STATUS_REPORT_ID, STATUS_REPORT_LEN, Settings,
+    SoftwareSensor, SoftwareSensorValue,
+};
+
+use crate::audio::Capture;
+use crate::host::HostSensor;
+use crate::hotkeys::{Keys, Report};
+use crate::session::{Port, Session};
+
+const POLL: Duration = Duration::from_millis(20);
+const RECONNECT_INTERVAL: Duration = Duration::from_secs(3);
+const STATUS_TIMEOUT: Duration = Duration::from_secs(5);
+const REFRESH_INTERVAL: Duration = Duration::from_secs(5);
+const HOST_INTERVAL: Duration = Duration::from_secs(1);
+const LOOK_INTERVAL: Duration = Duration::from_secs(5);
+const CLIENT_QUEUE: usize = 1024;
+
+pub enum Command {
+    Joined {
+        client: u64,
+        sender: SyncSender<Arc<str>>,
+        stream: UnixStream,
+    },
+    Request {
+        client: u64,
+        request: Request,
+    },
+    Left {
+        client: u64,
+    },
+    Hotkeys(Report),
+}
+
+pub fn bind(path: &Path) -> io::Result<UnixListener> {
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    if UnixStream::connect(path).is_ok() {
+        return Err(io::Error::new(
+            io::ErrorKind::AddrInUse,
+            format!(
+                "another Coldplate service already answers at {}",
+                path.display()
+            ),
+        ));
+    }
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    UnixListener::bind(path)
+}
+
+pub fn accept_clients(listener: UnixListener, commands: Sender<Command>) {
+    thread::spawn(move || {
+        let mut next_client = 0u64;
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else {
+                continue;
+            };
+            next_client += 1;
+            if let Err(error) = serve_client(next_client, stream, commands.clone()) {
+                eprintln!("could not take a client: {error}");
+            }
+        }
+    });
+}
+
+fn serve_client(client: u64, stream: UnixStream, commands: Sender<Command>) -> io::Result<()> {
+    let (sender, outbox) = mpsc::sync_channel::<Arc<str>>(CLIENT_QUEUE);
+    let mut writer = stream.try_clone()?;
+    let joined = Command::Joined {
+        client,
+        sender: sender.clone(),
+        stream: stream.try_clone()?,
+    };
+    if commands.send(joined).is_err() {
+        return Ok(());
+    }
+
+    thread::spawn(move || {
+        for line in outbox {
+            if writer.write_all(line.as_bytes()).is_err() {
+                break;
+            }
+        }
+        let _ = writer.shutdown(Shutdown::Both);
+    });
+
+    thread::spawn(move || {
+        let mut reader = BufReader::new(stream);
+        loop {
+            match read_message::<Request>(&mut reader) {
+                Ok(Some(request)) => {
+                    if commands.send(Command::Request { client, request }).is_err() {
+                        break;
+                    }
+                }
+                Ok(None) => break,
+                Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+                    let failed = Event::Failed {
+                        // i18n: {0} says what is wrong with what was sent
+                        message: trf("That is not a request: {0}", &[&error]),
+                    };
+                    let _ = sender.try_send(line_of(&failed));
+                }
+                Err(_) => break,
+            }
+        }
+        let _ = commands.send(Command::Left { client });
+    });
+    Ok(())
+}
+
+fn line_of(event: &Event) -> Arc<str> {
+    let mut line = serde_json::to_string(event).expect("events are plain data");
+    line.push('\n');
+    line.into()
+}
+
+struct Client {
+    sender: SyncSender<Arc<str>>,
+    stream: UnixStream,
+    subscribed: bool,
+}
+
+#[derive(Default)]
+struct Hub {
+    clients: HashMap<u64, Client>,
+}
+
+impl Hub {
+    fn join(&mut self, client: u64, sender: SyncSender<Arc<str>>, stream: UnixStream) {
+        self.clients.insert(
+            client,
+            Client {
+                sender,
+                stream,
+                subscribed: false,
+            },
+        );
+    }
+
+    fn leave(&mut self, client: u64) {
+        if let Some(client) = self.clients.remove(&client) {
+            let _ = client.stream.shutdown(Shutdown::Both);
+        }
+    }
+
+    fn subscribe(&mut self, client: u64) {
+        if let Some(client) = self.clients.get_mut(&client) {
+            client.subscribed = true;
+        }
+    }
+
+    fn reply(&mut self, client: u64, events: &[Event]) {
+        let Some(entry) = self.clients.get(&client) else {
+            return;
+        };
+        let stalled = events
+            .iter()
+            .any(|event| entry.sender.try_send(line_of(event)).is_err());
+        if stalled {
+            self.leave(client);
+        }
+    }
+
+    fn broadcast(&mut self, events: &[Event]) {
+        let mut stalled = Vec::new();
+        for event in events {
+            let line = line_of(event);
+            for (&id, client) in &self.clients {
+                if !client.subscribed {
+                    continue;
+                }
+                match client.sender.try_send(Arc::clone(&line)) {
+                    Ok(()) => {}
+                    Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => stalled.push(id),
+                }
+            }
+        }
+        for client in stalled {
+            self.leave(client);
+        }
+    }
+}
+
+struct OctoPort {
+    octo: Octo,
+    bulk: OctoBulk,
+}
+
+impl OctoPort {
+    fn open() -> Result<Option<(Self, DeviceInfo)>, DeviceError> {
+        let nodes = Octo::find()?;
+        let Some(node) = nodes.first() else {
+            return Ok(None);
+        };
+        let octo = Octo::open_read_write(node)?;
+        let bulk = OctoBulk::open(node)?;
+        let info = bulk.query()?;
+        let carried = hidraw::list(USB_VENDOR_ID)
+            .ok()
+            .and_then(|found| found.into_iter().find(|device| &device.node == node))
+            .map_or_else(String::new, |device| device.name);
+        let info = DeviceInfo {
+            name: devices::shown_name(USB_PRODUCT_ID, &carried),
+            serial: info.serial_text(),
+            firmware: info.firmware,
+            hardware: info.hardware,
+        };
+        Ok(Some((Self { octo, bulk }, info)))
+    }
+}
+
+impl Port for OctoPort {
+    fn read_settings(&mut self) -> Result<Settings, DeviceError> {
+        self.octo.read_settings()
+    }
+
+    fn write_settings(&mut self, settings: &Settings) -> Result<(), DeviceError> {
+        self.octo.write_settings(settings)
+    }
+
+    fn read_names(&mut self) -> Result<Names, DeviceError> {
+        self.octo.read_names()
+    }
+
+    fn query(&mut self) -> Result<u8, DeviceError> {
+        Ok(self.bulk.query()?.active_profile)
+    }
+
+    fn write_names(&mut self, names: &Names) -> Result<(), DeviceError> {
+        self.octo.write_names(names)
+    }
+
+    fn save(&mut self) -> Result<(), DeviceError> {
+        self.octo.save()
+    }
+
+    fn send_software_sensors(
+        &mut self,
+        values: &[Option<SoftwareSensorValue>; SoftwareSensor::COUNT],
+    ) -> Result<(), DeviceError> {
+        Ok(self.bulk.send_software_sensors(values)?)
+    }
+
+    fn send_overrides(
+        &mut self,
+        overrides: &[Override; OVERRIDE_CHANNELS],
+    ) -> Result<(), DeviceError> {
+        Ok(self.bulk.send_overrides(overrides)?)
+    }
+}
+
+pub struct Service {
+    session: Session,
+    hub: Hub,
+    commands: Receiver<Command>,
+    host: Vec<HostSensor>,
+    stop: Arc<AtomicBool>,
+    port: Option<OctoPort>,
+    waiting_for: Option<String>,
+    next_connect: Instant,
+    next_refresh: Instant,
+    next_host_sample: Instant,
+    next_look: Instant,
+    last_status: Instant,
+    keys: Option<Keys>,
+    work_from: Instant,
+    audio: Option<(Capture, Audio)>,
+    audio_problem: Option<String>,
+    work_begun: bool,
+    discover: Box<dyn Fn(coldplate_ipc::Monitor) -> Vec<HostSensor>>,
+}
+
+fn seen_devices() -> Vec<SeenDevice> {
+    hidraw::list(USB_VENDOR_ID)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|found| {
+            let known = devices::lookup(found.product_id);
+            SeenDevice {
+                product: found.product_id,
+                name: devices::shown_name(found.product_id, &found.name),
+                kind: known.map_or_else(String::new, |known| tr(known.kind)),
+                serial: found.serial,
+                supported: known.is_some_and(|known| known.support == devices::Support::Full),
+                kernel_driver: found.driver == "aquacomputer_d5next",
+            }
+        })
+        .collect()
+}
+
+fn end_of(serial: &str) -> String {
+    let from = serial.len().saturating_sub(3);
+    format!("…{}", serial.get(from..).unwrap_or(serial))
+}
+
+pub fn host_sensor_infos(host: &[HostSensor]) -> Vec<HostSensorInfo> {
+    host.iter()
+        .map(|sensor| HostSensorInfo {
+            id: sensor.id.clone(),
+            name: sensor.name.clone(),
+            unit: sensor.unit,
+            folder: sensor.folder.clone(),
+        })
+        .collect()
+}
+
+impl Service {
+    pub fn new(
+        session: Session,
+        host: Vec<HostSensor>,
+        commands: Receiver<Command>,
+        stop: Arc<AtomicBool>,
+    ) -> Self {
+        let now = Instant::now();
+        Self {
+            session,
+            hub: Hub::default(),
+            commands,
+            host,
+            stop,
+            port: None,
+            waiting_for: None,
+            next_connect: now,
+            next_refresh: now,
+            next_host_sample: now,
+            next_look: now,
+            last_status: now,
+            keys: None,
+            work_from: now,
+            audio: None,
+            audio_problem: None,
+            work_begun: false,
+            discover: Box::new(crate::host::discover_all),
+        }
+    }
+
+    #[must_use]
+    pub fn with_discovery(
+        mut self,
+        discover: impl Fn(coldplate_ipc::Monitor) -> Vec<HostSensor> + 'static,
+    ) -> Self {
+        self.discover = Box::new(discover);
+        self
+    }
+
+    #[must_use]
+    pub fn with_hotkeys(mut self, keys: Keys) -> Self {
+        self.keys = Some(keys);
+        self
+    }
+
+    pub fn run(mut self) {
+        // i18n: a line of the event log
+        self.session.note(&tr("The service started"));
+        let delay = self.session.start_delay();
+        self.work_from = Instant::now() + Duration::from_secs(u64::from(delay));
+        if delay > 0 {
+            // i18n: why no device is used yet; {0} is a number of seconds
+            let reason = trf(
+                "the service begins its work {0} seconds after it started",
+                &[&delay],
+            );
+            let events = self.session.waiting(&reason);
+            self.hub.broadcast(&events);
+        }
+        if let Some(keys) = &self.keys {
+            keys.want(self.session.hotkeys().to_vec(), false);
+        }
+        while !self.stop.load(Ordering::Relaxed) && !self.session.quit_requested() {
+            let now = Instant::now();
+            for (client, event) in self.session.log_answers(false) {
+                self.hub.reply(client, &[event]);
+            }
+            if now < self.work_from {
+                self.wait_for_work(now);
+                continue;
+            }
+            if self.port.is_none() && now >= self.next_connect {
+                self.next_connect = now + RECONNECT_INTERVAL;
+                self.connect(now);
+            }
+            if self.port.is_some() {
+                self.read_device();
+                while let Ok(command) = self.commands.try_recv() {
+                    self.handle(command);
+                }
+            } else {
+                self.wait_without_device();
+            }
+            self.do_what_is_due();
+        }
+
+        if let Some(port) = &mut self.port
+            && let Err(error) = self.session.save_now(port)
+        {
+            eprintln!("could not tell the OCTO to keep its settings: {error}");
+        }
+        let exported = self.session.exports_finished();
+        self.hub.broadcast(&exported);
+        self.session.keep_state();
+        // i18n: a line of the event log
+        self.session.note(&tr("The service stopped"));
+    }
+
+    fn connect(&mut self, now: Instant) {
+        let opened = OctoPort::open().and_then(|found| match found {
+            Some((mut port, info)) => {
+                let events = self.session.connected(&mut port, info.clone())?;
+                Ok(Some((port, info, events)))
+            }
+            None => Ok(None),
+        });
+        let reason = match opened {
+            Ok(Some((port, info, events))) => {
+                // i18n: a line of the event log; {0} is "…" and the last three digits of a serial number, {1} a version
+                self.session.note(&trf(
+                    "OCTO {0} connected (firmware {1})",
+                    &[&end_of(&info.serial), &info.firmware],
+                ));
+                self.port = Some(port);
+                self.waiting_for = None;
+                self.last_status = now;
+                self.next_refresh = now + REFRESH_INTERVAL;
+                self.hub.broadcast(&events);
+                return;
+            }
+            Ok(None) => "none is connected".to_string(),
+            Err(error) => error.to_string(),
+        };
+        if self.waiting_for.as_ref() != Some(&reason) {
+            eprintln!("waiting for an OCTO: {reason}");
+            let events = self.session.waiting(&reason);
+            self.hub.broadcast(&events);
+            self.waiting_for = Some(reason);
+        }
+    }
+
+    fn lose_device(&mut self, why: &dyn std::fmt::Display) {
+        // i18n: a line of the event log; {0} says why the device is gone
+        self.session.note(&trf("Lost the OCTO: {0}", &[why]));
+        self.port = None;
+        self.next_connect = Instant::now() + RECONNECT_INTERVAL;
+        self.next_host_sample = Instant::now() + HOST_INTERVAL;
+        let events = self.session.disconnected();
+        self.hub.broadcast(&events);
+    }
+
+    fn read_device(&mut self) {
+        let Some(port) = &mut self.port else {
+            return;
+        };
+        match port.octo.read_status_report(POLL) {
+            Ok(report) => {
+                if report.len() == STATUS_REPORT_LEN && report[0] == STATUS_REPORT_ID {
+                    self.last_status = Instant::now();
+                    self.sample(Some(&report));
+                    if self.session.take_reopen() {
+                        self.reopen();
+                    }
+                }
+            }
+            Err(DeviceError::NoStatus) => {
+                if self.last_status.elapsed() > STATUS_TIMEOUT {
+                    // i18n: why the device is gone, after "Lost the OCTO:"
+                    self.lose_device(&tr("it stopped sending status reports"));
+                }
+            }
+            Err(error) => self.lose_device(&error),
+        }
+    }
+
+    fn longest_wait(&self) -> Duration {
+        if self.session.reads_logs() {
+            POLL
+        } else {
+            Duration::from_millis(250)
+        }
+    }
+
+    fn wait_for_work(&mut self, now: Instant) {
+        let wait = self
+            .work_from
+            .saturating_duration_since(now)
+            .min(self.longest_wait());
+        match self.commands.recv_timeout(wait) {
+            Ok(command) => self.handle(command),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => thread::sleep(wait),
+        }
+    }
+
+    fn reopen(&mut self) {
+        // i18n: a line of the event log
+        self.session.note(&tr(
+            "The OCTO started again while it was open; it is opened afresh.",
+        ));
+        self.port = None;
+        self.connect(Instant::now());
+        if self.port.is_none() {
+            // i18n: why the device is gone, after "Lost the OCTO:"
+            self.lose_device(&tr("it could not be opened again after it started again"));
+        }
+    }
+
+    fn wait_without_device(&mut self) {
+        let due = self.next_connect.min(self.next_host_sample);
+        let wait = due
+            .saturating_duration_since(Instant::now())
+            .min(self.longest_wait());
+        match self.commands.recv_timeout(wait) {
+            Ok(command) => self.handle(command),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => thread::sleep(wait),
+        }
+        let now = Instant::now();
+        if self.port.is_none() && now >= self.next_host_sample {
+            self.next_host_sample = now + HOST_INTERVAL;
+            self.sample(None);
+        }
+    }
+
+    fn sample(&mut self, report: Option<&[u8]>) {
+        let time = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs());
+        let host = self.host.iter().map(|sensor| sensor.read().ok()).collect();
+        let port = self.port.as_mut().map(|port| port as &mut dyn Port);
+        match self.session.sample(time, report, host, port) {
+            Ok(events) => self.hub.broadcast(&events),
+            Err(error) => self.lose_device(&error),
+        }
+    }
+
+    fn handle(&mut self, command: Command) {
+        match command {
+            Command::Joined {
+                client,
+                sender,
+                stream,
+            } => self.hub.join(client, sender, stream),
+            Command::Left { client } => {
+                self.hub.leave(client);
+                self.session.left(client);
+            }
+            Command::Request { client, request } => {
+                if request == Request::Subscribe {
+                    self.hub.subscribe(client);
+                }
+                let about_hotkeys = match request {
+                    Request::SetHotkeys { .. } => Some(false),
+                    Request::BindHotkeys => Some(true),
+                    _ => None,
+                };
+                let port = self.port.as_mut().map(|port| port as &mut dyn Port);
+                let outcome = self
+                    .session
+                    .handle_from(client, request, port, Instant::now());
+                self.hub.broadcast(&outcome.broadcast);
+                self.hub.reply(client, &outcome.reply);
+                let done = outcome.reply.contains(&Event::Done);
+                if let (Some(ask), true, Some(keys)) = (about_hotkeys, done, &self.keys) {
+                    keys.want(self.session.hotkeys().to_vec(), ask);
+                }
+            }
+            Command::Hotkeys(Report::Bound(bound)) => {
+                let events = self.session.set_hotkeys_bound(bound);
+                self.hub.broadcast(&events);
+            }
+            Command::Hotkeys(Report::Pressed(hotkey)) => {
+                let port = self.port.as_mut().map(|port| port as &mut dyn Port);
+                let request = Request::PressHotkey { hotkey };
+                let outcome = self.session.handle(request, port, Instant::now());
+                self.hub.broadcast(&outcome.broadcast);
+            }
+            Command::Hotkeys(Report::Note(text)) => self.session.note(&text),
+        }
+    }
+
+    fn follow_audio(&mut self) {
+        let audio = &self.session.service_settings().audio;
+        let wanted = audio.enabled.then(|| audio.clone());
+        let same = match (&self.audio, &wanted) {
+            (Some((_, running)), Some(wanted)) => running == wanted,
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            self.audio = None;
+            self.audio_problem = None;
+            self.audio = wanted.map(|audio| (Capture::start(&audio), audio));
+        }
+    }
+
+    fn do_what_is_due(&mut self) {
+        let now = Instant::now();
+        if now >= self.next_look {
+            self.next_look = now + LOOK_INTERVAL;
+            let events = self.session.set_seen(seen_devices());
+            self.hub.broadcast(&events);
+        }
+        let work_begins = !std::mem::replace(&mut self.work_begun, true);
+        if self.session.take_rediscover() || work_begins {
+            self.follow_audio();
+            let before = host_sensor_infos(&self.host);
+            self.host = (self.discover)(self.session.monitor());
+            if let Some((capture, audio)) = &self.audio {
+                self.host
+                    .extend(crate::host::audio_sensors(audio, &capture.levels));
+            }
+            let found = host_sensor_infos(&self.host);
+            if !work_begins || found != before {
+                let events = self.session.set_hardware(found);
+                self.hub.broadcast(&events);
+            }
+        }
+        if let Some((capture, _)) = &self.audio {
+            let problem = capture
+                .problem
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take();
+            if let Some(problem) =
+                problem.filter(|problem| self.audio_problem.as_ref() != Some(problem))
+            {
+                // i18n: a line of the event log; {0} says what went wrong
+                self.session
+                    .note(&trf("The audio analysis cannot listen: {0}", &[&problem]));
+                self.audio_problem = Some(problem);
+            }
+        }
+        let Some(port) = &mut self.port else {
+            let _ = self.session.tick(None, now);
+            return;
+        };
+        if let Err(error) = self.session.tick(Some(port), now) {
+            self.lose_device(&error);
+            return;
+        }
+        if now >= self.next_refresh {
+            self.next_refresh = now + REFRESH_INTERVAL;
+            match self.session.refresh(port) {
+                Ok(events) => self.hub.broadcast(&events),
+                Err(error) => self.lose_device(&error),
+            }
+        }
+    }
+}
+
+pub struct SocketFile(pub PathBuf);
+
+impl Drop for SocketFile {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}

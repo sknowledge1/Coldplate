@@ -1,0 +1,265 @@
+use coldplate_ipc::{PumpFloor, is_pump};
+use coldplate_proto::octo::{CurvePoint, Fan, NameSlot, Names, Setting, Settings, Status};
+
+use crate::state::DeviceSeen;
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Seen {
+    pub restarted: bool,
+    pub other_settings: bool,
+}
+
+pub fn look(
+    last: &mut Option<DeviceSeen>,
+    status: &Status,
+    written: &dyn Fn(u16) -> bool,
+) -> (Seen, bool) {
+    let checksum = status.settings_checksum;
+    let seen = match last {
+        Some(last) => {
+            let restarted = status.starts != last.starts || status.uptime_deciseconds < last.uptime;
+            let other_settings = checksum != last.checksum && (restarted || !written(checksum));
+            Seen {
+                restarted,
+                other_settings,
+            }
+        }
+        None => Seen::default(),
+    };
+    let worth_keeping = last
+        .as_ref()
+        .is_none_or(|last| last.starts != status.starts || last.checksum != checksum);
+    let notice = last.take().and_then(|last| last.notice);
+    *last = Some(DeviceSeen {
+        starts: status.starts,
+        uptime: status.uptime_deciseconds,
+        checksum,
+        notice,
+    });
+    (seen, worth_keeping)
+}
+
+pub fn lowest_output(settings: &Settings, fan: Fan) -> i32 {
+    let mut fan = fan;
+    for _ in 0..=Fan::COUNT {
+        let mode = settings.get(Setting::Mode(fan));
+        match mode {
+            0 => return settings.get(Setting::PowerPreset(fan)),
+            1 | 2 => return lowest_controlled(settings, fan, mode),
+            _ => match usize::try_from(mode - 3).ok().and_then(Fan::new) {
+                Some(leader) => fan = leader,
+                None => return 0,
+            },
+        }
+    }
+    0
+}
+
+fn lowest_controlled(settings: &Settings, fan: Fan, mode: i32) -> i32 {
+    let get = |setting: Setting| settings.get(setting);
+    let (minimum, maximum) = (
+        get(Setting::MinimumPower(fan)),
+        get(Setting::MaximumPower(fan)),
+    );
+    let asked = if mode == 1 {
+        0
+    } else {
+        CurvePoint::all()
+            .map(|point| get(Setting::CurvePower(fan, point)))
+            .min()
+            .unwrap_or(0)
+    };
+    let fitted = |controller: i32| minimum + controller * (maximum - minimum) / 10_000;
+    let least = if asked > 0 {
+        fitted(asked)
+    } else if get(Setting::HoldMinimumPower(fan)) != 0 {
+        minimum
+    } else {
+        0
+    };
+    least
+        .min(fitted(10_000))
+        .min(get(Setting::FallbackPower(fan)))
+}
+
+pub fn pump_floors(
+    now: &Settings,
+    profile: &Settings,
+    names: &Names,
+    marks: &dyn Fn(u8) -> Option<bool>,
+) -> Vec<PumpFloor> {
+    Fan::all()
+        .filter(|fan| {
+            let number = fan.number() as u8;
+            is_pump(marks(number), &names.get(NameSlot::Fan(*fan)))
+        })
+        .filter_map(|fan| {
+            let (lowest, kept) = (lowest_output(now, fan), lowest_output(profile, fan));
+            (lowest < kept).then_some(PumpFloor {
+                fan: fan.number() as u8,
+                lowest,
+                kept,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use coldplate_proto::checksum::seal_report;
+    use coldplate_proto::octo::{
+        NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+    };
+
+    use super::*;
+
+    fn blank() -> Settings {
+        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[2] = 2;
+        seal_report(&mut report);
+        Settings::from_report(&report).unwrap()
+    }
+
+    fn pump() -> Fan {
+        Fan::from_number(7).unwrap()
+    }
+
+    fn pump_on_old_curve() -> Settings {
+        let mut settings = blank();
+        let fan = pump();
+        for (setting, value) in [
+            (Setting::Mode(fan), 2),
+            (Setting::MinimumPower(fan), 300),
+            (Setting::MaximumPower(fan), 10_000),
+            (Setting::FallbackPower(fan), 10_000),
+        ] {
+            settings.set(setting, value).unwrap();
+        }
+        for point in CurvePoint::all() {
+            let at = point.index() as i32;
+            settings
+                .set(Setting::CurveTemperature(fan, point), 1000 + 233 * at)
+                .unwrap();
+            settings
+                .set(Setting::CurvePower(fan, point), 500 + 8500 * at / 15)
+                .unwrap();
+        }
+        settings
+    }
+
+    #[test]
+    fn a_preset_gives_itself_and_a_controller_its_least_between_the_limits() {
+        let mut settings = pump_on_old_curve();
+        let fan = pump();
+        assert_eq!(lowest_output(&settings, fan), 300 + 500 * 9700 / 10_000);
+        settings.set(Setting::FallbackPower(fan), 400).unwrap();
+        assert_eq!(lowest_output(&settings, fan), 400);
+        settings.set(Setting::FallbackPower(fan), 10_000).unwrap();
+        settings
+            .set(Setting::CurvePower(fan, CurvePoint::new(0).unwrap()), 0)
+            .unwrap();
+        assert_eq!(lowest_output(&settings, fan), 0);
+        settings.set(Setting::HoldMinimumPower(fan), 1).unwrap();
+        assert_eq!(lowest_output(&settings, fan), 300);
+        settings.set(Setting::Mode(fan), 1).unwrap();
+        settings.set(Setting::MinimumPower(fan), 2000).unwrap();
+        assert_eq!(lowest_output(&settings, fan), 2000);
+        settings.set(Setting::Mode(fan), 0).unwrap();
+        settings.set(Setting::PowerPreset(fan), 3000).unwrap();
+        assert_eq!(lowest_output(&settings, fan), 3000);
+        settings.set(Setting::Mode(fan), 1).unwrap();
+        settings.set(Setting::MaximumPower(fan), 1000).unwrap();
+        assert_eq!(lowest_output(&settings, fan), 1000);
+    }
+
+    #[test]
+    fn a_follower_gets_what_its_leader_can_give() {
+        let mut settings = pump_on_old_curve();
+        let fan3 = Fan::from_number(3).unwrap();
+        settings.set(Setting::Mode(fan3), 3 + 6).unwrap();
+        assert_eq!(
+            lowest_output(&settings, fan3),
+            lowest_output(&settings, pump())
+        );
+        settings.set(Setting::Mode(pump()), 3 + 2).unwrap();
+        assert_eq!(lowest_output(&settings, fan3), 0);
+    }
+
+    fn names(pump_name: &str) -> Names {
+        let mut report = vec![0u8; NAMES_REPORT_LEN];
+        report[0] = NAMES_REPORT_ID;
+        seal_report(&mut report);
+        let mut names = Names::from_report(&report).unwrap();
+        names.set(NameSlot::Fan(pump()), pump_name).unwrap();
+        names
+    }
+
+    #[test]
+    fn a_pump_that_could_run_lower_than_its_profile_lets_it_is_found() {
+        let mut profile = pump_on_old_curve();
+        profile.set(Setting::MinimumPower(pump()), 2000).unwrap();
+        let now = pump_on_old_curve();
+        let unmarked = |_: u8| None;
+        let floors = pump_floors(&now, &profile, &names("Pump"), &unmarked);
+        assert_eq!(
+            floors,
+            [PumpFloor {
+                fan: 7,
+                lowest: 785,
+                kept: 2000 + 500 * 8000 / 10_000,
+            }]
+        );
+        assert!(pump_floors(&now, &profile, &names("Fan 7"), &unmarked).is_empty());
+        let marked = |fan: u8| (fan == 7).then_some(true);
+        assert_eq!(
+            pump_floors(&now, &profile, &names("Fan 7"), &marked).len(),
+            1
+        );
+        let unmarked_pump = |fan: u8| (fan == 7).then_some(false);
+        assert!(pump_floors(&now, &profile, &names("Pump"), &unmarked_pump).is_empty());
+        assert!(pump_floors(&profile, &profile, &names("Pump"), &unmarked).is_empty());
+    }
+
+    fn status(starts: u32, uptime: u32, checksum: u16) -> Status {
+        Status {
+            starts,
+            uptime_deciseconds: uptime,
+            settings_checksum: checksum,
+            ..Status::default()
+        }
+    }
+
+    #[test]
+    fn a_restart_and_settings_from_elsewhere_are_told_apart_from_coldplates_own_writes() {
+        let ours = |checksum: u16| checksum == 0x1111;
+        let mut last = None;
+        let (seen, keep) = look(&mut last, &status(4188, 1586, 0x3FF8), &ours);
+        assert_eq!((seen, keep), (Seen::default(), true));
+        let (seen, keep) = look(&mut last, &status(4188, 1596, 0x3FF8), &ours);
+        assert_eq!((seen, keep), (Seen::default(), false));
+        let (seen, keep) = look(&mut last, &status(4188, 1606, 0x1111), &ours);
+        assert_eq!((seen, keep), (Seen::default(), true));
+        let (seen, _) = look(&mut last, &status(4188, 1616, 0x2222), &ours);
+        assert!(seen.other_settings && !seen.restarted);
+        let (seen, _) = look(&mut last, &status(4189, 21, 0x2222), &ours);
+        assert!(seen.restarted && !seen.other_settings);
+        let (seen, _) = look(&mut last, &status(4192, 2990, 0x32E3), &ours);
+        assert!(seen.restarted && seen.other_settings);
+        look(&mut last, &status(4192, 3000, 0x1111), &ours);
+        let (seen, _) = look(&mut last, &status(4193, 10, 0x2222), &ours);
+        assert!(seen.restarted && seen.other_settings);
+        let (seen, _) = look(&mut last, &status(4194, 10, 0x1111), &ours);
+        assert!(seen.restarted && seen.other_settings);
+        let (seen, _) = look(&mut last, &status(4194, 5, 0x1111), &ours);
+        assert!(seen.restarted && !seen.other_settings);
+        last.as_mut().unwrap().notice = Some(coldplate_ipc::ChangedNotice {
+            restarted: true,
+            profile: 1,
+            differences: 3,
+            pumps: Vec::new(),
+        });
+        look(&mut last, &status(4194, 15, 0x1111), &ours);
+        assert!(last.unwrap().notice.is_some());
+    }
+}

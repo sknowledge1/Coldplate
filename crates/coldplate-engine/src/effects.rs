@@ -1,0 +1,699 @@
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::os::unix::net::UnixDatagram;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use coldplate_ipc::{AccountKind, Category, MailAccount, MqttAccount, Power};
+
+pub use crate::mail::Mail;
+pub use crate::mqtt::Message;
+use crate::play::Clock;
+use crate::sounds;
+use crate::{mail, mqtt};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shown {
+    For(u32),
+    Stays,
+}
+
+impl Shown {
+    pub fn of(seconds: u32) -> Self {
+        if seconds == 0 {
+            Self::Stays
+        } else {
+            Self::For(seconds)
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Note<'a> {
+    pub source: &'a str,
+    pub title: &'a str,
+    pub text: &'a str,
+    pub category: Category,
+    pub marked: bool,
+    pub shown: Shown,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Failure {
+    Unit(String),
+    Journal(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Errand {
+    Action(AccountKind, String),
+    Test(AccountKind, String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Delivery {
+    pub errand: Errand,
+    pub result: Result<(), String>,
+}
+
+pub trait Doer {
+    fn sound(&mut self, sound: &str);
+    fn notify(&mut self, note: &Note);
+    fn journal(&mut self, source: &str, text: &str, category: Category);
+    fn start_unit(&mut self, unit: &str);
+    fn command(&mut self, command: &str);
+    fn power(&mut self, what: Power);
+    fn mail(&mut self, account: &MailAccount, mail: &Mail, errand: Errand);
+    fn mqtt(&mut self, account: &MqttAccount, message: &Message, errand: Errand);
+    fn delivered(&mut self) -> Vec<Delivery> {
+        Vec::new()
+    }
+    fn processes(&mut self) -> HashSet<String>;
+    fn clock(&self) -> Clock;
+    fn failures(&mut self) -> Vec<Failure> {
+        Vec::new()
+    }
+}
+
+fn start_then(
+    program: &str,
+    arguments: &[&str],
+    ended: impl FnOnce(bool) + Send + 'static,
+) -> bool {
+    let started = Command::new(program)
+        .args(arguments)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+    match started {
+        Ok(mut child) => {
+            std::thread::spawn(move || {
+                ended(child.wait().is_ok_and(|status| status.success()));
+            });
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+fn start(program: &str, arguments: &[&str]) -> bool {
+    start_then(program, arguments, |_| {})
+}
+
+fn play_file(file: &Path) {
+    let file = file.to_string_lossy();
+    let played = ["pw-play", "paplay", "aplay"]
+        .into_iter()
+        .any(|player| start(player, &[&file]));
+    if !played {
+        eprintln!("no program to play sounds with was found");
+    }
+}
+
+const JOURNAL_SOCKET: &str = "/run/systemd/journal/socket";
+
+const JOURNAL_NAME: &str = "coldplate";
+
+fn journal_entry(source: &str, text: &str, category: Category) -> Vec<u8> {
+    let mut entry = Vec::new();
+    let priority = category.priority().to_string();
+    for (name, value) in [
+        ("PRIORITY", priority.as_str()),
+        ("SYSLOG_IDENTIFIER", JOURNAL_NAME),
+        ("COLDPLATE_ACTION", source),
+        ("MESSAGE", text),
+    ] {
+        entry.extend_from_slice(name.as_bytes());
+        if value.contains('\n') {
+            entry.push(b'\n');
+            entry.extend_from_slice(&(value.len() as u64).to_le_bytes());
+        } else {
+            entry.push(b'=');
+        }
+        entry.extend_from_slice(value.as_bytes());
+        entry.push(b'\n');
+    }
+    entry
+}
+
+fn logger_command(source: &str, text: &str, category: Category) -> Vec<String> {
+    [
+        "logger",
+        "-t",
+        JOURNAL_NAME,
+        "-p",
+        logger_level(category),
+        "--",
+        &format!("{source}: {text}"),
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
+fn logger_level(category: Category) -> &'static str {
+    match category {
+        Category::Information => "user.info",
+        Category::Success => "user.notice",
+        Category::Warning => "user.warning",
+        Category::Error => "user.err",
+    }
+}
+
+fn unit_command(unit: &str) -> [&str; 6] {
+    ["systemctl", "--user", "start", "--no-block", "--", unit]
+}
+
+fn marker_svg(category: Category) -> String {
+    const DISC: &str = "M12 1.5 a10.5 10.5 0 1 0 0 21 a10.5 10.5 0 1 0 0 -21 Z";
+    let (ground, shape, sign, ink) = match category {
+        Category::Information => (
+            "#2b78d0",
+            DISC,
+            "M10.6 5.8 h2.8 v2.8 h-2.8 Z M10.6 10.4 h2.8 v7.8 h-2.8 Z",
+            "#ffffff",
+        ),
+        Category::Success => (
+            "#2a9a4c",
+            DISC,
+            "M6.4 12.4 l1.8 -1.8 l2.5 2.5 l5.1 -5.1 l1.8 1.8 l-6.9 6.9 Z",
+            "#ffffff",
+        ),
+        Category::Warning => (
+            "#e2a21a",
+            "M12 1.8 L23 21.6 H1 Z",
+            "M10.8 8.4 h2.4 v6.8 h-2.4 Z M10.8 16.6 h2.4 v2.4 h-2.4 Z",
+            "#1d1d1d",
+        ),
+        Category::Error => (
+            "#d0393b",
+            DISC,
+            "M7.3 9.1 l1.8 -1.8 l2.9 2.9 l2.9 -2.9 l1.8 1.8 l-2.9 2.9 l2.9 2.9 l-1.8 1.8 \
+             l-2.9 -2.9 l-2.9 2.9 l-1.8 -1.8 l2.9 -2.9 Z",
+            "#ffffff",
+        ),
+    };
+    format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"48\" viewBox=\"0 0 24 24\">\
+         <path fill=\"{ground}\" d=\"{shape}\"/><path fill=\"{ink}\" d=\"{sign}\"/></svg>\n"
+    )
+}
+
+fn file_address(file: &Path) -> String {
+    let mut address = String::from("file://");
+    for byte in file.as_os_str().as_encoded_bytes() {
+        if byte.is_ascii_alphanumeric() || b"/-._~".contains(byte) {
+            address.push(char::from(*byte));
+        } else {
+            address.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    address
+}
+
+#[derive(Debug, Default)]
+struct Due(Vec<(Instant, u32)>);
+
+impl Due {
+    fn set(&mut self, id: u32, at: Option<Instant>) {
+        self.0.retain(|(_, other)| *other != id);
+        if let Some(at) = at {
+            self.0.push((at, id));
+        }
+    }
+
+    fn take(&mut self, now: Instant) -> Vec<u32> {
+        let (up, rest): (Vec<_>, Vec<_>) = self.0.iter().partition(|(at, _)| *at <= now);
+        self.0 = rest;
+        up.into_iter().map(|(_, id)| id).collect()
+    }
+
+    fn take_all(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.0)
+            .into_iter()
+            .map(|(_, id)| id)
+            .collect()
+    }
+
+    fn next(&self) -> Option<Instant> {
+        self.0.iter().map(|(at, _)| *at).min()
+    }
+}
+
+#[derive(Default)]
+struct OnScreen {
+    due: Mutex<Due>,
+    changed: Condvar,
+    last: Mutex<HashMap<String, u32>>,
+}
+
+fn notification_call(method: &str) -> Vec<String> {
+    [
+        "call",
+        "--session",
+        "--dest",
+        "org.freedesktop.Notifications",
+        "--object-path",
+        "/org/freedesktop/Notifications",
+        "--method",
+        &format!("org.freedesktop.Notifications.{method}"),
+    ]
+    .map(String::from)
+    .to_vec()
+}
+
+fn close_notification(id: u32) {
+    let _ = Command::new("gdbus")
+        .args(notification_call("CloseNotification"))
+        .arg(id.to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+impl OnScreen {
+    fn take_away(&self) {
+        let mut due = self.due.lock().unwrap_or_else(PoisonError::into_inner);
+        loop {
+            let now = Instant::now();
+            let up = due.take(now);
+            if !up.is_empty() {
+                drop(due);
+                up.into_iter().for_each(close_notification);
+                due = self.due.lock().unwrap_or_else(PoisonError::into_inner);
+                continue;
+            }
+            due = match due.next() {
+                Some(at) => {
+                    self.changed
+                        .wait_timeout(due, at - now)
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .0
+                }
+                None => self
+                    .changed
+                    .wait(due)
+                    .unwrap_or_else(PoisonError::into_inner),
+            };
+        }
+    }
+}
+
+fn notification_id(answer: &str) -> Option<u32> {
+    let digits = answer.split("uint32 ").nth(1)?;
+    let end = digits
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(digits.len());
+    digits[..end].parse().ok()
+}
+
+const HOST_LIST_AGE: Duration = Duration::from_secs(3);
+
+#[derive(Default)]
+pub struct System {
+    reaches_out: Option<bool>,
+    outside: Option<(Instant, HashSet<String>)>,
+    on_screen: Arc<OnScreen>,
+    taking_away: bool,
+    failed: Arc<Mutex<Vec<Failure>>>,
+    delivered: Arc<Mutex<Vec<Delivery>>>,
+}
+
+impl Drop for System {
+    fn drop(&mut self) {
+        let left = self
+            .on_screen
+            .due
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take_all();
+        left.into_iter().for_each(close_notification);
+    }
+}
+
+fn program_names(listing: &str) -> HashSet<String> {
+    listing
+        .lines()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+impl System {
+    fn reaches_out(&mut self) -> bool {
+        *self.reaches_out.get_or_insert_with(|| {
+            std::env::var_os("FLATPAK_ID").is_some()
+                && Command::new("flatpak-spawn")
+                    .args(["--host", "true"])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()
+                    .is_ok_and(|status| status.success())
+        })
+    }
+
+    fn cache(part: &str) -> Option<PathBuf> {
+        Some(
+            std::env::var_os("XDG_CACHE_HOME")
+                .map(PathBuf::from)
+                .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".cache")))?
+                .join("coldplate")
+                .join(part),
+        )
+    }
+
+    fn sound_file(name: &str) -> Option<PathBuf> {
+        let name = sounds::current(name);
+        let data = sounds::wav(name)?;
+        let folder = Self::cache("sounds")?;
+        let file = folder.join(format!("{name}.wav"));
+        if fs::read(&file).ok().as_deref() != Some(data.as_slice()) {
+            fs::create_dir_all(&folder).ok()?;
+            fs::write(&file, data).ok()?;
+        }
+        Some(file)
+    }
+
+    fn marker_file(category: Category) -> Option<PathBuf> {
+        let folder = Self::cache("icons")?;
+        let name = format!("{category:?}").to_lowercase();
+        let file = folder.join(format!("{name}.svg"));
+        let svg = marker_svg(category);
+        if fs::read_to_string(&file).ok().as_deref() != Some(svg.as_str()) {
+            fs::create_dir_all(&folder).ok()?;
+            fs::write(&file, svg).ok()?;
+        }
+        Some(file)
+    }
+
+    fn start_outside(&mut self, arguments: &[&str]) -> bool {
+        self.start_outside_then(arguments, |_| {})
+    }
+
+    fn start_outside_then(
+        &mut self,
+        arguments: &[&str],
+        ended: impl FnOnce(bool) + Send + 'static,
+    ) -> bool {
+        let Some((program, rest)) = arguments.split_first() else {
+            return false;
+        };
+        if self.reaches_out() {
+            let mut all = vec!["--host"];
+            all.extend_from_slice(arguments);
+            start_then("flatpak-spawn", &all, ended)
+        } else {
+            start_then(program, rest, ended)
+        }
+    }
+
+    fn noter(&self, failure: Failure) -> impl FnOnce(bool) + Send + 'static {
+        let failed = Arc::clone(&self.failed);
+        move |well| {
+            if !well {
+                failed
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .push(failure);
+            }
+        }
+    }
+}
+
+impl Doer for System {
+    fn sound(&mut self, sound: &str) {
+        let name = sounds::current(sound);
+        if name.is_empty() {
+            return;
+        }
+        let file = if sounds::NAMES.contains(&name) {
+            Self::sound_file(name)
+        } else {
+            Some(PathBuf::from(sound)).filter(|file| file.is_file())
+        };
+        let Some(file) = file else {
+            eprintln!("there is no sound {sound:?}");
+            return;
+        };
+        if let Some(event) = sounds::event(name) {
+            let tone = file.clone();
+            let started = start_then("canberra-gtk-play", &["-i", event], move |played| {
+                if !played {
+                    play_file(&tone);
+                }
+            });
+            if started {
+                return;
+            }
+        }
+        play_file(&file);
+    }
+
+    fn notify(&mut self, note: &Note) {
+        let quoted =
+            |text: &str| format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""));
+        let (icon, urgency) = if note.marked {
+            (
+                Self::marker_file(note.category)
+                    .map_or_else(String::new, |file| file_address(&file)),
+                2,
+            )
+        } else {
+            (
+                "io.github.sknowledge1.Coldplate".to_string(),
+                note.category.urgency(),
+            )
+        };
+        let seconds = match note.shown {
+            Shown::For(seconds) => Some(seconds),
+            Shown::Stays => None,
+        };
+        let timeout = seconds.map_or(0, |seconds| i64::from(seconds) * 1000);
+        let replaces = self
+            .on_screen
+            .last
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(note.source)
+            .copied()
+            .unwrap_or(0);
+        let mut notify = notification_call("Notify");
+        notify.extend([
+            "Coldplate".to_string(),
+            replaces.to_string(),
+            quoted(&icon),
+            quoted(note.title),
+            quoted(note.text),
+            "[]".to_string(),
+            format!("{{\"urgency\": <byte {urgency}>}}"),
+            timeout.to_string(),
+        ]);
+        let fallback = [
+            "--app-name=Coldplate".to_string(),
+            format!(
+                "--urgency={}",
+                ["low", "normal", "critical"][usize::from(urgency)]
+            ),
+            format!("--icon={icon}"),
+            format!("--expire-time={timeout}"),
+            note.title.to_string(),
+            note.text.to_string(),
+        ];
+        if seconds.is_some() && !self.taking_away {
+            self.taking_away = true;
+            let on_screen = Arc::clone(&self.on_screen);
+            std::thread::spawn(move || on_screen.take_away());
+        }
+        let on_screen = Arc::clone(&self.on_screen);
+        let source = note.source.to_string();
+        std::thread::spawn(move || {
+            let answer = Command::new("gdbus")
+                .args(&notify)
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .output();
+            match answer {
+                Ok(answer) if answer.status.success() => {
+                    if let Some(id) = notification_id(&String::from_utf8_lossy(&answer.stdout)) {
+                        let at = seconds.map(|seconds| {
+                            Instant::now() + Duration::from_secs(u64::from(seconds))
+                        });
+                        on_screen
+                            .due
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .set(id, at);
+                        on_screen.changed.notify_one();
+                        on_screen
+                            .last
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .insert(source, id);
+                    }
+                }
+                _ => {
+                    let sent = Command::new("notify-send")
+                        .args(&fallback)
+                        .stdin(Stdio::null())
+                        .stdout(Stdio::null())
+                        .stderr(Stdio::null())
+                        .status()
+                        .is_ok_and(|status| status.success());
+                    if !sent {
+                        eprintln!(
+                            "cannot show a notification: {}: {}",
+                            fallback[4], fallback[5]
+                        );
+                    }
+                }
+            }
+        });
+    }
+
+    fn journal(&mut self, source: &str, text: &str, category: Category) {
+        let sent = Path::new(JOURNAL_SOCKET).exists()
+            && UnixDatagram::unbound()
+                .and_then(|socket| {
+                    socket.send_to(&journal_entry(source, text, category), JOURNAL_SOCKET)
+                })
+                .is_ok();
+        if sent {
+            return;
+        }
+        let command = logger_command(source, text, category);
+        let words: Vec<&str> = command.iter().map(String::as_str).collect();
+        let noted = self.noter(Failure::Journal(text.to_string()));
+        if !self.start_outside_then(&words, noted) {
+            self.noter(Failure::Journal(text.to_string()))(false);
+        }
+    }
+
+    fn start_unit(&mut self, unit: &str) {
+        let noted = self.noter(Failure::Unit(unit.to_string()));
+        if !self.start_outside_then(&unit_command(unit), noted) {
+            self.noter(Failure::Unit(unit.to_string()))(false);
+        }
+    }
+
+    fn failures(&mut self) -> Vec<Failure> {
+        std::mem::take(&mut *self.failed.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn command(&mut self, command: &str) {
+        if !self.start_outside(&["sh", "-c", command]) {
+            eprintln!("cannot run {command:?}");
+        }
+    }
+
+    fn power(&mut self, what: Power) {
+        let method = match what {
+            Power::ShutDown => "PowerOff",
+            Power::Restart => "Reboot",
+            Power::Suspend => "Suspend",
+            Power::Hibernate => "Hibernate",
+        };
+        let asked = start(
+            "gdbus",
+            &[
+                "call",
+                "--system",
+                "--dest",
+                "org.freedesktop.login1",
+                "--object-path",
+                "/org/freedesktop/login1",
+                "--method",
+                &format!("org.freedesktop.login1.Manager.{method}"),
+                "false",
+            ],
+        );
+        if !asked {
+            eprintln!("cannot ask the system to {method}");
+        }
+    }
+
+    fn mail(&mut self, account: &MailAccount, mail: &Mail, errand: Errand) {
+        let (account, mail) = (account.clone(), mail.clone());
+        let delivered = Arc::clone(&self.delivered);
+        std::thread::spawn(move || {
+            let result = mail::send(&account, &mail);
+            if let Err(error) = &result {
+                eprintln!("cannot send the e-mail through {}: {error}", account.name);
+            }
+            delivered
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(Delivery { errand, result });
+        });
+    }
+
+    fn mqtt(&mut self, account: &MqttAccount, message: &Message, errand: Errand) {
+        let (account, message) = (account.clone(), message.clone());
+        let delivered = Arc::clone(&self.delivered);
+        std::thread::spawn(move || {
+            let result = mqtt::publish(&account, &message);
+            if let Err(error) = &result {
+                eprintln!("cannot publish to {}: {error}", account.name);
+            }
+            delivered
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(Delivery { errand, result });
+        });
+    }
+
+    fn delivered(&mut self) -> Vec<Delivery> {
+        std::mem::take(
+            &mut *self
+                .delivered
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        )
+    }
+
+    fn processes(&mut self) -> HashSet<String> {
+        if self.reaches_out() {
+            if let Some((asked, names)) = &self.outside
+                && asked.elapsed() < HOST_LIST_AGE
+            {
+                return names.clone();
+            }
+            let names = Command::new("flatpak-spawn")
+                .args(["--host", "ps", "-eo", "comm="])
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .output()
+                .map(|output| program_names(&String::from_utf8_lossy(&output.stdout)))
+                .unwrap_or_default();
+            self.outside = Some((Instant::now(), names.clone()));
+            return names;
+        }
+        let Ok(entries) = fs::read_dir("/proc") else {
+            return HashSet::new();
+        };
+        entries
+            .flatten()
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| name.bytes().all(|byte| byte.is_ascii_digit()))
+            })
+            .filter_map(|entry| fs::read_to_string(entry.path().join("comm")).ok())
+            .map(|name| name.trim_end().to_string())
+            .collect()
+    }
+
+    fn clock(&self) -> Clock {
+        use chrono::{Datelike as _, Timelike as _};
+        let now = chrono::Local::now();
+        Clock {
+            seconds: now.num_seconds_from_midnight(),
+            weekday: now.weekday().num_days_from_monday() as u8,
+        }
+    }
+}

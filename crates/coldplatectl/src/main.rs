@@ -1,0 +1,1045 @@
+use std::error::Error;
+use std::fmt::{self, Write as _};
+use std::fs;
+use std::io::{self, BufRead, BufReader, Write as _};
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use clap::{Parser, Subcommand};
+use coldplate_device::hidraw::Found;
+use coldplate_device::octo::{Octo, OctoBulk, SAVE_DELAY};
+use coldplate_i18n::tr;
+use coldplate_ipc::{Event, Request, SettingChange, hex, read_message, write_message};
+use coldplate_proto::octo::{
+    Difference, Fan, NameSlot, Names, OVERRIDE_CHANNELS, Override, STATUS_REPORT_ID, Setting,
+    Settings, SoftwareSensor, SoftwareSensorValue, Temperature, USB_PRODUCT_ID, blank_serial,
+};
+
+const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
+const SERVICE_TIMEOUT: Duration = Duration::from_secs(10);
+
+#[derive(Parser)]
+#[command(
+    name = "coldplatectl",
+    version,
+    about = "Command-line access to Aqua Computer devices"
+)]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Print the current readings of the connected OCTO
+    Status,
+    /// Print the settings and names stored on the OCTO
+    Get {
+        /// Only print entries whose name contains this text
+        filter: Option<String>,
+    },
+    /// Change settings, for example: fan8.mode=power-preset fan8.power=25
+    Set {
+        #[arg(required = true, value_name = "NAME=VALUE")]
+        changes: Vec<String>,
+        /// Do not make the device keep the change across a power loss;
+        /// refused while the Coldplate service runs
+        #[arg(long)]
+        no_save: bool,
+    },
+    /// Change stored names, for example: fan8="Rear fan"
+    Name {
+        #[arg(required = true, value_name = "SLOT=TEXT")]
+        names: Vec<String>,
+        /// Do not make the device keep the names across a power loss;
+        /// refused while the Coldplate service runs
+        #[arg(long)]
+        no_save: bool,
+    },
+    /// Show how a saved settings report differs from the OCTO, or from
+    /// another saved report
+    Diff {
+        /// Settings report as saved by `dump` (feature-03.bin)
+        file: PathBuf,
+        /// Compare with this saved report instead of the device
+        other: Option<PathBuf>,
+    },
+    /// Write a saved settings report back to the OCTO
+    Restore {
+        /// Settings report as saved by `dump` (feature-03.bin)
+        file: PathBuf,
+        /// Actually write; without this the changes are only listed
+        #[arg(long)]
+        apply: bool,
+        /// Do not make the device keep the change across a power loss;
+        /// refused while the Coldplate service runs
+        #[arg(long)]
+        no_save: bool,
+    },
+    /// Print the serial number, versions and active profile of the OCTO
+    Info,
+    /// Supply software sensor values for a while, for example: soft1=45.5
+    /// soft2=60%
+    Feed {
+        /// A temperature in °C, or a percentage when followed by %
+        #[arg(required = true, value_name = "SOFTn=VALUE")]
+        values: Vec<String>,
+        /// How long to keep supplying the values
+        #[arg(long, default_value_t = 10)]
+        seconds: u32,
+        /// How long to keep watching the device after the last value was sent
+        #[arg(long, default_value_t = 0)]
+        watch_after: u32,
+    },
+    /// Lay offsets and a scale over fan controllers for a while, for
+    /// example: fan8.input=1.5 fan8.output=10 fan8.scale=1.2
+    Override {
+        /// input: kelvin added to the controller's source; output: percent
+        /// added to its output; scale: factor its output is multiplied by
+        #[arg(required = true, value_name = "FANn.WHAT=VALUE")]
+        values: Vec<String>,
+        /// How long to keep the override before taking it back
+        #[arg(long, default_value_t = 10)]
+        seconds: u32,
+        /// Send it once instead of once a second
+        #[arg(long)]
+        once: bool,
+        /// Leave the override on the device instead of taking it back
+        #[arg(long)]
+        keep: bool,
+    },
+    /// Print what every connected Aqua Computer device says about itself.
+    /// Nothing is written to any device. The report is what to attach to
+    /// a request for supporting a device; serial numbers are left out of it
+    Probe {
+        /// How long to listen to each device, in seconds
+        #[arg(long, default_value_t = 3)]
+        seconds: u64,
+        /// Leave the serial numbers in the report
+        #[arg(long)]
+        with_serial: bool,
+    },
+    /// Save the raw status, settings and names reports to a folder
+    Dump {
+        /// Folder to write the reports into; created if missing
+        dir: PathBuf,
+    },
+}
+
+#[derive(Debug)]
+struct OutputClosed;
+
+impl fmt::Display for OutputClosed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("standard output was closed")
+    }
+}
+
+impl Error for OutputClosed {}
+
+type CommandResult = Result<(), Box<dyn Error>>;
+
+fn main() -> ExitCode {
+    coldplate_i18n::set_language(coldplate_i18n::system_language());
+    let cli = Cli::parse();
+    let result = match cli.command {
+        Command::Status => status(),
+        Command::Get { filter } => get(filter.as_deref()),
+        Command::Set { changes, no_save } => set(&changes, !no_save),
+        Command::Name { names, no_save } => name(&names, !no_save),
+        Command::Diff { file, other } => diff(&file, other.as_deref()),
+        Command::Restore {
+            file,
+            apply,
+            no_save,
+        } => restore(&file, apply, !no_save),
+        Command::Info => info(),
+        Command::Override {
+            values,
+            seconds,
+            once,
+            keep,
+        } => override_fans(&values, seconds, once, keep),
+        Command::Feed {
+            values,
+            seconds,
+            watch_after,
+        } => feed(&values, seconds, watch_after),
+        Command::Probe {
+            seconds,
+            with_serial,
+        } => probe(seconds, with_serial),
+        Command::Dump { dir } => dump(&dir),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) if error.is::<OutputClosed>() => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("coldplatectl: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn print(text: &str) -> CommandResult {
+    match io::stdout().lock().write_all(text.as_bytes()) {
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Err(OutputClosed.into()),
+        result => Ok(result?),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Access {
+    ReadOnly,
+    ReadWrite,
+}
+
+fn open_octo(access: Access) -> Result<Octo, Box<dyn Error>> {
+    let nodes = Octo::find()?;
+    let Some(node) = nodes.first() else {
+        return Err("no OCTO is connected".into());
+    };
+    let opened = match access {
+        Access::ReadOnly => Octo::open_read_only(node),
+        Access::ReadWrite => Octo::open_read_write(node),
+    };
+    opened.map_err(|error| {
+        if error.kind() == io::ErrorKind::PermissionDenied {
+            format!(
+                "no permission to open {}. Install the Coldplate udev rule \
+                 (packaging/udev/install-udev-rule.sh) and try again",
+                node.display()
+            )
+            .into()
+        } else {
+            format!("cannot open {}: {error}", node.display()).into()
+        }
+    })
+}
+
+fn open_bulk(device: &Octo) -> Result<OctoBulk, Box<dyn Error>> {
+    OctoBulk::open(device.path()).map_err(|error| {
+        if error.kind() != io::ErrorKind::ResourceBusy {
+            error.into()
+        } else if coldplate_ipc::connect().is_some() {
+            "the Coldplate service is using the device; stop it or use the window".into()
+        } else {
+            "another program is using the device".into()
+        }
+    })
+}
+
+struct Service<R, W> {
+    reader: R,
+    writer: W,
+}
+
+fn service() -> io::Result<Option<Service<BufReader<UnixStream>, UnixStream>>> {
+    let Some(stream) = coldplate_ipc::connect() else {
+        return Ok(None);
+    };
+    stream.set_read_timeout(Some(SERVICE_TIMEOUT))?;
+    let writer = stream.try_clone()?;
+    Ok(Some(Service {
+        reader: BufReader::new(stream),
+        writer,
+    }))
+}
+
+fn saved_by_service(save: bool) -> CommandResult {
+    if save {
+        return Ok(());
+    }
+    Err(
+        "--no-save is not possible while the Coldplate service runs: the service saves what \
+         it writes. Stop the service to try changes without saving them"
+            .into(),
+    )
+}
+
+fn refusal(message: &str) -> Box<dyn Error> {
+    format!("the Coldplate service answered: {message}").into()
+}
+
+fn written_by_service() -> CommandResult {
+    // i18n: printed by coldplatectl after the service wrote changed settings or names to the device
+    let text = tr("Written and read back by the Coldplate service, which also saves it.");
+    print(&format!("{text}\n"))
+}
+
+impl<R: BufRead, W: io::Write> Service<R, W> {
+    fn next(&mut self, until: Instant) -> Result<Event, Box<dyn Error>> {
+        const LATE: &str = "the Coldplate service did not answer in time";
+        loop {
+            if Instant::now() > until {
+                return Err(LATE.into());
+            }
+            match read_message::<Event>(&mut self.reader) {
+                Ok(Some(event)) => return Ok(event),
+                Ok(None) => return Err("the Coldplate service closed the connection".into()),
+                Err(error) => match error.kind() {
+                    io::ErrorKind::InvalidData => {}
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut => {
+                        return Err(LATE.into());
+                    }
+                    _ => {
+                        return Err(
+                            format!("cannot read from the Coldplate service: {error}").into()
+                        );
+                    }
+                },
+            }
+        }
+    }
+
+    fn held<T>(&mut self, pick: impl Fn(Event) -> Option<T>) -> Result<T, Box<dyn Error>> {
+        write_message(&mut self.writer, &Request::Subscribe)?;
+        let until = Instant::now() + SERVICE_TIMEOUT;
+        loop {
+            match self.next(until)? {
+                Event::Device { device: None } => {
+                    return Err(
+                        "the Coldplate service is running and has no OCTO open at the moment"
+                            .into(),
+                    );
+                }
+                Event::Failed { message } => return Err(refusal(&message)),
+                event => {
+                    if let Some(found) = pick(event) {
+                        return Ok(found);
+                    }
+                }
+            }
+        }
+    }
+
+    fn settings(&mut self) -> Result<Settings, Box<dyn Error>> {
+        let report = self.held(|event| match event {
+            Event::Settings { report } => hex::decode(&report),
+            _ => None,
+        })?;
+        Ok(Settings::from_report(&report)?)
+    }
+
+    fn names(&mut self) -> Result<Names, Box<dyn Error>> {
+        let report = self.held(|event| match event {
+            Event::Names { report } => hex::decode(&report),
+            _ => None,
+        })?;
+        Ok(Names::from_report(&report)?)
+    }
+
+    fn ask(&mut self, request: &Request) -> CommandResult {
+        write_message(&mut self.writer, request)?;
+        let until = Instant::now() + SERVICE_TIMEOUT;
+        loop {
+            match self.next(until)? {
+                Event::Done => return Ok(()),
+                Event::Failed { message } => return Err(refusal(&message)),
+                _ => {}
+            }
+        }
+    }
+}
+
+fn status() -> CommandResult {
+    let mut device = open_octo(Access::ReadOnly)?;
+    let status = device.read_status(STATUS_TIMEOUT)?;
+
+    let mut text = String::new();
+    writeln!(
+        text,
+        "OCTO on {}, firmware {}",
+        device.path().display(),
+        status.firmware
+    )?;
+    for (index, sensor) in status.temperatures.iter().enumerate() {
+        if let Some(temperature) = sensor {
+            writeln!(
+                text,
+                "Temperature {}:      {:6.2} °C",
+                index + 1,
+                temperature.celsius()
+            )?;
+        }
+    }
+    for (index, sensor) in status.software_sensors.iter().enumerate() {
+        if let Some(temperature) = sensor {
+            writeln!(
+                text,
+                "Software sensor {:2}: {:6.2} °C",
+                index + 1,
+                temperature.celsius()
+            )?;
+        }
+    }
+    for (index, fan) in status.fans.iter().enumerate() {
+        writeln!(
+            text,
+            "Fan {}: {:5} rpm  {:6.2} %  {:5.2} V  {:5.3} A  {:5.2} W",
+            index + 1,
+            fan.rpm,
+            fan.power_percent(),
+            fan.volts(),
+            fan.amps(),
+            fan.watts()
+        )?;
+    }
+    print(&text)
+}
+
+fn shown(setting: Setting, raw: i32) -> String {
+    match setting.unit() {
+        "" => setting.format(raw),
+        unit => format!("{} {unit}", setting.format(raw)),
+    }
+}
+
+fn get(filter: Option<&str>) -> CommandResult {
+    let device = open_octo(Access::ReadOnly)?;
+    let settings = device.read_settings()?;
+    let names = device.read_names()?;
+    let wanted = |key: &str| filter.is_none_or(|filter| key.contains(filter));
+
+    let mut text = String::new();
+    for setting in Setting::all() {
+        let key = setting.to_string();
+        if wanted(&key) {
+            writeln!(text, "{key} = {}", shown(setting, settings.get(setting)))?;
+        }
+    }
+    for slot in NameSlot::all() {
+        let key = format!("name.{slot}");
+        if wanted(&key) {
+            writeln!(text, "{key} = {:?}", names.get(slot))?;
+        }
+    }
+    print(&text)
+}
+
+fn list_differences(differences: &[Difference]) -> String {
+    let mut text = String::new();
+    for difference in differences {
+        let setting = difference.setting;
+        let _ = writeln!(
+            text,
+            "{setting}: {} -> {}",
+            shown(setting, difference.from),
+            shown(setting, difference.to)
+        );
+    }
+    text
+}
+
+fn finish_write(device: &mut Octo, save: bool) -> CommandResult {
+    if !save {
+        return print("Written and read back. Not saved: a power loss will undo this.\n");
+    }
+    print(&format!(
+        "Written and read back. Saving in {:.1} s.\n",
+        SAVE_DELAY.as_secs_f32()
+    ))?;
+    thread::sleep(SAVE_DELAY);
+    device.save()?;
+    print("Saved.\n")
+}
+
+fn set(changes: &[String], save: bool) -> CommandResult {
+    let mut wanted = Vec::new();
+    for change in changes {
+        let (key, value) = change
+            .split_once('=')
+            .ok_or_else(|| format!("{change:?} is not of the form NAME=VALUE"))?;
+        let setting: Setting = key.parse()?;
+        let raw = setting
+            .parse(value)
+            .map_err(|error| format!("{setting} cannot be set to {value:?}: {error}"))?;
+        wanted.push((setting, raw));
+    }
+
+    if let Some(mut service) = service()? {
+        saved_by_service(save)?;
+        return set_through(&mut service, &wanted);
+    }
+    let mut device = open_octo(Access::ReadWrite)?;
+    let Some(after) = changed(&device.read_settings()?, &wanted)? else {
+        return Ok(());
+    };
+    device.write_settings(&after)?;
+    finish_write(&mut device, save)
+}
+
+fn changed(
+    before: &Settings,
+    wanted: &[(Setting, i32)],
+) -> Result<Option<Settings>, Box<dyn Error>> {
+    let mut after = before.clone();
+    for &(setting, raw) in wanted {
+        after.set(setting, raw)?;
+    }
+    let differences = before.differences(&after);
+    if differences.is_empty() {
+        print("The device already holds these values. Nothing written.\n")?;
+        return Ok(None);
+    }
+    print(&list_differences(&differences))?;
+    Ok(Some(after))
+}
+
+fn set_through<R: BufRead, W: io::Write>(
+    service: &mut Service<R, W>,
+    wanted: &[(Setting, i32)],
+) -> CommandResult {
+    if changed(&service.settings()?, wanted)?.is_none() {
+        return Ok(());
+    }
+    let changes = wanted
+        .iter()
+        .map(|&(setting, value)| SettingChange {
+            name: setting.to_string(),
+            value,
+        })
+        .collect();
+    service.ask(&Request::SetSettings { changes })?;
+    written_by_service()
+}
+
+fn name(names: &[String], save: bool) -> CommandResult {
+    let mut wanted = Vec::new();
+    for entry in names {
+        let (key, text) = entry
+            .split_once('=')
+            .ok_or_else(|| format!("{entry:?} is not of the form SLOT=TEXT"))?;
+        wanted.push((key.parse::<NameSlot>()?, text));
+    }
+
+    if let Some(mut service) = service()? {
+        saved_by_service(save)?;
+        if renamed(&service.names()?, &wanted)?.is_none() {
+            return Ok(());
+        }
+        for (slot, new_name) in wanted {
+            service.ask(&Request::SetName {
+                slot: slot.to_string(),
+                name: new_name.to_string(),
+            })?;
+        }
+        return written_by_service();
+    }
+    let mut device = open_octo(Access::ReadWrite)?;
+    let Some(after) = renamed(&device.read_names()?, &wanted)? else {
+        return Ok(());
+    };
+    device.write_names(&after)?;
+    finish_write(&mut device, save)
+}
+
+fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>, Box<dyn Error>> {
+    let mut after = before.clone();
+    let mut text = String::new();
+    for &(slot, new_name) in wanted {
+        let old_name = before.get(slot);
+        after
+            .set(slot, new_name)
+            .map_err(|error| format!("{slot} cannot be named {new_name:?}: {error}"))?;
+        if old_name != new_name {
+            writeln!(text, "name.{slot}: {old_name:?} -> {new_name:?}")?;
+        }
+    }
+    if after == *before {
+        print("The device already holds these names. Nothing written.\n")?;
+        return Ok(None);
+    }
+    print(&text)?;
+    Ok(Some(after))
+}
+
+fn load_settings(file: &Path) -> Result<Settings, Box<dyn Error>> {
+    let report =
+        fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+    Settings::from_report(&report).map_err(|error| format!("{}: {error}", file.display()).into())
+}
+
+fn describe_differences(from: &Settings, to: &Settings) -> (usize, String) {
+    let differences = from.differences(to);
+    let unexplained = from.unexplained_differences(to);
+    let mut text = list_differences(&differences);
+    if !unexplained.is_empty() {
+        let offsets: Vec<String> = unexplained
+            .iter()
+            .map(|offset| format!("{offset:#05x}"))
+            .collect();
+        let _ = writeln!(
+            text,
+            "{} bytes outside the known settings differ, at {}",
+            unexplained.len(),
+            offsets.join(" ")
+        );
+    }
+    (differences.len() + unexplained.len(), text)
+}
+
+fn diff(file: &Path, other: Option<&Path>) -> CommandResult {
+    let from = load_settings(file)?;
+    let to = match other {
+        Some(other) => load_settings(other)?,
+        None => open_octo(Access::ReadOnly)?.read_settings()?,
+    };
+    let (count, text) = describe_differences(&from, &to);
+    if count == 0 {
+        return print("No differences.\n");
+    }
+    print(&text)
+}
+
+fn restore(file: &Path, apply: bool, save: bool) -> CommandResult {
+    let wanted = load_settings(file)?;
+    if apply && let Some(mut service) = service()? {
+        saved_by_service(save)?;
+        let (count, text) = describe_differences(&service.settings()?, &wanted);
+        if count == 0 {
+            return print("The device already matches this file. Nothing written.\n");
+        }
+        print(&text)?;
+        service.ask(&Request::WriteSettings {
+            report: hex::encode(wanted.as_report()),
+        })?;
+        return written_by_service();
+    }
+    let mut device = open_octo(if apply {
+        Access::ReadWrite
+    } else {
+        Access::ReadOnly
+    })?;
+    let current = device.read_settings()?;
+
+    let (count, text) = describe_differences(&current, &wanted);
+    if count == 0 {
+        return print("The device already matches this file. Nothing written.\n");
+    }
+    print(&text)?;
+    if !apply {
+        return print(&format!(
+            "Nothing written. Add --apply to write these {count} differences.\n"
+        ));
+    }
+    device.write_settings(&wanted)?;
+    finish_write(&mut device, save)
+}
+
+fn info() -> CommandResult {
+    let device = open_octo(Access::ReadOnly)?;
+    let bulk = open_bulk(&device)?;
+    let info = bulk.query()?;
+    print(&format!(
+        "Serial number:    {}\nHardware version: {}\nFirmware:         {}\nActive profile:   {}\n",
+        info.serial_text(),
+        info.hardware,
+        info.firmware,
+        info.active_profile
+    ))
+}
+
+fn hex_lines(bytes: &[u8]) -> String {
+    let mut text = String::new();
+    for line in bytes.chunks(32) {
+        text.push_str("    ");
+        for byte in line {
+            let _ = write!(text, "{byte:02x}");
+        }
+        text.push('\n');
+    }
+    text
+}
+
+fn serial_bytes(text: &str) -> Option<[u8; 4]> {
+    let (first, second) = text.trim().split_once('-')?;
+    let [a, b] = first.parse::<u16>().ok()?.to_be_bytes();
+    let [c, d] = second.parse::<u16>().ok()?.to_be_bytes();
+    Some([a, b, c, d])
+}
+
+fn without_serial(report: &mut [u8], octo: bool, serial: Option<[u8; 4]>) {
+    if octo && report.first() == Some(&STATUS_REPORT_ID) {
+        blank_serial(report);
+    }
+    let Some(serial) = serial else {
+        return;
+    };
+    let mut at = 0;
+    while at + serial.len() <= report.len() {
+        if report[at..at + serial.len()] == serial {
+            report[at..at + serial.len()].fill(0);
+            at += serial.len();
+        } else {
+            at += 1;
+        }
+    }
+}
+
+type Heard = Vec<(Vec<u8>, usize)>;
+
+fn describe_device(
+    report: &mut String,
+    node: &Found,
+    descriptor: io::Result<Vec<u8>>,
+    heard: io::Result<Heard>,
+    seconds: u64,
+    with_serial: bool,
+) {
+    use coldplate_proto::devices;
+
+    let known = devices::lookup(node.product_id);
+    let octo = node.product_id == USB_PRODUCT_ID;
+    let bytes = serial_bytes(&node.serial);
+    let mut serial = match (node.serial.is_empty(), with_serial) {
+        (true, _) => "not given".to_string(),
+        (false, true) => node.serial.clone(),
+        (false, false) => "#####-#####".to_string(),
+    };
+    if !with_serial && !octo && bytes.is_none() {
+        serial.push_str(" (if the reports below hold it, it is still in them)");
+    }
+    let _ = write!(
+        report,
+        "\n== {} ==\nUSB ID:        {:04x}:{:04x}\nCarried name:  {}\nSerial number: {serial}\n\
+         Known as:      {}\nKernel driver: {}\nNode:          {}\n",
+        devices::display_name(node.product_id, &node.name),
+        devices::USB_VENDOR_ID,
+        node.product_id,
+        node.name,
+        known.map_or_else(
+            || "not in Coldplate's list".to_string(),
+            |known| format!(
+                "{} ({}), {}",
+                known.name,
+                known.kind,
+                match known.support {
+                    devices::Support::Full => "supported",
+                    devices::Support::Recognised => "recognised, not supported yet",
+                }
+            )
+        ),
+        if node.driver.is_empty() {
+            "none"
+        } else {
+            &node.driver
+        },
+        node.node.display(),
+    );
+    match descriptor {
+        Ok(descriptor) => {
+            let _ = writeln!(report, "Report descriptor, {} bytes:", descriptor.len());
+            report.push_str(&hex_lines(&descriptor));
+        }
+        Err(error) => {
+            let _ = writeln!(report, "Report descriptor: cannot be read ({error})");
+        }
+    }
+    match heard {
+        Ok(kinds) if kinds.is_empty() => {
+            let _ = writeln!(report, "Input reports in {seconds} s: none");
+        }
+        Ok(kinds) => {
+            for (mut first, count) in kinds {
+                if !with_serial {
+                    without_serial(&mut first, octo, bytes);
+                }
+                let _ = writeln!(
+                    report,
+                    "Input report 0x{:02x}, {} bytes, {count} in {seconds} s; the first:",
+                    first.first().copied().unwrap_or(0),
+                    first.len()
+                );
+                report.push_str(&hex_lines(&first));
+            }
+        }
+        Err(error) => {
+            let _ = writeln!(
+                report,
+                "Input reports: the node cannot be opened ({error}). \
+                 Is the udev rule installed?"
+            );
+        }
+    }
+}
+
+fn probe(seconds: u64, with_serial: bool) -> CommandResult {
+    use coldplate_device::hidraw::{self, Hidraw};
+    use coldplate_proto::devices;
+
+    let nodes = hidraw::nodes(devices::USB_VENDOR_ID)?;
+    let mut report = format!(
+        "Coldplate {} device report\nNothing was written to any device.\n{}\n",
+        env!("CARGO_PKG_VERSION"),
+        if with_serial {
+            "The reports below hold the serial number of your device."
+        } else {
+            "Serial numbers were removed: each is shown as #####-##### and its bytes in the \
+             reports below are 00. --with-serial leaves them in."
+        }
+    );
+    if nodes.is_empty() {
+        report.push_str("\nNo Aqua Computer device was found.\n");
+    }
+    for node in &nodes {
+        let heard = Hidraw::open_read_only(&node.node).and_then(|mut device| {
+            let until = Instant::now() + Duration::from_secs(seconds);
+            let mut kinds: Heard = Vec::new();
+            while let Some(left) = until.checked_duration_since(Instant::now()) {
+                let Some(input) = device.read_input_report(left)? else {
+                    break;
+                };
+                match kinds
+                    .iter_mut()
+                    .find(|(first, _)| first.first() == input.first() && first.len() == input.len())
+                {
+                    Some((_, count)) => *count += 1,
+                    None => kinds.push((input, 1)),
+                }
+            }
+            Ok(kinds)
+        });
+        describe_device(
+            &mut report,
+            node,
+            hidraw::report_descriptor(&node.node),
+            heard,
+            seconds,
+            with_serial,
+        );
+    }
+    print(&report)
+}
+
+fn parse_feed_value(text: &str) -> Option<SoftwareSensorValue> {
+    let (number, percent) = match text.strip_suffix('%') {
+        Some(number) => (number, true),
+        None => (text, false),
+    };
+    let hundredths = (number.trim().parse::<f64>().ok()? * 100.0).round();
+    if !(-32_768.0..32_767.0).contains(&hundredths) {
+        return None;
+    }
+    let hundredths = hundredths as i16;
+    Some(if percent {
+        SoftwareSensorValue::Percent(hundredths)
+    } else {
+        SoftwareSensorValue::Temperature(Temperature(hundredths))
+    })
+}
+
+fn feed(entries: &[String], seconds: u32, watch_after: u32) -> CommandResult {
+    let mut values = [None; SoftwareSensor::COUNT];
+    for entry in entries {
+        let (key, value) = entry
+            .split_once('=')
+            .ok_or_else(|| format!("{entry:?} is not of the form SOFTn=VALUE"))?;
+        let sensor = key
+            .strip_prefix("soft")
+            .and_then(|number| number.parse().ok())
+            .and_then(SoftwareSensor::from_number)
+            .ok_or_else(|| format!("{key:?} is not one of soft1 to soft16"))?;
+        values[sensor.index()] = Some(
+            parse_feed_value(value)
+                .ok_or_else(|| format!("{value:?} is not a temperature or a percentage"))?,
+        );
+    }
+
+    let mut device = open_octo(Access::ReadOnly)?;
+    let bulk = open_bulk(&device)?;
+    for second in 1..=seconds + watch_after {
+        let sending = second <= seconds;
+        if sending {
+            bulk.send_software_sensors(&values)?;
+        }
+        let status = device.read_status(STATUS_TIMEOUT)?;
+        let seen: Vec<String> = status
+            .software_sensors
+            .iter()
+            .enumerate()
+            .filter_map(|(index, value)| {
+                value.map(|v| format!("soft{}={:.2}", index + 1, v.celsius()))
+            })
+            .collect();
+        print(&format!(
+            "{second:3} s  {}  device reports: {}\n",
+            if sending { "sent   " } else { "silent " },
+            if seen.is_empty() {
+                "no software sensor values".to_string()
+            } else {
+                seen.join(" ")
+            }
+        ))?;
+    }
+    Ok(())
+}
+
+fn override_fans(entries: &[String], seconds: u32, once: bool, keep: bool) -> CommandResult {
+    let mut overrides = [Override::NONE; OVERRIDE_CHANNELS];
+    for entry in entries {
+        let parsed = entry.split_once('=').and_then(|(key, value)| {
+            let (fan, what) = key.split_once('.')?;
+            let fan = Fan::from_number(fan.strip_prefix("fan")?.parse().ok()?)?;
+            let value: f64 = value.trim().parse().ok()?;
+            Some((fan, what, value))
+        });
+        let Some((fan, what, value)) = parsed else {
+            return Err(format!("{entry:?} is not of the form FANn.WHAT=VALUE").into());
+        };
+        let fitted = |scaled: f64| {
+            (-32_768.0..32_768.0)
+                .contains(&scaled)
+                .then_some(scaled.round() as i16)
+        };
+        let one = &mut overrides[fan.index()];
+        let stored = match what {
+            "input" => fitted(value * 100.0).map(|raw| one.input_offset = raw),
+            "output" => fitted(value * 100.0).map(|raw| one.output_offset = raw),
+            "scale" => fitted(value * 1000.0).map(|raw| one.output_scale = raw),
+            _ => return Err(format!("{what:?} is not input, output or scale").into()),
+        };
+        if stored.is_none() {
+            return Err(format!("{value} is out of range for {what}").into());
+        }
+    }
+
+    let mut device = open_octo(Access::ReadOnly)?;
+    let bulk = open_bulk(&device)?;
+    for second in 1..=seconds {
+        if second == 1 || !once {
+            bulk.send_overrides(&overrides)?;
+        }
+        let status = device.read_status(STATUS_TIMEOUT)?;
+        let fans: Vec<String> = Fan::all()
+            .filter(|fan| overrides[fan.index()] != Override::NONE)
+            .map(|fan| {
+                let reading = &status.fans[fan.index()];
+                format!(
+                    "fan{}: controller {:.2} %, output {:.2} %",
+                    fan.number(),
+                    f64::from(reading.controller_centipercent) / 100.0,
+                    f64::from(reading.power_centipercent) / 100.0
+                )
+            })
+            .collect();
+        print(&format!("{second:3} s  {}\n", fans.join("  ")))?;
+    }
+    if !keep {
+        bulk.send_overrides(&[Override::NONE; OVERRIDE_CHANNELS])?;
+    }
+    Ok(())
+}
+
+fn dump(dir: &Path) -> CommandResult {
+    let mut device = open_octo(Access::ReadOnly)?;
+    fs::create_dir_all(dir).map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
+
+    let mut summary = String::new();
+    let status = device.read_status_report(STATUS_TIMEOUT)?;
+    save_file(dir, "input-01.bin", &status, &mut summary)?;
+    let settings = device.read_settings()?;
+    save_file(dir, "feature-03.bin", settings.as_report(), &mut summary)?;
+    let names = device.read_names()?;
+    save_file(dir, "feature-08.bin", names.as_report(), &mut summary)?;
+    print(&summary)
+}
+
+fn save_file(dir: &Path, name: &str, report: &[u8], summary: &mut String) -> CommandResult {
+    let path = dir.join(name);
+    fs::write(&path, report)
+        .map_err(|error| format!("cannot write {}: {error}", path.display()))?;
+    writeln!(summary, "{} ({} bytes)", path.display(), report.len())?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::Cursor;
+
+    use coldplate_ipc::DeviceInfo;
+    use coldplate_proto::checksum::seal_report;
+    use coldplate_proto::octo::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_LEN};
+
+    use super::*;
+
+    #[test]
+    fn with_a_service_a_change_goes_to_it_as_a_request() {
+        let mut settings = vec![0u8; SETTINGS_REPORT_LEN];
+        settings[0] = SETTINGS_REPORT_ID;
+        settings[2] = 2;
+        seal_report(&mut settings);
+        let mut answers = Vec::new();
+        for event in [
+            Event::Device {
+                device: Some(DeviceInfo {
+                    name: "OCTO".into(),
+                    serial: "12345-00042".into(),
+                    firmware: 1021,
+                    hardware: 1000,
+                }),
+            },
+            Event::Settings {
+                report: hex::encode(&settings),
+            },
+            Event::Done,
+        ] {
+            write_message(&mut answers, &event).unwrap();
+        }
+        let mut service = Service {
+            reader: Cursor::new(answers),
+            writer: Vec::new(),
+        };
+        let power: Setting = "fan8.power".parse().unwrap();
+        let value = power.parse("25").unwrap();
+
+        set_through(&mut service, &[(power, value)]).unwrap();
+
+        let mut sent = Cursor::new(service.writer);
+        let mut next = || read_message::<Request>(&mut sent).unwrap();
+        assert_eq!(next(), Some(Request::Subscribe));
+        assert_eq!(
+            next(),
+            Some(Request::SetSettings {
+                changes: vec![SettingChange {
+                    name: "fan8.power".into(),
+                    value,
+                }],
+            })
+        );
+        assert_eq!(next(), None);
+    }
+
+    #[test]
+    fn a_probe_report_holds_no_serial_number() {
+        let serial = [0x30, 0x39, 0x00, 0x2A];
+        let mut status = vec![0u8; STATUS_REPORT_LEN];
+        status[0] = STATUS_REPORT_ID;
+        status[3..7].copy_from_slice(&serial);
+        let mut elsewhere = vec![0x02, 0xFF];
+        elsewhere.extend(serial);
+        let device = |product_id, serial: &str| Found {
+            product_id,
+            name: "Device".into(),
+            serial: serial.into(),
+            driver: String::new(),
+            node: "/dev/hidraw0".into(),
+        };
+
+        let mut report = String::new();
+        for (node, heard) in [
+            (device(USB_PRODUCT_ID, ""), status),
+            (device(0xF00D, "12345-00042"), elsewhere),
+        ] {
+            let heard = Ok(vec![(heard, 1)]);
+            describe_device(&mut report, &node, Ok(Vec::new()), heard, 3, false);
+        }
+
+        assert!(!report.contains("12345-00042"), "{report}");
+        assert!(!report.contains("3039002a"), "{report}");
+        assert!(report.contains("Serial number: #####-#####"), "{report}");
+    }
+}

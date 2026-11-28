@@ -1,0 +1,363 @@
+import { Theme } from "theme.slint";
+import { Toggle, Slider, Button, PageScroll, Numbers } from "widgets.slint";
+import { PropList } from "props.slint";
+import { ValueTree } from "value-tree.slint";
+import { Octo, LedBar } from "state.slint";
+
+component Label inherits Text {
+    font-size: 12px;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+global Strip {
+    out property <int> leds: 90;
+}
+
+component Bar inherits Rectangle {
+    in property <LedBar> bar;
+    in property <length> track;
+    in property <bool> selected;
+    property <int> shift;
+    property <bool> dragging;
+    property <int> head;
+    property <int> tail;
+    property <length> led: root.track / Strip.leds;
+    property <length> grip: Math.min(5px, Math.max(6px, root.bar.count * root.led) / 4);
+    property <length> end: (root.bar.count - root.head + root.tail) * root.led;
+
+    x: (root.bar.first + root.shift + root.head) * root.led;
+    width: Math.max(6px, (root.bar.count - root.head + root.tail) * root.led);
+    height: 18px;
+    border-radius: 3px;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? Theme.bright : Theme.field-border;
+    background: root.bar.colour;
+
+    Rectangle {
+        x: 3px;
+        y: 2px;
+        width: Math.max(0px, parent.width - 6px);
+        height: parent.height - 4px;
+        border-radius: 2px;
+        background: #00000080;
+        visible: name.preferred-width + 8px < parent.width;
+        name := Text {
+            text: root.bar.name;
+            font-size: 10px;
+            color: #ffffff;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: root.dragging ? grabbing : pointer;
+        moved => {
+            if self.pressed {
+                root.shift = Math.clamp(Math.round((self.mouse-x - self.pressed-x) / root.led) + root.shift, -root.bar.first, Strip.leds - root.bar.count - root.bar.first);
+                root.dragging = root.dragging || root.shift != 0;
+            }
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.dragging = false;
+                root.shift = 0;
+            }
+            if event.kind == PointerEventKind.up {
+                if root.dragging && root.shift != 0 {
+                    Octo.move-led(root.bar.controller, root.bar.first + root.shift);
+                } else {
+                    Octo.select-led(root.bar.controller);
+                }
+                root.dragging = false;
+                root.shift = 0;
+            }
+        }
+    }
+
+    head-grip := TouchArea {
+        x: 0px;
+        width: root.grip;
+        mouse-cursor: ew-resize;
+        moved => {
+            if self.pressed {
+                root.head = Math.clamp(Math.round((self.mouse-x - self.pressed-x) / root.led) + root.head, -root.bar.first, root.bar.count - 1);
+            }
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.head = 0;
+            }
+            if event.kind == PointerEventKind.up {
+                if root.head != 0 {
+                    Octo.resize-led(root.bar.controller, root.bar.first + root.head, root.bar.count - root.head);
+                } else {
+                    Octo.select-led(root.bar.controller);
+                }
+                root.head = 0;
+            }
+        }
+    }
+
+    tail-grip := TouchArea {
+        x: Math.max(0px, root.end - root.grip);
+        width: root.grip;
+        mouse-cursor: ew-resize;
+        moved => {
+            if self.pressed {
+                root.tail = Math.clamp(Math.round((self.mouse-x - self.pressed-x) / root.led) + root.tail, 1 - root.bar.count, Strip.leds - root.bar.first - root.bar.count);
+            }
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                root.tail = 0;
+            }
+            if event.kind == PointerEventKind.up {
+                if root.tail != 0 {
+                    Octo.resize-led(root.bar.controller, root.bar.first, root.bar.count + root.tail);
+                } else {
+                    Octo.select-led(root.bar.controller);
+                }
+                root.tail = 0;
+            }
+        }
+    }
+}
+
+component Timeline inherits Rectangle {
+    in property <int> strip;
+    in property <int> lanes;
+    property <length> track: self.width - 2px;
+
+    height: 22px + Math.max(1, root.lanes) * 22px;
+
+    for tick[index] in 18: Rectangle {
+        x: (index + 1) * 5 * root.track / Strip.leds - root.track / Strip.leds / 2;
+        y: 0px;
+        width: 1px;
+        height: 16px + Math.max(1, root.lanes) * 22px;
+        background: Theme.field-border;
+        Text {
+            x: 3px;
+            y: 0px;
+            text: (index + 1) * 5;
+            font-size: 10px;
+            color: Theme.text-dim;
+        }
+    }
+
+    track := Rectangle {
+        y: 18px;
+        height: parent.height - 18px;
+        border-width: 1px;
+        border-color: Theme.field-border;
+        background: Theme.field;
+        for bar in Octo.led-bars: Bar {
+            visible: bar.strip == root.strip;
+            y: 2px + bar.lane * 22px;
+            bar: bar;
+            track: root.track;
+            selected: bar.controller == Octo.led-selected;
+        }
+    }
+}
+
+export component RgbpxPage inherits Rectangle {
+    property <int> percent: Math.round(Octo.led-brightness * 100 / 255);
+
+    clip: true;
+
+    PageScroll {
+        Rectangle {
+            height: content.preferred-height;
+            background: Theme.panel;
+            border-radius: Theme.radius;
+            content := VerticalLayout {
+                padding: 15px;
+                spacing: 12px;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    height: 21px;
+                    Label {
+                        width: 80px;
+                        // i18n: the LED strips, beside a switch that turns them on and off
+                        text: @tr("Strips");
+                    }
+
+                    strips-toggle := Toggle {
+                        on: Octo.led-strips;
+                        toggled(on) => {
+                            Octo.set("rgbpx.strips", on ? 1 : 0);
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    height: 20px;
+                    Label {
+                        width: 80px;
+                        text: @tr("Brightness");
+                    }
+
+                    Label {
+                        width: 50px;
+                        text: "\{root.percent} %";
+                    }
+
+                    brightness-slider := Slider {
+                        value: root.percent;
+                        edited(value) => {
+                            Octo.set("rgbpx.brightness", Numbers.brightness-byte(value));
+                        }
+                    }
+                }
+
+                Label {
+                    height: 20px;
+                    font-weight: 600;
+                    text: @tr("Brightness override");
+                }
+
+                for strip[index] in Octo.strip-rows: VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 15px;
+                        height: 25px;
+                        Label {
+                            width: 80px;
+                            text: strip.name;
+                        }
+
+                        Label {
+                            text: @tr("Output scale factor");
+                            color: Theme.text-dim;
+                        }
+
+                        Label {
+                            text: strip.factor;
+                        }
+
+                        Label {
+                            text: @tr("LED output");
+                            color: Theme.text-dim;
+                        }
+
+                        Label {
+                            text: strip.output;
+                        }
+
+                        Rectangle { }
+
+                        Button {
+                            // i18n: one button: "Set up…" opens the settings of a strip's brightness override, "Close" hides them again
+                            text: Octo.strip-override-open == index ? @tr("Close") : @tr("Set up\u{2026}");
+                            clicked => {
+                                Octo.picking-override = false;
+                                Octo.open-strip-override(Octo.strip-override-open == index ? -1 : index);
+                            }
+                        }
+                    }
+
+                    if Octo.strip-override-open == index && !Octo.picking-override: PropList {
+                        height: self.needed;
+                        settings: Octo.strip-override-settings;
+                        label-width: 200px;
+                        set(key, value) => {
+                            Octo.set-strip-override-setting(key, value);
+                        }
+                    }
+                    if Octo.strip-override-open == index && Octo.picking-override: VerticalLayout {
+                        height: 330px;
+                        spacing: 6px;
+                        HorizontalLayout {
+                            height: 25px;
+                            spacing: 15px;
+                            Label {
+                                text: @tr("Choose the value the output scale follows");
+                            }
+
+                            Button {
+                                text: @tr("Keep it");
+                                clicked => {
+                                    Octo.picking-override = false;
+                                }
+                            }
+
+                            Rectangle { }
+                        }
+
+                        ValueTree {
+                            mode: 8;
+                        }
+                    }
+                }
+
+                Label {
+                    height: 20px;
+                    font-weight: 600;
+                    text: @tr("LED controllers");
+                }
+
+                for room[strip] in Octo.strip-has-room: VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        height: 23px;
+                        Label {
+                            width: 80px;
+                            text: strip < Octo.strip-rows.length ? Octo.strip-rows[strip].name : "";
+                        }
+
+                        add-button := Button {
+                            text: @tr("Add a controller");
+                            enabled: room;
+                            clicked => {
+                                Octo.add-led(strip);
+                            }
+                        }
+
+                        Rectangle { }
+                    }
+
+                    Timeline {
+                        strip: strip;
+                        lanes: Octo.strip-lanes[strip];
+                    }
+                }
+
+                if Octo.led-selected >= 0: HorizontalLayout {
+                    spacing: 10px;
+                    height: 23px;
+                    alignment: start;
+                    remove-button := Button {
+                        text: @tr("Remove the controller");
+                        clicked => {
+                            Octo.remove-led(Octo.led-selected);
+                        }
+                    }
+
+                    Button {
+                        text: @tr("Duplicate the controller");
+                        enabled: Octo.led-selected >= 0 && Octo.strip-has-room[Octo.led-selected >= 6 ? 1 : 0];
+                        clicked => {
+                            Octo.duplicate-led(Octo.led-selected);
+                        }
+                    }
+                }
+
+                if Octo.led-selected >= 0: led-list := PropList {
+                    height: self.needed;
+                    settings: Octo.led-settings;
+                    label-width: 200px;
+                    set(key, value) => {
+                        Octo.set-led-setting(key, value);
+                    }
+                }
+            }
+        }
+    }
+}

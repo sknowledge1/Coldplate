@@ -1,0 +1,242 @@
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::os::fd::AsRawFd;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use coldplate_i18n::trf;
+
+const MAX_REPORT_LEN: usize = (1 << 14) - 1;
+
+pub fn find(vendor_id: u16, product_id: u16) -> io::Result<Vec<PathBuf>> {
+    let wanted = format!("HID_ID=0003:{vendor_id:08X}:{product_id:08X}");
+    let mut nodes = Vec::new();
+    for entry in fs::read_dir("/sys/class/hidraw")? {
+        let entry = entry?;
+        let Ok(uevent) = fs::read_to_string(entry.path().join("device/uevent")) else {
+            continue;
+        };
+        if uevent
+            .lines()
+            .any(|line| line.eq_ignore_ascii_case(&wanted))
+        {
+            nodes.push(Path::new("/dev").join(entry.file_name()));
+        }
+    }
+    nodes.sort();
+    Ok(nodes)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub product_id: u16,
+    pub name: String,
+    pub serial: String,
+    pub driver: String,
+    pub node: PathBuf,
+}
+
+fn described(uevent: &str, vendor_id: u16, node: PathBuf) -> Option<Found> {
+    let value = |key: &str| {
+        uevent
+            .lines()
+            .find_map(|line| line.strip_prefix(key)?.strip_prefix('='))
+            .unwrap_or("")
+    };
+    let mut id = value("HID_ID").split(':');
+    let (bus, vendor, product) = (id.next()?, id.next()?, id.next()?);
+    if u16::from_str_radix(bus, 16).ok()? != 3
+        || u32::from_str_radix(vendor, 16).ok()? != u32::from(vendor_id)
+    {
+        return None;
+    }
+    Some(Found {
+        product_id: u16::try_from(u32::from_str_radix(product, 16).ok()?).ok()?,
+        name: value("HID_NAME").to_string(),
+        serial: value("HID_UNIQ").to_string(),
+        driver: value("DRIVER").to_string(),
+        node,
+    })
+}
+
+pub fn nodes(vendor_id: u16) -> io::Result<Vec<Found>> {
+    let mut entries: Vec<_> = fs::read_dir("/sys/class/hidraw")?
+        .filter_map(Result::ok)
+        .collect();
+    entries.sort_by_key(std::fs::DirEntry::file_name);
+    Ok(entries
+        .into_iter()
+        .filter_map(|entry| {
+            let uevent = fs::read_to_string(entry.path().join("device/uevent")).ok()?;
+            described(
+                &uevent,
+                vendor_id,
+                Path::new("/dev").join(entry.file_name()),
+            )
+        })
+        .collect())
+}
+
+pub fn report_descriptor(node: &Path) -> io::Result<Vec<u8>> {
+    let name = node
+        .file_name()
+        .ok_or_else(|| io::Error::other("not a hidraw node"))?;
+    fs::read(
+        Path::new("/sys/class/hidraw")
+            .join(name)
+            .join("device/report_descriptor"),
+    )
+}
+
+pub fn list(vendor_id: u16) -> io::Result<Vec<Found>> {
+    let mut found: Vec<Found> = Vec::new();
+    for device in nodes(vendor_id)? {
+        let listed = found.iter().any(|other| {
+            other.product_id == device.product_id
+                && other.serial == device.serial
+                && !device.serial.is_empty()
+        });
+        if !listed {
+            found.push(device);
+        }
+    }
+    Ok(found)
+}
+
+pub struct Hidraw {
+    file: File,
+    path: PathBuf,
+}
+
+impl Hidraw {
+    pub fn open_read_only(path: impl Into<PathBuf>) -> io::Result<Self> {
+        let path = path.into();
+        let file = File::open(&path)?;
+        Ok(Self { file, path })
+    }
+
+    pub fn open_read_write(path: impl Into<PathBuf>) -> io::Result<Self> {
+        let path = path.into();
+        let file = OpenOptions::new().read(true).write(true).open(&path)?;
+        Ok(Self { file, path })
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn read_input_report(&mut self, timeout: Duration) -> io::Result<Option<Vec<u8>>> {
+        let timeout_ms = i32::try_from(timeout.as_millis()).unwrap_or(i32::MAX);
+        let mut pollfd = libc::pollfd {
+            fd: self.file.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        loop {
+            // SAFETY: `pollfd` is one valid, exclusively borrowed pollfd, and
+            // the count passed is 1.
+            let ready = unsafe { libc::poll(&mut pollfd, 1, timeout_ms) };
+            match ready {
+                0 => return Ok(None),
+                n if n > 0 => break,
+                _ => {
+                    let error = io::Error::last_os_error();
+                    if error.kind() != io::ErrorKind::Interrupted {
+                        return Err(error);
+                    }
+                }
+            }
+        }
+
+        let mut report = vec![0u8; 4096];
+        let len = self.file.read(&mut report)?;
+        report.truncate(len);
+        Ok(Some(report))
+    }
+
+    pub fn get_feature_report(&self, report_id: u8, max_len: usize) -> io::Result<Vec<u8>> {
+        if max_len == 0 || max_len > MAX_REPORT_LEN {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("feature report size must be between 1 and {MAX_REPORT_LEN} bytes"),
+            ));
+        }
+
+        let mut report = vec![0u8; max_len];
+        report[0] = report_id;
+        // SAFETY: the request encodes `max_len` as the buffer size, and
+        // `report` is valid for writes of exactly that many bytes.
+        let len = unsafe {
+            libc::ioctl(
+                self.file.as_raw_fd(),
+                hidiocgfeature(max_len),
+                report.as_mut_ptr(),
+            )
+        };
+        if len < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        report.truncate(len as usize);
+        Ok(report)
+    }
+
+    pub fn set_feature_report(&self, report: &[u8]) -> io::Result<()> {
+        if report.is_empty() || report.len() > MAX_REPORT_LEN {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("feature report size must be between 1 and {MAX_REPORT_LEN} bytes"),
+            ));
+        }
+        // SAFETY: the request encodes `report.len()` as the buffer size, and
+        // `report` is valid for reads of exactly that many bytes. The kernel
+        // only reads from the buffer for this request.
+        let sent = unsafe {
+            libc::ioctl(
+                self.file.as_raw_fd(),
+                hidiocsfeature(report.len()),
+                report.as_ptr(),
+            )
+        };
+        if sent < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if sent as usize != report.len() {
+            return Err(io::Error::new(
+                io::ErrorKind::WriteZero,
+                trf(
+                    "only {0} of {1} bytes of the feature report were sent",
+                    &[&sent, &report.len()],
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn write_output_report(&mut self, report: &[u8]) -> io::Result<()> {
+        let sent = self.file.write(report)?;
+        if sent != report.len() {
+            return Err(io::Error::new(
+                io::ErrorKind::WriteZero,
+                trf(
+                    "only {0} of {1} bytes of the output report were sent",
+                    &[&sent, &report.len()],
+                ),
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn hidiocgfeature(len: usize) -> libc::Ioctl {
+    hid_feature_request(0x07, len)
+}
+
+fn hidiocsfeature(len: usize) -> libc::Ioctl {
+    hid_feature_request(0x06, len)
+}
+
+fn hid_feature_request(number: u32, len: usize) -> libc::Ioctl {
+    const READ_WRITE: u32 = 3;
+    let request = (READ_WRITE << 30) | ((len as u32) << 16) | (u32::from(b'H') << 8) | number;
+    request as libc::Ioctl
+}

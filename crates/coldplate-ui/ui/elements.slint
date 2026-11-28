@@ -1,0 +1,723 @@
+import { Card } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { AreaChart, NumberField, Slider } from "widgets.slint";
+import { Prim, PageElement, Pages, RingStretch } from "state.slint";
+
+export component PrimView inherits Rectangle {
+    in property <Prim> prim;
+    x: prim.x;
+    y: prim.y;
+    width: prim.w;
+    height: prim.h;
+
+    if prim.kind == 0: Rectangle {
+        background: prim.blend ? @linear-gradient(prim.angle, prim.fill 0%, prim.fill-end 100%) : prim.fill;
+        border-color: prim.stroke;
+        border-width: prim.stroke-width;
+        border-radius: prim.radius;
+    }
+    if prim.kind == 2: Text {
+        property <bool> sideways: Math.mod(prim.turns, 2) == 1;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: self.sideways ? parent.height : parent.width;
+        height: self.sideways ? parent.width : parent.height;
+        transform-rotation: prim.turns * 90deg;
+        text: prim.text;
+        font-size: prim.size;
+        font-family: prim.family;
+        font-weight: prim.weight;
+        color: prim.fill;
+        wrap: prim.wrap ? word-wrap : no-wrap;
+        horizontal-alignment: prim.across == 1 ? center : prim.across == 2 ? right : left;
+        vertical-alignment: prim.down == 1 ? center : prim.down == 2 ? bottom : top;
+    }
+    if prim.kind == 3 && prim.motion == 0: Icon {
+        icon: prim.commands;
+        colour: prim.fill;
+    }
+    if prim.kind == 3 && prim.motion != 0: Icon {
+        icon: prim.commands;
+        colour: prim.fill;
+        opacity: prim.motion == 1 ? 0.7 + 0.3 * Math.cos(Math.mod(animation-tick() / 1ms, 1600) / 1600 * 360deg) : 1;
+        transform-rotation: prim.motion == 2 ? Math.mod(animation-tick() / 1ms, 2000) / 2000 * 360deg : 0deg;
+    }
+    if prim.kind == 4: Image {
+        source: prim.picture;
+        image-fit: contain;
+        transform-rotation: prim.motion == 2 ? Math.mod(animation-tick() / 1ms, 2000) / 2000 * 360deg : 0deg;
+    }
+    if prim.kind == 5: Path {
+        commands: prim.commands;
+        fit: preserve;
+        fill: prim.fill;
+        stroke: prim.stroke;
+        stroke-width: prim.stroke-width;
+        clip: false;
+    }
+}
+
+component RingArc inherits Rectangle {
+    in property <RingStretch> part;
+    in property <bool> first;
+    in property <angle> start;
+    in property <angle> fill;
+    in property <length> radius;
+    in property <length> thickness;
+    in property <int> cap;
+    property <float> cx: self.width / 2px;
+    property <float> cy: self.height / 2px;
+    property <float> r: self.radius / 1px;
+    property <float> half: self.thickness / 2px;
+    property <angle> to: Math.min(self.part.to + (self.part.to < self.fill ? 0.4deg : 0deg), self.fill);
+    property <bool> ends: self.part.from <= self.fill && self.fill <= self.part.to;
+    property <float> along: (self.fill - self.part.from) / Math.max(0.001deg, self.part.to - self.part.from);
+    property <color> end-colour: self.part.to-colour.mix(self.part.from-colour, Math.clamp(self.along, 0, 1));
+    property <angle> a0: self.start + self.part.from;
+    property <angle> a1: self.start + self.fill;
+    visible: self.part.from < self.fill;
+
+    if root.cap == 0 && root.first: Rectangle {
+        x: (root.cx + root.r * Math.sin(root.a0) - root.half) * 1px;
+        y: (root.cy - root.r * Math.cos(root.a0) - root.half) * 1px;
+        width: root.thickness;
+        height: root.thickness;
+        border-radius: root.thickness / 2;
+        background: root.part.from-colour;
+    }
+    if root.cap == 0 && root.ends: Rectangle {
+        x: (root.cx + root.r * Math.sin(root.a1) - root.half) * 1px;
+        y: (root.cy - root.r * Math.cos(root.a1) - root.half) * 1px;
+        width: root.thickness;
+        height: root.thickness;
+        border-radius: root.thickness / 2;
+        background: root.end-colour;
+    }
+    if root.cap == 2 && root.first: Path {
+        width: root.width;
+        height: root.height;
+        fit: preserve;
+        fill: root.part.from-colour;
+        stroke-width: 0px;
+        MoveTo {
+            x: root.cx + (root.r - root.half) * Math.sin(root.a0);
+            y: root.cy - (root.r - root.half) * Math.cos(root.a0);
+        }
+
+        LineTo {
+            x: root.cx + (root.r + root.half) * Math.sin(root.a0);
+            y: root.cy - (root.r + root.half) * Math.cos(root.a0);
+        }
+
+        LineTo {
+            x: root.cx + root.r * Math.sin(root.a0) - root.half * Math.cos(root.a0);
+            y: root.cy - root.r * Math.cos(root.a0) - root.half * Math.sin(root.a0);
+        }
+
+        Close { }
+    }
+    if root.cap == 2 && root.ends: Path {
+        width: root.width;
+        height: root.height;
+        fit: preserve;
+        fill: root.end-colour;
+        stroke-width: 0px;
+        MoveTo {
+            x: root.cx + (root.r - root.half) * Math.sin(root.a1);
+            y: root.cy - (root.r - root.half) * Math.cos(root.a1);
+        }
+
+        LineTo {
+            x: root.cx + (root.r + root.half) * Math.sin(root.a1);
+            y: root.cy - (root.r + root.half) * Math.cos(root.a1);
+        }
+
+        LineTo {
+            x: root.cx + root.r * Math.sin(root.a1) + root.half * Math.cos(root.a1);
+            y: root.cy - root.r * Math.cos(root.a1) + root.half * Math.sin(root.a1);
+        }
+
+        Close { }
+    }
+
+    if root.part.from < root.fill: Path {
+        width: root.width;
+        height: root.height;
+        fit: preserve;
+        fill: transparent;
+        stroke: @conic-gradient(from root.start, root.part.from-colour root.part.from, root.part.to-colour root.part.to);
+        stroke-width: root.thickness;
+        MoveTo {
+            x: root.cx + root.r * Math.sin(root.a0);
+            y: root.cy - root.r * Math.cos(root.a0);
+        }
+
+        ArcTo {
+            radius-x: root.r;
+            radius-y: root.r;
+            x: root.cx + root.r * Math.sin(root.start + root.to);
+            y: root.cy - root.r * Math.cos(root.start + root.to);
+            large-arc: root.to - root.part.from > 180deg;
+            sweep: true;
+        }
+    }
+}
+
+export component RingElement inherits Rectangle {
+    in property <PageElement> data;
+    in property <float> fraction;
+    property <float> f: clamp(root.fraction, 0.0005, 1);
+    property <float> shown: root.f;
+    animate shown {
+        duration: data.ring.animate ? 400ms : 0ms;
+        easing: ease-out;
+    }
+    property <length> radius: Math.max(1px, Math.min(root.width, root.height) / 2 - data.thickness / 2);
+    property <length> cy: root.height / 2;
+    // An arc cannot close on itself, so a full circle stops just short.
+    property <angle> whole: Math.min(data.sweep, 359.9deg);
+
+    for part[index] in data.ring.track: RingArc {
+        width: root.width;
+        height: root.height;
+        part: part;
+        first: index == 0;
+        start: data.start;
+        fill: root.whole;
+        radius: root.radius;
+        thickness: data.thickness;
+        cap: data.ring.cap;
+    }
+    for part[index] in data.ring.stretches: RingArc {
+        width: root.width;
+        height: root.height;
+        part: part;
+        first: index == 0;
+        start: data.start;
+        fill: root.whole * root.shown;
+        radius: root.radius;
+        thickness: data.thickness;
+        cap: data.ring.cap;
+    }
+
+    if !data.ring.unit-below: HorizontalLayout {
+        y: root.cy + data.ring.value-offset - value-text.preferred-height / 2;
+        height: value-text.preferred-height;
+        alignment: center;
+        spacing: data.unit != "" && data.value != "" ? data.ring.unit-gap : 0px;
+        value-text := Text {
+            text: data.value;
+            font-size: data.size;
+            color: data.ring.value-colour;
+        }
+
+        Text {
+            text: data.unit;
+            font-size: data.ring.unit-size;
+            color: data.ring.unit-colour;
+            vertical-alignment: bottom;
+        }
+    }
+    if data.ring.unit-below: VerticalLayout {
+        y: root.cy + data.ring.value-offset - value-line.preferred-height / 2;
+        height: self.preferred-height;
+        spacing: data.ring.unit-gap;
+        value-line := Text {
+            text: data.value;
+            font-size: data.size;
+            color: data.ring.value-colour;
+            horizontal-alignment: center;
+        }
+
+        Text {
+            text: data.unit;
+            font-size: data.ring.unit-size;
+            color: data.ring.unit-colour;
+            horizontal-alignment: center;
+        }
+    }
+
+    if data.title != "": Text {
+        y: root.cy + data.ring.title-offset - self.preferred-height / 2;
+        width: root.width;
+        height: self.preferred-height;
+        text: data.title;
+        font-size: data.title-size;
+        color: data.ring.title-colour;
+        horizontal-alignment: center;
+    }
+    if data.show-range: HorizontalLayout {
+        y: root.cy + data.ring.range-offset - self.preferred-height / 2;
+        height: self.preferred-height;
+        alignment: center;
+        spacing: data.ring.range-gap;
+        Text {
+            text: data.low;
+            font-size: data.ring.range-size;
+            color: data.ring.range-colour;
+        }
+
+        Text {
+            text: data.high;
+            font-size: data.ring.range-size;
+            color: data.ring.range-colour;
+        }
+    }
+}
+
+export component ChartElement inherits Rectangle {
+    in property <PageElement> data;
+    in property <float> pan;
+    background: data.background;
+
+    for tick in data.y-ticks: Rectangle {
+        x: data.plot-x;
+        y: data.plot-y + (1 - tick.position) * data.plot-h * 1px;
+        width: data.plot-w * 1px;
+        height: 1px;
+        background: data.grid-colour;
+    }
+    for tick in data.x-ticks: Rectangle {
+        x: data.plot-x + tick.position * data.plot-w * 1px;
+        y: data.plot-y;
+        width: 1px;
+        height: data.plot-h * 1px;
+        background: data.grid-colour;
+    }
+
+    AreaChart {
+        x: data.plot-x;
+        y: data.plot-y;
+        width: data.plot-w * 1px;
+        height: data.plot-h * 1px;
+        area: data.area;
+        line: data.line;
+        made-width: data.plot-w;
+        made-height: data.plot-h;
+        pan: root.pan;
+        area-colour: @linear-gradient(180deg, data.area-high 0%, data.area-low 100%);
+        line-colour: data.line-colour;
+        line-width: data.line-width;
+    }
+
+    if data.y-axis: Rectangle {
+        x: data.plot-x;
+        y: data.plot-y;
+        width: 1px;
+        height: data.plot-h * 1px;
+        background: data.axis-colour;
+    }
+    if data.x-axis: Rectangle {
+        x: data.plot-x;
+        y: data.plot-y + data.plot-h * 1px;
+        width: data.plot-w * 1px;
+        height: 1px;
+        background: data.axis-colour;
+    }
+
+    if data.missing && data.plot-h >= 40: Icon {
+        x: data.plot-x + data.plot-w * 0.5px - self.width / 2;
+        y: data.plot-y + data.plot-h * 0.5px - self.height / 2;
+        width: Math.min(48px, data.plot-h * 0.5px);
+        height: self.width;
+        icon: Icons.warning-outline;
+        colour: #b0781e;
+    }
+
+    for prim in data.prims: PrimView {
+        prim: prim;
+    }
+}
+
+export component FanElement inherits Rectangle {
+    in property <PageElement> data;
+    in property <float> pan;
+    background: #16202b;
+
+    AreaChart {
+        x: 46px;
+        y: 30px;
+        width: data.plot-w * 1px;
+        height: data.plot-h * 1px;
+        area: data.area;
+        line: data.line;
+        made-width: data.plot-w;
+        made-height: data.plot-h;
+        pan: root.pan;
+        area-colour: data.area-low;
+        line-colour: data.colour;
+    }
+
+    Rectangle {
+        x: 46px;
+        y: 30px;
+        width: 1px;
+        height: parent.height - 54px;
+        background: #6d737a;
+    }
+
+    for step in 14: Rectangle {
+        x: parent.width - 30px;
+        y: 24px + step * (parent.height - 34px) / 14;
+        width: 22px;
+        height: (parent.height - 34px) / 14 - 2px;
+        background: step >= 14 - Math.round(data.fraction * 14) ? data.colour : #263341;
+    }
+    for prim in data.prims: PrimView {
+        prim: prim;
+    }
+}
+
+export component BarElement inherits Rectangle {
+    in property <PageElement> data;
+    in property <float> fraction;
+    property <float> f: clamp(root.fraction, 0, 1);
+    background: data.background;
+
+    bar := Rectangle {
+        x: data.plot-x;
+        y: data.plot-y;
+        width: data.plot-w * 1px;
+        height: data.plot-h * 1px;
+        if !data.steps: Rectangle {
+            background: data.track;
+            Rectangle {
+                x: 0px;
+                y: data.upright ? parent.height * (1 - root.f) : 0px;
+                width: data.upright ? parent.width : parent.width * root.f;
+                height: data.upright ? parent.height * root.f : parent.height;
+                background: data.line-colour;
+            }
+        }
+        if data.steps: Path {
+            commands: data.area;
+            viewbox-width: data.plot-w;
+            viewbox-height: data.plot-h;
+            fill: data.track;
+            stroke-width: 0px;
+        }
+        if data.steps: Path {
+            commands: data.line;
+            viewbox-width: data.plot-w;
+            viewbox-height: data.plot-h;
+            fill: data.line-colour;
+            stroke-width: 0px;
+        }
+    }
+
+    for prim in data.prims: PrimView {
+        prim: prim;
+    }
+}
+
+export component ControlElement inherits Rectangle {
+    in property <PageElement> data;
+    in property <int> index;
+    in property <bool> enabled: true;
+    property <length> icon-side: Math.max(4px, Math.min(data.icon-size, root.height - 12px));
+    background: data.background;
+    border-radius: 4px;
+
+    if data.kind == 10: HorizontalLayout {
+        padding: 6px;
+        spacing: 8px;
+        if data.icon != "": VerticalLayout {
+            alignment: start;
+            Icon {
+                width: root.icon-side;
+                height: root.icon-side;
+                icon: data.icon;
+                colour: data.colour;
+            }
+        }
+        VerticalLayout {
+            alignment: start;
+            spacing: 2px;
+            if data.title != "" || data.text != "": HorizontalLayout {
+                spacing: 4px;
+                Text {
+                    text: data.title;
+                    font-size: data.size;
+                    color: data.colour;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+
+                Text {
+                    text: data.text;
+                    font-size: data.size;
+                    color: data.colour;
+                    horizontal-alignment: right;
+                }
+            }
+            page-slider := Slider {
+                on-card: true;
+                value: data.control-value;
+                minimum: data.control-low;
+                maximum: data.control-high;
+                step: Math.max(1, data.control-step);
+                small-step: 100;
+                enabled: root.enabled;
+                edited(value) => {
+                    Pages.control-used(root.index, value);
+                }
+            }
+        }
+    }
+    if data.kind == 11: Rectangle {
+        border-radius: 4px;
+        background: push.pressed ? Card.selection : push.has-hover ? Card.face-hover : Card.face;
+        HorizontalLayout {
+            alignment: center;
+            spacing: 10px;
+            if data.icon != "": VerticalLayout {
+                alignment: center;
+                Icon {
+                    width: root.icon-side;
+                    height: root.icon-side;
+                    icon: data.icon;
+                    colour: data.colour;
+                }
+            }
+            Text {
+                text: data.title;
+                font-size: data.size;
+                color: data.colour;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            if data.text != "": Text {
+                text: data.text;
+                font-size: data.size;
+                color: data.colour;
+                vertical-alignment: center;
+            }
+        }
+
+        push := TouchArea {
+            enabled: root.enabled;
+            clicked => {
+                Pages.control-used(root.index, data.control-high);
+            }
+        }
+    }
+    if data.kind == 12: flip-box := Rectangle {
+        property <bool> on: data.control-value >= (data.control-low + data.control-high) / 2;
+        if data.icon != "": Icon {
+            x: 8px;
+            y: (parent.height - self.height) / 2;
+            width: root.icon-side;
+            height: root.icon-side;
+            icon: data.icon;
+            colour: data.colour;
+        }
+        Text {
+            x: data.icon != "" ? root.icon-side + 15px : 8px;
+            width: parent.width - self.x - 54px;
+            text: data.title;
+            font-size: data.size;
+            color: data.colour;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Rectangle {
+            x: parent.width - 48px;
+            y: (parent.height - 20px) / 2;
+            width: 40px;
+            height: 20px;
+            border-radius: 10px;
+            background: flip-box.on ? Card.accent : Card.switch-off;
+            Rectangle {
+                x: flip-box.on ? 22px : 2px;
+                y: 2px;
+                width: 16px;
+                height: 16px;
+                border-radius: 8px;
+                background: Card.knob;
+            }
+        }
+
+        flip := TouchArea {
+            enabled: root.enabled;
+            clicked => {
+                Pages.control-used(root.index, flip-box.on ? data.control-low : data.control-high);
+            }
+        }
+    }
+    if data.kind == 13: dial-box := Rectangle {
+        property <float> fraction: Math.clamp((data.control-value - data.control-low) / Math.max(1, data.control-high - data.control-low), 0, 1);
+        property <length> side: Math.max(24px, Math.min(self.width - 12px, self.height - 26px));
+        property <angle> at: 135deg + self.fraction * 270deg;
+        HorizontalLayout {
+            x: 6px;
+            y: 4px;
+            width: parent.width - 12px;
+            height: data.size + 6px;
+            alignment: center;
+            spacing: 4px;
+            if data.icon != "": Icon {
+                width: Math.min(root.icon-side, data.size + 6px);
+                height: Math.min(root.icon-side, data.size + 6px);
+                icon: data.icon;
+                colour: data.colour;
+            }
+            Text {
+                text: data.title;
+                font-size: data.size;
+                color: data.colour;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        knob := Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: 22px;
+            width: dial-box.side;
+            height: dial-box.side;
+            border-radius: self.width / 2;
+            border-width: 2px;
+            border-color: turn.pressed || turn.has-hover ? Card.accent-line : Card.field-border;
+            background: Card.face;
+            Text {
+                text: data.text;
+                font-size: data.size;
+                color: data.colour;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                x: parent.width / 2 + Math.cos(dial-box.at) * (parent.width / 2 - 8px) - 4px;
+                y: parent.height / 2 + Math.sin(dial-box.at) * (parent.height / 2 - 8px) - 4px;
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: Card.accent;
+            }
+
+            turn := TouchArea {
+                enabled: root.enabled;
+                function pick(x: length, y: length) {
+                    root.turned(Math.mod(Math.atan2((y - self.height / 2) / 1px, (x - self.width / 2) / 1px) / 1deg - 135 + 720, 360));
+                }
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                        self.pick(self.mouse-x, self.mouse-y);
+                    }
+                }
+                moved => {
+                    if self.pressed {
+                        self.pick(self.mouse-x, self.mouse-y);
+                    }
+                }
+            }
+        }
+    }
+    if data.kind == 14: HorizontalLayout {
+        padding: 6px;
+        spacing: 8px;
+        if data.icon != "": VerticalLayout {
+            alignment: center;
+            Icon {
+                width: root.icon-side;
+                height: root.icon-side;
+                icon: data.icon;
+                colour: data.colour;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            if data.title != "": Text {
+                text: data.title;
+                font-size: data.size;
+                color: data.colour;
+                overflow: elide;
+            }
+            typed := NumberField {
+                on-card: true;
+                width: Math.max(60px, root.width - 20px - (data.icon != "" ? root.icon-side + 8px : 0px));
+                value: data.control-value;
+                scale: 100;
+                decimals: data.control-step >= 100 ? 0 : data.control-step >= 10 ? 1 : 2;
+                minimum: data.control-low;
+                maximum: data.control-high;
+                step: 100;
+                refuse-outside: true;
+                enabled: root.enabled;
+                edited(value) => {
+                    Pages.control-used(root.index, value);
+                }
+            }
+        }
+    }
+
+    function turned(degrees: float) {
+        Pages.control-used(root.index, Math.clamp(data.control-low + Math.round((degrees > 315 ? 0 : Math.min(degrees, 270)) / 270 * (data.control-high - data.control-low) / Math.max(1, data.control-step)) * Math.max(1, data.control-step), data.control-low, data.control-high));
+    }
+}
+
+component ElementBody inherits Rectangle {
+    in property <PageElement> data;
+    in property <int> index;
+    in property <float> pan: data.pan-max;
+    in property <float> fraction: data.fraction;
+    in property <bool> live: true;
+
+    if data.kind == 0: RingElement {
+        data: root.data;
+        fraction: root.fraction;
+    }
+    if data.kind == 1: ChartElement {
+        data: root.data;
+        pan: root.pan;
+    }
+    if data.kind == 3: FanElement {
+        data: root.data;
+        pan: root.pan;
+    }
+    if data.kind == 5: BarElement {
+        data: root.data;
+        fraction: root.fraction;
+    }
+    if data.kind == 8 || data.kind == 9: Rectangle {
+        for prim in data.prims: PrimView {
+            prim: prim;
+        }
+    }
+    if data.kind >= 10: ControlElement {
+        data: root.data;
+        index: root.index;
+        enabled: root.live;
+    }
+}
+
+export component ElementView inherits Rectangle {
+    in property <PageElement> data;
+    in property <int> index;
+    in property <float> pan: data.pan-max;
+    in property <float> fraction: data.fraction;
+    in property <bool> live: true;
+
+    if data.opacity >= 1: ElementBody {
+        data: root.data;
+        index: root.index;
+        pan: root.pan;
+        fraction: root.fraction;
+        live: root.live;
+    }
+    if data.opacity < 1: Rectangle {
+        opacity: data.opacity;
+        ElementBody {
+            data: root.data;
+            index: root.index;
+            pan: root.pan;
+            fraction: root.fraction;
+            live: root.live;
+        }
+    }
+}

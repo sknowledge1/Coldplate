@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Builds the Coldplate AppImage and writes dist/Coldplate-x86_64.AppImage.
+#
+# Run on the host. Needs podman. The build happens in an Ubuntu 22.04
+# container so the result runs on older distributions too.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+app_id=io.github.sknowledge1.Coldplate
+image=localhost/coldplate-appimage-build:22.04
+cd "$root"
+
+podman build --tag "$image" --file packaging/appimage/Containerfile packaging/appimage
+
+mkdir -p dist packaging/appimage/build
+
+# The container gets its own target folder: objects built against another
+# glibc must not be mixed with the development build.
+podman run --rm --userns=keep-id --security-opt label=disable \
+    --volume "$root:/src" --workdir /src \
+    --env CARGO_TARGET_DIR=/src/packaging/appimage/build/target \
+    --env APP_ID="$app_id" \
+    "$image" bash -euo pipefail -c '
+        cargo build --release --locked -p coldplate-ui -p coldplatectl -p coldplate-engine
+
+        appdir=packaging/appimage/build/AppDir
+        rm -rf "$appdir"
+        install -Dm755 "$CARGO_TARGET_DIR/release/coldplate" "$appdir/usr/bin/coldplate"
+        install -Dm755 "$CARGO_TARGET_DIR/release/coldplatectl" "$appdir/usr/bin/coldplatectl"
+        install -Dm755 "$CARGO_TARGET_DIR/release/coldplated" "$appdir/usr/bin/coldplated"
+        install -Dm644 packaging/systemd/coldplated.service "$appdir/usr/share/coldplate/systemd/coldplated.service"
+        install -Dm644 "packaging/$APP_ID.desktop" "$appdir/usr/share/applications/$APP_ID.desktop"
+        install -Dm644 "packaging/$APP_ID.metainfo.xml" "$appdir/usr/share/metainfo/$APP_ID.metainfo.xml"
+        install -Dm644 "assets/icons/flow-window/copper/hicolor/scalable/apps/$APP_ID.svg" "$appdir/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
+        install -Dm644 packaging/udev/70-coldplate.rules "$appdir/usr/share/coldplate/udev/70-coldplate.rules"
+        install -Dm755 packaging/udev/install-udev-rule.sh "$appdir/usr/share/coldplate/udev/install-udev-rule.sh"
+        install -Dm644 LICENSE "$appdir/usr/share/licenses/coldplate/LICENSE"
+        install -Dm644 THIRD-PARTY-NOTICES.md "$appdir/usr/share/licenses/coldplate/THIRD-PARTY-NOTICES.md"
+        install -Dm644 crates/coldplate-ui/ui/fonts/LICENSE-Selawik.txt "$appdir/usr/share/licenses/coldplate/LICENSE-Selawik.txt"
+        install -Dm755 packaging/appimage/AppRun "$appdir/AppRun"
+        ln -s "usr/share/applications/$APP_ID.desktop" "$appdir/$APP_ID.desktop"
+        ln -s "usr/share/icons/hicolor/scalable/apps/$APP_ID.svg" "$appdir/$APP_ID.svg"
+        ln -s "$APP_ID.svg" "$appdir/.DirIcon"
+
+        ARCH=x86_64 appimagetool --no-appstream --runtime-file /opt/appimage-runtime-x86_64 \
+            "$appdir" dist/Coldplate-x86_64.AppImage
+    '
+
+ls -lh dist/Coldplate-x86_64.AppImage

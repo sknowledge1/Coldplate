@@ -1,0 +1,157 @@
+use std::error::Error;
+use std::io::{self, Write as _};
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc;
+
+use clap::{Parser, Subcommand};
+use coldplate_engine::config::Config;
+use coldplate_engine::host;
+use coldplate_engine::hotkeys::Keys;
+use coldplate_engine::server::{self, Service, SocketFile};
+use coldplate_engine::session::Session;
+use coldplate_ipc::i18n;
+
+#[derive(Parser)]
+#[command(name = "coldplated", version, about = "Coldplate background service")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    #[command(about = "Serve the device and the application until stopped")]
+    Run {
+        #[arg(
+            long,
+            help = "Configuration file; defaults to ~/.config/coldplate/engine.toml"
+        )]
+        config: Option<PathBuf>,
+        #[arg(
+            long,
+            help = "Socket to listen on; defaults to one in the user's runtime folder"
+        )]
+        socket: Option<PathBuf>,
+        #[arg(
+            long,
+            help = "Switch the hardware monitor, the automation and the audio analysis off in the configuration before starting, to find what keeps the service from running; they are switched on again one by one"
+        )]
+        safe_mode: bool,
+    },
+    #[command(about = "List what this computer can measure")]
+    Sensors,
+}
+
+fn main() -> ExitCode {
+    let result = match Cli::parse().command {
+        Command::Run {
+            config,
+            socket,
+            safe_mode,
+        } => run(config, socket, safe_mode),
+        Command::Sensors => sensors(),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("coldplated: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn sensors() -> Result<(), Box<dyn Error>> {
+    let mut text = String::new();
+    for sensor in host::discover_all(coldplate_ipc::Monitor::default()) {
+        let reading = match sensor.read() {
+            Ok(hundredths) => format!("{:.2} {}", hundredths as f64 / 100.0, sensor.unit.symbol()),
+            Err(error) => format!("unreadable ({error})"),
+        };
+        text.push_str(&format!(
+            "{:<44} {:<24} {reading}\n",
+            sensor.id, sensor.name
+        ));
+    }
+    if text.is_empty() {
+        text.push_str("No sensors found.\n");
+    }
+    match io::stdout().lock().write_all(text.as_bytes()) {
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        result => Ok(result?),
+    }
+}
+
+fn run(
+    config_path: Option<PathBuf>,
+    socket: Option<PathBuf>,
+    safe_mode: bool,
+) -> Result<(), Box<dyn Error>> {
+    let config_path = config_path
+        .or_else(Config::default_path)
+        .ok_or("cannot tell where the configuration file is: HOME is not set")?;
+    let config = Config::load_or_default(&config_path)?;
+    i18n::set_language(i18n::language_for(&config.service.language));
+    let mut config = Config::load_or_default(&config_path)?;
+    if safe_mode {
+        config.service = config.service.clone().in_safe_mode();
+        config.save(&config_path)?;
+    }
+    let data_dir =
+        Config::data_dir().ok_or("cannot tell where to keep profiles: HOME is not set")?;
+    let socket = socket
+        .or_else(coldplate_ipc::socket_path)
+        .ok_or("cannot tell where to listen: XDG_RUNTIME_DIR is not set")?;
+
+    let sensors = host::discover_all(config.service.monitor);
+    for (index, source) in config.software_sensors.iter().enumerate() {
+        let Some(id) = source else {
+            continue;
+        };
+        match sensors.iter().find(|sensor| &sensor.id == id) {
+            Some(sensor) => eprintln!("soft{} <- {} ({id})", index + 1, sensor.name),
+            None => eprintln!(
+                "soft{}: this machine has no sensor {id:?}; it stays without a value",
+                index + 1
+            ),
+        }
+    }
+
+    let stop = Arc::new(AtomicBool::new(false));
+    for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
+        signal_hook::flag::register(signal, Arc::clone(&stop))?;
+    }
+
+    let listener = server::bind(&socket)?;
+    let _socket_file = SocketFile(socket.clone());
+    eprintln!("listening at {}", socket.display());
+    let (sender, commands) = mpsc::channel();
+    server::accept_clients(listener, sender.clone());
+
+    let session = Session::new(
+        config,
+        Some(config_path),
+        data_dir,
+        server::host_sensor_infos(&sensors),
+        Box::new(coldplate_engine::effects::System::default()),
+    );
+    if safe_mode {
+        // i18n: a line of the event log
+        session.note(&i18n::tr(
+            "Started in safe mode: the hardware monitor, the automation and the audio analysis are switched off.",
+        ));
+    }
+    let keys = Keys::start({
+        let sender = sender.clone();
+        move |report| {
+            let _ = sender.send(server::Command::Hotkeys(report));
+        }
+    });
+    Service::new(session, sensors, commands, stop)
+        .with_hotkeys(keys)
+        .run();
+    eprintln!("stopped");
+    Ok(())
+}

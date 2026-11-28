@@ -1,0 +1,10 @@
+[package]
+name = "coldplate-proto"
+description = "Wire formats of Aqua Computer devices: report layouts and checksums"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+coldplate-i18n.workspace = true

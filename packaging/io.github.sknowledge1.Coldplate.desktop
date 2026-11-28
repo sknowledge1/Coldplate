@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Coldplate
+GenericName=Cooling Control
+Comment=Fan and pump control for water-cooled computers
+Exec=coldplate
+Icon=io.github.sknowledge1.Coldplate
+Terminal=false
+Categories=System;Monitor;
+Keywords=fan;pump;cooling;temperature;water;octo;
+StartupWMClass=io.github.sknowledge1.Coldplate

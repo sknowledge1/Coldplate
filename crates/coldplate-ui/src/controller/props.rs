@@ -1,0 +1,229 @@
+use std::rc::Rc;
+
+use slint::{Model, ModelRc, SharedString, VecModel};
+
+use crate::PropRow;
+use crate::pages::icons;
+use crate::pages::palette::Colour;
+
+fn color(colour: Colour) -> slint::Color {
+    slint::Color::from_argb_u8(colour.alpha(), colour.red(), colour.green(), colour.blue())
+}
+
+pub fn heading_row(label: &str) -> PropRow {
+    PropRow {
+        label: label.into(),
+        kind: 0,
+        ..PropRow::default()
+    }
+}
+
+pub fn marked_heading_row(label: &str, holds: bool) -> PropRow {
+    PropRow {
+        on: true,
+        choice: i32::from(holds),
+        ..heading_row(label)
+    }
+}
+
+pub fn number_row(
+    key: &str,
+    label: &str,
+    value: f64,
+    scale: i32,
+    decimals: i32,
+    range: (f64, f64),
+) -> PropRow {
+    let scaled = |value: f64| (value * f64::from(scale)).round().clamp(-2.0e9, 2.0e9) as i32;
+    PropRow {
+        key: key.into(),
+        label: label.into(),
+        kind: 1,
+        number: scaled(value),
+        scale,
+        decimals,
+        minimum: scaled(range.0),
+        maximum: scaled(range.1),
+        ..PropRow::default()
+    }
+}
+
+pub fn refusing(row: PropRow) -> PropRow {
+    PropRow {
+        refuse: true,
+        ..row
+    }
+}
+
+pub fn text_row(key: &str, label: &str, text: &str) -> PropRow {
+    PropRow {
+        key: key.into(),
+        label: label.into(),
+        kind: 2,
+        text: text.into(),
+        ..PropRow::default()
+    }
+}
+
+pub fn switch_row(key: &str, label: &str, on: bool) -> PropRow {
+    PropRow {
+        key: key.into(),
+        label: label.into(),
+        kind: 3,
+        on,
+        ..PropRow::default()
+    }
+}
+
+pub fn colour_row(key: &str, label: &str, colour: Colour) -> PropRow {
+    PropRow {
+        key: key.into(),
+        label: label.into(),
+        kind: 4,
+        colour: color(colour),
+        text: colour.to_string().into(),
+        ..PropRow::default()
+    }
+}
+
+fn choices(choices: &[&str]) -> ModelRc<SharedString> {
+    let choices: Vec<SharedString> = choices.iter().map(|choice| (*choice).into()).collect();
+    ModelRc::from(Rc::new(VecModel::from(choices)))
+}
+
+pub fn choice_row(key: &str, label: &str, among: &[&str], choice: usize) -> PropRow {
+    PropRow {
+        key: key.into(),
+        label: label.into(),
+        kind: 5,
+        choices: choices(among),
+        choice: choice as i32,
+        text: among.join("\u{1f}").into(),
+        ..PropRow::default()
+    }
+}
+
+pub fn button_row(key: &str, label: &str) -> PropRow {
+    PropRow {
+        key: key.into(),
+        label: label.into(),
+        kind: 6,
+        ..PropRow::default()
+    }
+}
+
+pub fn buttons_row(key: &str, labels: &[&str]) -> PropRow {
+    PropRow {
+        key: key.into(),
+        kind: 13,
+        choices: choices(labels),
+        ..PropRow::default()
+    }
+}
+
+pub fn slider_row(key: &str, label: &str, value: i32, range: (i32, i32)) -> PropRow {
+    PropRow {
+        key: key.into(),
+        label: label.into(),
+        kind: 12,
+        number: value,
+        scale: 1,
+        minimum: range.0,
+        maximum: range.1,
+        ..PropRow::default()
+    }
+}
+
+pub fn note_row(text: &str) -> PropRow {
+    PropRow {
+        label: text.into(),
+        kind: 7,
+        ..PropRow::default()
+    }
+}
+
+pub const SECOND_LINE: char = '\u{1e}';
+
+pub fn picker_row(key: &str, label: &str, among: &[&str], choice: usize) -> PropRow {
+    let (words, details): (Vec<&str>, Vec<&str>) = among
+        .iter()
+        .map(|choice| choice.split_once(SECOND_LINE).unwrap_or((choice, "")))
+        .unzip();
+    let mut row = PropRow {
+        kind: 8,
+        ..choice_row(key, label, &words, choice)
+    };
+    if details.iter().any(|detail| !detail.is_empty()) {
+        row.details = choices(&details);
+        row.text = among.join("\u{1f}").into();
+    }
+    row
+}
+
+pub fn value_row(key: &str, label: &str, name: &str) -> PropRow {
+    PropRow {
+        key: key.into(),
+        label: label.into(),
+        kind: 9,
+        text: name.into(),
+        ..PropRow::default()
+    }
+}
+
+pub fn long_text_row(key: &str, label: &str, text: &str) -> PropRow {
+    PropRow {
+        kind: 10,
+        ..text_row(key, label, text)
+    }
+}
+
+pub fn icon_row(key: &str, label: &str, name: &str) -> PropRow {
+    let mut outlines = vec![""];
+    outlines.extend(icons::names().map(icons::commands));
+    let choice = icons::names()
+        .position(|known| known == name)
+        .map_or(0, |place| place + 1);
+    PropRow {
+        key: key.into(),
+        label: label.into(),
+        kind: 11,
+        choices: choices(&outlines),
+        choice: choice as i32,
+        text: outlines[choice].into(),
+        ..PropRow::default()
+    }
+}
+
+pub fn icon_chosen(text: &str) -> Option<String> {
+    match text.trim().parse::<usize>().ok()? {
+        0 => Some(String::new()),
+        place => icons::names().nth(place - 1).map(str::to_string),
+    }
+}
+
+fn same(a: &PropRow, b: &PropRow) -> bool {
+    a.key == b.key
+        && a.label == b.label
+        && a.kind == b.kind
+        && a.number == b.number
+        && a.scale == b.scale
+        && a.decimals == b.decimals
+        && a.minimum == b.minimum
+        && a.maximum == b.maximum
+        && a.text == b.text
+        && a.on == b.on
+        && a.colour == b.colour
+        && a.choice == b.choice
+}
+
+pub fn sync_props(model: &VecModel<PropRow>, rows: Vec<PropRow>) {
+    if model.row_count() != rows.len() {
+        model.set_vec(rows);
+        return;
+    }
+    for (index, row) in rows.into_iter().enumerate() {
+        if model.row_data(index).is_none_or(|old| !same(&old, &row)) {
+            model.set_row_data(index, row);
+        }
+    }
+}

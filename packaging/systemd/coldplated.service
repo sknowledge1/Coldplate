@@ -1,0 +1,26 @@
+# systemd user unit for Coldplate's background service.
+#
+# Install for one user:
+#   cp coldplated.service ~/.config/systemd/user/
+#   systemctl --user enable --now coldplated
+#
+# ExecStart assumes coldplated is on the PATH. With the AppImage, point it at
+# the image instead:
+#   ExecStart=/path/to/Coldplate-x86_64.AppImage coldplated run
+# With the Flatpak:
+#   ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run
+#
+# The settings page of the application offers the same without systemd, as
+# an entry in the desktop's autostart folder. Use one or the other.
+
+[Unit]
+Description=Coldplate background service
+Documentation=https://github.com/sknowledge1/Coldplate
+
+[Service]
+ExecStart=coldplated run
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

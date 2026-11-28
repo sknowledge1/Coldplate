@@ -1,0 +1,1079 @@
+pub mod graph;
+pub mod i18n;
+pub mod logfile;
+pub mod play;
+pub mod values;
+
+use std::collections::BTreeMap;
+use std::env;
+use std::io::{self, BufRead, Write};
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+use i18n::{tr_static, trc, trf, trn};
+pub use play::{
+    AccountKind, Accounts, Action, AutoRule, Category, Compare, ControlKind, Deed, FanOverride,
+    GlobalProfile, GlobalProfiles, Hotkey, InputControl, InputValue, MailAccount, MqttAccount,
+    OutputAction, Payload, Power, Press, ProcessNeed, RuleCondition, Security, VirtualSensor,
+};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "kebab-case",
+    rename_all_fields = "kebab-case"
+)]
+pub enum Request {
+    Subscribe,
+    SetSettings {
+        changes: Vec<SettingChange>,
+    },
+    WriteSettings {
+        report: String,
+    },
+    SetName {
+        slot: String,
+        name: String,
+    },
+    SetSoftwareSensor {
+        sensor: u8,
+        source: Option<String>,
+    },
+    SetSoftwareSensorScale {
+        sensor: u8,
+        scale: f64,
+        offset: f64,
+    },
+    SetDeviceDescription {
+        description: String,
+    },
+    SaveProfile {
+        profile: u8,
+    },
+    SwitchProfile {
+        profile: u8,
+    },
+    RenameProfile {
+        profile: u8,
+        name: String,
+    },
+    SetLogs {
+        logs: Vec<LogSet>,
+    },
+    ClearLog {
+        log: String,
+    },
+    DeleteLogData {
+        log: String,
+        value: String,
+        from: u64,
+        to: u64,
+    },
+    ExportLogData {
+        log: String,
+        value: String,
+        from: u64,
+        to: u64,
+        path: PathBuf,
+        #[serde(default)]
+        format: logfile::LogFile,
+        #[serde(default)]
+        name: String,
+        #[serde(default)]
+        unit: String,
+        #[serde(default = "one")]
+        factor: f64,
+        #[serde(default)]
+        offset: f64,
+    },
+    DescribeLogValue {
+        query: u32,
+        log: String,
+        value: String,
+    },
+    SetExports {
+        exports: Vec<ExportSet>,
+    },
+    QueryLog {
+        query: u32,
+        log: String,
+        values: Vec<String>,
+        from: u64,
+        to: u64,
+        points: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        replaces: Option<u32>,
+    },
+    SetInputs {
+        inputs: Vec<InputValue>,
+    },
+    SetInput {
+        id: String,
+        value: f64,
+    },
+    PressControl {
+        input: String,
+        control: String,
+    },
+    SetVirtualSensors {
+        sensors: Vec<VirtualSensor>,
+    },
+    SetActions {
+        actions: Vec<OutputAction>,
+    },
+    RunAction {
+        index: u32,
+    },
+    PlaySound {
+        sound: String,
+    },
+    TestBlock {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sensor: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action: Option<u32>,
+        block: u32,
+    },
+    SetGlobalProfiles {
+        profiles: GlobalProfiles,
+    },
+    RemoveGlobalProfile {
+        profile: u8,
+    },
+    SwitchGlobalProfile {
+        profile: u8,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        again: bool,
+    },
+    SetHotkeys {
+        hotkeys: Vec<Hotkey>,
+    },
+    PressHotkey {
+        hotkey: String,
+    },
+    BindHotkeys,
+    SetOverride {
+        fan: u8,
+        settings: FanOverride,
+    },
+    LinkOverride {
+        fan: u8,
+        input_offset: bool,
+        output_offset: bool,
+        output_scale: bool,
+    },
+    SetStripOverride {
+        strip: u8,
+        settings: FanOverride,
+    },
+    LinkStripOverride {
+        strip: u8,
+    },
+    SetService {
+        settings: ServiceSettings,
+    },
+    MarkPump {
+        fan: u8,
+        pump: Option<bool>,
+    },
+    KeepDeviceSettings,
+    SetAccounts {
+        accounts: Accounts,
+    },
+    TestAccount {
+        kind: AccountKind,
+        name: String,
+    },
+    Quit,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SettingChange {
+    pub name: String,
+    pub value: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "kebab-case",
+    rename_all_fields = "kebab-case"
+)]
+pub enum Event {
+    Hello {
+        version: String,
+    },
+    Device {
+        device: Option<DeviceInfo>,
+    },
+    Devices {
+        devices: Vec<SeenDevice>,
+    },
+    DeviceProblem {
+        message: String,
+    },
+    Settings {
+        report: String,
+    },
+    Names {
+        report: String,
+    },
+    Sample(Sample),
+    History {
+        samples: Vec<Sample>,
+    },
+    HostSensors {
+        sensors: Vec<HostSensorInfo>,
+    },
+    SoftwareSensors {
+        sources: Vec<Option<String>>,
+        #[serde(default)]
+        scaling: Vec<SensorScaling>,
+        #[serde(default)]
+        units: Vec<Option<Unit>>,
+    },
+    DeviceDescription {
+        description: String,
+    },
+    Profiles {
+        saved: Vec<Option<u64>>,
+        device_matches_active: bool,
+        #[serde(default)]
+        names: Vec<String>,
+    },
+    Logs {
+        logs: Vec<LogState>,
+    },
+    Exports {
+        exports: Vec<ExportSet>,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        problems: BTreeMap<String, String>,
+    },
+    LogData {
+        query: u32,
+        series: Vec<LogSeries>,
+    },
+    LogValue {
+        query: u32,
+        first: Option<u64>,
+        last: Option<u64>,
+        count: u64,
+    },
+    Inputs {
+        inputs: Vec<InputValue>,
+    },
+    VirtualSensors {
+        sensors: Vec<VirtualSensor>,
+    },
+    Actions {
+        actions: Vec<OutputAction>,
+        fired: Vec<Option<u64>>,
+    },
+    Blocks {
+        sensors: Vec<Vec<Option<f32>>>,
+        actions: Vec<Vec<Option<f32>>>,
+    },
+    GlobalProfiles {
+        profiles: GlobalProfiles,
+        active: u8,
+    },
+    Rules {
+        met: Vec<Option<bool>>,
+    },
+    ShowPage {
+        page: String,
+        desktop: bool,
+    },
+    Hotkeys {
+        hotkeys: Vec<Hotkey>,
+        bound: bool,
+    },
+    Overrides {
+        overrides: Vec<FanOverride>,
+    },
+    Service {
+        settings: ServiceSettings,
+        #[serde(default)]
+        shutdowns: Vec<u64>,
+    },
+    PumpMarks {
+        marks: Vec<Option<bool>>,
+    },
+    DeviceChanged {
+        notice: Option<ChangedNotice>,
+    },
+    Accounts {
+        accounts: Accounts,
+    },
+    LogExported {
+        path: PathBuf,
+        problem: Option<String>,
+    },
+    AccountTest {
+        kind: AccountKind,
+        name: String,
+        problem: Option<String>,
+    },
+    Done,
+    Failed {
+        message: String,
+    },
+}
+
+pub const LOG_INTERVAL: (u32, u32) = (1, 3600);
+pub const LOG_KEEP: (u64, u64) = (3600, 1000 * 86_400);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", from = "StoredLogSet")]
+pub struct LogSet {
+    pub id: String,
+    pub name: String,
+    pub active: bool,
+    pub interval: u32,
+    pub keep_seconds: u64,
+    pub values: Vec<String>,
+}
+
+impl Default for LogSet {
+    fn default() -> Self {
+        Self {
+            id: "log".to_string(),
+            // i18n: what a data log is called while it has no name
+            name: trc("name", "Log"),
+            active: true,
+            interval: 10,
+            keep_seconds: 0,
+            values: Vec::new(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+struct StoredLogSet {
+    id: String,
+    name: String,
+    active: bool,
+    interval: u32,
+    keep_seconds: Option<u64>,
+    keep_days: Option<u32>,
+    values: Vec<String>,
+}
+
+impl Default for StoredLogSet {
+    fn default() -> Self {
+        let log = LogSet::default();
+        Self {
+            id: log.id,
+            name: log.name,
+            active: log.active,
+            interval: log.interval,
+            keep_seconds: None,
+            keep_days: None,
+            values: log.values,
+        }
+    }
+}
+
+impl From<StoredLogSet> for LogSet {
+    fn from(stored: StoredLogSet) -> Self {
+        let keep_seconds = match (stored.keep_seconds, stored.keep_days) {
+            (Some(seconds), _) => seconds,
+            (None, Some(0)) | (None, None) => 0,
+            (None, Some(days)) => (u64::from(days) * 86_400).min(LOG_KEEP.1),
+        };
+        Self {
+            id: stored.id,
+            name: stored.name,
+            active: stored.active,
+            interval: stored.interval,
+            keep_seconds,
+            values: stored.values,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LogState {
+    pub log: LogSet,
+    pub since: Option<u64>,
+    pub logged: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct ExportSet {
+    pub id: String,
+    pub name: String,
+    pub active: bool,
+    pub path: String,
+    pub memory: bool,
+    pub interval: u32,
+    pub format: ExportFormat,
+    pub values: Vec<String>,
+}
+
+impl Default for ExportSet {
+    fn default() -> Self {
+        Self {
+            id: "export".to_string(),
+            // i18n: what a file written for other programs is called while it has no name
+            name: trc("name", "Export"),
+            active: true,
+            path: String::new(),
+            memory: false,
+            interval: 10,
+            format: ExportFormat::Json,
+            values: Vec::new(),
+        }
+    }
+}
+
+impl ExportSet {
+    pub fn file(&self) -> Option<PathBuf> {
+        let path = self.path.trim();
+        if path.is_empty() {
+            return None;
+        }
+        if self.memory {
+            let name = PathBuf::from(path).file_name()?.to_owned();
+            return Some(PathBuf::from("/dev/shm").join(name));
+        }
+        Some(PathBuf::from(path))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ExportFormat {
+    Xml,
+    #[default]
+    Json,
+    Csv,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct ServiceSettings {
+    pub monitor: Monitor,
+    pub modules: Modules,
+    pub maintenance: bool,
+    pub guard_shutdown: bool,
+    pub start_delay: u32,
+    pub safe_mode: bool,
+    pub audio: Audio,
+    pub language: String,
+    pub log_service: bool,
+    pub log_outputs: bool,
+    pub restart: RestartChoice,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RestartChoice {
+    #[default]
+    Ask,
+    PutBack,
+    Nothing,
+}
+
+impl Default for ServiceSettings {
+    fn default() -> Self {
+        Self {
+            monitor: Monitor::default(),
+            modules: Modules::default(),
+            maintenance: false,
+            guard_shutdown: true,
+            start_delay: START_DELAY,
+            safe_mode: false,
+            audio: Audio::default(),
+            language: String::new(),
+            log_service: true,
+            log_outputs: true,
+            restart: RestartChoice::Ask,
+        }
+    }
+}
+
+pub const START_DELAY: u32 = 5;
+pub const MOST_START_DELAY: u32 = 600;
+
+impl ServiceSettings {
+    pub fn running(&self) -> Modules {
+        if self.maintenance {
+            Modules::NONE
+        } else {
+            self.modules
+        }
+    }
+
+    #[must_use]
+    pub fn in_safe_mode(mut self) -> Self {
+        self.monitor = Monitor::NONE;
+        self.modules = Modules::NONE;
+        self.audio.enabled = false;
+        self.safe_mode = true;
+        self
+    }
+}
+
+pub const AUDIO_BANDS: [f64; 24] = [
+    18.0, 40.0, 67.0, 100.0, 135.0, 180.0, 230.0, 300.0, 365.0, 450.0, 550.0, 660.0, 800.0, 950.0,
+    1100.0, 1300.0, 1500.0, 1800.0, 2200.0, 2600.0, 3000.0, 3500.0, 4000.0, 4700.0,
+];
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct Audio {
+    pub enabled: bool,
+    pub device: String,
+    pub filters: Vec<AudioFilter>,
+}
+
+impl Default for Audio {
+    fn default() -> Self {
+        let filter = |id, name: String, bands: (u8, u8), sensitivity| AudioFilter {
+            id,
+            name,
+            first_band: bands.0,
+            last_band: bands.1,
+            sensitivity,
+        };
+        Self {
+            enabled: false,
+            device: String::new(),
+            filters: vec![
+                // i18n: the name of the audio analysis's filter over the lowest bands
+                filter(10, trc("audio filter", "Low"), (0, 5), 65.0),
+                // i18n: the name of the audio analysis's filter over the middle bands
+                filter(11, trc("audio filter", "Mid"), (6, 13), 60.0),
+                // i18n: the name of the audio analysis's filter over the highest bands
+                filter(12, trc("audio filter", "High"), (14, 23), 60.0),
+            ],
+        }
+    }
+}
+
+impl Audio {
+    pub fn new_filter(&self, name: &str) -> AudioFilter {
+        AudioFilter {
+            id: self
+                .filters
+                .iter()
+                .map(|filter| filter.id + 1)
+                .max()
+                .unwrap_or(10)
+                .max(10),
+            name: name.to_string(),
+            first_band: 0,
+            last_band: 23,
+            sensitivity: 70.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct AudioFilter {
+    pub id: u32,
+    pub name: String,
+    pub first_band: u8,
+    pub last_band: u8,
+    pub sensitivity: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct Modules {
+    pub inputs: bool,
+    pub virtual_sensors: bool,
+    pub outputs: bool,
+    pub profiles: bool,
+    pub hotkeys: bool,
+}
+
+impl Modules {
+    pub const NONE: Self = Self {
+        inputs: false,
+        virtual_sensors: false,
+        outputs: false,
+        profiles: false,
+        hotkeys: false,
+    };
+}
+
+impl Default for Modules {
+    fn default() -> Self {
+        Self {
+            inputs: true,
+            virtual_sensors: true,
+            outputs: true,
+            profiles: true,
+            hotkeys: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", from = "MonitorFile")]
+pub struct Monitor {
+    pub processor: bool,
+    pub graphics: bool,
+    pub memory: bool,
+    pub drives: bool,
+    pub network: bool,
+    pub boards: bool,
+    pub power_supplies: bool,
+}
+
+impl Monitor {
+    pub const NONE: Self = Self {
+        processor: false,
+        graphics: false,
+        memory: false,
+        drives: false,
+        network: false,
+        boards: false,
+        power_supplies: false,
+    };
+}
+
+impl Default for Monitor {
+    fn default() -> Self {
+        Self {
+            processor: true,
+            graphics: true,
+            memory: true,
+            drives: false,
+            network: false,
+            boards: true,
+            power_supplies: false,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+struct MonitorFile {
+    processor: bool,
+    graphics: bool,
+    memory: bool,
+    drives: bool,
+    network: bool,
+    boards: bool,
+    power_supplies: Option<bool>,
+}
+
+impl Default for MonitorFile {
+    fn default() -> Self {
+        let monitor = Monitor::default();
+        Self {
+            processor: monitor.processor,
+            graphics: monitor.graphics,
+            memory: monitor.memory,
+            drives: monitor.drives,
+            network: monitor.network,
+            boards: monitor.boards,
+            power_supplies: None,
+        }
+    }
+}
+
+impl From<MonitorFile> for Monitor {
+    fn from(file: MonitorFile) -> Self {
+        let power_supplies = file.power_supplies.unwrap_or(file.boards);
+        Self {
+            processor: file.processor,
+            graphics: file.graphics,
+            memory: file.memory,
+            drives: file.drives,
+            network: file.network,
+            boards: file.boards,
+            power_supplies,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LogSeries {
+    pub value: String,
+    pub start: u64,
+    pub step: u64,
+    pub values: Vec<Option<f32>>,
+    #[serde(default)]
+    pub rows: Vec<bool>,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+fn octo() -> String {
+    "OCTO".to_string()
+}
+
+pub fn is_pump(mark: Option<bool>, name: &str) -> bool {
+    mark.unwrap_or_else(|| name.to_lowercase().contains("pump"))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PumpFloor {
+    pub fan: u8,
+    pub lowest: i32,
+    pub kept: i32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct ChangedNotice {
+    pub restarted: bool,
+    pub profile: u8,
+    pub differences: u32,
+    #[serde(default)]
+    pub pumps: Vec<PumpFloor>,
+}
+
+impl ChangedNotice {
+    pub fn text(&self, name: &dyn Fn(u8) -> String) -> String {
+        let count = self.differences as usize;
+        let mut text = if self.restarted {
+            // i18n: {0} is the number of a device profile, {n} how many settings differ from it
+            trn(
+                "The OCTO restarted and came up with other settings than profile {0}: {n} setting differs.",
+                "The OCTO restarted and came up with other settings than profile {0}: {n} settings differ.",
+                count,
+                &[&self.profile],
+            )
+        } else {
+            // i18n: {0} is the number of a device profile, {n} how many settings differ from it
+            trn(
+                "Something other than Coldplate gave the OCTO other settings than profile {0}: {n} setting differs.",
+                "Something other than Coldplate gave the OCTO other settings than profile {0}: {n} settings differ.",
+                count,
+                &[&self.profile],
+            )
+        };
+        for pump in &self.pumps {
+            text.push(' ');
+            // i18n: {0} is the name of a pump output, {1} and {2} powers in percent, {3} the number of a device profile
+            text.push_str(&trf(
+                "With them {0} can run at {1} %, below the {2} % that profile {3} keeps it at.",
+                &[
+                    &name(pump.fan),
+                    &percent(pump.lowest),
+                    &percent(pump.kept),
+                    &self.profile,
+                ],
+            ));
+        }
+        text
+    }
+}
+
+fn percent(hundredths: i32) -> String {
+    let text = format!("{:.2}", f64::from(hundredths) / 100.0);
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviceInfo {
+    #[serde(default = "octo")]
+    pub name: String,
+    pub serial: String,
+    pub firmware: u16,
+    pub hardware: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SensorScaling {
+    pub scale: f64,
+    pub offset: f64,
+}
+
+impl SensorScaling {
+    pub const NONE: Self = Self {
+        scale: 1.0,
+        offset: 0.0,
+    };
+
+    pub fn is_none(&self) -> bool {
+        *self == Self::NONE
+    }
+}
+
+impl Default for SensorScaling {
+    fn default() -> Self {
+        Self::NONE
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct SeenDevice {
+    pub product: u16,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub serial: String,
+    pub supported: bool,
+    #[serde(default)]
+    pub kernel_driver: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HostSensorInfo {
+    pub id: String,
+    pub name: String,
+    pub unit: Unit,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folder: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Unit {
+    #[default]
+    Celsius,
+    Percent,
+    Rpm,
+    Watt,
+    Volt,
+    Megahertz,
+    Megabyte,
+    Number,
+    Ampere,
+    LitrePerHour,
+    Second,
+    MegabytePerSecond,
+    Rational,
+    Fahrenheit,
+    Kelvin,
+    LitrePerMinute,
+    GallonPerHour,
+    GallonPerMinute,
+    FramesPerSecond,
+    Milliampere,
+    Millivolt,
+    Milliwatt,
+    Kilowatt,
+    Hertz,
+    Kilohertz,
+    Gigahertz,
+    Millisecond,
+    Minute,
+    Hour,
+    Day,
+    Millibar,
+    Bar,
+    Times,
+    Gigabyte,
+}
+
+impl Unit {
+    pub const ALL: [Self; 34] = [
+        Self::Number,
+        Self::Rational,
+        Self::Celsius,
+        Self::Fahrenheit,
+        Self::Kelvin,
+        Self::LitrePerHour,
+        Self::LitrePerMinute,
+        Self::GallonPerHour,
+        Self::GallonPerMinute,
+        Self::Rpm,
+        Self::Percent,
+        Self::FramesPerSecond,
+        Self::Milliampere,
+        Self::Ampere,
+        Self::Millivolt,
+        Self::Volt,
+        Self::Milliwatt,
+        Self::Watt,
+        Self::Kilowatt,
+        Self::Hertz,
+        Self::Kilohertz,
+        Self::Megahertz,
+        Self::Gigahertz,
+        Self::Millisecond,
+        Self::Second,
+        Self::Minute,
+        Self::Hour,
+        Self::Day,
+        Self::Millibar,
+        Self::Bar,
+        Self::Times,
+        Self::Megabyte,
+        Self::Gigabyte,
+        Self::MegabytePerSecond,
+    ];
+
+    pub fn symbol(self) -> &'static str {
+        match self {
+            Self::Celsius => "°C",
+            Self::Percent => "%",
+            Self::Rpm => "rpm",
+            Self::Watt => "W",
+            Self::Volt => "V",
+            Self::Megahertz => "MHz",
+            Self::Megabyte => "MB",
+            Self::Number | Self::Rational => "",
+            Self::Ampere => "A",
+            Self::LitrePerHour => "l/h",
+            Self::Second => "s",
+            Self::MegabytePerSecond => "MB/s",
+            Self::Fahrenheit => "°F",
+            Self::Kelvin => "K",
+            Self::LitrePerMinute => "l/m",
+            Self::GallonPerHour => "g/h",
+            Self::GallonPerMinute => "g/m",
+            Self::FramesPerSecond => "fps",
+            Self::Milliampere => "mA",
+            Self::Millivolt => "mV",
+            Self::Milliwatt => "mW",
+            Self::Kilowatt => "kW",
+            Self::Hertz => "Hz",
+            Self::Kilohertz => "kHz",
+            Self::Gigahertz => "GHz",
+            Self::Millisecond => "ms",
+            Self::Minute => "m",
+            Self::Hour => "h",
+            Self::Day => "d",
+            Self::Millibar => "mbar",
+            Self::Bar => "bar",
+            Self::Times => "x",
+            Self::Gigabyte => "GB",
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            // i18n: a unit to choose for a value: a whole number without a unit
+            Self::Number => tr_static("integer"),
+            // i18n: a unit to choose for a value: a number with decimals and no unit
+            Self::Rational => tr_static("rational number"),
+            other => other.symbol(),
+        }
+    }
+
+    pub fn presentation(self) -> (usize, f64) {
+        match self {
+            Self::Celsius | Self::Kelvin => (1, 100.0),
+            Self::Fahrenheit => (1, 200.0),
+            Self::Percent => (0, 100.0),
+            Self::Rpm => (0, 3000.0),
+            Self::Watt => (1, 500.0),
+            Self::Volt => (2, 13.0),
+            Self::Megahertz => (0, 6000.0),
+            Self::Megabyte => (0, 65536.0),
+            Self::Number => (0, 10.0),
+            Self::Rational | Self::Times => (2, 10.0),
+            Self::Ampere => (2, 10.0),
+            Self::LitrePerHour => (1, 300.0),
+            Self::LitrePerMinute | Self::GallonPerMinute => (2, 5.0),
+            Self::GallonPerHour => (1, 100.0),
+            Self::Second | Self::Minute => (0, 3600.0),
+            Self::MegabytePerSecond => (1, 100.0),
+            Self::FramesPerSecond => (0, 240.0),
+            Self::Milliampere
+            | Self::Millivolt
+            | Self::Milliwatt
+            | Self::Millisecond
+            | Self::Millibar => (0, 1000.0),
+            Self::Kilowatt | Self::Bar => (2, 2.0),
+            Self::Hertz | Self::Kilohertz => (0, 1000.0),
+            Self::Gigahertz => (2, 6.0),
+            Self::Hour => (1, 24.0),
+            Self::Day => (1, 31.0),
+            Self::Gigabyte => (1, 64.0),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sample {
+    pub time: u64,
+    pub report: Option<String>,
+    pub host: Vec<Option<i64>>,
+}
+
+pub fn socket_path() -> Option<PathBuf> {
+    if let Some(path) = env::var_os("COLDPLATE_SOCKET") {
+        return Some(PathBuf::from(path));
+    }
+    let runtime = PathBuf::from(env::var_os("XDG_RUNTIME_DIR")?);
+    Some(match env::var_os("FLATPAK_ID") {
+        Some(id) => runtime.join("app").join(id).join("engine.sock"),
+        None => runtime.join("coldplate").join("engine.sock"),
+    })
+}
+
+pub const APP_ID: &str = "io.github.sknowledge1.Coldplate";
+
+pub fn socket_paths() -> Vec<PathBuf> {
+    let mut paths: Vec<PathBuf> = socket_path().into_iter().collect();
+    if env::var_os("COLDPLATE_SOCKET").is_none()
+        && let Some(runtime) = env::var_os("XDG_RUNTIME_DIR")
+    {
+        let packaged = PathBuf::from(runtime)
+            .join("app")
+            .join(APP_ID)
+            .join("engine.sock");
+        if !paths.contains(&packaged) {
+            paths.push(packaged);
+        }
+    }
+    paths
+}
+
+pub fn connect() -> Option<UnixStream> {
+    socket_paths()
+        .into_iter()
+        .find_map(|path| UnixStream::connect(path).ok())
+}
+
+pub fn write_message<T: Serialize>(mut writer: impl Write, message: &T) -> io::Result<()> {
+    let mut line = serde_json::to_vec(message)?;
+    line.push(b'\n');
+    writer.write_all(&line)?;
+    writer.flush()
+}
+
+pub fn read_message<T: DeserializeOwned>(mut reader: impl BufRead) -> io::Result<Option<T>> {
+    let mut line = String::new();
+    if reader.read_line(&mut line)? == 0 {
+        return Ok(None);
+    }
+    serde_json::from_str(&line)
+        .map(Some)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+pub mod hex {
+    pub fn encode(bytes: &[u8]) -> String {
+        const DIGITS: &[u8; 16] = b"0123456789abcdef";
+        let mut text = String::with_capacity(bytes.len() * 2);
+        for &byte in bytes {
+            text.push(DIGITS[usize::from(byte >> 4)] as char);
+            text.push(DIGITS[usize::from(byte & 0x0F)] as char);
+        }
+        text
+    }
+
+    pub fn decode(text: &str) -> Option<Vec<u8>> {
+        if !text.len().is_multiple_of(2) {
+            return None;
+        }
+        text.as_bytes()
+            .chunks(2)
+            .map(|pair| {
+                let high = (pair[0] as char).to_digit(16)?;
+                let low = (pair[1] as char).to_digit(16)?;
+                Some((high << 4 | low) as u8)
+            })
+            .collect()
+    }
+}

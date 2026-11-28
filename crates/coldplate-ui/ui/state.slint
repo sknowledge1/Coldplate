@@ -1,0 +1,700 @@
+export struct PlotPoint { x: float, y: float }
+
+export struct AxisTick { position: float, text: string }
+
+export struct ChartData {
+    area: string,
+    line: string,
+    line2: string,
+    width: float,
+    height: float,
+    pan-max: float,
+}
+
+export struct LedBar {
+    controller: int,
+    strip: int,
+    lane: int,
+    first: int,
+    count: int,
+    name: string,
+    effect: string,
+    colour: color,
+}
+
+export struct StripRow {
+    name: string,
+    factor: string,
+    output: string,
+}
+
+export struct FanLive {
+    rpm: int,
+    output: int,
+    voltage: int,
+    current: int,
+    watts: int,
+    controller: int,
+    source-value: string,
+    no-speed: bool,
+    boosting: bool,
+    input-offset: int,
+    output-offset: int,
+    output-scale: int,
+}
+
+export struct FanConfig {
+    name: string,
+    mode: int,
+    power: int,
+    source: int,
+    source-name: string,
+    source-unfed: bool,
+    target: int,
+    p: int,
+    i: int,
+    d: int,
+    reset-time: int,
+    hysteresis: int,
+    startup: int,
+    hold-min: bool,
+    start-boost: bool,
+    pump: bool,
+    min-power: int,
+    max-power: int,
+    fallback: int,
+    chart-max: int,
+    alarm: bool,
+    speed-choice: int,
+}
+
+export struct FollowChoice { mode: int, name: string }
+
+export struct SensorInfo {
+    slot: string,
+    kind: int,
+    number: int,
+    name: string,
+    value: string,
+    offset: int,
+    alarm: bool,
+    limit: int,
+    host-id: string,
+    host-name: string,
+    scale: int,
+    shift: int,
+}
+
+export struct SourceChoice { raw: int, name: string, value: string }
+
+export struct HostSensor { id: string, name: string, value: string }
+
+export struct ProfileInfo { saved: string, name: string, named: bool }
+
+export struct ImportOffer {
+    title: string,
+    comment: string,
+    created: string,
+    serial: string,
+    firmware: string,
+    made-with: string,
+    other-device: bool,
+    lowers: string,
+}
+
+export struct Prim {
+    kind: int,
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+    fill: color,
+    blend: bool,
+    fill-end: color,
+    angle: angle,
+    stroke: color,
+    stroke-width: length,
+    radius: length,
+    text: string,
+    size: length,
+    bold: bool,
+    family: string,
+    weight: int,
+    wrap: bool,
+    across: int,
+    down: int,
+    turns: int,
+    commands: string,
+    picture: image,
+    motion: int,
+}
+
+export struct RingStretch {
+    from: angle,
+    to: angle,
+    from-colour: color,
+    to-colour: color,
+}
+
+export struct RingFace {
+    stretches: [RingStretch],
+    track: [RingStretch],
+    cap: int,
+    animate: bool,
+    value-colour: color,
+    value-offset: length,
+    unit-size: length,
+    unit-colour: color,
+    unit-below: bool,
+    unit-gap: length,
+    title-colour: color,
+    title-offset: length,
+    range-size: length,
+    range-colour: color,
+    range-offset: length,
+    range-gap: length,
+}
+
+export struct PageElement {
+    kind: int,
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+    opacity: float,
+    selected: bool,
+    title: string,
+    value: string,
+    unit: string,
+    text: string,
+    missing: bool,
+    colour: color,
+    background: brush,
+    size: length,
+    fraction: float,
+    low: string,
+    high: string,
+    stats: string,
+    area: string,
+    line: string,
+    plot-x: length,
+    plot-y: length,
+    plot-w: float,
+    plot-h: float,
+    pan-max: float,
+    line-colour: color,
+    line-width: length,
+    area-low: color,
+    area-high: color,
+    axis-colour: color,
+    grid-colour: color,
+    x-axis: bool,
+    y-axis: bool,
+    y-ticks: [AxisTick],
+    x-ticks: [AxisTick],
+    scale: float,
+    upright: bool,
+    steps: bool,
+    track: color,
+    thickness: length,
+    start: angle,
+    sweep: angle,
+    show-range: bool,
+    title-size: length,
+    prims: [Prim],
+    control-value: int,
+    control-low: int,
+    control-high: int,
+    control-step: int,
+    icon: string,
+    icon-size: length,
+    ring: RingFace,
+}
+
+export struct Swatch {
+    colour: color,
+    text: string,
+}
+
+export struct PropRow {
+    key: string,
+    label: string,
+    kind: int,
+    number: int,
+    scale: int,
+    decimals: int,
+    minimum: int,
+    maximum: int,
+    refuse: bool,
+    text: string,
+    on: bool,
+    colour: color,
+    choices: [string],
+    details: [string],
+    choice: int,
+}
+
+export struct LevelRow {
+    name: string,
+    level: float,
+}
+
+export struct PageInfo {
+    name: string,
+    unlocked: bool,
+}
+
+export struct ValueRow {
+    id: string,
+    folder: bool,
+    open: bool,
+    depth: int,
+    name: string,
+    value: string,
+    logged: bool,
+    exported: bool,
+    fan: bool,
+    picked: bool,
+}
+
+export struct ItemRow {
+    name: string,
+    detail: string,
+    active: bool,
+    icon: string,
+}
+
+export struct LogLine {
+    name: string,
+    detail: string,
+    colour: color,
+}
+
+export struct ChartMark {
+    kind: int,
+    x: length,
+    y: length,
+    text: string,
+}
+
+export struct PortRow {
+    label: string,
+    value: string,
+    wired: bool,
+}
+
+export struct BlockRow {
+    id: int,
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+    symbol: string,
+    name: string,
+    colour: color,
+    ports: [PortRow],
+    has-output: bool,
+    output: string,
+    selected: bool,
+    comment: string,
+    testable: bool,
+}
+
+export struct WireRow {
+    commands: string,
+}
+
+export struct BlockKindRow {
+    group: string,
+    symbol: string,
+    title: string,
+    description: string,
+    colour: color,
+}
+
+export struct EventLogRow {
+    name: string,
+    about: string,
+    on: bool,
+}
+
+export struct ProfileRow {
+    name: string,
+    colour: color,
+    icon: string,
+}
+
+export struct OtherDevice {
+    name: string,
+    kind: string,
+    usb-id: string,
+    serial: string,
+    kernel-driver: bool,
+}
+
+export global App {
+    in property <string> device-name: "OCTO";
+    in property <string> device-description;
+    in property <[OtherDevice]> other-devices;
+    in-out property <int> other-selected;
+    in property <[int]> device-places: [-1];
+    callback move-device(place: int, by: int);
+    callback take-screenshot();
+    callback open-screenshots();
+    in property <bool> has-screenshots;
+    in property <string> notice;
+    in property <int> notice-kind;
+    in property <string> probe-command: "coldplatectl probe";
+    in property <bool> service-connected;
+    in property <bool> service-stopped;
+    in property <bool> service-starting;
+    callback start-service(safe-mode: bool);
+    callback stop-service();
+    in property <bool> safe-mode;
+    in property <string> problem;
+    callback dismiss-problem();
+    in property <bool> demo;
+}
+
+export global Octo {
+    in property <bool> connected;
+    in property <string> problem: @tr("No OCTO is connected.");
+    in property <string> serial;
+    in property <string> firmware;
+    in property <string> hardware;
+
+    in property <[FanLive]> fans-live;
+    in property <[FanConfig]> fans;
+    in-out property <int> selected-fan;
+    callback fan-selected();
+    in property <[FollowChoice]> follow-choices;
+    in property <ChartData> fan-history;
+    in property <[AxisTick]> fan-history-ticks;
+    callback fan-history-resized(width: length, height: length);
+
+    in property <ChartData> curve;
+    in property <[PlotPoint]> curve-points;
+    in property <[AxisTick]> curve-x-ticks;
+    in property <[int]> curve-temperatures;
+    in property <[int]> curve-powers;
+    in-out property <int> curve-selected;
+    in property <float> curve-start;
+    in property <float> curve-now;
+    callback curve-resized(width: length, height: length);
+    callback curve-pressed(x: float, y: float);
+    callback curve-dragged(x: float, y: float);
+    callback curve-released();
+    callback make-curve(from: int, to: int, low: int, high: int, shape: int);
+
+    in property <[SourceChoice]> sources;
+
+    in property <[SensorInfo]> sensors;
+    in-out property <int> selected-sensor;
+    in property <[HostSensor]> host-sensors;
+    in property <[HostSensor]> host-sources;
+    in property <int> flow-pulses;
+    in property <int> flow-correction;
+    in property <[string]> flow-sensor-names;
+    in property <int> flow-sensor;
+    in property <int> flow-coolant;
+    in property <int> flow-fittings;
+    in property <bool> flow-minds-fittings: true;
+    callback set-flow-sensor(sensor: int, coolant: int, fittings: int);
+
+    in property <int> signal-output;
+    in property <int> flow-limit;
+    in property <bool> flow-alarm;
+    in property <[int]> alarm-states;
+
+    in property <[PropRow]> override-settings;
+    callback set-override-setting(key: string, value: string);
+    in-out property <bool> picking-override;
+    callback pick-override(id: string);
+    callback stop-picking-override();
+
+    callback set-pump(fan: int, on: bool);
+
+    in property <string> changed-notice;
+    in property <int> changed-profile;
+    callback put-profile-back();
+    callback keep-device-settings();
+
+    in property <int> active-profile;
+    in property <bool> profile-modified;
+    in property <[ProfileInfo]> profiles;
+
+    in property <int> led-brightness;
+    in property <bool> led-strips;
+    in property <[StripRow]> strip-rows;
+    in-out property <int> strip-override-open: -1;
+    in property <[PropRow]> strip-override-settings;
+    callback open-strip-override(strip: int);
+    callback set-strip-override-setting(key: string, value: string);
+    in property <[LedBar]> led-bars;
+    in property <int> led-selected: -1;
+    in property <[bool]> strip-has-room;
+    in property <[int]> strip-lanes;
+    in property <[PropRow]> led-settings;
+    callback select-led(controller: int);
+    callback add-led(strip: int);
+    callback remove-led(controller: int);
+    callback duplicate-led(controller: int);
+    callback move-led(controller: int, first: int);
+    callback resize-led(controller: int, first: int, count: int);
+    callback set-led-setting(key: string, value: string);
+
+    in property <string> device-description;
+    callback set-device-description(text: string);
+
+    in property <string> supply;
+    in property <string> total-power;
+
+    callback set(name: string, value: int);
+    callback set-fan(fan: int, key: string, value: int);
+    callback set-name(slot: string, name: string);
+    callback set-controller-speed(fan: int, speed: int);
+    callback set-host-source(sensor: int, id: string);
+    callback set-software-scale(sensor: int, scale: int, offset: int);
+    callback switch-profile(profile: int);
+    callback save-profile(profile: int);
+    callback rename-profile(profile: int, name: string);
+    callback export-settings(name: string, description: string);
+    callback import-settings();
+    in property <bool> import-offered;
+    in property <ImportOffer> import-offer;
+    callback confirm-import();
+    callback cancel-import();
+}
+
+export global Pages {
+    in property <[PageInfo]> pages;
+    in-out property <int> current;
+    in property <int> desktop-page: -1;
+    callback toggle-desktop(index: int);
+    in property <[PageElement]> elements;
+    in-out property <bool> editing;
+    in property <int> selected: -1;
+    in property <int> selected-count;
+    in property <string> selected-kind;
+    in property <string> selected-value;
+    in property <[PropRow]> properties;
+    in property <bool> selected-bound;
+    in-out property <bool> picking;
+    in-out property <int> add-kind: 2;
+    in property <[Swatch]> palette;
+    in property <string> notice;
+    callback dismiss-notice();
+    callback show(index: int);
+    callback add-page();
+    callback delete-page();
+    callback rename-page(name: string);
+    callback move-page(index: int, by: int);
+    callback add-element(kind: int, id: string);
+    callback select(index: int, extend: bool);
+    callback move-selected(dx: length, dy: length);
+    callback resize-element(index: int, w: length, h: length);
+    callback delete-selected();
+    callback duplicate-selected();
+    callback raise-selected();
+    callback lower-selected();
+    callback set-property(key: string, value: string);
+    callback choose-picture();
+    callback bind-selected(id: string);
+    callback export-page();
+    callback export-selected();
+    callback import-page();
+    callback import-elements();
+    callback edit-finished();
+    callback lock(index: int, locked: bool);
+    callback select-area(x: length, y: length, w: length, h: length, extend: bool);
+    callback resize-edges(index: int, edges: int, dx: length, dy: length);
+    callback nudge-selected(dx: int, dy: int);
+    callback layer-selected(up: bool);
+    callback copy-selected();
+    callback copy-page();
+    callback paste();
+    in property <bool> can-paste;
+    in property <[PropRow]> page-settings;
+    callback set-page-setting(key: string, value: string);
+    in property <length> grid: 5px;
+    callback control-used(index: int, hundredths: int);
+}
+
+export global Data {
+    in property <[ValueRow]> rows;
+    callback search(text: string);
+    callback toggle-folder(path: string);
+
+    in property <string> selected;
+    in property <string> selected-title;
+    in property <string> selected-value;
+    callback select(id: string);
+    in property <ChartData> chart;
+    in property <[AxisTick]> chart-ticks;
+    callback chart-resized(width: length, height: length);
+
+    in property <[ItemRow]> logs;
+    in-out property <int> selected-log;
+    callback log-selected();
+    callback add-log();
+    callback delete-log();
+    callback clear-log();
+    in property <[PropRow]> log-settings;
+    callback set-log-setting(key: string, value: string);
+    callback toggle-logged(id: string);
+
+    in property <[Prim]> chart-prims;
+    in property <length> plot-x;
+    in property <length> plot-y;
+    in property <length> plot-width;
+    in property <length> plot-height;
+    in property <string> chart-empty;
+    callback log-resized(width: length, height: length);
+    in-out property <int> tool;
+    callback zoom-to(x0: float, y0: float, x1: float, y1: float);
+    callback zoom-reset();
+    callback zoom(factor: float, at: float);
+    callback pan(dx: float, dy: float);
+    callback pointer-at(x: float);
+    in property <[ChartMark]> marks;
+    callback chart-clicked(x: float, y: float);
+    callback set-mark-text(index: int, text: string);
+    callback refresh-log();
+    callback close-chart();
+
+    in property <[ItemRow]> sources;
+    in-out property <int> selected-source: -1;
+    callback source-selected();
+    in property <[PropRow]> source-settings;
+    callback set-source-setting(key: string, value: string);
+    callback export-source();
+    in property <string> question;
+    callback answer(yes: bool);
+
+    in property <[string]> setup-tabs;
+    in-out property <int> setup-tab;
+    in property <[PropRow]> setup-settings;
+    callback setup-tab-chosen();
+    callback set-setup-setting(key: string, value: string);
+
+    in property <[LogLine]> lines;
+    in-out property <int> selected-line: -1;
+    in property <[PropRow]> line-settings;
+    callback line-selected();
+    callback set-line-setting(key: string, value: string);
+    callback remove-line(index: int);
+
+    in property <[string]> charts;
+    in-out property <string> chart-name;
+    callback save-chart(name: string);
+    callback load-chart(index: int);
+    callback delete-chart(index: int);
+    callback save-log();
+    callback save-log-xml();
+    callback save-chart-picture(x: length, y: length, width: length, height: length);
+
+    in property <[ItemRow]> exports;
+    in-out property <int> selected-export;
+    callback export-selected();
+    callback add-export();
+    callback delete-export();
+    in property <[PropRow]> export-settings;
+    callback set-export-setting(key: string, value: string);
+    callback choose-export-file();
+    callback toggle-exported(id: string);
+}
+
+export global Play {
+    in property <[ItemRow]> inputs;
+    in-out property <int> selected-input;
+    in property <[PropRow]> input-settings;
+    callback set-input-setting(key: string, value: string);
+    in property <int> input-now;
+    in property <int> input-low;
+    in property <int> input-high;
+    in property <string> input-text;
+    callback set-input-now(steps: int);
+
+    in property <[ItemRow]> sensors;
+    in-out property <int> selected-sensor;
+    in property <[ItemRow]> actions;
+    in-out property <int> selected-action;
+    in-out property <int> editing: 1;
+    callback selection-changed();
+    callback add-item(kind: int);
+    callback delete-item(kind: int);
+    callback run-action();
+
+    in property <[BlockRow]> blocks;
+    in property <[WireRow]> wires;
+    in property <[BlockKindRow]> block-kinds;
+    callback add-block(kind: int);
+    callback select-block(id: int);
+    callback test-block(id: int);
+    callback move-block(id: int, x: length, y: length);
+    callback move-finished();
+    callback delete-block();
+    callback wire-dropped(from: int, x: length, y: length);
+    callback unwire(id: int, port: int);
+    callback set-port(id: int, port: int, text: string);
+    in property <string> block-title;
+    in property <string> block-description;
+    in property <[PropRow]> block-settings;
+    callback set-block-setting(key: string, value: string);
+    in-out property <bool> picking;
+    callback pick(id: string);
+
+    in property <[ProfileRow]> profiles;
+    in property <int> active-profile;
+    in property <bool> profiles-automatic;
+    in-out property <int> selected-profile;
+    callback profile-selected();
+    callback switch-global(profile: int);
+    in property <[PropRow]> profile-settings;
+    callback set-profile-setting(key: string, value: string);
+    in property <[PropRow]> rule-settings;
+    callback set-rule-setting(key: string, value: string);
+
+    in property <[PropRow]> hotkey-settings;
+    callback set-hotkey-setting(key: string, value: string);
+    in property <string> switch-command;
+
+    in property <[PropRow]> app-settings;
+    callback set-app-setting(key: string, value: string);
+    in property <[PropRow]> service-settings;
+    in property <[PropRow]> guard-settings;
+    in property <[PropRow]> module-settings;
+    in property <[PropRow]> monitor-settings;
+    callback set-service-setting(key: string, value: string);
+    in property <[PropRow]> audio-settings;
+    callback set-audio-setting(key: string, value: string);
+    in property <bool> audio-on;
+    in property <float> audio-left;
+    in property <float> audio-right;
+    in property <[float]> audio-bands;
+    in property <[string]> audio-band-names;
+    in property <[LevelRow]> audio-filters;
+    in property <bool> maintenance;
+    in property <bool> inputs-running: true;
+    in property <bool> sensors-running: true;
+    in property <bool> outputs-running: true;
+    in property <bool> profiles-running: true;
+    in property <bool> hotkeys-running: true;
+    in property <[PropRow]> account-settings;
+    callback set-account-setting(key: string, value: string);
+    in property <[EventLogRow]> event-logs;
+    in property <int> event-log-shown: -1;
+    in property <string> event-log;
+    callback refresh-event-log();
+    callback switch-event-log(index: int, on: bool);
+    callback show-event-log(index: int);
+    callback open-event-log(index: int);
+    in property <string> config-folder;
+    in property <string> data-folder;
+    in property <string> screenshot-folder;
+    in property <string> renderer;
+    in property <string> service-version;
+    in property <bool> autostart;
+    in property <bool> autostart-possible;
+    callback set-autostart(enabled: bool);
+}

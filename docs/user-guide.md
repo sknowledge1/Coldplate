@@ -1,0 +1,157 @@
+# Coldplate user guide
+
+What Coldplate does, its background service and its command-line tool. For
+installing and first steps, see the [README](../README.md).
+
+## Everything it does
+
+For the OCTO:
+
+**The device**
+
+- Fans: live readings and history; power preset, target temperature and
+  curve modes; "use settings of" another fan; curves by dragged points,
+  table or generator; your own controller speeds or factors; minimum,
+  maximum and fallback power; start boost; names. Each mode shows only its
+  own settings, and a warning when a fan has power but no speed.
+- Controller override: input offset, output offset and output scale, fixed
+  or following any value.
+- Sensors: names, temperature offsets, flow calibration, and the computer
+  value behind each software sensor.
+- Alarms for temperature, flow and fan speed, current or earlier.
+- The four profiles, with names.
+- RGBpx: twelve LED controllers dragged into place on their strips, each
+  with effect, colours and data source; a brightness per strip.
+- Export and import of all settings; device backup files are read.
+
+What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
+
+**The computer**
+
+- A service (`coldplated`) that measures temperatures, processor load and
+  frequency, graphics cards, memory, drives, network, fans and power (AMD,
+  Intel and NVIDIA), and feeds chosen values to the device's software
+  sensors. Parts can be switched off.
+- Data logs: any number, each with its own values, interval and time to
+  keep, as CSV files.
+- Automatic exports: any number of XML, JSON or CSV files, on disk or in
+  shared memory.
+
+**Automation**
+
+- Input values: numbers set by hand with sliders, dials, numeric inputs,
+  buttons and actions, on overview pages and in the tray menu. Buttons and
+  actions set, step, step round the range, or reset.
+- Virtual sensors and output actions, built in a block editor from 47 kinds
+  of block.
+- Output actions: sound, message, notification, event log, system log,
+  load a global profile, set an input value, run a command, start a systemd
+  unit, shut down or suspend, e-mail, MQTT. Each can be delayed, limited
+  and repeated. After three shutdowns in a row, actions rest in a
+  maintenance mode.
+- Global profiles: four or more, each with a colour and actions run on
+  load (load a device profile, run an input value's action, put a page on
+  the desktop or take it away, bring a page up). Switched by hand, hotkey,
+  or rules (a running program, time of day, a value against a number);
+  each rule shows whether it is met.
+- Hotkeys: a name, a key with Super, Alt, Shift and Ctrl, and actions (load
+  a global profile, run an input value's action, show or hide a desktop
+  page).
+
+**The window**
+
+- Overview pages of values (headline, text, bar, chart, gauge), saved log
+  charts, input controls, images, texts and shapes; each element has
+  settings and can be duplicated, restacked, exported and imported. A first
+  start gets a starter page.
+- Page files (`.page`) are imported, layout code included.
+- Desktop mode: the monitor symbol shows a page on the desktop behind other
+  windows (kept there on KDE Plasma; a frameless window elsewhere).
+- Quick view: every value at a glance.
+- Analysis chart of the data log: zoom, pan, lines, notes, saved by name;
+  exports CSV, XML or a picture.
+- Tray icon (copper, black or white): brings the window back, switches
+  global profiles, sets input values. The window can start minimised, stay
+  in the tray when closed, and start at login.
+- °C or °F; l/h, l/min or gal/h; navigation order; event logs.
+- Light, dark, or the desktop's design.
+- English, German, or the system's language
+  ([translating.md](translating.md) to add more).
+- Audio analysis, off by default: what the computer plays in 24 bands, as
+  values to show, log and use. No sound is kept.
+- A camera button that saves a picture of the window.
+- Drawn at the display's refresh rate: 240 frames a second at 3840×2160 in
+  the project's frame-time test.
+
+**Not there yet**
+
+- Settings pages for devices other than the OCTO; see
+  [Supported devices](../README.md#supported-devices).
+- RGBpx effects that follow sound or the screen (shown, not set up).
+- Firmware updates and factory reset.
+- Writing device backup files (they carry a hash of unknown derivation);
+  reading them works.
+- Languages beyond English and German.
+- Keeping desktop-mode pages behind other windows outside KDE Plasma.
+
+Online accounts and cloud services are left out on purpose. Settings stay
+on the device in its own format, so other software still works with it.
+
+## The service
+
+- The kernel's `aquacomputer_d5next` driver keeps working, so `sensors`
+  still shows the readings.
+- The window starts the service if none runs. To start it at login, use
+  "Start the service when I log in" on the Settings page, or
+  `packaging/systemd/coldplated.service`.
+- Fans follow their curves on the device. The service is only needed for
+  software sensors, data logs and output actions. If it stops, the device
+  drops software sensor values after 15 seconds and fans that follow them
+  go to fallback power.
+
+Files:
+
+- `~/.config/coldplate`: `engine.toml`, `automation.json`, `accounts.json`,
+  and the window's pages, saved charts and settings.
+- `~/.local/share/coldplate`: profiles, data logs, the event log.
+- Flatpak: both under `~/.var/app/io.github.sknowledge1.Coldplate`.
+
+E-mail and MQTT passwords are stored as typed in `accounts.json`. Only its
+owner can read the file, so anyone who can read that user's files can too.
+
+Hotkeys belong to the desktop: list them on the Hotkeys page, press "Ask
+the desktop for these keys" and confirm once; change them later in the
+desktop's shortcut settings. Where a desktop cannot be asked, bind
+`coldplate --hotkey "NAME"` or `coldplate --switch-profile N` by hand (the
+page shows the commands). Hotkeys that show desktop pages need the window
+running, open or in the tray.
+
+In the Flatpak, "Run a command", "Start a systemd unit" and rules for a
+running program reach outside the sandbox through
+`--talk-name=org.freedesktop.Flatpak`.
+
+## The command line
+
+`coldplatectl` reads the device directly. What it changes goes through the
+service while that runs, and directly to the device otherwise:
+
+```sh
+coldplatectl status                       # live readings
+coldplatectl get fan1.                    # settings whose name contains "fan1."
+coldplatectl set fan8.mode=power-preset fan8.power=40
+coldplatectl name fan8="Rear fan"
+coldplatectl dump backup/                 # raw reports, for restore
+coldplatectl restore backup/feature-03.bin          # lists what would change
+coldplatectl restore backup/feature-03.bin --apply  # writes it
+coldplatectl probe                        # what every connected device says about itself
+coldplated sensors                        # what this computer can measure
+```
+
+Changes take effect at once; `set`, `name` and `restore` also keep them
+across power loss unless `--no-save` is given. While the service runs it
+writes and saves the changes, so the window shows them and `--no-save` is
+refused: stop the service to try a change without saving it. `feed`,
+`override` and `info` need the service stopped.
+
+The report of `probe` can be posted as it is: serial numbers are left out
+of it unless `--with-serial` is given.

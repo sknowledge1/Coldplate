@@ -1,0 +1,507 @@
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use coldplate_ipc::LogSeries;
+
+const FILE_SPAN: u64 = 3600;
+const DELETED: &str = "-";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Held {
+    pub first: Option<u64>,
+    pub last: Option<u64>,
+    pub count: u64,
+}
+
+struct Open {
+    file: File,
+    started: u64,
+    columns: Vec<String>,
+}
+
+pub struct DataLog {
+    dir: PathBuf,
+    open: Option<Open>,
+    last_row: Option<u64>,
+}
+
+fn header(columns: &[String]) -> String {
+    format!("time,{}", columns.join(","))
+}
+
+fn start_of(path: &Path) -> Option<u64> {
+    if path.extension()? != "csv" {
+        return None;
+    }
+    path.file_stem()?.to_str()?.parse().ok()
+}
+
+fn files_in(dir: &Path) -> Vec<(u64, PathBuf)> {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<(u64, PathBuf)> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter_map(|path| Some((start_of(&path)?, path)))
+        .collect();
+    files.sort();
+    files
+}
+
+fn whole_lines(file: File) -> impl Iterator<Item = String> {
+    let mut reader = BufReader::new(file);
+    std::iter::from_fn(move || {
+        let mut line = String::new();
+        match reader.read_line(&mut line) {
+            Ok(_) if line.ends_with('\n') => {
+                line.pop();
+                if line.ends_with('\r') {
+                    line.pop();
+                }
+                Some(line)
+            }
+            _ => None,
+        }
+    })
+}
+
+#[derive(Debug, Clone)]
+pub struct LogFiles {
+    dir: PathBuf,
+}
+
+impl LogFiles {
+    pub fn readings(
+        &self,
+        value: &str,
+        from: u64,
+        to: u64,
+        mut each: impl FnMut(u64, f64) -> io::Result<()>,
+    ) -> io::Result<()> {
+        let files = files_in(&self.dir);
+        for (index, (started, path)) in files.iter().enumerate() {
+            let ends = files.get(index + 1).map_or(u64::MAX, |next| next.0);
+            if *started > to || ends < from {
+                continue;
+            }
+            let Ok(file) = File::open(path) else {
+                continue;
+            };
+            let mut lines = whole_lines(file);
+            let Some(place) = lines
+                .next()
+                .and_then(|first| first.split(',').skip(1).position(|column| column == value))
+                .map(|place| place + 1)
+            else {
+                continue;
+            };
+            for line in lines {
+                let mut fields = line.split(',');
+                let Some(time) = fields.next().and_then(|field| field.parse::<u64>().ok()) else {
+                    continue;
+                };
+                if !(from..=to).contains(&time) {
+                    continue;
+                }
+                if let Some(reading) = fields
+                    .nth(place - 1)
+                    .and_then(|field| field.parse::<f64>().ok())
+                {
+                    each(time, reading)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn query(
+        &self,
+        values: &[String],
+        from: u64,
+        to: u64,
+        points: usize,
+        dropped: &AtomicBool,
+    ) -> Option<Vec<LogSeries>> {
+        let points = points.clamp(1, 20_000);
+        let span = to.saturating_sub(from).max(1);
+        let step = span.div_ceil(points as u64).max(1);
+        let steps = span.div_ceil(step) as usize;
+
+        let mut sums = vec![vec![0f64; steps]; values.len()];
+        let mut counts = vec![vec![0u32; steps]; values.len()];
+        let mut rows = vec![vec![false; steps]; values.len()];
+
+        let end = from.saturating_add(step.saturating_mul(steps as u64));
+        let files = files_in(&self.dir);
+        for (index, (started, path)) in files.iter().enumerate() {
+            let ends = files.get(index + 1).map_or(u64::MAX, |next| next.0);
+            if *started > to || ends < from {
+                continue;
+            }
+            if dropped.load(Ordering::Relaxed) {
+                return None;
+            }
+            let Ok(file) = File::open(path) else {
+                continue;
+            };
+            let mut lines = whole_lines(file);
+            let Some(first) = lines.next() else {
+                continue;
+            };
+            let columns: Vec<&str> = first.split(',').collect();
+            let places: Vec<Option<usize>> = values
+                .iter()
+                .map(|value| columns.iter().position(|column| column == value))
+                .collect();
+            let wanted = places.iter().any(Option::is_some);
+            for line in lines {
+                let mut fields = line.split(',');
+                let Some(time) = fields.next().and_then(|field| field.parse::<u64>().ok()) else {
+                    continue;
+                };
+                if time < from || time >= end {
+                    continue;
+                }
+                let bucket = ((time - from) / step) as usize;
+                if !wanted {
+                    for rows in &mut rows {
+                        rows[bucket] = true;
+                    }
+                    continue;
+                }
+                let fields: Vec<&str> = fields.collect();
+                for (series, place) in places.iter().enumerate() {
+                    let field = place.and_then(|place| fields.get(place - 1));
+                    if field != Some(&DELETED) {
+                        rows[series][bucket] = true;
+                    }
+                    if let Some(value) = field.and_then(|field| field.parse::<f64>().ok()) {
+                        sums[series][bucket] += value;
+                        counts[series][bucket] += 1;
+                    }
+                }
+            }
+        }
+
+        let series = values
+            .iter()
+            .enumerate()
+            .map(|(series, value)| LogSeries {
+                value: value.clone(),
+                start: from,
+                step,
+                values: (0..steps)
+                    .map(|bucket| {
+                        let count = counts[series][bucket];
+                        (count > 0).then(|| (sums[series][bucket] / f64::from(count)) as f32)
+                    })
+                    .collect(),
+                rows: rows[series].clone(),
+            })
+            .collect();
+        Some(series)
+    }
+
+    pub fn held(&self, value: &str, dropped: &AtomicBool) -> Option<Held> {
+        let mut held = Held::default();
+        for (_, path) in files_in(&self.dir) {
+            if dropped.load(Ordering::Relaxed) {
+                return None;
+            }
+            let Ok(file) = File::open(&path) else {
+                continue;
+            };
+            let mut lines = whole_lines(file);
+            let Some(place) = lines
+                .next()
+                .and_then(|first| first.split(',').skip(1).position(|column| column == value))
+                .map(|place| place + 1)
+            else {
+                continue;
+            };
+            for line in lines {
+                let mut fields = line.split(',');
+                let Some(time) = fields.next().and_then(|field| field.parse::<u64>().ok()) else {
+                    continue;
+                };
+                let reading = fields
+                    .nth(place - 1)
+                    .is_some_and(|field| field.parse::<f64>().is_ok());
+                if reading {
+                    held.first = Some(held.first.map_or(time, |first| first.min(time)));
+                    held.last = Some(held.last.map_or(time, |last| last.max(time)));
+                    held.count += 1;
+                }
+            }
+        }
+        Some(held)
+    }
+}
+
+impl DataLog {
+    pub fn new(dir: PathBuf) -> Self {
+        Self {
+            dir,
+            open: None,
+            last_row: None,
+        }
+    }
+
+    fn files(&self) -> Vec<(u64, PathBuf)> {
+        files_in(&self.dir)
+    }
+
+    pub fn files_to_read(&self) -> LogFiles {
+        LogFiles {
+            dir: self.dir.clone(),
+        }
+    }
+
+    pub fn record(
+        &mut self,
+        time: u64,
+        interval: u32,
+        columns: &[String],
+        values: &[Option<f64>],
+    ) -> io::Result<()> {
+        if columns.is_empty() || interval == 0 {
+            self.open = None;
+            return Ok(());
+        }
+        if self
+            .last_row
+            .is_some_and(|last| time < last + u64::from(interval) && time >= last)
+        {
+            return Ok(());
+        }
+
+        let reusable = self
+            .open
+            .as_ref()
+            .is_some_and(|open| open.columns == columns && time < open.started + FILE_SPAN);
+        if !reusable {
+            self.open = Some(self.begin(time, columns)?);
+        }
+        let open = self.open.as_mut().expect("opened above");
+
+        let mut row = time.to_string();
+        for value in values {
+            row.push(',');
+            if let Some(value) = value {
+                let text = format!("{value:.3}");
+                row.push_str(text.trim_end_matches('0').trim_end_matches('.'));
+            }
+        }
+        row.push('\n');
+        open.file.write_all(row.as_bytes())?;
+        self.last_row = Some(time);
+        Ok(())
+    }
+
+    fn begin(&self, time: u64, columns: &[String]) -> io::Result<Open> {
+        fs::create_dir_all(&self.dir)?;
+        if let Some((started, path)) = self.files().pop()
+            && time >= started
+            && time < started + FILE_SPAN
+        {
+            let mut first_line = String::new();
+            BufReader::new(File::open(&path)?).read_line(&mut first_line)?;
+            if first_line.trim_end() == header(columns) {
+                return Ok(Open {
+                    file: OpenOptions::new().append(true).open(&path)?,
+                    started,
+                    columns: columns.to_vec(),
+                });
+            }
+        }
+        let path = self.dir.join(format!("{time}.csv"));
+        let mut file = OpenOptions::new().create(true).append(true).open(&path)?;
+        if file.metadata()?.len() == 0 {
+            file.write_all(format!("{}\n", header(columns)).as_bytes())?;
+        }
+        Ok(Open {
+            file,
+            started: time,
+            columns: columns.to_vec(),
+        })
+    }
+
+    pub fn readings(
+        &self,
+        value: &str,
+        from: u64,
+        to: u64,
+        each: impl FnMut(u64, f64) -> io::Result<()>,
+    ) -> io::Result<()> {
+        self.files_to_read().readings(value, from, to, each)
+    }
+
+    pub fn delete(&mut self, value: &str, from: u64, to: u64) -> io::Result<usize> {
+        let files = self.files();
+        let mut deleted = 0;
+        for (index, (started, path)) in files.iter().enumerate() {
+            let ends = files.get(index + 1).map_or(u64::MAX, |next| next.0);
+            if *started > to || ends < from {
+                continue;
+            }
+            let text = fs::read_to_string(path)?;
+            let mut lines = text.lines();
+            let Some(heading) = lines.next() else {
+                continue;
+            };
+            let Some(place) = heading
+                .split(',')
+                .skip(1)
+                .position(|column| column == value)
+                .map(|place| place + 1)
+            else {
+                continue;
+            };
+            let mut kept = format!("{heading}\n");
+            let mut gone = 0;
+            for line in lines {
+                let mut fields: Vec<&str> = line.split(',').collect();
+                let time = fields.first().and_then(|field| field.parse::<u64>().ok());
+                let reading = fields
+                    .get(place)
+                    .is_some_and(|field| field.parse::<f64>().is_ok());
+                if reading && time.is_some_and(|time| (from..=to).contains(&time)) {
+                    fields[place] = DELETED;
+                    gone += 1;
+                }
+                kept.push_str(&fields.join(","));
+                kept.push('\n');
+            }
+            if gone == 0 {
+                continue;
+            }
+            if self
+                .open
+                .as_ref()
+                .is_some_and(|open| open.started == *started)
+            {
+                self.open = None;
+            }
+            let folder = path.parent().unwrap_or(Path::new("."));
+            let written = folder.join(format!(".{started}.csv.new"));
+            fs::write(&written, kept)?;
+            fs::rename(&written, path)?;
+            deleted += gone;
+        }
+        Ok(deleted)
+    }
+
+    pub fn contents(&self) -> (Option<u64>, Vec<String>) {
+        let files = self.files();
+        let mut values: Vec<String> = Vec::new();
+        for (_, path) in &files {
+            let mut first = String::new();
+            if File::open(path)
+                .and_then(|file| BufReader::new(file).read_line(&mut first))
+                .is_err()
+            {
+                continue;
+            }
+            for column in first.trim_end().split(',').skip(1) {
+                if !values.iter().any(|value| value == column) {
+                    values.push(column.to_string());
+                }
+            }
+        }
+        (files.first().map(|file| file.0), values)
+    }
+
+    pub fn clear(&mut self) -> io::Result<()> {
+        self.open = None;
+        let entries = match fs::read_dir(&self.dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(error) => return Err(error),
+        };
+        for entry in entries {
+            let path = entry?.path();
+            if start_of(&path).is_some() {
+                fs::remove_file(path)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn prune(&mut self, now: u64, keep: u64) -> io::Result<usize> {
+        if keep == 0 {
+            return Ok(0);
+        }
+        let oldest_kept = now.saturating_sub(keep);
+        let files = self.files();
+        let mut deleted = 0;
+        for (index, (started, path)) in files.iter().enumerate() {
+            if *started >= oldest_kept {
+                break;
+            }
+            if self
+                .open
+                .as_ref()
+                .is_some_and(|open| open.started == *started)
+            {
+                self.open = None;
+            }
+            let all_older = files
+                .get(index + 1)
+                .is_some_and(|next| next.0 <= oldest_kept);
+            deleted += if all_older {
+                let rows = BufReader::new(File::open(path)?).lines().count();
+                fs::remove_file(path)?;
+                rows.saturating_sub(1)
+            } else {
+                Self::cut(path, oldest_kept)?
+            };
+        }
+        Ok(deleted)
+    }
+
+    fn cut(path: &Path, oldest_kept: u64) -> io::Result<usize> {
+        let mut lines = BufReader::new(File::open(path)?).lines();
+        let Some(heading) = lines.next().transpose()? else {
+            fs::remove_file(path)?;
+            return Ok(0);
+        };
+        let mut kept = format!("{heading}\n");
+        let (mut first, mut gone) = (None, 0);
+        for line in lines {
+            let line = line?;
+            let time = line
+                .split(',')
+                .next()
+                .and_then(|field| field.parse::<u64>().ok());
+            match time {
+                Some(time) if time >= oldest_kept => {
+                    first.get_or_insert(time);
+                    kept.push_str(&line);
+                    kept.push('\n');
+                }
+                _ => gone += 1,
+            }
+        }
+        let Some(first) = first else {
+            fs::remove_file(path)?;
+            return Ok(gone);
+        };
+        if gone == 0 {
+            return Ok(0);
+        }
+        let folder = path.parent().unwrap_or(Path::new("."));
+        let written = folder.join(format!(".{first}.csv.new"));
+        fs::write(&written, kept)?;
+        let renamed = folder.join(format!("{first}.csv"));
+        if renamed != path && !renamed.exists() {
+            fs::rename(&written, &renamed)?;
+            fs::remove_file(path)?;
+        } else {
+            fs::rename(&written, path)?;
+        }
+        Ok(gone)
+    }
+}

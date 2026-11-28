@@ -1,0 +1,974 @@
+import { Theme, Card } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { Button, TextField } from "widgets.slint";
+import { PropList } from "props.slint";
+import { PageElement, Pages, Data } from "state.slint";
+import { ValueTree } from "value-tree.slint";
+import { ElementView } from "elements.slint";
+
+component MenuEntry inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback chosen;
+    height: 24px;
+    background: touch.has-hover && root.enabled ? Theme.selection : transparent;
+    Text {
+        x: 10px;
+        text: root.text;
+        font-size: 12px;
+        color: !root.enabled ? Theme.text-disabled : touch.has-hover ? Theme.selection-text : Theme.text;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.chosen();
+        }
+    }
+}
+
+component EdgeGrip inherits TouchArea {
+    in property <int> index;
+    in property <int> edges;
+    pointer-event(event) => {
+        if event.kind == PointerEventKind.up {
+            Pages.edit-finished();
+        }
+    }
+    moved => {
+        if self.pressed {
+            Pages.resize-edges(self.index, self.edges, self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+        }
+    }
+}
+
+component KindTile inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked;
+    height: 24px;
+    border-radius: 3px;
+    background: root.selected ? Theme.selection : touch.has-hover ? Theme.tile-hover : Theme.tile;
+    Text {
+        text: root.text;
+        font-size: 11px;
+        color: root.selected ? Theme.selection-text : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component OverviewPage inherits Rectangle {
+    in property <int> bench;
+    in property <float> phase;
+    in property <bool> shown-on-desktop;
+
+    property <float> swing: (1 - Math.cos(root.phase * 360deg)) / 2;
+    property <bool> arranging: Pages.editing && !root.shown-on-desktop;
+    property <length> panel-width: root.arranging ? 400px : 0px;
+    property <bool> menu-open;
+    property <bool> menu-on-element;
+    property <length> menu-x;
+    property <length> menu-y;
+    property <length> menu-height: (root.menu-on-element ? 10 : 5) * 24px + 8px;
+    clip: true;
+
+    function open-menu(x: length, y: length, on-element: bool) {
+        root.menu-on-element = on-element;
+        root.menu-x = Math.min(x, root.width - root.panel-width - 210px);
+        root.menu-y = Math.max(0px, Math.min(y, root.height - root.menu-height - 10px));
+        root.menu-open = true;
+    }
+
+    Rectangle {
+        // Without its own x it would stand centred, half under the panel.
+        x: 0px;
+        width: parent.width - root.panel-width;
+        background: root.shown-on-desktop ? Theme.window : Card.ground;
+    }
+
+    keys := FocusScope {
+        x: 0px;
+        width: parent.width - root.panel-width;
+        key-pressed(event) => {
+            if !root.arranging {
+                return reject;
+            }
+            if event.modifiers.control && (event.text == "c" || event.text == "C") {
+                Pages.copy-selected();
+                return accept;
+            }
+            if event.modifiers.control && (event.text == "v" || event.text == "V") {
+                Pages.paste();
+                return accept;
+            }
+            if Pages.selected-count == 0 {
+                return reject;
+            }
+            if event.text == Key.Delete {
+                Pages.delete-selected();
+                return accept;
+            }
+            if event.text == "d" && event.modifiers.control {
+                Pages.duplicate-selected();
+                return accept;
+            }
+            if event.text == Key.LeftArrow {
+                Pages.nudge-selected(-1, 0);
+            } else if event.text == Key.RightArrow {
+                Pages.nudge-selected(1, 0);
+            } else if event.text == Key.UpArrow {
+                Pages.nudge-selected(0, -1);
+            } else if event.text == Key.DownArrow {
+                Pages.nudge-selected(0, 1);
+            } else {
+                return reject;
+            }
+            accept
+        }
+    }
+
+    canvas := Flickable {
+        x: 0px;
+        width: parent.width - root.panel-width;
+        visible: !root.shown-on-desktop;
+        interactive: false;
+        content-width: Math.max(self.width, 3400px);
+        content-height: Math.max(self.height, 2200px);
+
+        page-touch := TouchArea {
+            in-out property <bool> framing;
+            out property <bool> framed: self.framing && (Math.abs(self.mouse-x - self.pressed-x) > 2px || Math.abs(self.mouse-y - self.pressed-y) > 2px);
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down {
+                    root.menu-open = false;
+                    if root.arranging && event.button == PointerEventButton.right {
+                        root.open-menu(self.mouse-x + canvas.content-x, self.mouse-y + canvas.content-y, false);
+                    } else if event.button == PointerEventButton.left {
+                        if !(root.arranging && (event.modifiers.control || event.modifiers.shift)) {
+                            Pages.select(-1, false);
+                        }
+                        keys.focus();
+                        self.framing = root.arranging;
+                    }
+                }
+                if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+                    if self.framed {
+                        Pages.select-area(self.pressed-x, self.pressed-y, self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y, true);
+                    }
+                    self.framing = false;
+                }
+            }
+        }
+
+        if root.arranging: Rectangle {
+            property <length> step: Math.max(Pages.grid, 1px) * 20;
+            for column in Math.ceil(canvas.content-width / self.step): Rectangle {
+                x: column * parent.step;
+                width: 1px;
+                background: Card.snap-grid;
+            }
+            for row in Math.ceil(canvas.content-height / self.step): Rectangle {
+                y: row * parent.step;
+                height: 1px;
+                background: Card.snap-grid;
+            }
+        }
+
+        for element[index] in Pages.elements: element-box := Rectangle {
+            property <bool> dragged: root.bench == 2 && index == 3;
+
+            x: element.x + (self.dragged ? 220px * Math.cos(root.phase * 360deg) : 0px);
+            y: element.y + (self.dragged ? 160px * Math.sin(root.phase * 360deg) : 0px);
+            width: element.w;
+            height: element.h;
+
+            ElementView {
+                data: element;
+                index: index;
+                live: !Pages.editing;
+                pan: root.bench == 4 ? root.swing * element.pan-max : element.pan-max;
+                fraction: root.bench == 4 ? clamp(element.fraction + 0.25 * Math.sin(root.phase * 360deg + index * 40deg), 0, 1) : element.fraction;
+            }
+
+            if root.arranging: Rectangle {
+                border-width: element.selected ? 2px : 0px;
+                border-color: Card.selection;
+
+                move-touch := TouchArea {
+                    mouse-cursor: move;
+                    pointer-event(event) => {
+                        if event.kind == PointerEventKind.down {
+                            root.menu-open = false;
+                            keys.focus();
+                            if event.button == PointerEventButton.right {
+                                if !element.selected {
+                                    Pages.select(index, false);
+                                }
+                                root.open-menu(element.x + self.mouse-x + canvas.content-x, element.y + self.mouse-y + canvas.content-y, true);
+                            } else if event.modifiers.control || event.modifiers.shift {
+                                Pages.select(index, true);
+                            } else if !element.selected {
+                                Pages.select(index, false);
+                            }
+                        }
+                        if event.kind == PointerEventKind.up && event.button == PointerEventButton.left {
+                            Pages.edit-finished();
+                        }
+                    }
+                    moved => {
+                        if self.pressed && !root.menu-open {
+                            Pages.move-selected(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y);
+                        }
+                    }
+                }
+
+                if element.selected: Rectangle {
+                    property <length> grip: Math.min(6px, Math.min(self.width, self.height) / 6);
+                    property <length> corner: self.grip * 4 / 3;
+                    edge-left := EdgeGrip {
+                        x: 0px;
+                        y: parent.corner;
+                        width: parent.grip;
+                        height: parent.height - 2 * parent.corner;
+                        index: index;
+                        edges: 1;
+                        mouse-cursor: ew-resize;
+                    }
+
+                    edge-right := EdgeGrip {
+                        x: parent.width - parent.grip;
+                        y: parent.corner;
+                        width: parent.grip;
+                        height: parent.height - 2 * parent.corner;
+                        index: index;
+                        edges: 4;
+                        mouse-cursor: ew-resize;
+                    }
+
+                    edge-top := EdgeGrip {
+                        x: parent.corner;
+                        y: 0px;
+                        width: parent.width - 2 * parent.corner;
+                        height: parent.grip;
+                        index: index;
+                        edges: 2;
+                        mouse-cursor: ns-resize;
+                    }
+
+                    edge-bottom := EdgeGrip {
+                        x: parent.corner;
+                        y: parent.height - parent.grip;
+                        width: parent.width - 2 * parent.corner;
+                        height: parent.grip;
+                        index: index;
+                        edges: 8;
+                        mouse-cursor: ns-resize;
+                    }
+
+                    EdgeGrip {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.corner;
+                        height: parent.corner;
+                        index: index;
+                        edges: 3;
+                        mouse-cursor: nwse-resize;
+                    }
+
+                    EdgeGrip {
+                        x: parent.width - parent.corner;
+                        y: 0px;
+                        width: parent.corner;
+                        height: parent.corner;
+                        index: index;
+                        edges: 6;
+                        mouse-cursor: nesw-resize;
+                    }
+
+                    EdgeGrip {
+                        x: 0px;
+                        y: parent.height - parent.corner;
+                        width: parent.corner;
+                        height: parent.corner;
+                        index: index;
+                        edges: 9;
+                        mouse-cursor: nesw-resize;
+                    }
+
+                    EdgeGrip {
+                        x: parent.width - parent.corner;
+                        y: parent.height - parent.corner;
+                        width: parent.corner;
+                        height: parent.corner;
+                        index: index;
+                        edges: 12;
+                        mouse-cursor: nwse-resize;
+                    }
+                }
+
+                if element.selected && Pages.selected == index: size-handle := Rectangle {
+                    width: Math.min(12px, Math.min(parent.width, parent.height) / 3);
+                    height: self.width;
+                    x: parent.width - self.width;
+                    y: parent.height - self.height;
+                    background: Card.selection;
+                    size-touch := TouchArea {
+                        mouse-cursor: nwse-resize;
+                        pointer-event(event) => {
+                            if event.kind == PointerEventKind.up {
+                                Pages.edit-finished();
+                            }
+                        }
+                        moved => {
+                            if self.pressed {
+                                Pages.resize-element(index, element.w + self.mouse-x - self.pressed-x, element.h + self.mouse-y - self.pressed-y);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if page-touch.framed: Rectangle {
+            x: Math.min(page-touch.pressed-x, page-touch.mouse-x);
+            y: Math.min(page-touch.pressed-y, page-touch.mouse-y);
+            width: Math.abs(page-touch.mouse-x - page-touch.pressed-x);
+            height: Math.abs(page-touch.mouse-y - page-touch.pressed-y);
+            background: Card.selection.transparentize(0.8);
+            border-width: 1px;
+            border-color: Card.accent-line;
+        }
+    }
+
+    if Pages.elements.length == 0 && !Pages.editing && !root.shown-on-desktop: Text {
+        width: parent.width;
+        text: @tr("This page is empty. Unlock it with the lock next to its name to add elements.");
+        font-size: 15px;
+        color: Card.text-disabled;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    if root.shown-on-desktop: VerticalLayout {
+        alignment: center;
+        spacing: 14px;
+        padding: 40px;
+        desktop-notice := Text {
+            text: @tr("This page is shown on the desktop. Take it off the desktop to see and arrange it here.");
+            font-size: 15px;
+            color: Theme.text-dim;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            off-desktop := Button {
+                text: @tr("Take it off the desktop");
+                clicked => {
+                    Pages.toggle-desktop(Pages.current);
+                }
+            }
+        }
+    }
+
+    if Pages.notice != "": Rectangle {
+        x: 20px;
+        y: 12px;
+        width: Math.min(parent.width - root.panel-width - 40px, 900px);
+        height: notice-text.preferred-height + 16px;
+        border-radius: 4px;
+        background: Theme.toast;
+        border-width: 1px;
+        border-color: Theme.accent;
+        notice-text := Text {
+            x: 12px;
+            y: 8px;
+            width: parent.width - 50px;
+            text: Pages.notice;
+            font-size: 12px;
+            color: Theme.text;
+            wrap: word-wrap;
+        }
+
+        Text {
+            x: parent.width - 28px;
+            y: 6px;
+            text: "×";
+            font-size: 16px;
+            color: Theme.text;
+        }
+
+        TouchArea {
+            clicked => {
+                Pages.dismiss-notice();
+            }
+        }
+    }
+
+    if root.menu-open: context-menu := Rectangle {
+        x: root.menu-x;
+        y: root.menu-y;
+        width: 200px;
+        height: root.menu-height;
+        background: Theme.popup;
+        border-width: 1px;
+        border-color: Theme.field-border;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: Theme.shadow;
+        if root.menu-on-element: VerticalLayout {
+            padding: 4px;
+            menu-copy := MenuEntry {
+                text: @tr("Copy");
+                chosen => {
+                    root.menu-open = false;
+                    Pages.copy-selected();
+                }
+            }
+
+            menu-paste := MenuEntry {
+                text: @tr("Paste");
+                enabled: Pages.can-paste;
+                chosen => {
+                    root.menu-open = false;
+                    Pages.paste();
+                }
+            }
+
+            menu-duplicate := MenuEntry {
+                text: @tr("Duplicate");
+                chosen => {
+                    root.menu-open = false;
+                    Pages.duplicate-selected();
+                }
+            }
+
+            menu-front := MenuEntry {
+                text: @tr("Bring to front");
+                chosen => {
+                    root.menu-open = false;
+                    Pages.raise-selected();
+                }
+            }
+
+            menu-layer-up := MenuEntry {
+                text: @tr("Up one layer");
+                chosen => {
+                    root.menu-open = false;
+                    Pages.layer-selected(true);
+                }
+            }
+
+            menu-layer-down := MenuEntry {
+                text: @tr("Down one layer");
+                chosen => {
+                    root.menu-open = false;
+                    Pages.layer-selected(false);
+                }
+            }
+
+            menu-back := MenuEntry {
+                text: @tr("Send to back");
+                chosen => {
+                    root.menu-open = false;
+                    Pages.lower-selected();
+                }
+            }
+
+            menu-export := MenuEntry {
+                text: @tr("Export selected…");
+                chosen => {
+                    root.menu-open = false;
+                    Pages.export-selected();
+                }
+            }
+
+            menu-import-here := MenuEntry {
+                text: @tr("Import items…");
+                chosen => {
+                    root.menu-open = false;
+                    Pages.import-elements();
+                }
+            }
+
+            menu-delete := MenuEntry {
+                text: @tr("Delete");
+                chosen => {
+                    root.menu-open = false;
+                    Pages.delete-selected();
+                }
+            }
+        }
+        if !root.menu-on-element: VerticalLayout {
+            padding: 4px;
+            menu-paste-page := MenuEntry {
+                text: @tr("Paste");
+                enabled: Pages.can-paste;
+                chosen => {
+                    root.menu-open = false;
+                    Pages.paste();
+                }
+            }
+
+            menu-copy-page := MenuEntry {
+                text: @tr("Copy page");
+                enabled: Pages.elements.length > 0;
+                chosen => {
+                    root.menu-open = false;
+                    Pages.copy-page();
+                }
+            }
+
+            menu-export-page := MenuEntry {
+                text: @tr("Export page…");
+                enabled: Pages.elements.length > 0;
+                chosen => {
+                    root.menu-open = false;
+                    Pages.export-page();
+                }
+            }
+
+            menu-import-page := MenuEntry {
+                text: @tr("Import page…");
+                chosen => {
+                    root.menu-open = false;
+                    Pages.import-page();
+                }
+            }
+
+            menu-import-items := MenuEntry {
+                text: @tr("Import items…");
+                chosen => {
+                    root.menu-open = false;
+                    Pages.import-elements();
+                }
+            }
+        }
+    }
+
+    if root.arranging: Rectangle {
+        x: parent.width - root.panel-width;
+        width: root.panel-width;
+        background: Theme.panel;
+        // Clicks in the panel must not reach the page below it.
+        TouchArea { }
+
+        if Pages.selected-count == 0: VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            Text {
+                text: @tr("Edit page");
+                font-size: 15px;
+                color: Theme.text;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                height: 25px;
+                Text {
+                    text: @tr("Name");
+                    font-size: 12px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+
+                page-name := TextField {
+                    width: 200px;
+                    value: Pages.pages[Pages.current].name;
+                    edited(text) => {
+                        Pages.rename-page(text);
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 6px;
+                delete-page := Button {
+                    text: @tr("Delete page");
+                    enabled: Pages.pages.length > 1;
+                    clicked => {
+                        Pages.delete-page();
+                    }
+                }
+
+                import-page := Button {
+                    text: @tr("Import…");
+                    clicked => {
+                        Pages.import-page();
+                    }
+                }
+
+                export-page := Button {
+                    text: @tr("Export…");
+                    enabled: Pages.elements.length > 0;
+                    clicked => {
+                        Pages.export-page();
+                    }
+                }
+
+                done-button := Button {
+                    // i18n: button: ends the arranging of the page
+                    text: @tr("Done");
+                    clicked => {
+                        Pages.edit-finished();
+                        Pages.lock(Pages.current, true);
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 6px;
+                copy-page := Button {
+                    text: @tr("Copy page");
+                    enabled: Pages.elements.length > 0;
+                    clicked => {
+                        Pages.copy-page();
+                    }
+                }
+
+                paste-button := Button {
+                    text: @tr("Paste");
+                    enabled: Pages.can-paste;
+                    clicked => {
+                        Pages.paste();
+                    }
+                }
+            }
+
+            page-settings := PropList {
+                height: self.needed;
+                settings: Pages.page-settings;
+                set(key, value) => {
+                    Pages.set-page-setting(key, value);
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.line;
+            }
+
+            Text {
+                text: @tr("Add an element");
+                font-size: 13px;
+                color: Theme.text;
+            }
+
+            Text {
+                text: @tr("Choose how a value is shown, then press + next to the value.");
+                font-size: 11px;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+
+            GridLayout {
+                spacing: 4px;
+                Row {
+                    kind-text := KindTile {
+                        // i18n: a kind of element to put on an overview page
+                        text: @tr("Text");
+                        selected: Pages.add-kind == 2;
+                        clicked => {
+                            Pages.add-kind = 2;
+                        }
+                    }
+
+                    kind-headline := KindTile {
+                        text: @tr("Headline");
+                        selected: Pages.add-kind == 4;
+                        clicked => {
+                            Pages.add-kind = 4;
+                        }
+                    }
+
+                    kind-bar := KindTile {
+                        text: @tr("Bar graph");
+                        selected: Pages.add-kind == 5;
+                        clicked => {
+                            Pages.add-kind = 5;
+                        }
+                    }
+
+                    kind-chart := KindTile {
+                        text: @tr("Chart");
+                        selected: Pages.add-kind == 1;
+                        clicked => {
+                            Pages.add-kind = 1;
+                        }
+                    }
+                }
+
+                Row {
+                    kind-gauge := KindTile {
+                        text: @tr("Gauge");
+                        selected: Pages.add-kind == 6;
+                        clicked => {
+                            Pages.add-kind = 6;
+                        }
+                    }
+
+                    kind-ring := KindTile {
+                        // i18n: a kind of element to put on an overview page
+                        text: @tr("Ring");
+                        selected: Pages.add-kind == 0;
+                        clicked => {
+                            Pages.add-kind = 0;
+                        }
+                    }
+
+                    kind-number := KindTile {
+                        // i18n: a kind of element to put on an overview page
+                        text: @tr("Number");
+                        selected: Pages.add-kind == 7;
+                        clicked => {
+                            Pages.add-kind = 7;
+                        }
+                    }
+
+                    kind-fan := KindTile {
+                        // i18n: a kind of element to put on an overview page
+                        text: @tr("Fan");
+                        selected: Pages.add-kind == 3;
+                        clicked => {
+                            Pages.add-kind = 3;
+                        }
+                    }
+                }
+
+                Row {
+                    kind-name := KindTile {
+                        // i18n: a kind of element to put on an overview page: the name of the value
+                        text: @tr("Name");
+                        selected: Pages.add-kind == 8;
+                        clicked => {
+                            Pages.add-kind = 8;
+                        }
+                    }
+
+                    kind-control := KindTile {
+                        // i18n: a kind of element to put on an overview page: something to set an input value with
+                        text: @tr("Control");
+                        selected: Pages.add-kind == 30;
+                        clicked => {
+                            Pages.add-kind = 30;
+                        }
+                    }
+                }
+            }
+
+            Text {
+                text: @tr("Or something that shows no value:");
+                font-size: 11px;
+                color: Theme.text-dim;
+            }
+
+            GridLayout {
+                spacing: 4px;
+                Row {
+                    add-label := KindTile {
+                        // i18n: a kind of element to put on an overview page
+                        text: @tr("Text");
+                        clicked => {
+                            Pages.add-element(20, "");
+                        }
+                    }
+
+                    add-rectangle := KindTile {
+                        text: @tr("Rectangle");
+                        clicked => {
+                            Pages.add-element(21, "");
+                        }
+                    }
+
+                    add-circle := KindTile {
+                        text: @tr("Circle");
+                        clicked => {
+                            Pages.add-element(22, "");
+                        }
+                    }
+                }
+
+                Row {
+                    add-picture := KindTile {
+                        // i18n: a kind of element to put on an overview page
+                        text: @tr("Image");
+                        clicked => {
+                            Pages.add-element(23, "");
+                        }
+                    }
+
+                    add-panel := KindTile {
+                        // i18n: a kind of element to put on an overview page
+                        text: @tr("Panel");
+                        clicked => {
+                            Pages.add-element(24, "");
+                        }
+                    }
+
+                    add-log-chart := KindTile {
+                        // i18n: a kind of element to put on an overview page: a chart saved on the "Analysis" page
+                        text: @tr("Log chart");
+                        clicked => {
+                            Pages.add-element(25, "");
+                        }
+                    }
+                }
+            }
+
+            Text {
+                text: @tr("Elements written in layout code come with imported page files and become drawings of these kinds.");
+                font-size: 11px;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+            }
+
+            ValueTree {
+                mode: 3;
+            }
+        }
+
+        if Pages.selected-count > 0: VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            HorizontalLayout {
+                Text {
+                    // i18n: how many elements of an overview page are selected; shown for two or more
+                    text: Pages.selected-count > 1 ? @tr("{n} element" | "{n} elements" % Pages.selected-count) : Pages.selected-kind;
+                    font-size: 15px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+
+                close-settings := Button {
+                    text: @tr("Back to the page");
+                    clicked => {
+                        Pages.picking = false;
+                        Pages.select(-1, false);
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 6px;
+                duplicate-button := Button {
+                    text: @tr("Duplicate");
+                    clicked => {
+                        Pages.duplicate-selected();
+                    }
+                }
+
+                front-button := Button {
+                    text: @tr("To front");
+                    clicked => {
+                        Pages.raise-selected();
+                    }
+                }
+
+                back-button := Button {
+                    text: @tr("To back");
+                    clicked => {
+                        Pages.lower-selected();
+                    }
+                }
+
+                remove-button := Button {
+                    text: @tr("Delete");
+                    clicked => {
+                        Pages.delete-selected();
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 6px;
+                copy-button := Button {
+                    text: @tr("Copy");
+                    clicked => {
+                        Pages.copy-selected();
+                    }
+                }
+
+                layer-up-button := Button {
+                    text: @tr("Up one layer");
+                    clicked => {
+                        Pages.layer-selected(true);
+                    }
+                }
+
+                layer-down-button := Button {
+                    text: @tr("Down one layer");
+                    clicked => {
+                        Pages.layer-selected(false);
+                    }
+                }
+            }
+
+            if Pages.selected-bound && Pages.selected-count == 1: HorizontalLayout {
+                spacing: 8px;
+                height: 25px;
+                Text {
+                    // i18n: label; the name of the value the selected element shows follows it
+                    text: @tr("Shows");
+                    font-size: 12px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    text: Pages.selected-value;
+                    font-size: 12px;
+                    color: Theme.text-dim;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+
+                pick-value := Button {
+                    // i18n: two buttons: "Change…" opens the list of values to choose another one, "Keep it" closes the list without choosing
+                    text: Pages.picking ? @tr("Keep it") : @tr("Change…");
+                    clicked => {
+                        Pages.picking = !Pages.picking;
+                    }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: Theme.line;
+            }
+
+            if Pages.picking: ValueTree {
+                mode: 6;
+            }
+            if !Pages.picking && Pages.selected-count == 1: PropList {
+                settings: Pages.properties;
+                set(key, value) => {
+                    if key == "choose-picture" {
+                        Pages.choose-picture();
+                    } else {
+                        Pages.set-property(key, value);
+                    }
+                }
+            }
+            if !Pages.picking && Pages.selected-count > 1: Text {
+                text: @tr("Drag to move them together, or use the arrow keys. Settings are shown for one element at a time.");
+                font-size: 12px;
+                color: Theme.text-dim;
+                wrap: word-wrap;
+                vertical-alignment: top;
+            }
+        }
+    }
+}

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.sknowledge1.Coldplate</id>
+  <name>Coldplate</name>
+  <summary>Fan and pump control for water-cooled computers</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="io.github.sknowledge1">
+    <name>sknowledge1</name>
+  </developer>
+  <description>
+    <p>
+      Coldplate is independent Linux fan and pump control for compatible Aqua
+      Computer hardware. It monitors and configures the OCTO fan controller.
+    </p>
+    <ul>
+      <li>Fan modes, curves, sensors, alarms and profiles of the device</li>
+      <li>Overview pages with freely arranged widgets</li>
+      <li>A background service that feeds the computer's own temperatures to the device, so fan curves can follow them</li>
+      <li>Virtual sensors, output actions, a data log and an export file</li>
+    </ul>
+    <p>
+      Coldplate is independent. It is not made, endorsed or supported by Aqua
+      Computer GmbH &amp; Co. KG. Aqua Computer and OCTO are their trademarks.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.sknowledge1.Coldplate.desktop</launchable>
+  <url type="homepage">https://github.com/sknowledge1/Coldplate</url>
+  <url type="bugtracker">https://github.com/sknowledge1/Coldplate/issues</url>
+  <url type="vcs-browser">https://github.com/sknowledge1/Coldplate</url>
+  <categories>
+    <category>System</category>
+    <category>Monitor</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-11-28" type="development">
+      <description>
+        <p>First beta, for the OCTO with firmware 1021.</p>
+      </description>
+    </release>
+  </releases>
+  <provides>
+    <binary>coldplate</binary>
+    <binary>coldplatectl</binary>
+    <binary>coldplated</binary>
+  </provides>
+</component>

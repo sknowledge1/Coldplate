@@ -1,0 +1,591 @@
+use std::collections::BTreeMap;
+use std::env;
+use std::fmt;
+use std::fs;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
+
+use coldplate_ipc::graph::{Block, Graph, Input, Kind};
+use coldplate_ipc::{
+    Accounts, Action, ExportSet, FanOverride, GlobalProfiles, Hotkey, InputValue, LogSet,
+    OutputAction, SensorScaling, ServiceSettings, Unit, VirtualSensor,
+};
+use coldplate_proto::octo::SoftwareSensor;
+use serde::{Deserialize, Deserializer, Serialize};
+
+fn one_or_many<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Either<T> {
+        Many(Vec<T>),
+        One(T),
+    }
+    Ok(match Either::deserialize(deserializer)? {
+        Either::Many(many) => many,
+        Either::One(one) => vec![one],
+    })
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+struct OldVirtual {
+    id: String,
+    name: String,
+    function: String,
+    #[serde(default)]
+    inputs: Vec<String>,
+    #[serde(default = "one")]
+    scale: f64,
+    #[serde(default)]
+    offset: f64,
+    #[serde(default)]
+    unit: Unit,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+struct OldRule {
+    name: String,
+    enabled: bool,
+    value: String,
+    above: bool,
+    threshold: f64,
+    seconds: u32,
+    action: Action,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(untagged)]
+enum SoftwareSource {
+    Plain(String),
+    Scaled {
+        source: String,
+        #[serde(default = "one")]
+        scale: f64,
+        #[serde(default)]
+        offset: f64,
+    },
+}
+
+#[derive(Debug, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    #[serde(default)]
+    software_sensors: BTreeMap<String, SoftwareSource>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    device_descriptions: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pump_outputs: BTreeMap<String, BTreeMap<String, bool>>,
+    #[serde(
+        default,
+        deserialize_with = "one_or_many",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    log: Vec<LogSet>,
+    #[serde(
+        default,
+        deserialize_with = "one_or_many",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    export: Vec<ExportSet>,
+    #[serde(default)]
+    service: ServiceSettings,
+    #[serde(default, rename = "virtual", skip_serializing)]
+    old_virtual: Vec<OldVirtual>,
+    #[serde(default, rename = "rule", skip_serializing)]
+    old_rules: Vec<OldRule>,
+}
+
+const AUTOMATION_VERSION: u32 = 3;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Automation {
+    #[serde(default)]
+    pub version: u32,
+    pub inputs: Vec<InputValue>,
+    pub sensors: Vec<VirtualSensor>,
+    pub actions: Vec<OutputAction>,
+    pub profiles: GlobalProfiles,
+    pub hotkeys: Vec<Hotkey>,
+    pub overrides: Vec<FanOverride>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Config {
+    pub software_sensors: [Option<String>; SoftwareSensor::COUNT],
+    pub software_scaling: [SensorScaling; SoftwareSensor::COUNT],
+    pub descriptions: BTreeMap<String, String>,
+    pub pump_marks: BTreeMap<String, BTreeMap<u8, bool>>,
+    pub logs: Vec<LogSet>,
+    pub exports: Vec<ExportSet>,
+    pub service: ServiceSettings,
+    pub play: Automation,
+    pub accounts: Accounts,
+}
+
+#[derive(Debug)]
+pub enum ConfigError {
+    Read {
+        path: PathBuf,
+        error: io::Error,
+    },
+    Syntax(toml::de::Error),
+    Json {
+        path: PathBuf,
+        error: serde_json::Error,
+    },
+    UnknownSoftwareSensor(String),
+}
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Read { path, error } => write!(f, "cannot read {}: {error}", path.display()),
+            Self::Syntax(error) => write!(f, "{error}"),
+            Self::Json { path, error } => write!(f, "{} is damaged: {error}", path.display()),
+            Self::UnknownSoftwareSensor(key) => write!(
+                f,
+                "{key:?} is not a software sensor; use soft1 to soft{}",
+                SoftwareSensor::COUNT
+            ),
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
+fn old_graph(function: &str, inputs: &[String], scale: f64, offset: f64) -> Graph {
+    let mut blocks = vec![Block::new(1, Kind::Out, 760.0, 60.0)];
+    let mut next_id = 2;
+    let mut add = |blocks: &mut Vec<Block>, kind: Kind, x: f32, y: f32, inputs: &[Input]| {
+        let id = next_id;
+        next_id += 1;
+        let mut block = Block::new(id, kind, x, y);
+        for (index, input) in inputs.iter().enumerate() {
+            block.set_input(index, *input);
+        }
+        blocks.push(block);
+        id
+    };
+    let sources: Vec<u32> = inputs
+        .iter()
+        .enumerate()
+        .map(|(index, value)| {
+            add(
+                &mut blocks,
+                Kind::source(value.clone()),
+                40.0,
+                40.0 + 80.0 * index as f32,
+                &[],
+            )
+        })
+        .collect();
+    let pair = match function {
+        "minimum" => Kind::Smaller,
+        "maximum" => Kind::Larger,
+        "difference" => Kind::Subtract,
+        _ => Kind::Add,
+    };
+    let mut result = sources.first().copied();
+    for (step, source) in sources.iter().skip(1).enumerate() {
+        let so_far = result.expect("there is a first source");
+        result = Some(add(
+            &mut blocks,
+            pair.clone(),
+            280.0,
+            60.0 + 90.0 * step as f32,
+            &[Input::From { from: so_far }, Input::From { from: *source }],
+        ));
+    }
+    let mut column = 500.0;
+    let mut then = |blocks: &mut Vec<Block>, kind: Kind, with: f64, result: &mut Option<u32>| {
+        if let Some(so_far) = *result {
+            *result = Some(add(
+                blocks,
+                kind,
+                column,
+                60.0,
+                &[Input::From { from: so_far }, Input::Fixed(with)],
+            ));
+            column += 90.0;
+        }
+    };
+    if function == "average" && sources.len() > 1 {
+        then(&mut blocks, Kind::Divide, sources.len() as f64, &mut result);
+    }
+    if (scale - 1.0).abs() > f64::EPSILON {
+        then(&mut blocks, Kind::Multiply, scale, &mut result);
+    }
+    if offset.abs() > f64::EPSILON {
+        then(&mut blocks, Kind::Add, offset, &mut result);
+    }
+    if let Some(result) = result {
+        blocks[0].set_input(0, Input::From { from: result });
+    }
+    Graph { blocks }
+}
+
+impl Default for Automation {
+    fn default() -> Self {
+        Self {
+            version: AUTOMATION_VERSION,
+            inputs: Vec::new(),
+            sensors: Vec::new(),
+            actions: Vec::new(),
+            profiles: GlobalProfiles::default(),
+            hotkeys: Vec::new(),
+            overrides: Vec::new(),
+        }
+    }
+}
+
+fn left_as_it_came(profile: &coldplate_ipc::GlobalProfile, number: usize) -> bool {
+    let made = [coldplate_ipc::Deed::DeviceProfile {
+        profile: u8::try_from(number).unwrap_or(0),
+        serial: String::new(),
+    }];
+    let named = |pattern: &str| pattern.replace("{0}", &number.to_string()) == profile.name;
+    profile.actions == made
+        && profile.colour.is_none()
+        && profile.icon.is_empty()
+        && (named("Profile {0}")
+            || coldplate_ipc::i18n::languages()
+                .iter()
+                .filter_map(|language| coldplate_ipc::i18n::catalogue(language.code))
+                .any(|catalogue| named(catalogue.get("Profile {0}"))))
+}
+
+fn made_for_an_override(id: &str) -> bool {
+    id.strip_prefix("fan")
+        .and_then(|rest| rest.split_once('-'))
+        .is_some_and(|(fan, part)| {
+            matches!(fan, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8")
+                && matches!(part, "input-offset" | "output-offset" | "output-scale")
+        })
+}
+
+impl Automation {
+    fn bring_up_to_date(&mut self) {
+        if self.version < 1 {
+            let linked: Vec<&str> = self
+                .overrides
+                .iter()
+                .flat_map(|over| [&over.input_source, &over.output_source, &over.scale_source])
+                .filter_map(|source| source.strip_prefix("host/input/"))
+                .collect();
+            for input in &mut self.inputs {
+                if made_for_an_override(&input.id) && linked.contains(&input.id.as_str()) {
+                    input.restore = false;
+                }
+            }
+        }
+        if self.version < 2 {
+            for (place, profile) in self.profiles.profiles.iter_mut().enumerate() {
+                if left_as_it_came(profile, place + 1) {
+                    profile.actions.clear();
+                }
+            }
+        }
+        if self.version < 2 && self.profiles.default_profile == 0 {
+            self.profiles.default_profile = 1;
+        }
+        self.profiles.default_profile = self.profiles.default_or_first();
+        if self.version < 3 {
+            for rule in &mut self.profiles.rules {
+                for condition in &mut rule.conditions {
+                    if let coldplate_ipc::RuleCondition::Time { from, to, days } = condition {
+                        if from == to {
+                            *days = 0;
+                        }
+                        *from = from
+                            .saturating_mul(60)
+                            .min(coldplate_ipc::RuleCondition::DAY - 1);
+                        *to = to.saturating_mul(60).min(coldplate_ipc::RuleCondition::DAY);
+                    }
+                }
+            }
+        }
+        self.version = AUTOMATION_VERSION;
+    }
+
+    fn take_old(&mut self, sensors: Vec<OldVirtual>, rules: Vec<OldRule>) {
+        for old in sensors {
+            let taken = self.inputs.iter().any(|input| input.id == old.id)
+                || self.sensors.iter().any(|sensor| sensor.id == old.id);
+            if taken {
+                continue;
+            }
+            if old.function == "constant" {
+                self.inputs.push(InputValue {
+                    id: old.id,
+                    name: old.name,
+                    active: true,
+                    unit: old.unit,
+                    decimals: 1,
+                    minimum: old.offset.min(0.0),
+                    maximum: old.offset.max(100.0),
+                    startup: old.offset,
+                    restore: true,
+                    controls: vec![coldplate_ipc::InputControl::slider()],
+                    icon: String::new(),
+                });
+            } else {
+                self.sensors.push(VirtualSensor {
+                    id: old.id,
+                    name: old.name,
+                    active: true,
+                    unit: old.unit,
+                    keep: false,
+                    graph: old_graph(&old.function, &old.inputs, old.scale, old.offset),
+                });
+            }
+        }
+        for old in rules {
+            if self.actions.iter().any(|action| action.name == old.name) {
+                continue;
+            }
+            let mut compare = Block::new(
+                3,
+                if old.above { Kind::Greater } else { Kind::Less },
+                280.0,
+                60.0,
+            );
+            compare.set_input(0, Input::From { from: 2 });
+            compare.set_input(1, Input::Fixed(old.threshold));
+            let mut out = Block::new(1, Kind::Out, 520.0, 60.0);
+            out.set_input(0, Input::From { from: 3 });
+            self.actions.push(OutputAction {
+                name: old.name,
+                active: old.enabled,
+                graph: Graph {
+                    blocks: vec![
+                        out,
+                        Block::new(2, Kind::source(old.value), 40.0, 60.0),
+                        compare,
+                    ],
+                },
+                action: old.action,
+                category: Default::default(),
+                delay: old.seconds,
+                limit: 0,
+                repeat: 0,
+                log: false,
+            });
+        }
+    }
+}
+
+fn read_json<T: Default + for<'de> Deserialize<'de>>(path: &Path) -> Result<T, ConfigError> {
+    match fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str(&text).map_err(|error| ConfigError::Json {
+            path: path.to_path_buf(),
+            error,
+        }),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(T::default()),
+        Err(error) => Err(ConfigError::Read {
+            path: path.to_path_buf(),
+            error,
+        }),
+    }
+}
+
+fn write_whole(path: &Path, text: &str, private: bool) -> io::Result<()> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    if fs::read_to_string(path).is_ok_and(|kept| kept == text) {
+        return Ok(());
+    }
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(".tmp");
+    let temporary = PathBuf::from(temporary);
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    if private {
+        options.mode(0o600);
+    }
+    let mut file = options.open(&temporary)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()?;
+    drop(file);
+    fs::rename(temporary, path)
+}
+
+impl Config {
+    fn from_text(text: &str) -> Result<(Self, Vec<OldVirtual>, Vec<OldRule>), ConfigError> {
+        let file: File = toml::from_str(text).map_err(ConfigError::Syntax)?;
+        let mut config = Self {
+            logs: file.log,
+            exports: file
+                .export
+                .into_iter()
+                .filter(|export| !export.path.trim().is_empty() || !export.values.is_empty())
+                .collect(),
+            service: file.service,
+            descriptions: file.device_descriptions,
+            pump_marks: file
+                .pump_outputs
+                .into_iter()
+                .map(|(serial, marks)| {
+                    let marks = marks
+                        .into_iter()
+                        .filter_map(|(key, pump)| {
+                            let fan: u8 = key.strip_prefix("fan")?.parse().ok()?;
+                            (1..=8).contains(&fan).then_some((fan, pump))
+                        })
+                        .collect();
+                    (serial, marks)
+                })
+                .collect(),
+            ..Self::default()
+        };
+        for (key, source) in file.software_sensors {
+            let sensor = key
+                .strip_prefix("soft")
+                .and_then(|number| number.parse().ok())
+                .and_then(SoftwareSensor::from_number)
+                .ok_or_else(|| ConfigError::UnknownSoftwareSensor(key.clone()))?;
+            let (source, scaling) = match source {
+                SoftwareSource::Plain(source) => (source, SensorScaling::NONE),
+                SoftwareSource::Scaled {
+                    source,
+                    scale,
+                    offset,
+                } => (source, SensorScaling { scale, offset }),
+            };
+            config.software_sensors[sensor.index()] = Some(source);
+            config.software_scaling[sensor.index()] = scaling;
+        }
+        Ok((config, file.old_virtual, file.old_rules))
+    }
+
+    pub fn parse(text: &str) -> Result<Self, ConfigError> {
+        let (mut config, sensors, rules) = Self::from_text(text)?;
+        config.play.take_old(sensors, rules);
+        config.play.bring_up_to_date();
+        Ok(config)
+    }
+
+    fn automation_path(path: &Path) -> PathBuf {
+        path.with_file_name("automation.json")
+    }
+
+    fn accounts_path(path: &Path) -> PathBuf {
+        path.with_file_name("accounts.json")
+    }
+
+    pub fn load(path: &Path) -> Result<Self, ConfigError> {
+        let text = fs::read_to_string(path).map_err(|error| ConfigError::Read {
+            path: path.to_path_buf(),
+            error,
+        })?;
+        Self::load_from(path, &text)
+    }
+
+    fn load_from(path: &Path, text: &str) -> Result<Self, ConfigError> {
+        let (mut config, sensors, rules) = Self::from_text(text)?;
+        config.play = read_json(&Self::automation_path(path))?;
+        config.play.take_old(sensors, rules);
+        config.play.bring_up_to_date();
+        config.accounts = read_json(&Self::accounts_path(path))?;
+        config.service.start_delay = config
+            .service
+            .start_delay
+            .min(coldplate_ipc::MOST_START_DELAY);
+        Ok(config)
+    }
+
+    pub fn load_or_default(path: &Path) -> Result<Self, ConfigError> {
+        match fs::read_to_string(path) {
+            Ok(text) => Self::load_from(path, &text),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Self::load_from(path, ""),
+            Err(error) => Err(ConfigError::Read {
+                path: path.to_path_buf(),
+                error,
+            }),
+        }
+    }
+
+    pub fn to_toml(&self) -> String {
+        let software_sensors = self
+            .software_sensors
+            .iter()
+            .enumerate()
+            .filter_map(|(index, source)| {
+                let source = source.clone()?;
+                let scaling = self.software_scaling[index];
+                let source = if scaling.is_none() {
+                    SoftwareSource::Plain(source)
+                } else {
+                    SoftwareSource::Scaled {
+                        source,
+                        scale: scaling.scale,
+                        offset: scaling.offset,
+                    }
+                };
+                Some((format!("soft{}", index + 1), source))
+            })
+            .collect();
+        let file = File {
+            software_sensors,
+            device_descriptions: self
+                .descriptions
+                .iter()
+                .filter(|(_, text)| !text.is_empty())
+                .map(|(serial, text)| (serial.clone(), text.clone()))
+                .collect(),
+            pump_outputs: self
+                .pump_marks
+                .iter()
+                .filter(|(_, marks)| !marks.is_empty())
+                .map(|(serial, marks)| {
+                    let marks = marks
+                        .iter()
+                        .map(|(fan, pump)| (format!("fan{fan}"), *pump))
+                        .collect();
+                    (serial.clone(), marks)
+                })
+                .collect(),
+            log: self.logs.clone(),
+            export: self.exports.clone(),
+            service: self.service.clone(),
+            old_virtual: Vec::new(),
+            old_rules: Vec::new(),
+        };
+        toml::to_string(&file).expect("the configuration is plain data")
+    }
+
+    pub fn save(&self, path: &Path) -> io::Result<()> {
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        write_whole(path, &self.to_toml(), false)?;
+        let automation = serde_json::to_string_pretty(&self.play)?;
+        write_whole(&Self::automation_path(path), &automation, false)?;
+        let accounts = serde_json::to_string_pretty(&self.accounts)?;
+        write_whole(&Self::accounts_path(path), &accounts, true)
+    }
+
+    pub fn data_dir() -> Option<PathBuf> {
+        let base = env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".local/share")))?;
+        Some(base.join("coldplate"))
+    }
+
+    pub fn default_path() -> Option<PathBuf> {
+        let base = env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".config")))?;
+        Some(base.join("coldplate").join("engine.toml"))
+    }
+}

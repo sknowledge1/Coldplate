@@ -1,0 +1,805 @@
+import { Theme } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { Button, NavHeader, NavItem, Numbers, TextLimit, TypedNumber, Units } from "widgets.slint";
+import { FansPage } from "fans-page.slint";
+import { SensorsPage } from "sensors-page.slint";
+import { AlarmsPage } from "alarms-page.slint";
+import { ProfilesPage } from "profiles-page.slint";
+import { SystemPage } from "system-page.slint";
+import { RgbpxPage } from "rgbpx-page.slint";
+import { OverviewPage } from "overview-page.slint";
+import { QuickViewPage } from "quick-view-page.slint";
+import { LogSettingsPage, AnalyzePage, ExportPage } from "log-pages.slint";
+import { VirtualSensorsPage, InputValuesPage, OutputActionsPage, GlobalProfilesPage, HotkeysPage } from "play-pages.slint";
+import { SettingsPage, ServicePage, AudioVideoPage, AccountsPage, HelpPage, OtherDevicePage, SortingPage } from "app-pages.slint";
+import { RingStretch, RingFace } from "state.slint";
+import { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow } from "state.slint";
+import { App, OtherDevice, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow } from "state.slint";
+
+export { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow }
+export { App, OtherDevice, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow }
+export { RingStretch, RingFace }
+export { TextLimit }
+export { Theme }
+export { Numbers, TypedNumber, Units }
+
+export enum Page {
+    overview,
+    quick-view,
+    analyze-data,
+    log-settings,
+    automatic-exports,
+    sensors,
+    fans,
+    rgbpx,
+    alarms,
+    profiles,
+    system,
+    input-values,
+    virtual-sensors,
+    output-actions,
+    global-profiles,
+    hotkeys,
+    settings,
+    service,
+    audio-video,
+    accounts,
+    help,
+    other-device,
+    sorting,
+    blank,
+}
+
+component EmptyState inherits Rectangle {
+    in property <string> text;
+    Text {
+        text: root.text;
+        font-size: 15px;
+        color: Theme.text-disabled;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component ModuleOff inherits Rectangle {
+    in property <string> text;
+    callback settings();
+    VerticalLayout {
+        padding: 10px;
+        padding-top: 6px;
+        alignment: start;
+        Rectangle {
+            border-radius: Theme.radius;
+            background: Theme.warning;
+            VerticalLayout {
+                padding: 12px;
+                padding-left: 14px;
+                spacing: 8px;
+                Text {
+                    text: root.text;
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: Theme.on-warning;
+                    wrap: word-wrap;
+                }
+
+                Text {
+                    text: @tr("Switch them on in the service settings, or end maintenance mode.");
+                    font-size: 12px;
+                    color: Theme.on-warning;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    module-settings := Button {
+                        text: @tr("Change settings");
+                        clicked => {
+                            root.settings();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    in property <string> version;
+    in-out property <Page> page: Page.overview;
+    in property <bool> desktop-mode;
+    changed page => {
+        Play.selection-changed();
+    }
+
+    in-out property <bool> nav-open: true;
+    in-out property <bool> data-log-open;
+    in-out property <bool> device-open: true;
+    in-out property <bool> automation-open;
+    in-out property <bool> app-open;
+
+    in property <int> bench;
+    property <duration> tick: root.bench != 0 ? animation-tick() : 0ms;
+    property <float> phase: Math.mod(root.tick / 1ms, 4000) / 4000;
+
+    pure function is-device-page(page: Page) -> bool {
+        return page == Page.sensors || page == Page.fans || page == Page.rgbpx || page == Page.alarms || page == Page.profiles || page == Page.system;
+    }
+    pure function page-title(page: Page) -> string {
+        if page == Page.blank { return ""; }
+        if page == Page.sorting { return @tr("Menu order"); }
+        if page == Page.overview { return Pages.pages[Pages.current].name; }
+        if page == Page.quick-view { return @tr("Quick view"); }
+        if page == Page.analyze-data { return @tr("Analysis"); }
+        if page == Page.log-settings { return @tr("Log settings"); }
+        if page == Page.automatic-exports { return @tr("Exports"); }
+        if page == Page.sensors { return @tr("Sensors"); }
+        // i18n: the heading of the page that sets up one fan
+        if page == Page.fans { return @tr("Fan"); }
+        if page == Page.rgbpx { return "RGBpx"; }
+        if page == Page.alarms { return @tr("Alarm settings"); }
+        if page == Page.profiles { return @tr("Profiles"); }
+        if page == Page.system { return @tr("Settings"); }
+        if page == Page.input-values { return @tr("Input values"); }
+        if page == Page.virtual-sensors { return @tr("Virtual sensors"); }
+        if page == Page.output-actions { return @tr("Output actions"); }
+        if page == Page.global-profiles { return @tr("Global profiles"); }
+        if page == Page.hotkeys { return @tr("Hotkeys"); }
+        if page == Page.settings { return @tr("Settings"); }
+        if page == Page.service { return @tr("Service"); }
+        if page == Page.audio-video { return @tr("Audio and video"); }
+        if page == Page.accounts { return @tr("Accounts"); }
+        if page == Page.other-device { return App.other-devices[App.other-selected].name; }
+        return @tr("Help");
+    }
+
+    title: root.desktop-mode ? @tr("Coldplate desktop page") : "Coldplate";
+    no-frame: root.desktop-mode;
+    min-width: 1100px;
+    min-height: 700px;
+    preferred-width: 1600px;
+    preferred-height: 1000px;
+    background: Theme.window;
+    default-font-family: Theme.font;
+    default-font-size: 12px;
+
+    HorizontalLayout {
+        if !root.desktop-mode: Rectangle {
+            width: 35px;
+            background: strip-touch.has-hover ? Theme.nav-hover : Theme.nav;
+            for dot in 12: Rectangle {
+                x: 12px + Math.mod(dot, 2) * 6px;
+                y: parent.height / 2 - 18px + Math.floor(dot / 2) * 6px;
+                width: 2px;
+                height: 2px;
+                background: Theme.text-dim;
+            }
+            strip-touch := TouchArea {
+                clicked => {
+                    root.nav-open = !root.nav-open;
+                }
+            }
+        }
+
+        if root.nav-open && !root.desktop-mode: Rectangle {
+            width: 263px;
+            background: Theme.nav;
+            Flickable {
+                content-height: nav-column.preferred-height;
+                nav-column := VerticalLayout {
+                    x: 1px;
+                    width: 234px;
+                    padding-top: 7px;
+                    padding-bottom: 7px;
+                    spacing: 5px;
+                    alignment: start;
+
+                    for section in [0, 1, 2, 3, 4, 5]: VerticalLayout {
+                        spacing: 5px;
+                        if section == 0: VerticalLayout {
+                            spacing: 5px;
+                            NavHeader {
+                                text: @tr("Overview pages");
+                                has-add: true;
+                                add-clicked => {
+                                    Pages.add-page();
+                                    root.page = Page.overview;
+                                }
+                            }
+
+                            for entry[index] in Pages.pages: page-item := NavItem {
+                                text: entry.name;
+                                icon: Icons.grid;
+                                page-buttons: true;
+                                selected: root.page == Page.overview && Pages.current == index;
+                                unlocked: entry.unlocked;
+                                on-desktop: Pages.desktop-page == index;
+                                sorting: root.page == Page.sorting;
+                                can-up: index > 0;
+                                can-down: index < Pages.pages.length - 1;
+                                up-clicked => {
+                                    Pages.move-page(index, -1);
+                                }
+                                down-clicked => {
+                                    Pages.move-page(index, 1);
+                                }
+                                clicked => {
+                                    root.page = Page.overview;
+                                    Pages.show(index);
+                                }
+                                desktop-clicked => {
+                                    Pages.toggle-desktop(index);
+                                }
+                                lock-clicked => {
+                                    root.page = Page.overview;
+                                    Pages.edit-finished();
+                                    if Pages.current != index {
+                                        Pages.show(index);
+                                    }
+                                    Pages.lock(index, entry.unlocked);
+                                    Pages.picking = false;
+                                    Pages.select(-1, false);
+                                }
+                            }
+                        }
+                        if section == 1: VerticalLayout {
+                            spacing: 5px;
+                            NavHeader {
+                                text: @tr("Quick view");
+                                selected: root.page == Page.quick-view;
+                                clicked => {
+                                    root.page = Page.quick-view;
+                                }
+                            }
+                        }
+                        if section == 2: VerticalLayout {
+                            spacing: 5px;
+                            NavHeader {
+                                text: @tr("Data log");
+                                clicked => {
+                                    root.data-log-open = !root.data-log-open;
+                                }
+                            }
+
+                            if root.data-log-open: VerticalLayout {
+                                NavItem {
+                                    text: @tr("Analysis");
+                                    icon: Icons.bars;
+                                    selected: root.page == Page.analyze-data;
+                                    clicked => {
+                                        root.page = Page.analyze-data;
+                                    }
+                                }
+
+                                NavItem {
+                                    text: @tr("Log settings");
+                                    icon: Icons.gear;
+                                    selected: root.page == Page.log-settings;
+                                    clicked => {
+                                        root.page = Page.log-settings;
+                                    }
+                                }
+
+                                NavItem {
+                                    text: @tr("Exports");
+                                    icon: Icons.export;
+                                    selected: root.page == Page.automatic-exports;
+                                    clicked => {
+                                        root.page = Page.automatic-exports;
+                                    }
+                                }
+                            }
+                        }
+                        if section == 3: VerticalLayout {
+                            spacing: 5px;
+                            for device-place[place] in App.device-places: VerticalLayout {
+                                spacing: 5px;
+                                if device-place < 0: VerticalLayout {
+                                    spacing: 5px;
+                                    NavHeader {
+                                        text: App.device-name;
+                                        subtitle: App.device-description;
+                                        sorting: root.page == Page.sorting;
+                                        can-up: place > 0;
+                                        can-down: place < App.device-places.length - 1;
+                                        up-clicked => {
+                                            App.move-device(place, -1);
+                                        }
+                                        down-clicked => {
+                                            App.move-device(place, 1);
+                                        }
+                                        clicked => {
+                                            root.device-open = !root.device-open;
+                                        }
+                                    }
+
+                                    if root.device-open: VerticalLayout {
+                                        NavItem {
+                                            text: @tr("Sensors");
+                                            icon: Icons.gauge;
+                                            selected: root.page == Page.sensors;
+                                            clicked => {
+                                                root.page = Page.sensors;
+                                            }
+                                        }
+
+                                        NavItem {
+                                            text: @tr("Fans");
+                                            icon: Icons.fan;
+                                            selected: root.page == Page.fans;
+                                            clicked => {
+                                                root.page = Page.fans;
+                                            }
+                                        }
+
+                                        NavItem {
+                                            text: "RGBpx";
+                                            icon: Icons.bulb;
+                                            selected: root.page == Page.rgbpx;
+                                            clicked => {
+                                                root.page = Page.rgbpx;
+                                            }
+                                        }
+
+                                        NavItem {
+                                            text: @tr("Alarms");
+                                            icon: Icons.bell;
+                                            selected: root.page == Page.alarms;
+                                            clicked => {
+                                                root.page = Page.alarms;
+                                            }
+                                        }
+
+                                        NavItem {
+                                            text: @tr("Profiles");
+                                            icon: Icons.layers;
+                                            selected: root.page == Page.profiles;
+                                            clicked => {
+                                                root.page = Page.profiles;
+                                            }
+                                        }
+
+                                        NavItem {
+                                            // i18n: the device's own settings, in the navigation
+                                            text: @tr("System");
+                                            icon: Icons.gear;
+                                            selected: root.page == Page.system;
+                                            clicked => {
+                                                root.page = Page.system;
+                                            }
+                                        }
+                                    }
+                                }
+                                if device-place >= 0: other-device := NavHeader {
+                                    text: App.other-devices[device-place].name;
+                                    sorting: root.page == Page.sorting;
+                                    can-up: place > 0;
+                                    can-down: place < App.device-places.length - 1;
+                                    up-clicked => {
+                                        App.move-device(place, -1);
+                                    }
+                                    down-clicked => {
+                                        App.move-device(place, 1);
+                                    }
+                                    clicked => {
+                                        App.other-selected = device-place;
+                                        root.page = Page.other-device;
+                                    }
+                                }
+                            }
+                        }
+                        if section == 4: VerticalLayout {
+                            spacing: 5px;
+                            NavHeader {
+                                text: @tr("Automation");
+                                clicked => {
+                                    root.automation-open = !root.automation-open;
+                                }
+                            }
+
+                            if root.automation-open: VerticalLayout {
+                                NavItem {
+                                    text: @tr("Input values");
+                                    icon: Icons.mode-preset;
+                                    selected: root.page == Page.input-values;
+                                    clicked => {
+                                        root.page = Page.input-values;
+                                    }
+                                }
+
+                                NavItem {
+                                    text: @tr("Virtual sensors");
+                                    icon: Icons.gauge;
+                                    selected: root.page == Page.virtual-sensors;
+                                    clicked => {
+                                        root.page = Page.virtual-sensors;
+                                    }
+                                }
+
+                                NavItem {
+                                    text: @tr("Output actions");
+                                    icon: Icons.export;
+                                    selected: root.page == Page.output-actions;
+                                    clicked => {
+                                        root.page = Page.output-actions;
+                                    }
+                                }
+
+                                NavItem {
+                                    text: @tr("Global profiles");
+                                    icon: Icons.layers;
+                                    selected: root.page == Page.global-profiles;
+                                    clicked => {
+                                        root.page = Page.global-profiles;
+                                    }
+                                }
+
+                                NavItem {
+                                    text: @tr("Hotkeys");
+                                    icon: Icons.list;
+                                    selected: root.page == Page.hotkeys;
+                                    clicked => {
+                                        root.page = Page.hotkeys;
+                                    }
+                                }
+                            }
+                        }
+                        if section == 5: VerticalLayout {
+                            spacing: 5px;
+                            NavHeader {
+                                text: "Coldplate";
+                                clicked => {
+                                    root.app-open = !root.app-open;
+                                }
+                            }
+
+                            if root.app-open: VerticalLayout {
+                                NavItem {
+                                    text: @tr("Settings");
+                                    icon: Icons.gear;
+                                    selected: root.page == Page.settings;
+                                    clicked => {
+                                        root.page = Page.settings;
+                                    }
+                                }
+
+                                NavItem {
+                                    text: @tr("Service");
+                                    icon: Icons.list;
+                                    selected: root.page == Page.service;
+                                    clicked => {
+                                        root.page = Page.service;
+                                    }
+                                }
+
+                                NavItem {
+                                    text: @tr("Audio and video");
+                                    icon: Icons.bars;
+                                    selected: root.page == Page.audio-video;
+                                    clicked => {
+                                        root.page = Page.audio-video;
+                                    }
+                                }
+
+                                NavItem {
+                                    text: @tr("Accounts");
+                                    icon: Icons.lock;
+                                    selected: root.page == Page.accounts;
+                                    clicked => {
+                                        root.page = Page.accounts;
+                                    }
+                                }
+
+                                NavItem {
+                                    text: @tr("Help");
+                                    icon: Icons.check-circle;
+                                    selected: root.page == Page.help;
+                                    clicked => {
+                                        root.page = Page.help;
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: "Coldplate \{root.version}";
+                        font-size: 11px;
+                        color: Theme.text-disabled;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            if !root.desktop-mode: Rectangle {
+                height: 36px;
+                background: Theme.window;
+                Text {
+                    x: 15px;
+                    width: parent.width - 100px;
+                    height: parent.height;
+                    text: root.page-title(root.page);
+                    font-size: 20px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                HorizontalLayout {
+                    x: parent.width - self.width - 12px;
+                    y: 6px;
+                    height: 24px;
+                    spacing: 10px;
+                    alignment: end;
+                    if App.has-screenshots: screenshot-folder := Rectangle {
+                        width: 24px;
+                        Icon {
+                            icon: Icons.folder;
+                            colour: folder-touch.has-hover ? Theme.bright : Theme.text-dim;
+                        }
+
+                        folder-touch := TouchArea {
+                            clicked => {
+                                App.open-screenshots();
+                            }
+                        }
+                    }
+                    screenshot-button := Rectangle {
+                        width: 24px;
+                        Icon {
+                            icon: Icons.camera;
+                            colour: camera-touch.has-hover ? Theme.bright : Theme.text-dim;
+                        }
+
+                        camera-touch := TouchArea {
+                            clicked => {
+                                App.take-screenshot();
+                            }
+                        }
+                    }
+                }
+
+                if Play.maintenance: maintenance-note := Rectangle {
+                    x: parent.width - self.width - 15px;
+                    y: 5px;
+                    width: maintenance-row.preferred-width + 16px;
+                    height: parent.height - 10px;
+                    border-radius: 4px;
+                    background: Theme.warning;
+                    maintenance-row := HorizontalLayout {
+                        x: 8px;
+                        spacing: 10px;
+                        alignment: start;
+                        Rectangle {
+                            width: 18px;
+                            Rectangle {
+                                y: (parent.height - 18px) / 2;
+                                width: 18px;
+                                height: 18px;
+                                border-radius: 9px;
+                                background: Theme.on-warning;
+                                Text {
+                                    text: "1";
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    color: Theme.warning;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: @tr("Coldplate is in maintenance mode.");
+                            font-size: 12px;
+                            color: Theme.on-warning;
+                            vertical-alignment: center;
+                        }
+
+                        Rectangle {
+                            width: change-settings.width;
+                            change-settings := Button {
+                                y: (parent.height - self.height) / 2;
+                                text: @tr("Change settings");
+                                clicked => {
+                                    root.page = Page.service;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                background: Theme.window;
+
+                if root.page == Page.fans && Octo.connected: FansPage {
+                    bench: root.bench;
+                    phase: root.phase;
+                }
+                if root.page == Page.sensors && Octo.connected: SensorsPage { }
+                if root.page == Page.alarms && Octo.connected: AlarmsPage { }
+                if root.page == Page.profiles && Octo.connected: ProfilesPage { }
+                if root.page == Page.system && Octo.connected: SystemPage { }
+                if root.page == Page.rgbpx && Octo.connected: RgbpxPage { }
+                if root.page == Page.overview: OverviewPage {
+                    bench: root.bench;
+                    phase: root.phase;
+                    shown-on-desktop: !root.desktop-mode && Pages.desktop-page == Pages.current;
+                }
+                if root.page == Page.quick-view: QuickViewPage { }
+                if root.page == Page.analyze-data: AnalyzePage { }
+                if root.page == Page.log-settings: LogSettingsPage { }
+                if root.page == Page.automatic-exports: ExportPage { }
+                if root.is-device-page(root.page) && !Octo.connected: EmptyState {
+                    text: App.service-connected ? Octo.problem : @tr("Waiting for the Coldplate service.");
+                }
+                if root.page == Page.input-values && Play.inputs-running: InputValuesPage { }
+                if root.page == Page.virtual-sensors && Play.sensors-running: VirtualSensorsPage { }
+                if root.page == Page.output-actions && Play.outputs-running: OutputActionsPage { }
+                if root.page == Page.global-profiles && Play.profiles-running: GlobalProfilesPage { }
+                if root.page == Page.hotkeys && Play.hotkeys-running: HotkeysPage { }
+                if root.page == Page.input-values && !Play.inputs-running: ModuleOff {
+                    text: @tr("The input values are switched off.");
+                    settings => {
+                        root.page = Page.service;
+                    }
+                }
+                if root.page == Page.virtual-sensors && !Play.sensors-running: ModuleOff {
+                    text: @tr("The virtual sensors are switched off.");
+                    settings => {
+                        root.page = Page.service;
+                    }
+                }
+                if root.page == Page.output-actions && !Play.outputs-running: ModuleOff {
+                    text: @tr("The output actions are switched off.");
+                    settings => {
+                        root.page = Page.service;
+                    }
+                }
+                if root.page == Page.global-profiles && !Play.profiles-running: ModuleOff {
+                    text: @tr("The global profiles are switched off.");
+                    settings => {
+                        root.page = Page.service;
+                    }
+                }
+                if root.page == Page.hotkeys && !Play.hotkeys-running: ModuleOff {
+                    text: @tr("The hotkeys are switched off.");
+                    settings => {
+                        root.page = Page.service;
+                    }
+                }
+                if root.page == Page.settings: SettingsPage {
+                    version: root.version;
+                }
+                if root.page == Page.service: ServicePage { }
+                if root.page == Page.audio-video: AudioVideoPage { }
+                if root.page == Page.accounts: AccountsPage { }
+                if root.page == Page.other-device: OtherDevicePage { }
+                if root.page == Page.sorting: SortingPage {
+                    done => {
+                        root.page = Page.settings;
+                    }
+                }
+                if root.page == Page.help: HelpPage {
+                    version: root.version;
+                }
+
+                if App.notice != "": screenshot-notice := Rectangle {
+                    x: parent.width - self.width - 12px;
+                    y: 4px;
+                    width: Math.min(parent.width - 24px, notice-path.preferred-width + 24px);
+                    height: notice-column.preferred-height + 16px;
+                    border-radius: 4px;
+                    background: Theme.notice;
+                    notice-column := VerticalLayout {
+                        x: 12px;
+                        y: 8px;
+                        width: parent.width - 24px;
+                        spacing: 2px;
+                        Text {
+                            text: App.notice-kind == 1 ? @tr("Readings exported") : @tr("Screenshot");
+                            font-size: 13px;
+                            font-weight: 600;
+                            color: Theme.notice-text;
+                        }
+
+                        notice-path := Text {
+                            text: App.notice;
+                            font-size: 12px;
+                            color: Theme.notice-text;
+                            overflow: elide;
+                        }
+                    }
+                }
+
+                if Octo.changed-notice != "": changed-notice := Rectangle {
+                    x: 15px;
+                    y: parent.height - self.height - 15px - (App.problem != "" ? 70px : 0px);
+                    width: Math.min(parent.width - 30px, 900px);
+                    height: changed-layout.preferred-height;
+                    border-radius: 4px;
+                    background: Theme.notice-warning;
+                    changed-layout := HorizontalLayout {
+                        padding: 10px;
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: center;
+                            Icon {
+                                width: 20px;
+                                height: 20px;
+                                icon: Icons.warning;
+                                colour: Theme.notice-text;
+                            }
+                        }
+
+                        Text {
+                            text: Octo.changed-notice;
+                            font-size: 12px;
+                            color: Theme.notice-text;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            put-back-button := Button {
+                                // i18n: a button: write the device's stored profile, given by its number, back to it
+                                text: @tr("Put profile {0} back", Octo.changed-profile);
+                                clicked => {
+                                    Octo.put-profile-back();
+                                }
+                            }
+
+                            keep-button := Button {
+                                width: put-back-button.width;
+                                // i18n: a button: leave the device with the settings it has now
+                                text: @tr("Keep");
+                                clicked => {
+                                    Octo.keep-device-settings();
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if App.problem != "": Rectangle {
+                    x: 15px;
+                    y: parent.height - self.height - 15px;
+                    width: Math.min(parent.width - 30px, 900px);
+                    height: problem-text.preferred-height + 18px;
+                    border-radius: 4px;
+                    background: Theme.problem;
+                    problem-text := Text {
+                        x: 12px;
+                        width: parent.width - 60px;
+                        text: App.problem;
+                        font-size: 12px;
+                        color: Theme.problem-text;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        x: parent.width - 34px;
+                        width: 24px;
+                        text: "×";
+                        font-size: 18px;
+                        color: Theme.problem-text;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    TouchArea {
+                        clicked => {
+                            App.dismiss-problem();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

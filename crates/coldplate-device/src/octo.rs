@@ -1,0 +1,223 @@
+use std::fmt;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Duration;
+
+use coldplate_proto::octo::{
+    DEVICE_QUERY, DeviceInfo, NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, NamesError,
+    OVERRIDE_CHANNELS, Override, ParseError, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+    Settings, SettingsError, SoftwareSensor, SoftwareSensorValue, Status, USB_PRODUCT_ID,
+    USB_VENDOR_ID, override_packet, software_sensor_packet,
+};
+
+use coldplate_i18n::{tr, trf};
+
+use crate::hidraw::{self, Hidraw};
+use crate::usbfs;
+
+pub const SAVE_DELAY: Duration = Duration::from_millis(3800);
+
+const READ_BACK_DELAY: Duration = Duration::from_millis(150);
+
+#[derive(Debug)]
+pub enum Error {
+    Io(io::Error),
+    NoStatus,
+    Status(ParseError),
+    Settings(SettingsError),
+    Names(NamesError),
+    NotStored {
+        report: Written,
+        differing_bytes: usize,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Written {
+    Settings,
+    Names,
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(error) => write!(f, "{error}"),
+            Self::NoStatus => f.write_str("the OCTO sent no status report in time"),
+            Self::Status(error) => write!(f, "{error}"),
+            Self::Settings(error) => write!(f, "{error}"),
+            Self::Names(error) => write!(f, "{error}"),
+            Self::NotStored {
+                report: Written::Settings,
+                differing_bytes,
+            } => f.write_str(&trf(
+                "the device did not take the settings as sent: {0} bytes read back differently",
+                &[differing_bytes],
+            )),
+            Self::NotStored {
+                report: Written::Names,
+                differing_bytes,
+            } => f.write_str(&trf(
+                "the device did not take the names as sent: {0} bytes read back differently",
+                &[differing_bytes],
+            )),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<io::Error> for Error {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+pub struct Octo {
+    hid: Hidraw,
+}
+
+impl Octo {
+    pub fn find() -> io::Result<Vec<PathBuf>> {
+        hidraw::find(USB_VENDOR_ID, USB_PRODUCT_ID)
+    }
+
+    pub fn open_read_only(path: impl Into<PathBuf>) -> io::Result<Self> {
+        Ok(Self {
+            hid: Hidraw::open_read_only(path)?,
+        })
+    }
+
+    pub fn open_read_write(path: impl Into<PathBuf>) -> io::Result<Self> {
+        Ok(Self {
+            hid: Hidraw::open_read_write(path)?,
+        })
+    }
+
+    pub fn path(&self) -> &Path {
+        self.hid.path()
+    }
+
+    pub fn read_status_report(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
+        self.hid.read_input_report(timeout)?.ok_or(Error::NoStatus)
+    }
+
+    pub fn read_status(&mut self, timeout: Duration) -> Result<Status, Error> {
+        Status::parse(&self.read_status_report(timeout)?).map_err(Error::Status)
+    }
+
+    pub fn read_settings(&self) -> Result<Settings, Error> {
+        let report = self
+            .hid
+            .get_feature_report(SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)?;
+        Settings::from_report(&report).map_err(Error::Settings)
+    }
+
+    pub fn write_settings(&self, settings: &Settings) -> Result<(), Error> {
+        self.hid.set_feature_report(settings.as_report())?;
+        thread::sleep(READ_BACK_DELAY);
+        let stored = self.read_settings()?;
+        check_stored(Written::Settings, settings.as_report(), stored.as_report())
+    }
+
+    pub fn read_names(&self) -> Result<Names, Error> {
+        let report = self
+            .hid
+            .get_feature_report(NAMES_REPORT_ID, NAMES_REPORT_LEN)?;
+        Names::from_report(&report).map_err(Error::Names)
+    }
+
+    pub fn write_names(&self, names: &Names) -> Result<(), Error> {
+        self.hid.set_feature_report(names.as_report())?;
+        thread::sleep(READ_BACK_DELAY);
+        let stored = self.read_names()?;
+        check_stored(Written::Names, names.as_report(), stored.as_report())
+    }
+
+    // Measured: without this after a write, the device loses settings and names at power loss.
+    pub fn save(&mut self) -> Result<(), Error> {
+        Ok(self.hid.write_output_report(&SAVE_REPORT)?)
+    }
+}
+
+pub struct OctoBulk {
+    interface: usbfs::Interface,
+}
+
+const BULK_INTERFACE: u8 = 0;
+const BULK_OUT_ENDPOINT: u8 = 0x02;
+const BULK_IN_ENDPOINT: u8 = 0x81;
+const BULK_TIMEOUT: Duration = Duration::from_millis(500);
+
+impl OctoBulk {
+    pub fn open(hidraw_node: &Path) -> io::Result<Self> {
+        let node = usbfs::node_of_hidraw(hidraw_node)?;
+        Ok(Self {
+            interface: usbfs::Interface::claim(&node, BULK_INTERFACE)?,
+        })
+    }
+
+    pub fn send_software_sensors(
+        &self,
+        values: &[Option<SoftwareSensorValue>; SoftwareSensor::COUNT],
+    ) -> io::Result<()> {
+        self.interface.bulk_out(
+            BULK_OUT_ENDPOINT,
+            &software_sensor_packet(values),
+            BULK_TIMEOUT,
+        )
+    }
+
+    pub fn send_overrides(&self, overrides: &[Override; OVERRIDE_CHANNELS]) -> io::Result<()> {
+        self.interface
+            .bulk_out(BULK_OUT_ENDPOINT, &override_packet(overrides), BULK_TIMEOUT)
+    }
+
+    pub fn query(&self) -> io::Result<DeviceInfo> {
+        self.interface
+            .bulk_out(BULK_OUT_ENDPOINT, &DEVICE_QUERY, BULK_TIMEOUT)?;
+        let mut answer = [0u8; 64];
+        let len = self
+            .interface
+            .bulk_in(BULK_IN_ENDPOINT, &mut answer, BULK_TIMEOUT)?;
+        DeviceInfo::parse(&answer[..len]).ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                tr("unexpected answer to the device query"),
+            )
+        })
+    }
+}
+
+fn check_stored(report: Written, sent: &[u8], stored: &[u8]) -> Result<(), Error> {
+    let differing_bytes = sent.iter().zip(stored).filter(|(a, b)| a != b).count();
+    if differing_bytes == 0 {
+        Ok(())
+    } else {
+        Err(Error::NotStored {
+            report,
+            differing_bytes,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_report_that_reads_back_unchanged_counts_as_stored() {
+        assert!(check_stored(Written::Settings, &[1, 2, 3], &[1, 2, 3]).is_ok());
+    }
+
+    #[test]
+    fn a_report_that_reads_back_differently_is_an_error_naming_how_much() {
+        match check_stored(Written::Settings, &[1, 2, 3, 4], &[1, 9, 3, 8]) {
+            Err(Error::NotStored {
+                report: Written::Settings,
+                differing_bytes: 2,
+            }) => {}
+            other => panic!("unexpected result: {other:?}"),
+        }
+    }
+}

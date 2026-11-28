@@ -1,0 +1,102 @@
+import "fonts/selawk.ttf";
+import "fonts/selawksb.ttf";
+import "fonts/selawkl.ttf";
+import "fonts/selawkb.ttf";
+
+export global Theme {
+    in-out property <bool> dark: true;
+
+    out property <string> font: "Selawik";
+
+    out property <color> window: root.dark ? #0b1016 : #eef1f4;
+    out property <color> nav: root.dark ? #141b23 : #e3e8ed;
+    out property <color> nav-header: root.dark ? #1c2631 : #d5dde4;
+    out property <color> nav-header-hover: root.dark ? #24313f : #c9d3dc;
+    out property <color> nav-selected: root.dark ? #1f3038 : #c5e3de;
+    out property <color> nav-hover: root.dark ? #19232d : #dbe2e8;
+    out property <color> nav-line: root.dark ? #25303b : #c2cbd4;
+
+    out property <color> panel: root.dark ? #131a22 : #fafbfc;
+    out property <color> panel-header: root.dark ? #1b2530 : #e6ebf0;
+    out property <color> tile: root.dark ? #212d3a : #e3e8ed;
+    out property <color> tile-hover: root.dark ? #293848 : #d5dde4;
+    out property <color> field: root.dark ? #18222c : #ffffff;
+    out property <color> field-border: root.dark ? #3a4b5d : #8796a5;
+    out property <color> border-disabled: root.dark ? #394150 : #cdd4db;
+    out property <color> sunken: root.dark ? #171a23 : #f2f4f7;
+    out property <color> frame: root.dark ? #313845 : #c9d1d9;
+    out property <color> popup: root.dark ? #272c38 : #ffffff;
+    out property <color> shadow: root.dark ? #000000a0 : #1a253040;
+    out property <color> row-hover: root.dark ? #272d38 : #e0e6eb;
+    out property <color> check: root.dark ? #181b24 : #ffffff;
+
+    out property <color> text: root.dark ? #e9eff5 : #17212b;
+    out property <color> text-dim: root.dark ? #8d9cab : #536170;
+    out property <color> text-disabled: root.dark ? #5e6c79 : #77848f;
+    out property <color> bright: root.dark ? #ffffff : #05090d;
+    out property <color> mode-border: root.dark ? #3f4858 : #b4bfc9;
+    out property <color> mode-dim: root.dark ? #59667a : #66737f;
+
+    out property <color> line: root.dark ? #5c6d7e : #7c8a98;
+    out property <color> grid: root.dark ? #1e2832 : #e0e5ea;
+    out property <color> outline: root.dark ? #d0dae4 : #3a4b5d;
+    out property <color> line2: root.dark ? #b8c4cc : #5c6d7e;
+    out property <color> wire: root.dark ? #9fb4c0 : #7d8d9c;
+    out property <color> note: root.dark ? #55585c : #e3e8ed;
+    out property <color> note-border: root.dark ? #808488 : #7d8d9c;
+    out property <color> mark: root.dark ? #e0a020 : #b06f00;
+
+    out property <color> control: root.dark ? #4c5668 : #7d8d9c;
+    out property <color> control-hover: root.dark ? #59667a : #6f7f8f;
+    out property <color> track: root.dark ? #59667a : #7d8d9c;
+    out property <color> knob: root.dark ? #d5e2f3 : #ffffff;
+    out property <color> handle-hover: root.dark ? #8fd0f2 : #2a6fa8;
+    out property <color> swatch-back: root.dark ? #6c7b92 : #6c7b92;
+
+    out property <color> accent: root.dark ? #2a9d8f : #1f8a7e;
+    out property <color> accent-line: root.dark ? #4fd1bf : #11766a;
+    out property <color> accent-area: root.dark ? #1f6f67 : #b1ded7;
+    out property <color> on-accent: root.dark ? #ffffff : #ffffff;
+    out property <color> selection: root.dark ? #1c7f77 : #7ecbbf;
+    out property <color> selection-text: root.dark ? #ffffff : #17212b;
+    out property <color> selection-line: root.dark ? #1c7f77 : #11766a;
+
+    out property <color> warning: root.dark ? #d9962b : #9c5b07;
+    out property <color> on-warning: root.dark ? #0b1016 : #ffffff;
+    out property <color> alarm-now: root.dark ? #e02020 : #d01c1c;
+    out property <color> alarm-earlier: root.dark ? #f0a010 : #c27400;
+    out property <color> problem: root.dark ? #7a2a22 : #f8dfdb;
+    out property <color> problem-text: root.dark ? #ffffff : #6e1a12;
+    out property <color> danger-hover: root.dark ? #a02a22 : #f1c0ba;
+    out property <color> notice: root.dark ? #1d5f78 : #d4e9f1;
+    out property <color> notice-warning: root.dark ? #0f6c8c : #c6e2ec;
+    out property <color> notice-text: root.dark ? #ffffff : #12303c;
+    out property <color> toast: root.dark ? #26323a : #e1efed;
+    out property <color> met: root.dark ? #3fb950 : #2b8a3e;
+    out property <color> not-met: root.dark ? #e04848 : #c62828;
+
+    out property <length> radius: 6px;
+    out property <length> page-margin: 15px;
+    out property <length> panel-gap: 20px;
+}
+
+export global Card {
+    out property <color> ground: #0b1016;
+    out property <color> snap-grid: #181b24;
+    out property <color> face: #212d3a;
+    out property <color> face-hover: #293848;
+    out property <color> field: #18222c;
+    out property <color> field-border: #3a4b5d;
+    out property <color> text: #e9eff5;
+    out property <color> text-dim: #8d9cab;
+    out property <color> text-disabled: #5e6c79;
+    out property <color> bright: #ffffff;
+    out property <color> accent: #2a9d8f;
+    out property <color> accent-line: #4fd1bf;
+    out property <color> selection: #1c7f77;
+    out property <color> selection-text: #ffffff;
+    out property <color> track: #59667a;
+    out property <color> handle-hover: #8fd0f2;
+    out property <color> switch-off: #475262;
+    out property <color> knob: #ffffff;
+}

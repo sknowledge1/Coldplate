@@ -1,0 +1,243 @@
+import { Theme } from "theme.slint";
+import { Button, Notice, PageScroll, TextField } from "widgets.slint";
+import { Icon, Icons } from "icons.slint";
+import { Octo, ProfileInfo } from "state.slint";
+
+component ProfileButton inherits Rectangle {
+    in property <string> text;
+    in property <color> colour;
+    in property <bool> active;
+    callback clicked;
+
+    width: Math.clamp(label.preferred-width + 28px, 116px, 260px);
+    height: 44px;
+
+    Rectangle {
+        border-radius: 6px;
+        border-width: root.active ? 2px : 0px;
+        border-color: Theme.bright;
+    }
+
+    Rectangle {
+        x: 4px;
+        y: 4px;
+        width: parent.width - 8px;
+        height: parent.height - 8px;
+        border-radius: 4px;
+        background: touch.has-hover ? root.colour.brighter(20%) : root.colour;
+        label := Text {
+            x: 10px;
+            width: parent.width - 20px;
+            height: parent.height;
+            text: root.text;
+            font-size: 12px;
+            color: white;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component HeaderButton inherits Rectangle {
+    in property <string> icon;
+    callback clicked;
+
+    width: 24px;
+    height: 24px;
+    border-radius: 3px;
+    background: touch.has-hover ? Theme.tile-hover : transparent;
+
+    Icon {
+        x: 4px;
+        y: 4px;
+        width: 16px;
+        height: 16px;
+        icon: root.icon;
+        colour: touch.has-hover ? Theme.bright : Theme.text;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component ProfilePanel inherits Rectangle {
+    in property <int> number;
+    in property <ProfileInfo> profile;
+    property <bool> folded;
+    property <bool> renaming;
+    property <string> draft;
+
+    background: Theme.panel;
+    border-radius: Theme.radius;
+    clip: true;
+    height: column.preferred-height;
+
+    column := VerticalLayout {
+        Rectangle {
+            height: 30px;
+            background: Theme.panel-header;
+            Text {
+                x: 15px;
+                width: parent.width - 90px;
+                height: parent.height;
+                text: root.profile.name;
+                font-size: 15px;
+                color: Theme.text;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            rename-button := HeaderButton {
+                x: parent.width - 62px;
+                y: 3px;
+                icon: Icons.gear;
+                clicked => {
+                    root.draft = root.profile.named ? root.profile.name : "";
+                    root.renaming = !root.renaming;
+                    root.folded = false;
+                }
+            }
+
+            fold-button := HeaderButton {
+                x: parent.width - 34px;
+                y: 3px;
+                icon: Icons.list;
+                clicked => {
+                    root.folded = !root.folded;
+                }
+            }
+        }
+
+        if !root.folded: VerticalLayout {
+            padding: 15px;
+            spacing: 10px;
+
+            if root.renaming: HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                height: 25px;
+                Text {
+                    width: 150px;
+                    // i18n: label of the field in which a profile of the device is given a name
+                    text: @tr("Name");
+                    font-size: 12px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                }
+
+                name-field := TextField {
+                    width: 300px;
+                    value: root.draft;
+                    live: true;
+                    edited(text) => {
+                        root.draft = text;
+                    }
+                }
+
+                name-ok := Button {
+                    // i18n: a button: gives the profile the name typed beside it
+                    text: @tr("Rename");
+                    clicked => {
+                        root.renaming = false;
+                        Octo.rename-profile(root.number, root.draft);
+                    }
+                }
+
+                Button {
+                    text: @tr("Cancel");
+                    clicked => {
+                        root.renaming = false;
+                    }
+                }
+            }
+
+            if root.renaming: Text {
+                text: @tr("Without a name the profile is called by its number.");
+                font-size: 12px;
+                color: Theme.text-dim;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 15px;
+                Text {
+                    // i18n: label; when the device's settings were last saved into this profile follows. Not an update of software
+                    text: @tr("Last update");
+                    font-size: 12px;
+                    color: Theme.text;
+                }
+
+                Text {
+                    text: root.profile.saved;
+                    font-size: 12px;
+                    color: Theme.text;
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                save-button := Button {
+                    text: @tr("Save device settings into this profile");
+                    clicked => {
+                        Octo.save-profile(root.number);
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component ProfilesPage inherits Rectangle {
+    property <[color]> colours: [#0a62c4, #c8102e, #12a112, #c8961e];
+
+    clip: true;
+
+    PageScroll {
+        Rectangle {
+            height: selection.preferred-height;
+            background: Theme.panel;
+            border-radius: Theme.radius;
+            selection := VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Text {
+                    text: @tr("Profile selection");
+                    font-size: 15px;
+                    color: Theme.text;
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 4px;
+                    for profile[index] in Octo.profiles: profile-button := ProfileButton {
+                        text: profile.name;
+                        colour: root.colours[index];
+                        active: Octo.active-profile == index + 1;
+                        clicked => {
+                            Octo.switch-profile(index + 1);
+                        }
+                    }
+                }
+
+                if Octo.profile-modified: Notice {
+                    // i18n: {} is the number of a profile, 1 to 4
+                    text: @tr("The device's settings differ from what is stored as profile {}. Switching to another profile discards the difference unless it is saved into a profile first.", Octo.active-profile);
+                }
+            }
+        }
+
+        for profile[index] in Octo.profiles: profile-panel := ProfilePanel {
+            number: index + 1;
+            profile: profile;
+        }
+    }
+}

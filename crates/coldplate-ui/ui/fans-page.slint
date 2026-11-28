@@ -1,0 +1,1449 @@
+import { Theme } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
+import { Panel, FanTile, ValueBar, ModeTile, NumberField, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units } from "widgets.slint";
+import { Octo, FanConfig, FanLive } from "state.slint";
+import { Picker, PropList } from "props.slint";
+import { ValueTree } from "value-tree.slint";
+
+component Separator inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
+}
+
+component Label inherits Text {
+    font-size: 12px;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+component SourcePicker inherits Rectangle {
+    in property <int> fan;
+    in property <string> name;
+    in property <string> value;
+    in property <bool> empty;
+
+    height: 33px;
+    width: row.preferred-width + 20px;
+    border-radius: 8px;
+    border-width: root.empty ? 2px : 1px;
+    border-color: root.empty ? Theme.alarm-now : touch.has-hover ? Theme.text-dim : Theme.field-border;
+
+    row := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 14px;
+        Text {
+            text: root.name;
+            font-size: 14px;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+
+        Text {
+            text: root.value;
+            font-size: 14px;
+            color: Theme.text;
+            vertical-alignment: center;
+        }
+
+        Icon {
+            width: 24px;
+            icon: Icons.plus-circle;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            popup.show();
+        }
+    }
+
+    popup := PopupWindow {
+        x: 0px;
+        y: root.height + 3px;
+        width: 340px;
+        height: Math.min(424px, Octo.sources.length * 26px + 2px);
+
+        Rectangle {
+            background: Theme.popup;
+            border-width: 1px;
+            border-color: Theme.field-border;
+            Flickable {
+                x: 1px;
+                y: 1px;
+                width: parent.width - 2px;
+                height: parent.height - 2px;
+                content-height: Octo.sources.length * 26px;
+                for choice[index] in Octo.sources: source-choice := Rectangle {
+                    y: index * 26px;
+                    height: 26px;
+                    background: choice-touch.has-hover ? Theme.selection : transparent;
+                    Text {
+                        x: 10px;
+                        height: parent.height;
+                        text: choice.name;
+                        font-size: 12px;
+                        color: choice-touch.has-hover ? Theme.selection-text : Theme.text;
+                        vertical-alignment: center;
+                    }
+
+                    Text {
+                        width: parent.width - 10px;
+                        height: parent.height;
+                        text: choice.value;
+                        font-size: 12px;
+                        color: choice-touch.has-hover ? Theme.selection-text : Theme.text;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+
+                    choice-touch := TouchArea {
+                        clicked => {
+                            Octo.set-fan(root.fan, "source", choice.raw);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component RangeSlider inherits Rectangle {
+    in property <int> low;
+    in property <int> high;
+    in property <int> maximum: 10000;
+    in property <int> step: 100;
+    callback low-edited(value: int);
+    callback high-edited(value: int);
+
+    property <length> travel: self.width - 11px;
+    property <bool> moving-high;
+
+    function value-at(x: length) -> int {
+        return Math.clamp(Math.round((x - 5.5px) / root.travel * root.maximum / root.step) * root.step, 0, root.maximum);
+    }
+    function move(x: length) {
+        if root.moving-high {
+            root.high-edited(Math.max(root.value-at(x), root.low));
+        } else {
+            root.low-edited(Math.min(root.value-at(x), root.high));
+        }
+    }
+
+    height: 20px;
+
+    Rectangle {
+        y: 9px;
+        height: 2px;
+        background: Theme.track;
+    }
+
+    Rectangle {
+        x: root.travel * root.low / root.maximum + 5px;
+        y: 8px;
+        width: root.travel * (root.high - root.low) / root.maximum;
+        height: 4px;
+        background: Theme.accent;
+    }
+
+    Rectangle {
+        x: root.travel * root.low / root.maximum;
+        y: 2px;
+        width: 11px;
+        height: 16px;
+        border-radius: 2px;
+        background: Theme.accent-line;
+    }
+
+    Rectangle {
+        x: root.travel * root.high / root.maximum;
+        y: 2px;
+        width: 11px;
+        height: 16px;
+        border-radius: 2px;
+        background: Theme.accent-line;
+    }
+
+    touch := TouchArea {
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                root.moving-high = Math.abs(root.value-at(self.mouse-x) - root.high) < Math.abs(root.value-at(self.mouse-x) - root.low);
+                root.move(self.mouse-x);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.move(self.mouse-x);
+            }
+        }
+    }
+}
+
+export component FansPage inherits Rectangle {
+    in property <int> bench;
+    in property <float> phase;
+
+    property <float> swing: (1 - Math.cos(root.phase * 360deg)) / 2;
+    property <int> index: Octo.selected-fan;
+    property <FanConfig> fan: Octo.fans[root.index];
+    property <FanLive> live: Octo.fans-live[root.index];
+    property <bool> controlled: root.fan.mode == 1 || root.fan.mode == 2;
+    property <bool> manual-open;
+    property <bool> automatic-open;
+    property <bool> user-defined;
+    property <bool> override-open;
+    changed index => {
+        root.user-defined = false;
+        root.override-open = false;
+        root.automatic-open = false;
+        root.simulation-open = false;
+        Octo.picking-override = false;
+        Octo.stop-picking-override();
+    }
+    property <int> auto-from: 2500;
+    property <int> auto-to: 4000;
+    property <int> auto-low: 2000;
+    property <int> auto-high: 10000;
+    property <int> auto-shape;
+    function open-automatic() {
+        root.auto-from = Math.round(Octo.curve-temperatures[0] / 10) * 10;
+        root.auto-to = Math.max(root.auto-from, Math.round(Octo.curve-temperatures[Octo.curve-temperatures.length - 1] / 10) * 10);
+        root.auto-low = Math.round(Octo.curve-powers[0] / 100) * 100;
+        root.auto-high = Math.round(Octo.curve-powers[Octo.curve-powers.length - 1] / 100) * 100;
+        root.auto-shape = 0;
+    }
+    function make-curve() {
+        Octo.make-curve(root.auto-from, root.auto-to, root.auto-low, root.auto-high, root.auto-shape);
+    }
+    property <bool> simulation-open;
+    property <int> simulated: 5000;
+
+    clip: true;
+
+    PageScroll {
+        shift: root.bench == 1 ? -260px * root.swing : 0px;
+
+        fan-tiles := Rectangle {
+            property <int> per-row: max(1, floor((self.width - 20px) / 190px));
+            height: Math.ceil(Octo.fans.length / self.per-row) * 79px + 14px;
+            background: Theme.panel;
+            border-radius: Theme.radius;
+            for tile[index] in Octo.fans: FanTile {
+                x: 10px + Math.mod(index, fan-tiles.per-row) * 190px;
+                y: 7px + Math.floor(index / fan-tiles.per-row) * 79px;
+                name: tile.name;
+                speed: "\{Octo.fans-live[index].rpm} rpm";
+                output: "\{Math.round(Octo.fans-live[index].output / 100)} %";
+                selected: index == root.index;
+                warning: Octo.fans-live[index].no-speed;
+                clicked => {
+                    Octo.selected-fan = index;
+                    Octo.fan-selected();
+                }
+            }
+        }
+
+        Panel {
+            title: @tr("Status");
+            HorizontalLayout {
+                height: 150px;
+                spacing: 20px;
+                VerticalLayout {
+                    width: 410px;
+                    alignment: start;
+                    padding-top: 4px;
+                    ValueBar {
+                        label: @tr("Output");
+                        value: "\{Math.round(root.live.output / 100)} %";
+                        fraction: root.live.output / 10000;
+                        maximum: "100";
+                    }
+
+                    ValueBar {
+                        label: @tr("Rotation speed");
+                        value: "\{root.live.rpm} rpm";
+                        fraction: root.live.rpm / Math.max(1, root.fan.chart-max);
+                        maximum: root.fan.chart-max;
+                    }
+
+                    ValueBar {
+                        label: @tr("Power consumption");
+                        value: "\{(root.live.watts / 100).to-fixed(1)} W";
+                        fraction: root.live.watts / 2500;
+                        maximum: "25";
+                    }
+
+                    ValueBar {
+                        label: @tr("Voltage");
+                        value: "\{(root.live.voltage / 100).to-fixed(1)} V";
+                        fraction: root.live.voltage / 1300;
+                        maximum: "13";
+                    }
+
+                    ValueBar {
+                        // i18n: electric current
+                        label: @tr("Current");
+                        value: "\{(root.live.current / 1000).to-fixed(2)} A";
+                        fraction: root.live.current / 2000;
+                        maximum: "2.0";
+                    }
+                }
+
+                Rectangle {
+                    for step in 5: Text {
+                        x: 0px;
+                        y: step / 4 * history-plot.height - 6px;
+                        width: 34px;
+                        text: Math.round(root.fan.chart-max * (4 - step) / 4);
+                        font-size: 9px;
+                        color: Theme.text;
+                        horizontal-alignment: right;
+                    }
+                    history-plot := Rectangle {
+                        x: 40px;
+                        y: 0px;
+                        width: parent.width - 40px - 120px;
+                        height: parent.height - 22px;
+                        init => {
+                            Octo.fan-history-resized(self.width, self.height);
+                        }
+                        changed width => {
+                            Octo.fan-history-resized(self.width, self.height);
+                        }
+                        changed height => {
+                            Octo.fan-history-resized(self.width, self.height);
+                        }
+                        AreaChart {
+                            area: Octo.fan-history.area;
+                            line: Octo.fan-history.line;
+                            line2: Octo.fan-history.line2;
+                            made-width: Octo.fan-history.width;
+                            made-height: Octo.fan-history.height;
+                            pan: root.bench == 3 ? root.swing * Octo.fan-history.pan-max : Octo.fan-history.pan-max;
+                        }
+
+                        Rectangle {
+                            x: 0px;
+                            width: 1px;
+                            background: Theme.outline;
+                        }
+
+                        Rectangle {
+                            x: parent.width - 1px;
+                            width: 1px;
+                            background: Theme.outline;
+                        }
+
+                        Rectangle {
+                            y: parent.height - 1px;
+                            height: 1px;
+                            background: Theme.outline;
+                        }
+                    }
+
+                    for tick in Octo.fan-history-ticks: Text {
+                        x: 40px + tick.position * history-plot.width - 30px;
+                        y: history-plot.height + 6px;
+                        width: 60px;
+                        text: tick.text;
+                        font-size: 9px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                    }
+                    for step in 5: Text {
+                        x: history-plot.x + history-plot.width + 5px;
+                        y: step / 4 * history-plot.height - 6px;
+                        text: "\{((4 - step) / 2).to-fixed(2)} A";
+                        font-size: 9px;
+                        color: Theme.text;
+                    }
+                    Rectangle {
+                        x: parent.width - 66px;
+                        y: 12px;
+                        width: 8px;
+                        height: 3px;
+                        background: Theme.accent-line;
+                    }
+
+                    Text {
+                        x: parent.width - 54px;
+                        y: 7px;
+                        text: @tr("Rotation speed");
+                        font-size: 9px;
+                        color: Theme.text;
+                    }
+
+                    Rectangle {
+                        x: parent.width - 66px;
+                        y: 25px;
+                        width: 8px;
+                        height: 3px;
+                        background: Theme.line2;
+                    }
+
+                    Text {
+                        x: parent.width - 54px;
+                        y: 20px;
+                        // i18n: electric current
+                        text: @tr("Current");
+                        font-size: 9px;
+                        color: Theme.text;
+                    }
+                }
+            }
+        }
+
+        if root.live.boosting: boost-notice := Notice {
+            // i18n: shown while the device gives a fan full power because it shows no speed signal although it has power
+            text: @tr("Start boost: full power until the fan shows a speed signal");
+        }
+
+        if root.live.no-speed: no-speed-warning := Rectangle {
+            height: 26px;
+            border-radius: Theme.radius;
+            background: Theme.warning;
+            Text {
+                x: 12px;
+                text: "\u{2022} " + @tr("No speed signal although the fan has power");
+                font-size: 12px;
+                color: Theme.on-warning;
+                vertical-alignment: center;
+            }
+        }
+
+        Panel {
+            // i18n: how a fan output is driven
+            title: @tr("Mode");
+            HorizontalLayout {
+                alignment: start;
+                spacing: 10px;
+                padding-left: 5px;
+                ModeTile {
+                    text: @tr("Power preset");
+                    icon: Icons.mode-preset;
+                    selected: root.fan.mode == 0;
+                    clicked => {
+                        Octo.set-fan(root.index, "mode", 0);
+                    }
+                }
+
+                target-tile := ModeTile {
+                    text: @tr("Target temperature");
+                    icon: Icons.mode-target;
+                    selected: root.fan.mode == 1;
+                    clicked => {
+                        Octo.set-fan(root.index, "mode", 1);
+                    }
+                }
+
+                curve-tile := ModeTile {
+                    text: @tr("Curve controller");
+                    icon: Icons.mode-curve;
+                    selected: root.fan.mode == 2;
+                    clicked => {
+                        Octo.set-fan(root.index, "mode", 2);
+                    }
+                }
+
+                if Octo.follow-choices.length > 0: VerticalLayout {
+                    alignment: start;
+                    spacing: 2px;
+                    Label {
+                        // i18n: stands above the fans whose controller this output can follow
+                        text: @tr("Follow");
+                    }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        for choice in Octo.follow-choices: ModeTile {
+                            small: true;
+                            text: choice.name;
+                            icon: Icons.fan;
+                            selected: root.fan.mode == choice.mode;
+                            clicked => {
+                                Octo.set-fan(root.index, "mode", choice.mode);
+                            }
+                        }
+                    }
+                }
+            }
+
+            Separator { }
+
+            if root.fan.mode == 0: HorizontalLayout {
+                spacing: 15px;
+                height: 25px;
+                Label {
+                    text: @tr("Output power");
+                }
+
+                power-field := NumberField {
+                    refuse-outside: true;
+                    value: root.fan.power;
+                    scale: 100;
+                    maximum: 10000;
+                    edited(value) => {
+                        Octo.set-fan(root.index, "power", value);
+                    }
+                }
+
+                Label {
+                    text: "%";
+                }
+
+                power-slider := Slider {
+                    value: root.fan.power;
+                    maximum: 10000;
+                    step: 100;
+                    edited(value) => {
+                        Octo.set-fan(root.index, "power", value);
+                    }
+                }
+            }
+            if root.fan.mode == 1: VerticalLayout {
+                spacing: 12px;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    height: 33px;
+                    Label {
+                        text: @tr("Controller source");
+                    }
+
+                    target-source := SourcePicker {
+                        fan: root.index;
+                        name: root.fan.source-name;
+                        value: Octo.fans-live[root.index].source-value;
+                        empty: root.fan.source == 65535 || root.fan.source-unfed;
+                    }
+
+                    if root.fan.source-unfed: Text {
+                        // i18n: beside a fan's controller source: the software sensor it follows is fed with a value that is not a temperature, so the device is sent no value for it
+                        text: @tr("Not fed with a temperature: the fan runs at its fallback power");
+                        font-size: 13px;
+                        color: Theme.alarm-now;
+                        vertical-alignment: center;
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 15px;
+                    height: 25px;
+                    Label {
+                        text: @tr("Temperature");
+                    }
+
+                    target-field := NumberField {
+                        refuse-outside: true;
+                        value: Units.temperature(root.fan.target);
+                        scale: 100;
+                        decimals: 1;
+                        step: 100;
+                        minimum: Units.temperature(-4000);
+                        maximum: Units.temperature(12000);
+                        edited(value) => {
+                            Octo.set-fan(root.index, "target-temperature", Units.celsius(value));
+                        }
+                    }
+
+                    Label {
+                        text: Units.temperature-unit;
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    height: 25px;
+                    Label {
+                        text: @tr("Controller speed");
+                    }
+
+                    Rectangle {
+                        width: 6px;
+                    }
+
+                    speed-picker := Picker {
+                        width: 210px;
+                        choices: [
+                            // i18n: the fastest of five speeds a controller reacts at; +2 counts the steps above normal
+                            @tr("Fastest (+2)"),
+                            // i18n: a speed a controller reacts at, one step above normal
+                            @tr("Faster (+1)"),
+                            // i18n: the middle one of five speeds a controller reacts at
+                            @tr("Normal speed"),
+                            // i18n: a speed a controller reacts at, one step below normal
+                            @tr("Slower (\u{2212}1)"),
+                            // i18n: the slowest of five speeds a controller reacts at
+                            @tr("Slowest (\u{2212}2)"),
+                            // i18n: the last of the controller speeds: the factors P, I and D, the reset time and the hysteresis are typed in
+                            @tr("User defined")
+                        ];
+                        choice: root.user-defined ? 5 : root.fan.speed-choice;
+                        chosen(index) => {
+                            root.user-defined = index == 5;
+                            if index < 5 {
+                                Octo.set-controller-speed(root.index, 2 - index);
+                            }
+                        }
+                    }
+                }
+
+                if root.user-defined || root.fan.speed-choice == 5: HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    height: 25px;
+                    Label {
+                        text: @tr("Factor P");
+                    }
+
+                    factor-p := NumberField {
+                        refuse-outside: true;
+                        value: root.fan.p;
+                        maximum: 30000;
+                        step: 10;
+                        edited(value) => {
+                            Octo.set-fan(root.index, "factor-p", value);
+                        }
+                    }
+
+                    Label {
+                        text: @tr("Factor I");
+                    }
+
+                    factor-i := NumberField {
+                        refuse-outside: true;
+                        value: root.fan.i;
+                        maximum: 30000;
+                        step: 10;
+                        edited(value) => {
+                            Octo.set-fan(root.index, "factor-i", value);
+                        }
+                    }
+
+                    Label {
+                        text: @tr("Factor D");
+                    }
+
+                    factor-d := NumberField {
+                        refuse-outside: true;
+                        value: root.fan.d;
+                        maximum: 30000;
+                        step: 100;
+                        edited(value) => {
+                            Octo.set-fan(root.index, "factor-d", value);
+                        }
+                    }
+
+                    Label {
+                        text: @tr("D reset time");
+                    }
+
+                    reset-field := NumberField {
+                        refuse-outside: true;
+                        value: root.fan.reset-time;
+                        scale: 10;
+                        decimals: 1;
+                        step: 1;
+                        minimum: 1;
+                        maximum: 600;
+                        edited(value) => {
+                            Octo.set-fan(root.index, "reset-time", value);
+                        }
+                    }
+
+                    Label {
+                        text: "s";
+                    }
+
+                    Label {
+                        // i18n: K is the unit kelvin
+                        text: @tr("Hysteresis, K");
+                    }
+
+                    hysteresis-field := NumberField {
+                        refuse-outside: true;
+                        value: root.fan.hysteresis;
+                        scale: 100;
+                        decimals: 1;
+                        step: 10;
+                        maximum: 1000;
+                        edited(value) => {
+                            Octo.set-fan(root.index, "hysteresis", value);
+                        }
+                    }
+
+                    Label {
+                        text: "K";
+                    }
+                }
+            }
+            // 3650: above this P the device's 32-bit P x error overflows within a real source-to-target gap.
+            if root.fan.mode == 1 && root.fan.p > 3650: overflow-warning := Notice {
+                warning: true;
+                // i18n: {0} is a temperature difference in kelvin; above it the device's own arithmetic overflows
+                text: @tr("When the source is more than {0} K away from the target, the device's calculation overflows: the fan can then drop to 0 %.", (Math.floor(134217727 / root.fan.p / 10) / 10).to-fixed(1));
+            }
+            if root.fan.mode == 2: VerticalLayout {
+                spacing: 12px;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    height: 33px;
+                    Label {
+                        text: @tr("Controller source");
+                    }
+
+                    curve-source := SourcePicker {
+                        fan: root.index;
+                        name: root.fan.source-name;
+                        value: Octo.fans-live[root.index].source-value;
+                        empty: root.fan.source == 65535 || root.fan.source-unfed;
+                    }
+
+                    if root.fan.source-unfed: Text {
+                        // i18n: beside a fan's controller source: the software sensor it follows is fed with a value that is not a temperature, so the device is sent no value for it
+                        text: @tr("Not fed with a temperature: the fan runs at its fallback power");
+                        font-size: 13px;
+                        color: Theme.alarm-now;
+                        vertical-alignment: center;
+                    }
+                }
+
+                Rectangle {
+                    height: 304px;
+                    for power in [100, 75, 50, 25]: Text {
+                        x: 0px;
+                        y: (1 - power / 105) * curve-plot.height - 2px;
+                        width: 36px;
+                        text: power;
+                        font-size: 9px;
+                        color: Theme.text;
+                        horizontal-alignment: right;
+                    }
+                    curve-plot := Rectangle {
+                        x: 42px;
+                        y: 4px;
+                        width: parent.width - 42px;
+                        height: parent.height - 46px;
+                        init => {
+                            Octo.curve-resized(self.width, self.height);
+                        }
+                        changed width => {
+                            Octo.curve-resized(self.width, self.height);
+                        }
+                        changed height => {
+                            Octo.curve-resized(self.width, self.height);
+                        }
+
+                        for tick in Octo.curve-x-ticks: Rectangle {
+                            x: tick.position * parent.width;
+                            width: 1px;
+                            background: Theme.grid;
+                        }
+                        for power in [100, 75, 50, 25]: Rectangle {
+                            y: (1 - power / 105) * parent.height;
+                            height: 1px;
+                            background: Theme.grid;
+                        }
+                        AreaChart {
+                            area: Octo.curve.area;
+                            line: Octo.curve.line;
+                            made-width: Octo.curve.width;
+                            made-height: Octo.curve.height;
+                            area-colour: Theme.accent;
+                            line-colour: Theme.line2;
+                        }
+
+                        if Octo.curve-now >= 0 && Octo.curve-now <= 1: Rectangle {
+                            x: Octo.curve-now * parent.width;
+                            width: 1px;
+                            background: Theme.warning;
+                        }
+
+                        Rectangle {
+                            x: Octo.curve-start * parent.width - 1px;
+                            width: 2px;
+                            background: Theme.line2;
+                        }
+
+                        Text {
+                            x: Octo.curve-start * parent.width - 13px;
+                            y: 2px;
+                            // i18n: marks the startup temperature on the curve
+                            text: @tr("Start");
+                            font-size: 9px;
+                            color: Theme.text;
+                            transform-rotation: -90deg;
+                        }
+
+                        for point[place] in Octo.curve-points: Rectangle {
+                            property <bool> chosen: root.manual-open && place == Octo.curve-selected;
+                            x: point.x * parent.width - (self.chosen ? 7px : 4px);
+                            y: point.y * parent.height - (self.chosen ? 7px : 4px);
+                            width: self.chosen ? 14px : 8px;
+                            height: self.chosen ? 14px : 8px;
+                            border-radius: self.width / 2;
+                            border-width: self.chosen ? 2px : 0px;
+                            border-color: Theme.accent-line;
+                            background: Theme.line2;
+                        }
+                        Rectangle {
+                            x: 0px;
+                            width: 1px;
+                            background: Theme.outline;
+                        }
+
+                        Rectangle {
+                            y: parent.height - 1px;
+                            height: 1px;
+                            background: Theme.outline;
+                        }
+
+                        curve-touch := TouchArea {
+                            pointer-event(event) => {
+                                if event.button == PointerEventButton.left {
+                                    if event.kind == PointerEventKind.down {
+                                        Octo.curve-pressed(self.mouse-x / self.width, self.mouse-y / self.height);
+                                    }
+                                    if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                                        Octo.curve-released();
+                                    }
+                                }
+                            }
+                            moved => {
+                                if self.pressed {
+                                    Octo.curve-dragged(self.mouse-x / self.width, self.mouse-y / self.height);
+                                }
+                            }
+                        }
+                    }
+
+                    Text {
+                        x: 0px;
+                        y: curve-plot.height + 10px;
+                        width: 36px;
+                        text: Units.temperature-unit;
+                        font-size: 9px;
+                        color: Theme.text;
+                        horizontal-alignment: right;
+                    }
+
+                    for tick in Octo.curve-x-ticks: Text {
+                        x: 42px + tick.position * curve-plot.width - 20px;
+                        y: curve-plot.height + 10px;
+                        width: 40px;
+                        text: tick.text;
+                        font-size: 9px;
+                        color: Theme.text;
+                        horizontal-alignment: center;
+                    }
+
+                    Text {
+                        x: curve-plot.x;
+                        y: curve-plot.height + 24px;
+                        width: curve-plot.width;
+                        // i18n: the caption of a fan curve's temperature axis; {} is °C or °F
+                        text: @tr("Temperature in {}", Units.temperature-unit);
+                        font-size: 10px;
+                        color: Theme.text-dim;
+                        horizontal-alignment: center;
+                    }
+                }
+
+                Rectangle {
+                    height: setup.preferred-height;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: Theme.frame;
+                    setup := VerticalLayout {
+                        padding: 6px;
+                        padding-left: 10px;
+                        spacing: 10px;
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 6px;
+                            height: 22px;
+                            Rectangle {
+                                width: automatic-row.preferred-width;
+                                automatic-row := HorizontalLayout {
+                                    spacing: 6px;
+                                    Icon {
+                                        width: 22px;
+                                        icon: Icons.list;
+                                        colour: root.automatic-open ? Theme.accent-line : Theme.text;
+                                    }
+
+                                    Label {
+                                        text: @tr("Automatic setup");
+                                    }
+                                }
+
+                                automatic-button := TouchArea {
+                                    clicked => {
+                                        root.automatic-open = !root.automatic-open;
+                                        root.manual-open = false;
+                                        if root.automatic-open {
+                                            root.open-automatic();
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: 8px;
+                            }
+
+                            Rectangle {
+                                width: manual-row.preferred-width;
+                                manual-row := HorizontalLayout {
+                                    spacing: 6px;
+                                    Icon {
+                                        width: 22px;
+                                        icon: Icons.list;
+                                        colour: root.manual-open ? Theme.accent-line : Theme.text;
+                                    }
+
+                                    Label {
+                                        text: @tr("Manual setup");
+                                    }
+                                }
+
+                                manual-button := TouchArea {
+                                    clicked => {
+                                        root.manual-open = !root.manual-open;
+                                        root.automatic-open = false;
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: 20px;
+                            }
+
+                            Label {
+                                text: @tr("Startup temperature");
+                            }
+
+                            startup-field := NumberField {
+                                refuse-outside: true;
+                                height: 22px;
+                                value: Units.temperature(root.fan.startup);
+                                scale: 100;
+                                decimals: 1;
+                                step: 100;
+                                minimum: Units.temperature(-2000);
+                                maximum: Units.temperature(11000);
+                                edited(value) => {
+                                    Octo.set-fan(root.index, "startup-temperature", Units.celsius(value));
+                                }
+                            }
+
+                            Label {
+                                text: Units.temperature-unit;
+                            }
+                        }
+
+                        if root.automatic-open: VerticalLayout {
+                            spacing: 8px;
+                            HorizontalLayout {
+                                alignment: start;
+                                spacing: 10px;
+                                height: 25px;
+                                Label {
+                                    text: @tr("Curve shape");
+                                }
+
+                                shape-slider := Slider {
+                                    width: 180px;
+                                    value: root.auto-shape;
+                                    minimum: -30;
+                                    maximum: 30;
+                                    edited(value) => {
+                                        root.auto-shape = value;
+                                        root.make-curve();
+                                    }
+                                }
+
+                                Label {
+                                    width: 26px;
+                                    text: root.auto-shape;
+                                    horizontal-alignment: right;
+                                }
+
+                                Label {
+                                    text: @tr("0 is a straight line. Above 0 the curve rises late and steeply, below 0 early.");
+                                    color: Theme.text-dim;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                alignment: start;
+                                spacing: 10px;
+                                height: 25px;
+                                Label {
+                                    text: @tr("Minimum temperature");
+                                }
+
+                                auto-from-field := NumberField {
+                                    refuse-outside: true;
+                                    value: Units.temperature(root.auto-from);
+                                    scale: 100;
+                                    decimals: 1;
+                                    step: 100;
+                                    minimum: Units.temperature(-2000);
+                                    maximum: Units.temperature(root.auto-to);
+                                    edited(value) => {
+                                        root.auto-from = Math.min(Units.celsius(value), root.auto-to);
+                                        root.make-curve();
+                                    }
+                                }
+
+                                Label {
+                                    text: Units.temperature-unit;
+                                }
+
+                                Rectangle {
+                                    width: 10px;
+                                }
+
+                                Label {
+                                    text: @tr("Maximum temperature");
+                                }
+
+                                auto-to-field := NumberField {
+                                    refuse-outside: true;
+                                    value: Units.temperature(root.auto-to);
+                                    scale: 100;
+                                    decimals: 1;
+                                    step: 100;
+                                    minimum: Units.temperature(root.auto-from);
+                                    maximum: Units.temperature(11000);
+                                    edited(value) => {
+                                        root.auto-to = Math.max(Units.celsius(value), root.auto-from);
+                                        root.make-curve();
+                                    }
+                                }
+
+                                Label {
+                                    text: Units.temperature-unit;
+                                }
+
+                                Rectangle {
+                                    width: 10px;
+                                }
+
+                                Label {
+                                    text: @tr("Minimum power in %");
+                                }
+
+                                auto-low-field := NumberField {
+                                    refuse-outside: true;
+                                    value: root.auto-low;
+                                    scale: 100;
+                                    maximum: 10000;
+                                    edited(value) => {
+                                        root.auto-low = value;
+                                        root.make-curve();
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 10px;
+                                }
+
+                                Label {
+                                    text: @tr("Maximum power in %");
+                                }
+
+                                auto-high-field := NumberField {
+                                    refuse-outside: true;
+                                    value: root.auto-high;
+                                    scale: 100;
+                                    maximum: 10000;
+                                    edited(value) => {
+                                        root.auto-high = value;
+                                        root.make-curve();
+                                    }
+                                }
+                            }
+                        }
+                        if root.manual-open: HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            height: 25px;
+                            point-back := Button {
+                                text: "<";
+                                enabled: Octo.curve-selected > 0;
+                                clicked => {
+                                    Octo.curve-selected = Math.max(Octo.curve-selected - 1, 0);
+                                }
+                            }
+
+                            Label {
+                                min-width: 90px;
+                                horizontal-alignment: center;
+                                // i18n: {0} is the number of the curve point shown, {1} how many there are
+                                text: @tr("Point {0} of {1}", Octo.curve-selected + 1, Octo.curve-temperatures.length);
+                            }
+
+                            point-forward := Button {
+                                text: ">";
+                                enabled: Octo.curve-selected < Octo.curve-temperatures.length - 1;
+                                clicked => {
+                                    Octo.curve-selected = Math.min(Octo.curve-selected + 1, Octo.curve-temperatures.length - 1);
+                                }
+                            }
+
+                            Rectangle {
+                                width: 12px;
+                            }
+
+                            Label {
+                                text: @tr("Temperature");
+                            }
+
+                            point-temperature := NumberField {
+                                refuse-outside: true;
+                                value: Units.temperature(Octo.curve-temperatures[Octo.curve-selected]);
+                                scale: 100;
+                                decimals: 1;
+                                step: 100;
+                                minimum: Units.temperature(-2000);
+                                maximum: Units.temperature(11000);
+                                edited(value) => {
+                                    Octo.set-fan(root.index, "curve\{Octo.curve-selected + 1}.temperature", Units.celsius(value));
+                                }
+                            }
+
+                            Label {
+                                text: Units.temperature-unit;
+                            }
+
+                            Rectangle {
+                                width: 12px;
+                            }
+
+                            Label {
+                                text: @tr("Controller output");
+                            }
+
+                            point-power := NumberField {
+                                refuse-outside: true;
+                                value: Octo.curve-powers[Octo.curve-selected];
+                                scale: 100;
+                                decimals: 1;
+                                step: 100;
+                                maximum: 10000;
+                                edited(value) => {
+                                    Octo.set-fan(root.index, "curve\{Octo.curve-selected + 1}.power", value);
+                                }
+                            }
+
+                            Label {
+                                text: "%";
+                            }
+                        }
+                    }
+                }
+            }
+            if root.fan.mode >= 3: Label {
+                height: 25px;
+                // i18n: {} is the name of a fan
+                text: @tr("This output does what {} does: it follows that fan's controller.", Octo.fans[root.fan.mode - 3].name);
+            }
+
+            if root.fan.mode < 3: Separator { }
+            if root.fan.mode < 3: HorizontalLayout {
+                spacing: 15px;
+                height: 25px;
+                Label {
+                    text: @tr("Controller override");
+                }
+
+                Label {
+                    text: @tr("Input offset");
+                    color: Theme.text-dim;
+                }
+
+                Label {
+                    text: "\{(root.live.input-offset / 100).to-fixed(1)} K";
+                }
+
+                Rectangle { }
+
+                Label {
+                    text: @tr("Output offset");
+                    color: Theme.text-dim;
+                }
+
+                Label {
+                    text: "\{(root.live.output-offset / 100).to-fixed(1)} %";
+                }
+
+                Label {
+                    text: @tr("Output scale factor");
+                    color: Theme.text-dim;
+                }
+
+                Label {
+                    text: "\{(root.live.output-scale / 1000).to-fixed(3)} x";
+                }
+
+                Label {
+                    text: @tr("Controller output");
+                    color: Theme.text-dim;
+                }
+
+                Label {
+                    text: "\{(root.live.controller / 100).to-fixed(1)} %";
+                }
+
+                override-button := Button {
+                    // i18n: one button: "Set up…" opens the settings of the controller override, "Close" hides them again
+                    text: root.override-open ? @tr("Close") : @tr("Set up\u{2026}");
+                    clicked => {
+                        root.override-open = !root.override-open;
+                        Octo.picking-override = false;
+                        Octo.stop-picking-override();
+                    }
+                }
+            }
+            if root.fan.mode < 3 && root.override-open && !Octo.picking-override: override-list := PropList {
+                height: self.needed;
+                settings: Octo.override-settings;
+                label-width: 200px;
+                set(key, value) => {
+                    Octo.set-override-setting(key, value);
+                }
+            }
+            if root.fan.mode < 3 && root.override-open && Octo.picking-override: VerticalLayout {
+                height: 330px;
+                spacing: 6px;
+                HorizontalLayout {
+                    height: 25px;
+                    spacing: 15px;
+                    Label {
+                        text: @tr("Choose the value this part of the override follows");
+                    }
+
+                    keep-button := Button {
+                        // i18n: a button: choose nothing, keep the value that is followed now
+                        text: @tr("Keep it");
+                        clicked => {
+                            Octo.picking-override = false;
+                            Octo.stop-picking-override();
+                        }
+                    }
+
+                    Rectangle { }
+                }
+
+                ValueTree {
+                    mode: 8;
+                }
+            }
+        }
+
+        Panel {
+            title: @tr("Fan setup");
+            HorizontalLayout {
+                alignment: start;
+                spacing: 15px;
+                height: 25px;
+                Label {
+                    width: 72px;
+                    text: @tr("Name");
+                }
+
+                name-field := TextField {
+                    value: root.fan.name;
+                    max-length: 23;
+                    edited(text) => {
+                        Octo.set-name("fan\{root.index + 1}", text);
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                pump-toggle := Toggle {
+                    // i18n: a switch on the page of a fan output; an output whose name says "pump" counts as one until it is switched off
+                    text: @tr("This output drives a pump");
+                    on: root.fan.pump;
+                    toggled(on) => {
+                        Octo.set-pump(root.index, on);
+                    }
+                }
+            }
+
+            if root.fan.mode < 3: HorizontalLayout {
+                alignment: start;
+                spacing: 15px;
+                height: 25px;
+                Label {
+                    text: @tr("Top of the speed scale");
+                }
+
+                chart-field := NumberField {
+                    refuse-outside: true;
+                    width: 70px;
+                    value: root.fan.chart-max;
+                    minimum: 100;
+                    maximum: 20000;
+                    step: 100;
+                    edited(value) => {
+                        Octo.set-fan(root.index, "chart-maximum-speed", value);
+                    }
+                }
+            }
+
+            if root.fan.mode < 3: HorizontalLayout {
+                alignment: start;
+                boost-toggle := Toggle {
+                    text: @tr("Full power until it turns");
+                    on: root.fan.start-boost;
+                    toggled(on) => {
+                        Octo.set-fan(root.index, "start-boost", on ? 1 : 0);
+                    }
+                }
+            }
+
+            if root.controlled: Label {
+                text: @tr("The controller's 0 to 100 % is spread over the range between the minimum and the maximum power.");
+            }
+
+            if root.controlled: HorizontalLayout {
+                spacing: 10px;
+                height: 25px;
+                Label {
+                    text: @tr("Minimum power in %");
+                }
+
+                min-field := NumberField {
+                    refuse-outside: true;
+                    width: 55px;
+                    value: root.fan.min-power;
+                    scale: 100;
+                    maximum: root.fan.max-power;
+                    edited(value) => {
+                        Octo.set-fan(root.index, "minimum-power", value);
+                    }
+                }
+
+                power-range := RangeSlider {
+                    low: root.fan.min-power;
+                    high: root.fan.max-power;
+                    low-edited(value) => {
+                        Octo.set-fan(root.index, "minimum-power", value);
+                    }
+                    high-edited(value) => {
+                        Octo.set-fan(root.index, "maximum-power", value);
+                    }
+                }
+
+                max-field := NumberField {
+                    refuse-outside: true;
+                    width: 55px;
+                    value: root.fan.max-power;
+                    scale: 100;
+                    minimum: root.fan.min-power;
+                    maximum: 10000;
+                    edited(value) => {
+                        Octo.set-fan(root.index, "maximum-power", value);
+                    }
+                }
+
+                Label {
+                    text: @tr("Maximum power");
+                }
+
+                simulation-button := Button {
+                    text: root.simulation-open
+                        ? @tr("Close")
+                        // i18n: a button: shows what a controller output gives between the minimum and the maximum power, without changing anything
+                        : @tr("Try it\u{2026}");
+                    clicked => {
+                        root.simulation-open = !root.simulation-open;
+                    }
+                }
+            }
+
+            if root.controlled && root.simulation-open: HorizontalLayout {
+                alignment: start;
+                spacing: 10px;
+                height: 25px;
+                Label {
+                    text: @tr("Controller output");
+                }
+
+                simulation-slider := Slider {
+                    width: 200px;
+                    value: root.simulated;
+                    maximum: 10000;
+                    step: 100;
+                    edited(value) => {
+                        root.simulated = value;
+                    }
+                }
+
+                simulation-text := Label {
+                    // i18n: {0} is a controller output, {1} what the fan is given for it, {2} and {3} the fan's minimum and maximum power, all in whole percent
+                    text: @tr("{0} % from the controller gives the fan {1} %, within its range of {2} % to {3} %.", Math.round(root.simulated / 100), Math.round((root.fan.min-power + root.simulated * (root.fan.max-power - root.fan.min-power) / 10000) / 100), Math.round(root.fan.min-power / 100), Math.round(root.fan.max-power / 100));
+                }
+            }
+
+            if root.controlled && root.fan.min-power < 500: Notice {
+                warning: true;
+                text: @tr("Below about 5 % it depends on the fan what happens.\nSome fans and pumps then run at full power.");
+            }
+
+            if root.controlled: HorizontalLayout {
+                alignment: start;
+                hold-toggle := Toggle {
+                    text: @tr("Never go below the minimum");
+                    on: root.fan.hold-min;
+                    toggled(on) => {
+                        Octo.set-fan(root.index, "hold-minimum-power", on ? 1 : 0);
+                    }
+                }
+            }
+
+            if root.controlled: Label {
+                text: @tr("What the output is given while its source has no value:\na sensor that has failed, or a software sensor that is not being fed.");
+            }
+
+            if root.controlled: HorizontalLayout {
+                spacing: 15px;
+                height: 25px;
+                Label {
+                    text: @tr("Fallback power in %");
+                }
+
+                fallback-field := NumberField {
+                    refuse-outside: true;
+                    value: root.fan.fallback;
+                    scale: 100;
+                    maximum: 10000;
+                    edited(value) => {
+                        Octo.set-fan(root.index, "fallback-power", value);
+                    }
+                }
+
+                Label {
+                    text: "%";
+                }
+
+                Slider {
+                    value: root.fan.fallback;
+                    maximum: 10000;
+                    step: 100;
+                    edited(value) => {
+                        Octo.set-fan(root.index, "fallback-power", value);
+                    }
+                }
+            }
+        }
+    }
+}

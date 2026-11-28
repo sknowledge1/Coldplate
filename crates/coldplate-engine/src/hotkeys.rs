@@ -1,0 +1,483 @@
+use std::collections::{HashMap, VecDeque};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::{Deed, Hotkey};
+use zbus::blocking::{Connection, MessageIterator};
+use zbus::zvariant::{ObjectPath, OwnedValue, Value};
+use zbus::{MatchRule, message};
+
+const PORTAL: &str = "org.freedesktop.portal.Desktop";
+const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
+const SHORTCUTS: &str = "org.freedesktop.portal.GlobalShortcuts";
+const REQUEST: &str = "org.freedesktop.portal.Request";
+const APP_ID: &str = "io.github.sknowledge1.Coldplate";
+const PATIENCE: Duration = Duration::from_secs(5);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Report {
+    Bound(bool),
+    Pressed(String),
+    Note(String),
+}
+
+type Results = HashMap<String, OwnedValue>;
+
+enum Message {
+    Want {
+        hotkeys: Vec<Hotkey>,
+        ask: bool,
+    },
+    Response {
+        path: String,
+        code: u32,
+        results: Results,
+    },
+    Activated {
+        id: String,
+    },
+}
+
+pub fn ids(hotkeys: &[Hotkey]) -> Vec<String> {
+    let mut seen: HashMap<u8, u32> = HashMap::new();
+    hotkeys
+        .iter()
+        .enumerate()
+        .map(|(position, hotkey)| {
+            if !hotkey.id.is_empty() {
+                return hotkey.id.clone();
+            }
+            let loads = hotkey.actions.iter().find_map(|deed| match deed {
+                Deed::GlobalProfile { profile } => Some(*profile),
+                _ => None,
+            });
+            let Some(profile) = loads else {
+                return format!("hotkey-{}", position + 1);
+            };
+            let count = seen.entry(profile).or_insert(0);
+            *count += 1;
+            if *count == 1 {
+                format!("profile-{profile}")
+            } else {
+                format!("profile-{profile}-{count}")
+            }
+        })
+        .collect()
+}
+
+pub fn trigger(keys: &str) -> String {
+    let parts: Vec<&str> = keys
+        .split('+')
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .collect();
+    let Some((key, modifiers)) = parts.split_last() else {
+        return String::new();
+    };
+    let mut written: Vec<String> = modifiers
+        .iter()
+        .map(|modifier| match modifier.to_uppercase().as_str() {
+            "CTRL" | "CONTROL" | "STRG" => "CTRL".to_string(),
+            "SUPER" | "META" | "WIN" | "LOGO" => "LOGO".to_string(),
+            other => other.to_string(),
+        })
+        .collect();
+    let mut letters = key.chars();
+    written.push(match (letters.next(), letters.next()) {
+        (Some(letter), None) if letter.is_alphabetic() => letter.to_lowercase().to_string(),
+        _ if key.len() <= 3 && key.to_uppercase().starts_with('F') => key.to_uppercase(),
+        _ => match key.to_uppercase().as_str() {
+            "SPACE" => "space",
+            "TAB" => "Tab",
+            "ENTER" | "RETURN" => "Return",
+            "ESC" | "ESCAPE" => "Escape",
+            "BACKSPACE" => "BackSpace",
+            "INSERT" => "Insert",
+            "DELETE" => "Delete",
+            "HOME" => "Home",
+            "END" => "End",
+            "PAGEUP" => "Page_Up",
+            "PAGEDOWN" => "Page_Down",
+            "LEFT" => "Left",
+            "RIGHT" => "Right",
+            "UP" => "Up",
+            "DOWN" => "Down",
+            "PAUSE" => "Pause",
+            "PRINT" => "Print",
+            _ => key,
+        }
+        .to_string(),
+    });
+    written.join("+")
+}
+
+fn request_path(unique_name: &str, token: &str) -> String {
+    format!(
+        "/org/freedesktop/portal/desktop/request/{}/{token}",
+        unique_name.trim_start_matches(':').replace('.', "_")
+    )
+}
+
+fn shortcuts_in(results: &Results) -> HashMap<String, String> {
+    let mut found = HashMap::new();
+    let Some(Value::Array(shortcuts)) = results.get("shortcuts").map(|value| &**value) else {
+        return found;
+    };
+    for shortcut in shortcuts.inner() {
+        let Value::Structure(shortcut) = shortcut else {
+            continue;
+        };
+        let [Value::Str(id), Value::Dict(details)] = shortcut.fields() else {
+            continue;
+        };
+        let keys = details
+            .iter()
+            .find_map(|(key, value)| {
+                let Value::Str(key) = key else {
+                    return None;
+                };
+                if key.as_str() != "trigger_description" {
+                    return None;
+                }
+                match value {
+                    Value::Value(inner) => match &**inner {
+                        Value::Str(text) => Some(text.to_string()),
+                        _ => None,
+                    },
+                    Value::Str(text) => Some(text.to_string()),
+                    _ => None,
+                }
+            })
+            .unwrap_or_default();
+        found.insert(id.to_string(), keys);
+    }
+    found
+}
+
+pub struct Keys {
+    sender: Sender<Message>,
+}
+
+impl Keys {
+    pub fn start(report: impl Fn(Report) + Send + 'static) -> Self {
+        let (sender, inbox) = mpsc::channel();
+        let own = sender.clone();
+        thread::spawn(move || {
+            Worker {
+                inbox,
+                own,
+                later: VecDeque::new(),
+                report: Box::new(report),
+                connection: None,
+                session: None,
+                wanted: Vec::new(),
+                binding: None,
+                requests: 0,
+            }
+            .run();
+        });
+        Self { sender }
+    }
+
+    pub fn want(&self, hotkeys: Vec<Hotkey>, ask: bool) {
+        let _ = self.sender.send(Message::Want { hotkeys, ask });
+    }
+}
+
+struct Worker {
+    inbox: Receiver<Message>,
+    own: Sender<Message>,
+    later: VecDeque<Message>,
+    report: Box<dyn Fn(Report) + Send>,
+    connection: Option<Connection>,
+    session: Option<String>,
+    wanted: Vec<(String, String)>,
+    binding: Option<String>,
+    requests: u32,
+}
+
+impl Worker {
+    fn run(mut self) {
+        loop {
+            let message = match self.later.pop_front() {
+                Some(message) => message,
+                None => match self.inbox.recv() {
+                    Ok(message) => message,
+                    Err(_) => return,
+                },
+            };
+            match message {
+                Message::Want { hotkeys, ask } => {
+                    if let Err(problem) = self.want(&hotkeys, ask) {
+                        // i18n: a line of the event log; {0} says what went wrong
+                        (self.report)(Report::Note(trf(
+                            "The desktop cannot be asked for hotkeys: {0}",
+                            &[&problem],
+                        )));
+                        (self.report)(Report::Bound(false));
+                    }
+                }
+                Message::Response {
+                    path,
+                    code,
+                    results,
+                } => {
+                    if self.binding.as_deref() == Some(path.as_str()) {
+                        self.binding = None;
+                        self.bind_answered(code, &results);
+                    }
+                }
+                Message::Activated { id } => {
+                    if self.wanted.iter().any(|(known, _)| *known == id) {
+                        (self.report)(Report::Pressed(id));
+                    }
+                }
+            }
+        }
+    }
+
+    fn connect(&mut self) -> Result<Connection, String> {
+        if let Some(connection) = &self.connection {
+            return Ok(connection.clone());
+        }
+        let connection = Connection::session().map_err(|error| error.to_string())?;
+        let rule = MatchRule::builder()
+            .msg_type(message::Type::Signal)
+            .path_namespace(PORTAL_PATH)
+            .map_err(|error| error.to_string())?
+            .build();
+        let signals = MessageIterator::for_match_rule(rule, &connection, Some(64))
+            .map_err(|error| error.to_string())?;
+        let own = self.own.clone();
+        thread::spawn(move || {
+            for signal in signals.flatten() {
+                let header = signal.header();
+                let (Some(interface), Some(member)) = (header.interface(), header.member()) else {
+                    continue;
+                };
+                let message = match (interface.as_str(), member.as_str()) {
+                    (REQUEST, "Response") => signal
+                        .body()
+                        .deserialize::<(u32, Results)>()
+                        .ok()
+                        .zip(header.path())
+                        .map(|((code, results), path)| Message::Response {
+                            path: path.to_string(),
+                            code,
+                            results,
+                        }),
+                    (SHORTCUTS, "Activated") => signal
+                        .body()
+                        .deserialize::<(ObjectPath<'_>, String, u64, Results)>()
+                        .ok()
+                        .map(|(_, id, _, _)| Message::Activated { id }),
+                    _ => None,
+                };
+                if let Some(message) = message
+                    && own.send(message).is_err()
+                {
+                    return;
+                }
+            }
+        });
+        let nothing: HashMap<&str, Value<'_>> = HashMap::new();
+        let _ = connection.call_method(
+            Some(PORTAL),
+            PORTAL_PATH,
+            Some("org.freedesktop.host.portal.Registry"),
+            "Register",
+            &(APP_ID, nothing),
+        );
+        self.connection = Some(connection.clone());
+        Ok(connection)
+    }
+
+    fn token(&mut self) -> String {
+        self.requests += 1;
+        format!("coldplate{}", self.requests)
+    }
+
+    fn answer_at(connection: &Connection, token: &str) -> String {
+        let name = connection
+            .unique_name()
+            .map_or_else(String::new, ToString::to_string);
+        request_path(&name, token)
+    }
+
+    fn answer(&mut self, path: &str) -> Result<(u32, Results), String> {
+        let until = Instant::now() + PATIENCE;
+        loop {
+            let left = until.saturating_duration_since(Instant::now());
+            match self.inbox.recv_timeout(left) {
+                Ok(Message::Response {
+                    path: answered,
+                    code,
+                    results,
+                }) if answered == path => return Ok((code, results)),
+                Ok(other) => self.later.push_back(other),
+                Err(RecvTimeoutError::Timeout) => {
+                    // i18n: after "The desktop cannot be asked for hotkeys:"
+                    return Err(tr("the desktop did not answer"));
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    // i18n: after "The desktop cannot be asked for hotkeys:"
+                    return Err(tr("the service is stopping"));
+                }
+            }
+        }
+    }
+
+    fn session(&mut self, connection: &Connection) -> Result<String, String> {
+        if let Some(session) = &self.session {
+            return Ok(session.clone());
+        }
+        let token = self.token();
+        let options: HashMap<&str, Value<'_>> = HashMap::from([
+            ("handle_token", Value::from(token.as_str())),
+            ("session_handle_token", Value::from("coldplate")),
+        ]);
+        let path = Self::answer_at(connection, &token);
+        connection
+            .call_method(
+                Some(PORTAL),
+                PORTAL_PATH,
+                Some(SHORTCUTS),
+                "CreateSession",
+                &(options,),
+            )
+            .map_err(|error| error.to_string())?;
+        let (code, results) = self.answer(&path)?;
+        if code != 0 {
+            // i18n: after "The desktop cannot be asked for hotkeys:"
+            return Err(tr("the desktop refused to keep hotkeys for Coldplate"));
+        }
+        let session = match results.get("session_handle").map(|value| &**value) {
+            Some(Value::Str(session)) => session.to_string(),
+            Some(Value::ObjectPath(session)) => session.to_string(),
+            _ => {
+                // i18n: after "The desktop cannot be asked for hotkeys:"
+                return Err(tr("the desktop did not say where it keeps the hotkeys"));
+            }
+        };
+        self.session = Some(session.clone());
+        Ok(session)
+    }
+
+    fn want(&mut self, hotkeys: &[Hotkey], ask: bool) -> Result<(), String> {
+        self.wanted = ids(hotkeys)
+            .into_iter()
+            .zip(hotkeys)
+            .map(|(id, hotkey)| (id, hotkey.name.trim().to_string()))
+            .collect();
+        if hotkeys.is_empty() {
+            (self.report)(Report::Bound(false));
+            return Ok(());
+        }
+        let connection = self.connect()?;
+        let session = self.session(&connection)?;
+        let session_path =
+            ObjectPath::try_from(session.as_str()).map_err(|error| error.to_string())?;
+
+        if !ask {
+            let token = self.token();
+            let options: HashMap<&str, Value<'_>> =
+                HashMap::from([("handle_token", Value::from(token.as_str()))]);
+            let path = Self::answer_at(&connection, &token);
+            connection
+                .call_method(
+                    Some(PORTAL),
+                    PORTAL_PATH,
+                    Some(SHORTCUTS),
+                    "ListShortcuts",
+                    &(&session_path, options),
+                )
+                .map_err(|error| error.to_string())?;
+            let (code, results) = self.answer(&path)?;
+            let known = if code == 0 {
+                shortcuts_in(&results)
+            } else {
+                HashMap::new()
+            };
+            let all_taken = self
+                .wanted
+                .iter()
+                .all(|(id, _)| known.get(id).is_some_and(|keys| !keys.is_empty()));
+            (self.report)(Report::Bound(all_taken));
+            return Ok(());
+        }
+
+        let described: Vec<(String, String, String)> = self
+            .wanted
+            .iter()
+            .zip(hotkeys)
+            .map(|((id, name), hotkey)| {
+                let description = if name.is_empty() {
+                    id.clone()
+                } else {
+                    name.clone()
+                };
+                (id.clone(), description, trigger(&hotkey.keys))
+            })
+            .collect();
+        let shortcuts: Vec<(&str, HashMap<&str, Value<'_>>)> = described
+            .iter()
+            .map(|(id, description, keys)| {
+                let mut details =
+                    HashMap::from([("description", Value::from(description.as_str()))]);
+                if !keys.is_empty() {
+                    details.insert("preferred_trigger", Value::from(keys.as_str()));
+                }
+                (id.as_str(), details)
+            })
+            .collect();
+        let token = self.token();
+        let options: HashMap<&str, Value<'_>> =
+            HashMap::from([("handle_token", Value::from(token.as_str()))]);
+        let path = Self::answer_at(&connection, &token);
+        connection
+            .call_method(
+                Some(PORTAL),
+                PORTAL_PATH,
+                Some(SHORTCUTS),
+                "BindShortcuts",
+                &(&session_path, shortcuts, "", options),
+            )
+            .map_err(|error| error.to_string())?;
+        self.binding = Some(path);
+        (self.report)(Report::Bound(false));
+        Ok(())
+    }
+
+    fn bind_answered(&mut self, code: u32, results: &Results) {
+        if code != 0 {
+            // i18n: a line of the event log
+            (self.report)(Report::Note(tr(
+                "The desktop did not take the hotkeys: the request was turned down",
+            )));
+            (self.report)(Report::Bound(false));
+            return;
+        }
+        let taken = shortcuts_in(results);
+        let mut keys: Vec<String> = self
+            .wanted
+            .iter()
+            .filter_map(|(id, name)| {
+                let keys = taken.get(id).filter(|keys| !keys.is_empty())?;
+                // i18n: {0} is a combination of keys, {1} the name of the hotkey it is for
+                Some(trf("{0} for {1}", &[keys, &format!("{name:?}")]))
+            })
+            .collect();
+        keys.sort();
+        let all_taken = keys.len() == self.wanted.len();
+        if !keys.is_empty() {
+            // i18n: a line of the event log; {0} lists the keys and what each is for
+            (self.report)(Report::Note(trf(
+                "The desktop took the hotkeys: {0}",
+                &[&keys.join(", ")],
+            )));
+        }
+        (self.report)(Report::Bound(all_taken));
+    }
+}

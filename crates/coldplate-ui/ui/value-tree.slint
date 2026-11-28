@@ -1,0 +1,165 @@
+import { Theme } from "theme.slint";
+import { TextField } from "widgets.slint";
+import { Data, Octo, Pages, Play } from "state.slint";
+
+component MiniButton inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    width: 20px;
+    height: 18px;
+    border-radius: 3px;
+    background: touch.has-hover ? Theme.selection : Theme.field;
+    Text {
+        text: root.text;
+        font-size: 10px;
+        color: touch.has-hover ? Theme.selection-text : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component Check inherits Rectangle {
+    in property <bool> on;
+    callback clicked;
+    width: 16px;
+    height: 16px;
+    border-radius: 2px;
+    border-width: 1px;
+    border-color: touch.has-hover ? Theme.bright : Theme.text-dim;
+    background: root.on ? Theme.accent : Theme.check;
+    if root.on: Path {
+        width: 10px;
+        height: 8px;
+        commands: "M0 4 L4 8 L10 0";
+        stroke: Theme.on-accent;
+        stroke-width: 2px;
+        fill: transparent;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component ValueTree inherits Rectangle {
+    in property <int> mode;
+    min-height: 100px;
+
+    VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            height: 25px;
+            spacing: 6px;
+            Text {
+                text: "⌕";
+                font-size: 17px;
+                color: Theme.text-dim;
+                vertical-alignment: center;
+            }
+
+            search-field := TextField {
+                width: 240px;
+                live: true;
+                edited(text) => {
+                    Data.search(text);
+                }
+            }
+
+            Rectangle { }
+        }
+
+        Flickable {
+            interactive: false;
+            content-height: Data.rows.length * 22px;
+            for row[index] in Data.rows: value-row := Rectangle {
+                y: index * 22px;
+                height: 22px;
+                background: !row.folder && root.mode == 0 && Data.selected == row.id ? Theme.nav-selected : row-touch.has-hover ? Theme.row-hover : transparent;
+
+                row-touch := TouchArea {
+                    clicked => {
+                        if row.folder {
+                            Data.toggle-folder(row.id);
+                        } else if root.mode == 0 {
+                            Data.select(row.id);
+                        } else if root.mode == 1 {
+                            Data.toggle-logged(row.id);
+                        } else if root.mode == 2 {
+                            Data.toggle-exported(row.id);
+                        } else if root.mode == 7 {
+                            Play.pick(row.id);
+                        } else if root.mode == 8 {
+                            Octo.pick-override(row.id);
+                        } else if root.mode == 6 {
+                            Pages.bind-selected(row.id);
+                        }
+                    }
+                }
+
+                if row.folder: Path {
+                    x: 4px + row.depth * 14px;
+                    y: 8px;
+                    width: 7px;
+                    height: 7px;
+                    commands: row.open ? "M0 0 L10 0 L5 8 Z" : "M0 0 L8 5 L0 10 Z";
+                    fill: Theme.text-dim;
+                    stroke-width: 0px;
+                }
+                if !row.folder && root.mode == 1: Check {
+                    x: 2px + row.depth * 14px;
+                    y: 3px;
+                    on: row.logged;
+                    clicked => {
+                        Data.toggle-logged(row.id);
+                    }
+                }
+                if !row.folder && root.mode == 2: Check {
+                    x: 2px + row.depth * 14px;
+                    y: 3px;
+                    on: row.exported;
+                    clicked => {
+                        Data.toggle-exported(row.id);
+                    }
+                }
+                Text {
+                    x: 22px + row.depth * 14px;
+                    width: parent.width - self.x - (root.mode == 3 ? 130px : 110px);
+                    height: parent.height;
+                    text: row.name;
+                    font-size: 12px;
+                    font-weight: row.folder ? 600 : 400;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                if !row.folder: Text {
+                    x: 0px;
+                    width: parent.width - (root.mode == 3 ? 34px : 10px);
+                    height: parent.height;
+                    text: row.value;
+                    font-size: 12px;
+                    color: Theme.text;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+                if !row.folder && root.mode == 3: add-value := MiniButton {
+                    x: parent.width - 26px;
+                    y: 2px;
+                    text: "+";
+                    clicked => {
+                        Pages.add-element(Pages.add-kind, row.id);
+                    }
+                }
+            }
+        }
+    }
+}

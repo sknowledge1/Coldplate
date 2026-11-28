@@ -1,0 +1,40 @@
+name: Device support
+description: You own an Aqua Computer device that Coldplate cannot set up yet
+title: "Support for <device>"
+labels: ["device"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Coldplate learns a device from what it sends, so a report from your device is what gets things started.
+        `coldplatectl probe` reads only; it writes nothing to any device.
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: The name on the device or its box, and its firmware version if you know it
+    validations:
+      required: true
+  - type: textarea
+    id: probe
+    attributes:
+      label: Output of `coldplatectl probe`
+      description: |
+        From the Flatpak: `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate probe`.
+        The report leaves out your device's serial number, so it can be pasted as it is.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: readings
+    attributes:
+      label: What the device read at that moment
+      description: Any values you know for the moment of the report (temperatures, speeds, flow, what is connected to which output). They help to find where each value sits.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: How far you would like to go
+      options:
+        - label: I can run commands and report what they print
+        - label: I can try out builds on my device
+        - label: I would like to write the code (see docs/adding-a-device.md)

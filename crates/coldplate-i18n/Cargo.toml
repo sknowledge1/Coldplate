@@ -1,0 +1,9 @@
+[package]
+name = "coldplate-i18n"
+description = "The language of the texts Coldplate shows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]

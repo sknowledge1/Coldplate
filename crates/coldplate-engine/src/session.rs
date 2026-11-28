@@ -1,0 +1,5185 @@
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::fs;
+use std::io;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+pub use coldplate_device::octo::Error as DeviceError;
+use coldplate_device::octo::SAVE_DELAY;
+use coldplate_ipc::i18n::{tr, tr_static, trf};
+use coldplate_ipc::logfile::{self, LogFile};
+use coldplate_ipc::play::{MQTT_TEST_TOPIC, is_id};
+use coldplate_ipc::values::{self, STATE_PREFIX, Source};
+use coldplate_ipc::{
+    AccountKind, Accounts, Action, ChangedNotice, Deed, DeviceInfo, Event, ExportFormat, ExportSet,
+    FanOverride, GlobalProfiles, HostSensorInfo, Hotkey, InputControl, InputValue, LOG_INTERVAL,
+    LOG_KEEP, LogSet, LogState, OutputAction, Payload, Power, Request, RestartChoice, Sample,
+    SeenDevice, SensorScaling, ServiceSettings, Unit, VirtualSensor, hex, i18n,
+};
+use coldplate_proto::octo::{
+    FIRST_STRIP_CHANNEL, Fan, MAX_NAME_LEN, NameSlot, Names, OVERRIDE_CHANNELS, Override,
+    SOFTWARE_SENSOR_LIMIT, STRIP_COUNT, Setting, Settings, SoftwareSensor, SoftwareSensorValue,
+    Status, Temperature,
+};
+
+use crate::config::Config;
+use crate::datalog::{DataLog, LogFiles};
+use crate::effects::{Doer, Errand, Failure, Mail, Message, Note, Shown};
+use crate::events::{Category, EventLog};
+use crate::guard;
+use crate::logread::{LogReads, Read};
+use crate::mqtt::{Datum, json_payload};
+use crate::play::Runtime;
+use crate::profiles::{PROFILE_COUNT, ProfileStore};
+use crate::state::State;
+
+const HISTORY_LEN: usize = 900;
+const PRUNE_INTERVAL: u64 = 180;
+const MOST_VALUES: usize = 256;
+const MOST_OF_A_KIND: usize = 64;
+const MOST_NAME_LEN: usize = 60;
+const MOST_CONTROLS: usize = 16;
+const MOST_DEEDS: usize = 16;
+const SHUTDOWN_GUARD: u64 = 600;
+const SHUTDOWN_STREAK: u32 = 3;
+const MAINTENANCE_HOLD: u64 = 60;
+const PUT_BACK_LIMIT: usize = 3;
+const WRITTEN_KEPT: usize = 64;
+const PUT_BACK_SPAN: Duration = Duration::from_secs(600);
+const VIRTUAL_LIMIT: f64 = 9.0e15;
+const SOFTWARE_SOURCE_FIRST: i32 = 5;
+
+pub trait Port {
+    fn read_settings(&mut self) -> Result<Settings, DeviceError>;
+    fn write_settings(&mut self, settings: &Settings) -> Result<(), DeviceError>;
+    fn read_names(&mut self) -> Result<Names, DeviceError>;
+    fn query(&mut self) -> Result<u8, DeviceError>;
+    fn write_names(&mut self, names: &Names) -> Result<(), DeviceError>;
+    fn save(&mut self) -> Result<(), DeviceError>;
+    fn send_software_sensors(
+        &mut self,
+        values: &[Option<SoftwareSensorValue>; SoftwareSensor::COUNT],
+    ) -> Result<(), DeviceError>;
+    fn send_overrides(
+        &mut self,
+        overrides: &[Override; OVERRIDE_CHANNELS],
+    ) -> Result<(), DeviceError>;
+}
+
+struct SaveOwed {
+    serial: String,
+    settings: Settings,
+    names: Names,
+    due: Instant,
+}
+
+struct Device {
+    info: DeviceInfo,
+    settings: Settings,
+    names: Names,
+    profiles: ProfileStore,
+    written: VecDeque<u16>,
+}
+
+#[derive(Debug, Default, PartialEq)]
+pub struct Outcome {
+    pub broadcast: Vec<Event>,
+    pub reply: Vec<Event>,
+}
+
+impl Outcome {
+    fn failed(message: impl Into<String>) -> Self {
+        Self {
+            broadcast: Vec::new(),
+            reply: vec![Event::Failed {
+                message: message.into(),
+            }],
+        }
+    }
+
+    fn done(events: Vec<Event>) -> Self {
+        Self {
+            broadcast: events,
+            reply: vec![Event::Done],
+        }
+    }
+}
+
+pub struct Session {
+    config: Config,
+    config_path: Option<PathBuf>,
+    data_dir: PathBuf,
+    hardware: Vec<HostSensorInfo>,
+    host_sensors: Vec<HostSensorInfo>,
+    device: Option<Device>,
+    device_problem: Option<String>,
+    history: VecDeque<Sample>,
+    save_at: Option<Instant>,
+    save_owed: Option<SaveOwed>,
+    logs: HashMap<String, DataLog>,
+    prune_at: u64,
+    exported_at: HashMap<String, u64>,
+    export_problems: BTreeMap<String, String>,
+    runtime: Runtime,
+    input_values: Vec<f64>,
+    virtual_last: Vec<Option<i64>>,
+    reading: (Option<Status>, Vec<Option<i64>>),
+    active_profile: u8,
+    start_profile: Option<u8>,
+    state: State,
+    events: EventLog,
+    outputs: EventLog,
+    doer: Box<dyn Doer>,
+    started: Option<u64>,
+    hotkeys_bound: bool,
+    rules_met: Vec<Option<bool>>,
+    hold_until: Option<u64>,
+    hold_from_next: bool,
+    seen: Vec<SeenDevice>,
+    quit: bool,
+    rediscover: bool,
+    fresh: bool,
+    reopen: bool,
+    put_backs: VecDeque<Instant>,
+    exporting: Vec<(std::path::PathBuf, std::thread::JoinHandle<io::Result<()>>)>,
+    reads: LogReads,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Chosen {
+    Hand,
+    Again,
+    Rule,
+    Start,
+}
+
+fn lend<'a>(port: &'a mut Option<&mut dyn Port>) -> Option<&'a mut dyn Port> {
+    match port {
+        Some(port) => Some(&mut **port),
+        None => None,
+    }
+}
+
+fn state_sensors() -> Vec<HostSensorInfo> {
+    let sensor = |id: &str, name: &str| HostSensorInfo {
+        id: format!("{STATE_PREFIX}octo/{id}"),
+        name: name.to_string(),
+        unit: Unit::Number,
+        folder: Vec::new(),
+    };
+    vec![
+        // i18n: a value of the device: 0, 1 after an alarm, 2 during one
+        sensor("alarm", &tr("Alarm state")),
+        // i18n: a value of the device: the number of the profile it is in
+        sensor("profile", &tr("Profile")),
+    ]
+}
+
+fn global_profile_sensor() -> HostSensorInfo {
+    HostSensorInfo {
+        id: GLOBAL_PROFILE.to_string(),
+        // i18n: a value: the number of the global profile that is active, -1 for none
+        name: tr("Global profile"),
+        unit: Unit::Number,
+        folder: vec!["Coldplate".to_string()],
+    }
+}
+
+const GLOBAL_PROFILE: &str = "coldplate/global-profile";
+
+fn software_sensor_value(
+    hundredths: i64,
+    unit: Unit,
+    scaling: SensorScaling,
+) -> SoftwareSensorValue {
+    let value = values::to_held_unit(
+        hundredths as f64 / 100.0 * scaling.scale + scaling.offset,
+        unit,
+    );
+    let shifted = value * 10f64.powi(i32::from(values::places_sent(unit)));
+    // Recorded: cut toward zero, not rounded; the 1e-6 stops 12.34 losing a unit to binary.
+    let cut = (shifted + shifted.signum() * 1e-6).trunc();
+    let limit = f64::from(SOFTWARE_SENSOR_LIMIT);
+    let raw = cut.clamp(-limit, limit) as i16;
+    match values::held_unit(unit) {
+        Unit::Celsius => SoftwareSensorValue::Temperature(Temperature(raw)),
+        Unit::Percent => SoftwareSensorValue::Percent(raw),
+        Unit::Rpm => SoftwareSensorValue::Rpm(raw),
+        Unit::LitrePerHour => SoftwareSensorValue::Flow(raw),
+        Unit::Watt => SoftwareSensorValue::Watts(raw),
+        _ => SoftwareSensorValue::Number(raw),
+    }
+}
+
+fn followed_software_sensors(settings: &Settings) -> [bool; SoftwareSensor::COUNT] {
+    let mut followed = [false; SoftwareSensor::COUNT];
+    for fan in Fan::all() {
+        let source = settings.get(Setting::Source(fan));
+        if let Some(sensor) = source
+            .checked_sub(SOFTWARE_SOURCE_FIRST)
+            .and_then(|index| usize::try_from(index).ok())
+            .and_then(|index| followed.get_mut(index))
+        {
+            *sensor = true;
+        }
+    }
+    followed
+}
+
+fn plain_number(value: f64) -> String {
+    let text = format!("{value:.2}");
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+fn in_quotes(text: &str) -> String {
+    format!("{text:?}")
+}
+
+fn message_of(action: &Action) -> Option<&str> {
+    let message = match action {
+        Action::Popup { title, text, .. } | Action::Notification { title, text, .. } => {
+            if text.trim().is_empty() { title } else { text }
+        }
+        Action::Email { subject, text, .. } => {
+            if text.trim().is_empty() {
+                subject
+            } else {
+                text
+            }
+        }
+        Action::Log { text } | Action::Journal { text } => text,
+        Action::Mqtt { payload, .. } => payload,
+        _ => return None,
+    };
+    Some(message.as_str()).filter(|message| !message.trim().is_empty())
+}
+
+fn name_ok(name: &str) -> bool {
+    !name.trim().is_empty() && name.chars().count() <= MOST_NAME_LEN
+}
+
+fn xml_text(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+impl Session {
+    pub fn new(
+        mut config: Config,
+        config_path: Option<PathBuf>,
+        data_dir: PathBuf,
+        hardware: Vec<HostSensorInfo>,
+        doer: Box<dyn Doer>,
+    ) -> Self {
+        let mut state = State::load(Some(data_dir.join("state.json")));
+        let events = EventLog::of(Category::Service, &data_dir, config.service.log_service);
+        let outputs = EventLog::of(Category::Outputs, &data_dir, config.service.log_outputs);
+        if config.service.guard_shutdown && state.stored.shutdowns >= SHUTDOWN_STREAK {
+            config.service.maintenance = true;
+            state.stored.shutdowns = 0;
+            state.touch(Instant::now());
+            events.note(&tr(
+                "An output action has shut the computer down three times in a row. \
+                 Maintenance mode is on; switch it off on the Service page.",
+            ));
+            if let Some(path) = &config_path
+                && let Err(error) = config.save(path)
+            {
+                // i18n: {0} is a file, {1} what the system said went wrong
+                events.note(&trf("Cannot save {0}: {1}", &[&path.display(), &error]));
+            }
+        }
+        let input_values = Self::starting_inputs(&config.play.inputs, &state);
+        let profiles = &config.play.profiles;
+        let start_profile = (!profiles.automatic).then(|| {
+            Some(state.stored.profile)
+                .filter(|profile| profiles.restore && profiles.has(*profile))
+                .unwrap_or_else(|| profiles.default_or_first())
+        });
+        let log_dir = data_dir.join("log");
+        if let Ok(entries) = fs::read_dir(&log_dir) {
+            let old: Vec<PathBuf> = entries
+                .flatten()
+                .map(|entry| entry.path())
+                .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "csv"))
+                .collect();
+            if !old.is_empty() && fs::create_dir_all(log_dir.join("log")).is_ok() {
+                for path in old {
+                    if let Some(name) = path.file_name() {
+                        let _ = fs::rename(&path, log_dir.join("log").join(name));
+                    }
+                }
+            }
+        }
+        let logs = config
+            .logs
+            .iter()
+            .map(|log| (log.id.clone(), DataLog::new(log_dir.join(&log.id))))
+            .collect();
+        let mut session = Self {
+            host_sensors: Self::all_sensors(&hardware, &config),
+            runtime: Runtime::new(&config.play),
+            virtual_last: Self::starting_sensors(
+                &config.play.sensors,
+                &state,
+                config.service.running().virtual_sensors,
+            ),
+            reading: (None, Vec::new()),
+            hardware,
+            device_problem: None,
+            config,
+            config_path,
+            data_dir,
+            device: None,
+            history: VecDeque::new(),
+            save_at: None,
+            save_owed: None,
+            logs,
+            prune_at: 0,
+            exported_at: HashMap::new(),
+            export_problems: BTreeMap::new(),
+            input_values,
+            active_profile: 0,
+            start_profile,
+            state,
+            events,
+            outputs,
+            doer,
+            started: None,
+            hotkeys_bound: false,
+            rules_met: Vec::new(),
+            hold_until: None,
+            hold_from_next: false,
+            seen: Vec::new(),
+            quit: false,
+            rediscover: false,
+            fresh: false,
+            reopen: false,
+            put_backs: VecDeque::new(),
+            exporting: Vec::new(),
+            reads: LogReads::default(),
+        };
+        session.remember_software_units(Instant::now());
+        session
+    }
+
+    fn starting_inputs(inputs: &[InputValue], state: &State) -> Vec<f64> {
+        inputs
+            .iter()
+            .map(|input| {
+                let kept = state
+                    .stored
+                    .inputs
+                    .get(&input.id)
+                    .copied()
+                    .filter(|_| input.restore);
+                input.fitted(kept.unwrap_or(input.startup))
+            })
+            .collect()
+    }
+
+    fn starting_sensors(
+        sensors: &[VirtualSensor],
+        state: &State,
+        running: bool,
+    ) -> Vec<Option<i64>> {
+        sensors
+            .iter()
+            .map(|sensor| {
+                state
+                    .stored
+                    .kept
+                    .get(&sensor.id)
+                    .filter(|_| running && sensor.keep && sensor.active)
+                    .map(|kept| (kept * 100.0).round() as i64)
+            })
+            .collect()
+    }
+
+    fn all_sensors(hardware: &[HostSensorInfo], config: &Config) -> Vec<HostSensorInfo> {
+        let mut all = hardware.to_vec();
+        all.extend(state_sensors());
+        all.push(global_profile_sensor());
+        all.extend(config.play.inputs.iter().map(|input| HostSensorInfo {
+            id: input.host_id(),
+            name: input.name.clone(),
+            unit: input.unit,
+            folder: Vec::new(),
+        }));
+        all.extend(config.play.sensors.iter().map(|sensor| HostSensorInfo {
+            id: sensor.host_id(),
+            name: sensor.name.clone(),
+            unit: sensor.unit,
+            folder: Vec::new(),
+        }));
+        all
+    }
+
+    pub fn quit_requested(&self) -> bool {
+        self.quit
+    }
+
+    pub fn monitor(&self) -> coldplate_ipc::Monitor {
+        self.config.service.monitor
+    }
+
+    pub fn service_settings(&self) -> &ServiceSettings {
+        &self.config.service
+    }
+
+    pub fn start_delay(&self) -> u32 {
+        self.config.service.start_delay
+    }
+
+    pub fn take_rediscover(&mut self) -> bool {
+        std::mem::take(&mut self.rediscover)
+    }
+
+    pub fn set_hardware(&mut self, hardware: Vec<HostSensorInfo>) -> Vec<Event> {
+        self.hardware = hardware;
+        self.sensors_changed()
+    }
+
+    pub fn set_seen(&mut self, seen: Vec<SeenDevice>) -> Vec<Event> {
+        if self.seen == seen {
+            return Vec::new();
+        }
+        self.seen = seen;
+        vec![Event::Devices {
+            devices: self.seen.clone(),
+        }]
+    }
+
+    pub fn set_hotkeys_bound(&mut self, bound: bool) -> Vec<Event> {
+        if self.hotkeys_bound == bound {
+            return Vec::new();
+        }
+        self.hotkeys_bound = bound;
+        vec![self.hotkeys_event()]
+    }
+
+    pub fn hotkeys(&self) -> &[Hotkey] {
+        &self.config.play.hotkeys
+    }
+
+    pub fn note(&self, text: &str) {
+        self.events.note(text);
+    }
+
+    fn sensors_changed(&mut self) -> Vec<Event> {
+        let new = Self::all_sensors(&self.hardware, &self.config);
+        let places: Vec<Option<usize>> = new
+            .iter()
+            .map(|sensor| self.host_sensors.iter().position(|old| old.id == sensor.id))
+            .collect();
+        for sample in &mut self.history {
+            sample.host = places
+                .iter()
+                .map(|place| place.and_then(|place| sample.host.get(place).copied().flatten()))
+                .collect();
+        }
+        self.host_sensors = new;
+        let units_changed = self.remember_software_units(Instant::now());
+        let mut events = vec![
+            Event::HostSensors {
+                sensors: self.host_sensors.clone(),
+            },
+            Event::History {
+                samples: self.history.iter().cloned().collect(),
+            },
+        ];
+        if units_changed {
+            events.push(self.software_sensors_event());
+        }
+        events
+    }
+
+    fn feeding_units(&self) -> Vec<Option<Unit>> {
+        values::feeding_unit_all(&self.host_sensors, &self.config.software_sensors)
+    }
+
+    fn remember_software_units(&mut self, now: Instant) -> bool {
+        let feeding = self.feeding_units();
+        let units = &mut self.state.stored.software_units;
+        units.resize(SoftwareSensor::COUNT, None);
+        let mut changed = false;
+        for (kept, unit) in units.iter_mut().zip(feeding) {
+            if unit.is_some() && *kept != unit {
+                *kept = unit;
+                changed = true;
+            }
+        }
+        if changed {
+            self.state.touch(now);
+        }
+        changed
+    }
+
+    fn software_units(&self) -> Vec<Option<Unit>> {
+        self.feeding_units()
+            .into_iter()
+            .enumerate()
+            .map(|(index, unit)| {
+                unit.or_else(|| {
+                    self.state
+                        .stored
+                        .software_units
+                        .get(index)
+                        .copied()
+                        .flatten()
+                })
+            })
+            .collect()
+    }
+
+    fn inputs_event(&self) -> Event {
+        Event::Inputs {
+            inputs: self.config.play.inputs.clone(),
+        }
+    }
+
+    fn virtual_sensors_event(&self) -> Event {
+        Event::VirtualSensors {
+            sensors: self.config.play.sensors.clone(),
+        }
+    }
+
+    fn actions_event(&self) -> Event {
+        Event::Actions {
+            actions: self.config.play.actions.clone(),
+            fired: self.runtime.fired(),
+        }
+    }
+
+    fn global_profiles_event(&self) -> Event {
+        Event::GlobalProfiles {
+            profiles: self.config.play.profiles.clone(),
+            active: self.active_profile,
+        }
+    }
+
+    fn hotkeys_event(&self) -> Event {
+        Event::Hotkeys {
+            hotkeys: self.config.play.hotkeys.clone(),
+            bound: self.hotkeys_bound,
+        }
+    }
+
+    fn service_event(&self) -> Event {
+        Event::Service {
+            settings: self.config.service.clone(),
+            shutdowns: self.state.stored.shutdown_times.clone(),
+        }
+    }
+
+    fn accounts_event(&self) -> Event {
+        Event::Accounts {
+            accounts: self.config.accounts.without_passwords(),
+        }
+    }
+
+    fn logs_event(&self) -> Event {
+        Event::Logs {
+            logs: self
+                .config
+                .logs
+                .iter()
+                .map(|log| {
+                    let (since, logged) = self
+                        .logs
+                        .get(&log.id)
+                        .map_or((None, Vec::new()), DataLog::contents);
+                    LogState {
+                        log: log.clone(),
+                        since,
+                        logged,
+                    }
+                })
+                .collect(),
+        }
+    }
+
+    fn exports_event(&self) -> Event {
+        Event::Exports {
+            exports: self.config.exports.clone(),
+            problems: self.export_problems.clone(),
+        }
+    }
+
+    fn commit(&mut self, changed: Config) -> Result<Config, String> {
+        let previous = std::mem::replace(&mut self.config, changed);
+        match self.save_config() {
+            Ok(()) => Ok(previous),
+            Err(message) => {
+                self.config = previous;
+                Err(message)
+            }
+        }
+    }
+
+    fn note_failures(&mut self) {
+        for failure in self.doer.failures() {
+            let line = match failure {
+                Failure::Unit(unit) => {
+                    // i18n: a line of the event log; {0} is the name of a unit of systemd
+                    trf("The systemd unit {0} did not start.", &[&in_quotes(&unit)])
+                }
+                Failure::Journal(text) => {
+                    // i18n: a line of the event log; {0} is the line that was to go into the system's log
+                    trf("Cannot write to the system's log: {0}", &[&text])
+                }
+            };
+            self.outputs
+                .note_as(coldplate_ipc::Category::Error.name(), &line);
+        }
+    }
+
+    fn deliveries(&mut self) -> Vec<Event> {
+        let mut events = Vec::new();
+        for delivery in self.doer.delivered() {
+            match (delivery.errand, delivery.result) {
+                (Errand::Action(_, _), Ok(())) => {}
+                (Errand::Action(kind, name), Err(problem)) => {
+                    let name = in_quotes(&name);
+                    let line = match kind {
+                        // i18n: a line of the event log; {0} is the name of an output action, {1} what went wrong
+                        AccountKind::Mail => trf(
+                            "Output action {0} could not send its e-mail: {1}",
+                            &[&name, &problem],
+                        ),
+                        // i18n: a line of the event log; {0} is the name of an output action, {1} what went wrong
+                        AccountKind::Mqtt => trf(
+                            "Output action {0} could not publish its message: {1}",
+                            &[&name, &problem],
+                        ),
+                    };
+                    self.outputs
+                        .note_as(coldplate_ipc::Category::Error.name(), &line);
+                }
+                (Errand::Test(kind, name), result) => events.push(Event::AccountTest {
+                    kind,
+                    name,
+                    problem: result.err(),
+                }),
+            }
+        }
+        events
+    }
+
+    pub fn exports_finished(&mut self) -> Vec<Event> {
+        self.exports_done(true)
+    }
+
+    fn exports_done(&mut self, wait: bool) -> Vec<Event> {
+        let mut events = Vec::new();
+        let mut running = Vec::new();
+        for (path, thread) in std::mem::take(&mut self.exporting) {
+            if !wait && !thread.is_finished() {
+                running.push((path, thread));
+                continue;
+            }
+            let problem = match thread.join() {
+                Ok(Ok(())) => None,
+                Ok(Err(error)) => Some(error.to_string()),
+                // i18n: why the readings of a value could not be written to a file
+                Err(_) => Some(tr("writing it went wrong")),
+            };
+            if let Some(problem) = &problem {
+                // i18n: a line of the event log; {0} is a file, {1} what went wrong
+                self.events.note(&trf(
+                    "The readings could not be written to {0}: {1}",
+                    &[&path.display(), problem],
+                ));
+            }
+            events.push(Event::LogExported { path, problem });
+        }
+        self.exporting = running;
+        events
+    }
+
+    pub fn log_answers(&mut self, wait: bool) -> Vec<(u64, Event)> {
+        self.reads.answers(wait)
+    }
+
+    pub fn reads_logs(&self) -> bool {
+        self.reads.busy()
+    }
+
+    pub fn left(&mut self, client: u64) {
+        self.reads.left(client);
+    }
+
+    fn read_log(&mut self, client: u64, log: &str, read: Read, replaces: Option<u32>) -> Outcome {
+        let Some(files) = self.logs.get(log) else {
+            return Outcome {
+                broadcast: Vec::new(),
+                reply: vec![read.of_nothing(), Event::Done],
+            };
+        };
+        if self.reads.full() {
+            // i18n: why a chart is not read: too many such requests are waiting
+            return Outcome::failed(tr("Too much is being read from the data logs already."));
+        }
+        match self
+            .reads
+            .ask(client, files.files_to_read(), read, replaces)
+        {
+            Ok(()) => Outcome::done(Vec::new()),
+            // i18n: {0} is what the system said went wrong
+            Err(error) => Outcome::failed(trf("Cannot read the log's data: {0}", &[&error])),
+        }
+    }
+
+    fn test_account(&mut self, kind: AccountKind, name: &str) -> Outcome {
+        let errand = Errand::Test(kind, name.to_string());
+        match kind {
+            AccountKind::Mail => {
+                let Some(account) = self.config.accounts.mail.iter().find(|a| a.name == name)
+                else {
+                    // i18n: {0} is the name of an account
+                    return Outcome::failed(trf(
+                        "There is no e-mail account {0}.",
+                        &[&in_quotes(name)],
+                    ));
+                };
+                let mail = Mail {
+                    to: account.address().to_string(),
+                    to_name: account.name_shown().to_string(),
+                    // i18n: the subject of the test e-mail of an account; {0} is the name of the account
+                    subject: trf("Coldplate e-mail test, {0}", &[&account.name]),
+                    // i18n: all the test e-mail of an account says
+                    text: tr("E-mail test."),
+                };
+                self.doer.mail(account, &mail, errand);
+            }
+            AccountKind::Mqtt => {
+                let Some(account) = self.config.accounts.mqtt.iter().find(|a| a.name == name)
+                else {
+                    // i18n: {0} is the name of an account
+                    return Outcome::failed(trf(
+                        "There is no MQTT account {0}.",
+                        &[&in_quotes(name)],
+                    ));
+                };
+                let message = Message {
+                    topic: MQTT_TEST_TOPIC.to_string(),
+                    payload: format!("Account Test, {}", account.name),
+                    retain: false,
+                };
+                self.doer.mqtt(account, &message, errand);
+            }
+        }
+        Outcome::done(Vec::new())
+    }
+
+    fn readings_of(&self, ids: &[String]) -> Vec<(values::ValueInfo, Option<f64>)> {
+        let device = self
+            .device
+            .as_ref()
+            .map(|device| (device.info.serial.as_str(), &device.names));
+        let known = values::catalogue(&self.host_sensors, device, &self.config.software_sensors);
+        ids.iter()
+            .map(|id| {
+                let info = known
+                    .iter()
+                    .find(|info| &info.id == id)
+                    .cloned()
+                    .unwrap_or_else(|| values::ValueInfo {
+                        id: id.clone(),
+                        path: Vec::new(),
+                        name: id.clone(),
+                        title: id.clone(),
+                        unit: "",
+                        decimals: 2,
+                        scale: 100.0,
+                    });
+                let value = Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                    .and_then(|source| source.read(self.reading.0.as_ref(), &self.reading.1));
+                (info, value)
+            })
+            .collect()
+    }
+
+    fn commit_play(&mut self, changed: Config) -> Result<(), String> {
+        let previous = self.commit(changed)?;
+        let runtime = std::mem::replace(&mut self.runtime, Runtime::new(&self.config.play));
+        self.runtime = runtime.carried_over(&previous.play, &self.config.play);
+        Ok(())
+    }
+
+    fn set_inputs(&mut self, inputs: Vec<InputValue>) -> Outcome {
+        if inputs.len() > MOST_OF_A_KIND {
+            return Outcome::failed(trf(
+                "There can be at most {0} input values.",
+                &[&MOST_OF_A_KIND],
+            ));
+        }
+        for (index, input) in inputs.iter().enumerate() {
+            if !is_id(&input.id) {
+                return Outcome::failed(trf(
+                    "{0} cannot be the ID of an input value; use letters, digits and dashes.",
+                    &[&in_quotes(&input.id)],
+                ));
+            }
+            if inputs[..index].iter().any(|other| other.id == input.id) {
+                return Outcome::failed(trf(
+                    "Two input values have the ID {0}.",
+                    &[&in_quotes(&input.id)],
+                ));
+            }
+            let numbers_ok = input.minimum.is_finite()
+                && input.maximum.is_finite()
+                && input.startup.is_finite()
+                && input.minimum < input.maximum
+                && input.decimals <= 4;
+            let controls_ok = input.controls.len() <= MOST_CONTROLS
+                && input.controls.iter().enumerate().all(|(place, control)| {
+                    is_id(&control.id)
+                        && name_ok(&control.name)
+                        && control.value.is_finite()
+                        && !input.controls[..place]
+                            .iter()
+                            .any(|other| other.id == control.id)
+                });
+            if !name_ok(&input.name) || !numbers_ok || !controls_ok {
+                // i18n: {0} is the name of what is not set up sensibly
+                return Outcome::failed(trf(
+                    "{0} is not set up sensibly.",
+                    &[&in_quotes(&input.name)],
+                ));
+            }
+        }
+        let values: Vec<f64> = inputs
+            .iter()
+            .map(|input| {
+                let before = self
+                    .config
+                    .play
+                    .inputs
+                    .iter()
+                    .position(|other| other.id == input.id)
+                    .and_then(|position| self.input_values.get(position).copied());
+                input.fitted(before.unwrap_or(input.startup))
+            })
+            .collect();
+        let listed_before: Vec<(String, String, Unit)> = self
+            .config
+            .play
+            .inputs
+            .iter()
+            .map(|input| (input.id.clone(), input.name.clone(), input.unit))
+            .collect();
+        let mut changed = self.config.clone();
+        changed.play.inputs = inputs;
+        if let Err(message) = self.commit_play(changed) {
+            return Outcome::failed(message);
+        }
+        self.input_values = values;
+        let listed_now: Vec<(String, String, Unit)> = self
+            .config
+            .play
+            .inputs
+            .iter()
+            .map(|input| (input.id.clone(), input.name.clone(), input.unit))
+            .collect();
+        let mut events = if listed_now == listed_before {
+            Vec::new()
+        } else {
+            self.sensors_changed()
+        };
+        events.push(self.inputs_event());
+        Outcome::done(events)
+    }
+
+    fn set_input(&mut self, id: &str, value: f64, now: Instant) -> Result<(), String> {
+        if !self.config.service.running().inputs {
+            return Err(tr("The input values are switched off."));
+        }
+        let position = self
+            .config
+            .play
+            .inputs
+            .iter()
+            .position(|input| input.id == id)
+            .ok_or_else(|| trf("There is no input value {0}.", &[&in_quotes(id)]))?;
+        if !value.is_finite() {
+            return Err(tr("That is not a number."));
+        }
+        let input = &self.config.play.inputs[position];
+        let fitted = input.fitted(value);
+        self.input_values[position] = fitted;
+        if input.restore {
+            self.state.stored.inputs.insert(input.id.clone(), fitted);
+            self.state.touch(now);
+        }
+        Ok(())
+    }
+
+    fn press_control(&mut self, input: &str, control: &str, now: Instant) -> Result<(), String> {
+        if !self.config.service.running().inputs {
+            return Err(tr("The input values are switched off."));
+        }
+        let position = self
+            .config
+            .play
+            .inputs
+            .iter()
+            .position(|known| known.id == input)
+            .ok_or_else(|| trf("There is no input value {0}.", &[&in_quotes(input)]))?;
+        let known = &self.config.play.inputs[position];
+        let pressed = known
+            .control(control)
+            .filter(|control| control.kind.presses())
+            .ok_or_else(|| {
+                // i18n: {0} is the name of an input value, {1} the ID of a control
+                trf(
+                    "{0} has no button or action {1} to press.",
+                    &[&in_quotes(&known.name), &in_quotes(control)],
+                )
+            })?;
+        let value = known.pressed(pressed, self.input_values[position]);
+        self.set_input(input, value, now)
+    }
+
+    fn set_virtual_sensors(&mut self, sensors: Vec<VirtualSensor>) -> Outcome {
+        if sensors.len() > MOST_OF_A_KIND {
+            return Outcome::failed(trf(
+                "There can be at most {0} virtual sensors.",
+                &[&MOST_OF_A_KIND],
+            ));
+        }
+        for (index, sensor) in sensors.iter().enumerate() {
+            if !is_id(&sensor.id) {
+                return Outcome::failed(trf(
+                    "{0} cannot be the ID of a virtual sensor; use letters, digits and dashes.",
+                    &[&in_quotes(&sensor.id)],
+                ));
+            }
+            if sensors[..index].iter().any(|other| other.id == sensor.id) {
+                return Outcome::failed(trf(
+                    "Two virtual sensors have the ID {0}.",
+                    &[&in_quotes(&sensor.id)],
+                ));
+            }
+            if !name_ok(&sensor.name) {
+                return Outcome::failed(trf(
+                    "A virtual sensor needs a name of at most {0} characters.",
+                    &[&MOST_NAME_LEN],
+                ));
+            }
+            if let Some(problem) = sensor.graph.problem() {
+                // i18n: {0} is the name of a thing, {1} what is wrong with it
+                return Outcome::failed(trf("{0}: {1}", &[&in_quotes(&sensor.name), &problem]));
+            }
+        }
+        let listed = |sensors: &[VirtualSensor]| -> Vec<(String, String, Unit)> {
+            sensors
+                .iter()
+                .map(|sensor| (sensor.id.clone(), sensor.name.clone(), sensor.unit))
+                .collect()
+        };
+        let listed_before = listed(&self.config.play.sensors);
+        let last: Vec<Option<i64>> = sensors
+            .iter()
+            .map(|sensor| {
+                self.config
+                    .play
+                    .sensors
+                    .iter()
+                    .position(|other| other.id == sensor.id)
+                    .and_then(|position| self.virtual_last.get(position).copied().flatten())
+            })
+            .collect();
+        let mut changed = self.config.clone();
+        changed.play.sensors = sensors;
+        if let Err(message) = self.commit_play(changed) {
+            return Outcome::failed(message);
+        }
+        self.virtual_last = last;
+        let mut events = if listed(&self.config.play.sensors) == listed_before {
+            Vec::new()
+        } else {
+            self.sensors_changed()
+        };
+        events.push(self.virtual_sensors_event());
+        Outcome::done(events)
+    }
+
+    fn set_actions(&mut self, actions: Vec<OutputAction>) -> Outcome {
+        if actions.len() > MOST_OF_A_KIND {
+            return Outcome::failed(trf(
+                "There can be at most {0} output actions.",
+                &[&MOST_OF_A_KIND],
+            ));
+        }
+        for action in &actions {
+            if !name_ok(&action.name) {
+                return Outcome::failed(trf(
+                    "An output action needs a name of at most {0} characters.",
+                    &[&MOST_NAME_LEN],
+                ));
+            }
+            if let Some(problem) = action.graph.problem() {
+                // i18n: {0} is the name of a thing, {1} what is wrong with it
+                return Outcome::failed(trf("{0}: {1}", &[&in_quotes(&action.name), &problem]));
+            }
+            let short = |texts: &[&String]| texts.iter().all(|text| text.len() <= 2000);
+            let data_ok = |data: &Vec<String>| {
+                data.len() <= coldplate_ipc::play::MOST_DATA
+                    && data.iter().all(|id| id.len() <= 300)
+            };
+            let unit_ok = |unit: &str| {
+                unit.len() <= 256
+                    && !unit.starts_with('-')
+                    && unit
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || ":-_.@\\".contains(c))
+            };
+            let action_ok = match &action.action {
+                Action::None => true,
+                Action::SwitchProfile { profile } => self.config.play.profiles.has(*profile),
+                Action::RunCommand { command } => short(&[command]),
+                Action::StartUnit { unit } => unit_ok(unit),
+                Action::Sound { sound } => short(&[sound]),
+                Action::Popup {
+                    title,
+                    text,
+                    seconds,
+                    sound,
+                } => short(&[title, text, sound]) && *seconds <= 86_400,
+                Action::Notification {
+                    title,
+                    text,
+                    seconds,
+                    sound,
+                } => short(&[title, text, sound]) && *seconds <= 86_400,
+                Action::Log { text } | Action::Journal { text } => short(&[text]),
+                Action::SetInput {
+                    input,
+                    value,
+                    control,
+                } => short(&[input, control]) && value.is_finite(),
+                Action::Computer { .. } => true,
+                Action::Email {
+                    account,
+                    to,
+                    to_name,
+                    subject,
+                    text,
+                    data,
+                } => short(&[account, to, to_name, subject, text]) && data_ok(data),
+                Action::Mqtt {
+                    account,
+                    topic,
+                    payload,
+                    data,
+                    ..
+                } => short(&[account, topic, payload]) && data_ok(data),
+            };
+            let times_ok =
+                action.delay <= 86_400 && action.limit <= 86_400 && action.repeat <= 86_400;
+            if !action_ok || !times_ok {
+                // i18n: {0} is the name of what is not set up sensibly
+                return Outcome::failed(trf(
+                    "{0} is not set up sensibly.",
+                    &[&in_quotes(&action.name)],
+                ));
+            }
+        }
+        let mut changed = self.config.clone();
+        changed.play.actions = actions;
+        match self.commit_play(changed) {
+            Ok(()) => Outcome::done(vec![self.actions_event()]),
+            Err(message) => Outcome::failed(message),
+        }
+    }
+
+    fn deeds_ok(deeds: &[Deed], profiles: &GlobalProfiles, for_hotkey: bool) -> bool {
+        deeds.len() <= MOST_DEEDS
+            && deeds.iter().all(|deed| match deed {
+                Deed::GlobalProfile { profile } => for_hotkey && profiles.has(*profile),
+                Deed::DeviceProfile { profile, serial } => {
+                    !for_hotkey
+                        && (1..=PROFILE_COUNT).contains(profile)
+                        && (serial.is_empty() || is_id(serial))
+                }
+                Deed::Press { input, control } => input.len() <= 32 && control.len() <= 32,
+                Deed::DesktopPage { page } => page.chars().count() <= MOST_NAME_LEN,
+                Deed::ShowPage { page } => {
+                    !for_hotkey && !page.is_empty() && page.chars().count() <= MOST_NAME_LEN
+                }
+            })
+    }
+
+    fn set_global_profiles(&mut self, profiles: GlobalProfiles) -> Outcome {
+        use coldplate_ipc::RuleCondition;
+        let count = profiles.profiles.len();
+        let profiles_ok = (GlobalProfiles::COUNT..=GlobalProfiles::MOST).contains(&count)
+            && profiles.has(profiles.default_profile)
+            && profiles.profiles.iter().all(|profile| {
+                profile.name.chars().count() <= MOST_NAME_LEN
+                    && profile.colour.is_none_or(|colour| colour <= 0xFF_FFFF)
+                    && Self::deeds_ok(&profile.actions, &profiles, false)
+            })
+            && profiles.rules.len() <= MOST_OF_A_KIND
+            && profiles.rules.iter().all(|rule| {
+                profiles.has(rule.profile)
+                    && rule.conditions.len() <= 16
+                    && rule.conditions.iter().all(|condition| match condition {
+                        RuleCondition::Compare {
+                            value,
+                            than,
+                            to,
+                            delay,
+                            ..
+                        } => {
+                            value.len() <= 200
+                                && than.is_finite()
+                                && to.is_finite()
+                                && *delay <= 86_400
+                        }
+                        RuleCondition::Process { name, .. } => name.len() <= 200,
+                        RuleCondition::Time { from, to, days } => {
+                            *from < RuleCondition::DAY && *to <= RuleCondition::DAY && *days < 128
+                        }
+                        RuleCondition::Interval {
+                            total,
+                            start,
+                            active,
+                        } => [total, start, active]
+                            .iter()
+                            .all(|seconds| **seconds <= RuleCondition::LONGEST_INTERVAL),
+                    })
+            });
+        if !profiles_ok {
+            return Outcome::failed(tr("The global profiles are not set up sensibly."));
+        }
+        if count < self.config.play.profiles.profiles.len() {
+            return Outcome::failed(tr(
+                "A global profile is taken away on its own, not with others.",
+            ));
+        }
+        let mut changed = self.config.clone();
+        changed.play.profiles = profiles;
+        match self.commit_play(changed) {
+            Ok(()) => {
+                self.runtime.start_rounds_over();
+                Outcome::done(vec![self.global_profiles_event()])
+            }
+            Err(message) => Outcome::failed(message),
+        }
+    }
+
+    fn remove_global_profile(&mut self, profile: u8, now: Instant) -> Outcome {
+        let profiles = &self.config.play.profiles;
+        if !profiles.has(profile) {
+            return Outcome::failed(trf("There is no global profile {0}.", &[&profile]));
+        }
+        if usize::from(profile) <= GlobalProfiles::COUNT {
+            return Outcome::failed(tr("The first four global profiles stay."));
+        }
+        let mut changed = self.config.clone();
+        changed.play.profiles.remove(profile);
+        for hotkey in &mut changed.play.hotkeys {
+            hotkey.actions.retain_mut(|deed| match deed {
+                Deed::GlobalProfile { profile: loaded } => {
+                    match GlobalProfiles::renumbered(*loaded, profile) {
+                        Some(number) => {
+                            *loaded = number;
+                            true
+                        }
+                        None => false,
+                    }
+                }
+                _ => true,
+            });
+        }
+        for action in &mut changed.play.actions {
+            if let Action::SwitchProfile { profile: loaded } = &mut action.action {
+                match GlobalProfiles::renumbered(*loaded, profile) {
+                    Some(number) => *loaded = number,
+                    None => action.action = Action::None,
+                }
+            }
+        }
+        if let Err(message) = self.commit_play(changed) {
+            return Outcome::failed(message);
+        }
+        self.active_profile = GlobalProfiles::renumbered(self.active_profile, profile).unwrap_or(0);
+        let chosen = GlobalProfiles::renumbered(self.state.stored.profile, profile).unwrap_or(0);
+        if chosen != self.state.stored.profile {
+            self.state.stored.profile = chosen;
+            self.state.touch(now);
+        }
+        self.rules_met.clear();
+        Outcome::done(vec![
+            self.global_profiles_event(),
+            self.hotkeys_event(),
+            self.actions_event(),
+        ])
+    }
+
+    fn set_hotkeys(&mut self, hotkeys: Vec<Hotkey>) -> Outcome {
+        let hotkeys_ok = hotkeys.len() <= MOST_OF_A_KIND
+            && hotkeys.iter().enumerate().all(|(place, hotkey)| {
+                name_ok(&hotkey.name)
+                    && hotkey.keys.len() <= 60
+                    && (hotkey.id.is_empty()
+                        || (is_id(&hotkey.id)
+                            && !hotkeys[..place].iter().any(|other| other.id == hotkey.id)))
+                    && Self::deeds_ok(&hotkey.actions, &self.config.play.profiles, true)
+            });
+        if !hotkeys_ok {
+            return Outcome::failed(tr("The hotkeys are not set up sensibly."));
+        }
+        let mut changed = self.config.clone();
+        changed.play.hotkeys = hotkeys;
+        match self.commit(changed) {
+            Ok(_) => {
+                self.hotkeys_bound = false;
+                Outcome::done(vec![self.hotkeys_event()])
+            }
+            Err(message) => Outcome::failed(message),
+        }
+    }
+
+    pub fn press_hotkey(
+        &mut self,
+        hotkey: &str,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> Result<Vec<Event>, String> {
+        let ids = crate::hotkeys::ids(&self.config.play.hotkeys);
+        let position = ids
+            .iter()
+            .position(|id| id == hotkey)
+            .or_else(|| {
+                self.config
+                    .play
+                    .hotkeys
+                    .iter()
+                    .position(|known| known.name == hotkey)
+            })
+            .ok_or_else(|| trf("There is no hotkey {0}.", &[&in_quotes(hotkey)]))?;
+        if !self.config.service.running().hotkeys {
+            return Err(tr("The hotkeys are switched off."));
+        }
+        let pressed = self.config.play.hotkeys[position].clone();
+        self.events
+            // i18n: a line of the event log: the hotkey of this name was pressed
+            .note(&trf("Hotkey {0}", &[&in_quotes(&pressed.name)]));
+        Ok(self.do_deeds(&pressed.actions, &pressed.name, port, now))
+    }
+
+    fn do_deeds(
+        &mut self,
+        deeds: &[Deed],
+        whose: &str,
+        mut port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> Vec<Event> {
+        let mut events = Vec::new();
+        for deed in deeds {
+            let done = match deed {
+                Deed::GlobalProfile { profile } => self
+                    .switch_global(*profile, Chosen::Hand, lend(&mut port), now)
+                    .map(|changed| events.extend(changed)),
+                Deed::DeviceProfile { profile, serial } => {
+                    match (lend(&mut port), self.device.as_mut()) {
+                        (_, Some(device))
+                            if !serial.is_empty() && *serial != device.info.serial =>
+                        {
+                            Ok(())
+                        }
+                        (_, Some(device))
+                            if device.settings.get(Setting::ActiveProfile)
+                                == i32::from(*profile) =>
+                        {
+                            Ok(())
+                        }
+                        (Some(port), Some(device)) => {
+                            let before = device.settings.clone();
+                            Self::look_before_switching(port, false);
+                            let switched = Self::load_profile(device, port, *profile);
+                            if device.settings != before {
+                                self.save_at = Some(now + SAVE_DELAY);
+                            }
+                            switched.map(|changed| events.extend(changed))
+                        }
+                        _ => Ok(()),
+                    }
+                }
+                Deed::Press { input, control } => self.press_control(input, control, now),
+                Deed::DesktopPage { page } => {
+                    events.push(Event::ShowPage {
+                        page: page.clone(),
+                        desktop: true,
+                    });
+                    Ok(())
+                }
+                Deed::ShowPage { page } => {
+                    events.push(Event::ShowPage {
+                        page: page.clone(),
+                        desktop: false,
+                    });
+                    Ok(())
+                }
+            };
+            if let Err(message) = done {
+                self.events
+                    // i18n: {0} is the name of a thing, {1} what is wrong with it
+                    .note(&trf("{0}: {1}", &[&in_quotes(whose), &message]));
+            }
+        }
+        events
+    }
+
+    fn set_service(&mut self, mut settings: ServiceSettings) -> Outcome {
+        if !i18n::languages()
+            .iter()
+            .any(|language| language.code == settings.language)
+        {
+            settings.language.clear();
+        }
+        settings.start_delay = settings.start_delay.min(coldplate_ipc::MOST_START_DELAY);
+        let filters = &mut settings.audio.filters;
+        let ids: HashSet<u32> = filters.iter().map(|filter| filter.id).collect();
+        if filters.len() > MOST_OF_A_KIND
+            || ids.len() != filters.len()
+            || filters.iter().any(|filter| !name_ok(&filter.name))
+        {
+            return Outcome::failed(tr("The audio filters are not set up sensibly."));
+        }
+        for filter in filters.iter_mut() {
+            filter.first_band = filter.first_band.min(23);
+            filter.last_band = filter.last_band.clamp(filter.first_band, 23);
+            filter.sensitivity = if filter.sensitivity.is_finite() {
+                filter.sensitivity.clamp(0.0, 100.0)
+            } else {
+                70.0
+            };
+        }
+        let monitor_changed = settings.monitor != self.config.service.monitor
+            || settings.audio != self.config.service.audio;
+        let maintenance_changed = settings.maintenance != self.config.service.maintenance;
+        let (before, after) = (self.config.service.running(), settings.running());
+        let language_changed = settings.language != self.config.service.language;
+        let mut changed = self.config.clone();
+        changed.service = settings;
+        if let Err(message) = self.commit(changed) {
+            return Outcome::failed(message);
+        }
+        self.events.set_on(self.config.service.log_service);
+        self.outputs.set_on(self.config.service.log_outputs);
+        if language_changed {
+            i18n::set_language(i18n::language_for(&self.config.service.language));
+        }
+        self.rediscover |= monitor_changed || language_changed;
+        if maintenance_changed {
+            self.events.note(&if self.config.service.maintenance {
+                tr("Maintenance mode switched on: the automation is left alone.")
+            } else {
+                tr("Maintenance mode switched off. Output actions do nothing for another minute.")
+            });
+            self.hold_from_next = !self.config.service.maintenance;
+            if self.config.service.maintenance {
+                self.hold_until = None;
+            }
+        }
+        if after.inputs && !before.inputs {
+            self.input_values = Self::starting_inputs(&self.config.play.inputs, &self.state);
+        }
+        if after.virtual_sensors && !before.virtual_sensors {
+            self.runtime.restart_sensors(&self.config.play);
+        }
+        if after.outputs && !before.outputs {
+            self.runtime.restart_actions(&self.config.play);
+        }
+        Outcome::done(vec![self.service_event()])
+    }
+
+    fn set_accounts(&mut self, accounts: Accounts) -> Outcome {
+        let text_ok = |text: &String| text.len() <= 300;
+        let accounts_ok = accounts.mail.len() <= 16
+            && accounts.mqtt.len() <= 16
+            && accounts.mail.iter().all(|account| {
+                name_ok(&account.name)
+                    && [
+                        &account.server,
+                        &account.user,
+                        &account.password,
+                        &account.from,
+                        &account.sender_name,
+                    ]
+                    .into_iter()
+                    .all(text_ok)
+            })
+            && accounts.mqtt.iter().all(|account| {
+                name_ok(&account.name)
+                    && [&account.server, &account.user, &account.password]
+                        .into_iter()
+                        .all(text_ok)
+            });
+        if !accounts_ok {
+            return Outcome::failed(tr("The accounts are not set up sensibly."));
+        }
+        let mut changed = self.config.clone();
+        changed.accounts = accounts.keeping_passwords_of(&self.config.accounts);
+        match self.commit(changed) {
+            Ok(_) => Outcome::done(vec![self.accounts_event()]),
+            Err(message) => Outcome::failed(message),
+        }
+    }
+
+    fn set_logs(&mut self, logs: Vec<LogSet>) -> Outcome {
+        if logs.len() > MOST_OF_A_KIND {
+            return Outcome::failed(trf(
+                "There can be at most {0} data logs.",
+                &[&MOST_OF_A_KIND],
+            ));
+        }
+        for (index, log) in logs.iter().enumerate() {
+            if !is_id(&log.id) || logs[..index].iter().any(|other| other.id == log.id) {
+                return Outcome::failed(trf(
+                    "{0} cannot be the ID of a data log.",
+                    &[&in_quotes(&log.id)],
+                ));
+            }
+            if !name_ok(&log.name) {
+                return Outcome::failed(trf(
+                    "A data log needs a name of at most {0} characters.",
+                    &[&MOST_NAME_LEN],
+                ));
+            }
+            if !(LOG_INTERVAL.0..=LOG_INTERVAL.1).contains(&log.interval) {
+                return Outcome::failed(tr(
+                    "The log interval has to be between 1 second and 1 hour.",
+                ));
+            }
+            if log.keep_seconds != 0 && !(LOG_KEEP.0..=LOG_KEEP.1).contains(&log.keep_seconds) {
+                return Outcome::failed(tr(
+                    "A log keeps its data between 1 hour and 1000 days, or for ever.",
+                ));
+            }
+            if log.values.len() > MOST_VALUES {
+                return Outcome::failed(trf("A log holds at most {0} values.", &[&MOST_VALUES]));
+            }
+        }
+        let mut changed = self.config.clone();
+        changed.logs = logs;
+        let previous = match self.commit(changed) {
+            Ok(previous) => previous,
+            Err(message) => return Outcome::failed(message),
+        };
+        for old in &previous.logs {
+            if self.config.logs.iter().all(|log| log.id != old.id)
+                && let Some(mut gone) = self.logs.remove(&old.id)
+                && let Err(error) = gone.clear()
+            {
+                // i18n: {0} is the name of a data log, {1} what the system said went wrong
+                self.events.note(&trf(
+                    "Cannot delete the log {0}: {1}",
+                    &[&in_quotes(&old.name), &error],
+                ));
+            }
+        }
+        for log in &self.config.logs {
+            self.logs
+                .entry(log.id.clone())
+                .or_insert_with(|| DataLog::new(self.data_dir.join("log").join(&log.id)));
+        }
+        self.prune_at = 0;
+        Outcome::done(vec![self.logs_event()])
+    }
+
+    fn set_exports(&mut self, exports: Vec<ExportSet>) -> Outcome {
+        if exports.len() > MOST_OF_A_KIND {
+            return Outcome::failed(trf("There can be at most {0} exports.", &[&MOST_OF_A_KIND]));
+        }
+        for (index, export) in exports.iter().enumerate() {
+            if !is_id(&export.id) || exports[..index].iter().any(|other| other.id == export.id) {
+                return Outcome::failed(trf(
+                    "{0} cannot be the ID of an export.",
+                    &[&in_quotes(&export.id)],
+                ));
+            }
+            if !name_ok(&export.name) || export.path.len() > 1000 {
+                // i18n: {0} is the name of what is not set up sensibly
+                return Outcome::failed(trf(
+                    "{0} is not set up sensibly.",
+                    &[&in_quotes(&export.name)],
+                ));
+            }
+            if !(1..=3600).contains(&export.interval) {
+                return Outcome::failed(tr(
+                    "The export interval has to be between 1 second and 1 hour.",
+                ));
+            }
+            if export.values.len() > MOST_VALUES {
+                return Outcome::failed(trf(
+                    "An export holds at most {0} values.",
+                    &[&MOST_VALUES],
+                ));
+            }
+        }
+        let mut changed = self.config.clone();
+        changed.exports = exports;
+        match self.commit(changed) {
+            Ok(_) => {
+                self.exported_at.clear();
+                Outcome::done(vec![self.exports_event()])
+            }
+            Err(message) => Outcome::failed(message),
+        }
+    }
+
+    fn switch_global(
+        &mut self,
+        profile: u8,
+        chosen: Chosen,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> Result<Vec<Event>, String> {
+        if !self.config.service.running().profiles {
+            return Err(tr("The global profiles are switched off."));
+        }
+        let profiles = &self.config.play.profiles;
+        if !profiles.has(profile) {
+            return Err(trf("There is no global profile {0}.", &[&profile]));
+        }
+        let by_hand = matches!(chosen, Chosen::Hand | Chosen::Again);
+        if by_hand && profiles.automatic {
+            return Err(tr(
+                "The rules choose the global profile while they switch profiles.",
+            ));
+        }
+        let loaded = profiles.profiles[usize::from(profile) - 1].clone();
+        if by_hand && self.state.stored.profile != profile {
+            self.state.stored.profile = profile;
+            self.state.touch(now);
+        }
+        if self.active_profile == profile && chosen != Chosen::Again {
+            return Ok(Vec::new());
+        }
+        self.active_profile = profile;
+        let mut events = vec![self.global_profiles_event()];
+        events.extend(self.do_deeds(&loaded.actions, &loaded.name, port, now));
+        Ok(events)
+    }
+
+    fn run_action(
+        &mut self,
+        index: usize,
+        value: f64,
+        time: u64,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> Vec<Event> {
+        let Some(action) = self.config.play.actions.get(index).cloned() else {
+            return Vec::new();
+        };
+        let filled = |text: &str| {
+            text.replace("{value}", &plain_number(value))
+                .replace("{name}", &action.name)
+        };
+        let category = action.category;
+        if action.log {
+            let name = in_quotes(&action.name);
+            let number = plain_number(value);
+            let line = match message_of(&action.action) {
+                // i18n: a line of the event log; {0} is the name of the action, {1} the
+                // i18n: number that set it off, {2} the message the action carries
+                Some(message) => trf(
+                    "Output action {0} runs ({1}): {2}",
+                    &[&name, &number, &filled(message)],
+                ),
+                // i18n: a line of the event log; {0} is the name of the action, {1} the
+                // i18n: number that set it off
+                None => trf("Output action {0} runs ({1})", &[&name, &number]),
+            };
+            self.outputs.note_as(category.name(), &line);
+        }
+        let mut events = Vec::new();
+        match &action.action {
+            Action::None => {}
+            Action::Sound { sound } => self.doer.sound(sound),
+            Action::Popup {
+                title,
+                text,
+                seconds,
+                sound,
+            } => {
+                self.doer.notify(&Note {
+                    source: &action.name,
+                    title: &filled(title),
+                    text: &filled(text),
+                    category,
+                    marked: true,
+                    shown: Shown::of(*seconds),
+                });
+                if !sound.is_empty() {
+                    self.doer.sound(sound);
+                }
+            }
+            Action::Notification {
+                title,
+                text,
+                seconds,
+                sound,
+            } => {
+                self.doer.notify(&Note {
+                    source: &action.name,
+                    title: &filled(title),
+                    text: &filled(text),
+                    category,
+                    marked: false,
+                    shown: Shown::of(*seconds),
+                });
+                if !sound.is_empty() {
+                    self.doer.sound(sound);
+                }
+            }
+            Action::Log { text } if !action.log => {
+                self.outputs.note_as(category.name(), &filled(text))
+            }
+            Action::Log { .. } => {}
+            Action::Journal { text } => self.doer.journal(&action.name, &filled(text), category),
+            Action::SwitchProfile { profile } => {
+                match self.switch_global(*profile, Chosen::Hand, port, now) {
+                    Ok(changed) => events = changed,
+                    Err(message) => self
+                        .outputs
+                        .note(&trf("Cannot switch profile: {0}", &[&message])),
+                }
+            }
+            Action::SetInput {
+                input,
+                value,
+                control,
+            } => {
+                let set = if control.is_empty() {
+                    self.set_input(input, *value, now)
+                } else {
+                    self.press_control(input, control, now)
+                };
+                if let Err(message) = set {
+                    self.outputs
+                        // i18n: {0} is the name of a thing, {1} what is wrong with it
+                        .note(&trf("{0}: {1}", &[&in_quotes(&action.name), &message]));
+                }
+            }
+            Action::RunCommand { command } if command.trim().is_empty() => {}
+            Action::RunCommand { command } => self.doer.command(&filled(command)),
+            Action::StartUnit { unit } if unit.trim().is_empty() => {}
+            Action::StartUnit { unit } => self.doer.start_unit(unit.trim()),
+            Action::Computer { what } => {
+                if matches!(what, Power::ShutDown | Power::Restart) {
+                    let times = &mut self.state.stored.shutdown_times;
+                    times.push(time);
+                    let surplus = times.len().saturating_sub(SHUTDOWN_STREAK as usize);
+                    times.drain(..surplus);
+                    self.state.touch(now);
+                    events.push(self.service_event());
+                }
+                if matches!(what, Power::ShutDown | Power::Restart)
+                    && self
+                        .started
+                        .is_some_and(|started| time < started + SHUTDOWN_GUARD)
+                {
+                    self.state.stored.shutdowns += 1;
+                    self.state.touch(now);
+                }
+                let name = in_quotes(&action.name);
+                self.outputs.note(&match what {
+                    Power::ShutDown => {
+                        // i18n: a line of the event log; {0} is the name of the action
+                        trf("Output action {0} asks the computer to ShutDown", &[&name])
+                    }
+                    Power::Restart => {
+                        // i18n: a line of the event log; {0} is the name of the action
+                        trf("Output action {0} asks the computer to Restart", &[&name])
+                    }
+                    Power::Suspend => {
+                        // i18n: a line of the event log; {0} is the name of the action
+                        trf("Output action {0} asks the computer to Suspend", &[&name])
+                    }
+                    Power::Hibernate => {
+                        // i18n: a line of the event log; {0} is the name of the action
+                        trf("Output action {0} asks the computer to Hibernate", &[&name])
+                    }
+                });
+                if let Err(error) = self.state.save() {
+                    self.events
+                        // i18n: the state is what the service remembers across restarts;
+                        // i18n: {0} is what the system said went wrong
+                        .note(&trf("Cannot keep the state: {0}", &[&error]));
+                }
+                self.doer.power(*what);
+            }
+            Action::Email {
+                account,
+                to,
+                to_name,
+                subject,
+                text,
+                data,
+            } => match self
+                .config
+                .accounts
+                .mail
+                .iter()
+                .find(|known| &known.name == account)
+            {
+                Some(account) => {
+                    let mut text = filled(text);
+                    if !data.is_empty() {
+                        if !text.is_empty() && !text.ends_with('\n') {
+                            text.push('\n');
+                        }
+                        // i18n: the line in an e-mail of an output action above the values that go with it
+                        text.push_str(&tr("Sensors:"));
+                        for (info, value) in self.readings_of(data) {
+                            text.push_str(&format!("\n{}: {}", info.title, info.text(value)));
+                        }
+                    }
+                    let mail = Mail {
+                        to: to.clone(),
+                        to_name: to_name.clone(),
+                        subject: filled(subject),
+                        text,
+                    };
+                    let errand = Errand::Action(AccountKind::Mail, action.name.clone());
+                    self.doer.mail(account, &mail, errand);
+                }
+                // i18n: {0} is the name of an output action, {1} that of an account
+                None => self.outputs.note(&trf(
+                    "{0}: there is no e-mail account {1}",
+                    &[&in_quotes(&action.name), &in_quotes(account)],
+                )),
+            },
+            Action::Mqtt {
+                account,
+                topic,
+                payload,
+                retain,
+                form,
+                data,
+            } => match self
+                .config
+                .accounts
+                .mqtt
+                .iter()
+                .find(|known| &known.name == account)
+            {
+                Some(account) => {
+                    let text = filled(payload);
+                    let payload = match form {
+                        Payload::Text => text,
+                        Payload::Json => {
+                            let data: Vec<Datum> = self
+                                .readings_of(data)
+                                .into_iter()
+                                .map(|(info, value)| Datum {
+                                    name: info.title,
+                                    id: info.id,
+                                    unit: info.unit.to_string(),
+                                    value,
+                                })
+                                .collect();
+                            json_payload(&action.name, topic, &action.name, &text, &data)
+                        }
+                    };
+                    let message = Message {
+                        topic: topic.clone(),
+                        payload,
+                        retain: *retain,
+                    };
+                    let errand = Errand::Action(AccountKind::Mqtt, action.name.clone());
+                    self.doer.mqtt(account, &message, errand);
+                }
+                // i18n: {0} is the name of an output action, {1} that of an account
+                None => self.outputs.note(&trf(
+                    "{0}: there is no MQTT account {1}",
+                    &[&in_quotes(&action.name), &in_quotes(account)],
+                )),
+            },
+        }
+        events
+    }
+
+    fn alarm_level(status: &Status) -> i32 {
+        if status.alarms_now.any() {
+            2
+        } else {
+            i32::from(status.alarms_seen.any())
+        }
+    }
+
+    fn overrides_now(&self, read: &dyn Fn(&str) -> Option<f64>) -> [Override; OVERRIDE_CHANNELS] {
+        let unit = |id: &str| {
+            Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                .and_then(|source| source.unit(&self.host_sensors, &self.config.software_sensors))
+        };
+        let mut overrides = [Override::NONE; OVERRIDE_CHANNELS];
+        for (fan, wanted) in overrides.iter_mut().zip(&self.config.play.overrides) {
+            let (input, output, scale) = wanted.now(read, &unit);
+            let fitted = |value: f64, low: f64, high: f64| {
+                if value.is_finite() {
+                    value.round().clamp(low, high) as i16
+                } else {
+                    0
+                }
+            };
+            *fan = Override {
+                input_offset: fitted(input * 100.0, -32_000.0, 32_000.0),
+                output_offset: fitted(output * 100.0, -10_000.0, 10_000.0),
+                output_scale: if scale.is_finite() {
+                    fitted(scale * 1000.0, 0.0, 32_000.0)
+                } else {
+                    Override::NONE.output_scale
+                },
+            };
+        }
+        for strip in &mut overrides[FIRST_STRIP_CHANNEL..] {
+            *strip = Override {
+                output_scale: strip.output_scale,
+                ..Override::NONE
+            };
+        }
+        overrides
+    }
+
+    fn overrides_event(&self) -> Event {
+        let mut overrides = self.config.play.overrides.clone();
+        overrides.resize(OVERRIDE_CHANNELS, FanOverride::default());
+        Event::Overrides { overrides }
+    }
+
+    fn set_override(&mut self, fan: u8, settings: FanOverride) -> Outcome {
+        let Some(fan) = Fan::from_number(usize::from(fan)) else {
+            return Outcome::failed(trf("There is no fan {0}.", &[&fan]));
+        };
+        let numbers_ok = settings.input_offset.abs() <= 100.0
+            && settings.output_offset.abs() <= 100.0
+            && (0.0..=10.0).contains(&settings.output_scale);
+        if !numbers_ok || !Self::override_ids_ok(&settings) {
+            return Outcome::failed(tr(
+                "An input offset is up to 100 K either way, an output offset up to 100 % either \
+                 way, and an output scale between 0 and 10.",
+            ));
+        }
+        self.put_override(fan.index(), settings)
+    }
+
+    fn override_ids_ok(settings: &FanOverride) -> bool {
+        [
+            &settings.input_source,
+            &settings.output_source,
+            &settings.scale_source,
+        ]
+        .iter()
+        .all(|id| id.len() <= 200)
+    }
+
+    fn set_strip_override(&mut self, strip: u8, settings: FanOverride) -> Outcome {
+        let number = usize::from(strip);
+        if !(1..=STRIP_COUNT).contains(&number) {
+            return Outcome::failed(trf("There is no strip {0}.", &[&strip]));
+        }
+        if !(0.0..=10.0).contains(&settings.output_scale) || !Self::override_ids_ok(&settings) {
+            return Outcome::failed(tr("An output scale is between 0 and 10."));
+        }
+        let settings = FanOverride {
+            input_offset: 0.0,
+            output_offset: 0.0,
+            input_source: String::new(),
+            output_source: String::new(),
+            ..settings
+        };
+        self.put_override(FIRST_STRIP_CHANNEL + number - 1, settings)
+    }
+
+    fn put_override(&mut self, channel: usize, settings: FanOverride) -> Outcome {
+        let mut changed = self.config.clone();
+        let length = changed
+            .play
+            .overrides
+            .len()
+            .max(channel + 1)
+            .max(Fan::COUNT);
+        changed
+            .play
+            .overrides
+            .resize(length, FanOverride::default());
+        changed.play.overrides[channel] = settings;
+        if changed.play.overrides.iter().all(FanOverride::is_none)
+            && changed.play.overrides.iter().all(|one| !one.linked)
+        {
+            changed.play.overrides.clear();
+        }
+        match self.commit(changed) {
+            Ok(_) => Outcome::done(vec![self.overrides_event()]),
+            Err(message) => Outcome::failed(message),
+        }
+    }
+
+    fn link_override(&mut self, fan: u8, parts: [bool; 3]) -> Outcome {
+        let Some(fan) = Fan::from_number(usize::from(fan)) else {
+            return Outcome::failed(trf("There is no fan {0}.", &[&fan]));
+        };
+        let fan_name = self
+            .device
+            .as_ref()
+            .map(|device| device.names.get(NameSlot::Fan(fan)))
+            .filter(|name| !name.trim().is_empty())
+            // i18n: what a fan output is called while it has no name
+            .unwrap_or_else(|| trf("Fan {0}", &[&fan.number()]));
+        let kinds = [
+            (
+                "input-offset",
+                tr_static("Input offset"),
+                Unit::Number,
+                0,
+                100.0,
+                0.0,
+            ),
+            (
+                "output-offset",
+                tr_static("Output offset"),
+                Unit::Percent,
+                0,
+                100.0,
+                0.0,
+            ),
+            (
+                "output-scale",
+                tr_static("Output scale"),
+                Unit::Number,
+                2,
+                2.0,
+                1.0,
+            ),
+        ];
+        let mut inputs = self.config.play.inputs.clone();
+        let mut sources = [String::new(), String::new(), String::new()];
+        for (((id, title, unit, decimals, maximum, startup), wanted), source) in
+            kinds.into_iter().zip(parts).zip(&mut sources)
+        {
+            if !wanted {
+                continue;
+            }
+            let id = format!("fan{}-{id}", fan.number());
+            if !inputs.iter().any(|input| input.id == id) {
+                inputs.push(InputValue {
+                    id: id.clone(),
+                    name: format!("OCTO.{fan_name}.{title}"),
+                    active: true,
+                    unit,
+                    decimals,
+                    minimum: 0.0,
+                    maximum,
+                    startup,
+                    restore: false,
+                    controls: vec![InputControl {
+                        tray: true,
+                        ..InputControl::slider()
+                    }],
+                    icon: String::new(),
+                });
+            }
+            *source = format!("host/input/{id}");
+        }
+        let made = self.set_inputs(inputs);
+        if made.reply != [Event::Done] {
+            return made;
+        }
+        let mut current = self
+            .config
+            .play
+            .overrides
+            .get(fan.index())
+            .cloned()
+            .unwrap_or_default();
+        let was_linked = current.linked;
+        current.linked = true;
+        let [input, output, scale] = sources;
+        for (target, new) in [
+            (&mut current.input_source, input),
+            (&mut current.output_source, output),
+            (&mut current.scale_source, scale),
+        ] {
+            if !new.is_empty() {
+                *target = new;
+            } else if !was_linked {
+                target.clear();
+            }
+        }
+        let mut outcome = self.set_override(fan.number() as u8, current);
+        let mut broadcast = made.broadcast;
+        broadcast.append(&mut outcome.broadcast);
+        outcome.broadcast = broadcast;
+        outcome
+    }
+
+    fn link_strip_override(&mut self, strip: u8) -> Outcome {
+        let number = usize::from(strip);
+        if !(1..=STRIP_COUNT).contains(&number) {
+            return Outcome::failed(trf("There is no strip {0}.", &[&strip]));
+        }
+        let id = format!("strip{number}-output-scale");
+        let mut inputs = self.config.play.inputs.clone();
+        if !inputs.iter().any(|input| input.id == id) {
+            // i18n: one of the two LED strips of a device; {0} is 1 or 2
+            let strip_name = trf("Strip {0}", &[&number]);
+            inputs.push(InputValue {
+                id: id.clone(),
+                name: format!("OCTO.{strip_name}.{}", tr("Output scale")),
+                active: true,
+                unit: Unit::Number,
+                decimals: 2,
+                minimum: 0.0,
+                maximum: 2.0,
+                startup: 1.0,
+                restore: false,
+                controls: vec![InputControl {
+                    tray: true,
+                    ..InputControl::slider()
+                }],
+                icon: "sun".to_string(),
+            });
+        }
+        let made = self.set_inputs(inputs);
+        if made.reply != [Event::Done] {
+            return made;
+        }
+        let channel = FIRST_STRIP_CHANNEL + number - 1;
+        let mut current = self
+            .config
+            .play
+            .overrides
+            .get(channel)
+            .cloned()
+            .unwrap_or_default();
+        current.linked = true;
+        current.scale_source = format!("host/input/{id}");
+        let mut outcome = self.set_strip_override(strip, current);
+        let mut broadcast = made.broadcast;
+        broadcast.append(&mut outcome.broadcast);
+        outcome.broadcast = broadcast;
+        outcome
+    }
+
+    pub fn waiting(&mut self, reason: &str) -> Vec<Event> {
+        if self.device_problem.as_deref() == Some(reason) {
+            return Vec::new();
+        }
+        self.device_problem = Some(reason.to_string());
+        vec![Event::DeviceProblem {
+            message: reason.to_string(),
+        }]
+    }
+
+    pub fn take_reopen(&mut self) -> bool {
+        std::mem::take(&mut self.reopen)
+    }
+
+    pub fn has_device(&self) -> bool {
+        self.device.is_some()
+    }
+
+    pub fn feeds_software_sensors(&self) -> bool {
+        self.config.software_sensors.iter().any(Option::is_some)
+    }
+
+    pub fn connected(
+        &mut self,
+        port: &mut dyn Port,
+        info: DeviceInfo,
+    ) -> Result<Vec<Event>, DeviceError> {
+        let settings = port.read_settings()?;
+        let names = port.read_names()?;
+        let owed = self.save_owed.take().filter(|owed| {
+            owed.serial == info.serial && owed.settings == settings && owed.names == names
+        });
+        let (written, save_at) = match self.device.take() {
+            Some(before) if before.info.serial == info.serial => (before.written, self.save_at),
+            _ => (VecDeque::new(), owed.map(|owed| owed.due)),
+        };
+        let profiles = ProfileStore::new(&self.data_dir, &info.serial);
+        for profile in 1..=PROFILE_COUNT {
+            if profiles.load(profile)?.is_none() {
+                profiles.save(profile, Self::as_profile(&settings, profile).as_report())?;
+            }
+        }
+        self.device_problem = None;
+        self.device = Some(Device {
+            info,
+            settings,
+            names,
+            profiles,
+            written,
+        });
+        self.save_at = save_at;
+        self.fresh = true;
+        self.reopen = false;
+        Ok(self.device_events())
+    }
+
+    pub fn disconnected(&mut self) -> Vec<Event> {
+        let device = self.device.take();
+        if let (Some(due), Some(device)) = (self.save_at.take(), device) {
+            self.save_owed = Some(SaveOwed {
+                serial: device.info.serial,
+                settings: device.settings,
+                names: device.names,
+                due,
+            });
+        }
+        vec![Event::Device { device: None }]
+    }
+
+    pub fn refresh(&mut self, port: &mut dyn Port) -> Result<Vec<Event>, DeviceError> {
+        let Some(device) = self.device.as_mut() else {
+            return Ok(Vec::new());
+        };
+        if self.save_at.is_some() {
+            return Ok(Vec::new());
+        }
+        let mut events = Vec::new();
+        let settings = port.read_settings()?;
+        if settings != device.settings {
+            device.settings = settings;
+            events.push(Event::Settings {
+                report: hex::encode(device.settings.as_report()),
+            });
+            events.push(Self::profiles_event(device));
+        }
+        let names = port.read_names()?;
+        if names != device.names {
+            device.names = names;
+            events.push(Event::Names {
+                report: hex::encode(device.names.as_report()),
+            });
+        }
+        Ok(events)
+    }
+
+    pub fn snapshot(&self) -> Vec<Event> {
+        let mut events = vec![
+            Event::Hello {
+                version: env!("CARGO_PKG_VERSION").to_string(),
+            },
+            Event::HostSensors {
+                sensors: self.host_sensors.clone(),
+            },
+            self.software_sensors_event(),
+            self.logs_event(),
+            self.exports_event(),
+            self.inputs_event(),
+            self.virtual_sensors_event(),
+            self.actions_event(),
+            self.global_profiles_event(),
+            Event::Rules {
+                met: self.rules_met.clone(),
+            },
+            self.hotkeys_event(),
+            self.overrides_event(),
+            self.service_event(),
+            self.accounts_event(),
+            Event::Devices {
+                devices: self.seen.clone(),
+            },
+        ];
+        events.extend(self.device_events());
+        if !self.history.is_empty() {
+            events.push(Event::History {
+                samples: self.history.iter().cloned().collect(),
+            });
+        }
+        events
+    }
+
+    fn device_events(&self) -> Vec<Event> {
+        let Some(device) = &self.device else {
+            let mut events = vec![Event::Device { device: None }];
+            if let Some(message) = &self.device_problem {
+                events.push(Event::DeviceProblem {
+                    message: message.clone(),
+                });
+            }
+            return events;
+        };
+        vec![
+            Event::Device {
+                device: Some(device.info.clone()),
+            },
+            Event::Settings {
+                report: hex::encode(device.settings.as_report()),
+            },
+            Event::Names {
+                report: hex::encode(device.names.as_report()),
+            },
+            Self::profiles_event(device),
+            self.pump_marks_event(),
+            Event::DeviceChanged {
+                notice: self.changed_notice().cloned(),
+            },
+        ]
+        .into_iter()
+        .chain(self.description_event())
+        .collect()
+    }
+
+    fn pump_marks_event(&self) -> Event {
+        let marks = self
+            .device
+            .as_ref()
+            .and_then(|device| self.config.pump_marks.get(&device.info.serial));
+        Event::PumpMarks {
+            marks: (1..=Fan::COUNT as u8)
+                .map(|fan| marks.and_then(|marks| marks.get(&fan).copied()))
+                .collect(),
+        }
+    }
+
+    fn changed_notice(&self) -> Option<&ChangedNotice> {
+        let device = self.device.as_ref()?;
+        self.state
+            .stored
+            .devices
+            .get(&device.info.serial)?
+            .notice
+            .as_ref()
+    }
+
+    fn set_changed_notice(&mut self, notice: Option<ChangedNotice>, now: Instant) -> Vec<Event> {
+        let Some(device) = &self.device else {
+            return Vec::new();
+        };
+        let seen = self
+            .state
+            .stored
+            .devices
+            .entry(device.info.serial.clone())
+            .or_default();
+        if seen.notice == notice {
+            return Vec::new();
+        }
+        seen.notice.clone_from(&notice);
+        self.state.touch(now);
+        vec![Event::DeviceChanged { notice }]
+    }
+
+    fn mark_pump(&mut self, fan: u8, pump: Option<bool>) -> Outcome {
+        let Some(device) = &self.device else {
+            return Outcome::failed(tr("No OCTO is connected."));
+        };
+        if Fan::from_number(usize::from(fan)).is_none() {
+            return Outcome::failed(trf("There is no fan {0}.", &[&fan]));
+        }
+        let serial = device.info.serial.clone();
+        let mut changed = self.config.clone();
+        let marks = changed.pump_marks.entry(serial.clone()).or_default();
+        match pump {
+            Some(pump) => marks.insert(fan, pump),
+            None => marks.remove(&fan),
+        };
+        if marks.is_empty() {
+            changed.pump_marks.remove(&serial);
+        }
+        if let Err(message) = self.commit(changed) {
+            return Outcome::failed(message);
+        }
+        Outcome::done(vec![self.pump_marks_event()])
+    }
+
+    fn watch_device(
+        &mut self,
+        status: &Status,
+        port: &mut dyn Port,
+        now: Instant,
+    ) -> Result<Vec<Event>, DeviceError> {
+        let Some(device) = &self.device else {
+            return Ok(Vec::new());
+        };
+        let serial = device.info.serial.clone();
+        let mut last = self.state.stored.devices.get(&serial).cloned();
+        let (seen, keep) = guard::look(&mut last, status, &|checksum| {
+            device.written.contains(&checksum)
+        });
+        if let Some(device) = self.device.as_mut()
+            && let Some(shown) = device
+                .written
+                .iter()
+                .rposition(|checksum| *checksum == status.settings_checksum)
+        {
+            device.written.drain(..shown);
+        }
+        let mut events = Vec::new();
+        if seen.restarted || seen.other_settings {
+            events.extend(self.read_again(port)?);
+        }
+        if let Some(last) = last {
+            self.state.stored.devices.insert(serial, last);
+        }
+        if keep {
+            self.state.touch(now);
+        }
+        if seen.restarted && !self.fresh {
+            self.reopen = true;
+        }
+        self.fresh = false;
+        if seen.restarted {
+            // i18n: a line of the event log; {0} is how many times the device has started in its life
+            self.events.note(&trf(
+                "The OCTO started again (start {0})",
+                &[&status.starts],
+            ));
+        }
+        if seen.other_settings {
+            events.extend(self.compare_with_profile(seen.restarted, port, now));
+        }
+        Ok(events)
+    }
+
+    fn read_again(&mut self, port: &mut dyn Port) -> Result<Vec<Event>, DeviceError> {
+        let Some(device) = self.device.as_mut() else {
+            return Ok(Vec::new());
+        };
+        let mut events = Vec::new();
+        let settings = port.read_settings()?;
+        if settings != device.settings {
+            device.settings = settings;
+            events.push(Event::Settings {
+                report: hex::encode(device.settings.as_report()),
+            });
+            events.push(Self::profiles_event(device));
+        }
+        let names = port.read_names()?;
+        if names != device.names {
+            device.names = names;
+            events.push(Event::Names {
+                report: hex::encode(device.names.as_report()),
+            });
+        }
+        Ok(events)
+    }
+
+    fn compare_with_profile(
+        &mut self,
+        restarted: bool,
+        port: &mut dyn Port,
+        now: Instant,
+    ) -> Vec<Event> {
+        let Some(device) = &self.device else {
+            return Vec::new();
+        };
+        let active = device.settings.get(Setting::ActiveProfile);
+        let stored = u8::try_from(active)
+            .ok()
+            .filter(|profile| (1..=PROFILE_COUNT).contains(profile))
+            .and_then(|profile| Some((profile, device.profiles.load(profile).ok().flatten()?)))
+            .and_then(|(profile, report)| Some((profile, Settings::from_report(&report).ok()?)));
+        let Some((profile, mut stored)) = stored else {
+            // i18n: a line of the event log; {0} is the number the device gives as its active profile
+            self.events.note(&trf(
+                "The OCTO has settings Coldplate did not write, with profile {0}, which Coldplate does \
+                 not keep.",
+                &[&active],
+            ));
+            return Vec::new();
+        };
+        let _ = stored.set(Setting::ActiveProfile, active);
+        if stored == device.settings {
+            // i18n: a line of the event log; {0} is the number of a device profile
+            self.events.note(&trf(
+                "The OCTO has settings Coldplate did not write; they are those of profile {0}.",
+                &[&profile],
+            ));
+            return self.set_changed_notice(None, now);
+        }
+        let serial = device.info.serial.clone();
+        let marks = self.config.pump_marks.get(&serial);
+        let notice = ChangedNotice {
+            restarted,
+            profile,
+            differences: (stored.differences(&device.settings).len().max(1)) as u32,
+            pumps: guard::pump_floors(&device.settings, &stored, &device.names, &|fan| {
+                marks.and_then(|marks| marks.get(&fan).copied())
+            }),
+        };
+        let names = device.names.clone();
+        let name = |fan: u8| {
+            Fan::from_number(usize::from(fan))
+                .map(|fan| names.get(NameSlot::Fan(fan)))
+                .unwrap_or_default()
+        };
+        let said = notice.text(&name);
+        self.events
+            .note_as(coldplate_ipc::Category::Warning.name(), &said);
+        let too_often = self.put_back_too_often(now);
+        match self.config.service.restart {
+            RestartChoice::Nothing => Vec::new(),
+            RestartChoice::PutBack if too_often => {
+                // i18n: a line of the event log
+                self.events.note(&tr(
+                    "The OCTO was given other settings again and again; Coldplate asks instead of putting the profile back.",
+                ));
+                self.ask_about(notice, &said, now)
+            }
+            RestartChoice::PutBack if self.changed_notice().is_some() => {
+                self.ask_about(notice, &said, now)
+            }
+            RestartChoice::PutBack => {
+                self.put_backs.push_back(now);
+                let mut events = self.put_profile_back(profile, port, now);
+                let line = if events.is_empty() {
+                    events = self.ask_about(notice, &said, now);
+                    // i18n: a line of the event log; {0} is the number of a device profile
+                    trf(
+                        "Profile {0} could not be put back on the OCTO.",
+                        &[&profile],
+                    )
+                } else {
+                    // i18n: a line of the event log and a notification; {0} is the number of a device profile
+                    trf("Profile {0} was put back on the OCTO.", &[&profile])
+                };
+                self.events.note(&line);
+                self.doer.notify(&Note {
+                    source: "device-settings",
+                    title: &tr("The OCTO had other settings"),
+                    text: &format!("{said} {line}"),
+                    category: coldplate_ipc::Category::Warning,
+                    marked: false,
+                    shown: Shown::For(30),
+                });
+                events
+            }
+            RestartChoice::Ask => self.ask_about(notice, &said, now),
+        }
+    }
+
+    fn put_back_too_often(&mut self, now: Instant) -> bool {
+        while self
+            .put_backs
+            .front()
+            .is_some_and(|at| now.saturating_duration_since(*at) > PUT_BACK_SPAN)
+        {
+            self.put_backs.pop_front();
+        }
+        self.put_backs.len() >= PUT_BACK_LIMIT
+    }
+
+    fn ask_about(&mut self, notice: ChangedNotice, said: &str, now: Instant) -> Vec<Event> {
+        if self.changed_notice().is_some() {
+            return self.set_changed_notice(Some(notice), now);
+        }
+        self.doer.notify(&Note {
+            source: "device-settings",
+            title: &tr("The OCTO had other settings"),
+            // i18n: what a notification adds after saying how the device's settings differ from its profile
+            text: &trf(
+                "{0} Open Coldplate to put profile {1} back or keep them.",
+                &[&said, &notice.profile],
+            ),
+            category: coldplate_ipc::Category::Warning,
+            marked: false,
+            shown: Shown::Stays,
+        });
+        self.set_changed_notice(Some(notice), now)
+    }
+
+    fn put_profile_back(&mut self, profile: u8, port: &mut dyn Port, now: Instant) -> Vec<Event> {
+        let Some(device) = self.device.as_mut() else {
+            return Vec::new();
+        };
+        // Written whole even when the device already names this profile as active.
+        match Self::load_profile(device, port, profile) {
+            Ok(mut events) => {
+                self.save_at = Some(now + SAVE_DELAY);
+                events.extend(self.set_changed_notice(None, now));
+                events
+            }
+            Err(message) => {
+                // i18n: a line of the event log; {0} says what went wrong
+                self.events
+                    .note(&trf("Cannot write to the OCTO: {0}", &[&message]));
+                Vec::new()
+            }
+        }
+    }
+
+    fn save_config(&self) -> Result<(), String> {
+        match &self.config_path {
+            Some(path) => self
+                .config
+                .save(path)
+                // i18n: {0} is a file, {1} what the system said went wrong
+                .map_err(|error| trf("Cannot save {0}: {1}", &[&path.display(), &error])),
+            None => Ok(()),
+        }
+    }
+
+    fn software_sensors_event(&self) -> Event {
+        Event::SoftwareSensors {
+            sources: self.config.software_sensors.to_vec(),
+            scaling: self.config.software_scaling.to_vec(),
+            units: self.software_units(),
+        }
+    }
+
+    fn description_event(&self) -> Option<Event> {
+        let device = self.device.as_ref()?;
+        Some(Event::DeviceDescription {
+            description: self
+                .config
+                .descriptions
+                .get(&device.info.serial)
+                .cloned()
+                .unwrap_or_default(),
+        })
+    }
+
+    fn set_description(&mut self, description: String) -> Outcome {
+        let Some(device) = &self.device else {
+            return Outcome::failed(tr("No OCTO is connected."));
+        };
+        let serial = device.info.serial.clone();
+        let mut changed = self.config.clone();
+        if description.is_empty() {
+            changed.descriptions.remove(&serial);
+        } else {
+            changed.descriptions.insert(serial, description);
+        }
+        if let Err(message) = self.commit(changed) {
+            return Outcome::failed(message);
+        }
+        Outcome::done(self.description_event().into_iter().collect())
+    }
+
+    fn set_software_scaling(&mut self, sensor: u8, scaling: SensorScaling) -> Outcome {
+        let Some(sensor) = SoftwareSensor::from_number(usize::from(sensor)) else {
+            return Outcome::failed(trf("There is no software sensor {0}.", &[&sensor]));
+        };
+        if !scaling.scale.is_finite() || !scaling.offset.is_finite() {
+            return Outcome::failed("The scale and the offset have to be numbers.".to_string());
+        }
+        if self.config.software_sensors[sensor.index()].is_none() {
+            return Outcome::failed(tr(
+                "Choose what feeds the software sensor before its multiplier and offset.",
+            ));
+        }
+        let mut changed = self.config.clone();
+        changed.software_scaling[sensor.index()] = scaling;
+        if let Err(message) = self.commit(changed) {
+            return Outcome::failed(message);
+        }
+        Outcome::done(vec![self.software_sensors_event()])
+    }
+
+    fn profiles_event(device: &Device) -> Event {
+        let active = device.settings.get(Setting::ActiveProfile);
+        let saved = (1..=PROFILE_COUNT)
+            .map(|profile| device.profiles.saved_at(profile))
+            .collect();
+        let device_matches_active = u8::try_from(active)
+            .ok()
+            .and_then(|profile| device.profiles.load(profile).ok().flatten())
+            .and_then(|report| Settings::from_report(&report).ok())
+            .is_some_and(|mut stored| {
+                stored.set(Setting::ActiveProfile, active).is_ok() && stored == device.settings
+            });
+        Event::Profiles {
+            saved,
+            device_matches_active,
+            names: (1..=PROFILE_COUNT)
+                .map(|profile| device.profiles.name(profile))
+                .collect(),
+        }
+    }
+
+    pub fn handle(
+        &mut self,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> Outcome {
+        self.handle_from(0, request, port, now)
+    }
+
+    pub fn handle_from(
+        &mut self,
+        client: u64,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> Outcome {
+        match request {
+            Request::Subscribe => Outcome {
+                broadcast: Vec::new(),
+                reply: self.snapshot(),
+            },
+            Request::Quit => {
+                self.quit = true;
+                Outcome::done(Vec::new())
+            }
+            Request::SetSoftwareSensor { sensor, source } => {
+                self.set_software_sensor(sensor, source, port, now)
+            }
+            Request::SetSoftwareSensorScale {
+                sensor,
+                scale,
+                offset,
+            } => self.set_software_scaling(sensor, SensorScaling { scale, offset }),
+            Request::SetDeviceDescription { description } => self.set_description(description),
+            Request::RenameProfile { profile, name } => {
+                let Some(device) = self.device.as_ref() else {
+                    return Outcome::failed(tr("No device is connected."));
+                };
+                if let Err(message) = Self::check_profile(profile) {
+                    return Outcome::failed(message);
+                }
+                match device.profiles.rename(profile, &name) {
+                    Ok(()) => Outcome::done(vec![Self::profiles_event(device)]),
+                    Err(error) => Outcome::failed(trf("Cannot save the profile: {0}", &[&error])),
+                }
+            }
+            Request::SetInputs { inputs } => self.set_inputs(inputs),
+            Request::SetInput { id, value } => match self.set_input(&id, value, now) {
+                Ok(()) => Outcome::done(Vec::new()),
+                Err(message) => Outcome::failed(message),
+            },
+            Request::PressControl { input, control } => {
+                match self.press_control(&input, &control, now) {
+                    Ok(()) => Outcome::done(Vec::new()),
+                    Err(message) => Outcome::failed(message),
+                }
+            }
+            Request::SetVirtualSensors { sensors } => self.set_virtual_sensors(sensors),
+            Request::SetActions { actions } => self.set_actions(actions),
+            Request::PlaySound { sound } => {
+                if crate::sounds::NAMES.contains(&crate::sounds::current(&sound)) {
+                    self.doer.sound(&sound);
+                    Outcome::done(Vec::new())
+                } else {
+                    Outcome::failed(tr("There is no such sound."))
+                }
+            }
+            Request::RunAction { index } => {
+                let index = index as usize;
+                if index >= self.config.play.actions.len() {
+                    return Outcome::failed(tr("There is no such output action."));
+                }
+                if !self.config.service.running().outputs {
+                    return Outcome::failed(tr("The output actions are switched off."));
+                }
+                let time = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |since| since.as_secs());
+                self.runtime.ran(index, time);
+                let mut events = self.run_action(index, 1.0, time, port, now);
+                events.push(self.actions_event());
+                Outcome::done(events)
+            }
+            Request::TestBlock {
+                sensor,
+                action,
+                block,
+            } => {
+                let action = action.map(|index| index as usize);
+                if self
+                    .runtime
+                    .test(&self.config.play, sensor.as_deref(), action, block)
+                {
+                    Outcome::done(Vec::new())
+                } else {
+                    Outcome::failed(tr("There is no such data source block."))
+                }
+            }
+            Request::SetGlobalProfiles { profiles } => self.set_global_profiles(profiles),
+            Request::SwitchGlobalProfile { profile, again } => {
+                let chosen = if again { Chosen::Again } else { Chosen::Hand };
+                match self.switch_global(profile, chosen, port, now) {
+                    Ok(events) => Outcome::done(events),
+                    Err(message) => Outcome::failed(message),
+                }
+            }
+            Request::RemoveGlobalProfile { profile } => self.remove_global_profile(profile, now),
+            Request::SetHotkeys { hotkeys } => self.set_hotkeys(hotkeys),
+            Request::PressHotkey { hotkey } => match self.press_hotkey(&hotkey, port, now) {
+                Ok(events) => Outcome::done(events),
+                Err(message) => Outcome::failed(message),
+            },
+            Request::SetOverride { fan, settings } => self.set_override(fan, settings),
+            Request::SetStripOverride { strip, settings } => {
+                self.set_strip_override(strip, settings)
+            }
+            Request::LinkStripOverride { strip } => self.link_strip_override(strip),
+            Request::LinkOverride {
+                fan,
+                input_offset,
+                output_offset,
+                output_scale,
+            } => self.link_override(fan, [input_offset, output_offset, output_scale]),
+            Request::BindHotkeys => {
+                if self.config.play.hotkeys.is_empty() {
+                    Outcome::failed(tr("There are no hotkeys to ask the desktop for."))
+                } else {
+                    Outcome::done(Vec::new())
+                }
+            }
+            Request::SetService { settings } => self.set_service(settings),
+            Request::MarkPump { fan, pump } => self.mark_pump(fan, pump),
+            Request::KeepDeviceSettings => {
+                if self.device.is_none() {
+                    return Outcome::failed(tr("No OCTO is connected."));
+                }
+                if self.changed_notice().is_some() {
+                    // i18n: a line of the event log
+                    self.events.note(&tr(
+                        "The OCTO keeps the settings it has, at the user's word.",
+                    ));
+                }
+                Outcome::done(self.set_changed_notice(None, now))
+            }
+            Request::SetAccounts { accounts } => self.set_accounts(accounts),
+            Request::TestAccount { kind, name } => self.test_account(kind, &name),
+            Request::SetLogs { logs } => self.set_logs(logs),
+            Request::ClearLog { log } => {
+                let Some(files) = self.logs.get_mut(&log) else {
+                    return Outcome::failed(tr("There is no such data log."));
+                };
+                match files.clear() {
+                    Ok(()) => Outcome::done(vec![self.logs_event()]),
+                    Err(error) => {
+                        Outcome::failed(trf("Cannot delete the log's data: {0}", &[&error]))
+                    }
+                }
+            }
+            Request::DeleteLogData {
+                log,
+                value,
+                from,
+                to,
+            } => {
+                let Some(files) = self.logs.get_mut(&log) else {
+                    return Outcome::failed(tr("There is no such data log."));
+                };
+                if to < from {
+                    return Outcome::failed(tr("That is not a stretch of the log."));
+                }
+                match files.delete(&value, from, to) {
+                    Ok(_) => Outcome::done(vec![self.logs_event()]),
+                    Err(error) => {
+                        Outcome::failed(trf("Cannot delete the log's data: {0}", &[&error]))
+                    }
+                }
+            }
+            Request::ExportLogData {
+                log,
+                value,
+                from,
+                to,
+                path,
+                format,
+                name,
+                unit,
+                factor,
+                offset,
+            } => {
+                let Some(files) = self.logs.get(&log) else {
+                    return Outcome::failed(tr("There is no such data log."));
+                };
+                if to < from {
+                    return Outcome::failed(tr("That is not a stretch of the log."));
+                }
+                if !path.is_absolute() {
+                    return Outcome::failed(trf(
+                        "Cannot write {0}: {1}",
+                        &[
+                            &path.display(),
+                            &tr("the path is not a full one, beginning with /"),
+                        ],
+                    ));
+                }
+                let file = Exported {
+                    name: if name.is_empty() { value.clone() } else { name },
+                    log,
+                    value,
+                    unit,
+                    scale: (factor, offset),
+                };
+                let files = files.files_to_read();
+                let written = path.clone();
+                let thread = std::thread::Builder::new()
+                    .name("coldplate-export".into())
+                    .spawn(move || file.write(&files, from, to, &written, format));
+                match thread {
+                    Ok(thread) => {
+                        self.exporting.push((path, thread));
+                        Outcome::done(Vec::new())
+                    }
+                    Err(error) => {
+                        Outcome::failed(trf("Cannot write {0}: {1}", &[&path.display(), &error]))
+                    }
+                }
+            }
+            Request::DescribeLogValue { query, log, value } => {
+                self.read_log(client, &log, Read::Held { query, value }, None)
+            }
+            Request::SetExports { exports } => self.set_exports(exports),
+            Request::QueryLog {
+                query,
+                log,
+                values,
+                from,
+                to,
+                points,
+                replaces,
+            } => {
+                if values.len() > MOST_VALUES || to < from {
+                    return Outcome::failed(tr("That is not a stretch of the log."));
+                }
+                let read = Read::Series {
+                    query,
+                    values,
+                    from,
+                    to,
+                    points: points as usize,
+                };
+                self.read_log(client, &log, read, replaces)
+            }
+            request => {
+                let (Some(port), Some(device)) = (port, self.device.as_mut()) else {
+                    return Outcome::failed(tr("No device is connected."));
+                };
+                let before = (device.settings.clone(), device.names.clone());
+                let switches = matches!(request, Request::SwitchProfile { .. });
+                if switches {
+                    Self::look_before_switching(port, true);
+                }
+                let asked = self
+                    .state
+                    .stored
+                    .devices
+                    .get(&device.info.serial)
+                    .and_then(|seen| seen.notice.as_ref())
+                    .map(|notice| notice.profile);
+                let answer = match request {
+                    Request::SwitchProfile { profile } if asked == Some(profile) => {
+                        Self::load_profile(device, port, profile)
+                    }
+                    request => Self::handle_device_request(request, device, port),
+                };
+                match answer {
+                    Ok(mut events) => {
+                        if (&device.settings, &device.names) != (&before.0, &before.1) {
+                            self.save_at = Some(now + SAVE_DELAY);
+                        }
+                        if switches {
+                            events.extend(self.set_changed_notice(None, now));
+                        }
+                        Outcome::done(events)
+                    }
+                    Err(message) => Outcome::failed(message),
+                }
+            }
+        }
+    }
+
+    fn handle_device_request(
+        request: Request,
+        device: &mut Device,
+        port: &mut dyn Port,
+    ) -> Result<Vec<Event>, String> {
+        match request {
+            Request::SetSettings { changes } => {
+                let mut settings = device.settings.clone();
+                for change in &changes {
+                    let setting: Setting = change.name.parse().map_err(
+                        |error: coldplate_proto::octo::ParseSettingError| error.to_string(),
+                    )?;
+                    settings
+                        .set(setting, change.value)
+                        .map_err(|error| error.to_string())?;
+                }
+                Self::write_settings(device, port, settings)
+            }
+            Request::WriteSettings { report } => {
+                let bytes = hex::decode(&report)
+                    .ok_or_else(|| tr("The settings are not valid hex text."))?;
+                let settings = Settings::from_report(&bytes).map_err(|error| error.to_string())?;
+                Self::write_settings(device, port, settings)
+            }
+            Request::SetName { slot, name } => {
+                let slot: NameSlot =
+                    slot.parse()
+                        .map_err(|error: coldplate_proto::octo::ParseNameSlotError| {
+                            error.to_string()
+                        })?;
+                let mut names = device.names.clone();
+                names.set(slot, &name).map_err(|error| error.to_string())?;
+                if names != device.names {
+                    port.write_names(&names)
+                        .map_err(|error| error.to_string())?;
+                    device.names = names;
+                }
+                Ok(vec![Event::Names {
+                    report: hex::encode(device.names.as_report()),
+                }])
+            }
+            Request::SaveProfile { profile } => {
+                Self::check_profile(profile)?;
+                device
+                    .profiles
+                    .save(
+                        profile,
+                        Self::as_profile(&device.settings, profile).as_report(),
+                    )
+                    .map_err(|error| trf("Cannot save the profile: {0}", &[&error]))?;
+                Ok(vec![Self::profiles_event(device)])
+            }
+            Request::SwitchProfile { profile } => {
+                Self::check_profile(profile)?;
+                if device.settings.get(Setting::ActiveProfile) == i32::from(profile) {
+                    return Ok(Self::settings_events(device));
+                }
+                Self::load_profile(device, port, profile)
+            }
+            _ => Err("That is not something a device is asked.".to_string()),
+        }
+    }
+
+    fn look_before_switching(port: &mut dyn Port, names: bool) {
+        // Measured: the device is asked these before a switch; the answers are not used.
+        if let Err(error) = port.query() {
+            eprintln!("the device query before a profile switch failed: {error}");
+        }
+        if names && let Err(error) = port.read_names() {
+            eprintln!("reading the names before a profile switch failed: {error}");
+        }
+    }
+
+    fn load_profile(
+        device: &mut Device,
+        port: &mut dyn Port,
+        profile: u8,
+    ) -> Result<Vec<Event>, String> {
+        Self::check_profile(profile)?;
+        let stored = device
+            .profiles
+            .load(profile)
+            .map_err(|error| trf("Cannot read the profile: {0}", &[&error]))?;
+        let mut settings = match stored {
+            Some(report) => Settings::from_report(&report)
+                .map_err(|error| trf("The stored profile is damaged: {0}", &[&error]))?,
+            None => device.settings.clone(),
+        };
+        settings
+            .set(Setting::ActiveProfile, i32::from(profile))
+            .map_err(|error| error.to_string())?;
+        Self::write_settings(device, port, settings)
+    }
+
+    fn as_profile(settings: &Settings, profile: u8) -> Settings {
+        let mut kept = settings.clone();
+        let _ = kept.set(Setting::ActiveProfile, i32::from(profile));
+        kept
+    }
+
+    fn check_profile(profile: u8) -> Result<(), String> {
+        if (1..=PROFILE_COUNT).contains(&profile) {
+            Ok(())
+        } else {
+            Err(trf("There is no profile {0}.", &[&profile]))
+        }
+    }
+
+    fn write_settings(
+        device: &mut Device,
+        port: &mut dyn Port,
+        settings: Settings,
+    ) -> Result<Vec<Event>, String> {
+        if settings != device.settings {
+            port.write_settings(&settings)
+                .map_err(|error| error.to_string())?;
+            device.written.push_back(settings.checksum());
+            if device.written.len() > WRITTEN_KEPT {
+                device.written.pop_front();
+            }
+            device.settings = settings;
+        }
+        Ok(Self::settings_events(device))
+    }
+
+    fn settings_events(device: &Device) -> Vec<Event> {
+        vec![
+            Event::Settings {
+                report: hex::encode(device.settings.as_report()),
+            },
+            Self::profiles_event(device),
+        ]
+    }
+
+    fn set_software_sensor(
+        &mut self,
+        sensor: u8,
+        source: Option<String>,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> Outcome {
+        let Some(sensor) = SoftwareSensor::from_number(usize::from(sensor)) else {
+            return Outcome::failed(trf("There is no software sensor {0}.", &[&sensor]));
+        };
+        let host = match &source {
+            None => None,
+            Some(id) => match self.host_sensors.iter().find(|host| &host.id == id) {
+                Some(host) => Some(host.clone()),
+                None => {
+                    return Outcome::failed(trf(
+                        "This machine has no sensor {0}.",
+                        &[&in_quotes(id)],
+                    ));
+                }
+            },
+        };
+
+        self.remember_software_units(now);
+        let mut changed = self.config.clone();
+        if source.is_none() {
+            changed.software_scaling[sensor.index()] = SensorScaling::NONE;
+        }
+        changed.software_sensors[sensor.index()] = source;
+        if let Err(message) = self.commit(changed) {
+            return Outcome::failed(message);
+        }
+        self.remember_software_units(now);
+        let mut broadcast = vec![self.software_sensors_event()];
+
+        if let (Some(host), Some(port), Some(device)) = (host, port, self.device.as_mut()) {
+            let name: String = host
+                .name
+                .chars()
+                .filter(|c| (' '..='~').contains(c))
+                .take(MAX_NAME_LEN)
+                .collect();
+            let mut names = device.names.clone();
+            if names.set(NameSlot::SoftwareSensor(sensor), &name).is_ok()
+                && names != device.names
+                && port.write_names(&names).is_ok()
+            {
+                device.names = names;
+                self.save_at = Some(now + SAVE_DELAY);
+                broadcast.push(Event::Names {
+                    report: hex::encode(device.names.as_report()),
+                });
+            }
+        }
+        Outcome::done(broadcast)
+    }
+
+    pub fn sample(
+        &mut self,
+        time: u64,
+        report: Option<&[u8]>,
+        measured: Vec<Option<i64>>,
+        port: Option<&mut dyn Port>,
+    ) -> Result<Vec<Event>, DeviceError> {
+        let mut port = port;
+        let now = Instant::now();
+        self.started.get_or_insert(time);
+        let status = report.and_then(|report| Status::parse(report).ok());
+        self.note_failures();
+
+        let mut host = measured;
+        host.resize(self.hardware.len(), None);
+        let alarm = status
+            .as_ref()
+            .map(|status| i64::from(Self::alarm_level(status)) * 100);
+        host.push(alarm.filter(|_| self.device.is_some()));
+        let profile = self
+            .device
+            .as_ref()
+            .map(|device| i64::from(device.settings.get(Setting::ActiveProfile)) * 100);
+        host.push(profile);
+        host.push(Some(if self.active_profile == 0 {
+            -100
+        } else {
+            i64::from(self.active_profile) * 100
+        }));
+
+        if std::mem::take(&mut self.hold_from_next) {
+            self.hold_until = Some(time + MAINTENANCE_HOLD);
+        }
+        let running = self.config.service.running();
+
+        let first_input = host.len();
+        let inputs: Vec<Option<i64>> = self
+            .config
+            .play
+            .inputs
+            .iter()
+            .zip(&self.input_values)
+            .map(|(input, value)| input.active.then_some((value * 100.0).round() as i64))
+            .collect();
+        if running.inputs {
+            host.extend(&inputs);
+        } else {
+            host.extend(inputs.iter().map(|_| None));
+        }
+
+        let first_virtual = host.len();
+        self.virtual_last
+            .resize(self.config.play.sensors.len(), None);
+        host.extend(self.virtual_last.iter().copied());
+        let processes: HashSet<String> =
+            if (running.virtual_sensors || running.outputs || running.profiles)
+                && Runtime::needs_processes(&self.config.play)
+            {
+                self.doer.processes()
+            } else {
+                HashSet::new()
+            };
+        let mut stored_changed = false;
+        for (index, sensor) in self.config.play.sensors.iter().enumerate() {
+            let slot = first_virtual + index;
+            if !running.virtual_sensors {
+                continue;
+            }
+            if !sensor.active {
+                host[slot] = None;
+                continue;
+            }
+            let value = {
+                let read = |id: &str| {
+                    Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                        .and_then(|source| source.read(status.as_ref(), &host))
+                };
+                self.runtime.sensor(
+                    index,
+                    sensor,
+                    &read,
+                    &processes,
+                    &mut self.state.stored.blocks,
+                    &mut stored_changed,
+                )
+            };
+            let hundredths = value
+                .map(|value| (value * 100.0).round())
+                .filter(|hundredths| hundredths.abs() < VIRTUAL_LIMIT)
+                .map(|hundredths| hundredths as i64);
+            if let (Some(hundredths), true) = (hundredths, sensor.keep) {
+                let kept = hundredths as f64 / 100.0;
+                if self.state.stored.kept.get(&sensor.id) != Some(&kept) {
+                    self.state.stored.kept.insert(sensor.id.clone(), kept);
+                    stored_changed = true;
+                }
+            }
+            host[slot] = hundredths;
+        }
+        self.virtual_last = host[first_virtual..].to_vec();
+        let device_host = if running.virtual_sensors {
+            std::borrow::Cow::Borrowed(&host)
+        } else {
+            let mut frozen = host.clone();
+            frozen[first_virtual..].fill(None);
+            std::borrow::Cow::Owned(frozen)
+        };
+
+        let mut watched = Vec::new();
+        if let (Some(port), Some(status)) = (port.as_deref_mut(), status.as_ref()) {
+            watched = self.watch_device(status, port, now)?;
+        }
+        if let Some(port) = port.as_deref_mut()
+            && self.feeds_software_sensors()
+        {
+            port.send_software_sensors(&self.software_sensor_values(&device_host))?;
+        }
+        if let (Some(port), Some(status), true) =
+            (port.as_deref_mut(), status.as_ref(), self.device.is_some())
+        {
+            let wanted = {
+                let mut seen = std::borrow::Cow::Borrowed(device_host.as_ref());
+                if !running.inputs {
+                    seen.to_mut()[first_input..first_input + inputs.len()].copy_from_slice(&inputs);
+                }
+                let read = |id: &str| {
+                    Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                        .and_then(|source| source.read(Some(status), &seen))
+                };
+                self.overrides_now(&read)
+            };
+            let mut held = [Override::NONE; OVERRIDE_CHANNELS];
+            for (held, fan) in held.iter_mut().zip(&status.fans) {
+                *held = Override {
+                    input_offset: fan.input_offset,
+                    output_offset: fan.output_offset,
+                    output_scale: fan.output_scale as i16,
+                };
+            }
+            for (held, strip) in held[FIRST_STRIP_CHANNEL..].iter_mut().zip(&status.strips) {
+                held.output_scale = strip.output_scale as i16;
+            }
+            if wanted != held {
+                port.send_overrides(&wanted)?;
+            }
+        }
+        let exports_changed = self.record(time, status.as_ref(), &host);
+
+        self.reading = (status.clone(), host.clone());
+        let mut events = watched;
+        events.extend(self.deliveries());
+        events.extend(self.exports_done(false));
+        if exports_changed {
+            events.push(self.exports_event());
+        }
+        if running.profiles
+            && let Some(start) = self.start_profile.take()
+            && !self.config.play.profiles.automatic
+        {
+            match self.switch_global(start, Chosen::Start, lend(&mut port), now) {
+                Ok(changed) => {
+                    self.events
+                        .note(&trf("Global profile {0} is active", &[&start]));
+                    events.extend(changed);
+                }
+                Err(message) => self
+                    .events
+                    .note(&trf("Cannot switch profile: {0}", &[&message])),
+            }
+        }
+        if running.outputs {
+            let held = self.hold_until.is_some_and(|until| time < until);
+            let due = {
+                let read = |id: &str| {
+                    Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                        .and_then(|source| source.read(status.as_ref(), &host))
+                };
+                self.runtime.actions(
+                    &self.config.play.actions,
+                    time,
+                    &read,
+                    &processes,
+                    &mut self.state.stored.blocks,
+                    &mut stored_changed,
+                    held,
+                )
+            };
+            let any_ran = !due.is_empty();
+            for (index, value) in due {
+                events.extend(self.run_action(index, value, time, lend(&mut port), now));
+            }
+            if any_ran {
+                events.push(self.actions_event());
+            }
+        }
+        if running.profiles {
+            let (wanted, met) = {
+                let read = |id: &str| {
+                    Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                        .and_then(|source| source.read(status.as_ref(), &host))
+                };
+                self.runtime.profile(
+                    &self.config.play.profiles,
+                    time,
+                    self.doer.clock(),
+                    &read,
+                    &processes,
+                )
+            };
+            if met != self.rules_met {
+                self.rules_met.clone_from(&met);
+                events.push(Event::Rules { met });
+            }
+            if let Some(profile) = wanted.filter(|profile| *profile != self.active_profile) {
+                match self.switch_global(profile, Chosen::Rule, lend(&mut port), now) {
+                    Ok(changed) => {
+                        self.events
+                            // i18n: a line of the event log; {0} is the number of the profile
+                            .note(&trf("Global profile {0} is active", &[&profile]));
+                        events.extend(changed);
+                    }
+                    Err(message) => self
+                        .events
+                        .note(&trf("Cannot switch profile: {0}", &[&message])),
+                }
+            }
+        }
+        if stored_changed {
+            self.state.touch(now);
+        }
+        if self.state.stored.shutdowns > 0
+            && self
+                .started
+                .is_some_and(|started| time >= started + SHUTDOWN_GUARD)
+        {
+            self.state.stored.shutdowns = 0;
+            self.state.touch(now);
+        }
+        if let Err(error) = self.state.save_if_due(now) {
+            eprintln!("cannot keep the state: {error}");
+        }
+
+        let sample = Sample {
+            time,
+            report: report.map(hex::encode),
+            host,
+        };
+        self.history.push_back(sample.clone());
+        while self.history.len() > HISTORY_LEN {
+            self.history.pop_front();
+        }
+        events.insert(0, Event::Sample(sample));
+        if !self.config.play.sensors.is_empty() || !self.config.play.actions.is_empty() {
+            let (sensors, actions) = self.runtime.block_values();
+            events.insert(1, Event::Blocks { sensors, actions });
+        }
+        Ok(events)
+    }
+
+    fn record(&mut self, time: u64, status: Option<&Status>, host: &[Option<i64>]) -> bool {
+        let read = |id: &String| {
+            Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                .and_then(|source| source.read(status, host))
+        };
+        let prune = time >= self.prune_at;
+        if prune {
+            self.prune_at = time + PRUNE_INTERVAL;
+        }
+        for log in &self.config.logs {
+            let Some(files) = self.logs.get_mut(&log.id) else {
+                continue;
+            };
+            if log.active && !log.values.is_empty() {
+                let values: Vec<Option<f64>> = log.values.iter().map(read).collect();
+                if let Err(error) = files.record(time, log.interval, &log.values, &values) {
+                    eprintln!("cannot write the data log {:?}: {error}", log.name);
+                }
+            }
+            if prune && let Err(error) = files.prune(time, log.keep_seconds) {
+                eprintln!("cannot delete old files of the log {:?}: {error}", log.name);
+            }
+        }
+
+        let mut changed = false;
+        for export in &self.config.exports {
+            let due = export.active
+                && self
+                    .exported_at
+                    .get(&export.id)
+                    .is_none_or(|last| time >= last + u64::from(export.interval) || time < *last);
+            if !due {
+                continue;
+            }
+            self.exported_at.insert(export.id.clone(), time);
+            let values: Vec<Option<f64>> = export.values.iter().map(read).collect();
+            match self.export(export, time, &values) {
+                Ok(()) => {
+                    if self.export_problems.remove(&export.id).is_some() {
+                        // i18n: a line of the event log; {0} is the name of an automatic export
+                        let line = trf("Export {0} writes again.", &[&in_quotes(&export.name)]);
+                        self.events.note(&line);
+                        changed = true;
+                    }
+                }
+                Err(error) => {
+                    let problem = error.to_string();
+                    let before = self
+                        .export_problems
+                        .insert(export.id.clone(), problem.clone());
+                    if before.is_none() {
+                        // i18n: a line of the event log; {0} is the name of an automatic export,
+                        // i18n: {1} what the system said went wrong
+                        let line = trf(
+                            "Export {0} cannot be written: {1}. It is tried again at its next time.",
+                            &[&in_quotes(&export.name), &problem],
+                        );
+                        self.events.note(&line);
+                    }
+                    changed |= before.as_ref() != Some(&problem);
+                }
+            }
+        }
+        let before = self.export_problems.len();
+        let exports = &self.config.exports;
+        self.export_problems.retain(|id, _| {
+            exports
+                .iter()
+                .any(|export| &export.id == id && export.active)
+        });
+        changed | (self.export_problems.len() != before)
+    }
+
+    fn export(&self, export: &ExportSet, time: u64, readings: &[Option<f64>]) -> io::Result<()> {
+        let Some(path) = export.file() else {
+            return Ok(());
+        };
+        if !path.is_absolute() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                // i18n: why an export is not written
+                tr("the path is not a full one, beginning with /"),
+            ));
+        }
+        let folder = self.device.as_ref().map(|device| {
+            let serial = &device.info.serial;
+            let description = self.config.descriptions.get(serial);
+            values::device_folder(serial, description.map_or("", String::as_str))
+        });
+        let device = self
+            .device
+            .as_ref()
+            .zip(folder.as_deref())
+            .map(|(device, folder)| (folder, &device.names));
+        let known = values::catalogue(&self.host_sensors, device, &self.config.software_sensors);
+        let rows: Vec<(&str, &str, Option<f64>, &str)> = export
+            .values
+            .iter()
+            .zip(readings)
+            .map(|(id, &value)| {
+                let info = known.iter().find(|info| &info.id == id);
+                (
+                    id.as_str(),
+                    info.map_or(id.as_str(), |info| info.title.as_str()),
+                    value,
+                    info.map_or("", |info| info.unit),
+                )
+            })
+            .collect();
+        let quoted = |field: &str| {
+            if field.contains([',', '"', '\n']) {
+                format!("\"{}\"", field.replace('"', "\"\""))
+            } else {
+                field.to_string()
+            }
+        };
+        let text = match export.format {
+            ExportFormat::Json => {
+                let values: Vec<serde_json::Value> = rows
+                    .iter()
+                    .map(|(id, name, value, unit)| {
+                        serde_json::json!({"id": id, "name": name, "value": value, "unit": unit})
+                    })
+                    .collect();
+                let mut text = serde_json::to_string_pretty(
+                    &serde_json::json!({"time": time, "values": values}),
+                )?;
+                text.push('\n');
+                text
+            }
+            ExportFormat::Xml => {
+                let mut text = format!(
+                    "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<coldplate time=\"{time}\">\n"
+                );
+                for (id, name, value, unit) in &rows {
+                    let value = value.map_or_else(String::new, |value| value.to_string());
+                    text.push_str(&format!(
+                        "  <value id=\"{}\" name=\"{}\" unit=\"{}\">{value}</value>\n",
+                        xml_text(id),
+                        xml_text(name),
+                        xml_text(unit)
+                    ));
+                }
+                text.push_str("</coldplate>\n");
+                text
+            }
+            ExportFormat::Csv => {
+                let mut heading = String::from("time");
+                for (_, name, _, unit) in &rows {
+                    let column = if unit.is_empty() {
+                        (*name).to_string()
+                    } else {
+                        format!("{name} ({unit})")
+                    };
+                    heading.push(',');
+                    heading.push_str(&quoted(&column));
+                }
+                let mut row = time.to_string();
+                for (_, _, value, _) in &rows {
+                    row.push(',');
+                    if let Some(value) = value {
+                        row.push_str(&value.to_string());
+                    }
+                }
+                use std::io::{BufRead as _, Write as _};
+                let mut first = String::new();
+                if let Ok(file) = fs::File::open(&path) {
+                    let _ = io::BufReader::new(file).read_line(&mut first);
+                }
+                let same_heading = first.trim_end_matches(['\r', '\n']) == heading;
+                if !same_heading && !first.is_empty() {
+                    let mut kept = path.as_os_str().to_owned();
+                    kept.push(format!(".until-{time}"));
+                    fs::rename(&path, kept)?;
+                }
+                let mut file = fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&path)?;
+                if !same_heading {
+                    writeln!(file, "{heading}")?;
+                }
+                return writeln!(file, "{row}");
+            }
+        };
+        let mut temporary = path.as_os_str().to_owned();
+        temporary.push(".tmp");
+        fs::write(&temporary, text)?;
+        fs::rename(&temporary, path)
+    }
+
+    fn software_sensor_values(
+        &self,
+        host: &[Option<i64>],
+    ) -> [Option<SoftwareSensorValue>; SoftwareSensor::COUNT] {
+        let followed = self
+            .device
+            .as_ref()
+            .map(|device| followed_software_sensors(&device.settings))
+            .unwrap_or_default();
+        let mut values = [None; SoftwareSensor::COUNT];
+        for (sensor, value) in values.iter_mut().enumerate() {
+            let Some(id) = &self.config.software_sensors[sensor] else {
+                continue;
+            };
+            let Some(index) = self.host_sensors.iter().position(|host| &host.id == id) else {
+                continue;
+            };
+            let Some(hundredths) = host.get(index).copied().flatten() else {
+                continue;
+            };
+            let unit = self.host_sensors[index].unit;
+            if followed[sensor] && !values::fed_in_hundredths(unit) {
+                continue;
+            }
+            *value = Some(software_sensor_value(
+                hundredths,
+                self.host_sensors[index].unit,
+                self.config.software_scaling[sensor],
+            ));
+        }
+        values
+    }
+
+    pub fn tick(&mut self, port: Option<&mut dyn Port>, now: Instant) -> Result<(), DeviceError> {
+        if let Err(error) = self.state.save_if_due(now) {
+            eprintln!("cannot keep the state: {error}");
+        }
+        if let (Some(due), Some(port)) = (self.save_at, port)
+            && now >= due
+        {
+            port.save()?;
+            self.save_at = None;
+        }
+        Ok(())
+    }
+
+    pub fn save_now(&mut self, port: &mut dyn Port) -> Result<(), DeviceError> {
+        self.keep_state();
+        if self.save_at.take().is_some() {
+            port.save()?;
+        }
+        Ok(())
+    }
+
+    pub fn keep_state(&mut self) {
+        if !self.state.stored.devices.is_empty() {
+            self.state.touch(Instant::now());
+        }
+        if let Err(error) = self.state.save() {
+            eprintln!("cannot keep the state: {error}");
+        }
+    }
+}
+
+struct Exported {
+    log: String,
+    value: String,
+    name: String,
+    unit: String,
+    scale: (f64, f64),
+}
+
+impl Exported {
+    fn write(
+        &self,
+        files: &LogFiles,
+        from: u64,
+        to: u64,
+        path: &std::path::Path,
+        format: LogFile,
+    ) -> io::Result<()> {
+        use std::io::Write as _;
+        let mut out = io::BufWriter::new(fs::File::create(path)?);
+        let (factor, offset) = self.scale;
+        let shown = |reading: f64| {
+            let text = format!("{:.3}", reading * factor + offset);
+            text.trim_end_matches('0').trim_end_matches('.').to_string()
+        };
+        match format {
+            LogFile::Csv => {
+                out.write_all(logfile::csv_heading([self.name.as_str()]).as_bytes())?;
+                files.readings(&self.value, from, to, |time, reading| {
+                    writeln!(out, "{time},{}", shown(reading))
+                })?;
+            }
+            LogFile::Xml => {
+                out.write_all(logfile::xml_begin(from, to).as_bytes())?;
+                out.write_all(
+                    logfile::xml_series(&self.log, &self.value, &self.name, &self.unit).as_bytes(),
+                )?;
+                files.readings(&self.value, from, to, |time, reading| {
+                    out.write_all(logfile::xml_value(time, shown(reading)).as_bytes())
+                })?;
+                out.write_all(logfile::XML_SERIES_END.as_bytes())?;
+                out.write_all(logfile::XML_END.as_bytes())?;
+            }
+        }
+        out.flush()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use std::time::Duration;
+
+    use coldplate_ipc::SettingChange;
+    use coldplate_ipc::{Category, MailAccount, MqttAccount};
+    use coldplate_proto::checksum::seal_report;
+    use coldplate_proto::octo::{
+        NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+        STATUS_REPORT_ID, STATUS_REPORT_LEN,
+    };
+
+    use super::*;
+    use crate::play::Clock;
+
+    #[derive(Default)]
+    struct FakeDoer {
+        done: Rc<RefCell<Vec<String>>>,
+    }
+
+    impl Doer for FakeDoer {
+        fn sound(&mut self, sound: &str) {
+            self.done.borrow_mut().push(format!("sound {sound}"));
+        }
+
+        fn notify(&mut self, note: &Note) {
+            let kind = if note.marked { "message" } else { "notify" };
+            let shown = match note.shown {
+                Shown::For(seconds) => format!("for {seconds} s"),
+                Shown::Stays => "stays".to_string(),
+            };
+            self.done.borrow_mut().push(format!(
+                "{kind} {:?} {shown} from {}: {}: {}",
+                note.category, note.source, note.title, note.text
+            ));
+        }
+
+        fn journal(&mut self, source: &str, text: &str, category: Category) {
+            self.done
+                .borrow_mut()
+                .push(format!("journal {category:?} {source}: {text}"));
+        }
+
+        fn start_unit(&mut self, unit: &str) {
+            self.done.borrow_mut().push(format!("unit {unit}"));
+        }
+
+        fn command(&mut self, command: &str) {
+            self.done.borrow_mut().push(format!("command {command}"));
+        }
+
+        fn power(&mut self, what: Power) {
+            self.done.borrow_mut().push(format!("power {what:?}"));
+        }
+
+        fn mail(&mut self, account: &MailAccount, mail: &Mail, _: Errand) {
+            self.done
+                .borrow_mut()
+                .push(format!("mail via {}: {}", account.server, mail.subject));
+        }
+
+        fn mqtt(&mut self, account: &MqttAccount, message: &Message, _: Errand) {
+            self.done
+                .borrow_mut()
+                .push(format!("mqtt via {} {}", account.server, message.topic));
+        }
+
+        fn processes(&mut self) -> HashSet<String> {
+            HashSet::new()
+        }
+
+        fn clock(&self) -> Clock {
+            Clock {
+                seconds: 12 * 3600,
+                weekday: 0,
+            }
+        }
+    }
+
+    struct FakePort {
+        settings: Settings,
+        names: Names,
+        log: Vec<String>,
+        looked: Vec<String>,
+        sent: Vec<[Option<SoftwareSensorValue>; SoftwareSensor::COUNT]>,
+        overrides: Vec<[Override; OVERRIDE_CHANNELS]>,
+        fail_writes: bool,
+        fail_reads: bool,
+    }
+
+    impl FakePort {
+        fn new() -> Self {
+            let mut settings = vec![0u8; SETTINGS_REPORT_LEN];
+            settings[0] = SETTINGS_REPORT_ID;
+            settings[2] = 2;
+            settings[0x65C] = 1;
+            seal_report(&mut settings);
+            let mut names = vec![0u8; NAMES_REPORT_LEN];
+            names[0] = NAMES_REPORT_ID;
+            seal_report(&mut names);
+            Self {
+                settings: Settings::from_report(&settings).unwrap(),
+                names: Names::from_report(&names).unwrap(),
+                log: Vec::new(),
+                looked: Vec::new(),
+                sent: Vec::new(),
+                overrides: Vec::new(),
+                fail_writes: false,
+                fail_reads: false,
+            }
+        }
+    }
+
+    impl Port for FakePort {
+        fn read_settings(&mut self) -> Result<Settings, DeviceError> {
+            if self.fail_reads {
+                return Err(DeviceError::Io(io::Error::other("the read failed")));
+            }
+            Ok(self.settings.clone())
+        }
+
+        fn write_settings(&mut self, settings: &Settings) -> Result<(), DeviceError> {
+            if self.fail_writes {
+                return Err(DeviceError::NotStored {
+                    report: coldplate_device::octo::Written::Settings,
+                    differing_bytes: 2,
+                });
+            }
+            self.settings = settings.clone();
+            self.log.push("write settings".into());
+            Ok(())
+        }
+
+        fn read_names(&mut self) -> Result<Names, DeviceError> {
+            self.looked.push("read names".into());
+            Ok(self.names.clone())
+        }
+
+        fn query(&mut self) -> Result<u8, DeviceError> {
+            self.looked.push("query".into());
+            if self.fail_reads {
+                return Err(DeviceError::Io(io::Error::other("the query failed")));
+            }
+            Ok(self.settings.get(Setting::ActiveProfile) as u8)
+        }
+
+        fn write_names(&mut self, names: &Names) -> Result<(), DeviceError> {
+            self.names = names.clone();
+            self.log.push("write names".into());
+            Ok(())
+        }
+
+        fn save(&mut self) -> Result<(), DeviceError> {
+            self.log.push("save".into());
+            Ok(())
+        }
+
+        fn send_software_sensors(
+            &mut self,
+            values: &[Option<SoftwareSensorValue>; SoftwareSensor::COUNT],
+        ) -> Result<(), DeviceError> {
+            self.sent.push(*values);
+            Ok(())
+        }
+
+        fn send_overrides(
+            &mut self,
+            overrides: &[Override; OVERRIDE_CHANNELS],
+        ) -> Result<(), DeviceError> {
+            self.overrides.push(*overrides);
+            Ok(())
+        }
+    }
+
+    struct Fixture {
+        session: Session,
+        port: FakePort,
+        start: Instant,
+        _dir: tempfile::TempDir,
+        config_path: PathBuf,
+        done: Rc<RefCell<Vec<String>>>,
+    }
+
+    fn fixture() -> Fixture {
+        let dir = tempfile::tempdir().unwrap();
+        let config_path = dir.path().join("config/engine.toml");
+        let host_sensors = vec![
+            HostSensorInfo {
+                id: "hwmon/cpu/temp1".into(),
+                name: "cpu Tctl".into(),
+                unit: Unit::Celsius,
+                folder: Vec::new(),
+            },
+            HostSensorInfo {
+                id: "nvidia/gpu0/temperature".into(),
+                name: "NVIDIA GeForce RTX 5090 with a long name".into(),
+                unit: Unit::Celsius,
+                folder: Vec::new(),
+            },
+            HostSensorInfo {
+                id: "cpu/load".into(),
+                name: "CPU load".into(),
+                unit: Unit::Percent,
+                folder: Vec::new(),
+            },
+            HostSensorInfo {
+                id: "hwmon/board/fan1".into(),
+                name: "Board fan".into(),
+                unit: Unit::Rpm,
+                folder: Vec::new(),
+            },
+        ];
+        let done = Rc::new(RefCell::new(Vec::new()));
+        let mut session = Session::new(
+            Config::default(),
+            Some(config_path.clone()),
+            dir.path().join("data"),
+            host_sensors,
+            Box::new(FakeDoer {
+                done: Rc::clone(&done),
+            }),
+        );
+        let mut port = FakePort::new();
+        session
+            .connected(
+                &mut port,
+                DeviceInfo {
+                    name: "OCTO".into(),
+                    serial: "12345-00042".into(),
+                    firmware: 1021,
+                    hardware: 1000,
+                },
+            )
+            .unwrap();
+        Fixture {
+            session,
+            port,
+            start: Instant::now(),
+            _dir: dir,
+            config_path,
+            done,
+        }
+    }
+
+    fn set(name: &str, value: i32) -> Request {
+        Request::SetSettings {
+            changes: vec![SettingChange {
+                name: name.into(),
+                value,
+            }],
+        }
+    }
+
+    fn fan8_power(port: &FakePort) -> i32 {
+        port.settings
+            .get(Setting::PowerPreset(Fan::from_number(8).unwrap()))
+    }
+
+    #[test]
+    fn a_setting_change_is_written_and_saved_once_things_are_quiet() {
+        let mut f = fixture();
+        let outcome = f
+            .session
+            .handle(set("fan8.power", 500), Some(&mut f.port), f.start);
+        assert_eq!(outcome.reply, [Event::Done]);
+        assert!(matches!(outcome.broadcast[0], Event::Settings { .. }));
+        assert_eq!(fan8_power(&f.port), 500);
+        assert_eq!(f.port.log, ["write settings"]);
+
+        f.session
+            .tick(
+                Some(&mut f.port),
+                f.start + SAVE_DELAY - Duration::from_millis(1),
+            )
+            .unwrap();
+        assert_eq!(f.port.log, ["write settings"]);
+
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        assert_eq!(f.port.log, ["write settings", "save"]);
+
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+            .unwrap();
+        assert_eq!(f.port.log, ["write settings", "save"]);
+    }
+
+    #[test]
+    fn a_save_still_owed_at_a_disconnect_is_sent_when_the_device_is_back_unchanged() {
+        let mut f = fixture();
+        f.session
+            .handle(set("fan8.power", 500), Some(&mut f.port), f.start);
+        f.session.disconnected();
+        f.session.connected(&mut f.port, octo()).unwrap();
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        assert_eq!(f.port.log, ["write settings", "save"]);
+
+        f.session
+            .handle(set("fan8.power", 700), Some(&mut f.port), f.start);
+        f.session.disconnected();
+        let mut restarted = FakePort::new();
+        f.session.connected(&mut restarted, octo()).unwrap();
+        f.session
+            .tick(Some(&mut restarted), f.start + SAVE_DELAY * 2)
+            .unwrap();
+        assert!(restarted.log.is_empty(), "{:?}", restarted.log);
+    }
+
+    #[test]
+    fn changes_in_quick_succession_share_one_save_after_the_last() {
+        let mut f = fixture();
+        let second = f.start + Duration::from_secs(2);
+        f.session
+            .handle(set("fan8.power", 500), Some(&mut f.port), f.start);
+        f.session
+            .handle(set("fan8.power", 900), Some(&mut f.port), second);
+
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        assert_eq!(f.port.log, ["write settings", "write settings"]);
+        f.session
+            .tick(Some(&mut f.port), second + SAVE_DELAY)
+            .unwrap();
+        assert_eq!(f.port.log, ["write settings", "write settings", "save"]);
+    }
+
+    #[test]
+    fn several_settings_in_one_request_are_one_write() {
+        let mut f = fixture();
+        let request = Request::SetSettings {
+            changes: vec![
+                SettingChange {
+                    name: "fan8.mode".into(),
+                    value: 2,
+                },
+                SettingChange {
+                    name: "fan8.source".into(),
+                    value: 0,
+                },
+            ],
+        };
+        f.session.handle(request, Some(&mut f.port), f.start);
+        assert_eq!(f.port.log, ["write settings"]);
+        let fan = Fan::from_number(8).unwrap();
+        assert_eq!(f.port.settings.get(Setting::Mode(fan)), 2);
+    }
+
+    #[test]
+    fn a_request_that_changes_nothing_writes_nothing() {
+        let mut f = fixture();
+        let outcome = f
+            .session
+            .handle(set("fan8.power", 0), Some(&mut f.port), f.start);
+        assert_eq!(outcome.reply, [Event::Done]);
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn requests_that_leave_the_device_as_it_is_cause_no_write_and_no_save() {
+        let mut f = fixture();
+        for request in [
+            Request::SwitchProfile { profile: 1 },
+            Request::SaveProfile { profile: 2 },
+            Request::SetName {
+                slot: "fan8".into(),
+                name: String::new(),
+            },
+            set("fan8.power", 0),
+        ] {
+            let outcome = f.session.handle(request, Some(&mut f.port), f.start);
+            assert_eq!(outcome.reply, [Event::Done]);
+        }
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+            .unwrap();
+        assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    }
+
+    #[test]
+    fn a_bad_request_is_refused_and_nothing_reaches_the_device() {
+        let mut f = fixture();
+        for request in [
+            set("fan9.power", 500),
+            set("fan8.power", 10_001),
+            Request::SetSettings {
+                changes: vec![
+                    SettingChange {
+                        name: "fan8.power".into(),
+                        value: 500,
+                    },
+                    SettingChange {
+                        name: "fan8.mode".into(),
+                        value: 99,
+                    },
+                ],
+            },
+            Request::WriteSettings {
+                report: "not hex".into(),
+            },
+            Request::WriteSettings {
+                report: "0300".into(),
+            },
+            Request::SetName {
+                slot: "fan9".into(),
+                name: "x".into(),
+            },
+            Request::SetName {
+                slot: "fan8".into(),
+                name: "Lüfter".into(),
+            },
+            Request::SwitchProfile { profile: 5 },
+            Request::SaveProfile { profile: 0 },
+        ] {
+            let outcome = f
+                .session
+                .handle(request.clone(), Some(&mut f.port), f.start);
+            assert!(
+                matches!(outcome.reply.as_slice(), [Event::Failed { .. }]),
+                "{request:?} was not refused"
+            );
+            assert!(outcome.broadcast.is_empty());
+        }
+        assert!(f.port.log.is_empty());
+        assert_eq!(fan8_power(&f.port), 0);
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+            .unwrap();
+        assert!(
+            f.port.log.is_empty(),
+            "a refused request must not lead to a save"
+        );
+    }
+
+    #[test]
+    fn when_the_device_does_not_take_a_write_the_copy_stays_as_it_was() {
+        let mut f = fixture();
+        f.port.fail_writes = true;
+        let outcome = f
+            .session
+            .handle(set("fan8.power", 500), Some(&mut f.port), f.start);
+        assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+
+        let snapshot = f.session.snapshot();
+        let report = snapshot
+            .iter()
+            .find_map(|event| match event {
+                Event::Settings { report } => Some(hex::decode(report).unwrap()),
+                _ => None,
+            })
+            .unwrap();
+        let fan = Fan::from_number(8).unwrap();
+        assert_eq!(
+            Settings::from_report(&report)
+                .unwrap()
+                .get(Setting::PowerPreset(fan)),
+            0
+        );
+    }
+
+    #[test]
+    fn a_new_name_is_written_and_saved_like_a_setting() {
+        let mut f = fixture();
+        let request = Request::SetName {
+            slot: "fan8".into(),
+            name: "Rear fan".into(),
+        };
+        let outcome = f.session.handle(request, Some(&mut f.port), f.start);
+        assert!(matches!(
+            outcome.broadcast.as_slice(),
+            [Event::Names { .. }]
+        ));
+        assert_eq!(
+            f.port
+                .names
+                .get(NameSlot::Fan(Fan::from_number(8).unwrap())),
+            "Rear fan"
+        );
+
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        assert_eq!(f.port.log, ["write names", "save"]);
+    }
+
+    #[test]
+    fn switching_profile_puts_the_stored_settings_on_the_device_with_the_new_number() {
+        let mut f = fixture();
+        f.session
+            .handle(set("fan8.power", 700), Some(&mut f.port), f.start);
+        f.session.handle(
+            Request::SaveProfile { profile: 1 },
+            Some(&mut f.port),
+            f.start,
+        );
+
+        f.session.handle(
+            Request::SwitchProfile { profile: 2 },
+            Some(&mut f.port),
+            f.start,
+        );
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), 2);
+        assert_eq!(
+            fan8_power(&f.port),
+            0,
+            "profile 2 was stored before the change"
+        );
+
+        f.session.handle(
+            Request::SwitchProfile { profile: 1 },
+            Some(&mut f.port),
+            f.start,
+        );
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), 1);
+        assert_eq!(fan8_power(&f.port), 700);
+    }
+
+    #[test]
+    fn choosing_the_profile_the_device_is_in_writes_nothing_and_keeps_unsaved_changes() {
+        let mut f = fixture();
+        let active = u8::try_from(f.port.settings.get(Setting::ActiveProfile)).unwrap();
+        f.session
+            .handle(set("fan8.power", 500), Some(&mut f.port), f.start);
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        f.port.log.clear();
+        f.port.looked.clear();
+
+        let outcome = f.session.handle(
+            Request::SwitchProfile { profile: active },
+            Some(&mut f.port),
+            f.start + SAVE_DELAY,
+        );
+        assert!(outcome.reply.contains(&Event::Done));
+        assert_eq!(f.port.looked, ["query", "read names"]);
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY * 3)
+            .unwrap();
+        assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+        assert_eq!(fan8_power(&f.port), 500);
+        let shown = outcome.broadcast.iter().find_map(|event| match event {
+            Event::Settings { report } => Some(report.clone()),
+            _ => None,
+        });
+        assert_eq!(shown, Some(hex::encode(f.port.settings.as_report())));
+    }
+
+    fn status_report() -> Vec<u8> {
+        let mut report = vec![0u8; STATUS_REPORT_LEN];
+        report[0] = STATUS_REPORT_ID;
+        report
+    }
+
+    fn feed(f: &mut Fixture, sensor: u8, source: &str) -> Outcome {
+        let request = Request::SetSoftwareSensor {
+            sensor,
+            source: Some(source.into()),
+        };
+        f.session.handle(request, Some(&mut f.port), f.start)
+    }
+
+    #[test]
+    fn host_values_reach_the_software_sensors_they_are_configured_for() {
+        let mut f = fixture();
+        let outcome = feed(&mut f, 3, "hwmon/cpu/temp1");
+        assert!(matches!(
+            outcome.broadcast[0],
+            Event::SoftwareSensors { .. }
+        ));
+        feed(&mut f, 4, "cpu/load");
+
+        let host = vec![Some(6550), Some(4000), Some(1234), Some(90_000)];
+        f.session
+            .sample(1, Some(&status_report()), host, Some(&mut f.port))
+            .unwrap();
+        let sent = f.port.sent.last().unwrap();
+        assert_eq!(
+            sent[2],
+            Some(SoftwareSensorValue::Temperature(Temperature(6550)))
+        );
+        assert_eq!(sent[3], Some(SoftwareSensorValue::Percent(1234)));
+        assert!(
+            sent.iter()
+                .enumerate()
+                .all(|(i, v)| i == 2 || i == 3 || v.is_none())
+        );
+    }
+
+    #[test]
+    fn software_sensors_are_fed_while_a_log_is_being_read() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let mut f = fixture();
+        feed(&mut f, 1, "hwmon/cpu/temp1");
+        let log = LogSet {
+            active: false,
+            values: vec!["cpu/load".into()],
+            ..LogSet::default()
+        };
+        handle(&mut f, Request::SetLogs { logs: vec![log] });
+        let folder = f._dir.path().join("data/log/log");
+        fs::create_dir_all(&folder).unwrap();
+        let pipe = folder.join("100.csv");
+        let name = std::ffi::CString::new(pipe.as_os_str().as_bytes()).unwrap();
+        // SAFETY: `name` is a path ending in NUL that lives through the call.
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+
+        let query = Request::QueryLog {
+            query: 7,
+            log: "log".into(),
+            values: vec!["cpu/load".into()],
+            from: 100,
+            to: 200,
+            points: 10,
+            replaces: None,
+        };
+        assert_eq!(handle(&mut f, query).reply, [Event::Done]);
+        let sent = f.port.sent.len();
+        sample_report(&mut f, 150, &status_report());
+        assert_eq!(f.port.sent.len(), sent + 1);
+        assert!(f.port.sent.last().unwrap()[0].is_some());
+        assert!(f.session.log_answers(false).is_empty());
+
+        fs::write(&pipe, "time,cpu/load\n150,40\n").unwrap();
+        let answers = f.session.log_answers(true);
+        let [(0, Event::LogData { query: 7, series })] = &answers[..] else {
+            panic!("{answers:?}");
+        };
+        assert_eq!(series[0].values[5], Some(40.0));
+    }
+
+    #[test]
+    fn a_source_that_cannot_be_read_sends_no_value_and_other_units_go_whole() {
+        let mut f = fixture();
+        feed(&mut f, 1, "hwmon/cpu/temp1");
+        feed(&mut f, 2, "hwmon/board/fan1");
+        let host = vec![None, Some(4000), Some(1234), Some(90_000)];
+        f.session
+            .sample(1, Some(&status_report()), host, Some(&mut f.port))
+            .unwrap();
+        let sent = f.port.sent.last().unwrap();
+        assert_eq!(sent[0], None);
+        assert_eq!(sent[1], Some(SoftwareSensorValue::Rpm(900)));
+    }
+
+    #[test]
+    fn a_sensor_a_controller_follows_gets_no_value_while_fed_with_no_temperature() {
+        let mut f = fixture();
+        feed(&mut f, 1, "hwmon/cpu/temp1");
+        feed(&mut f, 2, "hwmon/board/fan1");
+        feed(&mut f, 3, "cpu/load");
+        let host = || vec![Some(4550), Some(4000), Some(1234), Some(90_000)];
+        let send = |f: &mut Fixture| {
+            f.session
+                .sample(1, Some(&status_report()), host(), Some(&mut f.port))
+                .unwrap();
+            *f.port.sent.last().unwrap()
+        };
+        let celsius = Some(SoftwareSensorValue::Temperature(Temperature(4550)));
+        let rpm = Some(SoftwareSensorValue::Rpm(900));
+        let percent = Some(SoftwareSensorValue::Percent(1234));
+        assert_eq!(send(&mut f)[..3], [celsius, rpm, percent]);
+
+        for mode in [2, 1, 0] {
+            let outcome = f.session.handle(
+                Request::SetSettings {
+                    changes: vec![
+                        SettingChange {
+                            name: "fan7.mode".into(),
+                            value: mode,
+                        },
+                        SettingChange {
+                            name: "fan7.source".into(),
+                            value: 6,
+                        },
+                    ],
+                },
+                Some(&mut f.port),
+                f.start,
+            );
+            assert_eq!(outcome.reply, [Event::Done]);
+            assert_eq!(send(&mut f)[..3], [celsius, None, percent], "mode {mode}");
+        }
+
+        for source in [5, 7] {
+            f.session
+                .handle(set("fan8.source", source), Some(&mut f.port), f.start);
+            assert_eq!(send(&mut f)[..3], [celsius, None, percent]);
+        }
+
+        f.session
+            .handle(set("fan7.source", 0xFFFF), Some(&mut f.port), f.start);
+        f.session
+            .handle(set("fan8.source", 0), Some(&mut f.port), f.start);
+        assert_eq!(send(&mut f)[..3], [celsius, rpm, percent]);
+    }
+
+    #[test]
+    fn software_sensors_get_value_times_scale_plus_offset_as_measured() {
+        let scaled = |hundredths: i64, unit: Unit, scale: f64, offset: f64| {
+            software_sensor_value(hundredths, unit, SensorScaling { scale, offset })
+        };
+        let celsius = |raw: i16| SoftwareSensorValue::Temperature(Temperature(raw));
+        assert_eq!(scaled(0, Unit::Celsius, 2.0, 25.5), celsius(2550));
+        assert_eq!(scaled(0, Unit::Celsius, 1.0, 400.0), celsius(32766));
+        assert_eq!(scaled(0, Unit::Celsius, 1.0, 1_000_000.0), celsius(32766));
+        assert_eq!(scaled(0, Unit::Celsius, 1.0, -400.0), celsius(-32766));
+        assert_eq!(scaled(0, Unit::Celsius, 1.0, 1.235), celsius(123));
+        assert_eq!(scaled(29, Unit::Celsius, 1.0, 0.0), celsius(29));
+        assert_eq!(scaled(-4525, Unit::Celsius, 1.0, 0.0), celsius(-4525));
+        assert_eq!(
+            scaled(3538, Unit::Percent, 1.0, 0.0),
+            SoftwareSensorValue::Percent(3538)
+        );
+        assert_eq!(
+            scaled(1234, Unit::Watt, 1.0, 0.0),
+            SoftwareSensorValue::Watts(12)
+        );
+        assert_eq!(
+            scaled(2600, Unit::Number, 1.0, 0.0),
+            SoftwareSensorValue::Number(26)
+        );
+        assert_eq!(
+            scaled(90_000_000, Unit::Rpm, 1.0, 0.0),
+            SoftwareSensorValue::Rpm(32766)
+        );
+        let flow = SoftwareSensorValue::Flow;
+        assert_eq!(scaled(1234, Unit::LitrePerHour, 1.0, 0.0), flow(123));
+        assert_eq!(scaled(1234, Unit::LitrePerMinute, 1.0, 0.0), flow(7404));
+        assert_eq!(scaled(1234, Unit::GallonPerHour, 1.0, 0.0), flow(467));
+        assert_eq!(scaled(1234, Unit::GallonPerMinute, 1.0, 0.0), flow(28027));
+        assert_eq!(scaled(10_000, Unit::Fahrenheit, 1.0, 0.0), celsius(3777));
+        assert_eq!(scaled(10_000, Unit::Fahrenheit, 1.0, 12.0), celsius(4444));
+        assert_eq!(scaled(30_000, Unit::Kelvin, 1.0, 0.0), celsius(2685));
+        assert_eq!(scaled(0, Unit::Kelvin, 1.0, 0.0), celsius(-27315));
+    }
+
+    #[test]
+    fn nothing_is_sent_while_no_software_sensor_has_a_source() {
+        let mut f = fixture();
+        f.session
+            .sample(
+                1,
+                Some(&status_report()),
+                vec![Some(6550); 4],
+                Some(&mut f.port),
+            )
+            .unwrap();
+        assert!(f.port.sent.is_empty());
+    }
+
+    #[test]
+    fn stopping_with_a_save_still_owed_sends_it_at_once() {
+        let mut f = fixture();
+        f.session
+            .handle(set("fan8.power", 500), Some(&mut f.port), f.start);
+        f.session.save_now(&mut f.port).unwrap();
+        assert_eq!(f.port.log, ["write settings", "save"]);
+        f.session.save_now(&mut f.port).unwrap();
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        assert_eq!(f.port.log, ["write settings", "save"], "saved once only");
+    }
+
+    fn status_with_water(hundredths: i16) -> Vec<u8> {
+        let mut report = status_report();
+        report[0x3D..0x3F].copy_from_slice(&hundredths.to_be_bytes());
+        for sensor in 1..4 {
+            report[0x3D + 2 * sensor..0x3F + 2 * sensor].copy_from_slice(&[0x7F, 0xFF]);
+        }
+        report
+    }
+
+    fn handle(f: &mut Fixture, request: Request) -> Outcome {
+        f.session.handle(request, Some(&mut f.port), f.start)
+    }
+
+    fn input(id: &str) -> InputValue {
+        InputValue {
+            id: id.into(),
+            name: id.to_uppercase(),
+            active: true,
+            unit: Unit::Percent,
+            decimals: 0,
+            minimum: 0.0,
+            maximum: 100.0,
+            startup: 20.0,
+            restore: true,
+            controls: vec![InputControl::slider()],
+            icon: String::new(),
+        }
+    }
+
+    fn device_profile(profile: u8) -> Deed {
+        Deed::DeviceProfile {
+            profile,
+            serial: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_global_profile_does_nothing_again_and_writes_only_what_differs() {
+        let mut f = fixture();
+        let mut profiles = GlobalProfiles::default();
+        profiles.profiles[1].actions = vec![device_profile(3)];
+        profiles.profiles[2].actions = vec![Deed::DeviceProfile {
+            profile: 2,
+            serial: "99999-00001".into(),
+        }];
+        profiles.profiles[3].actions = vec![Deed::DeviceProfile {
+            profile: 2,
+            serial: "12345-00042".into(),
+        }];
+        handle(&mut f, Request::SetGlobalProfiles { profiles });
+        let switch = |f: &mut Fixture, profile: u8, again: bool| {
+            handle(f, Request::SwitchGlobalProfile { profile, again })
+        };
+        f.port.log.clear();
+        switch(&mut f, 2, false);
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
+        assert_eq!(f.port.log, ["write settings"]);
+        f.port.log.clear();
+        f.port.looked.clear();
+        let outcome = switch(&mut f, 2, false);
+        assert_eq!(outcome.broadcast, []);
+        assert_eq!(outcome.reply, [Event::Done]);
+        assert!(f.port.log.is_empty());
+        let outcome = switch(&mut f, 2, true);
+        assert!(!outcome.broadcast.is_empty());
+        assert!(f.port.log.is_empty());
+        switch(&mut f, 3, false);
+        assert_eq!(f.session.active_profile, 3);
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
+        assert!(f.port.log.is_empty());
+        assert!(f.port.looked.is_empty(), "{:?}", f.port.looked);
+        switch(&mut f, 4, false);
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), 2);
+        assert_eq!(f.port.log, ["write settings"]);
+        let mut wrong = f.session.config.play.profiles.clone();
+        wrong.profiles[0].actions = vec![Deed::DeviceProfile {
+            profile: 1,
+            serial: "not a serial".into(),
+        }];
+        let refused = handle(&mut f, Request::SetGlobalProfiles { profiles: wrong });
+        assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
+        let mut wrong = f.session.config.play.profiles.clone();
+        wrong.default_profile = 0;
+        let refused = handle(&mut f, Request::SetGlobalProfiles { profiles: wrong });
+        assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
+    }
+
+    fn status_holding(overrides: &[Override; OVERRIDE_CHANNELS]) -> Vec<u8> {
+        let mut report = status_with_water(3400);
+        for (index, one) in overrides.iter().enumerate() {
+            let at = 0xE5 + 8 * index;
+            report[at..at + 2].copy_from_slice(&one.input_offset.to_be_bytes());
+            report[at + 2..at + 4].copy_from_slice(&one.output_offset.to_be_bytes());
+            report[at + 4..at + 6].copy_from_slice(&one.output_scale.to_be_bytes());
+        }
+        report
+    }
+
+    #[test]
+    fn an_override_is_sent_when_the_device_holds_something_else() {
+        let mut f = fixture();
+        let neutral = [Override::NONE; OVERRIDE_CHANNELS];
+        let sample = |f: &mut Fixture, time: u64, held: &[Override; OVERRIDE_CHANNELS]| {
+            f.session
+                .sample(
+                    time,
+                    Some(&status_holding(held)),
+                    vec![Some(6550); 4],
+                    Some(&mut f.port),
+                )
+                .unwrap();
+        };
+        sample(&mut f, 1, &neutral);
+        assert!(f.port.overrides.is_empty());
+
+        let settings = FanOverride {
+            input_offset: 1.5,
+            output_offset: -10.0,
+            output_scale: 1.2,
+            ..FanOverride::default()
+        };
+        let outcome = handle(&mut f, Request::SetOverride { fan: 8, settings });
+        assert_eq!(outcome.reply, [Event::Done]);
+        assert!(
+            matches!(&outcome.broadcast[..], [Event::Overrides { overrides }] if overrides.len() == 10)
+        );
+        sample(&mut f, 2, &neutral);
+        let mut wanted = neutral;
+        wanted[7] = Override {
+            input_offset: 150,
+            output_offset: -1000,
+            output_scale: 1200,
+        };
+        assert_eq!(f.port.overrides, [wanted]);
+        sample(&mut f, 3, &wanted);
+        assert_eq!(f.port.overrides.len(), 1);
+        sample(&mut f, 4, &neutral);
+        assert_eq!(f.port.overrides.len(), 2);
+
+        handle(
+            &mut f,
+            Request::SetOverride {
+                fan: 8,
+                settings: FanOverride::default(),
+            },
+        );
+        sample(&mut f, 5, &wanted);
+        assert_eq!(f.port.overrides.last(), Some(&neutral));
+        assert!(f.session.config.play.overrides.is_empty());
+
+        for settings in [
+            FanOverride {
+                output_scale: -1.0,
+                ..FanOverride::default()
+            },
+            FanOverride {
+                input_offset: f64::NAN,
+                ..FanOverride::default()
+            },
+        ] {
+            let refused = handle(&mut f, Request::SetOverride { fan: 8, settings });
+            assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
+        }
+        let refused = handle(
+            &mut f,
+            Request::SetOverride {
+                fan: 9,
+                settings: FanOverride::default(),
+            },
+        );
+        assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
+    }
+
+    #[test]
+    fn a_strip_override_scales_its_brightness_as_recorded() {
+        let mut f = fixture();
+        let neutral = [Override::NONE; OVERRIDE_CHANNELS];
+        let sample = |f: &mut Fixture, time: u64, held: &[Override; OVERRIDE_CHANNELS]| {
+            f.session
+                .sample(
+                    time,
+                    Some(&status_holding(held)),
+                    vec![Some(6550); 4],
+                    Some(&mut f.port),
+                )
+                .unwrap();
+        };
+        sample(&mut f, 1, &neutral);
+        assert!(f.port.overrides.is_empty());
+
+        let settings = FanOverride {
+            output_scale: 1.235,
+            ..FanOverride::default()
+        };
+        let outcome = handle(&mut f, Request::SetStripOverride { strip: 1, settings });
+        assert_eq!(outcome.reply, [Event::Done]);
+        assert!(matches!(
+            &outcome.broadcast[..],
+            [Event::Overrides { overrides }] if overrides[8].output_scale == 1.235
+        ));
+        sample(&mut f, 2, &neutral);
+        let mut wanted = neutral;
+        wanted[8].output_scale = 1235;
+        assert_eq!(f.port.overrides, [wanted]);
+        sample(&mut f, 3, &wanted);
+        assert_eq!(
+            f.port.overrides.len(),
+            1,
+            "not again while the device holds it"
+        );
+
+        let settings = FanOverride {
+            input_offset: 5.0,
+            output_offset: 5.0,
+            output_scale: 0.5,
+            ..FanOverride::default()
+        };
+        handle(&mut f, Request::SetStripOverride { strip: 2, settings });
+        let kept = &f.session.config.play.overrides[9];
+        assert_eq!((kept.input_offset, kept.output_offset), (0.0, 0.0));
+        sample(&mut f, 4, &wanted);
+        wanted[9].output_scale = 500;
+        assert_eq!(f.port.overrides.last(), Some(&wanted));
+
+        for scale in [10.001, 11.0, -1.0] {
+            let settings = FanOverride {
+                output_scale: scale,
+                ..FanOverride::default()
+            };
+            let refused = handle(&mut f, Request::SetStripOverride { strip: 1, settings });
+            assert!(
+                matches!(&refused.reply[..], [Event::Failed { .. }]),
+                "{scale}"
+            );
+        }
+        for strip in [0, 3] {
+            let refused = handle(
+                &mut f,
+                Request::SetStripOverride {
+                    strip,
+                    settings: FanOverride::default(),
+                },
+            );
+            assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
+        }
+
+        let outcome = handle(&mut f, Request::LinkStripOverride { strip: 1 });
+        assert_eq!(outcome.reply, [Event::Done]);
+        let input = f.session.config.play.inputs.last().unwrap();
+        assert_eq!(input.name, "OCTO.Strip 1.Output scale");
+        assert_eq!(
+            (input.minimum, input.maximum, input.startup, input.decimals),
+            (0.0, 2.0, 1.0, 2)
+        );
+        assert!(input.controls[0].tray);
+        let linked = &f.session.config.play.overrides[8];
+        assert!(linked.linked);
+        assert_eq!(linked.scale_source, "host/input/strip1-output-scale");
+        sample(&mut f, 5, &wanted);
+        assert_eq!(f.port.overrides.last().unwrap()[8].output_scale, 1000);
+    }
+
+    #[test]
+    fn an_override_from_a_percentage_scales_by_its_share() {
+        let mut f = fixture();
+        let mut level = input("inv");
+        level.decimals = 1;
+        handle(
+            &mut f,
+            Request::SetInputs {
+                inputs: vec![level],
+            },
+        );
+        handle(
+            &mut f,
+            Request::SetInput {
+                id: "inv".into(),
+                value: 20.8,
+            },
+        );
+        let settings = FanOverride {
+            linked: true,
+            input_source: "host/input/inv".into(),
+            output_source: "host/input/inv".into(),
+            scale_source: "host/input/inv".into(),
+            ..FanOverride::default()
+        };
+        handle(&mut f, Request::SetOverride { fan: 8, settings });
+        let strip = FanOverride {
+            linked: true,
+            scale_source: "host/input/inv".into(),
+            ..FanOverride::default()
+        };
+        let outcome = handle(
+            &mut f,
+            Request::SetStripOverride {
+                strip: 1,
+                settings: strip,
+            },
+        );
+        assert_eq!(outcome.reply, [Event::Done]);
+        let neutral = [Override::NONE; OVERRIDE_CHANNELS];
+        f.session
+            .sample(
+                1,
+                Some(&status_holding(&neutral)),
+                vec![Some(6550); 4],
+                Some(&mut f.port),
+            )
+            .unwrap();
+        let sent = f.port.overrides.last().expect("the override was sent");
+        assert_eq!(
+            sent[7],
+            Override {
+                input_offset: 2080,
+                output_offset: 2080,
+                output_scale: 208
+            }
+        );
+        assert_eq!(
+            sent[8],
+            Override {
+                output_scale: 208,
+                ..Override::NONE
+            }
+        );
+    }
+
+    fn recorded(text: &str) -> Vec<u8> {
+        let digits: String = text.lines().filter(|line| !line.starts_with('#')).collect();
+        (0..digits.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&digits[at..at + 2], 16).unwrap())
+            .collect()
+    }
+
+    fn before_restart() -> Vec<u8> {
+        recorded(include_str!(
+            "../../coldplate-proto/testdata/status-firmware-1021.hex"
+        ))
+    }
+
+    fn after_restart() -> Vec<u8> {
+        recorded(include_str!(
+            "../../coldplate-proto/testdata/status-after-restart.hex"
+        ))
+    }
+
+    fn later(report: &[u8], seconds: u32, checksum: Option<u16>) -> Vec<u8> {
+        let mut report = report.to_vec();
+        let uptime = u32::from_be_bytes(report[0x14..0x18].try_into().unwrap()) + 10 * seconds;
+        report[0x14..0x18].copy_from_slice(&uptime.to_be_bytes());
+        if let Some(checksum) = checksum {
+            report[0x0F..0x11].copy_from_slice(&checksum.to_be_bytes());
+        }
+        report
+    }
+
+    fn sample_report(f: &mut Fixture, time: u64, report: &[u8]) -> Vec<Event> {
+        f.session
+            .sample(time, Some(report), vec![Some(4000); 4], Some(&mut f.port))
+            .unwrap()
+    }
+
+    fn pump() -> Fan {
+        Fan::from_number(7).unwrap()
+    }
+
+    fn pump_kept_in_profile_1(f: &mut Fixture) -> Settings {
+        handle(
+            f,
+            Request::SetName {
+                slot: "fan7".into(),
+                name: "Pump".into(),
+            },
+        );
+        handle(f, set("fan7.mode", 0));
+        handle(f, set("fan7.power", 3000));
+        handle(f, Request::SaveProfile { profile: 1 });
+        let profile = f.port.settings.clone();
+        let mut older = profile.clone();
+        let fan = pump();
+        older.set(Setting::Mode(fan), 2).unwrap();
+        older.set(Setting::MinimumPower(fan), 300).unwrap();
+        older.set(Setting::MaximumPower(fan), 10_000).unwrap();
+        older.set(Setting::FallbackPower(fan), 10_000).unwrap();
+        for point in coldplate_proto::octo::CurvePoint::all() {
+            let at = point.index() as i32;
+            older
+                .set(Setting::CurvePower(fan, point), 500 + 8500 * at / 15)
+                .unwrap();
+        }
+        older
+    }
+
+    fn notice_in(events: &[Event]) -> Option<Option<ChangedNotice>> {
+        events.iter().find_map(|event| match event {
+            Event::DeviceChanged { notice } => Some(notice.clone()),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn a_device_that_started_again_with_other_settings_than_its_profile_is_asked_about() {
+        let mut f = fixture();
+        let older = pump_kept_in_profile_1(&mut f);
+        sample_report(&mut f, 1, &before_restart());
+        sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+        assert!(f.done.borrow().is_empty());
+
+        f.port.settings = older.clone();
+        let writes = f.port.log.len();
+        let events = sample_report(&mut f, 3, &after_restart());
+        assert!(events.contains(&Event::Settings {
+            report: hex::encode(older.as_report()),
+        }));
+        assert_eq!(f.port.log.len(), writes);
+        let notice = notice_in(&events).flatten().expect("the user is asked");
+        assert!(notice.restarted);
+        assert_eq!(notice.profile, 1);
+        assert_eq!(
+            notice.pumps,
+            [coldplate_ipc::PumpFloor {
+                fan: 7,
+                lowest: 300 + 500 * 9700 / 10_000,
+                kept: 3000,
+            }]
+        );
+        let done = f.done.borrow().clone();
+        assert_eq!(done.len(), 1, "{done:?}");
+        assert!(done[0].starts_with("notify Warning stays from device-settings"));
+        assert!(done[0].contains("came up with other settings than profile 1"));
+        assert!(done[0].contains("With them Pump can run at 7.85 %, below the 30 %"));
+        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        assert!(log.contains("The OCTO started again (start 4192)"), "{log}");
+        assert!(
+            log.contains("[Warning] The OCTO restarted and came up"),
+            "{log}"
+        );
+        assert_eq!(notice_in(&f.session.snapshot()), Some(Some(notice.clone())));
+        let events = sample_report(&mut f, 4, &later(&after_restart(), 1, None));
+        assert_eq!(notice_in(&events), None);
+        assert_eq!(f.done.borrow().len(), 1);
+
+        let outcome = handle(&mut f, Request::SwitchProfile { profile: 1 });
+        assert_eq!(outcome.reply, [Event::Done]);
+        assert_eq!(notice_in(&outcome.broadcast), Some(None));
+        assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
+        assert_eq!(f.port.settings.get(Setting::Mode(pump())), 0);
+        assert_eq!(notice_in(&f.session.snapshot()), Some(None));
+    }
+
+    #[test]
+    fn keeping_what_the_device_came_up_with_writes_nothing() {
+        let mut f = fixture();
+        let older = pump_kept_in_profile_1(&mut f);
+        sample_report(&mut f, 1, &before_restart());
+        f.port.settings = older.clone();
+        sample_report(&mut f, 2, &after_restart());
+        let writes = f.port.log.len();
+        let outcome = handle(&mut f, Request::KeepDeviceSettings);
+        assert_eq!(outcome.reply, [Event::Done]);
+        assert_eq!(notice_in(&outcome.broadcast), Some(None));
+        assert_eq!(f.port.log.len(), writes);
+        assert_eq!(f.port.settings, older);
+        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        assert!(log.contains("keeps the settings it has"), "{log}");
+        let outcome = handle(&mut f, Request::SwitchProfile { profile: 1 });
+        assert_eq!(outcome.reply, [Event::Done]);
+        assert_eq!(f.port.log.len(), writes);
+        assert_eq!(f.port.settings, older);
+    }
+
+    #[test]
+    fn the_active_profile_can_be_put_back_by_itself_or_only_noted() {
+        for choice in [RestartChoice::PutBack, RestartChoice::Nothing] {
+            let mut f = fixture();
+            let mut service = f.session.config.service.clone();
+            service.restart = choice;
+            handle(&mut f, Request::SetService { settings: service });
+            let older = pump_kept_in_profile_1(&mut f);
+            sample_report(&mut f, 1, &before_restart());
+            f.port.settings = older.clone();
+            let events = sample_report(&mut f, 2, &after_restart());
+            let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+            assert!(log.contains("came up with other settings"), "{log}");
+            assert_eq!(notice_in(&f.session.snapshot()), Some(None), "{choice:?}");
+            let done = f.done.borrow().clone();
+            if choice == RestartChoice::PutBack {
+                assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
+                assert!(
+                    events
+                        .iter()
+                        .any(|event| matches!(event, Event::Settings { .. }))
+                );
+                assert!(log.contains("Profile 1 was put back on the OCTO."), "{log}");
+                assert_eq!(done.len(), 1, "{done:?}");
+                assert!(done[0].contains("Profile 1 was put back"), "{done:?}");
+                f.session
+                    .tick(Some(&mut f.port), Instant::now() + SAVE_DELAY)
+                    .unwrap();
+                assert_eq!(f.port.log.last().map(String::as_str), Some("save"));
+            } else {
+                assert_eq!(f.port.settings, older);
+                assert!(done.is_empty(), "{done:?}");
+            }
+        }
+    }
+
+    fn octo() -> DeviceInfo {
+        DeviceInfo {
+            name: "OCTO".into(),
+            serial: "12345-00042".into(),
+            firmware: 1021,
+            hardware: 1000,
+        }
+    }
+
+    #[test]
+    fn a_profile_put_back_is_kept_when_the_device_is_opened_afresh() {
+        let mut f = fixture();
+        let mut service = f.session.config.service.clone();
+        service.restart = RestartChoice::PutBack;
+        handle(&mut f, Request::SetService { settings: service });
+        let older = pump_kept_in_profile_1(&mut f);
+        sample_report(&mut f, 1, &before_restart());
+        f.session
+            .tick(Some(&mut f.port), Instant::now() + SAVE_DELAY)
+            .unwrap();
+        f.port.settings = older;
+        sample_report(&mut f, 2, &after_restart());
+        assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
+        assert!(f.session.take_reopen());
+        let put_back = f.port.settings.checksum();
+        f.session.connected(&mut f.port, octo()).unwrap();
+        f.port.log.clear();
+        f.session
+            .tick(Some(&mut f.port), Instant::now() + SAVE_DELAY)
+            .unwrap();
+        assert_eq!(f.port.log, ["save"]);
+        let events = sample_report(&mut f, 3, &later(&after_restart(), 1, Some(put_back)));
+        assert_eq!(notice_in(&events), None);
+        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        assert!(!log.contains("they are those of profile"), "{log}");
+        assert_eq!(
+            f.done.borrow().len(),
+            1,
+            "one notification, of the put-back"
+        );
+    }
+
+    #[test]
+    fn a_restart_whose_settings_cannot_be_read_is_seen_once_the_device_is_back() {
+        let mut f = fixture();
+        let older = pump_kept_in_profile_1(&mut f);
+        sample_report(&mut f, 1, &before_restart());
+        f.port.settings = older;
+        f.port.fail_reads = true;
+        let failed = f.session.sample(
+            2,
+            Some(&after_restart()),
+            vec![Some(4000); 4],
+            Some(&mut f.port),
+        );
+        assert!(failed.is_err());
+        f.session.disconnected();
+        f.port.fail_reads = false;
+        f.session.connected(&mut f.port, octo()).unwrap();
+        let events = sample_report(&mut f, 3, &later(&after_restart(), 1, None));
+        let notice = notice_in(&events).flatten().expect("the user is asked");
+        assert!(notice.restarted);
+    }
+
+    #[test]
+    fn a_profile_is_put_back_three_times_in_ten_minutes_and_then_asked_about() {
+        let mut f = fixture();
+        let mut service = f.session.config.service.clone();
+        service.restart = RestartChoice::PutBack;
+        handle(&mut f, Request::SetService { settings: service });
+        pump_kept_in_profile_1(&mut f);
+        sample_report(&mut f, 1, &before_restart());
+        for round in 1..=4u32 {
+            let mut theirs = f.port.settings.clone();
+            theirs
+                .set(Setting::PowerPreset(pump()), 1000 + 100 * round as i32)
+                .unwrap();
+            f.port.settings = theirs.clone();
+            let events = sample_report(
+                &mut f,
+                u64::from(round) + 1,
+                &later(&before_restart(), round, Some(theirs.checksum())),
+            );
+            if round <= 3 {
+                assert_eq!(
+                    f.port.settings.get(Setting::PowerPreset(pump())),
+                    3000,
+                    "round {round}"
+                );
+            } else {
+                assert_eq!(f.port.settings, theirs, "not written a fourth time");
+                assert!(notice_in(&events).flatten().is_some(), "the user is asked");
+            }
+        }
+        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        assert_eq!(log.matches("Profile 1 was put back").count(), 3, "{log}");
+        assert!(log.contains("again and again"), "{log}");
+
+        for at in &mut f.session.put_backs {
+            *at -= PUT_BACK_SPAN + Duration::from_secs(1);
+        }
+        assert!(!f.session.put_back_too_often(Instant::now()));
+        for round in 5..=6u32 {
+            let mut theirs = f.port.settings.clone();
+            theirs
+                .set(Setting::PowerPreset(pump()), 1000 + 100 * round as i32)
+                .unwrap();
+            f.port.settings = theirs.clone();
+            let events = sample_report(
+                &mut f,
+                u64::from(round) + 1,
+                &later(&before_restart(), round, Some(theirs.checksum())),
+            );
+            assert_eq!(f.port.settings, theirs, "round {round}: not written");
+            assert!(notice_in(&events).flatten().is_some(), "round {round}");
+            assert!(f.session.changed_notice().is_some(), "round {round}");
+        }
+        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        assert_eq!(log.matches("Profile 1 was put back").count(), 3, "{log}");
+    }
+
+    #[test]
+    fn a_device_that_started_again_as_it_was_or_with_its_profile_is_not_asked_about() {
+        let mut f = fixture();
+        sample_report(&mut f, 1, &before_restart());
+        let same = later(&after_restart(), 0, Some(0x3FF8));
+        let events = sample_report(&mut f, 2, &same);
+        assert_eq!(notice_in(&events), None);
+        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        assert!(log.contains("The OCTO started again (start 4192)"), "{log}");
+        let events = sample_report(&mut f, 3, &later(&same, 1, Some(0x1234)));
+        assert_eq!(notice_in(&events), None);
+        assert!(f.done.borrow().is_empty());
+        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        assert!(log.contains("they are those of profile 1"), "{log}");
+    }
+
+    #[test]
+    fn settings_with_the_checksum_of_an_older_write_of_coldplates_are_not_taken_for_its_own() {
+        let mut f = fixture();
+        sample_report(&mut f, 1, &before_restart());
+        handle(&mut f, set("fan8.power", 4200));
+        let first = f.port.settings.clone();
+        handle(&mut f, set("fan8.power", 4300));
+        let second = f.port.settings.checksum();
+        assert_eq!(f.session.device.as_ref().unwrap().written.len(), 2);
+        let events = sample_report(&mut f, 2, &later(&before_restart(), 1, Some(second)));
+        assert_eq!(notice_in(&events), None);
+        assert_eq!(
+            f.session.device.as_ref().unwrap().written,
+            VecDeque::from([second])
+        );
+        f.port.settings = first.clone();
+        let events = sample_report(
+            &mut f,
+            3,
+            &later(&before_restart(), 2, Some(first.checksum())),
+        );
+        assert!(notice_in(&events).flatten().is_some());
+    }
+
+    #[test]
+    fn settings_written_by_something_else_are_asked_about_and_coldplates_own_are_not() {
+        let mut f = fixture();
+        sample_report(&mut f, 1, &before_restart());
+        handle(&mut f, set("fan8.power", 4200));
+        let written = f.port.settings.checksum();
+        let events = sample_report(&mut f, 2, &later(&before_restart(), 1, Some(written)));
+        assert_eq!(notice_in(&events), None);
+        let mut theirs = f.port.settings.clone();
+        theirs.set(Setting::PowerPreset(pump()), 1000).unwrap();
+        f.port.settings = theirs.clone();
+        let events = sample_report(
+            &mut f,
+            3,
+            &later(&before_restart(), 2, Some(theirs.checksum())),
+        );
+        let notice = notice_in(&events).flatten().unwrap();
+        assert!(!notice.restarted);
+        assert_eq!(
+            notice.differences, 2,
+            "fan 7 and fan 8 differ from profile 1"
+        );
+        assert!(notice.pumps.is_empty(), "no output is called a pump");
+        assert!(f.done.borrow()[0].contains("Something other than Coldplate"));
+        let fan1 = Fan::from_number(1).unwrap();
+        theirs.set(Setting::PowerPreset(fan1), 1100).unwrap();
+        f.port.settings = theirs.clone();
+        let events = sample_report(
+            &mut f,
+            4,
+            &later(&before_restart(), 3, Some(theirs.checksum())),
+        );
+        assert_eq!(notice_in(&events).flatten().unwrap().differences, 3);
+        assert_eq!(f.done.borrow().len(), 1);
+    }
+
+    #[test]
+    fn a_device_seen_before_the_service_stopped_is_watched_across_its_restart() {
+        let mut f = fixture();
+        let older = pump_kept_in_profile_1(&mut f);
+        sample_report(&mut f, 1, &before_restart());
+        f.session.keep_state();
+        let mut session = Session::new(
+            Config::default(),
+            Some(f.config_path.clone()),
+            f.session.data_dir.clone(),
+            Vec::new(),
+            Box::new(FakeDoer::default()),
+        );
+        f.port.settings = older;
+        let info = DeviceInfo {
+            name: "OCTO".into(),
+            serial: "12345-00042".into(),
+            firmware: 1021,
+            hardware: 1000,
+        };
+        session.connected(&mut f.port, info.clone()).unwrap();
+        let events = session
+            .sample(2, Some(&after_restart()), Vec::new(), Some(&mut f.port))
+            .unwrap();
+        assert!(notice_in(&events).flatten().is_some());
+        assert!(!session.take_reopen());
+        session.keep_state();
+        let mut again = Session::new(
+            Config::default(),
+            Some(f.config_path.clone()),
+            f.session.data_dir.clone(),
+            Vec::new(),
+            Box::new(FakeDoer::default()),
+        );
+        let events = again.connected(&mut f.port, info).unwrap();
+        assert!(notice_in(&events).flatten().is_some());
+    }
+
+    #[test]
+    fn a_device_that_starts_again_while_open_gets_its_values_at_once_and_is_opened_afresh() {
+        let mut f = fixture();
+        let settings = FanOverride {
+            output_offset: 10.0,
+            ..FanOverride::default()
+        };
+        handle(&mut f, Request::SetOverride { fan: 8, settings });
+        assert_eq!(feed(&mut f, 1, "hwmon/cpu/temp1").reply, [Event::Done]);
+        let mut held = [Override::NONE; OVERRIDE_CHANNELS];
+        held[7].output_offset = 1000;
+        let mut holding = before_restart();
+        let at = 0xE5 + 8 * 7 + 2;
+        holding[at..at + 2].copy_from_slice(&1000_i16.to_be_bytes());
+        sample_report(&mut f, 1, &holding);
+        assert!(!f.session.take_reopen());
+        let (overrides, sent) = (f.port.overrides.len(), f.port.sent.len());
+        let events = sample_report(&mut f, 2, &later(&after_restart(), 0, Some(0x3FF8)));
+        assert_eq!(notice_in(&events), None);
+        assert_eq!(f.port.overrides.len(), overrides + 1);
+        assert_eq!(f.port.overrides.last(), Some(&held));
+        assert_eq!(f.port.sent.len(), sent + 1);
+        assert!(f.port.sent.last().unwrap()[0].is_some());
+        assert!(f.session.take_reopen());
+        assert!(!f.session.take_reopen(), "asked once");
+    }
+}

@@ -1,0 +1,1016 @@
+use coldplate_ipc::i18n::{tr, tr_static};
+use serde::{Deserialize, Serialize};
+
+use super::drawing::{Align, Compare, Condition, Kind, Motion, Node, Paint, Part, Track};
+use super::palette::Colour;
+use super::ring::{self, Blend, Cap, Stop};
+
+fn one() -> f32 {
+    1.0
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_one(value: &f32) -> bool {
+    (*value - 1.0).abs() < f32::EPSILON
+}
+
+pub const GRID: f32 = 5.0;
+
+fn grid() -> f32 {
+    GRID
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_grid(value: &f32) -> bool {
+    (*value - GRID).abs() < f32::EPSILON
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_yes(value: &bool) -> bool {
+    *value
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_no(value: &bool) -> bool {
+    !*value
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Style {
+    Headline,
+    #[default]
+    Text,
+    Bar,
+    Chart,
+    Gauge,
+}
+
+impl Style {
+    pub const ALL: [Self; 5] = [
+        Self::Headline,
+        Self::Text,
+        Self::Bar,
+        Self::Chart,
+        Self::Gauge,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            // i18n: a way to show a value: its name and the value on one line
+            Self::Headline => tr_static("Headline only"),
+            Self::Text => tr_static("Text"),
+            Self::Bar => tr_static("Bar graph"),
+            Self::Chart => tr_static("Chart"),
+            // i18n: a way to show a value: a dial with a needle
+            Self::Gauge => tr_static("Gauge"),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum StatisticsPlace {
+    #[default]
+    Right,
+    Bottom,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ChartRange {
+    #[default]
+    Manual,
+    Auto,
+    AtLeast,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Band {
+    pub to: f32,
+    pub colour: Colour,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct ValueLook {
+    pub style: Style,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub show_title: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decimals: Option<u8>,
+    pub size: f32,
+    pub colour: Colour,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub family: String,
+    pub weight: u16,
+    pub background: Colour,
+    pub statistics: bool,
+    pub statistics_place: StatisticsPlace,
+    pub statistics_size: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub statistics_colour: Option<Colour>,
+    pub low: f64,
+    pub high: f64,
+    pub grow: bool,
+    pub range: ChartRange,
+    pub smallest: f64,
+    pub minutes: u16,
+    pub line: Colour,
+    pub line_width: f32,
+    pub area: [Colour; 2],
+    #[serde(default = "yes")]
+    pub area_blend: bool,
+    pub x_axis: bool,
+    pub y_axis: bool,
+    pub x_labels: bool,
+    pub y_labels: bool,
+    pub axis: Colour,
+    pub axis_size: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub axis_text: Option<Colour>,
+    pub grid: Colour,
+    pub upright: bool,
+    pub steps: bool,
+    pub bar_value: bool,
+    pub thickness: f32,
+    pub border: Colour,
+    pub border_width: f32,
+    pub bar_back: Colour,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bands: Vec<Band>,
+    pub band_width: f32,
+    pub marker: bool,
+    pub marker_colour: Colour,
+    pub marker_width: f32,
+    pub needle: Colour,
+    pub sweep: f32,
+    pub major: f32,
+    pub minor: f32,
+}
+
+impl Default for ValueLook {
+    fn default() -> Self {
+        Self {
+            style: Style::Text,
+            title: None,
+            show_title: true,
+            decimals: None,
+            size: 22.0,
+            colour: Colour::WHITE,
+            family: String::new(),
+            weight: 400,
+            background: CARD,
+            statistics: false,
+            statistics_place: StatisticsPlace::Right,
+            statistics_size: 14.0,
+            statistics_colour: None,
+            low: 0.0,
+            high: 100.0,
+            grow: true,
+            range: ChartRange::Manual,
+            smallest: 5.0,
+            minutes: 15,
+            line: SERIES[0],
+            line_width: 2.0,
+            area: [SERIES[0].faded(0.2), SERIES[0].faded(0.6)],
+            area_blend: true,
+            x_axis: true,
+            y_axis: true,
+            x_labels: false,
+            y_labels: true,
+            axis: Colour::rgb(0xAC_ACAC),
+            axis_size: 12.0,
+            axis_text: None,
+            grid: Colour(0x6C39_4751),
+            upright: false,
+            steps: false,
+            bar_value: true,
+            thickness: 25.0,
+            border: BAR_BORDER,
+            border_width: 2.0,
+            bar_back: Colour::TRANSPARENT,
+            bands: Vec::new(),
+            band_width: 8.0,
+            marker: true,
+            marker_colour: Colour::rgb(0x46_82B4),
+            marker_width: 5.0,
+            needle: SERIES[1],
+            sweep: 120.0,
+            major: 20.0,
+            minor: 10.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct RingLook {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub show_title: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decimals: Option<u8>,
+    pub low: f64,
+    pub high: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fixed: Option<f64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stops: Vec<Stop>,
+    pub colour: Colour,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub track_stops: Vec<Stop>,
+    pub track: Colour,
+    pub show_track: bool,
+    pub blend: Blend,
+    pub cap: Cap,
+    pub thickness: f32,
+    pub start: f32,
+    pub sweep: f32,
+    pub animate: bool,
+    pub show_value: bool,
+    pub value_size: f32,
+    pub value_colour: Colour,
+    pub value_offset: f32,
+    pub show_unit: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    pub unit_size: f32,
+    pub unit_colour: Colour,
+    pub unit_below: bool,
+    pub unit_gap: f32,
+    pub title_size: f32,
+    pub title_colour: Colour,
+    pub title_offset: f32,
+    pub show_range: bool,
+    pub range_size: f32,
+    pub range_colour: Colour,
+    pub range_offset: f32,
+    pub range_gap: f32,
+}
+
+impl Default for RingLook {
+    fn default() -> Self {
+        Self {
+            title: None,
+            show_title: true,
+            decimals: None,
+            low: 0.0,
+            high: 100.0,
+            fixed: None,
+            stops: Vec::new(),
+            colour: SERIES[0],
+            track_stops: Vec::new(),
+            track: Colour::rgb(0x2C_3A49),
+            show_track: true,
+            blend: Blend::Gradient,
+            cap: Cap::Round,
+            thickness: 20.0,
+            start: -150.0,
+            sweep: 300.0,
+            animate: true,
+            show_value: true,
+            value_size: 30.0,
+            value_colour: Colour::WHITE,
+            value_offset: 2.0,
+            show_unit: true,
+            unit: None,
+            unit_size: 22.0,
+            unit_colour: Colour::WHITE,
+            unit_below: false,
+            unit_gap: 5.0,
+            title_size: 16.0,
+            title_colour: Colour::WHITE,
+            title_offset: 32.0,
+            show_range: true,
+            range_size: 14.0,
+            range_colour: Colour::WHITE,
+            range_offset: 67.0,
+            range_gap: 80.0,
+        }
+    }
+}
+
+impl RingLook {
+    pub fn stack_texts(&mut self, w: f32) {
+        let line = |shown: bool, size: f32| if shown { size * 1.3 } else { 0.0 };
+        let value = line(self.show_value || self.show_unit, self.value_size);
+        let title = line(self.show_title, self.title_size);
+        let range = line(self.show_range, self.range_size);
+        let top = -(value + title + range) / 2.0;
+        self.value_offset = top + value / 2.0;
+        self.title_offset = top + value + title / 2.0;
+        self.range_offset = top + value + title + range / 2.0;
+        self.range_gap = w * 0.2;
+    }
+
+    pub fn coloured() -> Self {
+        Self {
+            stops: ring::FOREGROUND.to_vec(),
+            track_stops: ring::BACKGROUND.to_vec(),
+            ..Self::default()
+        }
+    }
+
+    pub fn foreground(&self) -> Vec<Stop> {
+        if self.stops.is_empty() {
+            vec![Stop {
+                at: self.low,
+                colour: self.colour,
+            }]
+        } else {
+            self.stops.clone()
+        }
+    }
+
+    pub fn background(&self) -> Vec<Stop> {
+        if !self.show_track {
+            Vec::new()
+        } else if self.track_stops.is_empty() {
+            vec![Stop {
+                at: self.low,
+                colour: self.track,
+            }]
+        } else {
+            self.track_stops.clone()
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct NumberLook {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decimals: Option<u8>,
+    pub size: f32,
+    pub colour: Colour,
+    pub unit: bool,
+    pub show_value: bool,
+    pub align: Align,
+    pub down: Align,
+}
+
+impl Default for NumberLook {
+    fn default() -> Self {
+        Self {
+            decimals: None,
+            size: 16.0,
+            colour: Colour::WHITE,
+            unit: true,
+            show_value: true,
+            align: Align::Start,
+            down: Align::Centre,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct NameLook {
+    pub size: f32,
+    pub colour: Colour,
+    pub across: Align,
+    pub down: Align,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub fallback: String,
+}
+
+impl Default for NameLook {
+    fn default() -> Self {
+        Self {
+            size: 22.0,
+            colour: Colour::WHITE,
+            across: Align::Start,
+            down: Align::Start,
+            fallback: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Handle {
+    #[default]
+    Slider,
+    Button,
+    Switch,
+    Field,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum Look {
+    Value(ValueLook),
+    Ring(RingLook),
+    Number(NumberLook),
+    Name(NameLook),
+    Fan {
+        colour: Colour,
+    },
+    LogChart {
+        chart: String,
+        #[serde(default = "five_minutes")]
+        refresh: u32,
+        #[serde(default = "yes")]
+        background: bool,
+    },
+    Drawing {
+        node: Node,
+    },
+    Control {
+        #[serde(default)]
+        handle: Handle,
+        #[serde(default)]
+        to: f64,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        label: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        control: String,
+        #[serde(default)]
+        face: ControlFace,
+    },
+}
+
+fn five_minutes() -> u32 {
+    300
+}
+
+pub const LOG_CHART_REFRESH: (u32, u32) = (120, 86_400);
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub struct ControlFace {
+    pub show_icon: bool,
+    pub icon_size: f32,
+    pub show_name: bool,
+    pub show_value: bool,
+    pub size: f32,
+    pub colour: Colour,
+}
+
+impl Default for ControlFace {
+    fn default() -> Self {
+        Self {
+            show_icon: true,
+            icon_size: 30.0,
+            show_name: true,
+            show_value: true,
+            size: 14.0,
+            colour: Colour::WHITE,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Element {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub value: String,
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub opacity: f32,
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub snap: bool,
+    #[serde(
+        rename = "grid-size",
+        default = "grid",
+        skip_serializing_if = "is_grid"
+    )]
+    pub grid: f32,
+    #[serde(flatten)]
+    pub look: Look,
+}
+
+impl Element {
+    pub fn new(place: (f32, f32, f32, f32), value: &str, look: Look) -> Self {
+        Self {
+            x: place.0,
+            y: place.1,
+            w: place.2,
+            h: place.3,
+            value: value.to_string(),
+            opacity: 1.0,
+            snap: true,
+            grid: GRID,
+            look,
+        }
+    }
+
+    pub fn snapped(&self, value: f32) -> f32 {
+        if self.snap && self.grid > 0.0 {
+            (value / self.grid).round() * self.grid
+        } else {
+            value.round()
+        }
+    }
+
+    pub fn settle(&mut self) {
+        const FAR: f32 = 100_000.0;
+        const BIG: f32 = 1000.0;
+        self.x = within(self.x, -FAR, FAR, 0.0);
+        self.y = within(self.y, -FAR, FAR, 0.0);
+        self.w = within(self.w, 1.0, FAR, 100.0);
+        self.h = within(self.h, 1.0, FAR, 100.0);
+        self.opacity = within(self.opacity, 0.0, 1.0, 1.0);
+        self.grid = within(self.grid, 1.0, 100.0, GRID);
+        match &mut self.look {
+            Look::Value(look) => {
+                let made = ValueLook::default();
+                (look.low, look.high) = range(look.low, look.high);
+                look.size = within(look.size, 1.0, BIG, made.size);
+                look.statistics_size = within(look.statistics_size, 1.0, BIG, made.statistics_size);
+                look.axis_size = within(look.axis_size, 1.0, BIG, made.axis_size);
+                look.smallest = within64(look.smallest, f64::MIN_POSITIVE, 1e12, made.smallest);
+                look.minutes = look.minutes.clamp(1, 24 * 60);
+                look.line_width = within(look.line_width, 0.0, BIG, made.line_width);
+                look.thickness = within(look.thickness, 2.0, FAR, made.thickness);
+                look.border_width = within(look.border_width, 0.0, BIG, made.border_width);
+                look.band_width = within(look.band_width, 1.0, BIG, made.band_width);
+                look.marker_width = within(look.marker_width, 1.0, BIG, made.marker_width);
+                look.sweep = whole_degrees(f64::from(look.sweep), DIAL_SWEEP, made.sweep);
+                look.major = within(look.major, 0.0, 1e12, made.major);
+                look.minor = within(look.minor, 0.0, 1e12, made.minor);
+                look.bands.retain(|band| band.to.is_finite());
+            }
+            Look::Ring(look) => {
+                let made = RingLook::default();
+                (look.low, look.high) = range(look.low, look.high);
+                look.fixed = look
+                    .fixed
+                    .filter(|fixed| fixed.is_finite())
+                    .map(|fixed| fixed.clamp(-1e12, 1e12));
+                for stop in look.stops.iter_mut().chain(look.track_stops.iter_mut()) {
+                    stop.at = within64(stop.at, -1e12, 1e12, look.low);
+                }
+                look.thickness = within(look.thickness, 1.0, FAR, made.thickness);
+                look.start = within(look.start, -360.0, 360.0, made.start);
+                look.sweep = whole_degrees(f64::from(look.sweep), RING_SWEEP, made.sweep);
+                look.value_size = within(look.value_size, 1.0, BIG, made.value_size);
+                look.unit_size = within(look.unit_size, 1.0, BIG, made.unit_size);
+                look.title_size = within(look.title_size, 1.0, BIG, made.title_size);
+                look.range_size = within(look.range_size, 1.0, BIG, made.range_size);
+                for offset in [
+                    &mut look.value_offset,
+                    &mut look.title_offset,
+                    &mut look.range_offset,
+                    &mut look.range_gap,
+                    &mut look.unit_gap,
+                ] {
+                    *offset = within(*offset, -FAR, FAR, 0.0);
+                }
+            }
+            Look::Number(look) => look.size = within(look.size, 1.0, BIG, 16.0),
+            Look::Name(look) => look.size = within(look.size, 1.0, BIG, 22.0),
+            Look::LogChart { refresh, .. } => {
+                *refresh = (*refresh).clamp(LOG_CHART_REFRESH.0, LOG_CHART_REFRESH.1);
+            }
+            Look::Drawing { node } => node.settle(),
+            Look::Control { to, face, .. } => {
+                *to = within64(*to, -1e12, 1e12, 0.0);
+                face.icon_size = within(face.icon_size, 1.0, BIG, 30.0);
+                face.size = within(face.size, 1.0, BIG, 14.0);
+            }
+            Look::Fan { .. } => {}
+        }
+    }
+
+    pub fn upgrade_unversioned(&mut self) {
+        match &mut self.look {
+            Look::Ring(look) => look.stack_texts(self.w),
+            Look::Value(look) if look.style == Style::Headline && self.h > 24.0 => {
+                look.style = Style::Text;
+                if (self.w, self.h, look.size) == (197.5, 67.5, 14.0) {
+                    look.size = 20.0;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn least(&self) -> (f32, f32) {
+        match &self.look {
+            Look::Value(look) => match look.style {
+                Style::Headline => (60.0, 16.0),
+                Style::Text => (40.0, 30.0),
+                Style::Bar => (20.0, 20.0),
+                Style::Chart => (80.0, 40.0),
+                Style::Gauge => (80.0, 50.0),
+            },
+            Look::Ring(_) => (60.0, 60.0),
+            Look::Number(_) => (20.0, 12.0),
+            Look::Name(_) => (20.0, 12.0),
+            Look::Fan { .. } => (320.0, 150.0),
+            Look::LogChart { .. } => (160.0, 100.0),
+            Look::Drawing { .. } => (5.0, 5.0),
+            Look::Control { .. } => (40.0, 24.0),
+        }
+    }
+
+    pub fn description(&self) -> &'static str {
+        match &self.look {
+            Look::Value(look) => look.style.name(),
+            Look::Ring(_) => tr_static("Ring gauge"),
+            Look::Number(_) => tr_static("Number"),
+            // i18n: a kind of page element: the name of the value it is bound to
+            Look::Name(_) => tr_static("Name"),
+            Look::Fan { .. } => tr_static("Fan"),
+            Look::LogChart { .. } => tr_static("Saved chart"),
+            Look::Drawing { node } => match &node.kind {
+                Kind::Text(_) => tr_static("Text"),
+                Kind::Rectangle => tr_static("Rectangle"),
+                Kind::Ellipse => tr_static("Circle"),
+                Kind::Image { .. } => tr_static("Image"),
+                Kind::Icon { .. } => tr_static("Icon"),
+                // i18n: a kind of page element: an area of one colour
+                _ if node.children.is_empty() => tr_static("Panel"),
+                // i18n: a kind of page element: shapes and texts put together
+                _ => tr_static("Drawing"),
+            },
+            // i18n: a kind of page element: something to set a value with
+            Look::Control { .. } => tr_static("Control"),
+        }
+    }
+}
+
+pub const DIAL_SWEEP: (f32, f32) = (60.0, 180.0);
+pub const RING_SWEEP: (f32, f32) = (50.0, 360.0);
+
+pub fn whole_degrees(angle: f64, (low, high): (f32, f32), otherwise: f32) -> f32 {
+    within(angle.round() as f32, low, high, otherwise)
+}
+
+pub fn within(value: f32, low: f32, high: f32, otherwise: f32) -> f32 {
+    if value.is_finite() {
+        value.clamp(low, high)
+    } else {
+        otherwise
+    }
+}
+
+fn within64(value: f64, low: f64, high: f64, otherwise: f64) -> f64 {
+    if value.is_finite() {
+        value.clamp(low, high)
+    } else {
+        otherwise
+    }
+}
+
+fn range(low: f64, high: f64) -> (f64, f64) {
+    let low = within64(low, -1e12, 1e12, 0.0);
+    let high = within64(high, -1e12, 1e12, low + 100.0);
+    (low, if high > low { high } else { low + 1.0 })
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+struct OldWidget {
+    kind: String,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    value: String,
+    colour: u32,
+}
+
+impl OldWidget {
+    fn upgraded(&self) -> Element {
+        let colour = Colour::rgb(self.colour & 0x00FF_FFFF);
+        let look = match self.kind.as_str() {
+            "gauge" => Look::Ring(RingLook {
+                colour,
+                ..RingLook::default()
+            }),
+            "chart" => Look::Value(ValueLook {
+                style: Style::Chart,
+                background: Colour::rgb(0x1F_2428),
+                line: colour,
+                area: [colour.faded(0.2), colour.faded(0.6)],
+                ..ValueLook::default()
+            }),
+            "fan" => Look::Fan { colour },
+            _ => Look::Value(ValueLook {
+                style: Style::Text,
+                background: colour,
+                ..ValueLook::default()
+            }),
+        };
+        Element::new((self.x, self.y, self.w, self.h), &self.value, look)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PageDef {
+    pub name: String,
+    #[serde(default)]
+    pub elements: Vec<Element>,
+    #[serde(default, skip_serializing_if = "is_no")]
+    pub unlocked: bool,
+    #[serde(
+        rename = "grid-size",
+        default = "grid",
+        skip_serializing_if = "is_grid"
+    )]
+    pub grid: f32,
+    #[serde(default, skip_serializing_if = "is_no")]
+    pub autoload: bool,
+    #[serde(default, skip_serializing)]
+    widgets: Vec<OldWidget>,
+}
+
+impl Default for PageDef {
+    fn default() -> Self {
+        Self::new("", Vec::new())
+    }
+}
+
+impl PageDef {
+    pub fn new(name: &str, elements: Vec<Element>) -> Self {
+        Self {
+            name: name.to_string(),
+            elements,
+            unlocked: false,
+            grid: GRID,
+            autoload: false,
+            widgets: Vec::new(),
+        }
+    }
+
+    pub fn upgrade(&mut self) {
+        let old = std::mem::take(&mut self.widgets);
+        self.elements.extend(old.iter().map(OldWidget::upgraded));
+    }
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct PagesFile {
+    #[serde(default)]
+    pub version: u32,
+    pub pages: Vec<PageDef>,
+}
+
+impl PagesFile {
+    pub const VERSION: u32 = 1;
+
+    pub fn new(pages: Vec<PageDef>) -> Self {
+        Self {
+            version: Self::VERSION,
+            pages,
+        }
+    }
+
+    pub fn parse(text: &str) -> Result<Self, serde_json::Error> {
+        let mut file: Self = serde_json::from_str(text)?;
+        let unversioned = file.version < 1;
+        for page in &mut file.pages {
+            page.upgrade();
+            if unversioned {
+                page.elements
+                    .iter_mut()
+                    .for_each(Element::upgrade_unversioned);
+            }
+            for element in &mut page.elements {
+                match &mut element.look {
+                    Look::Value(look) => {
+                        look.sweep = whole_degrees(f64::from(look.sweep), DIAL_SWEEP, 120.0);
+                    }
+                    Look::Ring(look) => {
+                        look.sweep = whole_degrees(f64::from(look.sweep), RING_SWEEP, 300.0);
+                    }
+                    Look::LogChart { refresh, .. } => {
+                        *refresh = (*refresh).clamp(LOG_CHART_REFRESH.0, LOG_CHART_REFRESH.1);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        file.version = Self::VERSION;
+        Ok(file)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Exchange {
+    pub format: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    pub elements: Vec<Element>,
+}
+
+impl Exchange {
+    pub const FORMAT: &'static str = "coldplate-page";
+}
+
+pub const CARD: Colour = Colour::rgb(0x16_202B);
+pub const TILE: Colour = Colour::rgb(0x1F_2D3B);
+pub const BAR_BORDER: Colour = Colour::rgb(0x8A_97A4);
+pub const SERIES: [Colour; 8] = [
+    Colour::rgb(0x3E_C9B4),
+    Colour::rgb(0xF0_A93B),
+    Colour::rgb(0xE0_6C5A),
+    Colour::rgb(0x7F_B86A),
+    Colour::rgb(0x9B_8AE6),
+    Colour::rgb(0x5A_A7E0),
+    Colour::rgb(0xD9_8BC0),
+    Colour::rgb(0xC9_BF8A),
+];
+
+fn number_with_unit(decimals: Option<u8>) -> Vec<Part> {
+    vec![
+        Part::Number { decimals },
+        Part::Words(vec![" ".to_string()]),
+        Part::Unit,
+    ]
+}
+
+pub fn value_tile(colour: Colour, name_size: f32, decimals: Option<u8>) -> Node {
+    let mut name = Node::text(vec![Part::Name], name_size)
+        .at(Align::Stretch, Align::Start)
+        .with_margin(10.0, 5.0, 5.0, 0.0);
+    if let Kind::Text(text) = &mut name.kind {
+        text.wrap = true;
+    }
+    Node::panel(colour).with_children(vec![
+        name,
+        Node::text(number_with_unit(decimals), 24.0).at(Align::Centre, Align::Centre),
+    ])
+}
+
+pub fn profile_tile() -> Node {
+    let rule = |profile: f64, colour: u32| {
+        (
+            Condition {
+                test: Compare::GreaterOrEqual,
+                than: profile,
+            },
+            Colour::rgb(colour),
+        )
+    };
+    let mut number =
+        Node::text(vec![Part::Number { decimals: Some(0) }], 32.0).at(Align::Centre, Align::Centre);
+    if let Kind::Text(text) = &mut number.kind {
+        text.bold = true;
+    }
+    Node::panel(TILE).with_children(vec![
+        Node {
+            kind: Kind::Rectangle,
+            fill: Some(Paint::ByValue {
+                otherwise: Colour::TRANSPARENT,
+                rules: coldplate_ipc::GlobalProfile::COLOURS
+                    .iter()
+                    .zip(1u8..)
+                    .map(|(colour, profile)| rule(f64::from(profile), *colour))
+                    .collect(),
+            }),
+            ..Node::default()
+        },
+        Node::text(vec![Part::Name], 14.0)
+            .at(Align::Stretch, Align::Start)
+            .with_margin(10.0, 10.0, 0.0, 0.0),
+        number,
+    ])
+}
+
+pub fn alarm_tile() -> Node {
+    let state = |level: f64, icon: &str, colour: Colour, motion: Motion| {
+        let mut node = Node::icon(icon, colour);
+        node.show = Some(Condition {
+            test: Compare::Equal,
+            than: level,
+        });
+        node.motion = motion;
+        node
+    };
+    Node {
+        kind: Kind::Grid {
+            rows: vec![Track::Auto, Track::Share(1.0)],
+            columns: Vec::new(),
+        },
+        fill: Some(Paint::Solid(TILE)),
+        children: vec![
+            Node::text(vec![Part::Words(vec![tr("Alarms")])], 14.0)
+                .with_margin(10.0, 5.0, 0.0, 0.0),
+            Node {
+                row: 1,
+                margin: [5.0; 4],
+                children: vec![
+                    state(0.0, "check-circle", Colour::WHITE, Motion::Still)
+                        .with_margin(10.0, 10.0, 10.0, 10.0),
+                    state(1.0, "warning", SERIES[1], Motion::Still),
+                    state(2.0, "warning", SERIES[2], Motion::Blink),
+                ],
+                ..Node::default()
+            },
+        ],
+        ..Node::default()
+    }
+}
+
+pub fn starter_octo(left: f32, top: f32) -> Vec<Element> {
+    let mut elements = Vec::new();
+    let mut add = |place: (f32, f32, f32, f32), value: &str, look: Look| {
+        elements.push(Element::new(
+            (left + place.0, top + place.1, place.2, place.3),
+            value,
+            look,
+        ));
+    };
+
+    let readings = [
+        ("octo/sensor1", 1u8),
+        ("octo/sensor2", 1),
+        ("octo/flow", 0),
+        ("octo/total-power", 1),
+        ("octo/supply", 1),
+    ];
+    for (place, (value, decimals)) in readings.into_iter().enumerate() {
+        add(
+            (10.0 + 260.0 * place as f32, 10.0, 250.0, 110.0),
+            value,
+            Look::Value(ValueLook {
+                style: Style::Text,
+                decimals: Some(decimals),
+                size: 30.0,
+                colour: SERIES[place],
+                ..ValueLook::default()
+            }),
+        );
+    }
+    add(
+        (1310.0, 10.0, 165.0, 110.0),
+        "octo/profile",
+        Look::Drawing {
+            node: profile_tile(),
+        },
+    );
+    add(
+        (1485.0, 10.0, 165.0, 110.0),
+        "octo/alarm",
+        Look::Drawing { node: alarm_tile() },
+    );
+
+    let charts = [
+        ("octo/sensor1", (10.0, 130.0, 815.0, 300.0), SERIES[0]),
+        ("octo/sensor2", (835.0, 130.0, 400.0, 300.0), SERIES[1]),
+    ];
+    for (value, place, colour) in charts {
+        add(
+            place,
+            value,
+            Look::Value(ValueLook {
+                style: Style::Chart,
+                size: 16.0,
+                statistics: place.2 > 500.0,
+                low: 10.0,
+                high: 50.0,
+                line: colour,
+                line_width: 2.5,
+                area: [colour.faded(0.05), colour.faded(0.45)],
+                x_labels: true,
+                ..ValueLook::default()
+            }),
+        );
+    }
+
+    let lesser = [
+        "octo/sensor3",
+        "octo/sensor4",
+        "octo/soft1",
+        "octo/soft2",
+        "octo/soft3",
+        "octo/soft4",
+        "octo/soft5",
+        "octo/soft6",
+    ];
+    for (place, value) in lesser.into_iter().enumerate() {
+        let (column, row) = ((place % 2) as f32, (place / 2) as f32);
+        add(
+            (1245.0 + 207.5 * column, 130.0 + 77.5 * row, 197.5, 67.5),
+            value,
+            Look::Value(ValueLook {
+                style: Style::Text,
+                decimals: Some(1),
+                size: 20.0,
+                ..ValueLook::default()
+            }),
+        );
+    }
+
+    for fan in 0..8u8 {
+        let (column, row) = (f32::from(fan % 4), f32::from(fan / 4));
+        add(
+            (10.0 + 412.0 * column, 440.0 + 220.0 * row, 402.0, 210.0),
+            &format!("octo/fan{}/speed", fan + 1),
+            Look::Fan {
+                colour: SERIES[usize::from(fan) % SERIES.len()],
+            },
+        );
+    }
+    elements
+}

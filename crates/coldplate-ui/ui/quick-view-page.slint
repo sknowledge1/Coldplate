@@ -1,0 +1,108 @@
+import { Theme } from "theme.slint";
+import { AreaChart } from "widgets.slint";
+import { Data } from "state.slint";
+import { ValueTree } from "value-tree.slint";
+
+export component QuickViewPage inherits Rectangle {
+    clip: true;
+
+    VerticalLayout {
+        padding: 10px;
+        padding-top: 6px;
+        spacing: 10px;
+
+        Rectangle {
+            background: Theme.panel;
+            border-radius: Theme.radius;
+            ValueTree {
+                x: 10px;
+                y: 8px;
+                width: parent.width - 20px;
+                height: parent.height - 16px;
+                mode: 0;
+            }
+        }
+
+        Rectangle {
+            height: 250px;
+            background: Theme.panel;
+            border-radius: Theme.radius;
+
+            if Data.selected == "": Text {
+                text: @tr("Pick a value above to see its last ten minutes.");
+                font-size: 13px;
+                color: Theme.text-disabled;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            if Data.selected != "": Rectangle {
+                Text {
+                    x: 14px;
+                    y: 8px;
+                    text: Data.selected-title;
+                    font-size: 15px;
+                    color: Theme.text;
+                }
+
+                Text {
+                    x: 0px;
+                    y: 8px;
+                    width: parent.width - 14px;
+                    text: Data.selected-value;
+                    font-size: 15px;
+                    color: Theme.text;
+                    horizontal-alignment: right;
+                }
+
+                for tick in Data.chart-ticks: Text {
+                    x: 0px;
+                    y: 36px + tick.position * plot.height - 6px;
+                    width: 54px;
+                    text: tick.text;
+                    font-size: 9px;
+                    color: Theme.text;
+                    horizontal-alignment: right;
+                }
+                plot := Rectangle {
+                    x: 60px;
+                    y: 36px;
+                    width: parent.width - 76px;
+                    height: parent.height - 52px;
+                    init => {
+                        Data.chart-resized(self.width, self.height);
+                    }
+                    changed width => {
+                        Data.chart-resized(self.width, self.height);
+                    }
+                    changed height => {
+                        Data.chart-resized(self.width, self.height);
+                    }
+                    for tick in Data.chart-ticks: Rectangle {
+                        y: tick.position * parent.height;
+                        height: 1px;
+                        background: Theme.grid;
+                    }
+                    AreaChart {
+                        area: Data.chart.area;
+                        line: Data.chart.line;
+                        made-width: Data.chart.width;
+                        made-height: Data.chart.height;
+                        pan: Data.chart.pan-max;
+                    }
+
+                    Rectangle {
+                        x: 0px;
+                        width: 1px;
+                        background: Theme.outline;
+                    }
+
+                    Rectangle {
+                        y: parent.height - 1px;
+                        height: 1px;
+                        background: Theme.outline;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,1028 @@
+import { Theme, Card } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
+
+export global TextLimit {
+    pure callback clip(text: string, length: int) -> string;
+}
+
+export component Panel inherits Rectangle {
+    in property <string> title;
+    background: Theme.panel;
+    border-radius: Theme.radius;
+    clip: true;
+
+    VerticalLayout {
+        Rectangle {
+            height: 30px;
+            background: Theme.panel-header;
+            Text {
+                x: 15px;
+                height: parent.height;
+                text: root.title;
+                font-size: 15px;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+        }
+
+        VerticalLayout {
+            padding: 15px;
+            spacing: 10px;
+            @children
+        }
+    }
+}
+
+export component NavHeader inherits Rectangle {
+    in property <string> text;
+    in property <string> subtitle;
+    in property <bool> selected;
+    in property <bool> has-add;
+    in property <bool> sorting;
+    in property <bool> can-up: true;
+    in property <bool> can-down: true;
+    callback clicked;
+    callback add-clicked;
+    callback up-clicked;
+    callback down-clicked;
+
+    height: 49px;
+    border-radius: Theme.radius;
+    background: root.selected ? Theme.nav-selected : touch.has-hover ? Theme.nav-header-hover : Theme.nav-header;
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    Text {
+        x: 5px;
+        y: root.subtitle == "" ? 13px : 6px;
+        text: root.text;
+        font-size: 15px;
+        color: Theme.text;
+    }
+
+    if root.subtitle != "": Text {
+        x: 5px;
+        y: 26px;
+        width: parent.width - (root.sorting ? 60px : 10px);
+        text: root.subtitle;
+        font-size: 11px;
+        color: Theme.text-dim;
+        overflow: elide;
+    }
+
+    if root.sorting: HorizontalLayout {
+        x: parent.width - 49px;
+        y: 14px;
+        width: 46px;
+        height: 20px;
+        spacing: 6px;
+        up-arrow := Rectangle {
+            width: 20px;
+            Icon {
+                icon: Icons.arrow-up;
+                colour: !root.can-up ? Theme.text-dim.with-alpha(0.35) : up-touch.has-hover ? Theme.bright : Theme.text;
+            }
+
+            up-touch := TouchArea {
+                clicked => {
+                    if root.can-up {
+                        root.up-clicked();
+                    }
+                }
+            }
+        }
+
+        down-arrow := Rectangle {
+            width: 20px;
+            Icon {
+                icon: Icons.arrow-down;
+                colour: !root.can-down ? Theme.text-dim.with-alpha(0.35) : down-touch.has-hover ? Theme.bright : Theme.text;
+            }
+
+            down-touch := TouchArea {
+                clicked => {
+                    if root.can-down {
+                        root.down-clicked();
+                    }
+                }
+            }
+        }
+    }
+
+    if root.has-add && !root.sorting: Rectangle {
+        x: parent.width - 24px;
+        y: 24px;
+        width: 20px;
+        height: 20px;
+        Icon {
+            icon: Icons.plus-circle;
+            colour: add-touch.has-hover ? Theme.bright : Theme.text;
+        }
+
+        add-touch := TouchArea {
+            clicked => {
+                root.add-clicked();
+            }
+        }
+    }
+}
+
+export component NavItem inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> selected;
+    in property <bool> page-buttons;
+    in property <bool> unlocked;
+    in property <bool> on-desktop;
+    in property <bool> sorting;
+    in property <bool> can-up: true;
+    in property <bool> can-down: true;
+    callback clicked;
+    callback lock-clicked;
+    callback desktop-clicked;
+    callback up-clicked;
+    callback down-clicked;
+
+    height: 40px;
+    background: root.selected ? Theme.nav-selected : touch.has-hover ? Theme.nav-hover : transparent;
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    if root.selected: Rectangle {
+        x: 6px;
+        y: 4px;
+        width: 3px;
+        height: parent.height - 8px;
+        background: Theme.text-dim;
+    }
+
+    Icon {
+        x: 20px;
+        y: 5px;
+        width: 30px;
+        height: 30px;
+        icon: root.icon;
+        colour: Theme.text;
+    }
+
+    Text {
+        x: 55px;
+        height: parent.height;
+        width: parent.width - 60px - (root.page-buttons || root.sorting ? 70px : 0px);
+        text: root.text;
+        font-size: 12px;
+        color: Theme.text;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    if root.sorting: HorizontalLayout {
+        x: parent.width - 49px;
+        y: (parent.height - 20px) / 2;
+        width: 46px;
+        height: 20px;
+        spacing: 6px;
+        up-arrow := Rectangle {
+            width: 20px;
+            Icon {
+                icon: Icons.arrow-up;
+                colour: !root.can-up ? Theme.text-dim.with-alpha(0.35) : up-touch.has-hover ? Theme.bright : Theme.text;
+            }
+
+            up-touch := TouchArea {
+                clicked => {
+                    if root.can-up {
+                        root.up-clicked();
+                    }
+                }
+            }
+        }
+
+        down-arrow := Rectangle {
+            width: 20px;
+            Icon {
+                icon: Icons.arrow-down;
+                colour: !root.can-down ? Theme.text-dim.with-alpha(0.35) : down-touch.has-hover ? Theme.bright : Theme.text;
+            }
+
+            down-touch := TouchArea {
+                clicked => {
+                    if root.can-down {
+                        root.down-clicked();
+                    }
+                }
+            }
+        }
+    }
+
+    if root.page-buttons && !root.sorting: HorizontalLayout {
+        x: parent.width - 69px;
+        y: 10px;
+        width: 66px;
+        height: 20px;
+        spacing: 3px;
+        Rectangle {
+            width: 20px;
+            Icon {
+                icon: Icons.monitor;
+                colour: root.on-desktop ? Theme.accent-line : desktop-touch.has-hover ? Theme.bright : Theme.text;
+            }
+
+            desktop-touch := TouchArea {
+                clicked => {
+                    root.desktop-clicked();
+                }
+            }
+        }
+
+        Rectangle {
+            width: 20px;
+            Icon {
+                icon: Icons.lock;
+                colour: root.unlocked ? Theme.warning : lock-touch.has-hover ? Theme.bright : Theme.text;
+            }
+
+            lock-touch := TouchArea {
+                clicked => {
+                    root.lock-clicked();
+                }
+            }
+        }
+
+        Rectangle {
+            width: 20px;
+            Icon {
+                icon: Icons.gear;
+                colour: gear-touch.has-hover ? Theme.bright : Theme.text;
+            }
+
+            gear-touch := TouchArea {
+                clicked => {
+                    root.lock-clicked();
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        x: 55px;
+        y: parent.height - 1px;
+        width: parent.width - 58px;
+        height: 1px;
+        background: Theme.nav-line;
+    }
+}
+
+export component FanTile inherits Rectangle {
+    in property <string> name;
+    in property <string> speed;
+    in property <string> output;
+    in property <bool> selected;
+    in property <bool> warning;
+    callback clicked;
+    property <color> ink: root.warning ? Theme.on-warning : Theme.text;
+
+    width: 190px;
+    height: 79px;
+
+    Rectangle {
+        x: 5px;
+        y: 5px;
+        width: parent.width - 10px;
+        height: parent.height - 10px;
+        border-radius: 6px;
+        border-width: root.selected ? 2px : 0px;
+        border-color: Theme.selection-line;
+        background: root.selected ? Theme.panel : transparent;
+    }
+
+    Rectangle {
+        x: 10px;
+        y: 10px;
+        width: 170px;
+        height: 59px;
+        border-radius: 4px;
+        background: root.warning ? Theme.warning : touch.has-hover && !root.selected ? Theme.tile-hover : Theme.tile;
+
+        Text {
+            x: 10px;
+            y: 5px;
+            text: root.name;
+            font-size: 14px;
+            color: root.ink;
+        }
+
+        Text {
+            x: 10px;
+            y: 24px;
+            text: @tr("Speed");
+            font-size: 12px;
+            color: root.ink;
+        }
+
+        Text {
+            x: 10px;
+            y: 39px;
+            // i18n: how much power a fan is given
+            text: @tr("Output");
+            font-size: 12px;
+            color: root.ink;
+        }
+
+        Text {
+            x: 0px;
+            y: 24px;
+            width: parent.width - 10px;
+            text: root.speed;
+            font-size: 12px;
+            color: root.ink;
+            horizontal-alignment: right;
+        }
+
+        Text {
+            x: 0px;
+            y: 39px;
+            width: parent.width - 10px;
+            text: root.output;
+            font-size: 12px;
+            color: root.ink;
+            horizontal-alignment: right;
+        }
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component ValueBar inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <float> fraction;
+    in property <string> maximum;
+
+    height: 26px;
+
+    Text {
+        x: 0px;
+        width: 130px;
+        height: parent.height;
+        text: root.label;
+        font-size: 14px;
+        color: Theme.text;
+        vertical-alignment: center;
+    }
+
+    Text {
+        x: 136px;
+        width: 70px;
+        height: parent.height;
+        text: root.value;
+        font-size: 14px;
+        color: Theme.text;
+        vertical-alignment: center;
+    }
+
+    Text {
+        x: 206px;
+        width: 16px;
+        height: parent.height;
+        text: "0";
+        font-size: 9px;
+        color: Theme.text;
+        vertical-alignment: center;
+        horizontal-alignment: right;
+    }
+
+    Rectangle {
+        x: 226px;
+        y: 6px;
+        width: 150px;
+        height: 14px;
+        border-width: 1px;
+        border-color: Theme.outline;
+        Rectangle {
+            x: 1px;
+            y: 1px;
+            width: (parent.width - 2px) * clamp(root.fraction, 0, 1);
+            height: parent.height - 2px;
+            background: Theme.accent;
+        }
+    }
+
+    Text {
+        x: 381px;
+        height: parent.height;
+        text: root.maximum;
+        font-size: 9px;
+        color: Theme.text;
+        vertical-alignment: center;
+    }
+}
+
+export component ModeTile inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> selected;
+    in property <bool> small;
+    callback clicked;
+
+    width: root.small ? 100px : 120px;
+    height: root.small ? 70px : 90px;
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height - 22px;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: root.selected ? Theme.outline : touch.has-hover ? Theme.text-dim : Theme.mode-border;
+        Icon {
+            width: root.small ? 34px : 52px;
+            height: self.width;
+            icon: root.icon;
+            colour: root.selected ? Theme.bright : touch.has-hover ? Theme.text-dim : Theme.mode-dim;
+        }
+    }
+
+    Text {
+        x: 0px;
+        y: parent.height - 18px;
+        width: parent.width;
+        height: 18px;
+        text: root.text;
+        font-size: 12px;
+        color: root.selected ? Theme.text : Theme.mode-dim;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in property <bool> takes-focus;
+    callback clicked;
+
+    height: 23px;
+    width: label.preferred-width + 28px;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: root.enabled ? Theme.field-border : Theme.border-disabled;
+    background: !root.enabled ? transparent : touch.pressed ? Theme.selection : touch.has-hover ? Theme.tile-hover : Theme.field;
+
+    label := Text {
+        text: root.text;
+        font-size: 11px;
+        color: !root.enabled ? Theme.text-disabled : touch.pressed ? Theme.selection-text : Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    focus-taker := FocusScope {
+        enabled: root.enabled && root.takes-focus;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && root.takes-focus {
+                focus-taker.focus();
+            }
+        }
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export struct TypedNumber { taken: bool, raw: int }
+
+export global Numbers {
+    pure callback typed(text: string, scale: int, decimals: int, minimum: int, maximum: int, refuse: bool) -> TypedNumber;
+    pure callback brightness-byte(percent: float) -> int;
+}
+
+export global Units {
+    in property <bool> fahrenheit;
+    in property <int> flow;
+    out property <string> temperature-unit: root.fahrenheit ? "°F" : "°C";
+    out property <string> flow-unit: root.flow == 1 ? "l/min" : root.flow == 2 ? "gal/h" : root.flow == 3 ? "gal/min" : "l/h";
+    out property <int> flow-decimals: root.flow == 1 ? 3 : root.flow == 2 ? 2 : root.flow == 3 ? 4 : 1;
+    out property <int> flow-scale: root.flow == 1 ? 1000 : root.flow == 2 ? 100 : root.flow == 3 ? 10000 : 10;
+
+    public pure function temperature(raw: int) -> int {
+        if !root.fahrenheit {
+            return raw;
+        }
+        return Math.round(raw * 1.8 + 3200);
+    }
+    public pure function celsius(shown: int) -> int {
+        if !root.fahrenheit {
+            return shown;
+        }
+        return Math.round((shown - 3200) / 1.8);
+    }
+    public pure function flow-shown(tenths: int) -> int {
+        if root.flow == 1 {
+            return Math.round(tenths * 1000 / 600);
+        }
+        if root.flow == 2 {
+            return Math.round(tenths * 10 / 3.785411784);
+        }
+        if root.flow == 3 {
+            return Math.round(tenths * 10000 / (600 * 3.785411784));
+        }
+        return tenths;
+    }
+    public pure function flow-tenths(shown: int) -> int {
+        if root.flow == 1 {
+            return Math.clamp(Math.round(shown * 600 / 1000), 0, 3000);
+        }
+        if root.flow == 2 {
+            return Math.clamp(Math.round(shown * 3.785411784 / 10), 0, 3000);
+        }
+        if root.flow == 3 {
+            return Math.clamp(Math.round(shown * 600 * 3.785411784 / 10000), 0, 3000);
+        }
+        return Math.clamp(shown, 0, 3000);
+    }
+}
+
+export component NumberField inherits Rectangle {
+    in property <int> value;
+    in property <int> scale: 1;
+    in property <int> decimals: 0;
+    in property <int> minimum: 0;
+    in property <int> maximum: 100;
+    in property <int> step: root.scale;
+    in property <bool> enabled: true;
+    in property <bool> on-card;
+    in property <bool> refuse-outside;
+    callback edited(value: int);
+
+    pure function shown(raw: int) -> string {
+        return (raw / root.scale).to-fixed(root.decimals);
+    }
+    function submit(raw: int) {
+        root.edited(Math.clamp(raw, root.minimum, root.maximum));
+    }
+    function commit() {
+        if input.text != root.shown(root.value) {
+            let typed = Numbers.typed(input.text, root.scale, root.decimals, root.minimum, root.maximum, root.refuse-outside);
+            if typed.taken {
+                root.edited(typed.raw);
+            }
+        }
+        input.text = root.shown(root.value);
+    }
+
+    width: 60px;
+    height: 25px;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: input.has-focus ? (root.on-card ? Card.accent-line : Theme.accent-line) : (root.on-card ? Card.field-border : Theme.field-border);
+    background: root.on-card ? Card.field : Theme.field;
+    opacity: root.enabled ? 1 : 0.45;
+
+    init => {
+        input.text = root.shown(root.value);
+    }
+    changed value => {
+        if !input.has-focus {
+            input.text = root.shown(root.value);
+        }
+    }
+
+    input := TextInput {
+        x: 6px;
+        width: parent.width - 24px;
+        height: parent.height;
+        font-size: 12px;
+        color: root.on-card ? Card.text : Theme.text;
+        vertical-alignment: center;
+        single-line: true;
+        enabled: root.enabled;
+        input-type: decimal;
+        selection-background-color: root.on-card ? Card.selection : Theme.selection;
+        selection-foreground-color: root.on-card ? Card.selection-text : Theme.selection-text;
+        accepted => {
+            root.commit();
+            self.clear-focus();
+        }
+        changed has-focus => {
+            if !self.has-focus {
+                root.commit();
+            }
+        }
+    }
+
+    Rectangle {
+        x: parent.width - 18px;
+        y: 1px;
+        width: 17px;
+        height: (parent.height - 2px) / 2;
+        Path {
+            width: 10px;
+            height: 6px;
+            commands: "M0 7 L5 0 L10 7 Z";
+            fill: up.has-hover ? (root.on-card ? Card.bright : Theme.bright) : (root.on-card ? Card.text-dim : Theme.text-dim);
+            stroke-width: 0px;
+        }
+
+        up := TouchArea {
+            enabled: root.enabled;
+            clicked => {
+                root.submit(root.value + root.step);
+            }
+        }
+    }
+
+    Rectangle {
+        x: parent.width - 18px;
+        y: parent.height / 2;
+        width: 17px;
+        height: (parent.height - 2px) / 2;
+        Path {
+            width: 10px;
+            height: 6px;
+            commands: "M0 0 L10 0 L5 7 Z";
+            fill: down.has-hover ? (root.on-card ? Card.bright : Theme.bright) : (root.on-card ? Card.text-dim : Theme.text-dim);
+            stroke-width: 0px;
+        }
+
+        down := TouchArea {
+            enabled: root.enabled;
+            clicked => {
+                root.submit(root.value - root.step);
+            }
+        }
+    }
+}
+
+export component TextField inherits Rectangle {
+    in property <string> value;
+    in property <bool> enabled: true;
+    in property <bool> live;
+    in property <int> max-length: 0;
+    callback edited(text: string);
+
+    function commit() {
+        if root.live {
+            return;
+        }
+        if input.text != root.value {
+            root.edited(input.text);
+        }
+        input.text = root.value;
+    }
+
+    width: 250px;
+    height: 25px;
+    border-radius: 3px;
+    border-width: 1px;
+    border-color: input.has-focus ? Theme.accent-line : Theme.field-border;
+    background: Theme.field;
+
+    init => {
+        input.text = root.value;
+    }
+    changed value => {
+        if !input.has-focus {
+            input.text = root.value;
+        }
+    }
+
+    input := TextInput {
+        edited => {
+            if root.max-length > 0 && self.text.character-count > root.max-length {
+                self.text = TextLimit.clip(self.text, root.max-length);
+            }
+            if root.live {
+                root.edited(self.text);
+            }
+        }
+        x: 6px;
+        width: parent.width - 12px;
+        height: parent.height;
+        font-size: 12px;
+        color: Theme.text;
+        vertical-alignment: center;
+        single-line: true;
+        enabled: root.enabled;
+        selection-background-color: Theme.selection;
+        selection-foreground-color: Theme.selection-text;
+        accepted => {
+            root.commit();
+            self.clear-focus();
+        }
+        changed has-focus => {
+            if !self.has-focus {
+                root.commit();
+            }
+        }
+    }
+}
+
+export component Toggle inherits Rectangle {
+    in property <bool> on;
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback toggled(on: bool);
+
+    height: 20px;
+    width: 50px + label.preferred-width;
+    opacity: root.enabled ? 1 : 0.45;
+
+    Rectangle {
+        x: 0px;
+        width: 40px;
+        height: 20px;
+        border-radius: 10px;
+        background: root.on ? Theme.accent : touch.has-hover ? Theme.control-hover : Theme.control;
+        Rectangle {
+            x: root.on ? 22px : 2px;
+            y: 2px;
+            width: 16px;
+            height: 16px;
+            border-radius: 8px;
+            background: Theme.knob;
+            animate x {
+                duration: 90ms;
+                easing: ease-out;
+            }
+        }
+    }
+
+    label := Text {
+        x: 50px;
+        height: parent.height;
+        text: root.text;
+        font-size: 12px;
+        color: Theme.text;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.toggled(!root.on);
+        }
+    }
+}
+
+export component Radio inherits Rectangle {
+    in property <bool> selected;
+    in property <string> text;
+    callback clicked;
+
+    height: 22px;
+    width: 26px + label.preferred-width;
+
+    Rectangle {
+        x: 2px;
+        y: 4px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        border-width: 1px;
+        border-color: touch.has-hover ? Theme.bright : Theme.text-dim;
+        background: Theme.check;
+        Rectangle {
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background: root.selected ? Theme.bright : transparent;
+        }
+    }
+
+    label := Text {
+        x: 24px;
+        height: parent.height;
+        text: root.text;
+        font-size: 12px;
+        color: Theme.text;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component Slider inherits Rectangle {
+    in property <int> value;
+    in property <int> minimum: 0;
+    in property <int> maximum: 100;
+    in property <int> step: 1;
+    in property <bool> enabled: true;
+    in property <bool> on-card;
+    in property <int> small-step: 0;
+    callback edited(value: int);
+
+    property <float> fraction: Math.clamp((root.value - root.minimum) / Math.max(1, root.maximum - root.minimum), 0, 1);
+    property <length> travel: self.width - 11px;
+    property <length> handle-x: root.travel * root.fraction;
+    property <bool> dragging;
+    property <int> drag-from;
+    property <length> drag-x;
+
+    function pick(x: length) {
+        root.edited(Math.clamp(root.minimum + Math.round((x - 5.5px) / root.travel * (root.maximum - root.minimum) / root.step) * root.step, root.minimum, root.maximum));
+    }
+
+    height: 20px;
+    opacity: root.enabled ? 1 : 0.45;
+
+    Rectangle {
+        y: 9px;
+        height: 2px;
+        background: root.on-card ? Card.track : Theme.track;
+    }
+
+    Rectangle {
+        y: 8px;
+        x: 0px;
+        width: root.travel * root.fraction;
+        height: 4px;
+        background: root.on-card ? Card.accent : Theme.accent;
+    }
+
+    Rectangle {
+        x: root.travel * root.fraction;
+        y: 2px;
+        width: 11px;
+        height: 16px;
+        border-radius: 2px;
+        background: touch.pressed || touch.has-hover ? (root.on-card ? Card.handle-hover : Theme.handle-hover) : root.on-card ? Card.accent-line : Theme.accent-line;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                if root.small-step <= 0 {
+                    root.pick(self.mouse-x);
+                } else if self.mouse-x >= root.handle-x - 2px && self.mouse-x <= root.handle-x + 13px {
+                    root.dragging = true;
+                    root.drag-from = root.value;
+                    root.drag-x = self.mouse-x;
+                } else {
+                    root.dragging = false;
+                    root.edited(Math.clamp(root.value + (self.mouse-x < root.handle-x ? -root.small-step : root.small-step), root.minimum, root.maximum));
+                }
+            }
+            if event.kind == PointerEventKind.up {
+                root.dragging = false;
+            }
+        }
+        moved => {
+            if self.pressed && root.small-step <= 0 {
+                root.pick(self.mouse-x);
+            } else if self.pressed && root.dragging {
+                root.edited(Math.clamp(root.drag-from + Math.round((self.mouse-x - root.drag-x) / root.travel * (root.maximum - root.minimum) / root.small-step) * root.small-step, root.minimum, root.maximum));
+            }
+        }
+    }
+}
+
+export component Notice inherits Rectangle {
+    in property <string> text;
+    in property <bool> warning;
+    height: label.preferred-height + 10px;
+    border-radius: 3px;
+    background: root.warning ? Theme.notice-warning : Theme.notice;
+
+    if root.warning: Icon {
+        x: 10px;
+        width: 20px;
+        height: 20px;
+        icon: Icons.warning;
+        colour: Theme.notice-text;
+    }
+
+    label := Text {
+        x: root.warning ? 40px : 10px;
+        width: parent.width - self.x - 10px;
+        text: root.text;
+        font-size: 11px;
+        color: Theme.notice-text;
+        wrap: word-wrap;
+        vertical-alignment: center;
+    }
+}
+
+export component PageScroll inherits Rectangle {
+    in property <length> shift;
+
+    flick := Flickable {
+        interactive: false;
+        content-height: inner.preferred-height + 20px;
+
+        TouchArea {
+            height: flick.content-height;
+            clicked => {
+                catcher.focus();
+            }
+        }
+
+        inner := VerticalLayout {
+            y: root.shift;
+            padding-left: Theme.page-margin;
+            padding-right: Theme.page-margin;
+            padding-top: 10px;
+            spacing: Theme.panel-gap;
+            alignment: start;
+            @children
+        }
+    }
+
+    catcher := FocusScope {
+        width: 0px;
+        height: 0px;
+    }
+
+    if flick.content-height > flick.height: Rectangle {
+        x: parent.width - 7px;
+        y: -flick.content-y / flick.content-height * root.height;
+        width: 4px;
+        height: flick.height / flick.content-height * root.height;
+        border-radius: 2px;
+        background: Theme.control;
+    }
+}
+
+export component AreaChart inherits Rectangle {
+    in property <string> area;
+    in property <string> line;
+    in property <float> made-width: 100;
+    in property <float> made-height: 100;
+    in property <float> pan;
+    in property <string> line2;
+    in property <brush> area-colour: Theme.accent-area;
+    in property <brush> line-colour: Theme.accent-line;
+    in property <brush> line2-colour: Theme.line2;
+    in property <length> line-width: 1.5px;
+    clip: true;
+
+    Path {
+        width: 100%;
+        height: 100%;
+        commands: root.area;
+        fill: root.area-colour;
+        stroke-width: 0px;
+        viewbox-x: root.pan;
+        viewbox-y: 0;
+        viewbox-width: root.made-width;
+        viewbox-height: root.made-height;
+        clip: true;
+    }
+
+    Path {
+        width: 100%;
+        height: 100%;
+        commands: root.line;
+        fill: transparent;
+        stroke: root.line-colour;
+        stroke-width: root.line-width;
+        viewbox-x: root.pan;
+        viewbox-y: 0;
+        viewbox-width: root.made-width;
+        viewbox-height: root.made-height;
+        clip: true;
+    }
+
+    if root.line2 != "": Path {
+        width: 100%;
+        height: 100%;
+        commands: root.line2;
+        fill: transparent;
+        stroke: root.line2-colour;
+        stroke-width: 1px;
+        viewbox-x: root.pan;
+        viewbox-y: 0;
+        viewbox-width: root.made-width;
+        viewbox-height: root.made-height;
+        clip: true;
+    }
+}

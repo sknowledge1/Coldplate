@@ -1,0 +1,772 @@
+import { Theme } from "theme.slint";
+import { Panel, Button, Toggle, PageScroll } from "widgets.slint";
+import { PropList } from "props.slint";
+import { App, Octo, Play, OtherDevice, PropRow } from "state.slint";
+
+component Label inherits Text {
+    font-size: 12px;
+    color: Theme.text;
+    vertical-alignment: center;
+    wrap: word-wrap;
+}
+
+component Fact inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> value;
+    alignment: start;
+    height: 20px;
+    Label {
+        width: 190px;
+        text: root.name;
+    }
+
+    Label {
+        text: root.value;
+    }
+}
+
+export component SettingsPage inherits Rectangle {
+    in property <string> version;
+    clip: true;
+    init => {
+        Play.refresh-event-log();
+    }
+
+    PageScroll {
+        Panel {
+            title: @tr("Application");
+            PropList {
+                height: self.needed;
+                settings: Play.app-settings;
+                label-width: 360px;
+                set(key, value) => {
+                    Play.set-app-setting(key, value);
+                }
+            }
+        }
+
+        Panel {
+            title: @tr("Event log");
+            Label {
+                color: Theme.text-dim;
+                text: @tr("Coldplate notes what happens in three logs, each in a file of its own. Show puts a log on this page, the newest at the bottom; Open hands its file to the desktop's viewer for text.");
+            }
+
+            for log[index] in Play.event-logs: HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    width: 170px;
+                    log-switch := Toggle {
+                        x: 0px;
+                        text: log.name;
+                        on: log.on;
+                        toggled(on) => {
+                            Play.switch-event-log(index, on);
+                        }
+                    }
+                }
+
+                Label {
+                    color: Theme.text-dim;
+                    text: log.about;
+                    horizontal-stretch: 1;
+                }
+
+                show-log := Button {
+                    // i18n: puts an event log on the settings page
+                    text: @tr("event log" => "Show");
+                    clicked => {
+                        Play.show-event-log(index);
+                    }
+                }
+
+                open-log := Button {
+                    // i18n: opens the file of an event log in the desktop's viewer for text
+                    text: @tr("event log" => "Open");
+                    clicked => {
+                        Play.open-event-log(index);
+                    }
+                }
+            }
+
+            if Play.event-log-shown >= 0: VerticalLayout {
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Label {
+                        font-weight: 600;
+                        text: Play.event-logs[Play.event-log-shown].name;
+                        horizontal-stretch: 1;
+                    }
+
+                    hide-log := Button {
+                        text: @tr("Close");
+                        clicked => {
+                            Play.show-event-log(-1);
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 260px;
+                    background: Theme.sunken;
+                    border-width: 1px;
+                    border-color: Theme.field-border;
+                    log-view := Flickable {
+                        x: 8px;
+                        y: 6px;
+                        width: parent.width - 16px;
+                        height: parent.height - 12px;
+                        content-height: max(self.height, log-text.preferred-height);
+                        init => {
+                            self.content-y = min(0px, self.height - self.content-height);
+                        }
+                        changed content-height => {
+                            self.content-y = min(0px, self.height - self.content-height);
+                        }
+                        log-text := Text {
+                            width: parent.width;
+                            text: Play.event-log;
+                            font-size: 11px;
+                            color: Theme.text;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                reset-events := Button {
+                    text: @tr("Empty all three logs");
+                    clicked => {
+                        Play.set-app-setting("reset-event-log", "");
+                    }
+                }
+            }
+        }
+
+        Panel {
+            title: @tr("About this installation");
+            Fact {
+                name: @tr("Version");
+                value: root.version;
+            }
+
+            Fact {
+                // i18n: label; the version of the Coldplate service follows
+                name: @tr("Service");
+                value: Play.service-version;
+            }
+
+            Fact {
+                // i18n: what draws the window; the name of the renderer follows
+                name: @tr("renderer" => "Drawing");
+                value: Play.renderer;
+            }
+
+            Fact {
+                // i18n: label; the path of a folder follows in the next column
+                name: @tr("Settings are kept in");
+                value: Play.config-folder;
+            }
+
+            Fact {
+                // i18n: label; the path of a folder follows in the next column
+                name: @tr("Log and profiles are kept in");
+                value: Play.data-folder;
+            }
+
+            Fact {
+                // i18n: label; the path of a folder follows in the next column
+                name: @tr("Screenshots are saved in");
+                value: Play.screenshot-folder;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                open-settings-folder := Button {
+                    text: @tr("Open the settings folder");
+                    clicked => {
+                        Play.set-app-setting("open-settings-folder", "");
+                    }
+                }
+
+                open-log-folder := Button {
+                    text: @tr("Open the log folder");
+                    clicked => {
+                        Play.set-app-setting("open-log-folder", "");
+                    }
+                }
+
+                open-screenshot-folder := Button {
+                    text: @tr("Open the screenshot folder");
+                    clicked => {
+                        Play.set-app-setting("open-screenshot-folder", "");
+                    }
+                }
+            }
+        }
+    }
+}
+
+component LockedProps inherits Rectangle {
+    in property <[PropRow]> settings;
+    in property <length> label-width;
+    in property <bool> locked;
+    callback set(key: string, value: string);
+    height: list.needed;
+    list := PropList {
+        opacity: root.locked ? 0.45 : 1;
+        height: self.needed;
+        settings: root.settings;
+        label-width: root.label-width;
+        set(key, value) => {
+            root.set(key, value);
+        }
+    }
+
+    if root.locked: TouchArea { }
+}
+
+component Banner inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    border-radius: Theme.radius;
+    background: Theme.warning;
+    VerticalLayout {
+        padding: 12px;
+        padding-left: 14px;
+        spacing: 8px;
+        Text {
+            text: root.title;
+            font-size: 14px;
+            font-weight: 600;
+            color: Theme.on-warning;
+            wrap: word-wrap;
+        }
+
+        Text {
+            text: root.text;
+            font-size: 12px;
+            color: Theme.on-warning;
+            wrap: word-wrap;
+        }
+
+        @children
+    }
+}
+
+export component ServicePage inherits Rectangle {
+    clip: true;
+    in-out property <bool> asking-safe;
+
+    PageScroll {
+        if !App.service-connected: Banner {
+            title: @tr("No connection to the Coldplate service.");
+            text: @tr("Make sure that the service is running.");
+        }
+
+        if App.service-connected && App.safe-mode: Banner {
+            title: @tr("The service is running in safe mode.");
+            text: @tr("The hardware monitor, the automation and the audio and video analysis were switched off to find what keeps the service from running. Switch them on again one by one on this page, and end safe mode when the problem is solved. Ending it switches nothing on.");
+            HorizontalLayout {
+                alignment: start;
+                exit-safe-mode := Button {
+                    text: @tr("Exit safe mode");
+                    clicked => {
+                        Play.set-service-setting("safe-mode", "0");
+                    }
+                }
+            }
+        }
+
+        Panel {
+            title: @tr("Service");
+            Label {
+                text: @tr("The Coldplate service feeds software sensors, writes the data logs, and runs virtual sensors, output actions and global profiles. Fans keep following their curves on the device itself; only values that come from this computer need the service.");
+                color: Theme.text-dim;
+            }
+
+            Fact {
+                name: @tr("Coldplate service");
+                // i18n: the state of the Coldplate service
+                value: App.service-connected ? @tr("running") : App.service-starting ? @tr("starting") : App.service-stopped ? @tr("stopped") : @tr("not reachable");
+            }
+
+            if App.service-connected: Fact {
+                name: App.device-name;
+                // i18n: the state of the device; {0} is its serial number, {1} its firmware version
+                value: Octo.connected ? @tr("connected, serial number {0}, firmware {1}", Octo.serial, Octo.firmware) : @tr("not connected");
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                start-service := Button {
+                    // i18n: starts the Coldplate service
+                    text: @tr("service" => "Start");
+                    enabled: !App.service-connected && !App.service-starting;
+                    clicked => {
+                        App.start-service(false);
+                    }
+                }
+
+                start-safe := Button {
+                    text: @tr("Start in safe mode");
+                    enabled: !App.service-connected && !App.service-starting;
+                    clicked => {
+                        root.asking-safe = true;
+                    }
+                }
+
+                stop-service := Button {
+                    // i18n: ends the Coldplate service
+                    text: @tr("service" => "Stop");
+                    enabled: App.service-connected;
+                    clicked => {
+                        App.stop-service();
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                autostart-toggle := Toggle {
+                    text: @tr("Start the service when I log in");
+                    on: Play.autostart;
+                    enabled: Play.autostart-possible;
+                    toggled(on) => {
+                        Play.set-autostart(on);
+                    }
+                }
+            }
+
+            if !Play.autostart-possible: Label {
+                color: Theme.text-dim;
+                text: @tr("This copy of Coldplate cannot add itself to the programs started at login. The service still starts with this window.");
+            }
+        }
+
+        if App.service-connected: Panel {
+            title: @tr("Service administration");
+            PropList {
+                height: self.needed;
+                settings: Play.service-settings;
+                label-width: 460px;
+                set(key, value) => {
+                    Play.set-service-setting(key, value);
+                }
+            }
+
+            Text {
+                // i18n: a heading on the Service page, above the maintenance mode button
+                text: @tr("Maintenance mode");
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.text;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 12px;
+                maintenance-button := Button {
+                    text: Play.maintenance ? @tr("Quit maintenance mode") : @tr("Enable maintenance mode");
+                    clicked => {
+                        Play.set-service-setting("maintenance", Play.maintenance ? "0" : "1");
+                    }
+                }
+            }
+
+            Label {
+                color: Theme.text-dim;
+                text: @tr("In maintenance mode all automation rests, as if each of its parts below were switched off. That is the way out when something in it was set up badly, for example an action that shuts the computer down again and again. No output actions are performed for 60 seconds after maintenance mode is ended.");
+            }
+
+            LockedProps {
+                settings: Play.guard-settings;
+                label-width: 460px;
+                locked: Play.maintenance;
+                set(key, value) => {
+                    Play.set-service-setting(key, value);
+                }
+            }
+        }
+
+        if App.service-connected: Panel {
+            title: @tr("Automation settings");
+            LockedProps {
+                settings: Play.module-settings;
+                label-width: 460px;
+                locked: Play.maintenance;
+                set(key, value) => {
+                    Play.set-service-setting(key, value);
+                }
+            }
+
+            if Play.maintenance: Label {
+                color: Theme.text-dim;
+                text: @tr("While maintenance mode is on, these switches keep what they are set to and cannot be changed.");
+            }
+        }
+
+        if App.service-connected: Panel {
+            title: @tr("Hardware monitor");
+            PropList {
+                height: self.needed;
+                settings: Play.monitor-settings;
+                label-width: 460px;
+                set(key, value) => {
+                    Play.set-service-setting(key, value);
+                }
+            }
+
+            Label {
+                color: Theme.text-dim;
+                text: @tr("What this computer measures by itself. Every line can be shown, logged, and given to the OCTO as a software sensor.");
+            }
+
+            for sensor in Octo.host-sensors: Rectangle {
+                height: 20px;
+                Text {
+                    x: 0px;
+                    width: 340px;
+                    height: parent.height;
+                    text: sensor.name;
+                    font-size: 12px;
+                    color: Theme.text;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                Text {
+                    x: 350px;
+                    width: 100px;
+                    height: parent.height;
+                    text: sensor.value;
+                    font-size: 12px;
+                    color: Theme.text;
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+
+                Text {
+                    x: 480px;
+                    height: parent.height;
+                    text: sensor.id;
+                    font-size: 11px;
+                    color: Theme.text-disabled;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+
+    if root.asking-safe: Rectangle {
+        background: Theme.shadow;
+        TouchArea { }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: 80px;
+            width: Math.min(parent.width - 40px, 620px);
+            height: safe-dialog.preferred-height;
+            background: Theme.panel;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.field-border;
+            safe-dialog := VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                Text {
+                    text: @tr("Start the service in safe mode");
+                    font-size: 15px;
+                    color: Theme.text;
+                }
+
+                Label {
+                    text: @tr("These parts are switched off to find what keeps the service from running:");
+                }
+
+                Label {
+                    text: "•  " + @tr("Audio and video analysis") + "\n•  " + @tr("Hardware monitoring") + "\n•  " + @tr("Automation");
+                }
+
+                Label {
+                    color: Theme.text-dim;
+                    text: @tr("When the service runs again, switch them on one by one on this page to narrow down the cause. They stay off until then, also after the service starts again.");
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    abort-safe := Button {
+                        text: @tr("Cancel");
+                        clicked => {
+                            root.asking-safe = false;
+                        }
+                    }
+
+                    confirm-safe := Button {
+                        // i18n: starts the Coldplate service in safe mode
+                        text: @tr("service" => "Start");
+                        clicked => {
+                            root.asking-safe = false;
+                            App.start-service(true);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component LevelBar inherits Rectangle {
+    in property <float> level;
+    height: 14px;
+    border-radius: 2px;
+    background: Theme.sunken;
+    Rectangle {
+        x: 0px;
+        width: parent.width * Math.clamp(root.level, 0, 1);
+        border-radius: 2px;
+        background: Theme.accent;
+    }
+}
+
+export component AudioVideoPage inherits Rectangle {
+    clip: true;
+
+    PageScroll {
+        Panel {
+            title: @tr("Audio");
+            PropList {
+                height: self.needed;
+                settings: Play.audio-settings;
+                label-width: 360px;
+                set(key, value) => {
+                    Play.set-audio-setting(key, value);
+                }
+            }
+        }
+
+        if Play.audio-on: Panel {
+            // i18n: what the audio analysis hears at the moment
+            title: @tr("Heard now");
+            for channel[index] in [Play.audio-left, Play.audio-right]: HorizontalLayout {
+                spacing: 10px;
+                height: 16px;
+                Label {
+                    width: 120px;
+                    // i18n: the left and the right channel of the sound
+                    text: index == 0 ? @tr("Left") : @tr("Right");
+                }
+
+                LevelBar {
+                    y: 1px;
+                    level: channel;
+                }
+            }
+
+            spectrum := Rectangle {
+                height: 180px;
+                property <length> slot: self.width / Math.max(1, Play.audio-bands.length);
+                for band[index] in Play.audio-bands: Rectangle {
+                    x: index * parent.slot + 2px;
+                    width: parent.slot - 4px;
+                    Rectangle {
+                        y: 0px;
+                        height: parent.height - 22px;
+                        background: Theme.sunken;
+                        Rectangle {
+                            y: parent.height * (1 - Math.clamp(band, 0, 1));
+                            height: parent.height * Math.clamp(band, 0, 1);
+                            background: Theme.accent;
+                        }
+                    }
+
+                    Text {
+                        y: parent.height - 18px;
+                        width: parent.width;
+                        height: 16px;
+                        text: index < Play.audio-band-names.length ? Play.audio-band-names[index] : "";
+                        font-size: 9px;
+                        color: Theme.text-dim;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            for filter in Play.audio-filters: HorizontalLayout {
+                spacing: 10px;
+                height: 16px;
+                Label {
+                    width: 120px;
+                    text: filter.name;
+                    overflow: elide;
+                }
+
+                LevelBar {
+                    y: 1px;
+                    level: filter.level;
+                }
+            }
+        }
+
+        Panel {
+            title: @tr("Video");
+            Label {
+                color: Theme.text-dim;
+                text: @tr("Taking apart what the screen shows is not there yet.");
+            }
+        }
+    }
+}
+
+export component OtherDevicePage inherits Rectangle {
+    property <OtherDevice> device: App.other-devices[App.other-selected];
+    clip: true;
+
+    PageScroll {
+        Panel {
+            title: root.device.name;
+            Label {
+                text: @tr("Coldplate recognises this device. Its pages are still to be built.");
+            }
+
+            Fact {
+                name: @tr("Kind of device");
+                // i18n: said of the kind of a device
+                value: root.device.kind == "" ? @tr("not known yet") : root.device.kind;
+            }
+
+            Fact {
+                name: @tr("USB ID");
+                value: root.device.usb-id;
+            }
+
+            Fact {
+                name: @tr("Serial number");
+                // i18n: said of a serial number
+                value: root.device.serial == "" ? @tr("not given") : root.device.serial;
+            }
+
+            if root.device.kernel-driver: Label {
+                color: Theme.text-dim;
+                text: @tr("Its sensors are read by the Linux kernel's own driver. They are listed among this computer's sensors, so they can be put on overview pages, logged and used in the automation.");
+            }
+        }
+
+        Panel {
+            title: @tr("Helping to get it supported");
+            Label {
+                color: Theme.text-dim;
+                text: @tr("Coldplate learns a device from what the device itself sends. The command below reads what this device says about itself, changes nothing on it, and prints a report. Attach that report to an issue on the project's page; the file CONTRIBUTING.md there says what else helps.");
+            }
+
+            Label {
+                text: App.probe-command;
+            }
+
+            Label {
+                color: Theme.text-dim;
+                text: "https://github.com/sknowledge1/Coldplate/issues";
+            }
+        }
+    }
+}
+
+export component AccountsPage inherits Rectangle {
+    clip: true;
+
+    PageScroll {
+        Panel {
+            title: @tr("E-mail and MQTT accounts");
+            Label {
+                color: Theme.text-dim;
+                text: @tr("Output actions send e-mails and MQTT messages through the accounts set up here. Passwords stay with the service, in a file only you can read; they are never shown again. Coldplate has no account of its own and talks to no online service.");
+            }
+
+            PropList {
+                height: self.needed;
+                settings: Play.account-settings;
+                label-width: 200px;
+                set(key, value) => {
+                    Play.set-account-setting(key, value);
+                }
+            }
+        }
+    }
+}
+
+export component SortingPage inherits Rectangle {
+    callback done();
+    clip: true;
+
+    PageScroll {
+        Panel {
+            title: @tr("Menu order");
+            Label {
+                text: @tr("Move the overview pages and the devices with the arrows beside them in the navigation. Pages move among the pages, devices among the devices; the sections keep their places. The order is kept at once.");
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                done-button := Button {
+                    // i18n: ends the sort mode of the navigation
+                    text: @tr("navigation" => "Done");
+                    clicked => {
+                        root.done();
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component HelpPage inherits Rectangle {
+    in property <string> version;
+    clip: true;
+
+    PageScroll {
+        Panel {
+            title: "Coldplate \{root.version}";
+            Label {
+                text: @tr("Coldplate is independent Linux fan and pump control for compatible Aqua Computer hardware. It is not made, endorsed or supported by Aqua Computer GmbH & Co. KG. Aqua Computer and OCTO are their trademarks.");
+            }
+
+            Label {
+                text: @tr("Supported device: OCTO fan controller over USB.");
+            }
+
+            Label {
+                text: @tr("Not available yet: RGBpx effects, firmware updates, resetting a device to factory defaults.");
+            }
+        }
+
+        Panel {
+            title: @tr("Licences");
+            Label {
+                text: @tr("Coldplate is free software under the GNU General Public License, version 3 or later, and comes without any warranty.");
+            }
+
+            Label {
+                text: @tr("The interface is drawn with Slint and set in the Selawik typeface (SIL Open Font License 1.1).");
+            }
+        }
+
+        Panel {
+            title: @tr("If something is wrong");
+            Label {
+                // i18n: {} is a command to type
+                text: @tr("The service says what it does on its standard error; under systemd, read it with: {}", "journalctl --user -u coldplated");
+            }
+
+            Label {
+                text: @tr("Settings are kept on the device in its own format, so the device works with other software as before.");
+            }
+        }
+    }
+}

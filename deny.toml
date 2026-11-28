@@ -1,0 +1,37 @@
+# Which licences the crates Coldplate is built from may have. Coldplate is
+# GPL-3.0-or-later; everything listed here can be combined with it.
+#
+#   tools/dev cargo deny check advisories licenses
+
+[graph]
+# The packages are built for Linux on x86-64 and aarch64.
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+
+[licenses]
+confidence-threshold = 0.9
+allow = [
+    "GPL-3.0-or-later",
+    # Slint offers three licences; Coldplate takes it under this one. The
+    # packages are therefore distributed under version 3 of the GPL.
+    "GPL-3.0-only",
+    # Permissive licences, all compatible with the GPL version 3.
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unlicense",
+    "CC0-1.0",
+    # Unicode's tables in the text handling crates.
+    "Unicode-3.0",
+    # The list of certificate authorities used for TLS, which is data.
+    "CDLA-Permissive-2.0",
+]
+
+[advisories]
+ignore = [
+    # chrono is flagged as unmaintained, with no fixed version; Slint depends
+    # on it as well.
+    "RUSTSEC-2026-0543",
+]

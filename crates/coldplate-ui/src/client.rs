@@ -1,0 +1,188 @@
+use std::io::BufReader;
+use std::net::Shutdown;
+use std::os::unix::net::UnixStream;
+use std::os::unix::process::CommandExt as _;
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::thread;
+use std::time::Duration;
+
+use coldplate_ipc::{Event, Request, read_message, write_message};
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Incoming {
+    Connected,
+    Disconnected,
+    Event(Event),
+}
+
+pub type Deliver = Arc<dyn Fn(Incoming) + Send + Sync>;
+
+pub trait Backend {
+    fn send(&self, request: Request);
+    fn stop_service(&self) {}
+    fn start_service(&self, _safe_mode: bool) {}
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Wish {
+    Running,
+    Stopped,
+    Start { safe_mode: bool },
+}
+
+pub struct Client {
+    requests: Sender<Request>,
+    wish: Arc<Mutex<Wish>>,
+}
+
+impl Backend for Client {
+    fn send(&self, request: Request) {
+        let _ = self.requests.send(request);
+    }
+
+    fn stop_service(&self) {
+        *self.wish.lock().unwrap_or_else(PoisonError::into_inner) = Wish::Stopped;
+        self.send(Request::Quit);
+    }
+
+    fn start_service(&self, safe_mode: bool) {
+        *self.wish.lock().unwrap_or_else(PoisonError::into_inner) = Wish::Start { safe_mode };
+    }
+}
+
+const RETRY_INTERVAL: Duration = Duration::from_millis(700);
+
+pub fn start(deliver: Deliver) -> Client {
+    let (requests, queue) = mpsc::channel();
+    let wish = Arc::new(Mutex::new(Wish::Running));
+    let wished = Arc::clone(&wish);
+    thread::spawn(move || run(&queue, &deliver, &wished));
+    Client { requests, wish }
+}
+
+fn run(queue: &Receiver<Request>, deliver: &Deliver, wish: &Mutex<Wish>) {
+    let Some(path) = coldplate_ipc::socket_path() else {
+        eprintln!("coldplate: XDG_RUNTIME_DIR is not set, so the service cannot be reached");
+        return;
+    };
+    let mut launched = false;
+    let mut helper: Option<Child> = None;
+    loop {
+        match UnixStream::connect(&path) {
+            Ok(stream) => {
+                if let Some(mut child) = helper.take() {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
+                while queue.try_recv().is_ok() {}
+                serve(stream, queue, deliver);
+                deliver(Incoming::Disconnected);
+            }
+            Err(_) => {
+                let start = to_start(
+                    &mut wish.lock().unwrap_or_else(PoisonError::into_inner),
+                    launched,
+                );
+                if let Some(safe_mode) = start {
+                    launched = true;
+                    helper = launch_service(safe_mode);
+                }
+                if let Some(child) = &mut helper
+                    && matches!(child.try_wait(), Ok(Some(_)))
+                {
+                    helper = None;
+                }
+            }
+        }
+        thread::sleep(RETRY_INTERVAL);
+    }
+}
+
+fn to_start(wish: &mut Wish, launched: bool) -> Option<bool> {
+    match *wish {
+        Wish::Start { safe_mode } => {
+            *wish = Wish::Running;
+            Some(safe_mode)
+        }
+        Wish::Running if !launched => Some(false),
+        Wish::Running | Wish::Stopped => None,
+    }
+}
+
+fn serve(stream: UnixStream, queue: &Receiver<Request>, deliver: &Deliver) {
+    let Ok(mut writer) = stream.try_clone() else {
+        return;
+    };
+    if write_message(&mut writer, &Request::Subscribe).is_err() {
+        return;
+    }
+    deliver(Incoming::Connected);
+
+    let alive = Arc::new(AtomicBool::new(true));
+    let reader = thread::spawn({
+        let alive = Arc::clone(&alive);
+        let deliver = Arc::clone(deliver);
+        move || {
+            let mut reader = BufReader::new(stream);
+            while let Ok(Some(event)) = read_message::<Event>(&mut reader) {
+                deliver(Incoming::Event(event));
+            }
+            alive.store(false, Ordering::Relaxed);
+        }
+    });
+
+    while alive.load(Ordering::Relaxed) {
+        match queue.recv_timeout(Duration::from_millis(200)) {
+            Ok(request) => {
+                if write_message(&mut writer, &request).is_err() {
+                    break;
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    let _ = writer.shutdown(Shutdown::Both);
+    let _ = reader.join();
+}
+
+fn launch_service(safe_mode: bool) -> Option<Child> {
+    let sandboxed = std::env::var_os("FLATPAK_ID").is_some();
+    let mut command = if sandboxed {
+        let mut command = Command::new("flatpak-spawn");
+        command.args(["coldplated", "run"]);
+        command
+    } else {
+        let beside = std::env::current_exe()
+            .ok()
+            .and_then(|exe| Some(exe.parent()?.join("coldplated")))
+            .filter(|path| path.exists());
+        let mut command = Command::new(beside.unwrap_or_else(|| "coldplated".into()));
+        command.arg("run");
+        command
+    };
+    if safe_mode {
+        command.arg("--safe-mode");
+    }
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0);
+    match command.spawn() {
+        Ok(child) if sandboxed => Some(child),
+        Ok(mut child) => {
+            thread::spawn(move || {
+                let _ = child.wait();
+            });
+            None
+        }
+        Err(error) => {
+            eprintln!("coldplate: cannot start the Coldplate service: {error}");
+            None
+        }
+    }
+}

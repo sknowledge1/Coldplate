@@ -1,0 +1,380 @@
+import { Theme } from "theme.slint";
+import { Panel, Button, PageScroll, TextField } from "widgets.slint";
+import { Octo } from "state.slint";
+
+component Label inherits Text {
+    font-size: 12px;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+export component SystemPage inherits Rectangle {
+    property <bool> exporting;
+    property <string> export-title;
+    property <string> export-comment;
+    property <bool> lowering;
+
+    clip: true;
+
+    PageScroll {
+        Panel {
+            title: @tr("Device information");
+            HorizontalLayout {
+                alignment: start;
+                height: 20px;
+                Label {
+                    width: 150px;
+                    text: @tr("Firmware");
+                }
+
+                Label {
+                    width: 300px;
+                    text: Octo.firmware;
+                }
+
+                Label {
+                    width: 150px;
+                    text: @tr("Serial number");
+                }
+
+                Label {
+                    text: Octo.serial;
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                height: 20px;
+                Label {
+                    width: 150px;
+                    // i18n: label; the revision of the device's hardware follows
+                    text: @tr("Hardware");
+                }
+
+                Label {
+                    width: 300px;
+                    text: Octo.hardware;
+                }
+
+                Label {
+                    width: 150px;
+                    text: @tr("Supply voltage");
+                }
+
+                Label {
+                    text: Octo.supply;
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                height: 25px;
+                Label {
+                    width: 150px;
+                    // i18n: label of a field where the user describes the device in own words
+                    text: @tr("Device description");
+                }
+
+                description-field := TextField {
+                    width: 450px;
+                    value: Octo.device-description;
+                    edited(text) => {
+                        Octo.set-device-description(text);
+                    }
+                }
+            }
+
+            Label {
+                color: Theme.text-dim;
+                text: @tr("The description is kept on this computer; the device is not told.");
+            }
+        }
+
+        Panel {
+            title: @tr("Device Settings");
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                Button {
+                    text: @tr("Reset device to factory defaults");
+                    enabled: false;
+                }
+
+                export-button := Button {
+                    text: @tr("Export settings to file");
+                    clicked => {
+                        // i18n: the name a backup of the settings is given unless the user gives another
+                        root.export-title = @tr("backup" => "Backup");
+                        root.export-comment = "";
+                        root.exporting = true;
+                    }
+                }
+
+                Button {
+                    text: @tr("Import settings from file");
+                    clicked => {
+                        Octo.import-settings();
+                    }
+                }
+            }
+
+            if root.exporting: Rectangle {
+                height: export-form.preferred-height;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: Theme.field-border;
+                export-form := VerticalLayout {
+                    padding: 10px;
+                    spacing: 8px;
+                    Text {
+                        // i18n: heading of the part of the page that asks what an exported file of settings is called
+                        text: @tr("Export settings");
+                        font-size: 14px;
+                        color: Theme.text;
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        height: 25px;
+                        Label {
+                            width: 150px;
+                            // i18n: label of a field: the name a backup of the settings is given
+                            text: @tr("backup" => "Name");
+                        }
+
+                        export-title-field := TextField {
+                            width: 450px;
+                            value: root.export-title;
+                            live: true;
+                            edited(text) => {
+                                root.export-title = text;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        Label {
+                            width: 150px;
+                            vertical-alignment: top;
+                            // i18n: label of a field: what the user writes about a backup of the settings
+                            text: @tr("Description");
+                        }
+
+                        Rectangle {
+                            width: 450px;
+                            height: 88px;
+                            border-radius: 3px;
+                            border-width: 1px;
+                            border-color: export-description.has-focus ? Theme.accent-line : Theme.field-border;
+                            background: Theme.field;
+                            export-description := TextInput {
+                                x: 6px;
+                                y: 4px;
+                                width: parent.width - 12px;
+                                height: parent.height - 8px;
+                                font-size: 12px;
+                                color: Theme.text;
+                                single-line: false;
+                                wrap: word-wrap;
+                                selection-background-color: Theme.selection;
+                                selection-foreground-color: Theme.selection-text;
+                                text <=> root.export-comment;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        export-go := Button {
+                            // i18n: a button: goes on to choose the file the settings are exported to
+                            text: @tr("Choose file\u{2026}");
+                            clicked => {
+                                root.exporting = false;
+                                Octo.export-settings(root.export-title, root.export-comment);
+                            }
+                        }
+
+                        Button {
+                            text: @tr("Cancel");
+                            clicked => {
+                                root.exporting = false;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if Octo.import-offered: Rectangle {
+                height: import-form.preferred-height;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: Theme.field-border;
+                import-form := VerticalLayout {
+                    padding: 10px;
+                    spacing: 8px;
+                    Text {
+                        // i18n: heading of the part of the page that shows a backup file before it is imported
+                        text: @tr("Import device data");
+                        font-size: 14px;
+                        color: Theme.text;
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        Label {
+                            width: 150px;
+                            vertical-alignment: top;
+                            // i18n: label; the name and the description of a backup of the settings follow
+                            text: @tr("backup" => "Backup");
+                        }
+
+                        VerticalLayout {
+                            spacing: 2px;
+                            Label {
+                                width: 450px;
+                                text: Octo.import-offer.title;
+                                wrap: word-wrap;
+                            }
+
+                            if Octo.import-offer.comment != "": Label {
+                                width: 450px;
+                                color: Theme.text-dim;
+                                text: Octo.import-offer.comment;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        height: 20px;
+                        Label {
+                            width: 150px;
+                            // i18n: label; when a backup of the settings was made follows
+                            text: @tr("Created on");
+                        }
+
+                        Label {
+                            text: Octo.import-offer.created;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        height: 20px;
+                        Label {
+                            width: 150px;
+                            text: @tr("Serial number");
+                        }
+
+                        Label {
+                            text: Octo.import-offer.serial;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        height: 20px;
+                        Label {
+                            width: 150px;
+                            text: @tr("Firmware");
+                        }
+
+                        Label {
+                            text: Octo.import-offer.firmware;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        height: 20px;
+                        Label {
+                            width: 150px;
+                            // i18n: label; the program and its version that made a backup file follow
+                            text: @tr("Created with");
+                        }
+
+                        Label {
+                            text: Octo.import-offer.made-with;
+                        }
+                    }
+
+                    if Octo.import-offer.other-device: Label {
+                        color: Theme.warning;
+                        // i18n: {} is the serial number of the device a backup file was made from
+                        text: @tr("This backup was made from another device, serial number {}.", Octo.import-offer.serial);
+                        wrap: word-wrap;
+                    }
+
+                    Label {
+                        text: @tr("Importing puts the backup's settings and names on the device in place of everything it holds now.");
+                        wrap: word-wrap;
+                    }
+
+                    if root.lowering: VerticalLayout {
+                        spacing: 4px;
+                        Label {
+                            color: Theme.warning;
+                            text: @tr("The backup gives these fans less power than they have now:");
+                            wrap: word-wrap;
+                        }
+
+                        Label {
+                            color: Theme.warning;
+                            text: Octo.import-offer.lowers;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 8px;
+                        if !root.lowering: import-go := Button {
+                            // i18n: a button: writes the settings of the backup file shown to the device
+                            text: @tr("Import data");
+                            clicked => {
+                                if Octo.import-offer.lowers != "" {
+                                    root.lowering = true;
+                                } else {
+                                    Octo.confirm-import();
+                                }
+                            }
+                        }
+
+                        if root.lowering: import-anyway := Button {
+                            // i18n: a button: writes the backup although it gives fans less power
+                            text: @tr("Import with less power");
+                            clicked => {
+                                root.lowering = false;
+                                Octo.confirm-import();
+                            }
+                        }
+
+                        import-cancel := Button {
+                            text: @tr("Cancel");
+                            clicked => {
+                                root.lowering = false;
+                                Octo.cancel-import();
+                            }
+                        }
+                    }
+                }
+            }
+
+            Label {
+                color: Theme.text-dim;
+                text: @tr("Resetting to factory defaults is not available in Coldplate: how the device is told to do it has not been established.");
+            }
+        }
+
+        Panel {
+            title: @tr("Firmware update");
+            Label {
+                color: Theme.text-dim;
+                text: @tr("Coldplate does not update firmware.");
+            }
+        }
+    }
+}

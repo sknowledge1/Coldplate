@@ -1,0 +1,429 @@
+# German glossary and style
+
+Every recurring term of Coldplate has one German rendering here. Whoever
+translates `coldplate-ui.po` into German uses these words and no others, so
+that the same thing has the same name on every page, in every message and
+in the event log. A word that is not listed is translated freely, in the
+spirit of the list.
+
+The terms are the ones a German speaker who knows water cooling and
+control technology expects. Where the English uses one word for two
+things, the table says which German word goes where; read the entry's
+notes (`#.` lines) to know which one is meant.
+
+The few translations already in the catalogue are held to the same rules
+and changed where they differ.
+
+## Style
+
+### How the user is addressed
+
+- **Buttons, menu entries, check boxes, list choices, headings and labels**
+  do not address anyone. An action is an infinitive, the object first:
+  „Speichern“, „Löschen“, „Profil hinzufügen“, „Beim Anmelden starten“. A
+  thing is a noun: „Einstellungen“, „Drehzahl“.
+- **Sentences that tell the reader to do something** use the polite form
+  with „Sie“ in the imperative: „Drücken Sie +, um eine Aufzeichnung
+  anzulegen.“ „Wählen Sie oben einen Wert, um seine letzten zehn Minuten
+  zu sehen.“ „Sie“, „Ihr“, „Ihnen“ are always capitalised. Never „du“.
+- **Statements** say what happens and need no address where German allows
+  it: „Das Passwort wird einmal an den Dienst geschickt …“. Where the
+  English says “you” and the sentence reads badly without it, use „Sie“.
+- **“I” in a check box** („Start Coldplate when I log in“) is not kept:
+  „Coldplate beim Anmelden starten“.
+
+### Writing
+
+- **Capitals as German writes them.** Nouns are capitalised everywhere; a
+  heading, label or button starts with a capital like any sentence, and
+  otherwise only nouns and „Sie“ are capitalised: „Profil beim Start
+  laden“, not „Profil Beim Start Laden“.
+- **A fragment stays a fragment.** Texts that are put after a colon by
+  another text (most error reasons, the notes say so) start with a small
+  letter unless the first word is a noun, and end without a full stop,
+  exactly as the English does: „der Desktop hat nicht geantwortet“.
+- **Punctuation at the end** follows the English: a full stop where it has
+  one, none where it has none, „…“ where it has `…`.
+- **No English is left**, except names and units (below) and the words this
+  glossary keeps on purpose (Firmware, Offset, Report, MQTT
+  topic).
+- **Names stay as they are:** Coldplate, OCTO, Aqua Computer, product and
+  company names, names of programs and of the desktop's parts that a text
+  names (GNOME, AppIndicator, systemd, Flatpak, Slint, Selawik), file
+  formats (CSV, XML, JSON), protocols (USB, MQTT, TLS, STARTTLS), the
+  licence names. Compound words with a name take a hyphen:
+  „Coldplate-Dienst“, „USB-ID“, „MQTT-Konto“, „E-Mail-Konto“.
+- **Units stay as they are**: `rpm`, `°C`, `K`, `%`, `l/h`, `W`, `A`, `V`,
+  `s`, `px`, `°`. One exception: `m` for minutes (in `{3} m`) becomes
+  `min`, because `m` is metres in German. The space between a number and
+  its unit, `%` included, is kept as in the English („5 %“).
+- **The decimal point stays a point**, in sentences too: „2.5 ergibt 2“.
+  Coldplate writes and reads numbers with a point in every language.
+- **Quotation marks** are „…“, and ‚…‘ inside them. English “…” and "…" in
+  a text become „…“. In a text that the Rust code writes with `\"` around
+  a name, the German has „…“ in the same place.
+- **Places are kept exactly:** `{0}`, `{1}`, `{2}` … , `{}` and `{n}`, each
+  as often as in the English. `{0}`, `{1}` … may be put in another order;
+  `{}` takes the values in turn and cannot be reordered. In a plural entry
+  both forms keep `{n}`.
+- **A doubled brace stays doubled** (`{{`, `}}`). Words in braces that the
+  user types into a text (`{value}`, `{name}`) are written exactly as in
+  the English.
+- **Line breaks (`\n`) and leading or trailing spaces are kept**, double
+  spaces too (`%  to`, `min {0}   max {1}`): they lay the text out.
+- **Length.** German is longer than English. On buttons, column heads,
+  block heads and short labels choose the shorter of two equal words;
+  abbreviate only where a picture of the page shows that the text does
+  not fit, and then with a full stop („Temp.“).
+- **Plural entries:** `msgstr[0]` is the form for one, `msgstr[1]` the
+  form for every other count, as in English.
+- **Spelling** is today's standard German: „ß“ after a long vowel
+  („Größe“), „Durchfluss“, „Schlüssel“.
+- **Quoted page names** in a text are written the way the page is called
+  in German, even where the English quotes it a little differently: the
+  “Analyze data” page is „Analyse“, the “Input Values” page is
+  „Eingabewerte“, the element offered as “Log data chart” is the
+  „Aufzeichnungsdiagramm“, and `Coldplate -> Accounts` is
+  `Coldplate -> Konten`.
+
+### Dates and times
+
+- Day names: Montag, Dienstag, Mittwoch, Donnerstag, Freitag, Samstag,
+  Sonntag. Shortened (the hotkey and rule days): Mo, Di, Mi, Do, Fr, Sa,
+  So, without a full stop.
+- Months: Januar … Dezember. Shortened (context “month, shortened”): Jan,
+  Feb, Mär, Apr, Mai, Jun, Jul, Aug, Sep, Okt, Nov, Dez, without a full
+  stop.
+- A date with its time uses the clock of twenty-four hours, `{5}`:
+  `{0}, {1} {2}, {3} {4}` → `{0}, {2}. {1} {3}, {5}` („Mittwoch,
+  25. November 2026, 15:04“). Where room is short, `{0} {1} {2}` →
+  `{1}. {0} {2}` („25. Nov 15:04“).
+- `{0} AM` → `{0} vorm.`, `{0} PM` → `{0} nachm.` (not shown when the date
+  texts above use `{5}`, but translated all the same).
+- A stretch of time keeps its dash: `{0} – {1}`.
+
+## The device and its parts
+
+| English | German | When |
+|---|---|---|
+| device | das Gerät | the OCTO or any other connected hardware |
+| fan controller (kind of device; “OCTO fan controller”) | die Lüftersteuerung | the device as a whole. Never „Lüfterregler“: a *Regler* is the control loop below |
+| RGB controller | die RGB-Steuerung | kind of device |
+| flow sensor (kind of device) | der Durchflusssensor | |
+| leak protection | der Leckschutz | kind of device |
+| fan | der Lüfter | a fan, and the fan output named after it („Lüfter 3“) |
+| pump | die Pumpe | |
+| output (the connector a fan or pump is plugged into; “this output”, “signal output”) | der Ausgang | hardware connector. „Signalausgang“ |
+| output, Output (a fan's value: how far it is driven, in %) | die Leistung | „Leistung 45 %“, „{0} Leistung“ |
+| power (the share a fan is driven at, in %) | die Leistung | „Mindestleistung“, „Maximalleistung“, „Ausgangsleistung“ |
+| power consumption (W) | die Leistungsaufnahme | „Gesamtleistungsaufnahme“ for “Total power” (it is in W) |
+| current | der Strom | „Gesamtstrom“ |
+| voltage | die Spannung | „Versorgungsspannung“ |
+| speed, rotation speed (of a fan) | die Drehzahl | „Drehzahlsignal“, „Skalenende der Drehzahl“ |
+| sensor | der Sensor | |
+| temperature sensor | der Temperatursensor | |
+| software sensor | der Softwaresensor | a sensor of the device fed by the service with a value from the computer |
+| flow | der Durchfluss | „Durchfluss in“, „Impulse pro Liter“ |
+| temperature | die Temperatur | |
+| target temperature | die Solltemperatur | the value a target controller holds |
+| startup temperature | die Starttemperatur | where a curve begins; “Start” on the curve: „Start“ |
+| controller (the control loop that sets a fan's power) | der Regler | „Reglerausgang“, „Reglerquelle“, „Reglergeschwindigkeit“ |
+| curve controller | der Kurvenregler | |
+| controller with a target value (PID) | der Sollwertregler | |
+| Factor P, I, D; D reset time | Faktor P, Faktor I, Faktor D; Nachstellzeit D | the letters stay |
+| controller speed: slowest (−2), slower (−1), normal speed, faster (+1), fastest (+2), user defined | Reglergeschwindigkeit: am langsamsten (−2), langsamer (−1), normale Geschwindigkeit, schneller (+1), am schnellsten (+2), benutzerdefiniert | |
+| curve | die Kurve | |
+| curve shape (of the automatic setup) | die Kurvenform | |
+| minimum, maximum temperature (of the automatic setup) | die Mindesttemperatur, die Maximaltemperatur | like „Mindestleistung“, „Maximalleistung“ |
+| power preset | die Leistungsvorgabe | the mode with a fixed power |
+| hysteresis | die Hysterese | „Hysterese, K“ |
+| start boost (“Full power until it turns”) | die Anlaufhilfe | „Volle Leistung bis zum Anlaufen“ |
+| minimum power | die Mindestleistung | „Mindestleistung nie unterschreiten“ |
+| maximum power | die Maximalleistung | |
+| fallback power | die Ersatzleistung | what an output gets while its source has no value |
+| fallback value, fallback time | der Ersatzwert, die Ersatzwertzeit | the same idea for a data source block |
+| override (offsets and scale on a controller) | die Übersteuerung | „Reglerübersteuerung“, „Übersteuerung zurücksetzen“ |
+| input offset, output offset | der Eingangs-Offset, der Ausgangs-Offset | |
+| output scale, output scale factor | der Ausgangsfaktor | both English wordings |
+| offset (correction of a temperature sensor) | der Offset | |
+| correction (of the flow sensor) | die Korrektur | |
+| alarm; raised | der Alarm; ausgelöst | „Alarm ausgelöst“, „Alarm, wenn …“ |
+| limit; lower limit, upper limit | der Grenzwert; unterer Grenzwert, oberer Grenzwert | |
+| profile (one of the device's four) | das Profil | „Profil {0}“, „Geräteprofil“ when it must be told apart from a global profile |
+| device settings | die Geräteeinstellungen | |
+| backup (a file of the device's settings) | die Gerätesicherung | |
+| firmware | die Firmware | „Firmware-Aktualisierung“ |
+| update | die Aktualisierung | never „Update“ |
+| factory defaults | die Werkseinstellungen | |
+| serial number | die Seriennummer | |
+| hardware (revision) | die Hardware | |
+| report (USB: feature report, output report, settings report, names report, status report) | der Report | „Feature-Report“, „Einstellungs-Report“, „Namens-Report“, „Statusreport“: a technical term of USB, kept |
+| report (what `coldplatectl probe` prints to send in) | der Bericht | |
+| strips (LED) | die Streifen | „LED-Streifen“ where it would be unclear |
+| brightness | die Helligkeit | |
+
+## Automation
+
+| English | German | When |
+|---|---|---|
+| automation | die Automatisierung | the name of that part of Coldplate. „in der Automatisierung“ |
+| input value | der Eingabewert | a number set by hand; page „Eingabewerte“ |
+| input (of a block, of a table row, A and B) | der Eingang | |
+| input (where an override's values come from: typed in here) | die Eingabe | |
+| output (the result of a block) | der Ausgang | |
+| control (what sets an input value) | das Bedienelement | „Bedienelement hinzufügen“; on an overview page the element kind too |
+| slider | der Schieberegler | |
+| button (control) | die Schaltfläche | |
+| control dial (a knob to turn) | der Drehregler | |
+| numeric input; field (a control) | die Zahleneingabe; das Eingabefeld | |
+| switch (control on a page, and the block that passes one of two inputs) | der Schalter | one entry for both |
+| action (control without a face) | die Aktion | |
+| absolute, relative, relative (loop), reset (what a press does) | absolut, relativ, relativ (umlaufend), zurücksetzen | |
+| virtual sensor | der virtuelle Sensor | page „Virtuelle Sensoren“ |
+| block | der Block | plural „Blöcke“ |
+| graph (the blocks of one sensor or action, wired together) | der Graph | |
+| wire (blocks together) | verbinden | |
+| canvas | die Arbeitsfläche | where the blocks lie |
+| output action | die Ausgabeaktion | page „Ausgabeaktionen“ |
+| trigger (the input of an output action's graph; “the number at the trigger”) | der Auslöser | set off → auslösen |
+| global profile | das globale Profil | page „Globale Profile“ |
+| rule | die Regel | „Regel hinzufügen“, „Regeln“ |
+| condition | die Bedingung | |
+| hold (a rule or condition holds) | zutreffen | „Profil, wenn keine Regel zutrifft“ |
+| priority | die Priorität | |
+| hotkey | das Tastenkürzel | page „Tastenkürzel“ |
+| key, key combination | die Taste, die Tastenkombination | |
+| Alt, Shift, Ctrl, Super (Windows key) | Alt, Umschalt, Strg, Super (Windows-Taste) | |
+| run (an output action, a command) | ausführen | a program „läuft“ |
+| command, command line | der Befehl, die Befehlszeile | |
+| process name | der Prozessname | |
+
+Groups and kinds of block:
+
+| English | German |
+|---|---|
+| Sources, Functions, Logic, Filters (groups) | Quellen, Funktionen, Logik, Filter |
+| Data source | Datenquelle |
+| In, Out (block heads; the other heads are formulas such as `X=lim(min,max)`, so these fit) | Eingang, Ausgang |
+| Output (context graph: the block that takes the result) | Ausgabe |
+| Constant, Comment, Random number, Process (the block: 1 while a program runs) | Konstante, Kommentar, Zufallszahl, Prozess |
+| Addition, Subtraction, Multiplication, Division | Addition, Subtraktion, Multiplikation, Division |
+| Power (A to the power of B), Square root, Logarithm | Potenz, Quadratwurzel, Logarithmus |
+| Sine, Cosine, Tangent | Sinus, Kosinus, Tangens |
+| Average, Minimum, Maximum, Peak | Mittelwert, Minimum, Maximum, Spitzenwert |
+| Round; rounding Down, Nearest, Up | Runden; Abrunden, Zur nächsten, Aufrunden |
+| Limiter, Table, Trend, Low pass filter | Begrenzer, Tabelle, Trend, Tiefpass |
+| And, Or, Not | UND, ODER, NICHT |
+| Equal, Not equal, Greater, Greater or equal, Less, Less or equal | Gleich, Ungleich, Größer, Größer oder gleich, Kleiner, Kleiner oder gleich |
+| Memory, Lasting memory | Speicher, Dauerspeicher |
+| Trigger (block: 1 for a second when the input rises) | Flankenerkennung |
+| On delay, Off delay | Einschaltverzögerung, Ausschaltverzögerung |
+| Counter, Ramp | Zähler, Rampe |
+| Sine wave, Square wave, Triangle wave, Sawtooth wave | Sinusschwingung, Rechteckschwingung, Dreieckschwingung, Sägezahnschwingung |
+| damping | Dämpfung |
+
+Kinds of output action:
+
+| English | German |
+|---|---|
+| None | Keine |
+| Play a sound | Ton abspielen |
+| Notification; Message that stays | Benachrichtigung; Bleibende Meldung |
+| Event log | Ereignisprotokoll |
+| Load a global profile | Globales Profil laden |
+| Set or step an input value | Eingabewert setzen oder verstellen |
+| Run a command | Befehl ausführen |
+| Send an e-mail; Publish over MQTT | E-Mail senden; Über MQTT veröffentlichen |
+| Shut down or suspend: Shut down, Restart, Suspend, Hibernate | Herunterfahren oder Bereitschaft: Herunterfahren, Neu starten, Bereitschaft, Ruhezustand |
+| System log (the journal); Start a systemd unit; Unit (context systemd) | Systemprotokoll; systemd-Unit starten; Unit |
+| Category: Information, Success, Warning, Error (of an output action, and the level of a line in a log) | Kategorie: Information, Erfolg, Warnung, Fehler |
+| Display time | Anzeigedauer |
+
+Kinds of condition: Compare → Vergleich, Program runs → Programm läuft,
+Time of day → Uhrzeit, Interval → Intervall. The times of an interval:
+Total time → Gesamtdauer, Starts after → Beginnt nach, Holds for → Trifft
+zu für; one round of it → die Runde.
+
+## Data
+
+| English | German | When |
+|---|---|---|
+| data log (one of them), log (noun) | die Aufzeichnung | „Aufzeichnung {0}“, „Diese Aufzeichnung leeren“ |
+| Data log (section of the navigation) | der Datenlogger | only as the name of that section |
+| log (verb), logged | aufzeichnen, aufgezeichnet | |
+| Log settings (page) | Aufzeichnungseinstellungen | |
+| event log | das Ereignisprotokoll | the lists of what the window, the service and the output actions did; „Alle drei Protokolle leeren“ for “Empty all three logs” there; „Jeden Lauf vermerken“ for “Note each run” of an output action |
+| interval | das Intervall | |
+| value | der Wert | |
+| chart | das Diagramm | |
+| saved chart, chart manager | das gespeicherte Diagramm, die Diagrammverwaltung | |
+| Log chart (element) | das Aufzeichnungsdiagramm | |
+| data series, data sources | die Datenreihe, die Datenquellen | |
+| line across, line down; note (on a chart) | waagerechte Linie, senkrechte Linie; die Notiz | |
+| stretch (of time, of the log) | der Zeitraum | |
+| export (noun: a file written for other programs) | der Export | „Export {0}“, page „Exporte“ |
+| export (verb), Export (switch) | exportieren, Exportieren | |
+| import | importieren, der Import | |
+| shared memory | der gemeinsame Speicher | “the computer's memory” in that sense: „Arbeitsspeicher“ |
+| quick view | die Schnellansicht | |
+| analysis, “Analyze data” | die Analyse | the page |
+| highest, lowest, latest, average | Höchster, Niedrigster, Letzter, Mittelwert | column heads; „min {0}   max {1}   ø {2}“ keeps min, max, ø |
+
+## The window
+
+| English | German | When |
+|---|---|---|
+| window | das Fenster | |
+| page; overview page | die Seite; die Übersichtsseite | „Seite {0}“ |
+| element (on an overview page) | das Element | |
+| kinds of element: Text, Number, Bar graph, Gauge, Ring gauge, Ring, Circle, Rectangle, Panel, Image, Drawing, Fan, Control, Saved chart, Log chart | Text, Zahl, Balkendiagramm, Zeigerinstrument, Ringanzeige, Ring, Kreis, Rechteck, Fläche, Bild, Zeichnung, Lüfter, Bedienelement, Gespeichertes Diagramm, Aufzeichnungsdiagramm | |
+| dial (the face of a gauge), needle, scale | das Zifferblatt, der Zeiger, die Skala | |
+| Drawing (context renderer: what draws the window) | Darstellung | |
+| navigation; section of it | die Navigation; der Bereich | |
+| tray, system tray; tray icon; tray menu | der Systemabschnitt; das Symbol im Systemabschnitt; das Menü im Systemabschnitt | |
+| task bar; application menu | die Kontrollleiste; das Anwendungsmenü | |
+| desktop (the desktop environment that takes hotkeys and shows icons) | die Arbeitsumgebung | „Die Arbeitsumgebung hat die Tastenkürzel übernommen.“ |
+| desktop (the screen a page is put on); desktop page | der Desktop; die Desktopseite | „Coldplate-Desktopseite“ |
+| design (the window light or dark); Automatic, Light, Dark; what the desktop prefers | das Design; Automatisch, Hell, Dunkel; was die Arbeitsumgebung bevorzugt | „bevorzugt die Arbeitsumgebung keines, gilt das dunkle Design“ |
+| shortcut settings (of the desktop) | die Kurzbefehl-Einstellungen | |
+| settings | die Einstellungen | |
+| service; the Coldplate service | der Dienst; der Coldplate-Dienst | page „Dienst“, „Dienstverwaltung“ |
+| maintenance mode | der Wartungsmodus | |
+| application; start-up | die Anwendung; der Start | „Anwendungsstart“ |
+| account; e-mail account; MQTT account | das Konto; das E-Mail-Konto; das MQTT-Konto | page „Konten“ |
+| message (e-mail, MQTT) ; message (on screen) | die Nachricht ; die Meldung | |
+| sender address, subject, user name, password, server, port | Absenderadresse, Betreff, Benutzername, Passwort, Server, Port | |
+| MQTT topic | das MQTT-Topic | |
+| protected (TLS), not protected | verschlüsselt (TLS), unverschlüsselt | „Verschlüsselt nach Absprache (STARTTLS)“ |
+| this computer | dieser Computer | never „PC“ or „Rechner“ |
+| hardware monitor, hardware monitoring | der Hardware-Monitor, die Hardware-Überwachung | |
+| processor, graphics cards, drives, network, mainboard | Prozessor, Grafikkarten, Laufwerke, Netzwerk, Mainboard | |
+| units; language; help | Einheiten; Sprache; Hilfe | |
+| colour, finish (of the icon): copper, black, white | die Farbe, die Ausführung: Kupfer, Schwarz, Weiß | |
+| file; picture; folder | die Datei; das Bild; der Ordner | |
+| screenshot (a picture of the window) | das Bildschirmfoto | |
+| licences | die Lizenzen | |
+
+## Verbs on buttons
+
+A button is the infinitive with its object in front of it: „Profil
+hinzufügen“, „Diese Regel entfernen“.
+
+| English | German | When |
+|---|---|---|
+| add | hinzufügen | „Hinzufügen“, „Bedingung hinzufügen“ |
+| make (a new thing), Press + to make one | anlegen | „Drücken Sie +, um eine anzulegen.“ |
+| remove | entfernen | takes something out of a list, a row, a colour, a condition |
+| delete | löschen | removes for good: a page, a profile, data |
+| save | speichern | |
+| load | laden | |
+| apply | übernehmen | „Übersteuerung übernehmen“ |
+| keep (“Keep it”, keep the value) | beibehalten | „Beibehalten“ |
+| choose, pick | wählen | „Wert wählen“, „Datei wählen…“ |
+| change… | ändern… | |
+| set up… | einrichten… | |
+| close; done | schließen; fertig | |
+| edit | bearbeiten | |
+| duplicate | duplizieren | |
+| reset | zurücksetzen | |
+| reload | neu laden | |
+| show; hide | anzeigen; ausblenden | |
+| switch on, switch off | einschalten, ausschalten | „ausgeschaltet“ for “switched off” |
+| enable | aktivieren | |
+| start, stop | starten, beenden | |
+| test | testen | „Test: {0}“ stays „Test: {0}“ |
+| move up | nach oben schieben | |
+| bring to front, send to back | in den Vordergrund, in den Hintergrund | |
+| import…, export… | importieren…, exportieren… | |
+| quit | beenden | „Coldplate beenden“ |
+
+## Further terms
+
+Decided while translating; they hold like the tables above.
+
+| English | German | When |
+|---|---|---|
+| output report (USB) | der Output-Report | like „Feature-Report“ |
+| CPU frequency, CPU load; processor frequency, load | CPU-Takt, CPU-Auslastung; Takt, Auslastung | |
+| GPU Core, GPU Fan, GPU Power (W), GPU Memory, GPU Core Clock | GPU-Kern, GPU-Lüfter, GPU-Leistungsaufnahme, GPU-Speicher, GPU-Kerntakt | graphics card values |
+| Temperature, Fan, Power (W), Voltage, Current (context “hardware monitor”); Temperature #{0} … | Temperatur, Lüfter, Leistungsaufnahme, Spannung, Strom; Temperatur #{0} … | a value of the hardware monitor in the folder of its hardware |
+| Memory used (%) | Belegter Arbeitsspeicher | |
+| Memory (context “hardware monitor”) | Arbeitsspeicher | the block “Memory” stays „Speicher“ |
+| `{0} download`, `{0} upload` | `{0} Empfangen`, `{0} Senden` | network values |
+| NVIDIA GPU `{0}` | NVIDIA-Grafikkarte `{0}` | |
+| integer, rational number | Ganzzahl, Dezimalzahl | |
+| One of them runs, All of them run, None of them runs | Eines läuft, Alle laufen, Keines läuft | |
+| OCTO | das OCTO (es) | |
+| Lost the OCTO | Verbindung zum OCTO verloren | |
+| keep the state (the service) | den Zustand sichern | |
+| left alone (maintenance mode) | ruhen | „Die Automatisierung ruht.“ |
+| not set up sensibly | nicht sinnvoll eingerichtet | |
+| hex text, checksum, structure version, read back | Hex-Text, Prüfsumme, Strukturversion, zurücklesen | |
+| Alarm state | Alarmzustand | |
+| radians; decimals, decimal places | Bogenmaß; Nachkommastellen | |
+| one round (of a wave); starts over | ein Durchlauf; beginnt von vorn | |
+| Steps (table block), In steps | Stufen, In Stufen | |
+| Between rows, Straight line, Row `{0}` input | Zwischen Zeilen, Gerade, Eingang Zeile `{0}` | |
+| never (saved), For ever (keep data) | nie, Nie | |
+| plain characters without accents | einfache Zeichen ohne Akzente und Umlaute | |
+| Display, Place, Placed (look of an element) | Anzeige, Position, Ausrichtung | |
+| Left, Centre, Right, Top | Links, Mitte, Rechts, Oben | |
+| Opacity, Outline, Outline width, Rounded corners | Deckkraft, Kontur, Konturstärke, Eckenradius | |
+| Fill, Fill chart, Bold | Füllung, Fläche füllen, Fett | |
+| Thickness, Line thickness, Line width | Stärke, Linienstärke, Linienbreite | |
+| Grid lines, Axes, Angle | Gitterlinien, Achsen, Winkel | |
+| Numbered every, Marked every (gauge) | Beschriftung alle, Teilstriche alle | |
+| Standing (bar) | Senkrecht | |
+| Write the value, unit, range | Wert, Einheit, Bereich anzeigen | |
+| Highest, lowest, average (one switch); Statistics | Max., Min., Mittelwert; Statistik | the entries keep max, min, ø |
+| Font, Font weight: Light, Normal, Semibold, Bold | Schriftart, Schriftstärke: Leicht, Normal, Halbfett, Fett | |
+| Value axis, Time axis, Text of the axes | Werteachse, Zeitachse, Achsenbeschriftung | |
+| Range: Fixed, Around the values (at least) | Bereich: Fest, Nach den Werten (mindestens) | |
+| Unlit part (of a bar) | Ungefüllter Teil | |
+| Label, Uses, Kind, Icon, Shows | Beschriftung, Verwendet, Art, Symbol, Zeigt | |
+| Headline, Headline only (element) | Kopfzeile, Nur Kopfzeile | |
+| Written as | Format | |
+| Bridge gaps | Lücken überbrücken | |
+| link (an override part to an input value) | verknüpfen | „verbinden“ stays for wiring blocks |
+| In use, Active | In Betrieb, Aktiv | |
+| Precision, Startup value | Nachkommastellen, Startwert | “Precision” chooses 0 to 3 decimal places |
+| Input type (what a press does) | Eingabeart | |
+| User controls | Bedienelemente | |
+| Does, Set it to | Wirkung, Setzen auf | the choices are infinitives: „Auf eine Zahl setzen“ |
+| Timespan | Zeitraum | |
+| Message (e-mail, MQTT, notification, event log: one entry) | Nachricht | |
+| Heading, Title | Überschrift, Titel | |
+| Sound; No sound, Default, Beep, Exclamation, Question, Asterisk, Information (each “(system)”), Success, Warning, Alarm, Notification 1 to 3; Play | Ton; Kein Ton, Standard, Signalton, Ausruf, Frage, Sternchen, Information (je „(System)“), Erfolg, Warnung, Alarm, Benachrichtigung 1 bis 3; Abspielen | |
+| ran `{0}` | ausgeführt am `{0}` | |
+| `{0}` (not there now), `{0}` (no longer there) | `{0}` (fehlt gerade), `{0}` (nicht mehr vorhanden) | |
+| Holds when, On (days), than, Loads | Trifft zu, wenn; An; als; Lädt | |
+| None (profile) | Keines | |
+| Port (0: the usual one) | Port (0: Standard) | |
+| Menu order, Edit menu order | Menüreihenfolge, Menüreihenfolge bearbeiten | |
+| Follow the system (language) | Systemsprache | |
+| Log data (context “list of logs”), Log data (switch) | Aufzeichnungen, Daten aufzeichnen | |
+| To front, To back (short buttons) | Ganz nach vorn, Ganz nach hinten | „Ganz“ sets them apart from „Eine Ebene nach vorn“ and the like |
+| Follow (fan mode) | Folgen | |
+| setup (Automatic, Manual, Fan setup) | Einrichtung | „Lüftereinrichtung“ |
+| Export file, Page files, Coldplate page | Exportdatei, Seitendateien, Coldplate-Seite | |
+| Export selected…, shown data | Auswahl exportieren…, angezeigte Daten | |
+| home folder | der persönliche Ordner | |
+| Kind of device, Device information | Geräteart, Geräteinformationen | |
+| Last update (of a device profile) | Zuletzt gespeichert | |
+| Profile selection, Profile settings, Make it the active profile | Profilauswahl, Profileinstellungen, Dieses Profil aktivieren | |
+| Run it now; Show, Open (context “event log”) | Jetzt ausführen; Anzeigen, Öffnen | |
+| Alarm reporting, Watch this limit, raised now, raised earlier | Alarmmeldung, Grenzwert überwachen, jetzt ausgelöst, zuvor ausgelöst | |
+| Aqua Computer article N | Artikel N von Aqua Computer | no compound with the company name |
+| issue (on the project's page) | Meldung (Issue) | the tab's name is kept in brackets |
+| standard error | Standardfehlerausgabe | |
+| Data series (tab) | Datenreihen | |
+| grid (that elements on a page land on); Snap to the grid, Grid size | das Raster; Am Raster ausrichten, Rastergröße | „Gitterlinien“ stays for the lines of a chart |
+| copy, paste; Copy page | kopieren, einfügen; Seite kopieren | |
+| Up one layer, Down one layer | Eine Ebene nach vorn, Eine Ebene nach hinten | beside „Ganz nach vorn“, „Ganz nach hinten“ |
+| Take it off the desktop | Vom Desktop nehmen | |
+
+Shortened because a picture of the page showed the text cut off: „Bei
+Neustart behalten“ (Keep the value across restarts), „Profilwechsel per Regel“ (Let the rules
+switch profiles), „Wartungsmodus nach dreimaligem Herunterfahren durch eine
+Ausgabeaktion“, „Aufzeichnungen und Profile in“ (Log and profiles are kept
+in), „Verzögerung, s“ (Wait before running, s), „Beim Start öffnen“ (Open this page at start).

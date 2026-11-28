@@ -1,0 +1,411 @@
+use std::cell::RefCell;
+use std::rc::{Rc, Weak};
+
+use coldplate_ipc::i18n::{tr, tr_later, trf};
+use coldplate_proto::octo::Backup;
+use slint::ComponentHandle as _;
+
+use crate::controller::Controller;
+use crate::{AppWindow, Data, Octo, Pages};
+
+// i18n: a kind of file in a file dialog: the settings of a device
+const FILTER_NAME: &str = tr_later("Device backup");
+const FILTER_EXTENSIONS: &[&str] = &["xml"];
+
+pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
+    let octo = window.global::<Octo>();
+    octo.on_export_settings({
+        let controller = Rc::downgrade(controller);
+        move |title, comment| {
+            let _ = slint::spawn_local(export(
+                controller.clone(),
+                title.to_string(),
+                comment.to_string(),
+            ));
+        }
+    });
+    octo.on_import_settings({
+        let controller = Rc::downgrade(controller);
+        move || {
+            let _ = slint::spawn_local(import(controller.clone()));
+        }
+    });
+
+    let data = window.global::<Data>();
+    data.on_save_log({
+        let controller = Rc::downgrade(controller);
+        move || {
+            let _ = slint::spawn_local(save_log(controller.clone()));
+        }
+    });
+    data.on_save_log_xml({
+        let controller = Rc::downgrade(controller);
+        move || {
+            let _ = slint::spawn_local(save_log_xml(controller.clone()));
+        }
+    });
+    data.on_save_chart_picture({
+        let controller = Rc::downgrade(controller);
+        let window = window.as_weak();
+        move |x, y, width, height| {
+            let picture = window
+                .upgrade()
+                // i18n: what went wrong, said after "Cannot take the picture:"
+                .ok_or_else(|| tr("the window is gone"))
+                .and_then(|window| chart_picture(&window, (x, y, width, height)));
+            let _ = slint::spawn_local(save_chart_picture(controller.clone(), picture));
+        }
+    });
+    data.on_export_source({
+        let controller = Rc::downgrade(controller);
+        move || {
+            let _ = slint::spawn_local(export_source(controller.clone()));
+        }
+    });
+    data.on_choose_export_file({
+        let controller = Rc::downgrade(controller);
+        move || {
+            let _ = slint::spawn_local(choose_export_file(controller.clone()));
+        }
+    });
+
+    let pages = window.global::<Pages>();
+    pages.on_export_page({
+        let controller = Rc::downgrade(controller);
+        move || {
+            let _ = slint::spawn_local(export_page(controller.clone(), false));
+        }
+    });
+    pages.on_export_selected({
+        let controller = Rc::downgrade(controller);
+        move || {
+            let _ = slint::spawn_local(export_page(controller.clone(), true));
+        }
+    });
+    pages.on_import_page({
+        let controller = Rc::downgrade(controller);
+        move || {
+            let _ = slint::spawn_local(import_page(controller.clone(), true));
+        }
+    });
+    pages.on_import_elements({
+        let controller = Rc::downgrade(controller);
+        move || {
+            let _ = slint::spawn_local(import_page(controller.clone(), false));
+        }
+    });
+    pages.on_choose_picture({
+        let controller = Rc::downgrade(controller);
+        move || {
+            let _ = slint::spawn_local(choose_picture(controller.clone()));
+        }
+    });
+}
+
+async fn export_page(controller: Weak<RefCell<Controller>>, selected_only: bool) {
+    let exported = controller
+        .upgrade()
+        .and_then(|controller| controller.borrow().page_export(selected_only));
+    let Some((name, text)) = exported else {
+        return;
+    };
+    let chosen = rfd::AsyncFileDialog::new()
+        .set_title(if selected_only {
+            tr("Export selected elements")
+        } else {
+            tr("Export page")
+        })
+        .set_file_name(name)
+        // i18n: a kind of file in a file dialog
+        .add_filter(tr("Page files"), &["page"])
+        .save_file()
+        .await;
+    if let Some(file) = chosen
+        && let Err(error) = file.write(text.as_bytes()).await
+    {
+        report(
+            &controller,
+            // i18n: {0} is the name of a file, {1} what went wrong
+            &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
+        );
+    }
+}
+
+async fn import_page(controller: Weak<RefCell<Controller>>, replace: bool) {
+    let chosen = rfd::AsyncFileDialog::new()
+        .set_title(if replace {
+            tr("Import page")
+        } else {
+            tr("Import items")
+        })
+        // i18n: a kind of file in a file dialog
+        .add_filter(tr("Page files"), &["json", "page", "xml"])
+        // i18n: a kind of file in a file dialog
+        .add_filter(tr("All files"), &["*"])
+        .pick_file()
+        .await;
+    let Some(file) = chosen else {
+        return;
+    };
+    let result = String::from_utf8(file.read().await)
+        .map_err(|_| tr("This file is not text."))
+        .and_then(|text| {
+            controller.upgrade().map_or(Ok(()), |controller| {
+                controller.borrow_mut().import_page_text(&text, replace)
+            })
+        });
+    if let Err(error) = result {
+        report(
+            &controller,
+            // i18n: {0} is the name of a file, {1} what is wrong with it, a sentence of its own
+            &trf("Cannot import {0}: {1}", &[&file.file_name(), &error]),
+        );
+    }
+}
+
+async fn choose_picture(controller: Weak<RefCell<Controller>>) {
+    let chosen = rfd::AsyncFileDialog::new()
+        .set_title(tr("Choose a picture"))
+        // i18n: a kind of file in a file dialog
+        .add_filter(tr("Pictures"), &["png", "jpg", "jpeg", "svg", "bmp", "gif"])
+        .pick_file()
+        .await;
+    if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
+        let path = file.path().to_string_lossy().into_owned();
+        controller.borrow_mut().set_picture(&path);
+    }
+}
+
+async fn save_log(controller: Weak<RefCell<Controller>>) {
+    let text = controller
+        .upgrade()
+        .and_then(|controller| controller.borrow().log_csv());
+    let Some(text) = text else {
+        report(&controller, &tr("There is no log data to save yet."));
+        return;
+    };
+    let chosen = rfd::AsyncFileDialog::new()
+        .set_title(tr("Save shown data"))
+        .set_file_name("coldplate-log.csv")
+        // i18n: a kind of file in a file dialog: values in rows and columns
+        .add_filter(tr("Table"), &["csv"])
+        .save_file()
+        .await;
+    if let Some(file) = chosen
+        && let Err(error) = file.write(text.as_bytes()).await
+    {
+        report(
+            &controller,
+            &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
+        );
+    }
+}
+
+async fn save_log_xml(controller: Weak<RefCell<Controller>>) {
+    let text = controller
+        .upgrade()
+        .and_then(|controller| controller.borrow().log_xml());
+    let Some(text) = text else {
+        report(&controller, &tr("There is no log data to save yet."));
+        return;
+    };
+    let chosen = rfd::AsyncFileDialog::new()
+        .set_title(tr("Export shown data"))
+        .set_file_name("coldplate-log.xml")
+        .add_filter("XML", &["xml"])
+        .save_file()
+        .await;
+    if let Some(file) = chosen
+        && let Err(error) = file.write(text.as_bytes()).await
+    {
+        report(
+            &controller,
+            &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
+        );
+    }
+}
+
+async fn export_source(controller: Weak<RefCell<Controller>>) {
+    let Some(name) = controller
+        .upgrade()
+        .and_then(|controller| controller.borrow().source_file_name())
+    else {
+        return;
+    };
+    let chosen = rfd::AsyncFileDialog::new()
+        // i18n: the title of a file dialog: where the readings of one logged value are written
+        .set_title(tr("Export data"))
+        .set_file_name(name)
+        // i18n: a kind of file in a file dialog: values in rows and columns
+        .add_filter(tr("Table"), &["csv"])
+        .add_filter("XML", &["xml"])
+        .save_file()
+        .await;
+    if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
+        let path = file.path().to_string_lossy().into_owned();
+        controller.borrow_mut().export_source(&path);
+    }
+}
+
+fn chart_picture(window: &AppWindow, part: (f32, f32, f32, f32)) -> Result<Vec<u8>, String> {
+    let picture = window
+        .window()
+        .take_snapshot()
+        .map_err(|error| error.to_string())?;
+    let scale = window.window().scale_factor();
+    let (x, y, width, height) = part;
+    let left = ((x * scale).round().max(0.0) as u32).min(picture.width());
+    let top = ((y * scale).round().max(0.0) as u32).min(picture.height());
+    let wide = ((width * scale).round().max(0.0) as u32).min(picture.width() - left);
+    let high = ((height * scale).round().max(0.0) as u32).min(picture.height() - top);
+    if wide == 0 || high == 0 {
+        // i18n: what went wrong, said after "Cannot take the picture:"
+        return Err(tr("there is no chart to save yet"));
+    }
+    let row_length = picture.width() as usize * 4;
+    let bytes = picture.as_bytes();
+    let mut cut = Vec::with_capacity(wide as usize * high as usize * 4);
+    for row in top..top + high {
+        let start = row as usize * row_length + left as usize * 4;
+        cut.extend_from_slice(&bytes[start..start + wide as usize * 4]);
+    }
+    let mut file = Vec::new();
+    let mut encoder = png::Encoder::new(&mut file, wide, high);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(&cut))
+        .map_err(|error| error.to_string())?;
+    Ok(file)
+}
+
+async fn save_chart_picture(
+    controller: Weak<RefCell<Controller>>,
+    picture: Result<Vec<u8>, String>,
+) {
+    let picture = match picture {
+        Ok(picture) => picture,
+        Err(error) => {
+            report(
+                &controller,
+                // i18n: {0} is what went wrong
+                &trf("Cannot take the picture: {0}.", &[&error]),
+            );
+            return;
+        }
+    };
+    let chosen = rfd::AsyncFileDialog::new()
+        .set_title(tr("Save chart as picture"))
+        .set_file_name("coldplate-chart.png")
+        // i18n: a kind of file in a file dialog
+        .add_filter(tr("Picture"), &["png"])
+        .save_file()
+        .await;
+    if let Some(file) = chosen
+        && let Err(error) = file.write(&picture).await
+    {
+        report(
+            &controller,
+            &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
+        );
+    }
+}
+
+async fn choose_export_file(controller: Weak<RefCell<Controller>>) {
+    let name = controller
+        .upgrade()
+        .map_or("coldplate-values.json", |controller| {
+            controller.borrow().export_file_name()
+        });
+    let mut dialog = rfd::AsyncFileDialog::new()
+        // i18n: the title of a file dialog: where an automatic export writes its file
+        .set_title(tr("Export file"))
+        .set_file_name(name);
+    if let Some(folder) = crate::screenshot::exports_folder()
+        && std::fs::create_dir_all(&folder).is_ok()
+    {
+        dialog = dialog.set_directory(&folder);
+    }
+    let chosen = dialog.save_file().await;
+    if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
+        let path = file.path().to_string_lossy().into_owned();
+        controller.borrow_mut().set_export_path(&path);
+    }
+}
+
+fn report(controller: &Weak<RefCell<Controller>>, message: &str) {
+    if let Some(controller) = controller.upgrade() {
+        controller.borrow_mut().problem(message);
+    }
+}
+
+pub fn backup_file_name(made: chrono::NaiveDateTime) -> String {
+    format!("octo_profile_{}.xml", made.format("%Y-%m-%d_%H-%M-%S"))
+}
+
+pub fn backup_of(controller: &Controller, title: &str, comment: &str) -> Option<Backup> {
+    let (settings, names) = controller.shown()?;
+    let device = controller.device()?;
+    Some(Backup {
+        serial: device.serial.clone(),
+        firmware: device.firmware,
+        time: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+        title: title.trim().to_string(),
+        comment: comment.trim_end().to_string(),
+        made_with: concat!("Coldplate;", env!("CARGO_PKG_VERSION")).to_string(),
+        settings: settings.clone(),
+        names: Some(names.clone()),
+    })
+}
+
+async fn export(controller: Weak<RefCell<Controller>>, title: String, comment: String) {
+    let backup = controller
+        .upgrade()
+        .and_then(|controller| backup_of(&controller.borrow(), &title, &comment));
+    let Some(backup) = backup else {
+        return;
+    };
+    let chosen = rfd::AsyncFileDialog::new()
+        .set_title(tr("Export settings to file"))
+        .set_file_name(backup_file_name(chrono::Local::now().naive_local()))
+        .add_filter(tr(FILTER_NAME), FILTER_EXTENSIONS)
+        .save_file()
+        .await;
+    let Some(file) = chosen else {
+        return;
+    };
+    if let Err(error) = file.write(backup.to_xml().as_bytes()).await {
+        report(
+            &controller,
+            &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
+        );
+    }
+}
+
+async fn import(controller: Weak<RefCell<Controller>>) {
+    let chosen = rfd::AsyncFileDialog::new()
+        .set_title(tr("Import settings from file"))
+        .add_filter(tr(FILTER_NAME), FILTER_EXTENSIONS)
+        .pick_file()
+        .await;
+    let Some(file) = chosen else {
+        return;
+    };
+    let parsed = String::from_utf8(file.read().await)
+        // i18n: what is wrong with a file, said after "Cannot import (its name):"
+        .map_err(|_| tr("this file is not text"))
+        .and_then(|text| Backup::from_xml(&text).map_err(|error| error.to_string()));
+    match parsed {
+        Ok(backup) => {
+            if let Some(controller) = controller.upgrade() {
+                controller.borrow_mut().offer_import(backup);
+            }
+        }
+        Err(error) => report(
+            &controller,
+            // i18n: {0} is the name of a file, {1} what is wrong with it
+            &trf("Cannot import {0}: {1}.", &[&file.file_name(), &error]),
+        ),
+    }
+}

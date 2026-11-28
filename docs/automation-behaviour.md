@@ -1,0 +1,466 @@
+# What the automation settings do
+
+How input values, virtual sensors, output actions, hotkeys, global profiles,
+logs and exports behave in Coldplate. The numbers were measured; what was
+not measured is marked.
+
+## Input values and their user controls
+
+An input value has a minimum, a maximum, a startup value, a precision, a unit
+and a list of user controls; a new one comes with one slider. Each control
+has a name and a switch that lists it in the tray menu. The input value and
+each control can have an icon from Coldplate's own (none to begin with). The
+input value's icon is shown where it is listed; a control's on its overview
+page element and its tray entry, falling back to the input value's.
+
+| Control | What it is |
+| --- | --- |
+| Slider | Sets the value anywhere in its range |
+| Control dial | The same, as a knob |
+| Numeric input | The same, typed |
+| Button | Pressed; has an input type and a value |
+| Action | A button without a face, run by hotkeys, output actions and global profiles |
+
+On an overview page:
+
+- A press beside a slider's handle moves the value 1 toward the press,
+  whatever the precision (32.4 to 31.4 or 33.4). Dragging the handle moves it
+  in whole ones and keeps the fraction (32.4 to 73.4, not 73.0).
+- A numeric input refuses a number outside the range (it goes back, nothing
+  is set) and rounds one inside to the precision (33.37 to 33.4). Its arrows
+  step by 1.
+- An element can be any control but an action, which has nothing to show; an
+  action named in a page file still works, drawn as a button.
+- The element sets what it shows besides the handle: icon and its size, name,
+  value, and the writing's size and colour. New: all three, icon 30 high,
+  writing 14 high in white.
+
+### Input types of buttons and actions
+
+For a range of 0 to 100 and a startup value of 10:
+
+| Input type | What a press does | Example |
+| --- | --- | --- |
+| Absolute | The value becomes the control's value, kept inside the range | 33 gives 33; 250 gives 100; -5 gives 0 |
+| Relative | Adds the control's value, stopping at the ends | +45 from 50: 95, 100, 100. -70 from 100: 30, 0 |
+| Reset | The value becomes the startup value | with value 77: 10 |
+| Relative (loop) | Adds the control's value; past one end it comes back in at the other | +30 from 0: 30, 60, 90, 20, 50, 80, 10, 40 |
+
+In the loop a result exactly at an end stays there (from 70, +30 gives 100,
+then 30; from 30, -30 gives 0, then 70), and the way round is the length of
+the range (20 to 100, +30 from 40: 70, 100, 50, 80, 30). A step longer than
+the range goes round once and is then kept inside it (not measured). Code:
+`InputValue::pressed` in `crates/coldplate-ipc/src/play.rs`.
+
+## Blocks of virtual sensors and output actions
+
+A graph is worked out once a second, each block after those wired to it
+(`Runner` in `crates/coldplate-ipc/src/graph.rs`).
+
+- **Every block gives a number.** What cannot be worked out is 0: 5 / 0,
+  0 / 0, the logarithm of 0 or a negative number, the square root of a
+  negative number, 0 to a negative power, a negative number to a fractional
+  power.
+- **Open inputs** take 0, except: B of the logarithm is e, B of the power 2,
+  EN of the generators and the counter on, CNT of the counter on, T 10 s.
+
+| Block | What it does |
+| --- | --- |
+| Data source | The value. While it cannot be read, the fallback value (100) stands in: from the start until the first reading, and once it has been missing for the fallback time (10 s), the last reading holding until then. A fallback time of 0 gives the fallback value always. |
+| Process | 1 while a program of that whole name runs, case ignored. |
+| Random number | Three decimals. With the limits the wrong way round, between the first limit and the first limit plus their distance. |
+| Ramp, triangle, square, sawtooth, sine | One round every T seconds; the sine swings between 0 and 1, starting at 0.5 and rising. While EN ≤ 0 or RES > 0 the output is 0, and the generator starts from the beginning when it runs again. With T = 0 a ramp is 1 at once, the square flips between 1 and 0 every second starting with 1, and triangle, sawtooth and sine go as with T = 10. |
+| Counter | +1 for every T seconds during which CNT > 0 and EN on, however far above 0. RES > 0 sets it to 0. T = 0 counts every second. |
+| Round | To the nearest, halfway to the even neighbour (2.5 gives 2, 3.5 gives 4), on the number as written (2.675 to two places gives 2.68). Down and up round towards minus and plus infinity. |
+| Table | A straight line between points, or steps (the output of the last point at or below the input). Beyond either end, the nearest point's output. |
+| Peak, lowest, average | Over the last T readings, at least two. |
+| Low pass | Averages the middle third of the last T readings: ⌊T/3⌋ readings, at least one, after leaving out the ⌈(T − that)/2⌉ lowest. A single outlier never gets through; a step takes about a third of T to start and another third to finish. Then a lag: each second the output closes (100 − damping) % of the gap, starting at the first value. Damping 0 to 100, default 25. |
+| Trend | Slope per second of a straight line through the last T readings. |
+| Limit | A lower limit above the upper one: the upper wins. Default −100 and 100. |
+| On delay, off delay | The second of the change counts as the first: a delay of 5 follows the input 4 s after it changed, 1 or 0 at once. |
+| Trigger | 1 for one second when A goes from ≤ 0 to > 0. 1 to 2 is no trigger. |
+| Memory | Takes A in on its first second and then while S > 0. |
+| Persistent storage | Takes A in while S > 0 and keeps it across restarts. |
+
+Defaults in brackets are those of a new block.
+
+### Testing a data source
+
+A data source block has a test value (100) and a test time (2 s), kept with
+the block. A test, started by a click on the block's symbol or the button in
+its settings, makes the block give the test value for the test time in graph
+seconds; everything downstream, output actions included, sees it. Starting
+one during a test starts the time over. The service runs it, so it goes on
+with the window closed and only its time ends it. Measured: 100 for 2 s,
+5 for 20 s, and 27 s for one started again after 7 s. Code: `Runner::test`.
+
+### Sensors that keep their value
+
+The kept value holds from service start until the graph has run once; then
+the graph's result counts, a fallback value too (kept 42, source gone after
+the restart: 42, then 100, the fallback). A sensor on a short average starts
+it afresh. The value is saved 3.8 s after it changes and when the service
+stops.
+
+## Output actions
+
+### When one runs
+
+- When its output goes above 0, once; again only after it has been at 0 or
+  below. 1 to 2 does not run it again; a constant above 0 runs it once at the
+  start.
+- **Delay:** the output has to stay above 0 for the whole delay; the run
+  comes when it has passed.
+- **Repeat:** runs again every so many seconds while the output stays above
+  0, counted from the run before.
+- **Limit:** a rise less than the limit after the last run is let go, even if
+  the output is still up when the limit ends. A repeat due inside the limit
+  waits and runs when it ends.
+
+### Category
+
+Information (the default), Success, Warning or Error. It sets:
+
+- the picture of a message that stays: blue i, green tick, amber exclamation
+  mark, red cross;
+- a notification's urgency: normal, or critical for Error; never low, which
+  some desktops keep out of sight;
+- the level of the action's event log lines, written in brackets before them
+  (`[Warning] Water is warm`), and of a system log line.
+
+### Kinds
+
+| Kind | What it does |
+| --- | --- |
+| Message that stays | Stays for its display time, then is taken away; 0 keeps it until dismissed. New: 15 s; saved before display times existed: 0. Can have a sound. |
+| Notification | A desktop notification, display time likewise. New: 15 s; saved before display times existed: 15 s. Can have a sound. |
+| System log | A journal line under `coldplate`, the action's title in the field `COLDPLATE_ACTION`, priority info, notice, warning or err by category. Written to the journal's socket, which a Flatpak reaches too; failing that, through `logger -t coldplate -p <level>` with the title before the line. |
+| Start a systemd unit | `systemctl --user start` for a user unit such as `backup.service` or `backup.timer`; from the Flatpak through `flatpak-spawn --host`, as running a command does. |
+| Shut down or restart | Shuts the computer down or restarts it. One set by an older version to suspend or hibernate still does so. |
+
+A message or notification shown again while the action's last one is still
+up takes its place, its display time counting from then. A service thread
+takes each away when its time is up, and everything still shown when the
+service stops.
+
+### Text placeholders
+
+In an action's texts (title, message, log line, command line, e-mail subject
+and text, MQTT payload) `{value}` is the number that reached the action's
+output block, in the service's units (°C, l/h) with at most two decimals,
+and `{name}` the action's name. Nothing else is filled in: `{0}`, `%value%`,
+`{unit}` and the like stay as written; `{{value}}` gives the number in braces.
+
+### Sounds
+
+The play-a-sound action, a message that stays and a notification offer
+thirteen sounds, numbered 0 to 12 as in a carried-over setup: no sound,
+Default, Beep, Exclamation, Question, Asterisk, Information, Success,
+Warning, Alarm, Notification 1 to 3. Choosing one plays it; the button beside
+it plays it again.
+
+- Beep, Exclamation, Question, Asterisk and Information are the desktop sound
+  theme's `bell`, `dialog-warning`, `dialog-question` and (both last)
+  `dialog-information`, played with `canberra-gtk-play`. Without that program
+  (as in the Flatpak) or the sound, a short tone of Coldplate's own stands in.
+- The rest are Coldplate's tones (`crates/coldplate-engine/src/sounds.rs`),
+  as long as the carried-over sounds and at their starting pitch. Default is
+  Notification 1.
+
+  | Sound | Length | Pitch |
+  | --- | --- | --- |
+  | Success | 1.04 s | about 3820 Hz |
+  | Warning | 0.93 s | 1780 Hz |
+  | Alarm | 2.62 s | 1740 Hz |
+  | Notification 1 | 0.42 s | 2870 Hz |
+  | Notification 2 | 1.15 s | 3120 Hz |
+  | Notification 3 | 0.34 s | 1530 Hz |
+
+- Older settings' five sounds map: notification to Notification 1, info to
+  Information, success, warning and alarm as named.
+
+### Event log
+
+An action set to note its runs writes a line per run to the output actions'
+event log: category, name, the number that set it off, and its message (the
+text of a message, notification, log line, system log line or e-mail, or the
+MQTT payload). The log has its own switch on the settings page; off, nothing
+is written but the runs still happen. A unit that does not start, a line
+`logger` refuses, and a mail or MQTT message that does not go out are noted
+there as an Error at the next second.
+
+## E-mail and MQTT
+
+Coldplate -> Accounts holds the accounts e-mail and MQTT actions use. The
+service sends, so mails and messages go out with the window closed, each
+over a connection of its own. Passwords stay with the service in `accounts.json`,
+readable only by the user; the window sends a new one once and is never told
+it again.
+
+An e-mail account has a name, server, port, connection, user name, password,
+sender name and sender address. A port is a whole number up to 65535 (a
+fraction is rounded, a number outside refused and the port kept); 0 means the connection's
+usual port.
+
+| | E-mail | MQTT |
+| --- | --- | --- |
+| New account | port 465, Automatic | port 1883 |
+| Port 0 means | 465 TLS, 587 STARTTLS, 25 unprotected | 1883, or 8883 with TLS |
+
+| Connection | What happens |
+| --- | --- |
+| Automatic | Port 465: TLS from the first byte. Other ports: STARTTLS if the `EHLO` answer lists it, else unprotected, and then a user name and password go only to `localhost`, `127.0.0.1` or `::1`; for any other server the mail is not sent, the reason saying to choose Not protected. |
+| Protected (TLS) | TLS from the first byte. |
+| Protected once agreed (STARTTLS) | STARTTLS, which the server has to take. |
+| Not protected | Never protected. |
+
+A protected connection checks the certificate against the system's trusted
+authorities and refuses one nobody vouches for. The greeting gives the host
+name, or `localhost` where a server would not take it. With a user name the
+service logs in with `AUTH PLAIN`, or `AUTH LOGIN` where that is all the
+server knows. Then `MAIL FROM:<sender address>`, one `RCPT TO` per address,
+the message and `QUIT`:
+
+```
+From: Sink Sender <sender@sink.test>
+Date: Fri, 27 Nov 2026 00:11:40 +0000
+Subject: Coldplate notification, MAIL data
+Message-Id: <G8PDDX2OXUU4.PWX4KD88HI5W1@workstation>
+To: Rcpt <rcpt@sink.test>
+Sender: Sink Sender <sender@sink.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+Body with data
+Sensors:
+CPU: 65.5 °C
+Pump: 1500 rpm
+```
+
+- From and Sender are the sender name and address, To the recipient's,
+  `"address" <address>` where there is no name. Non-ASCII
+  words in a name or the subject are header-encoded (`=?utf-8?b?…?=`), runs
+  of them together; addresses stay as they are.
+- The Message-Id is twelve and thirteen random letters and digits and the
+  host name in small letters.
+- ASCII text goes as it is; other text as 8-bit (`BODY=8BITMIME`, `Content-Transfer-Encoding:
+  8bit`) where the server lists 8BITMIME, else in base64. Lines end in CR LF;
+  an empty message is an empty body.
+- A new action's subject is `Coldplate notification, {name}`. The category is
+  not in the mail.
+- After `Sensors:` comes one line per data source of the action: its name and
+  value with its usual decimals and unit, in the service's units, or `- - -`
+  while it cannot be read.
+- Older settings with `Name <address>` in the address field keep it; changing
+  the address moves the name into the sender name.
+
+MQTT is published in 3.1.1: CONNECT with a fresh client ID
+(`coldplate_client_` and two random five-digit numbers), so messages close
+together or from two computers never make the server drop another
+connection; keep-alive 15 s; PUBLISH at QoS 0; DISCONNECT. Coldplate adds a
+switch "The server keeps the message" (retain flag) and TLS (8883 by
+default). The action publishes, as chosen:
+
+- JSON with the values (new actions), on one line, keys in this order,
+  non-ASCII as `\uXXXX`:
+  `{"Id":"Water is warm","Topic":"pc/water","Title":"Water is warm","Message":"warm","Data":[{"Name":"CPU","Id":"host/hwmon/k10temp/temp1","Unit":"°C","Value":65.5}]}`.
+  Id and Title are the action's title, which tells actions apart; Message its
+  text; Data its data sources, as the service has them, `"NaN"` for one that
+  cannot be read.
+- The text only (actions saved before there was a choice).
+
+Coldplate publishes nothing on its own and subscribes to nothing.
+
+Each account has a test button. The e-mail test goes to the account's own
+sender, subject `Coldplate e-mail test, <account name>`, text `E-mail test.`;
+the MQTT test publishes `Account Test, <account name>` under
+`coldplate/test`, QoS 0, not retained. The page shows "Sending…", then
+"Sent." or the error.
+
+## Hotkeys
+
+A hotkey has a name, a key combination (Super, Alt, Shift, Ctrl and a key
+from a list) and actions carried out in order: load a global profile, run an
+Action control, or put an overview page on the desktop or take it away. The
+keys are asked of the desktop through the GlobalShortcuts portal.
+
+## Global profiles
+
+Four to begin with; added ones can be deleted, the first four not. Each has a
+name, a colour, an optional icon and actions carried out on loading. The
+icon is shown on the profile's tile and, in its colour, with its tray entry;
+without one the entry has a disc of the colour. The actions:
+
+- load device profile 1 to 4 of the connected OCTO, by serial number (saved
+  before serial numbers were kept: any OCTO). Listed as "Load device
+  profile N", number first to stay in view in a narrow field, with a second
+  line: the device profile's name, if any, and `OCTO <serial number>` or
+  "any OCTO";
+- run an Action control;
+- put an overview page on the desktop, or take it away;
+- bring an overview page up in the window.
+
+A new profile, the first four included, has no actions, so loading it puts
+nothing on a device unasked.
+
+- Loading the active profile does nothing, actions included; its button on
+  the Global profiles page reads "Load it again" and does run them.
+- A device profile is not written when the device is in it already;
+  otherwise it is written with its number and the device told to keep it
+  3.8 s later.
+- Taking a profile away renumbers the later ones; rules, hotkeys and output
+  actions follow them, and those that loaded the removed one lose that
+  action.
+
+### Default profile and the start
+
+Measured over ten service starts and two reboots:
+
+- The default profile (the first, to begin with) always exists. It is loaded
+  at service start and, while the rules switch profiles, whenever no rule
+  holds.
+- "Start with the profile last chosen by hand" (off) loads that one at the
+  start instead. By hand means the window, the tray, a hotkey, an output
+  action or `coldplate --switch-profile`, not a rule or the start. If that
+  profile is gone, the default is loaded.
+- While the rules switch profiles they decide from the first second, whatever
+  that switch says, and no profile can be chosen by hand: the page's button
+  and the tray's profiles are greyed, and a hotkey or output action that
+  would load one notes in the event log that it did not.
+- The start profile's actions are carried out, in the first second the
+  automation is worked out (not measured).
+
+Older files had no fixed default and could leave the active profile when no
+rule held; their first profile becomes the default. There, every profile
+loaded the device profile of its number unless told otherwise. A profile
+still as it came ("Profile n" in English or a language Coldplate has, no
+colour, no icon, only that action) now does nothing, so a start does not put
+device profile 1 back on an OCTO changed on its device page. A profile
+changed in any way keeps its actions.
+
+### Rules
+
+Rules load profiles by themselves. Conditions: a value compared with a
+number, the time of day, an interval, or programs (a comma-separated list of
+which one, all or none has to run). The first rule whose conditions all hold
+decides; when none does, the default profile is loaded. A holding rule is
+marked green, a failing one red, those below the deciding rule not at all.
+
+**Compare:** less than, less than or equal to, equal, greater than or equal
+to, greater than, unequal, or in the range of two numbers, offered in that
+order. A range includes both ends in either order
+(value 10: 10 to 20, 20 to 5 and 5 to 10 all hold). The delay, in whole
+seconds, holds back the way in only: the comparison must hold throughout, a
+break restarts the count, and the rule lets go at once when it stops holding.
+On a 40 s square wave high for 20 s, delays of 5 and 15 s switched that long
+after each rise and at once at each fall; 25 s never switched.
+
+**Time of day:** a start and an end in hours, minutes and seconds, and days
+of the week (`RuleCondition::time_holds` in `crates/coldplate-ipc/src/play.rs`).
+Measured to the second:
+
+- Holds from the start, included, to the end, not included.
+- Ending before it starts runs over midnight: 23:50:00 to 23:25:00 holds
+  except 23:25:00 to 23:50:00.
+- Ending where it starts holds all day; a new condition is 00:00:00 to
+  00:00:00 on every day, so always holds.
+- Only the current day counts, after midnight too: 22:00 to 06:00 on Monday
+  holds Monday until 06:00 and from 22:00, not Tuesday morning.
+- Older files with times in minutes are converted once; a condition there
+  that ended where it started never held, and is left with no day so that it
+  still never holds and the page shows why.
+
+**Interval** (`RuleCondition::interval_holds`): three times, kept in seconds
+and typed in days, hours, minutes and seconds (`2d`, `1h 30m`, `1.5h`,
+`90min`, as in the data log's fields): the round's length, when in the round
+it starts to hold, and for how long. Each offers 5 s, 30 s, 1 m, 15 m and
+1 h; the start also 0 s.
+
+- It holds from the start for the time given, not past the round's end: a
+  30 s round starting at 20 s for 20 s holds 10 s of every 30.
+- Never with a round or a time to hold of 0, or a start at or after the
+  round's end; always with a start of 0 and a time to hold at least the
+  round.
+- Rounds count from when the service loaded the global profiles and restart
+  whenever they are saved (the rules switch included, even unchanged); they
+  are not tied to the clock.
+
+## Automatic exports
+
+A file the service rewrites with the newest readings of chosen values: XML
+or JSON, replaced each time, or CSV with a row added each time.
+
+- **Units:** as measured, with their own unit (25 °C gives 25 and `°C`, 77 °F
+  gives 77 and `°F`, 2 l/min gives 2 and `l/m`), whatever the window shows;
+  the window's units never relabel a value. A program that wants °F
+  converts what it reads.
+- **Path:** full, or starting with `~/`. A relative path is refused with an
+  explanation and the previous one kept, since its place would depend on the
+  folder the service started in.
+- **Missing folder:** not made. Nothing is written and each due time tries
+  again, so the file appears at the first time after the folder exists. The
+  same goes for a file that cannot be written for another reason.
+- **Failures** are noted once in the service's event log with the reason, and
+  once on recovery ("Export "Panel" writes again."). The export list shows
+  the reason in place of the file meanwhile, in full below its settings.
+
+## Switching parts of the automation off
+
+The Service page has a switch per part, kept in `engine.toml`
+(`[service.modules]`), all on by default, taking effect at once. A part that
+is off:
+
+| Part | While the service runs | After a start with it off |
+|---|---|---|
+| Input values | have no value for readers; nothing sets them (page, control, hotkey, output action) | the same |
+| Virtual sensors | are not worked out and keep their last value; the device is not fed it | have no value, kept ones included |
+| Output actions | are not worked out and do nothing; their blocks keep their last output | have no value |
+| Global profiles | do not switch, by rule or hand; the active one stays | none is active until switched on; then the start profile is loaded, or the rules choose |
+| Hotkeys | do nothing | the same |
+
+Switched on again, input values start from their startup value, or their kept
+value; virtual sensors and output actions start afresh, so an action whose
+blocks give more than 0 runs at once, as after a service start. What input
+values lay over a fan's controller keeps following them while they are off,
+so no fan is driven below what was set.
+
+A virtual sensor not worked out does not reach the device: the software
+sensor it feeds gets no value, so a controller following it takes its
+fallback power and an override part following it its neutral number, rather
+than tracking a frozen temperature. Its kept value still serves the rest of
+the automation, the pages and the logs. The page of a part that is off shows
+only a note saying so.
+
+## Maintenance mode
+
+Rests all five parts at once, whatever their switches say; those switches and
+that of automatic maintenance mode are locked until it ends. The title bar
+says so, with a way to the Service page.
+
+When it ends, everything runs again at once, but for 60 s output actions are
+worked out without acting. A rise in that minute is used up: an action still
+holding afterwards waits for its next rise (measured: the first ran 61 s
+after the end, only for a later rise).
+
+Automatic maintenance mode switches it on at a service start after an output
+action shut down or restarted the computer three times in a row, each within
+ten minutes of the service starting. The Service page lists the last three
+such times, kept in `state.json`.
+
+## The tray icon and desktop pages
+
+- Both belong to Coldplate's window, not the service: they exist while the
+  window runs, hidden or not. A hotkey or profile asking for a desktop page
+  does nothing without it.
+- A menu cannot hold a slider or knob, so each control marked for the tray is
+  its own entry, named by the control, with its icon (or its input value's).
+  Order: every input value's first control, then every second one, and so
+  on. A button or action is an entry to press, the input value's current
+  value beside it. A slider, dial or numeric input is a submenu showing the
+  value: +1 and −1 (by one whatever the precision), then the marks of its
+  scale, eleven for a slider, seven for a dial (0, 17, 33, 50, 67, 83, 100
+  of a range of 100), five for a numeric input.
+- With "List the profiles in the tray menu" on, the menu also has the rules
+  switch and an entry per profile, the active one chosen and all greyed while
+  the rules switch profiles; the icon carries a dot of the active profile's
+  colour.

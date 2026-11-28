@@ -1,0 +1,642 @@
+mod appearance;
+mod bench;
+mod chart;
+mod client;
+mod controller;
+mod demo;
+mod desktop;
+mod files;
+mod firmware;
+mod icon;
+mod instance;
+mod logchart;
+mod pages;
+mod screenshot;
+mod tray;
+mod typed;
+
+use std::cell::RefCell;
+use std::fs::File;
+use std::io::BufWriter;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use clap::{Parser, ValueEnum};
+use coldplate_ipc::i18n::{self, tr, trf};
+use slint::ComponentHandle as _;
+
+use crate::client::{Backend, Deliver, Incoming};
+use crate::controller::{Controller, Design};
+
+slint::include_modules!();
+
+const APP_ID: &str = "io.github.sknowledge1.Coldplate";
+
+#[derive(Parser)]
+#[command(
+    name = "coldplate",
+    version,
+    about = "Fan and pump control for water-cooled computers"
+)]
+struct Cli {
+    #[arg(long, help = "Show sample data instead of a device")]
+    demo: bool,
+    #[arg(
+        long,
+        value_enum,
+        help = "Run a frame-time test over sample data and print the result as JSON"
+    )]
+    bench: Option<bench::Scenario>,
+    #[arg(
+        long,
+        default_value_t = 6.0,
+        help = "How long the frame-time test measures, in seconds"
+    )]
+    seconds: f32,
+    #[arg(
+        long,
+        default_value_t = 240.0,
+        help = "Refresh rate of the display the test runs on, in Hz"
+    )]
+    refresh: f32,
+    #[arg(
+        long,
+        default_value_t = 2,
+        help = "How many copies of the sample dashboard the overview page shows"
+    )]
+    dashboards: usize,
+    #[arg(long, value_enum, help = "Page to open")]
+    page: Option<StartPage>,
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u8).range(1..=8), help = "Fan to show on the Fans page, 1 to 8")]
+    fan: Option<u8>,
+    #[arg(
+        long,
+        value_name = "PROFILE",
+        help = "Make a global profile, given by its number, the active one and exit, without a window"
+    )]
+    switch_profile: Option<u8>,
+    #[arg(
+        long,
+        value_name = "NAME",
+        help = "Do what the hotkey of this name does and exit, without a window"
+    )]
+    hotkey: Option<String>,
+    #[arg(long, help = "Run the background service instead of the window")]
+    service: bool,
+    #[arg(
+        long,
+        value_name = "PAGE",
+        help = "Show one overview page, given by its name, on the desktop behind every other window"
+    )]
+    desktop: Option<String>,
+    #[arg(long, help = "Save a picture of the window to this PNG file and exit")]
+    snapshot: Option<PathBuf>,
+    #[arg(
+        long,
+        default_value = "1600x1000",
+        help = "Window size in logical pixels for --snapshot, as WIDTHxHEIGHT"
+    )]
+    size: String,
+    #[arg(
+        long,
+        value_name = "CODE",
+        help = "Show the window in this language, given by its code such as de, whatever is chosen in the settings; for a look at a translation"
+    )]
+    language: Option<String>,
+    #[arg(
+        long,
+        value_enum,
+        help = "Show the window light or dark, whatever is chosen in the settings"
+    )]
+    design: Option<FixedDesign>,
+    #[arg(
+        long,
+        value_name = "FILE",
+        requires = "demo",
+        help = "With --demo: bring this page file in over the overview page shown, as \"Import…\" does, for a look at it"
+    )]
+    import_page: Option<PathBuf>,
+    #[arg(
+        long,
+        value_name = "FILE",
+        requires = "demo",
+        help = "With --demo: show this backup file as \"Import settings from file\" does before anything is written, for a look at it"
+    )]
+    import_backup: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum FixedDesign {
+    Light,
+    Dark,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum StartPage {
+    Overview,
+    QuickView,
+    Analyze,
+    LogSettings,
+    Exports,
+    VirtualSensors,
+    InputValues,
+    OutputActions,
+    GlobalProfiles,
+    Hotkeys,
+    Settings,
+    Service,
+    AudioVideo,
+    Accounts,
+    Help,
+    Fans,
+    Sensors,
+    Rgbpx,
+    Alarms,
+    Profiles,
+    System,
+    #[value(help = "The navigation in sort mode, as \"Edit menu order\" leaves it")]
+    MenuOrder,
+}
+
+thread_local! {
+    static CONTROLLER: RefCell<Option<Rc<RefCell<Controller>>>> = const { RefCell::new(None) };
+    static WINDOW: RefCell<Option<slint::Weak<AppWindow>>> = const { RefCell::new(None) };
+}
+
+fn show_window(toggle: bool) {
+    WINDOW.with(|slot| {
+        let Some(window) = slot.borrow().as_ref().and_then(slint::Weak::upgrade) else {
+            return;
+        };
+        let result = if toggle && window.window().is_visible() {
+            window.hide()
+        } else {
+            window.show()
+        };
+        if let Err(error) = result {
+            eprintln!("coldplate: cannot show or hide the window: {error}");
+        }
+    });
+}
+
+fn grant(wish: &tray::Wish) {
+    match wish {
+        tray::Wish::Window => show_window(true),
+        tray::Wish::Quit => {
+            let _ = slint::quit_event_loop();
+        }
+        other => CONTROLLER.with(|slot| {
+            if let Some(controller) = slot.borrow().as_ref() {
+                controller.borrow_mut().wish(other);
+            }
+        }),
+    }
+}
+
+fn deliverer() -> Deliver {
+    Arc::new(|incoming: Incoming| {
+        let _ = slint::invoke_from_event_loop(move || {
+            CONTROLLER.with(|slot| {
+                if let Some(controller) = slot.borrow().as_ref() {
+                    controller.borrow_mut().handle(incoming);
+                }
+            });
+        });
+    })
+}
+
+const DEFAULT_RENDERER: &str = "vello";
+
+fn choose_renderer() -> Result<String, slint::PlatformError> {
+    if let Ok(backend) = std::env::var("SLINT_BACKEND") {
+        return Ok(backend);
+    }
+    slint::BackendSelector::new()
+        .backend_name("winit".into())
+        .renderer_name(DEFAULT_RENDERER.into())
+        .select()?;
+    Ok(format!("winit-{DEFAULT_RENDERER}"))
+}
+
+const SNAPSHOT_DELAY: Duration = Duration::from_millis(1500);
+
+fn save_snapshot(window: &AppWindow, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let picture = window.window().take_snapshot()?;
+    let mut encoder = png::Encoder::new(
+        BufWriter::new(File::create(path)?),
+        picture.width(),
+        picture.height(),
+    );
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()?
+        .write_image_data(picture.as_bytes())?;
+    Ok(())
+}
+
+fn ask_service(request: &coldplate_ipc::Request) -> Result<(), String> {
+    use std::io::BufReader;
+    use std::os::unix::net::UnixStream;
+
+    use coldplate_ipc::{Event, read_message, write_message};
+
+    let path = coldplate_ipc::socket_path().ok_or("XDG_RUNTIME_DIR is not set")?;
+    let stream = UnixStream::connect(&path)
+        .map_err(|error| format!("the Coldplate service is not running ({error})"))?;
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .map_err(|error| error.to_string())?;
+    write_message(&stream, request).map_err(|error| error.to_string())?;
+    let mut reader = BufReader::new(stream);
+    loop {
+        match read_message::<Event>(&mut reader) {
+            Ok(Some(Event::Done)) => return Ok(()),
+            Ok(Some(Event::Failed { message })) => return Err(message),
+            Ok(Some(_)) => {}
+            Ok(None) => return Err("the service closed the connection".to_string()),
+            Err(error) => return Err(format!("no answer from the service: {error}")),
+        }
+    }
+}
+
+fn run_service() -> std::io::Error {
+    use std::os::unix::process::CommandExt as _;
+
+    let beside = std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join("coldplated")))
+        .filter(|path| path.exists());
+    std::process::Command::new(beside.unwrap_or_else(|| "coldplated".into()))
+        .arg("run")
+        .exec()
+}
+
+fn main() -> Result<(), slint::PlatformError> {
+    let cli = Cli::parse();
+
+    if cli.service {
+        eprintln!("coldplate: cannot start the service: {}", run_service());
+        std::process::exit(1);
+    }
+    let errand = match (cli.switch_profile, cli.hotkey.clone()) {
+        (Some(profile), _) => Some(coldplate_ipc::Request::SwitchGlobalProfile {
+            profile,
+            again: false,
+        }),
+        (None, Some(hotkey)) => Some(coldplate_ipc::Request::PressHotkey { hotkey }),
+        (None, None) => None,
+    };
+    if let Some(request) = errand {
+        match ask_service(&request) {
+            Ok(()) => return Ok(()),
+            Err(message) => {
+                eprintln!("coldplate: {message}");
+                std::process::exit(1);
+            }
+        }
+    }
+
+    if let Some(code) = &cli.language
+        && !i18n::languages()
+            .iter()
+            .any(|language| language.code == code)
+    {
+        let known: Vec<&str> = i18n::languages()
+            .iter()
+            .map(|language| language.code)
+            .collect();
+        eprintln!(
+            "coldplate: there is no language {code:?}; there are: {}",
+            known.join(", ")
+        );
+        std::process::exit(2);
+    }
+
+    let demo = cli.demo || cli.bench.is_some();
+    let attended = cli.bench.is_none() && cli.snapshot.is_none() && cli.desktop.is_none();
+    let listen_at = instance::path().filter(|_| attended && !demo);
+    if let Some(path) = &listen_at
+        && instance::raise_other(path)
+    {
+        return Ok(());
+    }
+
+    let renderer = choose_renderer()?;
+    let window = AppWindow::new()?;
+    slint::set_xdg_app_id(if cli.desktop.is_some() {
+        desktop::APP_ID
+    } else {
+        APP_ID
+    })?;
+    window.set_desktop_mode(cli.desktop.is_some());
+    window.set_version(env!("CARGO_PKG_VERSION").into());
+    WINDOW.with(|slot| *slot.borrow_mut() = Some(window.as_weak()));
+
+    let folder = if demo {
+        None
+    } else {
+        controller::config_folder()
+    };
+    let controller = Controller::install(&window, folder);
+    CONTROLLER.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&controller)));
+    if let Some(code) = &cli.language {
+        controller.borrow_mut().show_in(code);
+    }
+    match cli.design {
+        Some(FixedDesign::Light) => controller.borrow_mut().show_design_once(Design::Light),
+        Some(FixedDesign::Dark) => controller.borrow_mut().show_design_once(Design::Dark),
+        None if cli.bench.is_some() || cli.snapshot.is_some() => {}
+        None => {
+            let now = appearance::follow(|preference| {
+                let _ = slint::invoke_from_event_loop(move || {
+                    CONTROLLER.with(|slot| {
+                        if let Some(controller) = slot.borrow().as_ref() {
+                            controller.borrow_mut().desktop_prefers(preference);
+                        }
+                    });
+                });
+            });
+            if let Some(preference) = now {
+                controller.borrow_mut().desktop_prefers(preference);
+            }
+        }
+    }
+    files::install(&window, &controller);
+    let backend: Box<dyn Backend> = if demo {
+        controller.borrow_mut().set_starter_blocks(cli.dashboards);
+        window.global::<App>().set_demo(true);
+        Box::new(demo::start(deliverer(), cli.bench.is_none()))
+    } else {
+        Box::new(client::start(deliverer()))
+    };
+    controller.borrow_mut().set_backend(backend);
+    {
+        let config = controller::config_folder()
+            .map(|path| path.display().to_string())
+            .unwrap_or_default();
+        let data = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share")))
+            .map(|base| base.join("coldplate"));
+        let (events, login, screenshots) = if demo {
+            let own =
+                std::env::temp_dir().join(format!("coldplate-demo-{}-window", std::process::id()));
+            (
+                Some(own.clone()),
+                Some(own.join("autostart")),
+                Some(own.join("screenshots")),
+            )
+        } else {
+            (
+                data.clone(),
+                controller::login_folder(),
+                screenshot::folder(),
+            )
+        };
+        controller
+            .borrow_mut()
+            .set_installation(&controller::Installation {
+                renderer: renderer.clone(),
+                config,
+                data: data
+                    .map(|folder| folder.display().to_string())
+                    .unwrap_or_default(),
+                events,
+                login,
+                screenshots,
+            });
+    }
+
+    match cli.page {
+        Some(StartPage::Overview) => window.set_page(Page::Overview),
+        Some(StartPage::QuickView) => window.set_page(Page::QuickView),
+        Some(StartPage::Analyze) => window.set_page(Page::AnalyzeData),
+        Some(StartPage::LogSettings) => window.set_page(Page::LogSettings),
+        Some(StartPage::Exports) => window.set_page(Page::AutomaticExports),
+        Some(StartPage::VirtualSensors) => window.set_page(Page::VirtualSensors),
+        Some(StartPage::InputValues) => window.set_page(Page::InputValues),
+        Some(StartPage::OutputActions) => window.set_page(Page::OutputActions),
+        Some(StartPage::GlobalProfiles) => window.set_page(Page::GlobalProfiles),
+        Some(StartPage::Hotkeys) => window.set_page(Page::Hotkeys),
+        Some(StartPage::Settings) => window.set_page(Page::Settings),
+        Some(StartPage::Service) => window.set_page(Page::Service),
+        Some(StartPage::AudioVideo) => window.set_page(Page::AudioVideo),
+        Some(StartPage::Accounts) => window.set_page(Page::Accounts),
+        Some(StartPage::Help) => window.set_page(Page::Help),
+        Some(StartPage::Fans) => window.set_page(Page::Fans),
+        Some(StartPage::Sensors) => window.set_page(Page::Sensors),
+        Some(StartPage::Rgbpx) => window.set_page(Page::Rgbpx),
+        Some(StartPage::Alarms) => window.set_page(Page::Alarms),
+        Some(StartPage::Profiles) => window.set_page(Page::Profiles),
+        Some(StartPage::System) => window.set_page(Page::System),
+        Some(StartPage::MenuOrder) => window.set_page(Page::Sorting),
+        None => {}
+    }
+    if let Some(fan) = cli.fan {
+        let octo = window.global::<Octo>();
+        octo.set_selected_fan(i32::from(fan) - 1);
+        octo.invoke_fan_selected();
+    }
+    let bench = cli
+        .bench
+        .map(|scenario| bench::start(&window, scenario, cli.seconds));
+
+    if let Some(path) = cli.import_page.clone() {
+        let controller = Rc::clone(&controller);
+        slint::Timer::single_shot(Duration::from_millis(1000), move || {
+            let read = std::fs::read_to_string(&path).map_err(|error| error.to_string());
+            if let Err(error) =
+                read.and_then(|text| controller.borrow_mut().import_page_text(&text, true))
+            {
+                eprintln!("coldplate: cannot import {}: {error}", path.display());
+            }
+        });
+    }
+
+    if let Some(path) = cli.import_backup.clone() {
+        let controller = Rc::clone(&controller);
+        slint::Timer::single_shot(Duration::from_millis(1000), move || {
+            let read = std::fs::read_to_string(&path).map_err(|error| error.to_string());
+            match read.and_then(|text| {
+                coldplate_proto::octo::Backup::from_xml(&text).map_err(|error| error.to_string())
+            }) {
+                Ok(backup) => controller.borrow_mut().offer_import(backup),
+                Err(error) => eprintln!("coldplate: cannot import {}: {error}", path.display()),
+            }
+        });
+    }
+
+    if let Some(path) = cli.snapshot.clone() {
+        if let Some((width, height)) = cli.size.split_once('x')
+            && let (Ok(width), Ok(height)) = (width.parse::<f32>(), height.parse::<f32>())
+        {
+            window
+                .window()
+                .set_size(slint::LogicalSize::new(width, height));
+        }
+        let weak = window.as_weak();
+        slint::Timer::single_shot(SNAPSHOT_DELAY, move || {
+            if let Some(window) = weak.upgrade()
+                && let Err(error) = save_snapshot(&window, &path)
+            {
+                eprintln!("coldplate: cannot save the snapshot: {error}");
+            }
+            let _ = slint::quit_event_loop();
+        });
+    }
+
+    let _behind = cli.desktop.as_deref().map(|page| {
+        if !controller.borrow_mut().show_page_named(page) {
+            eprintln!("coldplate: there is no overview page {page:?}; showing the first one");
+        }
+        window.set_page(Page::Overview);
+        let started_by = std::os::unix::process::parent_id();
+        let follow = slint::Timer::default();
+        follow.start(
+            slint::TimerMode::Repeated,
+            Duration::from_secs(2),
+            move || {
+                if std::os::unix::process::parent_id() != started_by {
+                    let _ = slint::quit_event_loop();
+                }
+                CONTROLLER.with(|slot| {
+                    if let Some(controller) = slot.borrow().as_ref()
+                        && let Ok(mut controller) = controller.try_borrow_mut()
+                    {
+                        controller.reload_pages();
+                        controller.follow_language();
+                        controller.follow_design();
+                    }
+                });
+            },
+        );
+        let through = Rc::new(slint::Timer::default());
+        through.start(slint::TimerMode::Repeated, Duration::from_millis(100), {
+            let weak = window.as_weak();
+            let timer = Rc::downgrade(&through);
+            move || {
+                if let Some(window) = weak.upgrade()
+                    && let Some(taken) = desktop::let_clicks_through(window.window())
+                {
+                    if let Some(timer) = timer.upgrade() {
+                        timer.stop();
+                    }
+                    if !taken {
+                        eprintln!(
+                            "coldplate: this desktop does not let clicks through the page; \
+                             it takes them itself"
+                        );
+                    }
+                }
+            }
+        });
+        let folder = instance::path()
+            .and_then(|path| Some(path.parent()?.to_path_buf()))
+            .unwrap_or_else(std::env::temp_dir);
+        (desktop::Behind::arrange(&folder), follow, through)
+    });
+    let on_desktop = Rc::new(RefCell::new(desktop::OnDesktop::default()));
+    if attended {
+        let put = {
+            let on_desktop = Rc::clone(&on_desktop);
+            let controller = Rc::downgrade(&controller);
+            move |page: Option<String>| {
+                let Some(controller) = controller.upgrade() else {
+                    return;
+                };
+                let mut on_desktop = on_desktop.borrow_mut();
+                let shown = match page {
+                    Some(page) => match on_desktop.show(&page) {
+                        Ok(()) => Some(page),
+                        Err(error) => {
+                            // i18n: {0} is what went wrong
+                            controller.borrow_mut().problem(&trf(
+                                "Cannot put the page on the desktop: {0}",
+                                &[&error],
+                            ));
+                            None
+                        }
+                    },
+                    None => {
+                        on_desktop.clear();
+                        None
+                    }
+                };
+                controller.borrow_mut().set_desktop_page(shown.as_deref());
+            }
+        };
+        let put = Rc::new(put);
+        if !demo && let Some(page) = controller.borrow().desktop_page() {
+            put(Some(page));
+        }
+        if !demo {
+            controller.borrow_mut().set_changes_desktop();
+            let put = Rc::clone(&put);
+            controller.borrow_mut().set_desktop(Box::new(move |page| {
+                let put = Rc::clone(&put);
+                slint::Timer::single_shot(Duration::ZERO, move || put(page));
+            }));
+        }
+        window.global::<Pages>().on_toggle_desktop({
+            let controller = Rc::downgrade(&controller);
+            let on_desktop = Rc::clone(&on_desktop);
+            move |index| {
+                let Some(controller) = controller.upgrade() else {
+                    return;
+                };
+                if demo {
+                    controller.borrow_mut().problem(&tr(
+                        "The sample data keeps its pages to itself; a page is put on the desktop \
+                         from Coldplate started without --demo.",
+                    ));
+                    return;
+                }
+                let page = controller.borrow().page_name(index);
+                let there = on_desktop.borrow_mut().page().map(str::to_string);
+                put(page.filter(|page| Some(page) != there.as_ref()));
+            }
+        });
+    }
+    if attended {
+        let ask: tray::Ask = Arc::new(|wish| {
+            let _ = slint::invoke_from_event_loop(move || grant(&wish));
+        });
+        if let Some(icon) = tray::Tray::start(ask) {
+            controller
+                .borrow_mut()
+                .set_tray(Box::new(move |shown| icon.show(shown)));
+        }
+    }
+    if let Some(path) = &listen_at {
+        instance::listen(path, || {
+            let _ = slint::invoke_from_event_loop(|| show_window(false));
+        });
+    }
+    window.window().on_close_requested({
+        let controller = Rc::downgrade(&controller);
+        move || {
+            let stays = controller
+                .upgrade()
+                .and_then(|controller| Some(controller.try_borrow().ok()?.stays_in_tray().0))
+                .unwrap_or(false);
+            if !stays {
+                let _ = slint::quit_event_loop();
+            }
+            slint::CloseRequestResponse::HideWindow
+        }
+    });
+    let (_, starts_hidden) = controller.borrow().stays_in_tray();
+    if !starts_hidden {
+        window.show()?;
+    }
+    slint::run_event_loop_until_quit()?;
+    window.hide()?;
+
+    if let Some(bench) = bench {
+        println!("{}", bench.report(&window, &renderer, cli.refresh));
+    }
+    Ok(())
+}

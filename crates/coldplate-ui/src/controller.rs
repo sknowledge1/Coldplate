@@ -1,0 +1,2038 @@
+mod audio;
+mod backup;
+pub(crate) mod curve;
+mod data;
+mod design;
+mod language;
+mod overrides;
+mod pages;
+mod play;
+mod props;
+mod rgbpx;
+mod settings;
+
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use coldplate_engine::events::{Category, EventLog};
+use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf};
+use coldplate_ipc::values::{self, ValueInfo};
+use coldplate_ipc::{
+    ChangedNotice, DeviceInfo, Event, FanOverride, HostSensorInfo, Request, SensorScaling,
+    SettingChange, Unit, hex, is_pump,
+};
+use coldplate_proto::octo::{
+    Coolant, CurvePoint, Fan, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN, NameSlot, Names,
+    Setting, Settings, SoftwareSensor, Status, TemperatureSensor,
+};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+
+use self::props::sync_props;
+pub use self::settings::{Design, login_folder};
+
+use crate::client::{Backend, Incoming};
+use crate::{
+    App, AppWindow, AxisTick, ChartData, Data, FanConfig, FanLive, FollowChoice, HostSensor, Octo,
+    Pages, Play, PlotPoint, ProfileInfo, SensorInfo, SourceChoice,
+};
+use crate::{chart, tray};
+
+const HISTORY_LEN: usize = 900;
+pub const VISIBLE_SAMPLES: usize = 600;
+const SOURCE_NONE: i32 = 0xFFFF;
+const CURVE_TOP: f32 = 105.0;
+const CURRENT_TOP: f32 = 2000.0;
+const NO_VALUE: &str = "- - -";
+const FOLLOWER_MINIMUM: i32 = 300;
+const FOLLOWER_CHART_SPEED: i32 = 2000;
+const CONTROLLER_SPEEDS: [(i32, i32, i32, i32, i32); 5] = [
+    (4000, 3500, 1000, 5, 10),
+    (2500, 2000, 500, 10, 10),
+    (1400, 1200, 0, 40, 20),
+    (1000, 800, 0, 80, 30),
+    (500, 300, 0, 100, 30),
+];
+
+struct Moment {
+    status: Option<Status>,
+    host: Vec<Option<i64>>,
+}
+
+pub fn config_folder() -> Option<PathBuf> {
+    let base = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))?;
+    Some(base.join("coldplate"))
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Installation {
+    pub renderer: String,
+    pub config: String,
+    pub data: String,
+    pub events: Option<PathBuf>,
+    pub login: Option<PathBuf>,
+    pub screenshots: Option<PathBuf>,
+}
+
+enum Awaiting {
+    Settings,
+    Name,
+    Play,
+    AccountTest(coldplate_ipc::AccountKind, String),
+    Other,
+}
+
+#[derive(Clone, Copy)]
+enum Drag {
+    Point(usize),
+    Start,
+}
+
+struct Models {
+    fans: Rc<VecModel<FanConfig>>,
+    fans_live: Rc<VecModel<FanLive>>,
+    follow: Rc<VecModel<FollowChoice>>,
+    history_ticks: Rc<VecModel<AxisTick>>,
+    curve_points: Rc<VecModel<PlotPoint>>,
+    curve_x_ticks: Rc<VecModel<AxisTick>>,
+    curve_temperatures: Rc<VecModel<i32>>,
+    curve_powers: Rc<VecModel<i32>>,
+    sources: Rc<VecModel<SourceChoice>>,
+    sensors: Rc<VecModel<SensorInfo>>,
+    host: Rc<VecModel<HostSensor>>,
+    host_offered: Rc<VecModel<HostSensor>>,
+    profiles: Rc<VecModel<ProfileInfo>>,
+    alarm_states: Rc<VecModel<i32>>,
+}
+
+fn sync<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T>) {
+    if model.row_count() != rows.len() {
+        model.set_vec(rows);
+        return;
+    }
+    for (index, row) in rows.into_iter().enumerate() {
+        if model.row_data(index).as_ref() != Some(&row) {
+            model.set_row_data(index, row);
+        }
+    }
+}
+
+pub struct Controller {
+    window: slint::Weak<AppWindow>,
+    backend: Option<Box<dyn Backend>>,
+
+    device: Option<DeviceInfo>,
+    confirmed: Option<Settings>,
+    shown: Option<Settings>,
+    names_confirmed: Option<Names>,
+    names: Option<Names>,
+    host_sensors: Vec<HostSensorInfo>,
+    host_sources: Vec<Option<String>>,
+    host_scaling: Vec<SensorScaling>,
+    host_units: Vec<Option<Unit>>,
+    description: String,
+    flow_small_fittings: bool,
+    flow_other: bool,
+    profiles_saved: Vec<Option<u64>>,
+    profile_names: Vec<String>,
+    profile_matches: bool,
+    pump_marks: Vec<Option<bool>>,
+    changed_notice: Option<ChangedNotice>,
+    import_offer: Option<coldplate_proto::octo::Backup>,
+    history: VecDeque<Moment>,
+
+    awaiting: VecDeque<Awaiting>,
+    pending: Vec<SettingChange>,
+    settings_in_flight: bool,
+    names_in_flight: usize,
+
+    history_plot: (f32, f32),
+    history_drawn_for: Option<(Fan, i32)>,
+    curve_plot: (f32, f32),
+    drag: Option<Drag>,
+    dragged: Option<(i32, i32)>,
+    held_axis: Option<(f32, f32)>,
+    models: Models,
+
+    catalogue: Vec<ValueInfo>,
+    unlisted: Vec<ValueInfo>,
+    conversions: HashMap<String, (f64, f64)>,
+    events_folder: Option<PathBuf>,
+    event_log_shown: Option<Category>,
+    login_folder: Option<PathBuf>,
+    config_folder: Option<PathBuf>,
+    data_folder: Option<PathBuf>,
+    screenshot_folder: Option<PathBuf>,
+    notice_timer: slint::Timer,
+    overrides: Vec<FanOverride>,
+    override_links: [bool; 3],
+    override_pick: Option<usize>,
+    override_draft: Option<(usize, FanOverride)>,
+    override_settings: Rc<VecModel<crate::PropRow>>,
+    rgbpx: rgbpx::Rgbpx,
+    tray: Option<Box<dyn Fn(tray::Shown)>>,
+    desktop: Option<Box<dyn Fn(Option<String>)>>,
+    seen: Vec<coldplate_ipc::SeenDevice>,
+    device_problem: Option<String>,
+    changes_desktop: bool,
+    tray_shown: Option<tray::Shown>,
+    language: language::LanguageState,
+    audio: audio::AudioModels,
+    design: design::DesignState,
+    data: data::DataState,
+    pages: pages::PagesState,
+    play: play::PlayState,
+}
+
+macro_rules! connect {
+    ($controller:expr, $target:expr, $method:ident, |$this:ident $(, $argument:ident)*| $body:expr) => {{
+        let weak = Rc::downgrade($controller);
+        $target.$method(move |$($argument),*| {
+            if let Some(strong) = weak.upgrade()
+                && let Ok(mut $this) = strong.try_borrow_mut()
+            {
+                $body
+            }
+        });
+    }};
+}
+
+impl Controller {
+    pub fn install(window: &AppWindow, folder: Option<PathBuf>) -> Rc<RefCell<Self>> {
+        let chosen = language::stored_choice(folder.as_deref());
+        language::speak(window, coldplate_ipc::i18n::language_for(&chosen));
+        window
+            .global::<crate::Numbers>()
+            .on_brightness_byte(|percent| {
+                coldplate_proto::octo::brightness_byte(f64::from(percent))
+            });
+        window.global::<crate::Numbers>().on_typed(
+            |text, scale, decimals, minimum, maximum, refuse| {
+                let typed =
+                    crate::typed::typed_number(&text, scale, decimals, minimum, maximum, refuse);
+                crate::TypedNumber {
+                    taken: typed.is_some(),
+                    raw: typed.unwrap_or_default(),
+                }
+            },
+        );
+
+        let models = Models {
+            fans: Rc::default(),
+            fans_live: Rc::default(),
+            follow: Rc::default(),
+            history_ticks: Rc::default(),
+            curve_points: Rc::default(),
+            curve_x_ticks: Rc::default(),
+            curve_temperatures: Rc::default(),
+            curve_powers: Rc::default(),
+            sources: Rc::default(),
+            sensors: Rc::default(),
+            host: Rc::default(),
+            host_offered: Rc::default(),
+            profiles: Rc::default(),
+            alarm_states: Rc::default(),
+        };
+        let octo = window.global::<Octo>();
+        octo.set_fans(ModelRc::from(models.fans.clone()));
+        octo.set_fans_live(ModelRc::from(models.fans_live.clone()));
+        octo.set_follow_choices(ModelRc::from(models.follow.clone()));
+        octo.set_fan_history_ticks(ModelRc::from(models.history_ticks.clone()));
+        octo.set_curve_points(ModelRc::from(models.curve_points.clone()));
+        octo.set_curve_x_ticks(ModelRc::from(models.curve_x_ticks.clone()));
+        octo.set_curve_temperatures(ModelRc::from(models.curve_temperatures.clone()));
+        octo.set_curve_powers(ModelRc::from(models.curve_powers.clone()));
+        octo.set_sources(ModelRc::from(models.sources.clone()));
+        octo.set_sensors(ModelRc::from(models.sensors.clone()));
+        octo.set_host_sensors(ModelRc::from(models.host.clone()));
+        octo.set_host_sources(ModelRc::from(models.host_offered.clone()));
+        octo.set_profiles(ModelRc::from(models.profiles.clone()));
+        octo.set_alarm_states(ModelRc::from(models.alarm_states.clone()));
+        let override_settings: Rc<VecModel<crate::PropRow>> = Rc::default();
+        octo.set_override_settings(ModelRc::from(override_settings.clone()));
+        models.history_ticks.set_vec(history_ticks());
+
+        let controller = Rc::new(RefCell::new(Self {
+            window: window.as_weak(),
+            backend: None,
+            device: None,
+            confirmed: None,
+            shown: None,
+            names_confirmed: None,
+            names: None,
+            host_sensors: Vec::new(),
+            host_sources: Vec::new(),
+            host_scaling: Vec::new(),
+            host_units: Vec::new(),
+            description: String::new(),
+            flow_small_fittings: false,
+            flow_other: false,
+            profiles_saved: Vec::new(),
+            profile_names: Vec::new(),
+            profile_matches: true,
+            pump_marks: Vec::new(),
+            changed_notice: None,
+            import_offer: None,
+            history: VecDeque::new(),
+            awaiting: VecDeque::new(),
+            pending: Vec::new(),
+            settings_in_flight: false,
+            names_in_flight: 0,
+            history_plot: (0.0, 0.0),
+            history_drawn_for: None,
+            curve_plot: (0.0, 0.0),
+            drag: None,
+            dragged: None,
+            held_axis: None,
+            models,
+            catalogue: Vec::new(),
+            unlisted: Vec::new(),
+            conversions: HashMap::new(),
+            events_folder: None,
+            event_log_shown: None,
+            login_folder: None,
+            config_folder: None,
+            data_folder: None,
+            screenshot_folder: None,
+            notice_timer: slint::Timer::default(),
+            overrides: Vec::new(),
+            override_links: [false, true, false],
+            override_pick: None,
+            override_draft: None,
+            override_settings,
+            rgbpx: rgbpx::Rgbpx::default(),
+            tray: None,
+            tray_shown: None,
+            desktop: None,
+            seen: Vec::new(),
+            device_problem: None,
+            changes_desktop: false,
+            language: language::LanguageState::default(),
+            audio: audio::AudioModels::install(&window.global::<Play>()),
+            design: design::DesignState::default(),
+            data: data::DataState::install(&window.global::<Data>(), folder.clone()),
+            pages: pages::PagesState::install(
+                &window.global::<Pages>(),
+                folder.as_ref().map(|folder| folder.join("pages.json")),
+            ),
+            play: play::PlayState::install(&window.global::<Play>(), folder),
+        }));
+
+        controller.borrow().rgbpx.attach(&octo);
+        let c = &controller;
+        connect!(c, octo, on_set, |this, name, value| this
+            .set_by_name(&name, value));
+        connect!(c, octo, on_select_led, |this, controller| this
+            .select_led(controller));
+        connect!(c, octo, on_add_led, |this, strip| this.add_led(strip));
+        connect!(c, octo, on_remove_led, |this, controller| this
+            .remove_led(controller));
+        connect!(c, octo, on_duplicate_led, |this, controller| this
+            .duplicate_led(controller));
+        connect!(c, octo, on_move_led, |this, controller, first| this
+            .move_led(controller, first));
+        connect!(c, octo, on_resize_led, |this, controller, first, count| {
+            this.resize_led(controller, first, count)
+        });
+        connect!(c, octo, on_set_led_setting, |this, key, value| this
+            .set_led_setting(&key, &value));
+        connect!(c, octo, on_open_strip_override, |this, strip| this
+            .open_strip_override(strip));
+        connect!(
+            c,
+            octo,
+            on_set_strip_override_setting,
+            |this, key, value| this.set_strip_override_setting(&key, &value)
+        );
+        connect!(c, octo, on_set_fan, |this, fan, key, value| this
+            .set_by_name(&format!("fan{}.{key}", fan + 1), value));
+        connect!(c, octo, on_set_name, |this, slot, name| this
+            .set_name(&slot, &name));
+        connect!(c, octo, on_set_controller_speed, |this, fan, speed| this
+            .set_controller_speed(fan, speed));
+        connect!(c, octo, on_set_host_source, |this, sensor, id| this
+            .set_host_source(sensor, &id));
+        connect!(
+            c,
+            octo,
+            on_set_software_scale,
+            |this, sensor, scale, offset| this.set_software_scale(sensor, scale, offset)
+        );
+        connect!(
+            c,
+            octo,
+            on_set_flow_sensor,
+            |this, sensor, coolant, fittings| this.set_flow_sensor(sensor, coolant, fittings)
+        );
+        connect!(c, octo, on_set_device_description, |this, text| this.send(
+            Request::SetDeviceDescription {
+                description: text.to_string(),
+            },
+            Awaiting::Other,
+        ));
+        window
+            .global::<crate::TextLimit>()
+            .on_clip(|text, length| clip_text(&text, length).into());
+        connect!(c, octo, on_switch_profile, |this, profile| this
+            .profile_request(profile, true));
+        connect!(c, octo, on_set_pump, |this, fan, on| this.set_pump(fan, on));
+        connect!(c, octo, on_put_profile_back, |this| {
+            if let Some(notice) = &this.changed_notice {
+                let profile = i32::from(notice.profile);
+                this.profile_request(profile, true);
+            }
+        });
+        connect!(c, octo, on_keep_device_settings, |this| this
+            .send(Request::KeepDeviceSettings, Awaiting::Other));
+        connect!(c, octo, on_save_profile, |this, profile| this
+            .profile_request(profile, false));
+        connect!(c, octo, on_confirm_import, |this| this.confirm_import());
+        connect!(c, octo, on_cancel_import, |this| this.cancel_import());
+        connect!(c, octo, on_rename_profile, |this, profile, name| {
+            if let Ok(profile) = u8::try_from(profile) {
+                this.send(
+                    Request::RenameProfile {
+                        profile,
+                        name: name.to_string(),
+                    },
+                    Awaiting::Other,
+                );
+            }
+        });
+        connect!(c, octo, on_fan_selected, |this| {
+            this.override_draft = None;
+            this.drag = None;
+            this.dragged = None;
+            this.held_axis = None;
+            this.choose_curve_point(0);
+            this.refresh_static();
+            this.refresh_history();
+        });
+        connect!(c, octo, on_fan_history_resized, |this, width, height| {
+            this.history_plot = (width, height);
+            this.refresh_history();
+        });
+        connect!(c, octo, on_curve_resized, |this, width, height| {
+            this.curve_plot = (width, height);
+            this.refresh_curve();
+        });
+        connect!(c, octo, on_curve_pressed, |this, x, y| this
+            .curve_pressed(x, y));
+        connect!(c, octo, on_curve_dragged, |this, x, y| this
+            .curve_dragged(x, y));
+        connect!(c, octo, on_curve_released, |this| this.curve_released());
+        connect!(c, octo, on_set_override_setting, |this, key, value| this
+            .set_override_setting(&key, &value));
+        connect!(c, octo, on_pick_override, |this, id| this
+            .pick_override(&id));
+        connect!(c, octo, on_stop_picking_override, |this| this
+            .stop_picking_override());
+        connect!(
+            c,
+            octo,
+            on_make_curve,
+            |this, from, to, low, high, shape| this.make_curve(from, to, low, high, shape)
+        );
+        let app = window.global::<App>();
+        connect!(c, app, on_dismiss_problem, |this| this.problem(""));
+        connect!(c, app, on_stop_service, |this| this.stop_service());
+        connect!(c, app, on_start_service, |this, safe_mode| this
+            .start_service(safe_mode));
+
+        let data = window.global::<Data>();
+        connect!(c, data, on_search, |this, text| this.search(&text));
+        connect!(c, data, on_toggle_folder, |this, path| this
+            .toggle_folder(&path));
+        connect!(c, data, on_select, |this, id| this.select_value(&id));
+        connect!(c, data, on_chart_resized, |this, width, height| this
+            .quick_chart_resized(width, height));
+        connect!(c, data, on_log_selected, |this| this.log_selected());
+        connect!(c, data, on_add_log, |this| this.add_log());
+        connect!(c, data, on_delete_log, |this| this.delete_log());
+        connect!(c, data, on_clear_log, |this| this.clear_log());
+        connect!(c, data, on_set_log_setting, |this, key, value| this
+            .set_log_setting(&key, &value));
+        connect!(c, data, on_toggle_logged, |this, id| this
+            .toggle_logged(&id));
+        connect!(c, data, on_zoom_to, |this, x0, y0, x1, y1| this
+            .zoom_to(x0, y0, x1, y1));
+        connect!(c, data, on_zoom_reset, |this| this.zoom_reset());
+        connect!(c, data, on_zoom, |this, factor, at| this.zoom(factor, at));
+        connect!(c, data, on_pan, |this, dx, dy| this.pan(dx, dy));
+        connect!(c, data, on_pointer_at, |this, x| this.pointer_at(x));
+        connect!(c, data, on_close_chart, |this| this.close_chart());
+        connect!(c, data, on_source_selected, |this| this.source_selected());
+        connect!(c, data, on_set_source_setting, |this, key, value| this
+            .set_source_setting(&key, &value));
+        connect!(c, data, on_answer, |this, yes| this.answer(yes));
+        connect!(c, data, on_setup_tab_chosen, |this| this.refresh_lines());
+        connect!(c, data, on_set_setup_setting, |this, key, value| this
+            .set_setup_setting(&key, &value));
+        connect!(c, data, on_line_selected, |this| this.line_selected());
+        connect!(c, data, on_set_line_setting, |this, key, value| this
+            .set_line_setting(&key, &value));
+        connect!(c, data, on_remove_line, |this, index| this
+            .remove_line(index));
+        connect!(c, data, on_log_resized, |this, width, height| this
+            .log_chart_resized(width, height));
+        connect!(c, data, on_refresh_log, |this| this.query_log());
+        connect!(c, data, on_chart_clicked, |this, x, y| this
+            .chart_clicked(x, y));
+        connect!(c, data, on_set_mark_text, |this, index, text| this
+            .set_mark_text(index, &text));
+        connect!(c, data, on_save_chart, |this, name| this.save_chart(&name));
+        connect!(c, data, on_load_chart, |this, index| this.load_chart(index));
+        connect!(c, data, on_delete_chart, |this, index| this
+            .delete_chart(index));
+        connect!(c, data, on_export_selected, |this| this.refresh_exports());
+        connect!(c, data, on_add_export, |this| this.add_export());
+        connect!(c, data, on_delete_export, |this| this.delete_export());
+        connect!(c, data, on_set_export_setting, |this, key, value| this
+            .set_export_setting(&key, &value));
+        connect!(c, data, on_toggle_exported, |this, id| this
+            .toggle_exported(&id));
+
+        let pages = window.global::<Pages>();
+        connect!(c, pages, on_show, |this, index| this.show_page(index));
+        connect!(c, pages, on_add_page, |this| this.add_page());
+        connect!(c, pages, on_delete_page, |this| this.delete_page());
+        connect!(c, pages, on_rename_page, |this, name| this
+            .rename_page(&name));
+        connect!(c, pages, on_move_page, |this, index, by| this
+            .move_page(index, by));
+        connect!(c, pages, on_add_element, |this, kind, id| this
+            .add_element(kind, &id));
+        connect!(c, pages, on_select, |this, index, extend| this
+            .select(index, extend));
+        connect!(c, pages, on_move_selected, |this, dx, dy| this
+            .move_selected(dx, dy));
+        connect!(c, pages, on_resize_element, |this, index, w, h| this
+            .resize_element(index, w, h));
+        connect!(c, pages, on_delete_selected, |this| this.delete_selected());
+        connect!(c, pages, on_duplicate_selected, |this| this
+            .duplicate_selected());
+        connect!(c, pages, on_raise_selected, |this| this
+            .restack_selected(true));
+        connect!(c, pages, on_lower_selected, |this| this
+            .restack_selected(false));
+        connect!(c, pages, on_set_property, |this, key, value| this
+            .set_element_property(&key, &value));
+        connect!(c, pages, on_bind_selected, |this, id| this
+            .bind_selected(&id));
+        connect!(c, pages, on_dismiss_notice, |this| this.dismiss_notice());
+        connect!(c, pages, on_control_used, |this, index, hundredths| this
+            .control_used(index, hundredths));
+        connect!(c, pages, on_edit_finished, |this| this.edit_finished());
+        pages::connect_editing(c, &pages);
+
+        let play = window.global::<Play>();
+        connect!(c, play, on_set_input_setting, |this, key, value| this
+            .set_input_setting(&key, &value));
+        connect!(c, play, on_set_input_now, |this, steps| this
+            .set_input_now(steps));
+        connect!(c, play, on_selection_changed, |this| this
+            .play_selection_changed());
+        connect!(c, play, on_add_item, |this, kind| this.add_item(kind));
+        connect!(c, play, on_delete_item, |this, kind| this.delete_item(kind));
+        connect!(c, play, on_run_action, |this| this.run_action());
+        connect!(c, play, on_add_block, |this, kind| this.add_block(kind));
+        connect!(c, play, on_select_block, |this, id| this.select_block(id));
+        connect!(c, play, on_test_block, |this, id| this.test_block(id));
+        connect!(c, play, on_move_block, |this, id, x, y| this
+            .move_block(id, x, y));
+        connect!(c, play, on_move_finished, |this| this.move_finished());
+        connect!(c, play, on_delete_block, |this| this.delete_block());
+        connect!(c, play, on_wire_dropped, |this, from, x, y| this
+            .wire_dropped(from, x, y));
+        connect!(c, play, on_unwire, |this, id, port| this.unwire(id, port));
+        connect!(c, play, on_set_port, |this, id, port, text| this
+            .set_port(id, port, &text));
+        connect!(c, play, on_set_block_setting, |this, key, value| this
+            .set_block_setting(&key, &value));
+        connect!(c, play, on_pick, |this, id| this.pick(&id));
+        connect!(c, play, on_profile_selected, |this| this
+            .refresh_profiles_page());
+        connect!(c, play, on_switch_global, |this, profile| this
+            .switch_global(profile));
+        connect!(c, play, on_set_profile_setting, |this, key, value| this
+            .set_profile_setting(&key, &value));
+        connect!(c, play, on_set_rule_setting, |this, key, value| this
+            .set_rule_setting(&key, &value));
+        connect!(c, play, on_set_hotkey_setting, |this, key, value| this
+            .set_hotkey_setting(&key, &value));
+        connect!(c, play, on_set_app_setting, |this, key, value| this
+            .set_app_setting(&key, &value));
+        connect!(c, app, on_move_device, |this, place, by| this
+            .move_device(place, by));
+        connect!(c, app, on_take_screenshot, |this| this.take_screenshot());
+        connect!(c, app, on_open_screenshots, |this| this
+            .open_folder_of("screenshots"));
+        connect!(c, play, on_set_service_setting, |this, key, value| this
+            .set_service_setting(&key, &value));
+        connect!(c, play, on_set_audio_setting, |this, key, value| this
+            .set_audio_setting(&key, &value));
+        connect!(c, play, on_set_account_setting, |this, key, value| this
+            .set_account_setting(&key, &value));
+        connect!(c, play, on_refresh_event_log, |this| this
+            .refresh_event_log());
+        connect!(c, play, on_switch_event_log, |this, index, on| this
+            .switch_event_log(index, on));
+        connect!(c, play, on_show_event_log, |this, index| this
+            .show_event_log(index));
+        connect!(c, play, on_open_event_log, |this, index| this
+            .open_event_log(index));
+        connect!(c, play, on_set_autostart, |this, enabled| this
+            .set_autostart(enabled));
+        {
+            let mut this = controller.borrow_mut();
+            this.show_design();
+            this.refresh_app_settings();
+            this.refresh_service_settings();
+            this.refresh_accounts();
+            this.refresh_profiles_page();
+            this.refresh_hotkeys();
+        }
+        controller.borrow_mut().refresh_pages();
+        if controller.borrow().pages.opens_on().is_none() {
+            window.set_page(crate::Page::Blank);
+        }
+        controller
+    }
+
+    pub fn set_backend(&mut self, backend: Box<dyn Backend>) {
+        self.backend = Some(backend);
+    }
+
+    fn send(&mut self, request: Request, kind: Awaiting) {
+        if let Some(backend) = &self.backend {
+            backend.send(request);
+            self.awaiting.push_back(kind);
+        }
+    }
+
+    pub fn problem(&mut self, message: &str) {
+        if !message.is_empty()
+            && let Some(folder) = &self.events_folder
+        {
+            EventLog::of(Category::Window, folder, self.play.ui.log_window).note(message);
+        }
+        if let Some(window) = self.window.upgrade() {
+            window.global::<App>().set_problem(message.into());
+        }
+    }
+
+    pub fn shown(&self) -> Option<(&Settings, &Names)> {
+        Some((self.shown.as_ref()?, self.names.as_ref()?))
+    }
+
+    pub fn device(&self) -> Option<&DeviceInfo> {
+        self.device.as_ref()
+    }
+
+    pub fn handle(&mut self, incoming: Incoming) {
+        match incoming {
+            Incoming::Connected => {
+                self.forget_requests();
+                self.service_reached();
+                self.set_service_connected(true);
+            }
+            Incoming::Disconnected => {
+                self.forget_requests();
+                self.forget_device();
+                self.history.clear();
+                self.set_service_connected(false);
+                self.refresh_static();
+                self.refresh_live();
+            }
+            Incoming::Event(event) => self.event(event),
+        }
+    }
+
+    fn set_service_connected(&self, connected: bool) {
+        if let Some(window) = self.window.upgrade() {
+            let app = window.global::<App>();
+            app.set_service_connected(connected);
+            if connected {
+                app.set_service_stopped(false);
+                app.set_service_starting(false);
+            }
+        }
+    }
+
+    fn stop_service(&mut self) {
+        if let Some(backend) = &self.backend {
+            backend.stop_service();
+        }
+        if let Some(window) = self.window.upgrade() {
+            let app = window.global::<App>();
+            app.set_service_stopped(true);
+            app.set_service_starting(false);
+        }
+    }
+
+    fn start_service(&mut self, safe_mode: bool) {
+        if let Some(backend) = &self.backend {
+            backend.start_service(safe_mode);
+        }
+        if let Some(window) = self.window.upgrade() {
+            let app = window.global::<App>();
+            app.set_service_stopped(false);
+            app.set_service_starting(true);
+        }
+    }
+
+    fn forget_requests(&mut self) {
+        self.awaiting.clear();
+        self.pending.clear();
+        self.settings_in_flight = false;
+        self.names_in_flight = 0;
+    }
+
+    fn forget_device(&mut self) {
+        self.device = None;
+        self.confirmed = None;
+        self.shown = None;
+        self.names_confirmed = None;
+        self.names = None;
+        self.drag = None;
+        self.dragged = None;
+        self.held_axis = None;
+        self.description.clear();
+        self.flow_other = false;
+        self.pump_marks.clear();
+        self.changed_notice = None;
+        self.refresh_changed_notice();
+        self.import_offer = None;
+        if let Some(window) = self.window.upgrade() {
+            window.global::<Octo>().set_device_description("".into());
+            window.global::<Octo>().set_import_offered(false);
+            window
+                .global::<crate::App>()
+                .set_device_description("".into());
+        }
+    }
+
+    fn event(&mut self, event: Event) {
+        match event {
+            Event::Device { device } => {
+                if device.is_none() {
+                    self.forget_requests();
+                    self.forget_device();
+                }
+                if let Some(known) = device.as_ref().map(|device| &device.name)
+                    && !known.is_empty()
+                    && *known != self.play.ui.known_device
+                {
+                    self.play.ui.known_device.clone_from(known);
+                    self.save_ui();
+                }
+                self.device = device;
+                self.refresh_device_names();
+                self.refresh_static();
+            }
+            Event::Devices { devices } => {
+                self.seen = devices;
+                self.refresh_device_names();
+            }
+            Event::DeviceProblem { message } => {
+                self.device_problem = Some(message);
+                self.refresh_device_problem();
+            }
+            Event::Settings { report } => {
+                let settings =
+                    hex::decode(&report).and_then(|bytes| Settings::from_report(&bytes).ok());
+                let Some(settings) = settings else {
+                    self.problem(&tr(
+                        "The service sent settings this version does not understand.",
+                    ));
+                    return;
+                };
+                self.confirmed = Some(settings);
+                if !self.settings_in_flight && self.pending.is_empty() {
+                    self.shown.clone_from(&self.confirmed);
+                    self.refresh_static();
+                }
+            }
+            Event::Names { report } => {
+                let names = hex::decode(&report).and_then(|bytes| Names::from_report(&bytes).ok());
+                let Some(names) = names else {
+                    self.problem(&tr(
+                        "The service sent names this version does not understand.",
+                    ));
+                    return;
+                };
+                self.names_confirmed = Some(names);
+                if self.names_in_flight == 0 {
+                    self.names.clone_from(&self.names_confirmed);
+                    self.refresh_static();
+                    self.refresh_changed_notice();
+                }
+            }
+            Event::Sample(sample) => {
+                self.history.push_back(moment(sample));
+                while self.history.len() > HISTORY_LEN {
+                    self.history.pop_front();
+                }
+                self.refresh_live();
+                self.follow_event_log();
+            }
+            Event::Hello { version } => {
+                if let Some(window) = self.window.upgrade() {
+                    window
+                        .global::<Play>()
+                        .set_service_version(version.as_str().into());
+                }
+                let own = env!("CARGO_PKG_VERSION");
+                match version_numbers(&version).cmp(&version_numbers(own)) {
+                    std::cmp::Ordering::Less => self.send(Request::Quit, Awaiting::Other),
+                    // i18n: {0} and {1} are version numbers
+                    std::cmp::Ordering::Greater => self.problem(&trf(
+                        "The Coldplate service that is running is version {0}, newer than this window \
+                         ({1}). Close Coldplate and start it again to get the window that goes with it.",
+                        &[&version, &own],
+                    )),
+                    std::cmp::Ordering::Equal => {}
+                }
+            }
+            Event::Logs { logs } => self.logs_arrived(logs),
+            Event::Exports { exports, problems } => self.exports_arrived(exports, problems),
+            Event::LogData { query, series } => self.log_data_arrived(query, series),
+            Event::LogValue {
+                query,
+                first,
+                last,
+                count,
+            } => self.log_value_arrived(query, first, last, count),
+            Event::Inputs { inputs } => self.inputs_arrived(inputs),
+            Event::VirtualSensors { sensors } => self.virtual_sensors_arrived(sensors),
+            Event::Actions { actions, fired } => self.actions_arrived(actions, fired),
+            Event::Blocks { sensors, actions } => self.blocks_arrived(sensors, actions),
+            Event::GlobalProfiles { profiles, active } => {
+                self.global_profiles_arrived(profiles, active);
+            }
+            Event::Rules { met } => self.rules_arrived(met),
+            Event::ShowPage { page, desktop } => self.show_page_asked(&page, desktop),
+            Event::Hotkeys { hotkeys, bound } => self.hotkeys_arrived(hotkeys, bound),
+            Event::Overrides { overrides } => self.overrides_arrived(overrides),
+            Event::Service {
+                settings,
+                shutdowns,
+            } => self.service_arrived(settings, shutdowns),
+            Event::Accounts { accounts } => self.accounts_arrived(accounts),
+            Event::AccountTest {
+                kind,
+                name,
+                problem,
+            } => self.account_tested(kind, name, problem),
+            Event::LogExported { path, problem } => self.source_exported(&path, problem),
+            Event::History { samples } => {
+                self.history = samples.into_iter().map(moment).collect();
+                while self.history.len() > HISTORY_LEN {
+                    self.history.pop_front();
+                }
+                self.refresh_live();
+            }
+            Event::HostSensors { sensors } => {
+                self.host_sensors = sensors;
+                self.refresh_static();
+            }
+            Event::SoftwareSensors {
+                sources,
+                scaling,
+                units,
+            } => {
+                self.host_sources = sources;
+                self.host_scaling = scaling;
+                self.host_units = units;
+                self.refresh_static();
+            }
+            Event::DeviceDescription { description } => {
+                self.description = description;
+                if let Some(window) = self.window.upgrade() {
+                    window
+                        .global::<Octo>()
+                        .set_device_description(self.description.as_str().into());
+                    window
+                        .global::<crate::App>()
+                        .set_device_description(self.description.trim().into());
+                }
+                self.refresh_static();
+            }
+            Event::Profiles {
+                saved,
+                device_matches_active,
+                names,
+            } => {
+                self.profiles_saved = saved;
+                self.profile_names = names;
+                self.profile_matches = device_matches_active;
+                self.refresh_profiles();
+                self.refresh_profiles_page();
+            }
+            Event::PumpMarks { marks } => {
+                self.pump_marks = marks;
+                self.refresh_static();
+            }
+            Event::DeviceChanged { notice } => {
+                self.changed_notice = notice;
+                self.refresh_changed_notice();
+            }
+            Event::Done => self.answered(None),
+            Event::Failed { message } => self.answered(Some(message)),
+        }
+    }
+
+    fn set_pump(&mut self, fan: i32, on: bool) {
+        let (Some(fan), Some(names)) = (fan_at(fan), &self.names) else {
+            return;
+        };
+        let pump = (on != is_pump(None, &names.get(NameSlot::Fan(fan)))).then_some(on);
+        self.send(
+            Request::MarkPump {
+                fan: fan.number() as u8,
+                pump,
+            },
+            Awaiting::Other,
+        );
+    }
+
+    fn refresh_changed_notice(&mut self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let octo = window.global::<Octo>();
+        let Some(notice) = &self.changed_notice else {
+            octo.set_changed_notice("".into());
+            return;
+        };
+        let names = self.names.clone();
+        let name = |fan: u8| match (&names, Fan::from_number(usize::from(fan))) {
+            (Some(names), Some(fan)) => names.get(NameSlot::Fan(fan)),
+            // i18n: {0} is the number of a fan output, when its name is not known
+            _ => trf("output {0}", &[&fan]),
+        };
+        octo.set_changed_notice(notice.text(&name).into());
+        octo.set_changed_profile(i32::from(notice.profile));
+    }
+
+    fn answered(&mut self, failure: Option<String>) {
+        if let Some(message) = &failure {
+            self.problem(message);
+        }
+        match self.awaiting.pop_front() {
+            Some(Awaiting::Settings) => {
+                self.settings_in_flight = false;
+                if failure.is_some() {
+                    self.pending.clear();
+                }
+                self.flush_settings();
+                if !self.settings_in_flight {
+                    self.shown.clone_from(&self.confirmed);
+                    self.refresh_static();
+                }
+            }
+            Some(Awaiting::Name) => {
+                self.names_in_flight = self.names_in_flight.saturating_sub(1);
+                if self.names_in_flight == 0 {
+                    self.names.clone_from(&self.names_confirmed);
+                    self.refresh_static();
+                }
+            }
+            Some(Awaiting::Play) => {
+                if failure.is_some() {
+                    self.play_refused();
+                }
+            }
+            Some(Awaiting::AccountTest(kind, name)) => {
+                if let Some(message) = failure {
+                    self.account_test_refused(kind, name, message);
+                }
+            }
+            Some(Awaiting::Other) | None => {}
+        }
+    }
+
+    pub fn change_settings(&mut self, changes: &[(Setting, i32)]) {
+        let Some(shown) = &mut self.shown else {
+            return;
+        };
+        let mut refused = None;
+        let mut changed = false;
+        for &(setting, value) in changes {
+            if shown.get(setting) == value {
+                continue;
+            }
+            if let Err(error) = shown.set(setting, value) {
+                refused = Some(error.to_string());
+                continue;
+            }
+            changed = true;
+            let name = setting.to_string();
+            match self.pending.iter_mut().find(|change| change.name == name) {
+                Some(change) => change.value = value,
+                None => self.pending.push(SettingChange { name, value }),
+            }
+        }
+        if let Some(message) = refused {
+            self.problem(&message);
+        }
+        if changed {
+            self.refresh_static();
+            self.flush_settings();
+        }
+    }
+
+    fn flush_settings(&mut self) {
+        if self.settings_in_flight || self.pending.is_empty() {
+            return;
+        }
+        let changes = std::mem::take(&mut self.pending);
+        self.settings_in_flight = true;
+        self.send(Request::SetSettings { changes }, Awaiting::Settings);
+    }
+
+    fn set_by_name(&mut self, name: &str, value: i32) {
+        match name.parse::<Setting>() {
+            Ok(Setting::Mode(fan)) if value >= 3 => self.change_settings(&[
+                (Setting::Mode(fan), value),
+                (Setting::HoldMinimumPower(fan), 0),
+                (Setting::StartBoost(fan), 0),
+                (Setting::MinimumPower(fan), FOLLOWER_MINIMUM),
+                (Setting::MaximumPower(fan), 10_000),
+                (Setting::ChartMaximumSpeed(fan), FOLLOWER_CHART_SPEED),
+            ]),
+            Ok(Setting::CurveTemperature(fan, point)) => {
+                let Some(settings) = &self.shown else {
+                    return;
+                };
+                let curve = Self::curve_of(settings, fan);
+                let power = curve[point.index()].1;
+                let (moved, at) = curve::with_point_at(&curve, point.index(), (value, power));
+                let changes = Self::curve_changes(fan, &curve, &moved);
+                self.change_settings(&changes);
+                self.choose_curve_point(at);
+            }
+            Ok(setting) => self.change_settings(&[(setting, value)]),
+            Err(error) => self.problem(&error.to_string()),
+        }
+    }
+
+    fn set_name(&mut self, slot: &str, name: &str) {
+        let Ok(slot) = slot.parse::<NameSlot>() else {
+            return;
+        };
+        let name = name.trim();
+        let Some(names) = &mut self.names else {
+            return;
+        };
+        if names.get(slot) == name {
+            return;
+        }
+        if let Err(error) = names.set(slot, name) {
+            // i18n: {0} is what is wrong with the name, {1} a number of characters
+            self.problem(&trf(
+                "{0}. A name on the device holds up to {1} plain characters without accents.",
+                &[&error, &MAX_NAME_LEN],
+            ));
+            return;
+        }
+        self.names_in_flight += 1;
+        self.send(
+            Request::SetName {
+                slot: slot.to_string(),
+                name: name.to_string(),
+            },
+            Awaiting::Name,
+        );
+        self.refresh_static();
+    }
+
+    fn set_controller_speed(&mut self, fan: i32, speed: i32) {
+        let Some(fan) = fan_at(fan) else {
+            return;
+        };
+        let (p, i, d, reset_time, hysteresis) =
+            CONTROLLER_SPEEDS[(2 - speed.clamp(-2, 2)) as usize];
+        self.change_settings(&[
+            (Setting::FactorP(fan), p),
+            (Setting::FactorI(fan), i),
+            (Setting::FactorD(fan), d),
+            (Setting::ResetTime(fan), reset_time),
+            (Setting::Hysteresis(fan), hysteresis),
+        ]);
+    }
+
+    fn set_host_source(&mut self, sensor: i32, id: &str) {
+        let Ok(sensor) = u8::try_from(sensor) else {
+            return;
+        };
+        let source = (!id.is_empty()).then(|| id.to_string());
+        self.send(
+            Request::SetSoftwareSensor { sensor, source },
+            Awaiting::Other,
+        );
+    }
+
+    fn set_software_scale(&mut self, sensor: i32, scale: i32, offset: i32) {
+        let Ok(sensor) = u8::try_from(sensor) else {
+            return;
+        };
+        self.send(
+            Request::SetSoftwareSensorScale {
+                sensor,
+                scale: f64::from(scale) / 1000.0,
+                offset: f64::from(offset) / 1000.0,
+            },
+            Awaiting::Other,
+        );
+    }
+
+    fn set_flow_sensor(&mut self, sensor: i32, coolant: i32, fittings: i32) {
+        self.flow_small_fittings = fittings == 1;
+        let sensor = usize::try_from(sensor)
+            .ok()
+            .and_then(|index| FlowSensorType::ALL.get(index).copied());
+        let Some(sensor) = sensor else {
+            self.flow_other = true;
+            self.refresh_static();
+            return;
+        };
+        self.flow_other = false;
+        let coolant = usize::try_from(coolant)
+            .ok()
+            .and_then(|index| Coolant::ALL.get(index).copied())
+            .unwrap_or(Coolant::Water);
+        let choice = FlowSensorChoice {
+            sensor,
+            coolant,
+            small_fittings: self.flow_small_fittings,
+        };
+        self.change_settings(&[(Setting::FlowPulsesPerLitre, i32::from(choice.pulses()))]);
+        self.refresh_static();
+    }
+
+    fn flow_choice(&self, pulses: i32) -> (i32, i32, i32) {
+        let found = u16::try_from(pulses)
+            .ok()
+            .and_then(|pulses| FlowSensorChoice::from_pulses(pulses, self.flow_small_fittings))
+            .filter(|_| !self.flow_other);
+        let fittings = i32::from(self.flow_small_fittings);
+        match found {
+            Some(choice) => (
+                FlowSensorType::ALL
+                    .iter()
+                    .position(|sensor| *sensor == choice.sensor)
+                    .unwrap_or_default() as i32,
+                Coolant::ALL
+                    .iter()
+                    .position(|coolant| *coolant == choice.coolant)
+                    .unwrap_or_default() as i32,
+                i32::from(choice.small_fittings),
+            ),
+            None => (FlowSensorType::ALL.len() as i32, 1, fittings),
+        }
+    }
+
+    fn profile_request(&mut self, profile: i32, switch: bool) {
+        let Ok(profile) = u8::try_from(profile) else {
+            return;
+        };
+        let request = if switch {
+            Request::SwitchProfile { profile }
+        } else {
+            Request::SaveProfile { profile }
+        };
+        self.send(request, Awaiting::Other);
+    }
+
+    pub fn restore(&mut self, settings: &Settings, names: Option<&Names>) {
+        self.send(
+            Request::WriteSettings {
+                report: hex::encode(settings.as_report()),
+            },
+            Awaiting::Other,
+        );
+        let (Some(names), Some(current)) = (names, self.names.clone()) else {
+            return;
+        };
+        for slot in NameSlot::all() {
+            let name = names.get(slot);
+            if name != current.get(slot) {
+                self.set_name(&slot.to_string(), &name);
+            }
+        }
+    }
+
+    fn selected_fan(&self) -> Option<Fan> {
+        let window = self.window.upgrade()?;
+        fan_at(window.global::<Octo>().get_selected_fan())
+    }
+
+    fn curve_of(settings: &Settings, fan: Fan) -> Vec<(i32, i32)> {
+        CurvePoint::all()
+            .map(|point| {
+                (
+                    settings.get(Setting::CurveTemperature(fan, point)),
+                    settings.get(Setting::CurvePower(fan, point)),
+                )
+            })
+            .collect()
+    }
+
+    fn curve_axis(&self, settings: &Settings, fan: Fan) -> (f32, f32) {
+        if let Some(axis) = self.held_axis {
+            return axis;
+        }
+        let startup = settings.get(Setting::StartupTemperature(fan));
+        let temperatures = Self::curve_of(settings, fan)
+            .into_iter()
+            .map(|(temperature, _)| temperature)
+            .chain([startup]);
+        let (mut low, mut high) = (i32::MAX, i32::MIN);
+        for temperature in temperatures {
+            low = low.min(temperature);
+            high = high.max(temperature);
+        }
+        let low = (low as f32 / 100.0).floor() - 1.0;
+        let high = (high as f32 / 100.0).ceil() + 1.0;
+        (low, high.max(low + 2.0))
+    }
+
+    fn curve_pressed(&mut self, x: f32, y: f32) {
+        let (Some(fan), Some(settings)) = (self.selected_fan(), &self.shown) else {
+            return;
+        };
+        let (low, high) = self.curve_axis(settings, fan);
+        let (width, height) = self.curve_plot;
+        let to_x = |temperature: i32| (temperature as f32 / 100.0 - low) / (high - low) * width;
+        let to_y = |power: i32| (1.0 - power as f32 / 100.0 / CURVE_TOP) * height;
+        let (pointer_x, pointer_y) = (x * width, y * height);
+
+        let nearest = Self::curve_of(settings, fan)
+            .into_iter()
+            .enumerate()
+            .map(|(index, (temperature, power))| {
+                let distance = (to_x(temperature) - pointer_x).hypot(to_y(power) - pointer_y);
+                (index, distance)
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        let startup = to_x(settings.get(Setting::StartupTemperature(fan)));
+        self.drag = match nearest {
+            Some((index, distance)) if distance <= 16.0 => Some(Drag::Point(index)),
+            _ if (startup - pointer_x).abs() <= 8.0 => Some(Drag::Start),
+            _ => None,
+        };
+        if let Some(Drag::Point(index)) = self.drag {
+            self.choose_curve_point(index);
+        }
+        self.dragged = None;
+        self.held_axis = self.drag.map(|_| (low, high));
+    }
+
+    fn curve_dragged(&mut self, x: f32, y: f32) {
+        let (Some(_), Some(fan), Some(settings)) = (self.drag, self.selected_fan(), &self.shown)
+        else {
+            return;
+        };
+        let (low, high) = self.curve_axis(settings, fan);
+        let temperature = ((low + x.clamp(0.0, 1.0) * (high - low)) * 100.0).round() as i32;
+        let power = ((1.0 - y.clamp(0.0, 1.0)) * CURVE_TOP * 100.0).round() as i32;
+        self.dragged = Some((
+            temperature.clamp(curve::LOWEST, curve::HIGHEST),
+            power.clamp(0, 10_000),
+        ));
+        self.refresh_curve();
+    }
+
+    fn curve_released(&mut self) {
+        let (drag, dragged) = (self.drag.take(), self.dragged.take());
+        self.held_axis = None;
+        if let (Some(drag), Some((temperature, power)), Some(fan), Some(settings)) =
+            (drag, dragged, self.selected_fan(), &self.shown)
+        {
+            let changes = match drag {
+                Drag::Start => vec![(Setting::StartupTemperature(fan), temperature)],
+                Drag::Point(index) => {
+                    let curve = Self::curve_of(settings, fan);
+                    let (moved, at) = curve::with_point_at(&curve, index, (temperature, power));
+                    self.choose_curve_point(at);
+                    Self::curve_changes(fan, &curve, &moved)
+                }
+            };
+            self.change_settings(&changes);
+        }
+        self.refresh_curve();
+    }
+
+    fn choose_curve_point(&self, index: usize) {
+        if let Some(window) = self.window.upgrade() {
+            let index = index.min(curve::POINTS - 1) as i32;
+            window.global::<Octo>().set_curve_selected(index);
+        }
+    }
+
+    fn curve_changes(fan: Fan, curve: &[(i32, i32)], wanted: &[(i32, i32)]) -> Vec<(Setting, i32)> {
+        let mut changes = Vec::new();
+        for ((point, was), now) in CurvePoint::all().zip(curve).zip(wanted) {
+            if was.0 != now.0 {
+                changes.push((Setting::CurveTemperature(fan, point), now.0));
+            }
+            if was.1 != now.1 {
+                changes.push((Setting::CurvePower(fan, point), now.1));
+            }
+        }
+        changes
+    }
+
+    fn shown_curve(&self, settings: &Settings, fan: Fan) -> (Vec<(i32, i32)>, i32) {
+        let curve = Self::curve_of(settings, fan);
+        let startup = settings.get(Setting::StartupTemperature(fan));
+        match (self.drag, self.dragged) {
+            (Some(Drag::Point(index)), Some(point)) => {
+                (curve::with_point(&curve, index, point), startup)
+            }
+            (Some(Drag::Start), Some((temperature, _))) => (curve, temperature),
+            _ => (curve, startup),
+        }
+    }
+
+    fn make_curve(&mut self, from: i32, to: i32, low: i32, high: i32, shape: i32) {
+        let Some(fan) = self.selected_fan() else {
+            return;
+        };
+        if to < from {
+            return;
+        }
+        let (points, startup) = curve::automatic(from, to, low, high, shape);
+        let mut changes = Vec::new();
+        for (point, (temperature, power)) in CurvePoint::all().zip(points) {
+            changes.push((Setting::CurveTemperature(fan, point), temperature));
+            changes.push((Setting::CurvePower(fan, point), power));
+        }
+        changes.push((Setting::StartupTemperature(fan), startup));
+        self.change_settings(&changes);
+    }
+
+    fn latest(&self) -> Option<&Status> {
+        self.history.back()?.status.as_ref()
+    }
+
+    fn host_of(&self, sensor: SoftwareSensor) -> Option<(usize, &HostSensorInfo)> {
+        let id = self.host_sources.get(sensor.index())?.as_ref()?;
+        self.host_sensors
+            .iter()
+            .enumerate()
+            .find(|(_, host)| &host.id == id)
+    }
+
+    fn software_unit(&self, sensor: SoftwareSensor) -> Option<Unit> {
+        self.host_of(sensor)
+            .map(|(_, host)| host.unit)
+            .or_else(|| self.host_units.get(sensor.index()).copied().flatten())
+    }
+
+    fn source_unfed(&self, raw: i32) -> bool {
+        match usize::try_from(raw) {
+            Ok(index @ 5..=20) => SoftwareSensor::new(index - 5)
+                .and_then(|sensor| self.host_of(sensor))
+                .is_some_and(|(_, host)| !values::fed_in_hundredths(host.unit)),
+            _ => false,
+        }
+    }
+
+    fn software_value(&self, sensor: SoftwareSensor) -> String {
+        let value = self
+            .latest()
+            .and_then(|status| status.software_sensors[sensor.index()]);
+        let unit = self
+            .host_of(sensor)
+            .map(|(_, host)| values::held_unit(host.unit));
+        match (value, unit) {
+            (Some(value), Some(Unit::Celsius)) => {
+                self.device_temperature_text(Some(i32::from(value.0)))
+            }
+            (Some(value), Some(unit)) if values::fed_in_hundredths(unit) => {
+                host_text(Some(i64::from(value.0)), unit)
+            }
+            (Some(value), Some(unit)) => host_text(Some(i64::from(value.0) * 100), unit),
+            (Some(value), None) => format!("{:.1}", value.celsius()),
+            (None, _) => NO_VALUE.to_string(),
+        }
+    }
+
+    fn source_name(&self, names: &Names, raw: i32) -> String {
+        match usize::try_from(raw) {
+            Ok(index @ 0..=3) => TemperatureSensor::new(index)
+                .map(|sensor| names.get(NameSlot::TemperatureSensor(sensor))),
+            Ok(index @ 5..=20) => SoftwareSensor::new(index - 5)
+                .map(|sensor| names.get(NameSlot::SoftwareSensor(sensor))),
+            _ => None,
+        }
+        .unwrap_or_else(|| {
+            if raw == SOURCE_NONE {
+                tr("No source")
+            } else {
+                // i18n: a source of a fan's controller that has no name: {0} is its number
+                trf("Source {0}", &[&raw])
+            }
+        })
+    }
+
+    fn source_raw(&self, raw: i32) -> Option<i16> {
+        let status = self.latest()?;
+        match usize::try_from(raw).ok()? {
+            index @ 0..=3 => status.temperatures[index].map(|value| value.0),
+            index @ 5..=20 => status.software_sensors[index - 5].map(|value| value.0),
+            _ => None,
+        }
+    }
+
+    fn source_value(&self, raw: i32) -> String {
+        match usize::try_from(raw) {
+            Ok(index @ 5..=20) => SoftwareSensor::new(index - 5)
+                .map_or_else(String::new, |sensor| self.software_value(sensor)),
+            Ok(0..=3) => self.device_temperature_text(self.source_raw(raw).map(i32::from)),
+            _ => String::new(),
+        }
+    }
+
+    fn refresh_device_problem(&self) {
+        if let (Some(reason), Some(window)) = (&self.device_problem, self.window.upgrade()) {
+            window
+                .global::<Octo>()
+                .set_problem(device_problem_text(reason).into());
+        }
+    }
+
+    pub fn refresh_static(&mut self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let octo = window.global::<Octo>();
+        self.refresh_device_problem();
+
+        let folder = self
+            .device
+            .as_ref()
+            .map(|device| values::device_folder(&device.serial, &self.description));
+        let named = match (folder.as_deref(), &self.names) {
+            (Some(folder), Some(names)) => Some((folder, names)),
+            _ => None,
+        };
+        self.catalogue = values::catalogue(&self.host_sensors, named, &self.host_sources);
+        self.unlisted = values::unlisted_software_sensors(named, &self.host_sources);
+        self.apply_units();
+        self.make_starter_page();
+        self.refresh_play();
+        self.refresh_rows();
+        self.refresh_quick_view();
+        self.refresh_pages();
+        self.refresh_lines();
+        self.refresh_sources();
+
+        let (Some(device), Some(settings), Some(names)) = (&self.device, &self.shown, &self.names)
+        else {
+            octo.set_connected(false);
+            return;
+        };
+        octo.set_serial(device.serial.as_str().into());
+        octo.set_firmware(device.firmware.to_string().into());
+        octo.set_hardware(device.hardware.to_string().into());
+
+        let fans: Vec<FanConfig> = Fan::all()
+            .map(|fan| {
+                let get = |setting: Setting| settings.get(setting);
+                let source = get(Setting::Source(fan));
+                FanConfig {
+                    name: names.get(NameSlot::Fan(fan)).into(),
+                    mode: get(Setting::Mode(fan)),
+                    power: get(Setting::PowerPreset(fan)),
+                    source,
+                    source_name: self.source_name(names, source).into(),
+                    source_unfed: self.source_unfed(source),
+                    target: get(Setting::TargetTemperature(fan)),
+                    p: get(Setting::FactorP(fan)),
+                    i: get(Setting::FactorI(fan)),
+                    d: get(Setting::FactorD(fan)),
+                    reset_time: get(Setting::ResetTime(fan)),
+                    hysteresis: get(Setting::Hysteresis(fan)),
+                    startup: get(Setting::StartupTemperature(fan)),
+                    hold_min: get(Setting::HoldMinimumPower(fan)) != 0,
+                    start_boost: get(Setting::StartBoost(fan)) != 0,
+                    pump: is_pump(
+                        self.pump_marks.get(fan.index()).copied().flatten(),
+                        &names.get(NameSlot::Fan(fan)),
+                    ),
+                    min_power: get(Setting::MinimumPower(fan)),
+                    max_power: get(Setting::MaximumPower(fan)),
+                    fallback: get(Setting::FallbackPower(fan)),
+                    chart_max: get(Setting::ChartMaximumSpeed(fan)),
+                    alarm: get(Setting::FanSpeedAlarm(fan)) != 0,
+                    speed_choice: {
+                        let factors = (
+                            get(Setting::FactorP(fan)),
+                            get(Setting::FactorI(fan)),
+                            get(Setting::FactorD(fan)),
+                            get(Setting::ResetTime(fan)),
+                            get(Setting::Hysteresis(fan)),
+                        );
+                        CONTROLLER_SPEEDS
+                            .iter()
+                            .position(|speed| *speed == factors)
+                            .unwrap_or(CONTROLLER_SPEEDS.len()) as i32
+                    },
+                }
+            })
+            .collect();
+
+        let selected = fan_at(octo.get_selected_fan());
+        let follow: Vec<FollowChoice> = Fan::all()
+            .filter(|&fan| Some(fan) != selected && settings.get(Setting::Mode(fan)) < 3)
+            .map(|fan| FollowChoice {
+                mode: 3 + fan.index() as i32,
+                name: names.get(NameSlot::Fan(fan)).into(),
+            })
+            .collect();
+
+        octo.set_flow_pulses(settings.get(Setting::FlowPulsesPerLitre));
+        let (flow_sensor, flow_coolant, flow_fittings) =
+            self.flow_choice(settings.get(Setting::FlowPulsesPerLitre));
+        octo.set_flow_sensor(flow_sensor);
+        octo.set_flow_coolant(flow_coolant);
+        octo.set_flow_fittings(flow_fittings);
+        octo.set_flow_minds_fittings(
+            usize::try_from(flow_sensor)
+                .ok()
+                .and_then(|index| FlowSensorType::ALL.get(index))
+                .is_some_and(|sensor| sensor.minds_fittings()),
+        );
+        let flow_names: Vec<SharedString> = FlowSensorType::ALL
+            .iter()
+            .map(|sensor| SharedString::from(sensor.name()))
+            // i18n: the last choice of flow sensors: one whose pulses per litre are typed in
+            .chain([SharedString::from(trc("flow sensor", "Other"))])
+            .collect();
+        if !octo
+            .get_flow_sensor_names()
+            .iter()
+            .eq(flow_names.iter().cloned())
+        {
+            octo.set_flow_sensor_names(ModelRc::new(VecModel::from(flow_names)));
+        }
+        octo.set_flow_correction(settings.get(Setting::FlowCorrection));
+        octo.set_signal_output(settings.get(Setting::SignalOutput));
+        octo.set_flow_limit(settings.get(Setting::FlowAlarmLimit));
+        octo.set_flow_alarm(settings.get(Setting::FlowAlarm) != 0);
+        octo.set_led_brightness(settings.get(Setting::LedBrightness));
+        octo.set_led_strips(settings.get(Setting::LedStripsEnabled) != 0);
+        octo.set_active_profile(settings.get(Setting::ActiveProfile));
+
+        let history_for = selected.map(|fan| (fan, settings.get(Setting::ChartMaximumSpeed(fan))));
+
+        sync(&self.models.fans, fans);
+        sync(&self.models.follow, follow);
+        self.refresh_override_settings();
+        self.refresh_rgbpx();
+        self.refresh_sensors();
+        self.refresh_curve();
+        if history_for != self.history_drawn_for {
+            self.refresh_history();
+        }
+        octo.set_connected(true);
+    }
+
+    fn refresh_sensors(&mut self) {
+        let (Some(settings), Some(names)) = (&self.shown, &self.names) else {
+            return;
+        };
+        let status = self.latest();
+        let mut sensors = Vec::new();
+        let mut sources = Vec::new();
+        for sensor in TemperatureSensor::all() {
+            let slot = NameSlot::TemperatureSensor(sensor);
+            let value = self
+                .device_temperature_text(status.and_then(|status| {
+                    status.temperatures[sensor.index()].map(|t| i32::from(t.0))
+                }));
+            sources.push(SourceChoice {
+                raw: sensor.index() as i32,
+                name: names.get(slot).into(),
+                value: value.as_str().into(),
+            });
+            sensors.push(SensorInfo {
+                slot: slot.to_string().into(),
+                kind: 0,
+                number: sensor.number() as i32,
+                name: names.get(slot).into(),
+                value: value.into(),
+                offset: settings.get(Setting::TemperatureOffset(sensor)),
+                alarm: settings.get(Setting::TemperatureAlarm(sensor)) != 0,
+                limit: settings.get(Setting::TemperatureAlarmLimit(sensor)),
+                ..SensorInfo::default()
+            });
+        }
+        let flow = status.map_or(0, |status| status.flow_decilitres_per_hour);
+        sensors.push(SensorInfo {
+            slot: NameSlot::Flow.to_string().into(),
+            kind: 1,
+            number: 1,
+            name: names.get(NameSlot::Flow).into(),
+            value: self.device_flow_text(flow).into(),
+            ..SensorInfo::default()
+        });
+        for sensor in SoftwareSensor::all() {
+            let slot = NameSlot::SoftwareSensor(sensor);
+            let value = self.software_value(sensor);
+            let host = self.host_of(sensor).map(|(_, host)| host);
+            let scaling = self
+                .host_scaling
+                .get(sensor.index())
+                .copied()
+                .unwrap_or_default();
+            if self
+                .software_unit(sensor)
+                .is_some_and(values::controller_reads)
+            {
+                sources.push(SourceChoice {
+                    raw: 5 + sensor.index() as i32,
+                    name: names.get(slot).into(),
+                    value: value.as_str().into(),
+                });
+            }
+            sensors.push(SensorInfo {
+                slot: slot.to_string().into(),
+                kind: 2,
+                number: sensor.number() as i32,
+                name: names.get(slot).into(),
+                value: value.into(),
+                host_id: host.map_or_else(SharedString::new, |host| host.id.as_str().into()),
+                host_name: host.map_or_else(SharedString::new, |host| host.name.as_str().into()),
+                scale: thousandths(scaling.scale),
+                shift: thousandths(scaling.offset),
+                ..SensorInfo::default()
+            });
+        }
+        sync(&self.models.sensors, sensors);
+        sync(&self.models.sources, sources);
+    }
+
+    pub fn refresh_live(&mut self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let octo = window.global::<Octo>();
+
+        self.refresh_audio_levels();
+        let host_values = self.history.back().map(|moment| moment.host.as_slice());
+        let host: Vec<HostSensor> = self
+            .host_sensors
+            .iter()
+            .enumerate()
+            .map(|(index, sensor)| {
+                let value = host_values.and_then(|values| values.get(index).copied().flatten());
+                let measured = !["virtual/", "input/", "state/"]
+                    .iter()
+                    .any(|prefix| sensor.id.starts_with(prefix));
+                HostSensor {
+                    id: sensor.id.as_str().into(),
+                    name: match sensor.folder.last() {
+                        // i18n: a value of the computer on its own: {0} is what it measures (a processor, a
+                        // i18n: drive, "Time"), {1} the value's name
+                        Some(hardware) => trf("{0}: {1}", &[hardware, &sensor.name]),
+                        None => sensor.name.clone(),
+                    }
+                    .into(),
+                    value: if measured {
+                        measured_text(value, &sensor.id, sensor.unit)
+                    } else {
+                        host_text(value, sensor.unit)
+                    }
+                    .into(),
+                }
+            })
+            .collect();
+        let offered: Vec<HostSensor> = host
+            .iter()
+            .zip(&self.host_sensors)
+            .filter(|(_, sensor)| values::offered_to_software_sensors(sensor.unit))
+            .map(|(row, _)| row.clone())
+            .collect();
+        sync(&self.models.host, host);
+        sync(&self.models.host_offered, offered);
+
+        if let (Some(status), Some(settings)) = (self.latest(), &self.shown) {
+            let live: Vec<FanLive> = Fan::all()
+                .map(|fan| {
+                    let measured = status.fans[fan.index()];
+                    FanLive {
+                        rpm: i32::from(measured.rpm),
+                        output: i32::from(measured.power_centipercent),
+                        voltage: i32::from(measured.voltage_centivolts),
+                        current: i32::from(measured.current_milliamps),
+                        watts: i32::from(measured.power_centiwatts),
+                        controller: i32::from(measured.controller_centipercent),
+                        source_value: self.source_value(settings.get(Setting::Source(fan))).into(),
+                        no_speed: measured.no_speed,
+                        boosting: measured.boosting,
+                        input_offset: i32::from(measured.input_offset),
+                        output_offset: i32::from(measured.output_offset),
+                        output_scale: i32::from(measured.output_scale),
+                    }
+                })
+                .collect();
+            octo.set_supply(format!("{:.2} V", f32::from(status.supply_centivolts) / 100.0).into());
+            octo.set_total_power(
+                format!("{:.1} W", f32::from(status.total_power_centiwatts) / 100.0).into(),
+            );
+            sync(&self.models.fans_live, live);
+            let state = |now: bool, seen: bool| if now { 2 } else { i32::from(seen) };
+            let (now, seen) = (status.alarms_now, status.alarms_seen);
+            let mut states: Vec<i32> = (0..4)
+                .map(|sensor| state(now.temperature(sensor), seen.temperature(sensor)))
+                .collect();
+            states.push(state(now.flow(), seen.flow()));
+            states.extend((0..8).map(|fan| state(now.fan(fan), seen.fan(fan))));
+            sync(&self.models.alarm_states, states);
+        }
+        self.refresh_sensors();
+        self.refresh_strip_rows();
+        self.refresh_curve_now();
+        self.refresh_history();
+        self.refresh_play();
+        self.refresh_rows();
+        self.refresh_quick_view();
+        self.refresh_elements();
+    }
+
+    fn refresh_history(&mut self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let (width, height) = self.history_plot;
+        let (Some(fan), Some(settings)) = (self.selected_fan(), &self.shown) else {
+            return;
+        };
+        if width < 2.0 || height < 2.0 {
+            return;
+        }
+        let scale = settings.get(Setting::ChartMaximumSpeed(fan));
+        self.history_drawn_for = Some((fan, scale));
+        let maximum = scale.max(1) as f32;
+        let measured = |pick: fn(&coldplate_proto::octo::FanStatus) -> u16| {
+            self.history.iter().map(move |moment| {
+                moment
+                    .status
+                    .as_ref()
+                    .map(|status| f32::from(pick(&status.fans[fan.index()])))
+            })
+        };
+        let speed = chart::history(
+            measured(|fan| fan.rpm),
+            maximum,
+            width,
+            height,
+            VISIBLE_SAMPLES,
+        );
+        let current = chart::history(
+            measured(|fan| fan.current_milliamps),
+            CURRENT_TOP,
+            width,
+            height,
+            VISIBLE_SAMPLES,
+        );
+        window.global::<Octo>().set_fan_history(ChartData {
+            area: speed.area.into(),
+            line: speed.line.into(),
+            line2: current.line.into(),
+            width,
+            height,
+            pan_max: speed.pan_max,
+        });
+    }
+
+    fn refresh_curve(&mut self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let (Some(fan), Some(settings)) = (self.selected_fan(), &self.shown) else {
+            return;
+        };
+        let octo = window.global::<Octo>();
+        let (curve, startup) = self.shown_curve(settings, fan);
+        let (low, high) = self.curve_axis(settings, fan);
+        let along = |temperature: i32| (temperature as f32 / 100.0 - low) / (high - low);
+        let points: Vec<(f32, f32)> = curve
+            .iter()
+            .map(|&(temperature, power)| {
+                (along(temperature), 1.0 - power as f32 / 100.0 / CURVE_TOP)
+            })
+            .collect();
+
+        let (width, height) = self.curve_plot;
+        if width >= 2.0 && height >= 2.0 {
+            let (area, line) = chart::curve(&points, width, height);
+            octo.set_curve(ChartData {
+                area: area.into(),
+                line: line.into(),
+                line2: SharedString::new(),
+                width,
+                height,
+                pan_max: 0.0,
+            });
+        }
+        octo.set_curve_start(along(startup));
+        sync(
+            &self.models.curve_points,
+            points.iter().map(|&(x, y)| PlotPoint { x, y }).collect(),
+        );
+        let (shown_low, shown_high) =
+            if self.play.ui.temperature == settings::TemperatureUnit::Fahrenheit {
+                (low * 1.8 + 32.0, high * 1.8 + 32.0)
+            } else {
+                (low, high)
+            };
+        sync(
+            &self.models.curve_x_ticks,
+            chart::tick_values(shown_low, shown_high, 40)
+                .into_iter()
+                .map(|value| AxisTick {
+                    position: (value - shown_low) / (shown_high - shown_low),
+                    text: format!("{value:.0}").into(),
+                })
+                .collect(),
+        );
+        sync(
+            &self.models.curve_temperatures,
+            curve.iter().map(|point| point.0).collect(),
+        );
+        sync(
+            &self.models.curve_powers,
+            curve.iter().map(|point| point.1).collect(),
+        );
+        self.refresh_curve_now();
+    }
+
+    fn refresh_curve_now(&mut self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let (Some(fan), Some(settings)) = (self.selected_fan(), &self.shown) else {
+            return;
+        };
+        let (low, high) = self.curve_axis(settings, fan);
+        let now = self
+            .source_raw(settings.get(Setting::Source(fan)))
+            .map_or(-1.0, |value| {
+                (f32::from(value) / 100.0 - low) / (high - low)
+            });
+        window.global::<Octo>().set_curve_now(now);
+    }
+
+    fn refresh_profiles(&mut self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let profiles = self
+            .profiles_saved
+            .iter()
+            .enumerate()
+            .map(|(index, saved)| ProfileInfo {
+                // i18n: when a profile of the device was last saved: not yet
+                saved: saved.map_or_else(|| tr("never"), time_text).into(),
+                name: self.profile_name(index as u8 + 1).into(),
+                named: !self.own_profile_name(index as u8 + 1).is_empty(),
+            })
+            .collect();
+        sync(&self.models.profiles, profiles);
+        window
+            .global::<Octo>()
+            .set_profile_modified(!self.profile_matches);
+    }
+}
+
+impl Controller {
+    pub(crate) fn own_profile_name(&self, profile: u8) -> &str {
+        self.profile_names
+            .get(usize::from(profile).wrapping_sub(1))
+            .map_or("", String::as_str)
+    }
+
+    pub(crate) fn profile_name(&self, profile: u8) -> String {
+        match self.own_profile_name(profile) {
+            // i18n: {0} is the number of a profile, 1 to 4
+            "" => trf("Profile {0}", &[&profile]),
+            name => name.to_string(),
+        }
+    }
+}
+
+fn version_numbers(version: &str) -> Vec<u32> {
+    version
+        .split('.')
+        .map(|part| {
+            let digits: String = part.chars().take_while(char::is_ascii_digit).collect();
+            digits.parse().unwrap_or(0)
+        })
+        .collect()
+}
+
+fn device_problem_text(reason: &str) -> String {
+    if reason.contains("ermission denied") {
+        tr(
+            "An OCTO is plugged in, but this user is not allowed to open it.\n\
+             Install the udev rule that comes with Coldplate (see the README), then plug the device in again.",
+        )
+    } else if reason == "none is connected" {
+        tr("No OCTO is connected.")
+    } else {
+        // i18n: {0} is the reason as the service or the system gives it
+        trf("No OCTO can be used right now: {0}.", &[&reason])
+    }
+}
+
+fn fan_at(index: i32) -> Option<Fan> {
+    Fan::new(usize::try_from(index).ok()?)
+}
+
+fn moment(sample: coldplate_ipc::Sample) -> Moment {
+    Moment {
+        status: sample
+            .report
+            .and_then(|report| hex::decode(&report))
+            .and_then(|bytes| Status::parse(&bytes).ok()),
+        host: sample.host,
+    }
+}
+
+fn thousandths(value: f64) -> i32 {
+    (value * 1000.0)
+        .round()
+        .clamp(f64::from(i32::MIN), f64::from(i32::MAX)) as i32
+}
+
+pub fn clip_text(text: &str, length: i32) -> String {
+    text.chars()
+        .take(usize::try_from(length).unwrap_or_default())
+        .collect()
+}
+
+pub fn host_text(hundredths: Option<i64>, unit: Unit) -> String {
+    let decimals = match unit {
+        Unit::Percent => 1,
+        other => other.presentation().0,
+    };
+    let number = match hundredths {
+        Some(value) => format!("{:.decimals$}", value as f64 / 100.0),
+        None => NO_VALUE.to_string(),
+    };
+    format!("{number} {}", unit.symbol()).trim_end().to_string()
+}
+
+pub fn measured_text(hundredths: Option<i64>, id: &str, unit: Unit) -> String {
+    let decimals = coldplate_ipc::values::measured_decimals(id, unit);
+    let number = match hundredths {
+        Some(value) => format!("{:.decimals$}", value as f64 / 100.0),
+        None => NO_VALUE.to_string(),
+    };
+    format!("{number} {}", unit.symbol()).trim_end().to_string()
+}
+
+const WEEKDAYS: [&str; 7] = [
+    // i18n: a day of the week, as a date names it
+    tr_later("Monday"),
+    // i18n: a day of the week, as a date names it
+    tr_later("Tuesday"),
+    // i18n: a day of the week, as a date names it
+    tr_later("Wednesday"),
+    // i18n: a day of the week, as a date names it
+    tr_later("Thursday"),
+    // i18n: a day of the week, as a date names it
+    tr_later("Friday"),
+    // i18n: a day of the week, as a date names it
+    tr_later("Saturday"),
+    // i18n: a day of the week, as a date names it
+    tr_later("Sunday"),
+];
+
+const MONTHS: [&str; 12] = [
+    // i18n: a month, as a date names it
+    tr_later("January"),
+    // i18n: a month, as a date names it
+    tr_later("February"),
+    // i18n: a month, as a date names it
+    tr_later("March"),
+    // i18n: a month, as a date names it
+    tr_later("April"),
+    // i18n: a month, as a date names it
+    tr_later("May"),
+    // i18n: a month, as a date names it
+    tr_later("June"),
+    // i18n: a month, as a date names it
+    tr_later("July"),
+    // i18n: a month, as a date names it
+    tr_later("August"),
+    // i18n: a month, as a date names it
+    tr_later("September"),
+    // i18n: a month, as a date names it
+    tr_later("October"),
+    // i18n: a month, as a date names it
+    tr_later("November"),
+    // i18n: a month, as a date names it
+    tr_later("December"),
+];
+
+pub(crate) fn time_text(seconds: u64) -> String {
+    i64::try_from(seconds)
+        .ok()
+        .and_then(|seconds| chrono::DateTime::from_timestamp(seconds, 0))
+        .map_or_else(String::new, |time| {
+            moment_text(&time.with_timezone(&chrono::Local))
+        })
+}
+
+fn moment_text<Tz: chrono::TimeZone>(time: &chrono::DateTime<Tz>) -> String
+where
+    Tz::Offset: std::fmt::Display,
+{
+    use chrono::{Datelike as _, Timelike as _};
+
+    let weekday = tr_static(WEEKDAYS[time.weekday().num_days_from_monday() as usize]);
+    let month = tr_static(MONTHS[time.month0() as usize]);
+    let clock = time.format("%-I:%M");
+    let twelve = if time.hour() < 12 {
+        // i18n: a time of day before noon by the clock of twelve hours: {0} is the hour and the minutes ("3:04")
+        trf("{0} AM", &[&clock])
+    } else {
+        // i18n: a time of day from noon on by the clock of twelve hours: {0} is the hour and the minutes ("3:04")
+        trf("{0} PM", &[&clock])
+    };
+    // i18n: a day with its time of day, as in "Wednesday, November 25, 2026 3:04 PM":
+    // i18n: {0} is the day of the week, {1} the month, {2} the day of the month, {3} the year.
+    // i18n: {4} is the time of day by the clock of twelve hours ("3:04 PM"). There is a {5} too,
+    // i18n: the same time by the clock of twenty-four ("15:04"): use the one the language writes.
+    trf(
+        "{0}, {1} {2}, {3} {4}",
+        &[
+            &weekday,
+            &month,
+            &time.day(),
+            &time.year(),
+            &twelve,
+            &time.format("%H:%M"),
+        ],
+    )
+}
+
+fn history_ticks() -> Vec<AxisTick> {
+    let span = (VISIBLE_SAMPLES - 1) as f32;
+    (1..VISIBLE_SAMPLES / 60)
+        .map(|minute| AxisTick {
+            position: 1.0 - (minute * 60) as f32 / span,
+            text: format!("-{minute:02}:00").into(),
+        })
+        .collect()
+}

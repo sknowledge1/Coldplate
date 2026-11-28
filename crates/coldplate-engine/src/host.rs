@@ -1,0 +1,1502 @@
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashSet};
+use std::ffi::CString;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Instant;
+
+use coldplate_ipc::i18n::{tr, tr_static, trc, trf};
+use coldplate_ipc::{AUDIO_BANDS, Audio, Monitor, Unit};
+
+use crate::audio::{Levels, Part};
+use crate::nvidia;
+
+pub const HWMON_ROOT: &str = "/sys/class/hwmon";
+const GIGABYTE: f64 = 1024.0 * 1024.0 * 1024.0;
+
+#[derive(Debug, Clone)]
+pub struct HostSensor {
+    pub id: String,
+    pub name: String,
+    pub unit: Unit,
+    pub folder: Vec<String>,
+    source: Source,
+    group: Group,
+    drive: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+enum Source {
+    Hwmon {
+        input: PathBuf,
+        multiply: i64,
+        divide: i64,
+    },
+    Nvidia(nvidia::Gpu, nvidia::Reading),
+    ProcessorLoad {
+        cpus: Vec<usize>,
+        previous: Cell<Option<(u64, u64)>>,
+    },
+    BusiestCore {
+        cores: Vec<Vec<usize>>,
+        previous: RefCell<Vec<Option<(u64, u64)>>>,
+    },
+    Memory(MemoryPart),
+    ProcessorFrequency(Vec<PathBuf>),
+    Energy {
+        counter: PathBuf,
+        range: u64,
+        previous: Cell<Option<(u64, Instant)>>,
+    },
+    Space(Vec<PathBuf>, SpacePart),
+    Clock(ClockPart),
+    Network {
+        counter: PathBuf,
+        previous: Cell<Option<(u64, Instant)>>,
+    },
+    Total(PathBuf),
+    Utilization {
+        interface: PathBuf,
+        wifi: Option<u32>,
+        previous: Cell<Option<(u64, Instant)>>,
+    },
+    Audio(Arc<Levels>, Part),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MemoryPart {
+    Percent { swap: bool },
+    Used { swap: bool },
+    Available { swap: bool },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SpacePart {
+    UsedPercent,
+    Free,
+    Total,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ClockPart {
+    Hour,
+    Minute,
+    Weekday,
+    DayMinutes,
+    Second { utc: bool },
+    Minutes { utc: bool },
+    Hours { utc: bool },
+    Day { utc: bool },
+    DayOfWeek { utc: bool },
+    DayOfYear { utc: bool },
+    Month { utc: bool },
+    Year { utc: bool },
+    UnixTime,
+    Uptime,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Group {
+    Processor,
+    Graphics,
+    Memory,
+    Drives,
+    Network,
+    Boards,
+    PowerSupplies,
+    Time,
+    Audio,
+}
+
+fn group_of(chip: &str, device: Option<&Path>) -> Group {
+    let starts = |names: &[&str]| names.iter().any(|name| chip.starts_with(name));
+    if starts(&[
+        "k10temp",
+        "coretemp",
+        "zenpower",
+        "zenergy",
+        "cpu_thermal",
+        "fam15h_power",
+        "amd_energy",
+    ]) {
+        Group::Processor
+    } else if starts(&["amdgpu", "nouveau", "radeon", "i915", "xe"]) {
+        Group::Graphics
+    } else if starts(&["nvme", "drivetemp"]) {
+        Group::Drives
+    } else if starts(&[
+        "iwlwifi", "mt7", "r8169", "ath", "rtw", "igc", "igb", "e1000", "atlantic", "enp", "wlp",
+    ]) {
+        Group::Network
+    } else if starts(&["corsairpsu", "nzxt-smart"])
+        || device.is_some_and(|device| {
+            device
+                .components()
+                .any(|part| part.as_os_str() == "power_supply")
+        })
+    {
+        Group::PowerSupplies
+    } else {
+        Group::Boards
+    }
+}
+
+fn wanted(group: Group, monitor: Monitor) -> bool {
+    match group {
+        Group::Processor => monitor.processor,
+        Group::Graphics => monitor.graphics,
+        Group::Memory => monitor.memory,
+        Group::Drives => monitor.drives,
+        Group::Network => monitor.network,
+        Group::Boards => monitor.boards,
+        Group::PowerSupplies => monitor.power_supplies,
+        Group::Time | Group::Audio => true,
+    }
+}
+
+fn group_folder(group: Group) -> String {
+    match group {
+        // i18n: a folder of values: the processor
+        Group::Processor => tr("Processor"),
+        // i18n: a folder of values: the graphics cards
+        Group::Graphics => tr("Graphics card"),
+        // i18n: the computer's working memory (RAM), one of the parts the hardware monitor reads
+        Group::Memory => trc("hardware monitor", "Memory"),
+        Group::Drives => tr("Drives"),
+        Group::Network => tr("Network"),
+        Group::Boards => tr("Mainboard"),
+        Group::PowerSupplies => tr("Power supplies"),
+        // i18n: a folder of values: the time of day and the date
+        Group::Time => tr("Time"),
+        // i18n: a folder of values: what the audio analysis finds in what the computer plays
+        Group::Audio => tr("Audio"),
+    }
+}
+
+pub fn band_name(band: usize) -> String {
+    let hertz = AUDIO_BANDS[band.min(23)];
+    if hertz < 1000.0 {
+        format!("{hertz} Hz")
+    } else {
+        format!("{:.1} kHz", hertz / 1000.0)
+    }
+}
+
+pub fn audio_sensors(audio: &Audio, levels: &Arc<Levels>) -> Vec<HostSensor> {
+    let folder = vec![group_folder(Group::Audio)];
+    let sensor = |part: Part, name: String, folder: Vec<String>| HostSensor {
+        id: part.id(),
+        name,
+        unit: Unit::Percent,
+        folder,
+        source: Source::Audio(Arc::clone(levels), part),
+        group: Group::Audio,
+        drive: None,
+    };
+    let mut sensors = vec![
+        // i18n: a value of the audio analysis: how loud the left channel is
+        sensor(Part::Left, tr("Level left"), folder.clone()),
+        // i18n: a value of the audio analysis: how loud the right channel is
+        sensor(Part::Right, tr("Level right"), folder.clone()),
+    ];
+    for filter in &audio.filters {
+        sensors.push(sensor(
+            Part::Filter(filter.id),
+            filter.name.clone(),
+            folder.clone(),
+        ));
+    }
+    // i18n: a folder of values: the bands of the audio analysis
+    let spectrum = vec![group_folder(Group::Audio), tr("Spectrum")];
+    for band in 0..24 {
+        sensors.push(sensor(
+            Part::Band(band as u8),
+            band_name(band),
+            spectrum.clone(),
+        ));
+    }
+    sensors
+}
+
+const HWMON_KINDS: [(&str, Unit, i64, i64); 6] = [
+    ("temp", Unit::Celsius, 1, 10),
+    ("fan", Unit::Rpm, 100, 1),
+    ("power", Unit::Watt, 1, 10_000),
+    ("energy", Unit::Watt, 1, 1),
+    ("in", Unit::Volt, 1, 10),
+    ("curr", Unit::Ampere, 1, 10),
+];
+
+fn text_of(path: &Path) -> Option<String> {
+    let text = fs::read_to_string(path).ok()?;
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_string())
+}
+
+fn processor_model(cpuinfo: &str) -> Option<String> {
+    cpuinfo
+        .lines()
+        .find_map(|line| line.strip_prefix("model name"))
+        .and_then(|rest| rest.split_once(':'))
+        .map(|(_, model)| model.trim().to_string())
+        .filter(|model| !model.is_empty())
+}
+
+fn cores_in(cpu_root: &Path) -> Vec<Vec<usize>> {
+    let Ok(entries) = fs::read_dir(cpu_root) else {
+        return Vec::new();
+    };
+    let mut by_core: BTreeMap<(u32, u32), Vec<usize>> = BTreeMap::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(number) = name
+            .strip_prefix("cpu")
+            .and_then(|number| number.parse::<usize>().ok())
+        else {
+            continue;
+        };
+        let topology = entry.path().join("topology");
+        let read = |file: &str| text_of(&topology.join(file)).and_then(|text| text.parse().ok());
+        let (Some(package), Some(core)) = (read("physical_package_id"), read("core_id")) else {
+            continue;
+        };
+        by_core.entry((package, core)).or_default().push(number);
+    }
+    let mut cores: Vec<Vec<usize>> = by_core
+        .into_values()
+        .map(|mut cpus| {
+            cpus.sort_unstable();
+            cpus
+        })
+        .collect();
+    cores.sort_by_key(|cpus| cpus[0]);
+    cores
+}
+
+pub fn discover_all(monitor: Monitor) -> Vec<HostSensor> {
+    let mut sensors = Vec::new();
+    let model = processor_model(&fs::read_to_string("/proc/cpuinfo").unwrap_or_default())
+        .unwrap_or_else(|| group_folder(Group::Processor));
+    let processor = vec![group_folder(Group::Processor), model];
+    if monitor.processor {
+        sensors.extend(processor_sensors(
+            Path::new("/sys/devices/system/cpu"),
+            &processor,
+        ));
+    }
+    if monitor.memory {
+        sensors.extend(memory_sensors());
+    }
+    sensors.retain(|sensor| match &sensor.source {
+        Source::ProcessorLoad { .. } | Source::BusiestCore { .. } => processor_times().is_ok(),
+        Source::Energy { counter, .. } => fs::read_to_string(counter).is_ok(),
+        _ => sensor.read().is_ok(),
+    });
+    sensors.extend(
+        discover(Path::new(HWMON_ROOT))
+            .into_iter()
+            .filter(|sensor| wanted(sensor.group, monitor))
+            .map(|mut sensor| {
+                if sensor.group == Group::Processor {
+                    sensor.folder.clone_from(&processor);
+                }
+                sensor
+            }),
+    );
+    if monitor.graphics {
+        for gpu in nvidia::gpus() {
+            let readings = [
+                (
+                    nvidia::Reading::Temperature,
+                    "temperature",
+                    Unit::Celsius,
+                    GpuWords::Core,
+                ),
+                (nvidia::Reading::Load, "load", Unit::Percent, GpuWords::Core),
+                (nvidia::Reading::Fan, "fan", Unit::Percent, GpuWords::Fan),
+                (nvidia::Reading::Power, "power", Unit::Watt, GpuWords::Power),
+                (
+                    nvidia::Reading::CoreClock,
+                    "core-clock",
+                    Unit::Megahertz,
+                    GpuWords::CoreClock,
+                ),
+                (
+                    nvidia::Reading::MemoryClock,
+                    "memory-clock",
+                    Unit::Megahertz,
+                    GpuWords::MemoryClock,
+                ),
+                (
+                    nvidia::Reading::MemoryUsed,
+                    "memory-used",
+                    Unit::Megabyte,
+                    GpuWords::MemoryUsed,
+                ),
+                (
+                    nvidia::Reading::MemoryTotal,
+                    "memory-total",
+                    Unit::Megabyte,
+                    GpuWords::MemoryTotal,
+                ),
+            ];
+            for (reading, key, unit, words) in readings {
+                if gpu.read(reading).is_err() {
+                    continue;
+                }
+                let name = gpu_words(words);
+                sensors.push(HostSensor {
+                    id: format!("nvidia/gpu{}/{key}", gpu.index),
+                    name,
+                    unit,
+                    folder: vec![group_folder(Group::Graphics), gpu.name.clone()],
+                    source: Source::Nvidia(gpu.clone(), reading),
+                    group: Group::Graphics,
+                    drive: None,
+                });
+            }
+        }
+    }
+    if monitor.drives {
+        sensors.extend(drive_space(
+            Path::new("/sys/block"),
+            &fs::read_to_string("/proc/self/mounts").unwrap_or_default(),
+        ));
+    }
+    if monitor.network {
+        sensors.extend(network(Path::new(NET_ROOT)));
+    }
+    tell_drives_apart(&mut sensors);
+    if monitor.processor {
+        package_from_the_processors_count(&mut sensors, &processor);
+    }
+    sensors.extend(time_sensors());
+    let order = |sensor: &HostSensor| sensor.group as u8;
+    sensors.sort_by_key(order);
+    sensors
+}
+
+fn tell_drives_apart(sensors: &mut [HostSensor]) {
+    let mut drives_of_model: BTreeMap<String, HashSet<String>> = BTreeMap::new();
+    for sensor in sensors.iter() {
+        if let (Some(drive), Some(model)) = (&sensor.drive, sensor.folder.last()) {
+            drives_of_model
+                .entry(model.clone())
+                .or_default()
+                .insert(drive.clone());
+        }
+    }
+    for sensor in sensors.iter_mut() {
+        let (Some(drive), Some(model)) = (&sensor.drive, sensor.folder.last_mut()) else {
+            continue;
+        };
+        if drives_of_model
+            .get(model.as_str())
+            .is_some_and(|drives| drives.len() > 1)
+        {
+            *model = format!("{model} ({drive})");
+        }
+    }
+}
+
+fn package_from_the_processors_count(sensors: &mut Vec<HostSensor>, folder: &[String]) {
+    if sensors
+        .iter()
+        .any(|sensor| sensor.id == "system/cpu-package-power")
+    {
+        return;
+    }
+    let counted = sensors.iter().find(|sensor| {
+        let Source::Energy { counter, .. } = &sensor.source else {
+            return false;
+        };
+        let label = counter
+            .to_str()
+            .and_then(|counter| counter.strip_suffix("_input"))
+            .map(|stem| PathBuf::from(format!("{stem}_label")))
+            .and_then(|label| text_of(&label));
+        sensor.group == Group::Processor && label.as_deref() == Some("Esocket0")
+    });
+    let Some(Source::Energy { counter, .. }) = counted.map(|sensor| sensor.source.clone()) else {
+        return;
+    };
+    sensors.push(HostSensor {
+        id: "system/cpu-package-power".to_string(),
+        name: tr("Package"),
+        unit: Unit::Watt,
+        folder: folder.to_vec(),
+        source: Source::Energy {
+            counter,
+            range: 0,
+            previous: Cell::new(None),
+        },
+        group: Group::Processor,
+        drive: None,
+    });
+}
+
+fn processor_sensors(cpu_root: &Path, folder: &[String]) -> Vec<HostSensor> {
+    let sensor = |id: &str, name: String, unit: Unit, source: Source| HostSensor {
+        id: format!("system/{id}"),
+        name,
+        unit,
+        folder: folder.to_vec(),
+        source,
+        group: Group::Processor,
+        drive: None,
+    };
+    let cores = cores_in(cpu_root);
+    let mut sensors = vec![sensor(
+        "cpu-load",
+        // i18n: a sensor of the computer: how busy the processor is, all of its cores together
+        tr("CPU Total"),
+        Unit::Percent,
+        Source::ProcessorLoad {
+            cpus: Vec::new(),
+            previous: Cell::new(None),
+        },
+    )];
+    if !cores.is_empty() {
+        sensors.push(sensor(
+            "cpu-core-max",
+            // i18n: a sensor of the computer: how busy the busiest core of the processor is
+            tr("CPU Core Max"),
+            Unit::Percent,
+            Source::BusiestCore {
+                previous: RefCell::new(vec![None; cores.len()]),
+                cores: cores.clone(),
+            },
+        ));
+    }
+    for (index, cpus) in cores.iter().enumerate() {
+        let number = index + 1;
+        sensors.push(sensor(
+            &format!("cpu-core{number}/load"),
+            // i18n: a sensor of the computer: how busy one core of the processor is; {0} is its number
+            trf("CPU Core #{0}", &[&number]),
+            Unit::Percent,
+            Source::ProcessorLoad {
+                cpus: cpus.clone(),
+                previous: Cell::new(None),
+            },
+        ));
+    }
+    let clock_of = |cpu: usize| {
+        cpu_root
+            .join(format!("cpu{cpu}"))
+            .join("cpufreq/scaling_cur_freq")
+    };
+    let all_clocks: Vec<PathBuf> = cores.iter().flatten().map(|&cpu| clock_of(cpu)).collect();
+    sensors.push(sensor(
+        "cpu-frequency",
+        // i18n: a sensor of the computer: the mean clock of the processor's cores
+        tr("Cores (Average)"),
+        Unit::Megahertz,
+        Source::ProcessorFrequency(all_clocks),
+    ));
+    for (index, cpus) in cores.iter().enumerate() {
+        let number = index + 1;
+        sensors.push(sensor(
+            &format!("cpu-core{number}/clock"),
+            // i18n: a sensor of the computer: the clock of one core of the processor; {0} is its number
+            trf("Core #{0}", &[&number]),
+            Unit::Megahertz,
+            Source::ProcessorFrequency(cpus.iter().map(|&cpu| clock_of(cpu)).collect()),
+        ));
+    }
+    let rapl = Path::new("/sys/class/powercap/intel-rapl:0");
+    if let Some(range) = text_of(&rapl.join("max_energy_range_uj")).and_then(|t| t.parse().ok()) {
+        sensors.push(sensor(
+            "cpu-package-power",
+            // i18n: a sensor of the computer: the power the whole processor takes
+            tr("Package"),
+            Unit::Watt,
+            Source::Energy {
+                counter: rapl.join("energy_uj"),
+                range,
+                previous: Cell::new(None),
+            },
+        ));
+    }
+    sensors
+}
+
+fn memory_sensors() -> Vec<HostSensor> {
+    let mut sensors = Vec::new();
+    // i18n: a folder of values: the working memory alone
+    let total = tr("Total Memory");
+    // i18n: a folder of values: the working memory and the swap space together
+    let virtual_memory = tr("Virtual Memory");
+    for (swap, folder, prefix) in [
+        (false, total, "memory"),
+        (true, virtual_memory, "virtual-memory"),
+    ] {
+        let parts = [
+            // i18n: a sensor of the computer: the share of its memory in use
+            (
+                "",
+                trc("hardware monitor", "Memory"),
+                Unit::Percent,
+                MemoryPart::Percent { swap },
+            ),
+            (
+                "-used",
+                // i18n: a sensor of the computer: how much of its memory is in use, in gigabytes
+                tr("Memory Used"),
+                Unit::Gigabyte,
+                MemoryPart::Used { swap },
+            ),
+            (
+                "-available",
+                // i18n: a sensor of the computer: how much of its memory is to be had, in gigabytes
+                tr("Memory Available"),
+                Unit::Gigabyte,
+                MemoryPart::Available { swap },
+            ),
+        ];
+        for (suffix, name, unit, part) in parts {
+            sensors.push(HostSensor {
+                id: format!("system/{prefix}{suffix}"),
+                name,
+                unit,
+                folder: vec![group_folder(Group::Memory), folder.clone()],
+                source: Source::Memory(part),
+                group: Group::Memory,
+                drive: None,
+            });
+        }
+    }
+    sensors
+}
+
+fn time_sensors() -> Vec<HostSensor> {
+    let local = vec![group_folder(Group::Time)];
+    let utc = vec![group_folder(Group::Time), "UTC".to_string()];
+    let mut parts = vec![
+        // i18n: a sensor of the computer: the hour of the time of day
+        (
+            "hour".to_string(),
+            tr_static("Hour"),
+            ClockPart::Hour,
+            &local,
+        ),
+        // i18n: a sensor of the computer: the minute of the time of day
+        (
+            "minute".to_string(),
+            tr_static("Minute"),
+            ClockPart::Minute,
+            &local,
+        ),
+        (
+            "weekday".to_string(),
+            // i18n: a sensor of the computer: 1 for Monday to 7 for Sunday. "Day of Week" is
+            // i18n: another, 0 for Sunday to 6 for Saturday; the two names should not look alike
+            tr_static("Day of the week (1 = Monday)"),
+            ClockPart::Weekday,
+            &local,
+        ),
+        (
+            "day-minutes".to_string(),
+            // i18n: a sensor of the computer
+            tr_static("Minutes since midnight"),
+            ClockPart::DayMinutes,
+            &local,
+        ),
+    ];
+    for (utc_part, prefix, folder) in [(false, "", &local), (true, "utc/", &utc)] {
+        let named = [
+            // i18n: a sensor of the computer: the second of the time of day
+            (
+                "second",
+                tr_static("Second"),
+                ClockPart::Second { utc: utc_part },
+            ),
+            (
+                "minutes",
+                tr_static("Minute"),
+                ClockPart::Minutes { utc: utc_part },
+            ),
+            (
+                "hours",
+                tr_static("Hour"),
+                ClockPart::Hours { utc: utc_part },
+            ),
+            // i18n: a sensor of the computer: the day of the month
+            ("day", tr_static("Day"), ClockPart::Day { utc: utc_part }),
+            (
+                "day-of-week",
+                // i18n: a sensor of the computer: 0 for Sunday to 6 for Saturday
+                tr_static("Day of Week"),
+                ClockPart::DayOfWeek { utc: utc_part },
+            ),
+            (
+                "day-of-year",
+                // i18n: a sensor of the computer: 1 for the first of January
+                tr_static("Day of Year"),
+                ClockPart::DayOfYear { utc: utc_part },
+            ),
+            // i18n: a sensor of the computer: 1 for January to 12 for December
+            (
+                "month",
+                tr_static("Month"),
+                ClockPart::Month { utc: utc_part },
+            ),
+            // i18n: a sensor of the computer: the year
+            ("year", tr_static("Year"), ClockPart::Year { utc: utc_part }),
+        ];
+        for (key, name, part) in named {
+            if !utc_part && matches!(key, "minutes" | "hours") {
+                continue;
+            }
+            parts.push((format!("{prefix}{key}"), name, part, folder));
+        }
+    }
+    let mut sensors: Vec<HostSensor> = parts
+        .into_iter()
+        .map(|(key, name, part, folder)| HostSensor {
+            id: format!("time/{key}"),
+            name: name.to_string(),
+            unit: Unit::Number,
+            folder: folder.clone(),
+            source: Source::Clock(part),
+            group: Group::Time,
+            drive: None,
+        })
+        .collect();
+    sensors.push(HostSensor {
+        id: "time/unix".to_string(),
+        // i18n: a sensor of the computer: seconds since the first of January 1970, UTC
+        name: tr("Unix time"),
+        unit: Unit::Number,
+        folder: local.clone(),
+        source: Source::Clock(ClockPart::UnixTime),
+        group: Group::Time,
+        drive: None,
+    });
+    sensors.push(HostSensor {
+        id: "time/uptime".to_string(),
+        // i18n: a sensor of the computer: seconds since it started
+        name: tr("System uptime"),
+        unit: Unit::Second,
+        folder: local,
+        source: Source::Clock(ClockPart::Uptime),
+        group: Group::Time,
+        drive: None,
+    });
+    sensors
+}
+
+const NET_ROOT: &str = "/sys/class/net";
+
+pub fn network(root: &Path) -> Vec<HostSensor> {
+    let Ok(entries) = fs::read_dir(root) else {
+        return Vec::new();
+    };
+    let mut interfaces: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.join("device").exists())
+        .collect();
+    interfaces.sort();
+    let mut sensors = Vec::new();
+    for interface in interfaces {
+        let Some(name) = interface.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        let folder = vec![group_folder(Group::Network), name.to_string()];
+        let sensor = |key: &str, title: String, unit: Unit, source: Source| HostSensor {
+            id: format!("net/{name}/{key}"),
+            name: title,
+            unit,
+            folder: folder.clone(),
+            source,
+            group: Group::Network,
+            drive: None,
+        };
+        let counters = interface.join("statistics");
+        let readable = |file: &str| fs::read_to_string(counters.join(file)).is_ok();
+        let wifi = interface
+            .join("wireless")
+            .exists()
+            .then(|| text_of(&interface.join("ifindex")).and_then(|index| index.parse().ok()))
+            .flatten();
+        if (wifi.is_some() || fs::read_to_string(interface.join("speed")).is_ok())
+            && readable("rx_bytes")
+            && readable("tx_bytes")
+        {
+            sensors.push(sensor(
+                "utilization",
+                // i18n: a sensor of the computer: how much of what a network connection can carry it carries
+                tr("Network Utilization"),
+                Unit::Percent,
+                Source::Utilization {
+                    interface: interface.clone(),
+                    wifi,
+                    previous: Cell::new(None),
+                },
+            ));
+        }
+        for (key, file, title) in [
+            // i18n: a sensor of the computer: what a network connection sent since it came up
+            ("sent", "tx_bytes", tr("Data Uploaded")),
+            // i18n: a sensor of the computer: what a network connection received since it came up
+            ("received", "rx_bytes", tr("Data Downloaded")),
+        ] {
+            if readable(file) {
+                sensors.push(sensor(
+                    key,
+                    title,
+                    Unit::Gigabyte,
+                    Source::Total(counters.join(file)),
+                ));
+            }
+        }
+        for (key, file, title) in [
+            // i18n: a sensor of the computer: how fast a network connection sends
+            ("up", "tx_bytes", tr("Upload Speed")),
+            // i18n: a sensor of the computer: how fast a network connection receives
+            ("down", "rx_bytes", tr("Download Speed")),
+        ] {
+            if readable(file) {
+                sensors.push(sensor(
+                    key,
+                    title,
+                    Unit::MegabytePerSecond,
+                    Source::Network {
+                        counter: counters.join(file),
+                        previous: Cell::new(None),
+                    },
+                ));
+            }
+        }
+    }
+    sensors
+}
+
+fn not_a_drive(name: &str) -> bool {
+    ["loop", "ram", "zram", "dm-", "md", "sr", "fd", "nbd"]
+        .iter()
+        .any(|prefix| name.starts_with(prefix))
+}
+
+fn drives_of(block_root: &Path, device: &str, depth: u8) -> Vec<String> {
+    if depth > 4 {
+        return Vec::new();
+    }
+    if block_root.join(device).exists() {
+        if !device.starts_with("dm-") && !device.starts_with("md") {
+            return vec![device.to_string()];
+        }
+        let slaves = fs::read_dir(block_root.join(device).join("slaves"))
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        return slaves
+            .iter()
+            .flat_map(|slave| drives_of(block_root, slave, depth + 1))
+            .collect();
+    }
+    let Ok(entries) = fs::read_dir(block_root) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|drive| block_root.join(drive).join(device).exists())
+        .collect()
+}
+
+fn drive_space(block_root: &Path, mounts: &str) -> Vec<HostSensor> {
+    let mut mounted: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+    let mut seen = HashSet::new();
+    for line in mounts.lines() {
+        let mut fields = line.split_ascii_whitespace();
+        let (Some(source), Some(target)) = (fields.next(), fields.next()) else {
+            continue;
+        };
+        let Some(source) = source.strip_prefix("/dev/") else {
+            continue;
+        };
+        if !seen.insert(source.to_string()) {
+            continue;
+        }
+        let device = fs::canonicalize(Path::new("/dev").join(source))
+            .ok()
+            .and_then(|path| Some(path.file_name()?.to_string_lossy().into_owned()))
+            .unwrap_or_else(|| source.to_string());
+        for drive in drives_of(block_root, &device, 0) {
+            mounted
+                .entry(drive)
+                .or_default()
+                .push(PathBuf::from(target.replace("\\040", " ")));
+        }
+    }
+    let mut sensors = Vec::new();
+    for (drive, targets) in mounted {
+        if not_a_drive(&drive) {
+            continue;
+        }
+        let model = text_of(&block_root.join(&drive).join("device/model")).unwrap_or(drive.clone());
+        let folder = vec![group_folder(Group::Drives), model];
+        let parts = [
+            // i18n: a sensor of the computer: the share of a drive that is in use
+            (
+                "used-space",
+                tr("Used Space"),
+                Unit::Percent,
+                SpacePart::UsedPercent,
+            ),
+            // i18n: a sensor of the computer: what is free on a drive, in gigabytes
+            (
+                "free-space",
+                tr("Free Space"),
+                Unit::Gigabyte,
+                SpacePart::Free,
+            ),
+            // i18n: a sensor of the computer: how much a drive holds, in gigabytes
+            (
+                "total-space",
+                tr("Total Space"),
+                Unit::Gigabyte,
+                SpacePart::Total,
+            ),
+        ];
+        for (key, name, unit, part) in parts {
+            let sensor = HostSensor {
+                id: format!("drive/{drive}/{key}"),
+                name,
+                unit,
+                folder: folder.clone(),
+                source: Source::Space(targets.clone(), part),
+                group: Group::Drives,
+                drive: Some(drive.clone()),
+            };
+            if sensor.read().is_ok() {
+                sensors.push(sensor);
+            }
+        }
+    }
+    sensors
+}
+
+pub struct Roots {
+    pub block: PathBuf,
+    pub net: PathBuf,
+    pub board: Option<String>,
+}
+
+impl Roots {
+    pub fn system() -> Self {
+        Self {
+            block: PathBuf::from("/sys/block"),
+            net: PathBuf::from(NET_ROOT),
+            board: text_of(Path::new("/sys/class/dmi/id/board_name")),
+        }
+    }
+}
+
+fn measures_memory(chip: &str) -> bool {
+    ["spd5118", "jc42", "ee1004"]
+        .iter()
+        .any(|name| chip.starts_with(name))
+}
+
+fn drive_on(block_root: &Path, device: &Path) -> Option<String> {
+    let mut drives: Vec<String> = fs::read_dir(block_root)
+        .ok()?
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|drive| !not_a_drive(drive))
+        .filter(|drive| {
+            fs::canonicalize(block_root.join(drive).join("device")).is_ok_and(|path| path == device)
+        })
+        .collect();
+    drives.sort();
+    drives.into_iter().next()
+}
+
+fn interfaces_in(net_root: &Path) -> Vec<(String, PathBuf)> {
+    let Ok(entries) = fs::read_dir(net_root) else {
+        return Vec::new();
+    };
+    let mut interfaces: Vec<(String, PathBuf)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let device = fs::canonicalize(entry.path().join("device")).ok()?;
+            Some((entry.file_name().to_string_lossy().into_owned(), device))
+        })
+        .collect();
+    interfaces.sort();
+    interfaces
+}
+
+fn kind_words(kind: &str, number: u32, alone: bool) -> String {
+    match (kind, alone) {
+        // i18n: a value of the hardware monitor: the only temperature a piece of hardware reports
+        ("temp", true) => trc("hardware monitor", "Temperature"),
+        // i18n: a value of the hardware monitor; {0} is its number
+        ("temp", false) => trf("Temperature #{0}", &[&number]),
+        // i18n: a value of the hardware monitor: the only fan speed a piece of hardware reports
+        ("fan", true) => trc("hardware monitor", "Fan"),
+        // i18n: a value of the hardware monitor: a fan's speed; {0} is its number
+        ("fan", false) => trf("Fan #{0}", &[&number]),
+        // i18n: a value of the hardware monitor: the only power in watts a piece of hardware reports
+        ("power" | "energy", true) => trc("hardware monitor", "Power"),
+        // i18n: a value of the hardware monitor: a power in watts; {0} is its number
+        ("power" | "energy", false) => trf("Power #{0}", &[&number]),
+        // i18n: a value of the hardware monitor: the only voltage a piece of hardware reports
+        ("in", true) => trc("hardware monitor", "Voltage"),
+        // i18n: a value of the hardware monitor; {0} is its number
+        ("in", false) => trf("Voltage #{0}", &[&number]),
+        // i18n: a value of the hardware monitor: the only electric current a piece of hardware reports
+        ("curr", true) => trc("hardware monitor", "Current"),
+        // i18n: a value of the hardware monitor: an electric current; {0} is its number
+        ("curr", false) => trf("Current #{0}", &[&number]),
+        _ => format!("{kind}{number}"),
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum GpuWords {
+    Core,
+    HotSpot,
+    Memory,
+    Fan,
+    Power,
+    CoreClock,
+    MemoryClock,
+    MemoryUsed,
+    MemoryTotal,
+}
+
+fn gpu_words(words: GpuWords) -> String {
+    match words {
+        // i18n: a value of a graphics card: the temperature or the load of its chip
+        GpuWords::Core => tr("GPU Core"),
+        // i18n: a value of a graphics card: the hottest spot of its chip
+        GpuWords::HotSpot => tr("GPU Hot Spot"),
+        // i18n: a value of a graphics card: the temperature of its memory
+        GpuWords::Memory => tr("GPU Memory"),
+        // i18n: a value of a graphics card: how fast its fan turns
+        GpuWords::Fan => tr("GPU Fan"),
+        // i18n: a value of a graphics card: the power it takes, in watts
+        GpuWords::Power => tr("GPU Power"),
+        // i18n: a value of a graphics card: the clock of its chip
+        GpuWords::CoreClock => tr("GPU Core Clock"),
+        // i18n: a value of a graphics card: the clock of its memory
+        GpuWords::MemoryClock => tr("GPU Memory Clock"),
+        // i18n: a value of a graphics card: how much of its memory is in use, in megabytes
+        GpuWords::MemoryUsed => tr("GPU Memory Used"),
+        // i18n: a value of a graphics card: how much memory it has, in megabytes
+        GpuWords::MemoryTotal => tr("GPU Memory Total"),
+    }
+}
+
+fn input_words(chip: &str, kind: &str, number: u32, label: Option<&str>, alone: bool) -> String {
+    let numbered =
+        |label: &str, prefix: &str| -> Option<u32> { label.strip_prefix(prefix)?.parse().ok() };
+    if chip.starts_with("amdgpu") {
+        match (kind, label) {
+            ("temp", Some("edge")) => return gpu_words(GpuWords::Core),
+            ("temp", Some("junction")) => return gpu_words(GpuWords::HotSpot),
+            ("temp", Some("mem")) => return gpu_words(GpuWords::Memory),
+            ("fan", _) if alone => return gpu_words(GpuWords::Fan),
+            ("power", Some("PPT")) => return gpu_words(GpuWords::Power),
+            _ => {}
+        }
+    }
+    let Some(label) = label else {
+        return kind_words(kind, number, alone);
+    };
+    if chip.starts_with("k10temp") || chip.starts_with("zenpower") {
+        if label == "Tctl" {
+            // i18n: a temperature of an AMD processor, what its control works with
+            return tr("Core (Tctl/Tdie)");
+        }
+        if label == "Tdie" {
+            // i18n: a temperature of an AMD processor
+            return tr("Core (Tdie)");
+        }
+        if let Some(ccd) = numbered(label, "Tccd") {
+            // i18n: a temperature of an AMD processor: of one of its core dies; {0} is its number
+            return trf("CCD{0} (Tdie)", &[&ccd]);
+        }
+    }
+    if chip.starts_with("zenergy") || chip.starts_with("amd_energy") {
+        if let Some(core) = numbered(label, "Ecore") {
+            // i18n: the power one core of the processor takes, as the processor itself counts it; {0}
+            // i18n: is the core's number
+            return trf("Core #{0} (SMU)", &[&(core + 1)]);
+        }
+        if numbered(label, "Esocket").is_some() {
+            // i18n: the power the whole processor takes, as the processor itself counts it
+            return tr("Package (SMU)");
+        }
+    }
+    if chip.starts_with("nvme") {
+        if label == "Composite" {
+            return kind_words(kind, number, true);
+        }
+        if let Some(sensor) = numbered(label, "Sensor ") {
+            return kind_words(kind, sensor, false);
+        }
+    }
+    label.to_string()
+}
+
+pub fn discover(hwmon_root: &Path) -> Vec<HostSensor> {
+    discover_in(hwmon_root, &Roots::system())
+}
+
+pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
+    let Ok(entries) = fs::read_dir(hwmon_root) else {
+        return Vec::new();
+    };
+    let mut chips: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .collect();
+    chips.sort();
+    let interfaces = interfaces_in(&roots.net);
+    let mut modules: Vec<String> = chips
+        .iter()
+        .filter(|chip| text_of(&chip.join("name")).is_some_and(|name| measures_memory(&name)))
+        .filter_map(|chip| fs::canonicalize(chip.join("device")).ok())
+        .map(|device| device.display().to_string())
+        .collect();
+    modules.sort();
+
+    let mut sensors = Vec::new();
+    for chip in chips {
+        let Ok(name) = fs::read_to_string(chip.join("name")) else {
+            continue;
+        };
+        let name = name.trim();
+        let device_path = fs::canonicalize(chip.join("device")).ok();
+        let device = device_path
+            .as_ref()
+            .and_then(|path| Some(path.file_name()?.to_string_lossy().into_owned()));
+        if device.as_deref().is_some_and(is_run_by_coldplate) {
+            continue;
+        }
+        let interface = device_path.as_ref().and_then(|path| {
+            interfaces
+                .iter()
+                .find(|(_, device)| path.starts_with(device))
+                .map(|(interface, _)| interface.clone())
+        });
+        let module = device_path
+            .as_ref()
+            .filter(|_| measures_memory(name))
+            .and_then(|path| {
+                let path = path.display().to_string();
+                modules.iter().position(|module| *module == path)
+            });
+        let group = if interface.is_some() {
+            Group::Network
+        } else if module.is_some() {
+            Group::Memory
+        } else {
+            group_of(name, device_path.as_deref())
+        };
+        let chip_id = match &device {
+            Some(device) => format!("{name}@{device}"),
+            None => name.to_string(),
+        };
+        let model = || {
+            text_of(&chip.join("device/model"))
+                .or_else(|| text_of(&chip.join("device/product_name")))
+        };
+        let (hardware, own) = match (group, &interface, module) {
+            (Group::Network, Some(interface), _) => (Some(interface.clone()), true),
+            // i18n: a memory module, as a folder of values; {0} is its number
+            (Group::Memory, _, Some(module)) => (Some(trf("DIMM #{0}", &[&(module + 1)])), true),
+            (Group::Drives | Group::Graphics, _, _) => (model(), true),
+            (Group::Processor, _, _) => (None, true),
+            (Group::Boards, _, _) => (roots.board.clone(), false),
+            _ => (None, false),
+        };
+        let own = own && (hardware.is_some() || group == Group::Processor);
+        let folder = vec![
+            group_folder(group),
+            hardware.unwrap_or_else(|| name.to_string()),
+        ];
+        let drive = device_path
+            .as_ref()
+            .filter(|_| group == Group::Drives)
+            .and_then(|path| drive_on(&roots.block, path));
+
+        for (kind, unit, multiply, divide) in HWMON_KINDS {
+            let numbers = inputs(&chip, kind);
+            let alone = numbers.len() == 1;
+            for number in numbers {
+                let label = fs::read_to_string(chip.join(format!("{kind}{number}_label")))
+                    .ok()
+                    .map(|label| label.trim().to_string())
+                    .filter(|label| !label.is_empty());
+                let words = if own {
+                    input_words(name, kind, number, label.as_deref(), alone)
+                } else {
+                    match label {
+                        Some(label) => format!("{name} {label}"),
+                        None => format!("{name} {kind}{number}"),
+                    }
+                };
+                let input = chip.join(format!("{kind}{number}_input"));
+                sensors.push(HostSensor {
+                    id: format!("hwmon/{chip_id}/{kind}{number}"),
+                    name: words,
+                    unit,
+                    folder: folder.clone(),
+                    source: if kind == "energy" {
+                        Source::Energy {
+                            counter: input,
+                            range: 0,
+                            previous: Cell::new(None),
+                        }
+                    } else {
+                        Source::Hwmon {
+                            input,
+                            multiply,
+                            divide,
+                        }
+                    },
+                    group,
+                    drive: drive.clone(),
+                });
+            }
+        }
+    }
+    sensors
+}
+
+fn inputs(chip: &Path, kind: &str) -> Vec<u32> {
+    let Ok(entries) = fs::read_dir(chip) else {
+        return Vec::new();
+    };
+    let mut numbers: Vec<u32> = entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            name.strip_prefix(kind)?
+                .strip_suffix("_input")?
+                .parse()
+                .ok()
+        })
+        .collect();
+    numbers.sort_unstable();
+    numbers
+}
+
+fn is_run_by_coldplate(device: &str) -> bool {
+    device.to_ascii_uppercase().contains(":0C70:F011")
+}
+
+fn not_a_number(what: impl std::fmt::Display) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidData,
+        format!("{what} does not hold a number"),
+    )
+}
+
+fn processor_times_in(stat: &str, cpu: Option<usize>) -> Option<(u64, u64)> {
+    let wanted = cpu.map_or_else(|| "cpu".to_string(), |cpu| format!("cpu{cpu}"));
+    let mut fields = stat
+        .lines()
+        .map(str::split_ascii_whitespace)
+        .find_map(|mut fields| (fields.next()? == wanted).then_some(fields))?;
+    let times: Vec<u64> = fields
+        .by_ref()
+        .map_while(|field| field.parse().ok())
+        .collect();
+    let total: u64 = times.iter().take(8).sum();
+    let idle = times.get(3)? + times.get(4).copied().unwrap_or(0);
+    Some((total - idle, total))
+}
+
+fn times_of(stat: &str, cpus: &[usize]) -> Option<(u64, u64)> {
+    if cpus.is_empty() {
+        return processor_times_in(stat, None);
+    }
+    cpus.iter().try_fold((0, 0), |(busy, total), &cpu| {
+        let (more_busy, more_total) = processor_times_in(stat, Some(cpu))?;
+        Some((busy + more_busy, total + more_total))
+    })
+}
+
+fn processor_times() -> io::Result<(u64, u64)> {
+    processor_times_in(&fs::read_to_string("/proc/stat")?, None)
+        .ok_or_else(|| not_a_number("/proc/stat"))
+}
+
+fn busy_share(before: (u64, u64), now: (u64, u64)) -> Option<u64> {
+    let busy = now.0.saturating_sub(before.0);
+    let total = now.1.saturating_sub(before.1);
+    (total > 0).then(|| busy * 10_000 / total)
+}
+
+fn meminfo_field(meminfo: &str, name: &str) -> Option<f64> {
+    meminfo
+        .lines()
+        .find_map(|line| line.strip_prefix(name)?.strip_prefix(':'))?
+        .split_ascii_whitespace()
+        .next()?
+        .parse()
+        .ok()
+}
+
+fn memory_in(meminfo: &str, part: MemoryPart) -> Option<f64> {
+    let field = |name: &str| meminfo_field(meminfo, name);
+    let swap = matches!(
+        part,
+        MemoryPart::Percent { swap: true }
+            | MemoryPart::Used { swap: true }
+            | MemoryPart::Available { swap: true }
+    );
+    let (mut total, mut available) = (field("MemTotal")?, field("MemAvailable")?);
+    if swap {
+        total += field("SwapTotal").unwrap_or(0.0);
+        available += field("SwapFree").unwrap_or(0.0);
+    }
+    if total <= 0.0 {
+        return None;
+    }
+    let gigabytes = |kilobytes: f64| kilobytes * 1024.0 / GIGABYTE;
+    Some(match part {
+        MemoryPart::Percent { .. } => (total - available) / total * 100.0,
+        MemoryPart::Used { .. } => gigabytes(total - available),
+        MemoryPart::Available { .. } => gigabytes(available),
+    })
+}
+
+fn processor_frequency(files: &[PathBuf]) -> io::Result<f64> {
+    let mut sum = 0.0;
+    let mut count = 0u32;
+    for file in files {
+        if let Ok(text) = fs::read_to_string(file)
+            && let Ok(kilohertz) = text.trim().parse::<f64>()
+        {
+            sum += kilohertz / 1000.0;
+            count += 1;
+        }
+    }
+    if count == 0 {
+        return Err(io::Error::other("no processor reports its frequency"));
+    }
+    Ok(sum / f64::from(count))
+}
+
+fn space_of(path: &Path) -> io::Result<(f64, f64, f64)> {
+    let text = CString::new(path.as_os_str().as_encoded_bytes())
+        .map_err(|_| io::Error::other("a path with a zero byte"))?;
+    // SAFETY: `statvfs` only writes into the struct handed to it, and the
+    // path is a valid C string for the length of the call.
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    if unsafe { libc::statvfs(text.as_ptr(), &raw mut stat) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let block = stat.f_frsize as f64;
+    let size = stat.f_blocks as f64 * block;
+    let used = (stat.f_blocks.saturating_sub(stat.f_bfree)) as f64 * block;
+    let available = stat.f_bavail as f64 * block;
+    Ok((size, used, available))
+}
+
+fn space(targets: &[PathBuf], part: SpacePart) -> io::Result<f64> {
+    let (mut size, mut used, mut available) = (0.0, 0.0, 0.0);
+    for target in targets {
+        let (more_size, more_used, more_available) = space_of(target)?;
+        size += more_size;
+        used += more_used;
+        available += more_available;
+    }
+    match part {
+        SpacePart::UsedPercent if used + available > 0.0 => Ok(used / (used + available) * 100.0),
+        SpacePart::UsedPercent => Err(io::Error::other("the drive holds nothing")),
+        SpacePart::Free => Ok(available / GIGABYTE),
+        SpacePart::Total => Ok(size / GIGABYTE),
+    }
+}
+
+fn per_second(
+    count: u64,
+    previous: &Cell<Option<(u64, Instant)>>,
+    wraps_at: u64,
+) -> io::Result<f64> {
+    let now = Instant::now();
+    let Some((before, then)) = previous.replace(Some((count, now))) else {
+        return Err(io::Error::other(
+            "the rate is known from the second reading on",
+        ));
+    };
+    let seconds = now.duration_since(then).as_secs_f64();
+    if seconds <= 0.0 {
+        return Err(io::Error::other(
+            "no time has passed since the last reading",
+        ));
+    }
+    let grown = if count >= before {
+        count - before
+    } else if wraps_at > 0 {
+        wraps_at - before + count
+    } else {
+        0
+    };
+    Ok(grown as f64 / seconds)
+}
+
+fn utilization(bytes_a_second: f64, megabits: f64) -> f64 {
+    (bytes_a_second * 8.0 / (megabits * 1.0e6) * 100.0).min(100.0)
+}
+
+fn number_in(path: &Path) -> io::Result<u64> {
+    fs::read_to_string(path)?
+        .trim()
+        .parse()
+        .map_err(|_| not_a_number(path.display()))
+}
+
+fn clock_part(part: ClockPart) -> io::Result<i64> {
+    use chrono::{Datelike as _, Timelike as _};
+    let local = chrono::Local::now();
+    let utc = local.with_timezone(&chrono::Utc);
+    let of = |utc_part: bool, local_part: u32, utc_value: u32| {
+        i64::from(if utc_part { utc_value } else { local_part })
+    };
+    Ok(match part {
+        ClockPart::Hour => i64::from(local.hour()),
+        ClockPart::Minute => i64::from(local.minute()),
+        ClockPart::Weekday => i64::from(local.weekday().number_from_monday()),
+        ClockPart::DayMinutes => i64::from(local.hour() * 60 + local.minute()),
+        ClockPart::Second { utc: u } => of(u, local.second(), utc.second()),
+        ClockPart::Minutes { utc: u } => of(u, local.minute(), utc.minute()),
+        ClockPart::Hours { utc: u } => of(u, local.hour(), utc.hour()),
+        ClockPart::Day { utc: u } => of(u, local.day(), utc.day()),
+        ClockPart::DayOfWeek { utc: u } => of(
+            u,
+            local.weekday().num_days_from_sunday(),
+            utc.weekday().num_days_from_sunday(),
+        ),
+        ClockPart::DayOfYear { utc: u } => of(u, local.ordinal(), utc.ordinal()),
+        ClockPart::Month { utc: u } => of(u, local.month(), utc.month()),
+        ClockPart::Year { utc: u } => i64::from(if u { utc.year() } else { local.year() }),
+        ClockPart::UnixTime => utc.timestamp(),
+        ClockPart::Uptime => {
+            let text = fs::read_to_string("/proc/uptime")?;
+            let seconds: f64 = text
+                .split_ascii_whitespace()
+                .next()
+                .and_then(|seconds| seconds.parse().ok())
+                .ok_or_else(|| not_a_number("/proc/uptime"))?;
+            seconds as i64
+        }
+    })
+}
+
+impl HostSensor {
+    pub fn read(&self) -> io::Result<i64> {
+        let hundredths = match &self.source {
+            Source::Hwmon {
+                input,
+                multiply,
+                divide,
+            } => {
+                let text = fs::read_to_string(input)?;
+                let raw: i64 = text
+                    .trim()
+                    .parse()
+                    .map_err(|_| not_a_number(input.display()))?;
+                (raw * multiply + divide / 2).div_euclid(*divide)
+            }
+            Source::Nvidia(gpu, reading) => i64::from(gpu.read(*reading)?),
+            Source::ProcessorLoad { cpus, previous } => {
+                let stat = fs::read_to_string("/proc/stat")?;
+                let now = times_of(&stat, cpus).ok_or_else(|| not_a_number("/proc/stat"))?;
+                let Some(before) = previous.replace(Some(now)) else {
+                    return Err(io::Error::other(
+                        "the load is known from the second reading on",
+                    ));
+                };
+                busy_share(before, now)
+                    .ok_or_else(|| io::Error::other("no time has passed since the last reading"))?
+                    as i64
+            }
+            Source::BusiestCore { cores, previous } => {
+                let stat = fs::read_to_string("/proc/stat")?;
+                let mut previous = previous.borrow_mut();
+                let mut busiest = None;
+                for (cpus, before) in cores.iter().zip(previous.iter_mut()) {
+                    let now = times_of(&stat, cpus).ok_or_else(|| not_a_number("/proc/stat"))?;
+                    if let Some(share) = before
+                        .replace(now)
+                        .and_then(|before| busy_share(before, now))
+                    {
+                        busiest = busiest.max(Some(share));
+                    }
+                }
+                busiest.ok_or_else(|| {
+                    io::Error::other("the load is known from the second reading on")
+                })? as i64
+            }
+            Source::Memory(part) => {
+                let value = memory_in(&fs::read_to_string("/proc/meminfo")?, *part)
+                    .ok_or_else(|| not_a_number("/proc/meminfo"))?;
+                (value * 100.0).round() as i64
+            }
+            Source::ProcessorFrequency(files) => {
+                (processor_frequency(files)? * 100.0).round() as i64
+            }
+            Source::Energy {
+                counter,
+                range,
+                previous,
+            } => {
+                let microwatts = per_second(number_in(counter)?, previous, *range)?;
+                (microwatts / 1.0e6 * 100.0).round() as i64
+            }
+            Source::Space(targets, part) => (space(targets, *part)? * 100.0).round() as i64,
+            Source::Clock(part) => 100 * clock_part(*part)?,
+            Source::Network { counter, previous } => {
+                let bytes = per_second(number_in(counter)?, previous, 0)?;
+                (bytes / 1.0e6 * 100.0).round() as i64
+            }
+            Source::Total(counter) => {
+                (number_in(counter)? as f64 / GIGABYTE * 100.0).round() as i64
+            }
+            Source::Utilization {
+                interface,
+                wifi,
+                previous,
+            } => {
+                let counters = interface.join("statistics");
+                let bytes = number_in(&counters.join("rx_bytes"))?
+                    .saturating_add(number_in(&counters.join("tx_bytes"))?);
+                let rate = per_second(bytes, previous, 0)?;
+                let speed = match wifi {
+                    Some(index) => crate::wifi::speed(*index)?,
+                    None => fs::read_to_string(interface.join("speed"))?
+                        .trim()
+                        .parse::<f64>()
+                        .map_err(|_| not_a_number(interface.display()))?,
+                };
+                if speed <= 0.0 {
+                    return Err(io::Error::other("the connection's speed is not known"));
+                }
+                (utilization(rate, speed) * 100.0).round() as i64
+            }
+            Source::Audio(levels, part) => {
+                let percent = levels
+                    .read(*part)
+                    .ok_or_else(|| io::Error::other("nothing has been heard yet"))?;
+                (percent * 100.0).round() as i64
+            }
+        };
+        Ok(hundredths)
+    }
+}
