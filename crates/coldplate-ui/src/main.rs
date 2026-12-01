@@ -3,6 +3,7 @@ mod appearance;
 mod background;
 mod bench;
 mod chart;
+mod choice;
 mod client;
 mod controller;
 mod demo;
@@ -466,14 +467,20 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     }
     files::install(&window, &controller);
-    let backend: Box<dyn Backend> = if demo {
+    let _choice = if demo {
         controller.borrow_mut().set_starter_blocks(cli.dashboards);
         window.global::<App>().set_demo(true);
-        Box::new(demo::start(deliverer(), cli.bench.is_none()))
+        let backend: Box<dyn Backend> = Box::new(demo::start(deliverer(), cli.bench.is_none()));
+        controller.borrow_mut().set_backend(backend);
+        None
+    } else if attended {
+        Some(choice::install(&window, &controller))
     } else {
-        Box::new(client::start(deliverer()))
+        controller
+            .borrow_mut()
+            .set_backend(Box::new(client::start(deliverer())));
+        None
     };
-    controller.borrow_mut().set_backend(backend);
     {
         let config = controller::config_folder()
             .map(|path| path.display().to_string())
@@ -507,6 +514,12 @@ fn main() -> Result<(), slint::PlatformError> {
                 Some(own.clone()),
                 Some(own.join("autostart")),
                 Some(own.join("screenshots")),
+            )
+        } else if screenshot::sandboxed() {
+            (
+                data.clone(),
+                controller::login_folder(),
+                data.as_ref().map(|folder| folder.join("screenshots")),
             )
         } else {
             (
@@ -688,7 +701,10 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         };
         let put = Rc::new(put);
-        if !demo && let Some(page) = controller.borrow().desktop_page() {
+        if !demo
+            && !choice::held_back()
+            && let Some(page) = controller.borrow().desktop_page()
+        {
             put(Some(page));
         }
         if !demo {
@@ -745,14 +761,14 @@ fn main() -> Result<(), slint::PlatformError> {
                 .upgrade()
                 .and_then(|controller| Some(controller.try_borrow().ok()?.stays_in_tray().0))
                 .unwrap_or(false);
-            if !stays {
+            if !stays || choice::held_back() {
                 let _ = slint::quit_event_loop();
             }
             slint::CloseRequestResponse::HideWindow
         }
     });
     let (_, starts_hidden) = controller.borrow().stays_in_tray();
-    if !starts_hidden {
+    if !starts_hidden || choice::held_back() {
         window.show()?;
     }
     slint::run_event_loop_until_quit()?;

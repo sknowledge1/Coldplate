@@ -4,7 +4,7 @@ use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use coldplate_i18n::trf;
+use coldplate_i18n::{tr, trf};
 
 const MAX_REPORT_LEN: usize = (1 << 14) - 1;
 
@@ -141,6 +141,10 @@ impl Hidraw {
         &self.path
     }
 
+    pub fn hold(&self) -> io::Result<()> {
+        hold(&self.file)
+    }
+
     pub fn read_input_report(&mut self, timeout: Duration) -> io::Result<Option<Vec<u8>>> {
         let timeout_ms = i32::try_from(timeout.as_millis()).unwrap_or(i32::MAX);
         let mut pollfd = libc::pollfd {
@@ -243,6 +247,33 @@ impl Hidraw {
     }
 }
 
+#[derive(Debug)]
+pub struct HeldByColdplate;
+
+impl std::fmt::Display for HeldByColdplate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&tr("another Coldplate service is using the device"))
+    }
+}
+
+impl std::error::Error for HeldByColdplate {}
+
+pub fn held_by_coldplate(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.is::<HeldByColdplate>())
+}
+
+fn hold(file: &File) -> io::Result<()> {
+    match file.try_lock() {
+        Ok(()) => Ok(()),
+        Err(fs::TryLockError::WouldBlock) => {
+            Err(io::Error::new(io::ErrorKind::ResourceBusy, HeldByColdplate))
+        }
+        Err(fs::TryLockError::Error(error)) => Err(error),
+    }
+}
+
 fn hidiocgfeature(len: usize) -> libc::Ioctl {
     hid_feature_request(0x07, len)
 }
@@ -255,4 +286,24 @@ fn hid_feature_request(number: u32, len: usize) -> libc::Ioctl {
     const READ_WRITE: u32 = 3;
     let request = (READ_WRITE << 30) | ((len as u32) << 16) | (u32::from(b'H') << 8) | number;
     request as libc::Ioctl
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_second_holder_is_refused_until_the_first_lets_go() {
+        let path = std::env::temp_dir().join(format!("coldplate-hold-{}", std::process::id()));
+        File::create(&path).unwrap();
+        let first = File::open(&path).unwrap();
+        let second = File::open(&path).unwrap();
+        hold(&first).unwrap();
+        let refused = hold(&second).unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::ResourceBusy);
+        assert!(held_by_coldplate(&refused));
+        drop(first);
+        hold(&second).unwrap();
+        fs::remove_file(&path).unwrap();
+    }
 }

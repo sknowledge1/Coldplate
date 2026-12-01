@@ -36,6 +36,16 @@ aquacontrol, and is not yet tested on real hardware; see `TESTED.md` and
     say so where they are set up and in the event log.
 - The software centre listing has a shorter summary, screenshots, brand
   colours, and says that the udev rule is needed once.
+- The Flatpak needs no folder permissions any more. Screenshots go to
+  Coldplate's own folder until you choose one in Settings. Automatic exports
+  start in Coldplate's own folder; "Choose the folder…" picks another
+  through the file dialog. Drive space covers the home drive only. An
+  export in `~/Documents/Coldplate` needs its folder chosen again.
+- With both the AppImage and the Flatpak installed, Coldplate asks which
+  one to use. The other one starts no service and leaves the device alone,
+  and a second service never opens the OCTO while another one holds it.
+  While it waits, it runs no automation and writes no exports, and its
+  event log says why.
 - `TESTED.md` lists what has been tested on real hardware.
   `CONTRIBUTING.md` lets features from other projects be built before they
   are tested, and is easier to read.

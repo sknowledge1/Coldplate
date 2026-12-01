@@ -12,7 +12,7 @@ use coldplate_engine::host;
 use coldplate_engine::hotkeys::Keys;
 use coldplate_engine::server::{self, Service, SocketFile};
 use coldplate_engine::session::Session;
-use coldplate_ipc::i18n;
+use coldplate_ipc::{i18n, package};
 
 #[derive(Parser)]
 #[command(name = "coldplated", version, about = "Coldplate background service")]
@@ -94,6 +94,12 @@ fn run(
         .ok_or("cannot tell where the configuration file is: HOME is not set")?;
     let config = Config::load_or_default(&config_path)?;
     i18n::set_language(i18n::language_for(&config.service.language));
+    if let Some(look) = package::Look::now()
+        && !look.standing().may_drive()
+    {
+        eprintln!("coldplated: {}", package::not_chosen(&look));
+        return Ok(());
+    }
     let mut config = Config::load_or_default(&config_path)?;
     if safe_mode {
         config.service = config.service.clone().in_safe_mode();
@@ -153,8 +159,22 @@ fn run(
         let sender = sender.clone();
         move |told| sender.send(server::Command::Sleep(told)).is_ok()
     });
+    let mut watch = package::Watch::new();
     Service::new(session, sensors, commands, stop)
         .with_hotkeys(keys)
+        .with_release(move || {
+            if !watch.changed() {
+                return None;
+            }
+            let look = package::Look::read()?;
+            (!look.standing().may_drive()).then(|| {
+                // i18n: a line of the event log; {0} is "AppImage" or "Flatpak"
+                i18n::trf(
+                    "Coldplate is now set to use the {0}; this service stops and leaves the device to it.",
+                    &[&look.own.other().name()],
+                )
+            })
+        })
         .run();
     eprintln!("stopped");
     Ok(())

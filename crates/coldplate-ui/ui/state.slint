@@ -698,6 +698,8 @@ export global Play {
     in property <string> config-folder;
     in property <string> data-folder;
     in property <string> screenshot-folder;
+    in property <bool> screenshot-folder-choosable;
+    callback choose-screenshot-folder();
     in property <string> renderer;
     in property <string> service-version;
     in property <bool> autostart;
@@ -723,4 +725,19 @@ export global Updates {
     callback open-page();
     callback dismiss-toast();
     callback set-automatic(on: bool);
+}
+
+export global Choice {
+    in property <bool> shown;
+    in property <bool> asking;
+    in property <string> heading;
+    in property <string> text;
+    in property <string> this-button;
+    in property <string> other-button;
+    in property <string> quit-button;
+    in property <string> logins-button;
+    callback use-this();
+    callback use-other();
+    callback remove-logins();
+    callback quit();
 }

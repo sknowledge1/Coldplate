@@ -244,6 +244,8 @@ pub struct UiSettings {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub known_device: String,
     pub check_updates: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub screenshot_folder: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub login_service: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -266,6 +268,7 @@ impl Default for UiSettings {
             log_window: true,
             known_device: String::new(),
             check_updates: true,
+            screenshot_folder: String::new(),
             login_service: false,
             login_window: false,
         }
@@ -473,6 +476,24 @@ fn app_autostart_entry(delay: u32) -> String {
         ),
         command = exec_line(&own_program(), delay),
     )
+}
+
+pub fn own_login_files() -> Vec<PathBuf> {
+    let (Some(folder), (_, Some(image))) = (login_folder(), packaging()) else {
+        return Vec::new();
+    };
+    let written = [image.clone(), exec_word(&image)];
+    [app_autostart_file(&folder), autostart_file(&folder)]
+        .into_iter()
+        .filter(|file| {
+            fs::read_to_string(file).is_ok_and(|entry| {
+                entry
+                    .lines()
+                    .filter_map(|line| line.strip_prefix("Exec="))
+                    .any(|line| written.iter().any(|word| line.contains(word.as_str())))
+            })
+        })
+        .collect()
 }
 
 fn set_login_file(file: &std::path::Path, entry: Option<String>) -> std::io::Result<()> {
@@ -1876,9 +1897,12 @@ impl Controller {
         let folder = |text: &str| Some(PathBuf::from(text)).filter(|path| path.is_absolute());
         self.config_folder = folder(&installation.config);
         self.data_folder = folder(&installation.data);
-        self.screenshot_folder.clone_from(&installation.screenshots);
+        self.screenshot_folder = Some(PathBuf::from(&self.play.ui.screenshot_folder))
+            .filter(|folder| crate::screenshot::sandboxed() && folder.is_absolute())
+            .or_else(|| installation.screenshots.clone());
         if let Some(window) = self.window.upgrade() {
             let play = window.global::<Play>();
+            play.set_screenshot_folder_choosable(crate::screenshot::sandboxed());
             play.set_renderer(installation.renderer.as_str().into());
             play.set_config_folder(installation.config.as_str().into());
             play.set_data_folder(installation.data.as_str().into());
@@ -1891,8 +1915,8 @@ impl Controller {
             play.set_autostart(self.starts_at_login(false));
             play.set_screenshot_folder(
                 self.screenshot_folder
-                    .as_ref()
-                    .map(|folder| folder.display().to_string())
+                    .as_deref()
+                    .map(|folder| crate::screenshot::shown(folder).display().to_string())
                     .unwrap_or_default()
                     .into(),
             );
@@ -2437,11 +2461,28 @@ impl Controller {
         app.set_has_screenshots(true);
         window.global::<Play>().set_screenshot_folder(
             path.parent()
-                .map(|folder| folder.display().to_string())
+                .map(|folder| crate::screenshot::shown(folder).display().to_string())
                 .unwrap_or_default()
                 .into(),
         );
-        self.show_notice(NOTICE_SCREENSHOT, &path);
+        self.show_notice(NOTICE_SCREENSHOT, &crate::screenshot::shown(&path));
+    }
+
+    pub fn set_screenshot_folder(&mut self, folder: &std::path::Path) {
+        self.play.ui.screenshot_folder = folder.to_string_lossy().into_owned();
+        self.save_ui();
+        self.screenshot_folder = Some(folder.to_path_buf());
+        if let Some(window) = self.window.upgrade() {
+            window.global::<Play>().set_screenshot_folder(
+                crate::screenshot::shown(folder)
+                    .display()
+                    .to_string()
+                    .into(),
+            );
+            window
+                .global::<crate::App>()
+                .set_has_screenshots(folder.is_dir());
+        }
     }
 
     pub(super) fn show_notice(&mut self, kind: i32, path: &std::path::Path) {
@@ -2624,7 +2665,7 @@ impl Controller {
             )),
         ];
         sync_props(&self.play.service_settings, administration);
-        let rows = vec![
+        let mut rows = vec![
             heading_row(&tr("Hardware monitoring")),
             note_row(&tr(
                 "Switch off what gets in the way of other monitoring programs, or what you do not want read.",
@@ -2647,6 +2688,13 @@ impl Controller {
                 &tr("Drives: how full, temperature"),
                 monitor.drives,
             ),
+        ];
+        if crate::screenshot::sandboxed() {
+            rows.push(note_row(&tr(
+                "In the Flatpak, how full a drive is can be read only for the drive that holds your home folder.",
+            )));
+        }
+        rows.extend([
             switch_row(
                 "network",
                 &tr("Network: speed, data, utilization"),
@@ -2661,7 +2709,7 @@ impl Controller {
                 "A part switched off goes from every list at once; what reads one of its values gets that \
                  value's fallback. The time is always there, in local time and in UTC.",
             )),
-        ];
+        ]);
         sync_props(&self.play.monitor_settings, rows);
         self.refresh_audio_settings();
         self.refresh_event_log();

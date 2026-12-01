@@ -139,6 +139,7 @@ pub struct Session {
     asleep: bool,
     woke: bool,
     alerts_from: Option<u64>,
+    standing_by: bool,
     seen: Vec<SeenDevice>,
     quit: bool,
     rediscover: bool,
@@ -359,6 +360,7 @@ impl Session {
             asleep: false,
             woke: false,
             alerts_from: None,
+            standing_by: false,
             seen: Vec::new(),
             quit: false,
             rediscover: false,
@@ -434,6 +436,18 @@ impl Session {
 
     pub fn service_settings(&self) -> &ServiceSettings {
         &self.config.service
+    }
+
+    pub fn stand_by(&mut self, on: bool) -> bool {
+        std::mem::replace(&mut self.standing_by, on) != on
+    }
+
+    fn running(&self) -> coldplate_ipc::Modules {
+        if self.standing_by {
+            coldplate_ipc::Modules::NONE
+        } else {
+            self.config.service.running()
+        }
     }
 
     pub fn start_delay(&self) -> u32 {
@@ -933,7 +947,7 @@ impl Session {
     }
 
     fn set_input(&mut self, id: &str, value: f64, now: Instant) -> Result<(), String> {
-        if !self.config.service.running().inputs {
+        if !self.running().inputs {
             return Err(tr("The input values are switched off."));
         }
         let position = self
@@ -957,7 +971,7 @@ impl Session {
     }
 
     fn press_control(&mut self, input: &str, control: &str, now: Instant) -> Result<(), String> {
-        if !self.config.service.running().inputs {
+        if !self.running().inputs {
             return Err(tr("The input values are switched off."));
         }
         let position = self
@@ -1302,7 +1316,7 @@ impl Session {
                     .position(|known| known.name == hotkey)
             })
             .ok_or_else(|| trf("There is no hotkey {0}.", &[&in_quotes(hotkey)]))?;
-        if !self.config.service.running().hotkeys {
+        if !self.running().hotkeys {
             return Err(tr("The hotkeys are switched off."));
         }
         let pressed = self.config.play.hotkeys[position].clone();
@@ -1582,7 +1596,7 @@ impl Session {
         port: Option<&mut dyn Port>,
         now: Instant,
     ) -> Result<Vec<Event>, String> {
-        if !self.config.service.running().profiles {
+        if !self.running().profiles {
             return Err(tr("The global profiles are switched off."));
         }
         let profiles = &self.config.play.profiles;
@@ -2712,7 +2726,7 @@ impl Session {
                 if index >= self.config.play.actions.len() {
                     return Outcome::failed(tr("There is no such output action."));
                 }
-                if !self.config.service.running().outputs {
+                if !self.running().outputs {
                     return Outcome::failed(tr("The output actions are switched off."));
                 }
                 let time = std::time::SystemTime::now()
@@ -3164,7 +3178,7 @@ impl Session {
         if std::mem::take(&mut self.woke) {
             self.alerts_from = Some(time + u64::from(self.config.service.wake_hold));
         }
-        let running = self.config.service.running();
+        let running = self.running();
 
         let first_input = host.len();
         let inputs: Vec<Option<i64>> = self
@@ -3418,7 +3432,8 @@ impl Session {
 
         let mut changed = false;
         for export in &self.config.exports {
-            let due = export.active
+            let due = !self.standing_by
+                && export.active
                 && self
                     .exported_at
                     .get(&export.id)

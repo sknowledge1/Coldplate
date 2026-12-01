@@ -915,6 +915,7 @@ msgid "Cannot ask the desktop to start Coldplate when you log in: {0}"
 msgstr "Die Arbeitsumgebung kann nicht gebeten werden, Coldplate beim Anmelden zu starten: {0}"
 
 #. {0} is a file, {1} what the system said went wrong
+#: crates/coldplate-ui/src/choice.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Cannot change {0}: {1}"
 msgstr "{0} kann nicht geändert werden: {1}"
@@ -1118,6 +1119,14 @@ msgstr "Wählen Sie, wie ein Wert angezeigt werden soll, und drücken Sie dann +
 msgid "Choose the file…"
 msgstr "Datei wählen…"
 
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "Choose the folder…"
+msgstr "Ordner wählen…"
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Choose the screenshot folder…"
+msgstr "Ordner für Bildschirmfotos wählen…"
+
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Choose the value the condition looks at"
 msgstr "Wert wählen, den die Bedingung prüft"
@@ -1202,6 +1211,11 @@ msgstr "Coldplate-E-Mail-Test, {0}"
 msgid "Coldplate has an icon in the system tray. Its menu brings the window back, switches global profiles and sets the input values marked for it."
 msgstr "Coldplate hat ein Symbol im Systemabschnitt. Sein Menü holt das Fenster zurück, wechselt globale Profile und setzt die dafür markierten Eingabewerte."
 
+#. why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is "AppImage" or "Flatpak"
+#: crates/coldplate-ipc/src/package.rs
+msgid "Coldplate is already running as the {0}"
+msgstr "Coldplate läuft bereits als {0}"
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate is free software under the GNU General Public License, version 3 or later, and comes without any warranty."
 msgstr "Coldplate ist freie Software unter der GNU General Public License, Version 3 oder neuer, und wird ohne jegliche Gewährleistung bereitgestellt."
@@ -1213,6 +1227,30 @@ msgstr "Coldplate ist im Wartungsmodus."
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate is independent Linux fan and pump control for compatible Aqua Computer hardware. It is not made, endorsed or supported by Aqua Computer GmbH & Co. KG. Aqua Computer and OCTO are their trademarks."
 msgstr "Coldplate ist eine unabhängige Lüfter- und Pumpensteuerung unter Linux für kompatible Hardware von Aqua Computer. Coldplate wird von der Aqua Computer GmbH & Co. KG weder hergestellt noch empfohlen oder unterstützt. Aqua Computer und OCTO sind deren Marken."
+
+#: crates/coldplate-ui/src/choice.rs
+msgid "Coldplate is installed twice"
+msgstr "Coldplate ist zweimal installiert"
+
+#. a line of the event log; {0} is "AppImage" or "Flatpak"
+#: crates/coldplate-engine/src/main.rs
+msgid "Coldplate is now set to use the {0}; this service stops and leaves the device to it."
+msgstr "Coldplate ist jetzt auf das {0} eingestellt; dieser Dienst endet und überlässt ihm das Gerät."
+
+#. {0} is "AppImage" or "Flatpak"
+#: crates/coldplate-ui/src/choice.rs
+msgid "Coldplate is set to use the {0}"
+msgstr "Coldplate ist auf das {0} eingestellt"
+
+#. printed by coldplatectl; {0} is the kind of installation chosen, {1} this one ("AppImage" or "Flatpak"), {2} a command
+#: crates/coldplatectl/src/main.rs
+msgid "Coldplate is set to use the {0}, so coldplatectl from this {1} only reads. Make changes with the {0}'s: {2}"
+msgstr "Coldplate ist auf das {0} eingestellt, daher liest coldplatectl aus diesem {1} nur. Ändern Sie mit dem coldplatectl des {0}s: {2}"
+
+#. {0} is the kind of installation chosen, {1} this one: "AppImage" or "Flatpak"
+#: crates/coldplate-ipc/src/package.rs
+msgid "Coldplate is set to use the {0}, so the service of this {1} does not start."
+msgstr "Coldplate ist auf das {0} eingestellt, daher startet der Dienst dieses {1}s nicht."
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate learns a device from what the device itself sends. The command below reads what this device says about itself, changes nothing on it, and prints a report. Attach that report to an issue on the project's page; the file CONTRIBUTING.md there says what else helps."
@@ -1755,6 +1793,11 @@ msgstr "Abstand zum Wert"
 msgid "Division"
 msgstr "Division"
 
+#. a button: remove this AppImage's entries in the desktop's autostart folder
+#: crates/coldplate-ui/src/choice.rs
+msgid "Do not start this AppImage at login"
+msgstr "Dieses AppImage nicht bei der Anmeldung starten"
+
 #. one of three things to do when the device has other settings than its profile
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Do nothing"
@@ -1990,6 +2033,11 @@ msgstr "Daten exportieren"
 #: crates/coldplate-ui/src/files.rs
 msgid "Export file"
 msgstr "Exportdatei"
+
+#. the title of a folder dialog: where an automatic export writes its file
+#: crates/coldplate-ui/src/files.rs
+msgid "Export folder"
+msgstr "Exportordner"
 
 #: crates/coldplate-ui/src/files.rs
 msgid "Export page"
@@ -2681,6 +2729,14 @@ msgstr "In Stufen"
 msgid "In texts, {value} stands for the number at the trigger and {name} for the title."
 msgstr "In Texten steht {value} für die Zahl am Auslöser und {name} für den Titel."
 
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "In the Flatpak, Coldplate writes only into its own folder and into a folder chosen with the button."
+msgstr "Im Flatpak schreibt Coldplate nur in seinen eigenen Ordner und in einen mit der Schaltfläche gewählten Ordner."
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "In the Flatpak, how full a drive is can be read only for the drive that holds your home folder."
+msgstr "Im Flatpak lässt sich der Füllstand nur für das Laufwerk lesen, auf dem Ihr persönlicher Ordner liegt."
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "In use"
 msgstr "In Betrieb"
@@ -2839,6 +2895,16 @@ msgstr "Beibehalten"
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Keep the value across restarts"
 msgstr "Bei Neustart behalten"
+
+#. a button; {0} is "AppImage" or "Flatpak"
+#: crates/coldplate-ui/src/choice.rs
+msgid "Keep the {0}"
+msgstr "Das {0} behalten"
+
+#. a button; {0} is "AppImage" or "Flatpak"
+#: crates/coldplate-ui/src/choice.rs
+msgid "Keep this {0}"
+msgstr "Dieses {0} behalten"
 
 #. {0} is the file with its folder
 #: crates/coldplate-ui/src/controller/data.rs
@@ -3719,6 +3785,10 @@ msgstr "Eine Farbe wird abwechselnd heller und dunkler."
 msgid "One of them runs"
 msgstr "Eines läuft"
 
+#: crates/coldplate-ui/src/choice.rs
+msgid "Only one of them may run the service and control the device. Choose the one to keep using; the other then starts no service until it is chosen instead."
+msgstr "Nur eines von beiden darf den Dienst ausführen und das Gerät steuern. Wählen Sie das, das Sie weiter verwenden möchten; das andere startet dann keinen Dienst, bis es stattdessen gewählt wird."
+
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Opacity (%)"
 msgstr "Deckkraft (%)"
@@ -3763,6 +3833,11 @@ msgstr "Oder etwas, das keinen Wert zeigt:"
 msgctxt "flow sensor"
 msgid "Other"
 msgstr "Anderer"
+
+#. {0} is the file with its folder
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "Other programs find the file at {0}."
+msgstr "Andere Programme finden die Datei unter {0}."
 
 #. the head of the block that takes the result of a graph; keep it short
 #: crates/coldplate-ipc/src/graph.rs
@@ -4206,6 +4281,7 @@ msgstr "Frage (System)"
 msgid "Quick view"
 msgstr "Schnellansicht"
 
+#: crates/coldplate-ui/src/choice.rs
 #: crates/coldplate-ui/src/tray.rs
 msgid "Quit Coldplate"
 msgstr "Coldplate beenden"
@@ -4551,6 +4627,11 @@ msgstr "Scanner"
 #: crates/coldplate-ui/ui/app.slint
 msgid "Screenshot"
 msgstr "Bildschirmfoto"
+
+#. the title of a folder dialog: where the camera button saves its pictures
+#: crates/coldplate-ui/src/files.rs
+msgid "Screenshot folder"
+msgstr "Ordner für Bildschirmfotos"
 
 #. label; the path of a folder follows in the next column
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -5315,6 +5396,11 @@ msgstr ""
 msgid "The Coldplate service that is running is version {0}, newer than this window ({1}). Close Coldplate and start it again to get the window that goes with it."
 msgstr "Der laufende Coldplate-Dienst hat die Version {0} und ist neuer als dieses Fenster ({1}). Schließen Sie Coldplate und starten Sie es erneut, um das passende Fenster zu erhalten."
 
+#. {0} is a date and time, {1} the file of the AppImage
+#: crates/coldplate-ui/src/choice.rs
+msgid "The Flatpak cannot look outside its sandbox, so it knows of the AppImage only from its last run, on {0} from {1}."
+msgstr "Das Flatpak kann nicht aus seiner Sandbox hinaussehen und kennt das AppImage daher nur von dessen letztem Start, am {0} aus {1}."
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "The LEDs flash in the colours, over a background."
 msgstr "Die LEDs blinken in den Farben vor einem Hintergrund."
@@ -5644,6 +5730,11 @@ msgstr "Der Name des Programms, wie das System ihn führt, zum Beispiel „steam
 msgid "The notification is taken away after the display time; with 0 it is left until it is dismissed. An Error is critical for the desktop, the other categories are normal."
 msgstr "Die Benachrichtigung wird nach der Anzeigedauer entfernt; bei 0 bleibt sie, bis sie geschlossen wird. Ein Fehler ist für den Desktop kritisch, die anderen Kategorien sind normal."
 
+#. a line of the event log
+#: crates/coldplate-engine/src/server.rs
+msgid "The other Coldplate service let go of the device; this one takes over."
+msgstr "Der andere Coldplate-Dienst hat das Gerät freigegeben; dieser übernimmt es."
+
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "The output actions are switched off."
@@ -5940,6 +6031,14 @@ msgstr "Dieser Effekt folgt dem, was der Bildschirm des Computers zeigt, und das
 msgid "This file is not text."
 msgstr "Diese Datei ist keine Textdatei."
 
+#: crates/coldplate-ui/src/choice.rs
+msgid "This is the AppImage, and the Flatpak of Coldplate is installed too."
+msgstr "Dies ist das AppImage, und das Flatpak von Coldplate ist ebenfalls installiert."
+
+#: crates/coldplate-ui/src/choice.rs
+msgid "This is the Flatpak, and the AppImage of Coldplate ran on this computer too."
+msgstr "Dies ist das Flatpak, und auf diesem Computer lief auch das AppImage von Coldplate."
+
 #. {0} is a date with the time of day
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "This log begins {0}. The service writes it, also while this window is closed."
@@ -5978,6 +6077,11 @@ msgstr "Dieses Profil"
 #: crates/coldplate-ui/src/controller.rs
 msgid "This system has no pkexec to ask for the password. Install the udev rule as the README shows."
 msgstr "Dieses System hat kein pkexec, um nach dem Passwort zu fragen. Installieren Sie die udev-Regel, wie es die README zeigt."
+
+#. {0} is this kind of installation, {1} the other one: "AppImage" or "Flatpak"
+#: crates/coldplate-ui/src/choice.rs
+msgid "This {0} does not start its service or touch the device while the {1} is chosen, so the two never control it at the same time. Use Coldplate from the {1}, or switch to this {0}: the service of the {1} then stops and this one takes over."
+msgstr "Dieses {0} startet seinen Dienst nicht und greift nicht auf das Gerät zu, solange das {1} gewählt ist, damit nie beide es gleichzeitig steuern. Verwenden Sie Coldplate aus dem {1}, oder wechseln Sie zu diesem {0}: Der Dienst des {1}s endet dann, und dieser übernimmt."
 
 #. a day of the week, shortened, like "Mon"
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -6043,6 +6147,24 @@ msgstr "Ganz nach hinten"
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "To front"
 msgstr "Ganz nach vorn"
+
+#. {0} is the file of the AppImage
+#: crates/coldplate-ui/src/choice.rs
+msgid "To remove the AppImage, delete {0}."
+msgstr "Um das AppImage zu entfernen, löschen Sie {0}."
+
+#: crates/coldplate-ui/src/choice.rs
+msgid "To remove the Flatpak: {0}"
+msgstr "So entfernen Sie das Flatpak: {0}"
+
+#. {0} is the file of this AppImage
+#: crates/coldplate-ui/src/choice.rs
+msgid "To remove this AppImage, delete {0}."
+msgstr "Um dieses AppImage zu entfernen, löschen Sie {0}."
+
+#: crates/coldplate-ui/src/choice.rs
+msgid "To remove this Flatpak: {0}"
+msgstr "So entfernen Sie dieses Flatpak: {0}"
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "To the value"
@@ -6251,6 +6373,11 @@ msgstr "Senderate"
 #: crates/coldplate-ui/ui/alarms-page.slint
 msgid "Upper limit"
 msgstr "Oberer Grenzwert"
+
+#. a button; {0} is "AppImage" or "Flatpak"
+#: crates/coldplate-ui/src/choice.rs
+msgid "Use this {0} instead"
+msgstr "Stattdessen dieses {0} verwenden"
 
 #: crates/coldplate-engine/src/host.rs
 msgid "Used Space"
@@ -6546,6 +6673,20 @@ msgstr "[{0}] {1}"
 #: crates/coldplate-engine/src/mqtt.rs
 msgid "a message needs a topic without # or +"
 msgstr "eine Nachricht braucht ein Topic ohne # und +"
+
+#. why the OCTO cannot be used, after "No OCTO can be used right now:"
+#: crates/coldplate-ipc/src/package.rs
+msgid "another Coldplate service is using the OCTO"
+msgstr "ein anderer Coldplate-Dienst verwendet den OCTO"
+
+#: crates/coldplate-device/src/hidraw.rs
+msgid "another Coldplate service is using the device"
+msgstr "ein anderer Coldplate-Dienst verwendet das Gerät"
+
+#. why the OCTO cannot be used, after "No OCTO can be used right now:"
+#: crates/coldplate-ipc/src/package.rs
+msgid "another Coldplate service or another program is using the OCTO"
+msgstr "ein anderer Coldplate-Dienst oder ein anderes Programm verwendet den OCTO"
 
 #. the device whose profile an action loads: whichever OCTO is connected
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -7141,6 +7282,11 @@ msgstr "{0}, {2}. {1} {3}, {5}"
 #: crates/coldplate-ui/src/controller.rs
 msgid "{0}. A name on the device holds up to {1} plain characters without accents."
 msgstr "{0}. Ein Name auf dem Gerät fasst bis zu {1} einfache Zeichen ohne Akzente und Umlaute."
+
+#. a line of the event log; {0} says which Coldplate holds the device
+#: crates/coldplate-engine/src/server.rs
+msgid "{0}. This service waits, and leaves the device, the automation and the exports to it."
+msgstr "{0}. Dieser Dienst wartet und überlässt ihm das Gerät, die Automatisierung und die Exporte."
 
 #. {0} is the name of a fan or the pump; {1} and {2} are powers in percent: the least the backup lets it get, and the least it gets now
 #: crates/coldplate-ui/src/controller/backup.rs

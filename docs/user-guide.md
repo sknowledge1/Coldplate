@@ -31,11 +31,13 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
 - A service (`coldplated`) that measures temperatures, processor load and
   frequency, graphics cards, memory, drives, network, fans and power (AMD,
   Intel and NVIDIA), and feeds chosen values to the device's software
-  sensors. Parts can be switched off.
+  sensors. Parts can be switched off. In the Flatpak drive space is read only
+  for the drive that holds the home folder.
 - Data logs: any number, each with its own values, interval and time to
   keep, as CSV files.
 - Automatic exports: any number of XML, JSON or CSV files, on disk or in
-  shared memory.
+  shared memory. In the Flatpak they go to Coldplate's own data folder or to
+  a folder chosen in the file dialog.
 
 **Automation**
 
@@ -97,7 +99,9 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
   ([translating.md](translating.md) to add more).
 - Audio analysis, off by default: what the computer plays in 24 bands, as
   values to show, log and use. No sound is kept.
-- A camera button that saves a picture of the window.
+- A camera button that saves a picture of the window. In the Flatpak the
+  pictures go to Coldplate's own data folder until another folder is chosen
+  in Settings.
 - Drawn at the display's refresh rate: 240 frames a second at 3840×2160 in
   the project's frame-time test.
 
@@ -181,6 +185,36 @@ keep settings it has just written. After waking it checks the device's
 settings as after any restart, and output actions that alert wait for a
 while (15 s, the alert delay on the Service page); see
 [automation-behaviour.md](automation-behaviour.md).
+
+## The AppImage and the Flatpak together
+
+Only one Coldplate may run the service and control the device. When both
+the AppImage and the Flatpak are installed, the window asks once which one
+to keep using. The answer is kept in
+`~/.var/app/io.github.sknowledge1.Coldplate/config/coldplate/package.toml`,
+where both can reach it.
+
+- The AppImage sees an installed Flatpak by itself. The Flatpak cannot look
+  outside its sandbox: it knows of the AppImage only once the AppImage has
+  run, and shows when and from where it last ran.
+- The one not chosen starts no service and leaves the device alone. Its
+  window says which one is chosen and offers "Use this … instead"; its
+  start at login ends quietly; its `coldplatectl` reads but refuses
+  changes.
+- On a switch, the other one's service stops within a few seconds, after
+  telling the device to keep what it wrote, and this one's service takes
+  the device over.
+- A service never opens the OCTO while another one holds it, chosen or
+  not. It says "Coldplate is already running as the AppImage" (or the
+  Flatpak) and waits. While it waits, it runs none of the automation and
+  writes no exports, so nothing happens twice; it takes over once it gets
+  the device.
+- To remove the Flatpak: `flatpak uninstall io.github.sknowledge1.Coldplate`.
+  To remove the AppImage, delete its file; its window offers to stop
+  starting it at login first.
+
+With only one of them installed, or without that file, nothing of this
+applies.
 
 ## The command line
 

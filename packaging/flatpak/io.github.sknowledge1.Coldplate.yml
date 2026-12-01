@@ -15,14 +15,10 @@ finish-args:
   # permission that covers hidraw nodes.
   - --device=all
 
-  # Window screenshots saved in the Coldplate folder under Pictures.
-  - --filesystem=xdg-pictures/Coldplate:create
-  # Exports written automatically to the Coldplate folder under Documents.
-  - --filesystem=xdg-documents/Coldplate:create
-  # Drive space read for the boot partition and disks mounted under /run/media or /mnt.
-  - --filesystem=/boot:ro
-  - --filesystem=/run/media:ro
-  - --filesystem=/mnt:ro
+  # Screenshots and automatic exports need no permission: they go to
+  # Coldplate's own data folder, or to a folder the user chooses through the
+  # file chooser portal. Drive space is read only for the drive the sandbox
+  # sees, the one that holds the home folder.
 
   # Output actions that send e-mail or publish to an MQTT server.
   - --share=network

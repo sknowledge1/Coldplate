@@ -404,6 +404,13 @@ or JSON, replaced each time, or CSV with a row added each time.
 - **Failures** are noted once in the service's event log with the reason, and
   once on recovery ("Export "Panel" writes again."). The export list shows
   the reason in place of the file meanwhile, in full below its settings.
+- **In the Flatpak:** a new export writes to `exports` in Coldplate's own
+  data folder (`~/.var/app/io.github.sknowledge1.Coldplate/data/coldplate/`),
+  its file name following the type. "Choose the folder…" asks for another
+  folder through the desktop's file dialog; the service then writes there
+  through the document portal, at a path under `/run/user/<uid>/doc/`, and
+  the settings say where other programs find the file. Other folders cannot
+  be written. Shared memory works as everywhere.
 
 ## Switching parts of the automation off
 

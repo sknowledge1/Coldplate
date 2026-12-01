@@ -83,6 +83,13 @@ for them yet.
 | Flatpak: black or white icon in the task bar (KDE Plasma) | 🧪 | KWin accepted it in a demo run; not checked on screen |
 | Flatpak without permission to run programs outside it: "Allow access" shows the commands, Copy works, actions and rules say why they don't run | 🧪 | Try with `flatpak override --user --no-talk-name=org.freedesktop.Flatpak io.github.sknowledge1.Coldplate` |
 | Flatpak built without the GitHub mark: no update check, Updates points to the software centre | 🧪 | |
+| Flatpak: screenshots in Coldplate's own folder, or a folder chosen in Settings | 🧪 | |
+| Flatpak: automatic exports in Coldplate's own folder, or a folder chosen through the file dialog, still written after a reboot | 🧪 | |
+| Flatpak: drive space of the home drive | 🧪 | |
+| AppImage and Flatpak both installed: Coldplate asks which one to use | ✅ | |
+| Switching between them while both run; only one service drives the device | ✅ | Settings unchanged byte for byte after each switch |
+| The package not chosen starts no service, and its `coldplatectl` refuses writes | ✅ | Start at login not tried |
+| A second service, with the choice file missing, never takes the device and runs no automation | ✅ | |
 
 ## Ideas from other projects
 
