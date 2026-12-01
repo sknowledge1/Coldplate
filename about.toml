@@ -13,6 +13,15 @@ accepted = [
     "CC0-1.0",
     "Unicode-3.0",
     "CDLA-Permissive-2.0",
+    # Copyleft licences compatible with the GPL version 3, also allowed for
+    # code taken from elsewhere (CONTRIBUTING.md). Last, so a crate that
+    # offers a choice is still taken under one of the licences above.
+    "MPL-2.0",
+    "LGPL-2.1-only",
+    "LGPL-2.1-or-later",
+    "LGPL-3.0-only",
+    "LGPL-3.0-or-later",
+    "GPL-2.0-or-later",
 ]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 ignore-build-dependencies = false

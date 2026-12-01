@@ -9,6 +9,8 @@ targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 
 [licenses]
 confidence-threshold = 0.9
+# Some licences are allowed before any crate uses them.
+unused-allowed-license = "allow"
 allow = [
     "GPL-3.0-or-later",
     # Slint offers three licences; Coldplate takes it under this one. The
@@ -27,6 +29,14 @@ allow = [
     "Unicode-3.0",
     # The list of certificate authorities used for TLS, which is data.
     "CDLA-Permissive-2.0",
+    # Copyleft licences compatible with the GPL version 3, also allowed for
+    # code taken from elsewhere (CONTRIBUTING.md).
+    "MPL-2.0",
+    "LGPL-2.1-only",
+    "LGPL-2.1-or-later",
+    "LGPL-3.0-only",
+    "LGPL-3.0-or-later",
+    "GPL-2.0-or-later",
 ]
 
 [advisories]
