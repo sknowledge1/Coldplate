@@ -82,9 +82,10 @@ for them yet.
 | Flatpak: screenshots in Coldplate's own folder, or a folder chosen in Settings | 🧪 | |
 | Flatpak: automatic exports in Coldplate's own folder, or a folder chosen through the file dialog, still written after a reboot | 🧪 | |
 | Flatpak: drive space of the home drive | 🧪 | |
-| AppImage and Flatpak both installed: Coldplate asks which one to use | 🧪 | |
-| Switching between them while both run; only one service drives the device | 🧪 | |
-| The package not chosen starts no service at login, and its `coldplatectl` refuses writes | 🧪 | |
+| AppImage and Flatpak both installed: Coldplate asks which one to use | ✅ | |
+| Switching between them while both run; only one service drives the device | ✅ | Settings unchanged byte for byte after each switch |
+| The package not chosen starts no service, and its `coldplatectl` refuses writes | ✅ | Start at login not tried |
+| A second service, with the choice file missing, never takes the device and runs no automation | ✅ | |
 
 ## Ideas from other projects
 
