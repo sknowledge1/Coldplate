@@ -49,6 +49,104 @@ pub fn node_of_hidraw(hidraw: &Path) -> io::Result<PathBuf> {
     )))
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Plugged {
+    pub product_id: u16,
+    pub name: String,
+    pub location: String,
+    pub interfaces: Vec<PluggedInterface>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluggedInterface {
+    pub number: u8,
+    pub class: u8,
+    pub driver: String,
+    pub hid: Vec<HidFunction>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HidFunction {
+    pub driver: String,
+    pub hidraw: bool,
+}
+
+impl Plugged {
+    pub fn has_hidraw(&self) -> bool {
+        self.interfaces
+            .iter()
+            .flat_map(|interface| &interface.hid)
+            .any(|function| function.hidraw)
+    }
+}
+
+pub fn plugged(vendor_id: u16) -> io::Result<Vec<Plugged>> {
+    plugged_in(Path::new("/sys/bus/usb/devices"), vendor_id)
+}
+
+fn plugged_in(root: &Path, vendor_id: u16) -> io::Result<Vec<Plugged>> {
+    let text = |path: &Path| {
+        fs::read_to_string(path)
+            .map(|text| text.trim().to_string())
+            .unwrap_or_default()
+    };
+    let hex = |path: &Path| u16::from_str_radix(&text(path), 16).ok();
+    let driver = |path: &Path| {
+        fs::read_link(path.join("driver"))
+            .ok()
+            .and_then(|link| {
+                link.file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+            })
+            .unwrap_or_default()
+    };
+    let mut found = Vec::new();
+    for entry in fs::read_dir(root)?.filter_map(Result::ok) {
+        let location = entry.file_name().to_string_lossy().into_owned();
+        let device = entry.path();
+        if location.contains(':') || hex(&device.join("idVendor")) != Some(vendor_id) {
+            continue;
+        }
+        let Some(product_id) = hex(&device.join("idProduct")) else {
+            continue;
+        };
+        let mut interfaces = Vec::new();
+        for entry in fs::read_dir(&device).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !name.starts_with(&format!("{location}:")) {
+                continue;
+            }
+            let interface = entry.path();
+            let mut hid: Vec<HidFunction> = fs::read_dir(&interface)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter(|entry| entry.file_name().to_string_lossy().starts_with("0003:"))
+                .map(|entry| HidFunction {
+                    driver: driver(&entry.path()),
+                    hidraw: entry.path().join("hidraw").is_dir(),
+                })
+                .collect();
+            hid.sort_by(|a, b| a.driver.cmp(&b.driver));
+            interfaces.push(PluggedInterface {
+                number: hex(&interface.join("bInterfaceNumber")).map_or(0, |n| n as u8),
+                class: hex(&interface.join("bInterfaceClass")).map_or(0, |n| n as u8),
+                driver: driver(&interface),
+                hid,
+            });
+        }
+        interfaces.sort_by_key(|interface| interface.number);
+        found.push(Plugged {
+            product_id,
+            name: text(&device.join("product")),
+            location,
+            interfaces,
+        });
+    }
+    found.sort_by(|a, b| a.location.cmp(&b.location));
+    Ok(found)
+}
+
 pub struct Interface {
     file: File,
     number: c_uint,

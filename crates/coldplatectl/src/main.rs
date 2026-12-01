@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use clap::{Parser, Subcommand};
 use coldplate_device::hidraw::Found;
 use coldplate_device::octo::{Octo, OctoBulk, SAVE_DELAY};
+use coldplate_device::usbfs::Plugged;
 use coldplate_i18n::tr;
 use coldplate_ipc::{Event, Request, SettingChange, hex, read_message, write_message};
 use coldplate_proto::octo::{
@@ -20,6 +21,7 @@ use coldplate_proto::octo::{
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
 const SERVICE_TIMEOUT: Duration = Duration::from_secs(10);
+const AQUAERO: u16 = 0xf001;
 
 #[derive(Parser)]
 #[command(
@@ -643,6 +645,68 @@ fn info() -> CommandResult {
     ))
 }
 
+fn describe_unreachable(report: &mut String, device: &Plugged) {
+    use coldplate_proto::devices;
+
+    let none = |driver: &str| {
+        if driver.is_empty() {
+            "none".to_string()
+        } else {
+            driver.to_string()
+        }
+    };
+    let _ = write!(
+        report,
+        "\n== {} ==\nUSB ID:        {:04x}:{:04x}\nCarried name:  {}\nUSB port:      {}\n\
+         Node:          none; Linux made no hidraw node for this device, so Coldplate \
+         cannot reach it\n",
+        devices::display_name(device.product_id, &device.name),
+        devices::USB_VENDOR_ID,
+        device.product_id,
+        device.name,
+        device.location,
+    );
+    for interface in &device.interfaces {
+        let _ = write!(
+            report,
+            "Interface {}:   class {:02x}, USB driver {}",
+            interface.number,
+            interface.class,
+            none(&interface.driver)
+        );
+        for function in &interface.hid {
+            let _ = write!(
+                report,
+                "; HID driver {}, {}",
+                none(&function.driver),
+                if function.hidraw {
+                    "hidraw node"
+                } else {
+                    "no hidraw node"
+                }
+            );
+        }
+        report.push('\n');
+    }
+    let unclaimed = device
+        .interfaces
+        .iter()
+        .flat_map(|interface| &interface.hid)
+        .any(|function| function.driver.is_empty());
+    if device.product_id == AQUAERO && unclaimed {
+        report.push_str(
+            "Linux 7.3.5 to 7.3.7, 6.18.64 to 6.18.66 and 6.12.118 to 6.12.120 have a bug that \
+             keeps their aquacomputer_d5next driver off the aquaero, and with it the hidraw \
+             node. Linux 7.4-rc5 has the fix (commit 0fa2474dd3d0). Until a stable release has it \
+             too, start an earlier kernel.\n",
+        );
+    } else if unclaimed {
+        report.push_str(
+            "No HID driver took this device. The kernel log (journalctl -k) may say why.\n",
+        );
+    }
+}
+
 fn hex_lines(bytes: &[u8]) -> String {
     let mut text = String::new();
     for line in bytes.chunks(32) {
@@ -769,11 +833,19 @@ fn describe_device(
 
 fn probe(seconds: u64, with_serial: bool) -> CommandResult {
     use coldplate_device::hidraw::{self, Hidraw};
+    use coldplate_device::usbfs;
     use coldplate_proto::devices;
 
     let nodes = hidraw::nodes(devices::USB_VENDOR_ID)?;
+    let unreachable: Vec<Plugged> = usbfs::plugged(devices::USB_VENDOR_ID)
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|device| !device.has_hidraw())
+        .collect();
+    let kernel = fs::read_to_string("/proc/sys/kernel/osrelease")
+        .map_or_else(|_| "unknown".to_string(), |text| text.trim().to_string());
     let mut report = format!(
-        "Coldplate {} device report\nNothing was written to any device.\n{}\n",
+        "Coldplate {} device report\nLinux {kernel}\nNothing was written to any device.\n{}\n",
         env!("CARGO_PKG_VERSION"),
         if with_serial {
             "The reports below hold the serial number of your device."
@@ -782,8 +854,11 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
              reports below are 00. --with-serial leaves them in."
         }
     );
-    if nodes.is_empty() {
+    if nodes.is_empty() && unreachable.is_empty() {
         report.push_str("\nNo Aqua Computer device was found.\n");
+    }
+    for device in &unreachable {
+        describe_unreachable(&mut report, device);
     }
     for node in &nodes {
         let heard = Hidraw::open_read_only(&node.node).and_then(|mut device| {
