@@ -30,7 +30,7 @@ use coldplate_proto::octo::{
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use self::props::sync_props;
-pub use self::settings::{Design, login_folder};
+pub use self::settings::{Design, login_folder, own_login_files};
 
 use crate::client::{Backend, Incoming};
 use crate::{
@@ -608,6 +608,10 @@ impl Controller {
         self.backend = Some(backend);
     }
 
+    pub fn has_backend(&self) -> bool {
+        self.backend.is_some()
+    }
+
     fn send(&mut self, request: Request, kind: Awaiting) {
         if let Some(backend) = &self.backend {
             backend.send(request);
@@ -664,7 +668,7 @@ impl Controller {
         }
     }
 
-    fn stop_service(&mut self) {
+    pub(crate) fn stop_service(&mut self) {
         if let Some(backend) = &self.backend {
             backend.stop_service();
         }
@@ -675,7 +679,7 @@ impl Controller {
         }
     }
 
-    fn start_service(&mut self, safe_mode: bool) {
+    pub(crate) fn start_service(&mut self, safe_mode: bool) {
         if let Some(backend) = &self.backend {
             backend.start_service(safe_mode);
         }

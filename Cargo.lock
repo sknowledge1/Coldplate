@@ -895,6 +895,7 @@ dependencies = [
  "coldplate-proto",
  "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

@@ -19,8 +19,8 @@ mod quadro;
 use clap::{Parser, Subcommand};
 use coldplate_device::hidraw::Found;
 use coldplate_device::octo::{Octo, OctoBulk, SAVE_DELAY};
-use coldplate_i18n::tr;
-use coldplate_ipc::{Event, Request, SettingChange, hex, read_message, write_message};
+use coldplate_i18n::{tr, trf};
+use coldplate_ipc::{Event, Request, SettingChange, hex, package, read_message, write_message};
 use coldplate_proto::octo::{
     Difference, Fan, NameSlot, Names, OVERRIDE_CHANNELS, Override, STATUS_REPORT_ID, Setting,
     Settings, SoftwareSensor, SoftwareSensorValue, Temperature, USB_PRODUCT_ID, blank_serial,
@@ -192,6 +192,13 @@ type CommandResult = Result<(), Box<dyn Error>>;
 fn main() -> ExitCode {
     coldplate_i18n::set_language(coldplate_i18n::system_language());
     let cli = Cli::parse();
+    if writes(&cli.command)
+        && let Some(look) = package::Look::read()
+        && !look.standing().may_drive()
+    {
+        eprintln!("coldplatectl: {}", only_reads(&look));
+        return ExitCode::FAILURE;
+    }
     let result = match cli.command {
         Command::Status => status(),
         Command::Get { filter } => get(filter.as_deref()),
@@ -242,6 +249,52 @@ fn main() -> ExitCode {
     }
 }
 
+fn writes(command: &Command) -> bool {
+    match command {
+        Command::Set { .. }
+        | Command::Name { .. }
+        | Command::Feed { .. }
+        | Command::Override { .. }
+        | Command::Restore { apply: true, .. } => true,
+        Command::Quadro { command } => matches!(
+            command,
+            quadro::Command::Set { .. } | quadro::Command::Restore { apply: true, .. }
+        ),
+        Command::Highflow { command } => matches!(
+            command,
+            highflow::Command::Set { .. }
+                | highflow::Command::Name { .. }
+                | highflow::Command::ResetVolume { .. }
+                | highflow::Command::Restore { apply: true, .. }
+        ),
+        Command::Farbwerk360 { command } => matches!(
+            command,
+            farbwerk360::Command::Set { .. } | farbwerk360::Command::Restore { apply: true, .. }
+        ),
+        Command::Aquaero { command } => matches!(command, aquaero::Command::Set { .. }),
+        _ => false,
+    }
+}
+
+fn only_reads(look: &package::Look) -> String {
+    let chosen = look.own.other();
+    let tool = match chosen {
+        package::Kind::Flatpak => format!("flatpak run --command=coldplatectl {APP_ID}"),
+        package::Kind::AppImage => {
+            let image = look
+                .other_record()
+                .and_then(|record| record.path.clone())
+                .unwrap_or_else(|| "Coldplate-x86_64.AppImage".into());
+            format!("\"{}\" coldplatectl", image.display())
+        }
+    };
+    // i18n: printed by coldplatectl; {0} is the kind of installation chosen, {1} this one ("AppImage" or "Flatpak"), {2} a command
+    trf(
+        "Coldplate is set to use the {0}, so coldplatectl from this {1} only reads. Make changes with the {0}'s: {2}",
+        &[&chosen.name(), &look.own.name(), &tool],
+    )
+}
+
 fn print(text: &str) -> CommandResult {
     match io::stdout().lock().write_all(text.as_bytes()) {
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Err(OutputClosed.into()),
@@ -265,7 +318,9 @@ fn open_octo(access: Access) -> Result<Octo, Box<dyn Error>> {
         Access::ReadWrite => Octo::open_read_write(node),
     };
     opened.map_err(|error| {
-        if error.kind() == io::ErrorKind::PermissionDenied {
+        if error.kind() == io::ErrorKind::ResourceBusy {
+            busy()
+        } else if error.kind() == io::ErrorKind::PermissionDenied {
             format!(
                 "no permission to open {}. Install the Coldplate udev rule \
                  (packaging/udev/install-udev-rule.sh) and try again",
@@ -280,14 +335,20 @@ fn open_octo(access: Access) -> Result<Octo, Box<dyn Error>> {
 
 fn open_bulk(device: &Octo) -> Result<OctoBulk, Box<dyn Error>> {
     OctoBulk::open(device.path()).map_err(|error| {
-        if error.kind() != io::ErrorKind::ResourceBusy {
-            error.into()
-        } else if coldplate_ipc::connect().is_some() {
-            "the Coldplate service is using the device; stop it or use the window".into()
+        if error.kind() == io::ErrorKind::ResourceBusy {
+            busy()
         } else {
-            "another program is using the device".into()
+            error.into()
         }
     })
+}
+
+fn busy() -> Box<dyn Error> {
+    if coldplate_ipc::connect().is_some() {
+        "the Coldplate service is using the device; stop it or use the window".into()
+    } else {
+        package::held_elsewhere().into()
+    }
 }
 
 struct Service<R, W> {

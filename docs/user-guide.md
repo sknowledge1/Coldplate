@@ -162,6 +162,34 @@ settings as after any restart, and output actions that alert wait for a
 while (15 s, the alert delay on the Service page); see
 [automation-behaviour.md](automation-behaviour.md).
 
+## The AppImage and the Flatpak together
+
+Only one Coldplate may run the service and control the device. When both
+the AppImage and the Flatpak are installed, the window asks once which one
+to keep using. The answer is kept in
+`~/.var/app/io.github.sknowledge1.Coldplate/config/coldplate/package.toml`,
+where both can reach it.
+
+- The AppImage sees an installed Flatpak by itself. The Flatpak cannot look
+  outside its sandbox: it knows of the AppImage only once the AppImage has
+  run, and shows when and from where it last ran.
+- The one not chosen starts no service and leaves the device alone. Its
+  window says which one is chosen and offers "Use this … instead"; its
+  start at login ends quietly; its `coldplatectl` reads but refuses
+  changes.
+- On a switch, the other one's service stops within a few seconds, after
+  telling the device to keep what it wrote, and this one's service takes
+  the device over.
+- A service never opens the OCTO while another one holds it, chosen or
+  not. It says "Coldplate is already running as the AppImage" (or the
+  Flatpak) and waits.
+- To remove the Flatpak: `flatpak uninstall io.github.sknowledge1.Coldplate`.
+  To remove the AppImage, delete its file; its window offers to stop
+  starting it at login first.
+
+With only one of them installed, or without that file, nothing of this
+applies.
+
 ## The command line
 
 `coldplatectl` reads the device directly. What it changes goes through the

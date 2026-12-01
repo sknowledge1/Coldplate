@@ -459,6 +459,24 @@ fn app_autostart_entry(delay: u32) -> String {
     )
 }
 
+pub fn own_login_files() -> Vec<PathBuf> {
+    let (Some(folder), (_, Some(image))) = (login_folder(), packaging()) else {
+        return Vec::new();
+    };
+    let written = [image.clone(), exec_word(&image)];
+    [app_autostart_file(&folder), autostart_file(&folder)]
+        .into_iter()
+        .filter(|file| {
+            fs::read_to_string(file).is_ok_and(|entry| {
+                entry
+                    .lines()
+                    .filter_map(|line| line.strip_prefix("Exec="))
+                    .any(|line| written.iter().any(|word| line.contains(word.as_str())))
+            })
+        })
+        .collect()
+}
+
 fn set_login_file(file: &std::path::Path, entry: Option<String>) -> std::io::Result<()> {
     match entry {
         Some(entry) => {

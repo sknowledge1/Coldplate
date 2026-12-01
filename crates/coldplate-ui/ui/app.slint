@@ -12,13 +12,13 @@ import { QuickViewPage } from "quick-view-page.slint";
 import { LogSettingsPage, AnalyzePage, ExportPage } from "log-pages.slint";
 import { VirtualSensorsPage, InputValuesPage, OutputActionsPage, GlobalProfilesPage, HotkeysPage } from "play-pages.slint";
 import { SettingsPage, ServicePage, AudioVideoPage, AccountsPage, HelpPage, OtherDevicePage, SortingPage } from "app-pages.slint";
-import { RingStretch, RingFace, Updates } from "state.slint";
+import { RingStretch, RingFace, Updates, Choice } from "state.slint";
 import { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow } from "state.slint";
 import { App, OtherDevice, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow } from "state.slint";
 
 export { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow }
 export { App, OtherDevice, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow }
-export { RingStretch, RingFace, Updates }
+export { RingStretch, RingFace, Updates, Choice }
 export { TextLimit }
 export { Theme }
 export { Numbers, TypedNumber, Units }
@@ -945,6 +945,64 @@ export component AppWindow inherits Window {
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if Choice.shown: Rectangle {
+        background: #00000080;
+        TouchArea { }
+        Rectangle {
+            width: Math.min(parent.width - 40px, Math.max(560px, choice-buttons.preferred-width + 36px));
+            height: choice-layout.preferred-height;
+            border-radius: Theme.radius;
+            background: Theme.panel;
+            choice-layout := VerticalLayout {
+                padding: 18px;
+                spacing: 14px;
+                Text {
+                    text: Choice.heading;
+                    font-size: 15px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+
+                Text {
+                    text: Choice.text;
+                    font-size: 13px;
+                    color: Theme.text;
+                    wrap: word-wrap;
+                }
+
+                choice-buttons := HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    if Choice.logins-button != "": Button {
+                        text: Choice.logins-button;
+                        clicked => {
+                            Choice.remove-logins();
+                        }
+                    }
+                    if !Choice.asking: Button {
+                        text: Choice.quit-button;
+                        clicked => {
+                            Choice.quit();
+                        }
+                    }
+                    if Choice.asking: Button {
+                        text: Choice.other-button;
+                        clicked => {
+                            Choice.use-other();
+                        }
+                    }
+                    Button {
+                        text: Choice.this-button;
+                        clicked => {
+                            Choice.use-this();
                         }
                     }
                 }

@@ -446,6 +446,44 @@ The AppImage also carries update information for AppImageUpdate,
 `gh-releases-zsync|sknowledge1|Coldplate|latest-all|Coldplate-x86_64.AppImage.zsync`.
 `tools/build-appimage.sh` writes the `.zsync` file to go with each release.
 
+## One installation at a time
+
+`crates/coldplate-ipc/src/package.rs` decides whether an installation may
+drive the device. The AppImage (`$APPIMAGE`, with the program inside
+`$APPDIR`) finds an installed Flatpak by plain file checks:
+`~/.local/share/flatpak/app/<id>/current/active` or
+`/var/lib/flatpak/app/<id>/current/active`. The Flatpak cannot see the
+host, so the AppImage, once it has found the Flatpak, writes a record of
+itself (version, file, time) into the Flatpak's own data folder,
+`~/.var/app/<id>/config/coldplate/package.toml`, which the Flatpak reads
+without any permission. The Flatpak adds its own record once the file
+exists. The file also holds the choice. It is written whole and renamed
+into place.
+
+| Other installation | Choice | This installation |
+|---|---|---|
+| not found | any | as before |
+| found | none | the window asks first; a service started at login runs |
+| found | this one | as before |
+| found | the other | no service and no device; the window says so; `coldplatectl` refuses writes |
+
+No file, a file that cannot be read, or a file that names only this
+installation leaves everything as before.
+
+The service looks at the file's modification time once a second. When the
+file names the other installation, it stops as on SIGTERM: it tells the
+device to keep what it wrote, finishes the exports and saves its state.
+The window looks every two seconds and swaps to the notice.
+
+`Octo::open_read_write` also takes a non-blocking exclusive `flock` on the
+hidraw node. It is the same inode inside the sandbox (`--device=all`), so a
+second holder, from either installation, gets `ResourceBusy` before
+anything is written. The service then waits and names the other
+installation if it knows of one ("Coldplate is already running as the
+Flatpak"); `coldplatectl` refuses. Claiming USB interface 0 for the bulk endpoint was exclusive
+before and still is. Both go when the OCTO starts again with new device
+nodes; for that moment only the choice keeps a second service away.
+
 ## Where things are kept
 
 | What | Where |
@@ -461,6 +499,7 @@ The AppImage also carries update information for AppImageUpdate,
 | Sockets of the service and the window | `$XDG_RUNTIME_DIR/coldplate/engine.sock`, `window.sock` |
 | A note of an update being installed, read once at the next start to tell whether it took effect | `~/.config/coldplate/update-installed.json` |
 | An update being downloaded, beside the AppImage | `.Coldplate-x86_64.AppImage.download`, then `.new` |
+| Which installation is chosen, and what the AppImage and the Flatpak last noted about themselves, for both | `~/.var/app/io.github.sknowledge1.Coldplate/config/coldplate/package.toml` |
 | Screenshots, `coldplate_<version>_<date>_<time>.png` | `Coldplate` in the pictures folder from `user-dirs.dirs`, else `~/Pictures/Coldplate` |
 
 In the Flatpak the files are under `~/.var/app/io.github.sknowledge1.Coldplate/`

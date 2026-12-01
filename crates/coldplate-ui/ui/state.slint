@@ -724,3 +724,18 @@ export global Updates {
     callback dismiss-toast();
     callback set-automatic(on: bool);
 }
+
+export global Choice {
+    in property <bool> shown;
+    in property <bool> asking;
+    in property <string> heading;
+    in property <string> text;
+    in property <string> this-button;
+    in property <string> other-button;
+    in property <string> quit-button;
+    in property <string> logins-button;
+    callback use-this();
+    callback use-other();
+    callback remove-logins();
+    callback quit();
+}

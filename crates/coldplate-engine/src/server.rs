@@ -33,6 +33,7 @@ const STATUS_TIMEOUT: Duration = Duration::from_secs(5);
 const REFRESH_INTERVAL: Duration = Duration::from_secs(5);
 const HOST_INTERVAL: Duration = Duration::from_secs(1);
 const LOOK_INTERVAL: Duration = Duration::from_secs(5);
+const CHOICE_INTERVAL: Duration = Duration::from_secs(1);
 const CLIENT_QUEUE: usize = 1024;
 
 pub enum Command {
@@ -297,6 +298,8 @@ pub struct Service {
     audio_problem: Option<String>,
     work_begun: bool,
     discover: Box<dyn Fn(coldplate_ipc::Monitor) -> Vec<HostSensor>>,
+    released: Box<dyn FnMut() -> Option<String>>,
+    next_choice_check: Instant,
 }
 
 fn seen_devices() -> Vec<SeenDevice> {
@@ -361,6 +364,8 @@ impl Service {
             audio_problem: None,
             work_begun: false,
             discover: Box::new(crate::host::discover_all),
+            released: Box::new(|| None),
+            next_choice_check: now,
         }
     }
 
@@ -370,6 +375,12 @@ impl Service {
         discover: impl Fn(coldplate_ipc::Monitor) -> Vec<HostSensor> + 'static,
     ) -> Self {
         self.discover = Box::new(discover);
+        self
+    }
+
+    #[must_use]
+    pub fn with_release(mut self, released: impl FnMut() -> Option<String> + 'static) -> Self {
+        self.released = Box::new(released);
         self
     }
 
@@ -398,6 +409,14 @@ impl Service {
         }
         while !self.stop.load(Ordering::Relaxed) && !self.session.quit_requested() {
             let now = Instant::now();
+            if now >= self.next_choice_check {
+                self.next_choice_check = now + CHOICE_INTERVAL;
+                if let Some(why) = (self.released)() {
+                    eprintln!("{why}");
+                    self.session.note(&why);
+                    break;
+                }
+            }
             for (client, event) in self.session.log_answers(false) {
                 self.hub.reply(client, &[event]);
             }
@@ -455,6 +474,9 @@ impl Service {
                 return;
             }
             Ok(None) => "none is connected".to_string(),
+            Err(DeviceError::Io(error)) if error.kind() == io::ErrorKind::ResourceBusy => {
+                coldplate_ipc::package::held_elsewhere()
+            }
             Err(error) => error.to_string(),
         };
         if self.waiting_for.as_ref() != Some(&reason) {
