@@ -77,6 +77,13 @@ aquacontrol, and is not yet tested on real hardware; see `TESTED.md` and
   - Automatic takes the Plasma colour scheme's colours, and elsewhere the
     desktop's accent colour. High contrast and reduced motion from the
     desktop apply.
+  - Every control can be reached with Tab and used with the keyboard:
+    Space or Return presses, arrow, Page and Home/End keys step sliders,
+    number fields, choices and lists, and Esc closes pop-ups and dialogs.
+    A focus ring shows where the keyboard is. Screen readers hear every
+    control's role, name and value, and readings such as "Fan 1: 703 rpm,
+    output 42 %". Alarm marks, met rules, the chosen mode and missing
+    signals no longer rely on colour alone.
   - The tray icon is given to the desktop by name, says it reports on
     hardware, and asks for attention while a device alarm is active.
   - The window keeps its size between starts, and a second start brings
