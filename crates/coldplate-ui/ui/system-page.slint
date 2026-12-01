@@ -18,7 +18,7 @@ export component SystemPage inherits Rectangle {
 
     PageScroll {
         Panel {
-            title: @tr("Device information");
+            title: @tr("Device Information");
             HorizontalLayout {
                 alignment: start;
                 height: 20px;
@@ -96,12 +96,12 @@ export component SystemPage inherits Rectangle {
                 alignment: start;
                 spacing: 8px;
                 Button {
-                    text: @tr("Reset device to factory defaults");
+                    text: @tr("Reset Device to Factory Defaults");
                     enabled: false;
                 }
 
                 export-button := Button {
-                    text: @tr("Export settings to file");
+                    text: @tr("Export Settings to File");
                     clicked => {
                         // i18n: the name a backup of the settings is given unless the user gives another
                         root.export-title = @tr("backup" => "Backup");
@@ -111,7 +111,7 @@ export component SystemPage inherits Rectangle {
                 }
 
                 Button {
-                    text: @tr("Import settings from file");
+                    text: @tr("Import Settings From File");
                     clicked => {
                         Octo.import-settings();
                     }
@@ -128,7 +128,7 @@ export component SystemPage inherits Rectangle {
                     spacing: 8px;
                     Text {
                         // i18n: heading of the part of the page that asks what an exported file of settings is called
-                        text: @tr("Export settings");
+                        text: @tr("Export Settings");
                         font-size: 14px;
                         color: Theme.text;
                     }
@@ -189,7 +189,7 @@ export component SystemPage inherits Rectangle {
                         spacing: 8px;
                         export-go := Button {
                             // i18n: a button: goes on to choose the file the settings are exported to
-                            text: @tr("Choose file\u{2026}");
+                            text: @tr("Choose File\u{2026}");
                             clicked => {
                                 root.exporting = false;
                                 Octo.export-settings(root.export-title, root.export-comment);
@@ -216,7 +216,7 @@ export component SystemPage inherits Rectangle {
                     spacing: 8px;
                     Text {
                         // i18n: heading of the part of the page that shows a backup file before it is imported
-                        text: @tr("Import device data");
+                        text: @tr("Import Device Data");
                         font-size: 14px;
                         color: Theme.text;
                     }
@@ -333,7 +333,7 @@ export component SystemPage inherits Rectangle {
                         spacing: 8px;
                         if !root.lowering: import-go := Button {
                             // i18n: a button: writes the settings of the backup file shown to the device
-                            text: @tr("Import data");
+                            text: @tr("Import Data");
                             clicked => {
                                 if Octo.import-offer.lowers != "" {
                                     root.lowering = true;
@@ -345,7 +345,7 @@ export component SystemPage inherits Rectangle {
 
                         if root.lowering: import-anyway := Button {
                             // i18n: a button: writes the backup although it gives fans less power
-                            text: @tr("Import with less power");
+                            text: @tr("Import With Less Power");
                             clicked => {
                                 root.lowering = false;
                                 Octo.confirm-import();
@@ -370,7 +370,7 @@ export component SystemPage inherits Rectangle {
         }
 
         Panel {
-            title: @tr("Firmware update");
+            title: @tr("Firmware Update");
             Label {
                 color: Theme.text-dim;
                 text: @tr("Coldplate does not update firmware.");

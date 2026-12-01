@@ -341,10 +341,10 @@ pub fn catalogue(
         }
         let mut path = vec![computer.clone()];
         let title = if sensor.id.starts_with("virtual/") {
-            path.push(tr("Virtual sensors"));
+            path.push(tr("Virtual Sensors"));
             sensor.name.clone()
         } else if sensor.id.starts_with("input/") {
-            path.push(tr("Input values"));
+            path.push(tr("Input Values"));
             sensor.name.clone()
         } else if let Some(hardware) = sensor.folder.last() {
             path.extend(sensor.folder.iter().cloned());
@@ -352,7 +352,7 @@ pub fn catalogue(
             // i18n: drive, "Time"), {1} the value's name
             trf("{0}: {1}", &[hardware, &sensor.name])
         } else {
-            path.push(tr("Hardware monitor"));
+            path.push(tr("Hardware Monitor"));
             sensor.name.clone()
         };
         values.push(ValueInfo {

@@ -86,9 +86,9 @@ impl Controller {
                 1,
                 (0.0, 100.0),
             ));
-            rows.push(button_row(&key("remove"), &tr("Remove this filter")));
+            rows.push(button_row(&key("remove"), &tr("Remove This Filter")));
         }
-        rows.push(button_row("audio-add", &tr("Add a filter")));
+        rows.push(button_row("audio-add", &tr("Add a Filter")));
         sync_props(&self.audio.settings, rows);
         if let Some(window) = self.window.upgrade() {
             window.global::<Play>().set_audio_on(audio.enabled);

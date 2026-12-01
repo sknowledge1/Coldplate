@@ -892,7 +892,7 @@ export component FansPage inherits Rectangle {
                                     }
 
                                     Label {
-                                        text: @tr("Automatic setup");
+                                        text: @tr("Automatic Setup");
                                     }
                                 }
 
@@ -922,7 +922,7 @@ export component FansPage inherits Rectangle {
                                     }
 
                                     Label {
-                                        text: @tr("Manual setup");
+                                        text: @tr("Manual Setup");
                                     }
                                 }
 
@@ -1217,8 +1217,8 @@ export component FansPage inherits Rectangle {
                 }
 
                 override-button := Button {
-                    // i18n: one button: "Set up…" opens the settings of the controller override, "Close" hides them again
-                    text: root.override-open ? @tr("Close") : @tr("Set up\u{2026}");
+                    // i18n: one button: "Set Up…" opens the settings of the controller override, "Close" hides them again
+                    text: root.override-open ? @tr("Close") : @tr("Set Up\u{2026}");
                     clicked => {
                         root.override-open = !root.override-open;
                         Octo.picking-override = false;
@@ -1246,7 +1246,7 @@ export component FansPage inherits Rectangle {
 
                     keep-button := Button {
                         // i18n: a button: choose nothing, keep the value that is followed now
-                        text: @tr("Keep it");
+                        text: @tr("Keep It");
                         clicked => {
                             Octo.picking-override = false;
                             Octo.stop-picking-override();
@@ -1263,7 +1263,7 @@ export component FansPage inherits Rectangle {
         }
 
         Panel {
-            title: @tr("Fan setup");
+            title: @tr("Fan Setup");
             HorizontalLayout {
                 alignment: start;
                 spacing: 15px;
@@ -1379,7 +1379,7 @@ export component FansPage inherits Rectangle {
                     text: root.simulation-open
                         ? @tr("Close")
                         // i18n: a button: shows what a controller output gives between the minimum and the maximum power, without changing anything
-                        : @tr("Try it\u{2026}");
+                        : @tr("Try It\u{2026}");
                     clicked => {
                         root.simulation-open = !root.simulation-open;
                     }

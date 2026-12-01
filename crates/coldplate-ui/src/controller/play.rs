@@ -610,10 +610,10 @@ impl Controller {
             ),
             // i18n: {0} is the name the user gave the input value
             note_row(&trf(
-                "In blocks, on overview pages and in logs this is the value \"{0}\" under Input values.",
+                "In blocks, on overview pages and in logs this is the value \"{0}\" under Input Values.",
                 &[&input.name],
             )),
-            heading_row(&tr("User controls")),
+            heading_row(&tr("User Controls")),
             note_row(&tr(
                 "A control can be placed on an overview page and listed in the tray icon's menu. An action \
                  has no face: hotkeys, output actions and global profiles run it.",
@@ -661,7 +661,7 @@ impl Controller {
                 &tr("List in the tray menu"),
                 control.tray,
             ));
-            rows.push(button_row(&key("remove"), &tr("Remove this control")));
+            rows.push(button_row(&key("remove"), &tr("Remove This Control")));
         }
         if input.controls.len() < MOST_CONTROLS {
             // i18n: the first entry of the list of kinds of control, shown until one is chosen
@@ -1455,7 +1455,7 @@ impl Controller {
                     0,
                     (1.0, 3600.0),
                 ));
-                rows.push(button_row("test", &tr("Start the test")));
+                rows.push(button_row("test", &tr("Start the Test")));
             }
             Kind::Constant { value } => {
                 rows.push(number_row(
@@ -1578,9 +1578,9 @@ impl Controller {
                         (-1.0e6, 1.0e6),
                     ));
                 }
-                rows.push(button_row("point-add", &tr("Add a row")));
+                rows.push(button_row("point-add", &tr("Add a Row")));
                 if points.len() > 2 {
-                    rows.push(button_row("point-remove", &tr("Remove the last row")));
+                    rows.push(button_row("point-remove", &tr("Remove the Last Row")));
                 }
             }
             Kind::Peak { seconds: span }
@@ -1619,7 +1619,7 @@ impl Controller {
 
     fn data_rows(&self, rows: &mut Vec<PropRow>, data: &[String]) {
         // i18n: the heading of the values an output action sends with its message
-        rows.push(heading_row(&tr("Data sources")));
+        rows.push(heading_row(&tr("Data Sources")));
         for (place, id) in data.iter().enumerate() {
             let name = self
                 .info(id)
@@ -1630,12 +1630,12 @@ impl Controller {
             rows.push(button_row(
                 &format!("data{place}-remove"),
                 // i18n: a button: take this value away from what an output action sends
-                &tr("Remove this value"),
+                &tr("Remove This Value"),
             ));
         }
         if data.len() < coldplate_ipc::play::MOST_DATA {
             // i18n: a button: choose one more value for an output action to send with its message
-            rows.push(button_row("data-add", &tr("Add a data source")));
+            rows.push(button_row("data-add", &tr("Add a Data Source")));
         }
     }
 

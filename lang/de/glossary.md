@@ -249,10 +249,10 @@ zu für; one round of it → die Runde.
 | English | German | When |
 |---|---|---|
 | data log (one of them), log (noun) | die Aufzeichnung | „Aufzeichnung {0}“, „Diese Aufzeichnung leeren“ |
-| Data log (section of the navigation) | der Datenlogger | only as the name of that section |
+| Data Log (section of the navigation) | der Datenlogger | only as the name of that section |
 | log (verb), logged | aufzeichnen, aufgezeichnet | |
-| Log settings (page) | Aufzeichnungseinstellungen | |
-| event log | das Ereignisprotokoll | the lists of what the window, the service and the output actions did; „Alle drei Protokolle leeren“ for “Empty all three logs” there; „Jeden Lauf vermerken“ for “Note each run” of an output action |
+| Log Settings (page) | Aufzeichnungseinstellungen | |
+| event log | das Ereignisprotokoll | the lists of what the window, the service and the output actions did; „Alle drei Protokolle leeren“ for “Empty All Three Logs” there; „Jeden Lauf vermerken“ for “Note each run” of an output action |
 | interval | das Intervall | |
 | value | der Wert | |
 | chart | das Diagramm | |
@@ -318,7 +318,7 @@ hinzufügen“, „Diese Regel entfernen“.
 | save | speichern | |
 | load | laden | |
 | apply | übernehmen | „Übersteuerung übernehmen“ |
-| keep (“Keep it”, keep the value) | beibehalten | „Beibehalten“ |
+| keep (“Keep It”, keep the value) | beibehalten | „Beibehalten“ |
 | choose, pick | wählen | „Wert wählen“, „Datei wählen…“ |
 | change… | ändern… | |
 | set up… | einrichten… | |
@@ -388,7 +388,7 @@ Decided while translating; they hold like the tables above.
 | In use, Active | In Betrieb, Aktiv | |
 | Precision, Startup value | Nachkommastellen, Startwert | “Precision” chooses 0 to 3 decimal places |
 | Input type (what a press does) | Eingabeart | |
-| User controls | Bedienelemente | |
+| User Controls | Bedienelemente | |
 | Does, Set it to | Wirkung, Setzen auf | the choices are infinitives: „Auf eine Zahl setzen“ |
 | Timespan | Zeitraum | |
 | Message (e-mail, MQTT, notification, event log: one entry) | Nachricht | |
@@ -399,28 +399,28 @@ Decided while translating; they hold like the tables above.
 | Holds when, On (days), than, Loads | Trifft zu, wenn; An; als; Lädt | |
 | None (profile) | Keines | |
 | Port (0: the usual one) | Port (0: Standard) | |
-| Menu order, Edit menu order | Menüreihenfolge, Menüreihenfolge bearbeiten | |
+| Menu Order, Edit Menu Order | Menüreihenfolge, Menüreihenfolge bearbeiten | |
 | Follow the system (language) | Systemsprache | |
-| Log data (context “list of logs”), Log data (switch) | Aufzeichnungen, Daten aufzeichnen | |
-| To front, To back (short buttons) | Ganz nach vorn, Ganz nach hinten | „Ganz“ sets them apart from „Eine Ebene nach vorn“ and the like |
+| Log Data (context “list of logs”), Log data (switch) | Aufzeichnungen, Daten aufzeichnen | |
+| To Front, To Back (short buttons) | Ganz nach vorn, Ganz nach hinten | „Ganz“ sets them apart from „Eine Ebene nach vorn“ and the like |
 | Follow (fan mode) | Folgen | |
-| setup (Automatic, Manual, Fan setup) | Einrichtung | „Lüftereinrichtung“ |
-| Export file, Page files, Coldplate page | Exportdatei, Seitendateien, Coldplate-Seite | |
-| Export selected…, shown data | Auswahl exportieren…, angezeigte Daten | |
+| setup (Automatic, Manual, Fan Setup) | Einrichtung | „Lüftereinrichtung“ |
+| Export File, Page files, Coldplate page | Exportdatei, Seitendateien, Coldplate-Seite | |
+| Export Selected…, shown data | Auswahl exportieren…, angezeigte Daten | |
 | home folder | der persönliche Ordner | |
-| Kind of device, Device information | Geräteart, Geräteinformationen | |
+| Kind of device, Device Information | Geräteart, Geräteinformationen | |
 | Last update (of a device profile) | Zuletzt gespeichert | |
-| Profile selection, Profile settings, Make it the active profile | Profilauswahl, Profileinstellungen, Dieses Profil aktivieren | |
-| Run it now; Show, Open (context “event log”) | Jetzt ausführen; Anzeigen, Öffnen | |
+| Profile Selection, Profile Settings, Make It the Active Profile | Profilauswahl, Profileinstellungen, Dieses Profil aktivieren | |
+| Run It Now; Show, Open (context “event log”) | Jetzt ausführen; Anzeigen, Öffnen | |
 | Alarm reporting, Watch this limit, raised now, raised earlier | Alarmmeldung, Grenzwert überwachen, jetzt ausgelöst, zuvor ausgelöst | |
 | Aqua Computer article N | Artikel N von Aqua Computer | no compound with the company name |
 | issue (on the project's page) | Meldung (Issue) | the tab's name is kept in brackets |
 | standard error | Standardfehlerausgabe | |
-| Data series (tab) | Datenreihen | |
+| Data Series (tab) | Datenreihen | |
 | grid (that elements on a page land on); Snap to the grid, Grid size | das Raster; Am Raster ausrichten, Rastergröße | „Gitterlinien“ stays for the lines of a chart |
-| copy, paste; Copy page | kopieren, einfügen; Seite kopieren | |
-| Up one layer, Down one layer | Eine Ebene nach vorn, Eine Ebene nach hinten | beside „Ganz nach vorn“, „Ganz nach hinten“ |
-| Take it off the desktop | Vom Desktop nehmen | |
+| copy, paste; Copy Page | kopieren, einfügen; Seite kopieren | |
+| Up One Layer, Down One Layer | Eine Ebene nach vorn, Eine Ebene nach hinten | beside „Ganz nach vorn“, „Ganz nach hinten“ |
+| Take It off the Desktop | Vom Desktop nehmen | |
 
 Shortened because a picture of the page showed the text cut off: „Bei
 Neustart behalten“ (Keep the value across restarts), „Profilwechsel per Regel“ (Let the rules

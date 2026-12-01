@@ -641,14 +641,14 @@ pub fn show(window: &crate::AppWindow, status: &Status) {
             } else {
                 tr("Coldplate looks for a new version only when you ask.")
             },
-            tr("Check for updates"),
+            tr("Check for Updates"),
             true,
         ),
         Phase::Checking => (tr("Looking for a new version…"), tr("Checking…"), false),
         Phase::UpToDate => (
             // i18n: {0} is a version number
             trf("Coldplate {0} is the newest version.", &[&own]),
-            tr("Check for updates"),
+            tr("Check for Updates"),
             true,
         ),
         Phase::Available if status.replaces_itself => (
@@ -664,7 +664,7 @@ pub fn show(window: &crate::AppWindow, status: &Status) {
                 "Coldplate {0} is available. Install the new Coldplate.flatpak from its release page.",
                 &[version],
             ),
-            tr("Open the release page"),
+            tr("Open the Release Page"),
             true,
         ),
         Phase::Downloading => (
@@ -682,7 +682,7 @@ pub fn show(window: &crate::AppWindow, status: &Status) {
                 "Coldplate {0} is downloaded. Restart Coldplate to install it.",
                 &[version],
             ),
-            tr("Restart and install"),
+            tr("Restart and Install"),
             true,
         ),
         Phase::Restarting => (tr("Restarting…"), String::new(), false),
@@ -698,7 +698,7 @@ pub fn show(window: &crate::AppWindow, status: &Status) {
                 Stage::Install => status.problem.clone(),
             },
             // i18n: a button: do again what did not work
-            tr("Try again"),
+            tr("Try Again"),
             true,
         ),
     };
@@ -706,10 +706,10 @@ pub fn show(window: &crate::AppWindow, status: &Status) {
         // i18n: a button in the navigation; {0} is the version Coldplate can be updated to
         Phase::Available if status.replaces_itself => trf("Update to {0}", &[version]),
         // i18n: a button in the navigation; {0} is a version number
-        Phase::Available => trf("Coldplate {0} is out", &[version]),
+        Phase::Available => trf("Coldplate {0} Is Out", &[version]),
         // i18n: a button in the navigation; {0} is how much of the update is downloaded, in per cent
         Phase::Downloading => trf("Downloading {0} %", &[&status.percent]),
-        Phase::Downloaded => tr("Restart to update"),
+        Phase::Downloaded => tr("Restart to Update"),
         _ => String::new(),
     };
     updates.set_shown(true);

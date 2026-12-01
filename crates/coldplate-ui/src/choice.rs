@@ -208,24 +208,24 @@ impl Texts {
         let logins = !asking && own == Kind::AppImage && !controller::own_login_files().is_empty();
         Self {
             heading: if asking {
-                tr("Coldplate is installed twice")
+                tr("Coldplate Is Installed Twice")
             } else {
                 // i18n: {0} is "AppImage" or "Flatpak"
-                trf("Coldplate is set to use the {0}", &[&other.name()])
+                trf("Coldplate Is Set to Use the {0}", &[&other.name()])
             },
             text,
             this_button: if asking {
                 // i18n: a button; {0} is "AppImage" or "Flatpak"
-                trf("Keep this {0}", &[&own.name()])
+                trf("Keep This {0}", &[&own.name()])
             } else {
                 // i18n: a button; {0} is "AppImage" or "Flatpak"
-                trf("Use this {0} instead", &[&own.name()])
+                trf("Use This {0} Instead", &[&own.name()])
             },
             // i18n: a button; {0} is "AppImage" or "Flatpak"
             other_button: trf("Keep the {0}", &[&other.name()]),
             logins_button: if logins {
                 // i18n: a button: remove this AppImage's entries in the desktop's autostart folder
-                tr("Do not start this AppImage at login")
+                tr("Do Not Start This AppImage at Login")
             } else {
                 String::new()
             },

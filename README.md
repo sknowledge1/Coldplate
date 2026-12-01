@@ -104,7 +104,7 @@ Allow access to the device once (asks for your password):
 <details>
 <summary>Using the Flatpak instead?</summary>
 
-Open Coldplate and press **Allow access** on the device's page (a Flatpak
+Open Coldplate and press **Allow Access** on the device's page (a Flatpak
 not allowed to run programs outside its sandbox shows the commands
 instead), or run:
 

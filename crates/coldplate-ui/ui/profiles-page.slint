@@ -186,7 +186,7 @@ component ProfilePanel inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 save-button := Button {
-                    text: @tr("Save device settings into this profile");
+                    text: @tr("Save Device Settings Into This Profile");
                     clicked => {
                         Octo.save-profile(root.number);
                     }
@@ -210,7 +210,7 @@ export component ProfilesPage inherits Rectangle {
                 padding: 12px;
                 spacing: 8px;
                 Text {
-                    text: @tr("Profile selection");
+                    text: @tr("Profile Selection");
                     font-size: 15px;
                     color: Theme.text;
                 }

@@ -219,7 +219,7 @@ export component RgbpxPage inherits Rectangle {
                 Label {
                     height: 20px;
                     font-weight: 600;
-                    text: @tr("Brightness override");
+                    text: @tr("Brightness Override");
                 }
 
                 for strip[index] in Octo.strip-rows: VerticalLayout {
@@ -253,8 +253,8 @@ export component RgbpxPage inherits Rectangle {
                         Rectangle { }
 
                         Button {
-                            // i18n: one button: "Set up…" opens the settings of a strip's brightness override, "Close" hides them again
-                            text: Octo.strip-override-open == index ? @tr("Close") : @tr("Set up\u{2026}");
+                            // i18n: one button: "Set Up…" opens the settings of a strip's brightness override, "Close" hides them again
+                            text: Octo.strip-override-open == index ? @tr("Close") : @tr("Set Up\u{2026}");
                             clicked => {
                                 Octo.picking-override = false;
                                 Octo.open-strip-override(Octo.strip-override-open == index ? -1 : index);
@@ -281,7 +281,7 @@ export component RgbpxPage inherits Rectangle {
                             }
 
                             Button {
-                                text: @tr("Keep it");
+                                text: @tr("Keep It");
                                 clicked => {
                                     Octo.picking-override = false;
                                 }
@@ -299,7 +299,7 @@ export component RgbpxPage inherits Rectangle {
                 Label {
                     height: 20px;
                     font-weight: 600;
-                    text: @tr("LED controllers");
+                    text: @tr("LED Controllers");
                 }
 
                 for room[strip] in Octo.strip-has-room: VerticalLayout {
@@ -313,7 +313,7 @@ export component RgbpxPage inherits Rectangle {
                         }
 
                         add-button := Button {
-                            text: @tr("Add a controller");
+                            text: @tr("Add a Controller");
                             enabled: room;
                             clicked => {
                                 Octo.add-led(strip);
@@ -334,14 +334,14 @@ export component RgbpxPage inherits Rectangle {
                     height: 23px;
                     alignment: start;
                     remove-button := Button {
-                        text: @tr("Remove the controller");
+                        text: @tr("Remove the Controller");
                         clicked => {
                             Octo.remove-led(Octo.led-selected);
                         }
                     }
 
                     Button {
-                        text: @tr("Duplicate the controller");
+                        text: @tr("Duplicate the Controller");
                         enabled: Octo.led-selected >= 0 && Octo.strip-has-room[Octo.led-selected >= 6 ? 1 : 0];
                         clicked => {
                             Octo.duplicate-led(Octo.led-selected);

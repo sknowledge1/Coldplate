@@ -862,7 +862,7 @@ impl Controller {
         let mut settings = Vec::new();
         let selected = self.selected_profile();
         if let Some(profile) = profiles.profiles.get(selected) {
-            settings.push(heading_row(&tr("This profile")));
+            settings.push(heading_row(&tr("This Profile")));
             settings.push(text_row("name", &tr("Name"), &profile.name));
             settings.push(colour_row(
                 "colour",
@@ -870,7 +870,7 @@ impl Controller {
                 Colour::rgb(profile.colour_at(selected)),
             ));
             settings.push(icon_row("icon", &tr("Icon"), &profile.icon));
-            settings.push(heading_row(&tr("When this profile is loaded")));
+            settings.push(heading_row(&tr("When This Profile Is Loaded")));
             deed_rows(
                 &mut settings,
                 "",
@@ -878,12 +878,12 @@ impl Controller {
                 &self.deeds_offered(false),
             );
             if selected >= GlobalProfiles::COUNT {
-                settings.push(button_row("remove", &tr("Delete this profile")));
+                settings.push(button_row("remove", &tr("Delete This Profile")));
             }
         }
         settings.push(heading_row(&tr("Settings")));
         if profiles.profiles.len() < GlobalProfiles::MOST {
-            settings.push(button_row("add", &tr("Add a profile")));
+            settings.push(button_row("add", &tr("Add a Profile")));
         }
         settings.push(switch_row(
             "tray",
@@ -1110,25 +1110,25 @@ impl Controller {
                         )));
                     }
                 }
-                rules.push(button_row(&key("remove"), &tr("Remove this condition")));
+                rules.push(button_row(&key("remove"), &tr("Remove This Condition")));
             }
             rules.push(button_row(
                 &format!("rule{index}-add"),
-                &tr("Add a condition"),
+                &tr("Add a Condition"),
             ));
             if index > 0 {
                 rules.push(button_row(
                     &format!("rule{index}-up"),
-                    &tr("Give this rule a higher priority"),
+                    &tr("Give This Rule a Higher Priority"),
                 ));
             }
             rules.push(button_row(
                 &format!("rule{index}-remove"),
-                &tr("Remove this rule"),
+                &tr("Remove This Rule"),
             ));
         }
         rules.push(heading_row(""));
-        rules.push(button_row("rule-add", &tr("Add a rule")));
+        rules.push(button_row("rule-add", &tr("Add a Rule")));
         sync_props(&self.play.rule_settings, rules);
     }
 
@@ -1589,7 +1589,7 @@ impl Controller {
             let (held, on) = hotkey.parts();
             rows.push(heading_row(&if hotkey.keys.is_empty() {
                 // i18n: {0} is the name of a hotkey that is on no keys yet
-                trf("{0} (no keys)", &[&hotkey.name])
+                trf("{0} (No Keys)", &[&hotkey.name])
             } else {
                 format!("{} ({})", hotkey.name, hotkey.keys)
             }));
@@ -1629,16 +1629,16 @@ impl Controller {
             );
             rows.push(button_row(
                 &key("test"),
-                &tr("Test: do what this hotkey does"),
+                &tr("Test: Do What This Hotkey Does"),
             ));
-            rows.push(button_row(&key("remove"), &tr("Remove this hotkey")));
+            rows.push(button_row(&key("remove"), &tr("Remove This Hotkey")));
         }
         rows.push(heading_row(""));
-        rows.push(button_row("hotkey-add", &tr("Add a hotkey")));
+        rows.push(button_row("hotkey-add", &tr("Add a Hotkey")));
         if !self.play.hotkeys.is_empty() {
             rows.push(button_row(
                 "hotkey-bind",
-                &tr("Ask the desktop for these keys"),
+                &tr("Ask the Desktop for These Keys"),
             ));
             rows.push(note_row(&if self.play.hotkeys_bound {
                 tr("The desktop has taken these hotkeys. After changing the list, ask it again.")
@@ -1650,7 +1650,7 @@ impl Controller {
                 )
             }));
         }
-        rows.push(heading_row(&tr("Binding keys by hand")));
+        rows.push(heading_row(&tr("Binding Keys by Hand")));
         // i18n: {0} is the command that starts Coldplate; what follows it on its line stays as it is, but for NAME
         rows.push(note_row(&trf(
             "Any desktop can run a command on a key combination. This one does what the hotkey of that name \
@@ -1976,7 +1976,7 @@ impl Controller {
                  the data log and the pages that set up the device. Offsets and hysteresis stay in \
                  kelvin; exports write each value in the unit it is measured in.",
             )),
-            heading_row(&tr("Application start-up")),
+            heading_row(&tr("Application Start-Up")),
             switch_row(
                 "autostart-app",
                 &tr("Open the window when I log in"),
@@ -2029,21 +2029,21 @@ impl Controller {
                      the desktop is told to look again. A window that is open keeps the icon it was opened with.",
                 )
             }),
-            heading_row(&tr("Overview pages")),
+            heading_row(&tr("Overview Pages")),
             button_row(
                 "make-page",
-                &tr("Make the starting page for the device again"),
+                &tr("Make the Starting Page for the Device Again"),
             ),
             note_row(&tr(
                 "Adds the device's starting page at the end of the list of overview pages and keeps the \
                  pages that are there. A device Coldplate has seen before need not be plugged in.",
             )),
-            heading_row(&tr("Menu order")),
+            heading_row(&tr("Menu Order")),
             note_row(&tr(
                 "Puts the overview pages and the devices in the navigation in another order. The \
                  sections themselves keep their places.",
             )),
-            button_row("edit-menu", &tr("Edit menu order")),
+            button_row("edit-menu", &tr("Edit Menu Order")),
         ]);
         sync_props(&self.play.app_settings, rows);
     }
@@ -2219,7 +2219,7 @@ impl Controller {
                     ),
                     Category::Outputs => (
                         // i18n: the event log of the output actions that ran
-                        tr("Output actions"),
+                        tr("Output Actions"),
                         tr("Each run of an output action that is set to note its runs, with its name and message"),
                         self.play.service.log_outputs,
                     ),
@@ -2493,15 +2493,15 @@ impl Controller {
         }));
         sync_props(&self.play.guard_settings, guard);
         let module_rows = vec![
-            heading_row(&tr("Active automation modules")),
-            switch_row("module-inputs", &tr("Input values"), modules.inputs),
+            heading_row(&tr("Active Automation Modules")),
+            switch_row("module-inputs", &tr("Input Values"), modules.inputs),
             switch_row(
                 "module-virtual-sensors",
-                &tr("Virtual sensors"),
+                &tr("Virtual Sensors"),
                 modules.virtual_sensors,
             ),
-            switch_row("module-outputs", &tr("Output actions"), modules.outputs),
-            switch_row("module-profiles", &tr("Global profiles"), modules.profiles),
+            switch_row("module-outputs", &tr("Output Actions"), modules.outputs),
+            switch_row("module-profiles", &tr("Global Profiles"), modules.profiles),
             switch_row("module-hotkeys", &tr("Hotkeys"), modules.hotkeys),
             note_row(&tr(
                 "A part that is switched off rests at once: input values have no value, virtual sensors keep \
@@ -2525,7 +2525,7 @@ impl Controller {
             play.set_hotkeys_running(running.hotkeys);
         }
         let administration = vec![
-            heading_row(&tr("When the OCTO has other settings")),
+            heading_row(&tr("When the OCTO Has Other Settings")),
             note_row(&tr(
                 "The OCTO can start again with other settings than its active profile, for example \
                  after the computer was switched off, or be given other settings by another program. \
@@ -2550,7 +2550,7 @@ impl Controller {
                 },
             ),
             // i18n: a heading on the Service page, above the start delay
-            heading_row(&tr("When the service starts")),
+            heading_row(&tr("When the Service Starts")),
             number_row(
                 "service-start-delay",
                 &tr("Start delay in seconds"),
@@ -2564,7 +2564,7 @@ impl Controller {
                  device, reads this computer's sensors and runs the automation. It answers the window at once.",
             )),
             // i18n: a heading on the Service page, above the alert delay after sleep
-            heading_row(&tr("When the computer wakes from sleep")),
+            heading_row(&tr("When the Computer Wakes From Sleep")),
             number_row(
                 "service-wake-hold",
                 &tr("Alert delay in seconds"),
@@ -2582,7 +2582,7 @@ impl Controller {
         ];
         sync_props(&self.play.service_settings, administration);
         let mut rows = vec![
-            heading_row(&tr("Hardware monitoring")),
+            heading_row(&tr("Hardware Monitoring")),
             note_row(&tr(
                 "Switch off what gets in the way of other monitoring programs, or what you do not want read.",
             )),
@@ -2701,7 +2701,7 @@ impl Controller {
         for (index, account) in accounts.mail.iter().enumerate() {
             let key = |what: &str| format!("mail{index}-{what}");
             // i18n: {0} is the name the user gave the account
-            rows.push(heading_row(&trf("E-mail account: {0}", &[&account.name])));
+            rows.push(heading_row(&trf("E-Mail Account: {0}", &[&account.name])));
             rows.push(text_row(&key("name"), &tr("Name"), &account.name));
             rows.push(text_row(&key("server"), &tr("Server"), &account.server));
             rows.push(port_row(&key("port"), account.port));
@@ -2742,15 +2742,15 @@ impl Controller {
                 account.address(),
             ));
             // i18n: a button; the e-mail goes to the account's own sender address
-            rows.push(button_row(&key("test"), &tr("Send a test e-mail")));
+            rows.push(button_row(&key("test"), &tr("Send a Test E-Mail")));
             tested(&mut rows, AccountKind::Mail, &account.name);
-            rows.push(button_row(&key("remove"), &tr("Remove this account")));
+            rows.push(button_row(&key("remove"), &tr("Remove This Account")));
         }
-        rows.push(button_row("mail-add", &tr("Add an e-mail account")));
+        rows.push(button_row("mail-add", &tr("Add an E-Mail Account")));
         for (index, account) in accounts.mqtt.iter().enumerate() {
             let key = |what: &str| format!("mqtt{index}-{what}");
             // i18n: {0} is the name the user gave the account
-            rows.push(heading_row(&trf("MQTT account: {0}", &[&account.name])));
+            rows.push(heading_row(&trf("MQTT Account: {0}", &[&account.name])));
             rows.push(text_row(&key("name"), &tr("Name"), &account.name));
             rows.push(text_row(&key("server"), &tr("Server"), &account.server));
             rows.push(port_row(&key("port"), account.port));
@@ -2765,14 +2765,14 @@ impl Controller {
                 &key("test"),
                 // i18n: a button; {0} is the topic the test message is published under
                 &trf(
-                    "Send a test message, topic \u{201c}{0}\u{201d}",
+                    "Send a Test Message, Topic \u{201c}{0}\u{201d}",
                     &[&MQTT_TEST_TOPIC],
                 ),
             ));
             tested(&mut rows, AccountKind::Mqtt, &account.name);
-            rows.push(button_row(&key("remove"), &tr("Remove this account")));
+            rows.push(button_row(&key("remove"), &tr("Remove This Account")));
         }
-        rows.push(button_row("mqtt-add", &tr("Add an MQTT account")));
+        rows.push(button_row("mqtt-add", &tr("Add an MQTT Account")));
         rows.push(note_row(&tr(
             "A password is sent to the service once and not shown again; leave the field empty to keep the one it has.",
         )));

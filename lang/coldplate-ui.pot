@@ -161,7 +161,7 @@ msgid "A control of its own"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
-msgid "A control sets an input value; choose one for it. Input values are made on the \"Input values\" page of the automation."
+msgid "A control sets an input value; choose one for it. Input values are made on the \"Input Values\" page of the automation."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -266,7 +266,7 @@ msgid "A virtual sensor needs a name of at most {0} characters."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "About this installation"
+msgid "About This Installation"
 msgstr ""
 
 #. what a press of a button does to a value: it becomes the button's number
@@ -313,7 +313,7 @@ msgid "Active"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "Active automation modules"
+msgid "Active Automation Modules"
 msgstr ""
 
 #. button: makes a new virtual sensor or a new output action
@@ -321,75 +321,75 @@ msgstr ""
 msgid "Add"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "Add Data to Chart"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
-msgid "Add a colour"
+msgid "Add a Colour"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages/looks.rs
-msgid "Add a colour for the rest"
+msgid "Add a Colour for the Rest"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "Add a condition"
+msgid "Add a Condition"
+msgstr ""
+
+#: crates/coldplate-ui/ui/rgbpx-page.slint
+msgid "Add a Controller"
+msgstr ""
+
+#. a button: choose one more value for an output action to send with its message
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "Add a Data Source"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/audio.rs
+msgid "Add a Filter"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Add a Hotkey"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Add a Limit"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Add a Profile"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "Add a Row"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Add a Rule"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Add a control"
 msgstr ""
 
-#: crates/coldplate-ui/ui/rgbpx-page.slint
-msgid "Add a controller"
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Add an E-Mail Account"
 msgstr ""
 
-#. a button: choose one more value for an output action to send with its message
-#: crates/coldplate-ui/src/controller/play.rs
-msgid "Add a data source"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/audio.rs
-msgid "Add a filter"
+#: crates/coldplate-ui/ui/overview-page.slint
+msgid "Add an Element"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "Add a hotkey"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/rgbpx.rs
-msgid "Add a limit"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Add a profile"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/play.rs
-msgid "Add a row"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Add a rule"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Add an MQTT account"
+msgid "Add an MQTT Account"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Add an action"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Add an e-mail account"
-msgstr ""
-
-#: crates/coldplate-ui/ui/overview-page.slint
-msgid "Add an element"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/data.rs
-msgid "Add data to chart"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -410,11 +410,11 @@ msgid "Alarm"
 msgstr ""
 
 #: crates/coldplate-ui/ui/alarms-page.slint
-msgid "Alarm reporting and limits"
+msgid "Alarm Reporting and Limits"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
-msgid "Alarm settings"
+msgid "Alarm Settings"
 msgstr ""
 
 #. a value of the device: 0, 1 after an alarm, 2 during one
@@ -462,7 +462,7 @@ msgid "All the colours of the rainbow run along the LEDs."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
-msgid "Allow access"
+msgid "Allow Access"
 msgstr ""
 
 #. a key held with another key, as a keyboard names it
@@ -556,12 +556,12 @@ msgid "Application"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "Application start-up"
+msgid "Application Start-Up"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
-msgid "Apply the override"
+msgid "Apply the Override"
 msgstr ""
 
 #: crates/coldplate-ui/src/logchart.rs
@@ -591,7 +591,7 @@ msgid "Ask"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "Ask the desktop for these keys"
+msgid "Ask the Desktop for These Keys"
 msgstr ""
 
 #. the name of a sound of the desktop's sound theme
@@ -624,11 +624,11 @@ msgid "Audio"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
-msgid "Audio and video"
+msgid "Audio and Video"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Audio and video analysis"
+msgid "Audio and Video Analysis"
 msgstr ""
 
 #: crates/coldplate-ui/src/logchart.rs
@@ -653,6 +653,10 @@ msgstr ""
 msgid "Automatic"
 msgstr ""
 
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "Automatic Setup"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/design.rs
 msgid "Automatic follows what the desktop prefers for applications, and changes over when that changes; a desktop with no preference gets the light design, unless its GTK theme is a dark one. The design applies at once."
 msgstr ""
@@ -665,10 +669,6 @@ msgstr ""
 msgid "Automatic range"
 msgstr ""
 
-#: crates/coldplate-ui/ui/fans-page.slint
-msgid "Automatic setup"
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Automatic: on port 465 the connection is protected from the start; on any other port it is protected once the server agrees, and stays unprotected where the server offers no protection. The password is then sent only to a server on this computer."
 msgstr ""
@@ -679,7 +679,7 @@ msgid "Automation"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Automation settings"
+msgid "Automation Settings"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -695,7 +695,7 @@ msgid "Axis title"
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
-msgid "Back to the page"
+msgid "Back to the Page"
 msgstr ""
 
 #. a switch: a saved chart on a page stands on a card of its own
@@ -762,7 +762,7 @@ msgid "Between rows"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "Binding keys by hand"
+msgid "Binding Keys by Hand"
 msgstr ""
 
 #. a finish of Coldplate's icon
@@ -844,7 +844,7 @@ msgid "Brightness"
 msgstr ""
 
 #: crates/coldplate-ui/ui/rgbpx-page.slint
-msgid "Brightness override"
+msgid "Brightness Override"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -852,7 +852,7 @@ msgid "Brightness there in %"
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
-msgid "Bring to front"
+msgid "Bring to Front"
 msgstr ""
 
 #. a kind of control an input value is set with
@@ -1021,14 +1021,14 @@ msgid "Centre"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
-msgid "Change settings"
+msgid "Change Settings"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Change the colour"
 msgstr ""
 
-#. two buttons: "Change…" opens the list of values to choose another one, "Keep it" closes the list without choosing
+#. two buttons: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/props.slint
 msgid "Change…"
@@ -1042,15 +1042,15 @@ msgid "Chart"
 msgstr ""
 
 #: crates/coldplate-ui/ui/log-pages.slint
-msgid "Chart manager"
+msgid "Chart Manager"
+msgstr ""
+
+#: crates/coldplate-ui/ui/log-pages.slint
+msgid "Chart Setup"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Chart selection"
-msgstr ""
-
-#: crates/coldplate-ui/ui/log-pages.slint
-msgid "Chart setup"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
@@ -1058,11 +1058,28 @@ msgid "Chart title"
 msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
-msgid "Check for updates"
+msgid "Check for Updates"
 msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
 msgid "Checking…"
+msgstr ""
+
+#. a button: goes on to choose the file the settings are exported to
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Choose File…"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Choose a Picture"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/pages.rs
+msgid "Choose a Picture…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Choose a Value"
 msgstr ""
 
 #. the first entry of the list of kinds of control, shown until one is chosen
@@ -1070,20 +1087,8 @@ msgstr ""
 msgid "Choose a kind"
 msgstr ""
 
-#: crates/coldplate-ui/src/files.rs
-msgid "Choose a picture"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/pages.rs
-msgid "Choose a picture…"
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Choose a saved chart in the settings"
-msgstr ""
-
-#: crates/coldplate-ui/ui/play-pages.slint
-msgid "Choose a value"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
@@ -1091,12 +1096,7 @@ msgid "Choose a value of the log on the left: what the log holds of it is shown 
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
-msgid "Choose a value under Data sources and add it to the chart."
-msgstr ""
-
-#. a button: goes on to choose the file the settings are exported to
-#: crates/coldplate-ui/ui/system-page.slint
-msgid "Choose file…"
+msgid "Choose a value under Data Sources and add it to the chart."
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
@@ -1104,15 +1104,15 @@ msgid "Choose how a value is shown, then press + next to the value."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
-msgid "Choose the file…"
+msgid "Choose the File…"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
-msgid "Choose the folder…"
+msgid "Choose the Folder…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Choose the screenshot folder…"
+msgid "Choose the Screenshot Folder…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/play-pages.slint
@@ -1146,7 +1146,7 @@ msgstr ""
 
 #. button: takes every series, line and note off the chart
 #: crates/coldplate-ui/ui/log-pages.slint
-msgid "Clear chart"
+msgid "Clear Chart"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -1157,12 +1157,25 @@ msgstr ""
 msgid "Climbs in a straight line from 0 to 1, taking T seconds, and stays at 1. Runs while EN is above 0; otherwise, and while RES is above 0, it gives 0 and starts over."
 msgstr ""
 
-#. one button: "Set up…" opens the settings of the controller override, "Close" hides them again
-#. one button: "Set up…" opens the settings of a strip's brightness override, "Close" hides them again
+#. one button: "Set Up…" opens the settings of the controller override, "Close" hides them again
+#. one button: "Set Up…" opens the settings of a strip's brightness override, "Close" hides them again
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Close"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "Coldplate Desktop Page"
+msgstr ""
+
+#: crates/coldplate-ui/src/choice.rs
+msgid "Coldplate Is Installed Twice"
+msgstr ""
+
+#. {0} is "AppImage" or "Flatpak"
+#: crates/coldplate-ui/src/choice.rs
+msgid "Coldplate Is Set to Use the {0}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -1172,10 +1185,6 @@ msgstr ""
 #. {0} is a folder, {1} what the system said went wrong
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate cannot write into the folder the AppImage is in, {0}: {1}"
-msgstr ""
-
-#: crates/coldplate-ui/ui/app.slint
-msgid "Coldplate desktop page"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -1208,18 +1217,9 @@ msgstr ""
 msgid "Coldplate is independent Linux fan and pump control for compatible Aqua Computer hardware. It is not made, endorsed or supported by Aqua Computer GmbH & Co. KG. Aqua Computer and OCTO are their trademarks."
 msgstr ""
 
-#: crates/coldplate-ui/src/choice.rs
-msgid "Coldplate is installed twice"
-msgstr ""
-
 #. a line of the event log; {0} is "AppImage" or "Flatpak"
 #: crates/coldplate-engine/src/main.rs
 msgid "Coldplate is now set to use the {0}; this service stops and leaves the device to it."
-msgstr ""
-
-#. {0} is "AppImage" or "Flatpak"
-#: crates/coldplate-ui/src/choice.rs
-msgid "Coldplate is set to use the {0}"
 msgstr ""
 
 #. printed by coldplatectl; {0} is the kind of installation chosen, {1} this one ("AppImage" or "Flatpak"), {2} a command
@@ -1274,6 +1274,11 @@ msgstr ""
 msgid "Coldplate starts its service, and its window if you chose so, when you log in."
 msgstr ""
 
+#. a button in the navigation; {0} is a version number
+#: crates/coldplate-ui/src/update.rs
+msgid "Coldplate {0} Is Out"
+msgstr ""
+
 #. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate {0} is available."
@@ -1292,11 +1297,6 @@ msgstr ""
 #. {0} is a version number, {1} what the system said went wrong
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate {0} is installed, but it could not be started: {1}. Close Coldplate and start it again."
-msgstr ""
-
-#. a button in the navigation; {0} is a version number
-#: crates/coldplate-ui/src/update.rs
-msgid "Coldplate {0} is out"
 msgstr ""
 
 #. {0} is a version number
@@ -1475,7 +1475,7 @@ msgid "Copy"
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
-msgid "Copy page"
+msgid "Copy Page"
 msgstr ""
 
 #. a sensor of the computer: the clock of one core of the processor; {0} is its number
@@ -1565,7 +1565,7 @@ msgid "Current #{0}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/play-pages.slint
-msgid "Current value"
+msgid "Current Value"
 msgstr ""
 
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -1599,6 +1599,24 @@ msgstr ""
 msgid "Data Downloaded"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Data Log"
+msgstr ""
+
+#: crates/coldplate-ui/ui/log-pages.slint
+msgid "Data Series"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Data Source"
+msgstr ""
+
+#. the heading of the values an output action sends with its message
+#: crates/coldplate-ui/src/controller/play.rs
+#: crates/coldplate-ui/ui/log-pages.slint
+msgid "Data Sources"
+msgstr ""
+
 #. a sensor of the computer: what a network connection sent since it came up
 #: crates/coldplate-engine/src/host.rs
 msgid "Data Uploaded"
@@ -1613,14 +1631,6 @@ msgstr ""
 msgid "Data gaps"
 msgstr ""
 
-#: crates/coldplate-ui/ui/app.slint
-msgid "Data log"
-msgstr ""
-
-#: crates/coldplate-ui/ui/log-pages.slint
-msgid "Data series"
-msgstr ""
-
 #. where an override's values come from: typed in here, or taken from a value
 #: crates/coldplate-ipc/src/graph.rs
 #: crates/coldplate-ui/src/controller/overrides.rs
@@ -1629,12 +1639,6 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Data source"
-msgstr ""
-
-#. the heading of the values an output action sends with its message
-#: crates/coldplate-ui/src/controller/play.rs
-#: crates/coldplate-ui/ui/log-pages.slint
-msgid "Data sources"
 msgstr ""
 
 #. a sensor of the computer: the day of the month
@@ -1699,19 +1703,19 @@ msgid "Delete"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
-msgid "Delete data"
+msgid "Delete Data"
+msgstr ""
+
+#: crates/coldplate-ui/ui/overview-page.slint
+msgid "Delete Page"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Delete This Profile"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Delete data after"
-msgstr ""
-
-#: crates/coldplate-ui/ui/overview-page.slint
-msgid "Delete page"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Delete this profile"
 msgstr ""
 
 #. label of a field: what the user writes about a backup of the settings
@@ -1734,6 +1738,10 @@ msgid "Desktop page: {0}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
+msgid "Device Information"
+msgstr ""
+
+#: crates/coldplate-ui/ui/system-page.slint
 msgid "Device Settings"
 msgstr ""
 
@@ -1745,10 +1753,6 @@ msgstr ""
 #. label of a field where the user describes the device in own words
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Device description"
-msgstr ""
-
-#: crates/coldplate-ui/ui/system-page.slint
-msgid "Device information"
 msgstr ""
 
 #. a device whose name is not known; {0} is its USB product ID
@@ -1785,7 +1789,7 @@ msgstr ""
 
 #. a button: remove this AppImage's entries in the desktop's autostart folder
 #: crates/coldplate-ui/src/choice.rs
-msgid "Do not start this AppImage at login"
+msgid "Do Not Start This AppImage at Login"
 msgstr ""
 
 #. one of three things to do when the device has other settings than its profile
@@ -1815,7 +1819,7 @@ msgid "Down"
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
-msgid "Down one layer"
+msgid "Down One Layer"
 msgstr ""
 
 #. a button: download the new version of Coldplate
@@ -1895,16 +1899,16 @@ msgid "Duplicate"
 msgstr ""
 
 #: crates/coldplate-ui/ui/rgbpx-page.slint
-msgid "Duplicate the controller"
+msgid "Duplicate the Controller"
 msgstr ""
 
 #. {0} is the name the user gave the account
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "E-mail account: {0}"
+msgid "E-Mail Account: {0}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "E-mail and MQTT accounts"
+msgid "E-Mail and MQTT Accounts"
 msgstr ""
 
 #. all the test e-mail of an account says
@@ -1925,11 +1929,11 @@ msgid "Each run of an output action that is set to note its runs, with its name 
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "Edit menu order"
+msgid "Edit Menu Order"
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
-msgid "Edit page"
+msgid "Edit Page"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -1949,15 +1953,15 @@ msgid "Email address"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Empty all three logs"
+msgid "Empty All Three Logs"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
-msgid "Empty this log"
+msgid "Empty This Log"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Enable maintenance mode"
+msgid "Enable Maintenance Mode"
 msgstr ""
 
 #. what the ends of a ring look like
@@ -1975,8 +1979,11 @@ msgstr ""
 msgid "Error"
 msgstr ""
 
-#: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ui/ui/app-pages.slint
+msgid "Event Log"
+msgstr ""
+
+#: crates/coldplate-ipc/src/play.rs
 msgid "Event log"
 msgstr ""
 
@@ -1990,7 +1997,7 @@ msgid "Exclamation (system)"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Exit safe mode"
+msgid "Exit Safe Mode"
 msgstr ""
 
 #. what a file written for other programs is called while it has no name
@@ -2005,58 +2012,58 @@ msgctxt "switch"
 msgid "Export"
 msgstr ""
 
+#. the title of a file dialog: where the readings of one logged value are written
+#: crates/coldplate-ui/src/controller/data.rs
+#: crates/coldplate-ui/src/files.rs
+msgid "Export Data"
+msgstr ""
+
+#. the title of a file dialog: where an automatic export writes its file
+#: crates/coldplate-ui/src/files.rs
+msgid "Export File"
+msgstr ""
+
+#. the title of a folder dialog: where an automatic export writes its file
+#: crates/coldplate-ui/src/files.rs
+msgid "Export Folder"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Export Page"
+msgstr ""
+
+#: crates/coldplate-ui/ui/overview-page.slint
+msgid "Export Page…"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Export Selected Elements"
+msgstr ""
+
+#: crates/coldplate-ui/ui/overview-page.slint
+msgid "Export Selected…"
+msgstr ""
+
+#. heading of the part of the page that asks what an exported file of settings is called
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Export Settings"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Export Settings to File"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Export Shown Data"
+msgstr ""
+
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Export as CSV"
 msgstr ""
 
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Export as XML"
-msgstr ""
-
-#. the title of a file dialog: where the readings of one logged value are written
-#: crates/coldplate-ui/src/controller/data.rs
-#: crates/coldplate-ui/src/files.rs
-msgid "Export data"
-msgstr ""
-
-#. the title of a file dialog: where an automatic export writes its file
-#: crates/coldplate-ui/src/files.rs
-msgid "Export file"
-msgstr ""
-
-#. the title of a folder dialog: where an automatic export writes its file
-#: crates/coldplate-ui/src/files.rs
-msgid "Export folder"
-msgstr ""
-
-#: crates/coldplate-ui/src/files.rs
-msgid "Export page"
-msgstr ""
-
-#: crates/coldplate-ui/ui/overview-page.slint
-msgid "Export page…"
-msgstr ""
-
-#: crates/coldplate-ui/src/files.rs
-msgid "Export selected elements"
-msgstr ""
-
-#: crates/coldplate-ui/ui/overview-page.slint
-msgid "Export selected…"
-msgstr ""
-
-#. heading of the part of the page that asks what an exported file of settings is called
-#: crates/coldplate-ui/ui/system-page.slint
-msgid "Export settings"
-msgstr ""
-
-#: crates/coldplate-ui/src/files.rs
-#: crates/coldplate-ui/ui/system-page.slint
-msgid "Export settings to file"
-msgstr ""
-
-#: crates/coldplate-ui/src/files.rs
-msgid "Export shown data"
 msgstr ""
 
 #. the name a new export gets; {0} is a number
@@ -2143,12 +2150,12 @@ msgstr ""
 msgid "Fan #{0}"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Fan and pump control for water-cooled computers"
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "Fan Setup"
 msgstr ""
 
-#: crates/coldplate-ui/ui/fans-page.slint
-msgid "Fan setup"
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Fan and pump control for water-cooled computers"
 msgstr ""
 
 #. what a fan output is called while it has no name
@@ -2242,7 +2249,7 @@ msgid "Firmware"
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
-msgid "Firmware update"
+msgid "Firmware Update"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -2429,6 +2436,10 @@ msgstr ""
 msgid "GitHub turns away too many questions in a row right now; try again in an hour."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Give This Rule a Higher Priority"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Give a full path, such as ~/Documents/Coldplate/values.json"
 msgstr ""
@@ -2442,12 +2453,14 @@ msgstr ""
 msgid "Give the export a file name; it is kept in the computer's memory under {0}."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Give this rule a higher priority"
-msgstr ""
-
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Gives 1 for one second each time A rises above 0."
+msgstr ""
+
+#: crates/coldplate-engine/src/tray.rs
+#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/ui/app.slint
+msgid "Global Profiles"
 msgstr ""
 
 #. a value: the number of the global profile that is active, -1 for none
@@ -2468,12 +2481,6 @@ msgstr ""
 #. {0} is the name of a global profile
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Global profile: {0}"
-msgstr ""
-
-#: crates/coldplate-engine/src/tray.rs
-#: crates/coldplate-ui/src/controller/settings.rs
-#: crates/coldplate-ui/ui/app.slint
-msgid "Global profiles"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -2514,12 +2521,12 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Hardware monitor"
+msgid "Hardware Monitor"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Hardware monitoring"
+msgid "Hardware Monitoring"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -2537,7 +2544,7 @@ msgstr ""
 
 #. what the audio analysis hears at the moment
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Heard now"
+msgid "Heard Now"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -2553,7 +2560,7 @@ msgid "Help"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Helping to get it supported"
+msgid "Helping to Get It Supported"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -2562,7 +2569,7 @@ msgstr ""
 
 #. button: folds the tabs below the chart away, or brings them back
 #: crates/coldplate-ui/ui/log-pages.slint
-msgid "Hide the tabs"
+msgid "Hide the Tabs"
 msgstr ""
 
 #. the name of the audio analysis's filter over the highest bands
@@ -2632,7 +2639,7 @@ msgid "Icon size"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "If something is wrong"
+msgid "If Something Is Wrong"
 msgstr ""
 
 #. a kind of element to put on an overview page
@@ -2643,38 +2650,38 @@ msgstr ""
 
 #. a button: writes the settings of the backup file shown to the device
 #: crates/coldplate-ui/ui/system-page.slint
-msgid "Import data"
+msgid "Import Data"
 msgstr ""
 
 #. heading of the part of the page that shows a backup file before it is imported
 #: crates/coldplate-ui/ui/system-page.slint
-msgid "Import device data"
+msgid "Import Device Data"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
-msgid "Import items"
+msgid "Import Items"
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
-msgid "Import items…"
+msgid "Import Items…"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
-msgid "Import page"
+msgid "Import Page"
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
-msgid "Import page…"
+msgid "Import Page…"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
 #: crates/coldplate-ui/ui/system-page.slint
-msgid "Import settings from file"
+msgid "Import Settings From File"
 msgstr ""
 
 #. a button: writes the backup although it gives fans less power
 #: crates/coldplate-ui/ui/system-page.slint
-msgid "Import with less power"
+msgid "Import With Less Power"
 msgstr ""
 
 #: crates/coldplate-ui/src/pages/page_import.rs
@@ -2706,7 +2713,7 @@ msgstr ""
 
 #. {0} is the name the user gave the input value
 #: crates/coldplate-ui/src/controller/play.rs
-msgid "In blocks, on overview pages and in logs this is the value \"{0}\" under Input values."
+msgid "In blocks, on overview pages and in logs this is the value \"{0}\" under Input Values."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -2766,6 +2773,14 @@ msgstr ""
 msgid "Input"
 msgstr ""
 
+#: crates/coldplate-engine/src/tray.rs
+#: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Input Values"
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -2782,14 +2797,6 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Input value"
-msgstr ""
-
-#: crates/coldplate-engine/src/tray.rs
-#: crates/coldplate-ipc/src/values.rs
-#: crates/coldplate-ui/src/controller/settings.rs
-#: crates/coldplate-ui/ui/app.slint
-#: crates/coldplate-ui/ui/play-pages.slint
-msgid "Input values"
 msgstr ""
 
 #. the name a new input value starts with; {0} is a number
@@ -2882,13 +2889,18 @@ msgid "Keep"
 msgstr ""
 
 #. a button: choose nothing, keep the value that is followed now
-#. two buttons: "Change…" opens the list of values to choose another one, "Keep it" closes the list without choosing
+#. two buttons: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
 #. button: closes the list of values without choosing another one
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/play-pages.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
-msgid "Keep it"
+msgid "Keep It"
+msgstr ""
+
+#. a button; {0} is "AppImage" or "Flatpak"
+#: crates/coldplate-ui/src/choice.rs
+msgid "Keep This {0}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -2898,11 +2910,6 @@ msgstr ""
 #. a button; {0} is "AppImage" or "Flatpak"
 #: crates/coldplate-ui/src/choice.rs
 msgid "Keep the {0}"
-msgstr ""
-
-#. a button; {0} is "AppImage" or "Flatpak"
-#: crates/coldplate-ui/src/choice.rs
-msgid "Keep this {0}"
 msgstr ""
 
 #. {0} is the file with its folder
@@ -2923,13 +2930,13 @@ msgstr ""
 msgid "Kind of device"
 msgstr ""
 
+#: crates/coldplate-ui/ui/rgbpx-page.slint
+msgid "LED Controllers"
+msgstr ""
+
 #. what an LED controller is called while it has no name
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "LED controller {0}"
-msgstr ""
-
-#: crates/coldplate-ui/ui/rgbpx-page.slint
-msgid "LED controllers"
 msgstr ""
 
 #: crates/coldplate-ui/ui/rgbpx-page.slint
@@ -2988,6 +2995,9 @@ msgid "Less or equal"
 msgstr ""
 
 #: crates/coldplate-engine/src/tray.rs
+msgid "Let the Rules Switch Profiles"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Let the rules switch profiles"
 msgstr ""
@@ -3035,12 +3045,12 @@ msgstr ""
 
 #. the tools of the log chart: zoom into a frame, move what is shown, put a line across or down, put a note, remove a line or note
 #: crates/coldplate-ui/ui/log-pages.slint
-msgid "Line across"
+msgid "Line Across"
 msgstr ""
 
 #. the tools of the log chart: zoom into a frame, move what is shown, put a line across or down, put a note, remove a line or note
 #: crates/coldplate-ui/ui/log-pages.slint
-msgid "Line down"
+msgid "Line Down"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
@@ -3064,6 +3074,10 @@ msgstr ""
 msgid "Load"
 msgstr ""
 
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Load It Again"
+msgstr ""
+
 #: crates/coldplate-ipc/src/play.rs
 msgid "Load a global profile"
 msgstr ""
@@ -3072,10 +3086,6 @@ msgstr ""
 #. profiles. Which device follows on a second line
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Load device profile {0}"
-msgstr ""
-
-#: crates/coldplate-ui/ui/play-pages.slint
-msgid "Load it again"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -3093,6 +3103,16 @@ msgctxt "name"
 msgid "Log"
 msgstr ""
 
+#. the title of the list of data logs; the switch that turns one log on is the same words without this context
+#: crates/coldplate-ui/ui/log-pages.slint
+msgctxt "list of logs"
+msgid "Log Data"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "Log Settings"
+msgstr ""
+
 #. label; the path of a folder follows in the next column
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Log and profiles are kept in"
@@ -3105,16 +3125,6 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Log data"
-msgstr ""
-
-#. the title of the list of data logs; the switch that turns one log on is the same English without this context
-#: crates/coldplate-ui/ui/log-pages.slint
-msgctxt "list of logs"
-msgid "Log data"
-msgstr ""
-
-#: crates/coldplate-ui/ui/app.slint
-msgid "Log settings"
 msgstr ""
 
 #. the name a new log gets; {0} is a number
@@ -3183,7 +3193,7 @@ msgstr ""
 
 #. {0} is the name the user gave the account
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "MQTT account: {0}"
+msgid "MQTT Account: {0}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -3200,7 +3210,7 @@ msgstr ""
 
 #. a heading on the Service page, above the maintenance mode button
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Maintenance mode"
+msgid "Maintenance Mode"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -3211,16 +3221,16 @@ msgstr ""
 msgid "Maintenance mode switched on: the automation is left alone."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
-msgid "Make an input value and link it"
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/overrides.rs
-msgid "Make input values and link them"
+msgid "Make Input Values and Link Them"
 msgstr ""
 
 #: crates/coldplate-ui/ui/play-pages.slint
-msgid "Make it the active profile"
+msgid "Make It the Active Profile"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Make an Input Value and Link It"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -3228,7 +3238,7 @@ msgid "Make sure that the service is running."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "Make the starting page for the device again"
+msgid "Make the Starting Page for the Device Again"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -3240,7 +3250,7 @@ msgid "Makes an input value in the automation for each part switched on here and
 msgstr ""
 
 #: crates/coldplate-ui/ui/fans-page.slint
-msgid "Manual setup"
+msgid "Manual Setup"
 msgstr ""
 
 #: crates/coldplate-ui/src/logchart.rs
@@ -3324,7 +3334,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
-msgid "Menu order"
+msgid "Menu Order"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -3541,6 +3551,11 @@ msgstr ""
 msgid "No OCTO is connected."
 msgstr ""
 
+#. the heading of a note that the desktop shows no tray icon for Coldplate
+#: crates/coldplate-ui/ui/app.slint
+msgid "No Tray Icon"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "No connection to the Coldplate service."
 msgstr ""
@@ -3564,11 +3579,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "No speed signal although the fan has power"
-msgstr ""
-
-#. the heading of a note that the desktop shows no tray icon for Coldplate
-#: crates/coldplate-ui/ui/app.slint
-msgid "No tray icon"
 msgstr ""
 
 #. what an output action does: nothing
@@ -3650,7 +3660,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid ""
 "Nothing is logged yet.\n"
-"Make a data log under Log settings."
+"Make a data log under Log Settings."
 msgstr ""
 
 #: crates/coldplate-ui/ui/log-pages.slint
@@ -3807,19 +3817,19 @@ msgid "Open Coldplate"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Open the log folder"
+msgid "Open the Log Folder"
 msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
-msgid "Open the release page"
+msgid "Open the Release Page"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Open the screenshot folder"
+msgid "Open the Screenshot Folder"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Open the settings folder"
+msgid "Open the Settings Folder"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -3876,6 +3886,12 @@ msgctxt "graph"
 msgid "Output"
 msgstr ""
 
+#. the event log of the output actions that ran
+#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/ui/app.slint
+msgid "Output Actions"
+msgstr ""
+
 #. a line of the event log; {0} is the name of the action
 #: crates/coldplate-engine/src/session.rs
 msgid "Output action {0} asks the computer to Hibernate"
@@ -3916,12 +3932,6 @@ msgstr ""
 #. number that set it off, {2} the message the action carries
 #: crates/coldplate-engine/src/session.rs
 msgid "Output action {0} runs ({1}): {2}"
-msgstr ""
-
-#. the event log of the output actions that ran
-#: crates/coldplate-ui/src/controller/settings.rs
-#: crates/coldplate-ui/ui/app.slint
-msgid "Output actions"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -3972,7 +3982,7 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app.slint
-msgid "Overview pages"
+msgid "Overview Pages"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -4201,11 +4211,11 @@ msgid "Profile"
 msgstr ""
 
 #: crates/coldplate-ui/ui/profiles-page.slint
-msgid "Profile selection"
+msgid "Profile Selection"
 msgstr ""
 
 #: crates/coldplate-ui/ui/play-pages.slint
-msgid "Profile settings"
+msgid "Profile Settings"
 msgstr ""
 
 #. the name a global profile has until it is given one
@@ -4271,7 +4281,7 @@ msgstr ""
 
 #. a button: write the device's stored profile, given by its number, back to it
 #: crates/coldplate-ui/ui/app.slint
-msgid "Put profile {0} back"
+msgid "Put Profile {0} Back"
 msgstr ""
 
 #. one of three things to do when the device has other settings than its profile
@@ -4289,7 +4299,7 @@ msgid "Question (system)"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
-msgid "Quick view"
+msgid "Quick View"
 msgstr ""
 
 #. the last entry of the tray icon's menu: stops the service and closes the window
@@ -4304,7 +4314,7 @@ msgid "Quit Coldplate was chosen in the tray menu"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Quit maintenance mode"
+msgid "Quit Maintenance Mode"
 msgstr ""
 
 #. a kind of device
@@ -4401,7 +4411,7 @@ msgid "Reload"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
-msgid "Reload chart data"
+msgid "Reload Chart Data"
 msgstr ""
 
 #. the tools of the log chart: zoom into a frame, move what is shown, put a line across or down, put a note, remove a line or note
@@ -4409,54 +4419,54 @@ msgstr ""
 msgid "Remove"
 msgstr ""
 
-#: crates/coldplate-ui/ui/rgbpx-page.slint
-msgid "Remove the controller"
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Remove This Account"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/pages.rs
-#: crates/coldplate-ui/src/controller/pages/looks.rs
-msgid "Remove the last colour"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/pages/looks.rs
-msgid "Remove the last colour of the rest"
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Remove This Condition"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
-msgid "Remove the last row"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Remove this account"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Remove this action"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Remove this condition"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/play.rs
-msgid "Remove this control"
+msgid "Remove This Control"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/audio.rs
-msgid "Remove this filter"
+msgid "Remove This Filter"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "Remove this hotkey"
+msgid "Remove This Hotkey"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "Remove this rule"
+msgid "Remove This Rule"
 msgstr ""
 
 #. a button: take this value away from what an output action sends
 #: crates/coldplate-ui/src/controller/play.rs
-msgid "Remove this value"
+msgid "Remove This Value"
+msgstr ""
+
+#: crates/coldplate-ui/ui/rgbpx-page.slint
+msgid "Remove the Controller"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/pages.rs
+#: crates/coldplate-ui/src/controller/pages/looks.rs
+msgid "Remove the Last Colour"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/pages/looks.rs
+msgid "Remove the Last Colour of the Rest"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "Remove the Last Row"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Remove this action"
 msgstr ""
 
 #. a button: gives the profile the name typed beside it
@@ -4470,12 +4480,12 @@ msgid "Reset"
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
-msgid "Reset device to factory defaults"
+msgid "Reset Device to Factory Defaults"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
-msgid "Reset the override"
+msgid "Reset the Override"
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
@@ -4492,18 +4502,18 @@ msgstr ""
 msgid "Restart"
 msgstr ""
 
-#: crates/coldplate-ui/src/update.rs
-#: crates/coldplate-ui/ui/app.slint
-msgid "Restart and install"
-msgstr ""
-
 #. a button: install the downloaded update and restart Coldplate
 #: crates/coldplate-ui/ui/app.slint
-msgid "Restart now"
+msgid "Restart Now"
 msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
-msgid "Restart to update"
+#: crates/coldplate-ui/ui/app.slint
+msgid "Restart and Install"
+msgstr ""
+
+#: crates/coldplate-ui/src/update.rs
+msgid "Restart to Update"
 msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
@@ -4576,6 +4586,11 @@ msgstr ""
 msgid "Rules"
 msgstr ""
 
+#. button: runs the selected output action once, whatever its blocks say
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Run It Now"
+msgstr ""
+
 #: crates/coldplate-ipc/src/play.rs
 msgid "Run a command"
 msgstr ""
@@ -4583,11 +4598,6 @@ msgstr ""
 #. the label of a number of seconds; "s" is the unit
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Run again every, s"
-msgstr ""
-
-#. button: runs the selected output action once, whatever its blocks say
-#: crates/coldplate-ui/ui/play-pages.slint
-msgid "Run it now"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -4609,24 +4619,24 @@ msgstr ""
 msgid "Saturday"
 msgstr ""
 
-#: crates/coldplate-ui/ui/log-pages.slint
-msgid "Save as picture"
-msgstr ""
-
 #: crates/coldplate-ui/src/files.rs
-msgid "Save chart as picture"
+msgid "Save Chart as Picture"
 msgstr ""
 
 #: crates/coldplate-ui/ui/profiles-page.slint
-msgid "Save device settings into this profile"
+msgid "Save Device Settings Into This Profile"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
-msgid "Save shown data"
+msgid "Save Shown Data"
 msgstr ""
 
 #: crates/coldplate-ui/ui/log-pages.slint
-msgid "Save the chart under this name"
+msgid "Save as Picture"
+msgstr ""
+
+#: crates/coldplate-ui/ui/log-pages.slint
+msgid "Save the Chart Under This Name"
 msgstr ""
 
 #: crates/coldplate-ui/src/pages/model.rs
@@ -4647,7 +4657,7 @@ msgstr ""
 
 #. the title of a folder dialog: where the camera button saves its pictures
 #: crates/coldplate-ui/src/files.rs
-msgid "Screenshot folder"
+msgid "Screenshot Folder"
 msgstr ""
 
 #. label; the path of a folder follows in the next column
@@ -4670,12 +4680,12 @@ msgstr ""
 
 #. a button; the e-mail goes to the account's own sender address
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "Send a test e-mail"
+msgid "Send a Test E-Mail"
 msgstr ""
 
 #. a button; {0} is the topic the test message is published under
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "Send a test message, topic “{0}”"
+msgid "Send a Test Message, Topic “{0}”"
 msgstr ""
 
 #: crates/coldplate-ipc/src/play.rs
@@ -4687,7 +4697,7 @@ msgid "Send output when the input is greater than zero."
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
-msgid "Send to back"
+msgid "Send to Back"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -4765,7 +4775,14 @@ msgid "Service"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Service administration"
+msgid "Service Administration"
+msgstr ""
+
+#. one button: "Set Up…" opens the settings of the controller override, "Close" hides them again
+#. one button: "Set Up…" opens the settings of a strip's brightness override, "Close" hides them again
+#: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/rgbpx-page.slint
+msgid "Set Up…"
 msgstr ""
 
 #. the label of a number: what an output action sets an input value to
@@ -4775,13 +4792,6 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/play.rs
 msgid "Set or step an input value"
-msgstr ""
-
-#. one button: "Set up…" opens the settings of the controller override, "Close" hides them again
-#. one button: "Set up…" opens the settings of a strip's brightness override, "Close" hides them again
-#: crates/coldplate-ui/ui/fans-page.slint
-#: crates/coldplate-ui/ui/rgbpx-page.slint
-msgid "Set up…"
 msgstr ""
 
 #. what an output action does to an input value; "it" is the input value
@@ -4851,6 +4861,11 @@ msgstr ""
 msgid "Show minor grid lines"
 msgstr ""
 
+#. button: folds the tabs below the chart away, or brings them back
+#: crates/coldplate-ui/ui/log-pages.slint
+msgid "Show the Tabs"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Show the bar"
 msgstr ""
@@ -4874,11 +4889,6 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Show the rest of the ring"
-msgstr ""
-
-#. button: folds the tabs below the chart away, or brings them back
-#: crates/coldplate-ui/ui/log-pages.slint
-msgid "Show the tabs"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages/looks.rs
@@ -4912,7 +4922,7 @@ msgid "Shut down or suspend"
 msgstr ""
 
 #: crates/coldplate-ui/ui/alarms-page.slint
-msgid "Signal output"
+msgid "Signal Output"
 msgstr ""
 
 #. a kind of block: the sine of an angle
@@ -5080,19 +5090,19 @@ msgid "Start delay in seconds"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Start in safe mode"
+msgid "Start in Safe Mode"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Start the service in safe mode"
+msgid "Start the Service in Safe Mode"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "Start the Test"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Start the service when I log in"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/play.rs
-msgid "Start the test"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -5257,30 +5267,30 @@ msgstr ""
 msgid "Table"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
-msgid "Take a limit away"
-msgstr ""
-
 #. a button below one colour of a list an effect goes through; {0} counts from 1
 #: crates/coldplate-ui/src/controller/rgbpx.rs
-msgid "Take colour {0} away"
+msgid "Take Colour {0} Away"
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
-msgid "Take it off the desktop"
+msgid "Take It off the Desktop"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Take a Limit Away"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/overrides.rs
-msgid "Take the input offset away"
+msgid "Take the Input Offset Away"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/overrides.rs
-msgid "Take the output offset away"
+msgid "Take the Output Offset Away"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
-msgid "Take the output scale away"
+msgid "Take the Output Scale Away"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -5345,7 +5355,7 @@ msgid "Test value"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "Test: do what this hotkey does"
+msgid "Test: Do What This Hotkey Does"
 msgstr ""
 
 #. a button that tries a control out: {0} is the control's name
@@ -5482,7 +5492,7 @@ msgid "The brightness of the strip is multiplied by the output scale while the s
 msgstr ""
 
 #: crates/coldplate-ui/ui/log-pages.slint
-msgid "The chart has no series yet. Choose a value under Data sources and add it to the chart."
+msgid "The chart has no series yet. Choose a value under Data Sources and add it to the chart."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -6009,6 +6019,10 @@ msgstr ""
 msgid "This Flatpak may not look outside its sandbox: checks for a running program see only Coldplate's own programs."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "This Profile"
+msgstr ""
+
 #. {} is the serial number of the device a backup file was made from
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "This backup was made from another device, serial number {}."
@@ -6057,7 +6071,7 @@ msgid "This log begins {0}. The service writes it, also while this window is clo
 msgstr ""
 
 #: crates/coldplate-ui/ui/log-pages.slint
-msgid "This log records nothing yet. Tick values under Log settings."
+msgid "This log records nothing yet. Tick values under Log Settings."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -6080,10 +6094,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "This page is shown on the desktop. Take it off the desktop to see and arrange it here."
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "This profile"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs
@@ -6110,8 +6120,11 @@ msgstr ""
 msgid "Time"
 msgstr ""
 
-#. the line below a chart that its times are read off
 #: crates/coldplate-ui/src/controller/data.rs
+msgid "Time Axis"
+msgstr ""
+
+#. the line below a chart that its times are read off
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Time axis"
 msgstr ""
@@ -6153,11 +6166,11 @@ msgid "To"
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
-msgid "To back"
+msgid "To Back"
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
-msgid "To front"
+msgid "To Front"
 msgstr ""
 
 #. {0} is the file of the AppImage
@@ -6278,12 +6291,12 @@ msgstr ""
 
 #. a button: do again what did not work
 #: crates/coldplate-ui/src/update.rs
-msgid "Try again"
+msgid "Try Again"
 msgstr ""
 
 #. a button: shows what a controller output gives between the minimum and the maximum power, without changing anything
 #: crates/coldplate-ui/ui/fans-page.slint
-msgid "Try it…"
+msgid "Try It…"
 msgstr ""
 
 #. a day of the week, shortened, like "Mon"
@@ -6359,12 +6372,12 @@ msgid "Up"
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
-msgid "Up one layer"
+msgid "Up One Layer"
 msgstr ""
 
 #. the heading of a note that a new version of Coldplate is downloaded
 #: crates/coldplate-ui/ui/app.slint
-msgid "Update downloaded"
+msgid "Update Downloaded"
 msgstr ""
 
 #. a button in the navigation; {0} is the version Coldplate can be updated to
@@ -6388,7 +6401,7 @@ msgstr ""
 
 #. a button; {0} is "AppImage" or "Flatpak"
 #: crates/coldplate-ui/src/choice.rs
-msgid "Use this {0} instead"
+msgid "Use This {0} Instead"
 msgstr ""
 
 #: crates/coldplate-engine/src/host.rs
@@ -6396,7 +6409,7 @@ msgid "Used Space"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
-msgid "User controls"
+msgid "User Controls"
 msgstr ""
 
 #. the last of the controller speeds: the factors P, I and D, the reset time and the hysteresis are typed in
@@ -6417,19 +6430,19 @@ msgstr ""
 msgid "Value"
 msgstr ""
 
-#. the line at the side of a chart that its values are read off
-#: crates/coldplate-ui/src/controller/pages.rs
-msgid "Value axis"
-msgstr ""
-
 #. a tab of a chart's setup: {0} is the number of the value axis
 #: crates/coldplate-ui/src/controller/data.rs
-msgid "Value axis {0}"
+msgid "Value Axis {0}"
 msgstr ""
 
 #. a tab of a chart's setup: {0} is the number of the value axis, {1} its unit
 #: crates/coldplate-ui/src/controller/data.rs
-msgid "Value axis {0} ({1})"
+msgid "Value Axis {0} ({1})"
+msgstr ""
+
+#. the line at the side of a chart that its values are read off
+#: crates/coldplate-ui/src/controller/pages.rs
+msgid "Value axis"
 msgstr ""
 
 #. how far the middle of the value stands below the ring's centre, in pixels
@@ -6466,7 +6479,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app.slint
-msgid "Virtual sensors"
+msgid "Virtual Sensors"
 msgstr ""
 
 #. a value of a fan
@@ -6564,34 +6577,34 @@ msgstr ""
 #. a button that opens the release notes of a new version
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
-msgid "What's new"
+msgid "What's New"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "When the OCTO has other settings"
+msgid "When This Profile Is Loaded"
 msgstr ""
 
 #. a heading on the Service page, above the alert delay after sleep
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "When the computer wakes from sleep"
+msgid "When the Computer Wakes From Sleep"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "When the OCTO Has Other Settings"
+msgstr ""
+
+#. a heading on the Service page, above the start delay
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "When the Service Starts"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "When the service runs again, switch them on one by one on this page to narrow down the cause. They stay off until then, also after the service starts again."
 msgstr ""
 
-#. a heading on the Service page, above the start delay
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "When the service starts"
-msgstr ""
-
 #. {0} is a temperature difference in kelvin; above it the device's own arithmetic overflows
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "When the source is more than {0} K away from the target, the device's calculation overflows: the fan can then drop to 0 %."
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "When this profile is loaded"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -7158,7 +7171,7 @@ msgstr ""
 
 #. {0} is the name of a hotkey that is on no keys yet
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "{0} (no keys)"
+msgid "{0} (No Keys)"
 msgstr ""
 
 #. {0} says what a hotkey or a profile was set to do

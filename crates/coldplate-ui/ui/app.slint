@@ -159,7 +159,7 @@ component ModuleOff inherits Rectangle {
                 HorizontalLayout {
                     alignment: start;
                     module-settings := Button {
-                        text: @tr("Change settings");
+                        text: @tr("Change Settings");
                         clicked => {
                             root.settings();
                         }
@@ -193,33 +193,33 @@ export component AppWindow inherits Window {
     }
     pure function page-title(page: Page) -> string {
         if page == Page.blank { return ""; }
-        if page == Page.sorting { return @tr("Menu order"); }
+        if page == Page.sorting { return @tr("Menu Order"); }
         if page == Page.overview { return Pages.pages[Pages.current].name; }
-        if page == Page.quick-view { return @tr("Quick view"); }
+        if page == Page.quick-view { return @tr("Quick View"); }
         if page == Page.analyze-data { return @tr("Analysis"); }
-        if page == Page.log-settings { return @tr("Log settings"); }
+        if page == Page.log-settings { return @tr("Log Settings"); }
         if page == Page.automatic-exports { return @tr("Exports"); }
         if page == Page.sensors { return @tr("Sensors"); }
         // i18n: the heading of the page that sets up one fan
         if page == Page.fans { return @tr("Fan"); }
         if page == Page.rgbpx { return "RGBpx"; }
-        if page == Page.alarms { return @tr("Alarm settings"); }
+        if page == Page.alarms { return @tr("Alarm Settings"); }
         if page == Page.profiles { return @tr("Profiles"); }
         if page == Page.system { return @tr("Settings"); }
-        if page == Page.input-values { return @tr("Input values"); }
-        if page == Page.virtual-sensors { return @tr("Virtual sensors"); }
-        if page == Page.output-actions { return @tr("Output actions"); }
-        if page == Page.global-profiles { return @tr("Global profiles"); }
+        if page == Page.input-values { return @tr("Input Values"); }
+        if page == Page.virtual-sensors { return @tr("Virtual Sensors"); }
+        if page == Page.output-actions { return @tr("Output Actions"); }
+        if page == Page.global-profiles { return @tr("Global Profiles"); }
         if page == Page.hotkeys { return @tr("Hotkeys"); }
         if page == Page.settings { return @tr("Settings"); }
         if page == Page.service { return @tr("Service"); }
-        if page == Page.audio-video { return @tr("Audio and video"); }
+        if page == Page.audio-video { return @tr("Audio and Video"); }
         if page == Page.accounts { return @tr("Accounts"); }
         if page == Page.other-device { return App.other-devices[App.other-selected].name; }
         return @tr("Help");
     }
 
-    title: root.desktop-mode ? @tr("Coldplate desktop page") : "Coldplate";
+    title: root.desktop-mode ? @tr("Coldplate Desktop Page") : "Coldplate";
     no-frame: root.desktop-mode;
     min-width: 1100px;
     min-height: 700px;
@@ -265,7 +265,7 @@ export component AppWindow inherits Window {
                         if section == 0: VerticalLayout {
                             spacing: 5px;
                             NavHeader {
-                                text: @tr("Overview pages");
+                                text: @tr("Overview Pages");
                                 has-add: true;
                                 add-clicked => {
                                     Pages.add-page();
@@ -311,7 +311,7 @@ export component AppWindow inherits Window {
                         if section == 1: VerticalLayout {
                             spacing: 5px;
                             NavHeader {
-                                text: @tr("Quick view");
+                                text: @tr("Quick View");
                                 selected: root.page == Page.quick-view;
                                 clicked => {
                                     root.page = Page.quick-view;
@@ -321,7 +321,7 @@ export component AppWindow inherits Window {
                         if section == 2: VerticalLayout {
                             spacing: 5px;
                             NavHeader {
-                                text: @tr("Data log");
+                                text: @tr("Data Log");
                                 clicked => {
                                     root.data-log-open = !root.data-log-open;
                                 }
@@ -338,7 +338,7 @@ export component AppWindow inherits Window {
                                 }
 
                                 NavItem {
-                                    text: @tr("Log settings");
+                                    text: @tr("Log Settings");
                                     icon: Icons.gear;
                                     selected: root.page == Page.log-settings;
                                     clicked => {
@@ -465,7 +465,7 @@ export component AppWindow inherits Window {
 
                             if root.automation-open: VerticalLayout {
                                 NavItem {
-                                    text: @tr("Input values");
+                                    text: @tr("Input Values");
                                     icon: Icons.mode-preset;
                                     selected: root.page == Page.input-values;
                                     clicked => {
@@ -474,7 +474,7 @@ export component AppWindow inherits Window {
                                 }
 
                                 NavItem {
-                                    text: @tr("Virtual sensors");
+                                    text: @tr("Virtual Sensors");
                                     icon: Icons.gauge;
                                     selected: root.page == Page.virtual-sensors;
                                     clicked => {
@@ -483,7 +483,7 @@ export component AppWindow inherits Window {
                                 }
 
                                 NavItem {
-                                    text: @tr("Output actions");
+                                    text: @tr("Output Actions");
                                     icon: Icons.export;
                                     selected: root.page == Page.output-actions;
                                     clicked => {
@@ -492,7 +492,7 @@ export component AppWindow inherits Window {
                                 }
 
                                 NavItem {
-                                    text: @tr("Global profiles");
+                                    text: @tr("Global Profiles");
                                     icon: Icons.layers;
                                     selected: root.page == Page.global-profiles;
                                     clicked => {
@@ -539,7 +539,7 @@ export component AppWindow inherits Window {
                                 }
 
                                 NavItem {
-                                    text: @tr("Audio and video");
+                                    text: @tr("Audio and Video");
                                     icon: Icons.bars;
                                     selected: root.page == Page.audio-video;
                                     clicked => {
@@ -679,7 +679,7 @@ export component AppWindow inherits Window {
                             width: change-settings.width;
                             change-settings := Button {
                                 y: (parent.height - self.height) / 2;
-                                text: @tr("Change settings");
+                                text: @tr("Change Settings");
                                 clicked => {
                                     root.page = Page.service;
                                 }
@@ -712,7 +712,7 @@ export component AppWindow inherits Window {
                 if root.page == Page.automatic-exports: ExportPage { }
                 if root.is-device-page(root.page) && !Octo.connected: EmptyState {
                     text: App.service-connected ? Octo.problem : @tr("Waiting for the Coldplate service.");
-                    action: !App.service-connected || !Octo.access-denied || Octo.access-commands != "" ? "" : Octo.allowing-access ? @tr("Waiting for the password…") : @tr("Allow access");
+                    action: !App.service-connected || !Octo.access-denied || Octo.access-commands != "" ? "" : Octo.allowing-access ? @tr("Waiting for the password…") : @tr("Allow Access");
                     action-enabled: !Octo.allowing-access;
                     note: App.service-connected && Octo.access-denied ? Octo.access-note : "";
                     commands: App.service-connected && Octo.access-denied ? Octo.access-commands : "";
@@ -814,7 +814,7 @@ export component AppWindow inherits Window {
                         HorizontalLayout {
                             Text {
                                 // i18n: the heading of a note that a new version of Coldplate is downloaded
-                                text: @tr("Update downloaded");
+                                text: @tr("Update Downloaded");
                                 font-size: 13px;
                                 font-weight: 600;
                                 color: Theme.notice-text;
@@ -845,7 +845,7 @@ export component AppWindow inherits Window {
                             alignment: start;
                             spacing: 8px;
                             toast-install := Button {
-                                text: @tr("Restart and install");
+                                text: @tr("Restart and Install");
                                 clicked => {
                                     Updates.dismiss-toast();
                                     Updates.asking = true;
@@ -854,7 +854,7 @@ export component AppWindow inherits Window {
 
                             if Updates.has-page: toast-page := Button {
                                 // i18n: a button that opens the release notes of a new version
-                                text: @tr("What's new");
+                                text: @tr("What's New");
                                 clicked => {
                                     Updates.open-page();
                                 }
@@ -878,7 +878,7 @@ export component AppWindow inherits Window {
                         HorizontalLayout {
                             Text {
                                 // i18n: the heading of a note that the desktop shows no tray icon for Coldplate
-                                text: @tr("No tray icon");
+                                text: @tr("No Tray Icon");
                                 font-size: 13px;
                                 font-weight: 600;
                                 color: Theme.notice-text;
@@ -940,7 +940,7 @@ export component AppWindow inherits Window {
                             spacing: 6px;
                             put-back-button := Button {
                                 // i18n: a button: write the device's stored profile, given by its number, back to it
-                                text: @tr("Put profile {0} back", Octo.changed-profile);
+                                text: @tr("Put Profile {0} Back", Octo.changed-profile);
                                 clicked => {
                                     Octo.put-profile-back();
                                 }
@@ -1023,7 +1023,7 @@ export component AppWindow inherits Window {
 
                                 ask-restart := Button {
                                     // i18n: a button: install the downloaded update and restart Coldplate
-                                    text: @tr("Restart now");
+                                    text: @tr("Restart Now");
                                     clicked => {
                                         Updates.asking = false;
                                         Updates.install();

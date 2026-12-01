@@ -15,7 +15,7 @@ export component InputValuesPage inherits Rectangle {
         spacing: 10px;
 
         input-list := ItemList {
-            title: @tr("Input values");
+            title: @tr("Input Values");
             items: Play.inputs;
             selected: Play.selected-input;
             empty-text: @tr("An input value is a number you set by hand: with the slider here, with a control on an overview page, or from an output action. Press + to make one.");
@@ -40,7 +40,7 @@ export component InputValuesPage inherits Rectangle {
                 Text {
                     x: 12px;
                     y: 8px;
-                    text: @tr("Current value");
+                    text: @tr("Current Value");
                     font-size: 13px;
                     color: Theme.text;
                 }
@@ -533,7 +533,7 @@ component BlockEditor inherits Rectangle {
             x: parent.width - 190px;
             y: 8px;
             // i18n: button: runs the selected output action once, whatever its blocks say
-            text: @tr("Run it now");
+            text: @tr("Run It Now");
             clicked => {
                 Play.run-action();
             }
@@ -648,7 +648,7 @@ component BlockEditor inherits Rectangle {
             spacing: 6px;
             HorizontalLayout {
                 Text {
-                    text: @tr("Choose a value");
+                    text: @tr("Choose a Value");
                     font-size: 14px;
                     color: Theme.text;
                     vertical-alignment: center;
@@ -656,7 +656,7 @@ component BlockEditor inherits Rectangle {
 
                 Button {
                     // i18n: button: closes the list of values without choosing another one
-                    text: @tr("Keep it");
+                    text: @tr("Keep It");
                     clicked => {
                         Play.picking = false;
                     }
@@ -717,7 +717,7 @@ export component GlobalProfilesPage inherits Rectangle {
             Text {
                 x: 12px;
                 y: 8px;
-                text: @tr("Profile settings");
+                text: @tr("Profile Settings");
                 font-size: 14px;
                 color: Theme.text;
             }
@@ -785,7 +785,7 @@ export component GlobalProfilesPage inherits Rectangle {
             switch-profile := Button {
                 x: 12px;
                 y: 36px + parent.tiles-height + 2px;
-                text: Play.active-profile == Play.selected-profile + 1 ? @tr("Load it again") : @tr("Make it the active profile");
+                text: Play.active-profile == Play.selected-profile + 1 ? @tr("Load It Again") : @tr("Make It the Active Profile");
                 enabled: !Play.profiles-automatic;
                 clicked => {
                     Play.switch-global(Play.selected-profile + 1);
@@ -855,7 +855,7 @@ export component GlobalProfilesPage inherits Rectangle {
 
                     Button {
                         // i18n: button: closes the list of values without choosing another one
-                        text: @tr("Keep it");
+                        text: @tr("Keep It");
                         clicked => {
                             Play.picking = false;
                         }

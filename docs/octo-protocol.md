@@ -474,7 +474,7 @@ differ from the stored ones. **seen**
 
 ## Backup files
 
-"Export settings to file" causes no USB transfer. It writes an XML file:
+"Export Settings to File" causes no USB transfer. It writes an XML file:
 
 ```xml
 <DeviceBackup>

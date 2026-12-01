@@ -118,9 +118,9 @@ async fn export_page(controller: Weak<RefCell<Controller>>, selected_only: bool)
     };
     let chosen = rfd::AsyncFileDialog::new()
         .set_title(if selected_only {
-            tr("Export selected elements")
+            tr("Export Selected Elements")
         } else {
-            tr("Export page")
+            tr("Export Page")
         })
         .set_file_name(name)
         // i18n: a kind of file in a file dialog
@@ -141,9 +141,9 @@ async fn export_page(controller: Weak<RefCell<Controller>>, selected_only: bool)
 async fn import_page(controller: Weak<RefCell<Controller>>, replace: bool) {
     let chosen = rfd::AsyncFileDialog::new()
         .set_title(if replace {
-            tr("Import page")
+            tr("Import Page")
         } else {
-            tr("Import items")
+            tr("Import Items")
         })
         // i18n: a kind of file in a file dialog
         .add_filter(tr("Page files"), &["json", "page", "xml"])
@@ -172,7 +172,7 @@ async fn import_page(controller: Weak<RefCell<Controller>>, replace: bool) {
 
 async fn choose_picture(controller: Weak<RefCell<Controller>>) {
     let chosen = rfd::AsyncFileDialog::new()
-        .set_title(tr("Choose a picture"))
+        .set_title(tr("Choose a Picture"))
         // i18n: a kind of file in a file dialog
         .add_filter(tr("Pictures"), &["png", "jpg", "jpeg", "svg", "bmp", "gif"])
         .pick_file()
@@ -192,7 +192,7 @@ async fn save_log(controller: Weak<RefCell<Controller>>) {
         return;
     };
     let chosen = rfd::AsyncFileDialog::new()
-        .set_title(tr("Save shown data"))
+        .set_title(tr("Save Shown Data"))
         .set_file_name("coldplate-log.csv")
         // i18n: a kind of file in a file dialog: values in rows and columns
         .add_filter(tr("Table"), &["csv"])
@@ -217,7 +217,7 @@ async fn save_log_xml(controller: Weak<RefCell<Controller>>) {
         return;
     };
     let chosen = rfd::AsyncFileDialog::new()
-        .set_title(tr("Export shown data"))
+        .set_title(tr("Export Shown Data"))
         .set_file_name("coldplate-log.xml")
         .add_filter("XML", &["xml"])
         .save_file()
@@ -241,7 +241,7 @@ async fn export_source(controller: Weak<RefCell<Controller>>) {
     };
     let chosen = rfd::AsyncFileDialog::new()
         // i18n: the title of a file dialog: where the readings of one logged value are written
-        .set_title(tr("Export data"))
+        .set_title(tr("Export Data"))
         .set_file_name(name)
         // i18n: a kind of file in a file dialog: values in rows and columns
         .add_filter(tr("Table"), &["csv"])
@@ -303,7 +303,7 @@ async fn save_chart_picture(
         }
     };
     let chosen = rfd::AsyncFileDialog::new()
-        .set_title(tr("Save chart as picture"))
+        .set_title(tr("Save Chart as Picture"))
         .set_file_name("coldplate-chart.png")
         // i18n: a kind of file in a file dialog
         .add_filter(tr("Picture"), &["png"])
@@ -321,7 +321,7 @@ async fn save_chart_picture(
 
 async fn choose_screenshot_folder(controller: Weak<RefCell<Controller>>) {
     // i18n: the title of a folder dialog: where the camera button saves its pictures
-    let mut dialog = rfd::AsyncFileDialog::new().set_title(tr("Screenshot folder"));
+    let mut dialog = rfd::AsyncFileDialog::new().set_title(tr("Screenshot Folder"));
     if let Some(folder) = crate::screenshot::pictures() {
         dialog = dialog.set_directory(folder);
     }
@@ -338,7 +338,7 @@ async fn choose_export_folder(controller: Weak<RefCell<Controller>>) {
         return;
     };
     // i18n: the title of a folder dialog: where an automatic export writes its file
-    let mut dialog = rfd::AsyncFileDialog::new().set_title(tr("Export folder"));
+    let mut dialog = rfd::AsyncFileDialog::new().set_title(tr("Export Folder"));
     if let Some(folder) = crate::screenshot::documents() {
         dialog = dialog.set_directory(folder);
     }
@@ -359,7 +359,7 @@ async fn choose_export_file(controller: Weak<RefCell<Controller>>) {
         });
     let mut dialog = rfd::AsyncFileDialog::new()
         // i18n: the title of a file dialog: where an automatic export writes its file
-        .set_title(tr("Export file"))
+        .set_title(tr("Export File"))
         .set_file_name(name);
     if let Some(folder) = crate::screenshot::exports_folder()
         && std::fs::create_dir_all(&folder).is_ok()
@@ -406,7 +406,7 @@ async fn export(controller: Weak<RefCell<Controller>>, title: String, comment: S
         return;
     };
     let chosen = rfd::AsyncFileDialog::new()
-        .set_title(tr("Export settings to file"))
+        .set_title(tr("Export Settings to File"))
         .set_file_name(backup_file_name(chrono::Local::now().naive_local()))
         .add_filter(tr(FILTER_NAME), FILTER_EXTENSIONS)
         .save_file()
@@ -424,7 +424,7 @@ async fn export(controller: Weak<RefCell<Controller>>, title: String, comment: S
 
 async fn import(controller: Weak<RefCell<Controller>>) {
     let chosen = rfd::AsyncFileDialog::new()
-        .set_title(tr("Import settings from file"))
+        .set_title(tr("Import Settings From File"))
         .add_filter(tr(FILTER_NAME), FILTER_EXTENSIONS)
         .pick_file()
         .await;

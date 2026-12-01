@@ -46,7 +46,7 @@ export component SettingsPage inherits Rectangle {
         }
 
         Panel {
-            title: @tr("Event log");
+            title: @tr("Event Log");
             Label {
                 color: Theme.text-dim;
                 text: @tr("Coldplate notes what happens in three logs, each in a file of its own. Show puts a log on this page, the newest at the bottom; Open hands its file to the desktop's viewer for text.");
@@ -138,7 +138,7 @@ export component SettingsPage inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 reset-events := Button {
-                    text: @tr("Empty all three logs");
+                    text: @tr("Empty All Three Logs");
                     clicked => {
                         Play.set-app-setting("reset-event-log", "");
                     }
@@ -175,7 +175,7 @@ export component SettingsPage inherits Rectangle {
                 }
 
                 if Updates.has-page: update-page := Button {
-                    text: @tr("What's new");
+                    text: @tr("What's New");
                     clicked => {
                         Updates.open-page();
                     }
@@ -184,7 +184,7 @@ export component SettingsPage inherits Rectangle {
         }
 
         Panel {
-            title: @tr("About this installation");
+            title: @tr("About This Installation");
             Fact {
                 name: @tr("Version");
                 value: root.version;
@@ -224,28 +224,28 @@ export component SettingsPage inherits Rectangle {
                 alignment: start;
                 spacing: 8px;
                 open-settings-folder := Button {
-                    text: @tr("Open the settings folder");
+                    text: @tr("Open the Settings Folder");
                     clicked => {
                         Play.set-app-setting("open-settings-folder", "");
                     }
                 }
 
                 open-log-folder := Button {
-                    text: @tr("Open the log folder");
+                    text: @tr("Open the Log Folder");
                     clicked => {
                         Play.set-app-setting("open-log-folder", "");
                     }
                 }
 
                 open-screenshot-folder := Button {
-                    text: @tr("Open the screenshot folder");
+                    text: @tr("Open the Screenshot Folder");
                     clicked => {
                         Play.set-app-setting("open-screenshot-folder", "");
                     }
                 }
 
                 if Play.screenshot-folder-choosable: choose-screenshot-folder := Button {
-                    text: @tr("Choose the screenshot folder…");
+                    text: @tr("Choose the Screenshot Folder…");
                     clicked => {
                         Play.choose-screenshot-folder();
                     }
@@ -318,7 +318,7 @@ export component ServicePage inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 exit-safe-mode := Button {
-                    text: @tr("Exit safe mode");
+                    text: @tr("Exit Safe Mode");
                     clicked => {
                         Play.set-service-setting("safe-mode", "0");
                     }
@@ -358,7 +358,7 @@ export component ServicePage inherits Rectangle {
                 }
 
                 start-safe := Button {
-                    text: @tr("Start in safe mode");
+                    text: @tr("Start in Safe Mode");
                     enabled: !App.service-connected && !App.service-starting;
                     clicked => {
                         root.asking-safe = true;
@@ -394,7 +394,7 @@ export component ServicePage inherits Rectangle {
         }
 
         if App.service-connected: Panel {
-            title: @tr("Service administration");
+            title: @tr("Service Administration");
             PropList {
                 height: self.needed;
                 settings: Play.service-settings;
@@ -406,7 +406,7 @@ export component ServicePage inherits Rectangle {
 
             Text {
                 // i18n: a heading on the Service page, above the maintenance mode button
-                text: @tr("Maintenance mode");
+                text: @tr("Maintenance Mode");
                 font-size: 12px;
                 font-weight: 600;
                 color: Theme.text;
@@ -416,7 +416,7 @@ export component ServicePage inherits Rectangle {
                 alignment: start;
                 spacing: 12px;
                 maintenance-button := Button {
-                    text: Play.maintenance ? @tr("Quit maintenance mode") : @tr("Enable maintenance mode");
+                    text: Play.maintenance ? @tr("Quit Maintenance Mode") : @tr("Enable Maintenance Mode");
                     clicked => {
                         Play.set-service-setting("maintenance", Play.maintenance ? "0" : "1");
                     }
@@ -439,7 +439,7 @@ export component ServicePage inherits Rectangle {
         }
 
         if App.service-connected: Panel {
-            title: @tr("Automation settings");
+            title: @tr("Automation Settings");
             LockedProps {
                 settings: Play.module-settings;
                 label-width: 460px;
@@ -456,7 +456,7 @@ export component ServicePage inherits Rectangle {
         }
 
         if App.service-connected: Panel {
-            title: @tr("Hardware monitor");
+            title: @tr("Hardware Monitor");
             PropList {
                 height: self.needed;
                 settings: Play.monitor-settings;
@@ -524,7 +524,7 @@ export component ServicePage inherits Rectangle {
                 padding: 18px;
                 spacing: 10px;
                 Text {
-                    text: @tr("Start the service in safe mode");
+                    text: @tr("Start the Service in Safe Mode");
                     font-size: 15px;
                     color: Theme.text;
                 }
@@ -534,7 +534,7 @@ export component ServicePage inherits Rectangle {
                 }
 
                 Label {
-                    text: "•  " + @tr("Audio and video analysis") + "\n•  " + @tr("Hardware monitoring") + "\n•  " + @tr("Automation");
+                    text: "•  " + @tr("Audio and Video Analysis") + "\n•  " + @tr("Hardware Monitoring") + "\n•  " + @tr("Automation");
                 }
 
                 Label {
@@ -597,7 +597,7 @@ export component AudioVideoPage inherits Rectangle {
 
         if Play.audio-on: Panel {
             // i18n: what the audio analysis hears at the moment
-            title: @tr("Heard now");
+            title: @tr("Heard Now");
             for channel[index] in [Play.audio-left, Play.audio-right]: HorizontalLayout {
                 spacing: 10px;
                 height: 16px;
@@ -709,7 +709,7 @@ export component OtherDevicePage inherits Rectangle {
         }
 
         Panel {
-            title: @tr("Helping to get it supported");
+            title: @tr("Helping to Get It Supported");
             Label {
                 color: Theme.text-dim;
                 text: @tr("Coldplate learns a device from what the device itself sends. The command below reads what this device says about itself, changes nothing on it, and prints a report. Attach that report to an issue on the project's page; the file CONTRIBUTING.md there says what else helps.");
@@ -732,7 +732,7 @@ export component AccountsPage inherits Rectangle {
 
     PageScroll {
         Panel {
-            title: @tr("E-mail and MQTT accounts");
+            title: @tr("E-Mail and MQTT Accounts");
             Label {
                 color: Theme.text-dim;
                 text: @tr("Output actions send e-mails and MQTT messages through the accounts set up here. Passwords stay with the service, in a file only you can read; they are never shown again. Coldplate has no account of its own and talks to no online service.");
@@ -756,7 +756,7 @@ export component SortingPage inherits Rectangle {
 
     PageScroll {
         Panel {
-            title: @tr("Menu order");
+            title: @tr("Menu Order");
             Label {
                 text: @tr("Move the overview pages and the devices with the arrows beside them in the navigation. Pages move among the pages, devices among the devices; the sections keep their places. The order is kept at once.");
             }
@@ -807,7 +807,7 @@ export component HelpPage inherits Rectangle {
         }
 
         Panel {
-            title: @tr("If something is wrong");
+            title: @tr("If Something Is Wrong");
             Label {
                 // i18n: {} is a command to type
                 text: @tr("The service says what it does on its standard error; under systemd, read it with: {}", "journalctl --user -u coldplated");

@@ -304,7 +304,7 @@ A new profile, the first four included, has no actions, so loading it puts
 nothing on a device unasked.
 
 - Loading the active profile does nothing, actions included; its button on
-  the Global profiles page reads "Load it again" and does run them.
+  the Global Profiles page reads "Load It Again" and does run them.
 - A device profile is not written when the device is in it already;
   otherwise it is written with its number and the device told to keep it
   3.8 s later.
@@ -406,7 +406,7 @@ or JSON, replaced each time, or CSV with a row added each time.
   the reason in place of the file meanwhile, in full below its settings.
 - **In the Flatpak:** a new export writes to `exports` in Coldplate's own
   data folder (`~/.var/app/io.github.sknowledge1.Coldplate/data/coldplate/`),
-  its file name following the type. "Choose the folder…" asks for another
+  its file name following the type. "Choose the Folder…" asks for another
   folder through the desktop's file dialog; the service then writes there
   through the document portal, at a path under `/run/user/<uid>/doc/`, and
   the settings say where other programs find the file. Other folders cannot

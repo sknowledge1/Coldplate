@@ -63,7 +63,7 @@ to disk when it is taken (`crates/coldplate-engine/src/datalog.rs`).
   and once when it works again; the exports event carries the reason to the
   window.
 - In the Flatpak a new export's path is in `exports` in the data folder, made
-  by the window. "Choose the folder…" picks a folder through the file chooser
+  by the window. "Choose the Folder…" picks a folder through the file chooser
   portal (`rfd`); the folder is a persistent document of the document portal,
   so the service, which has the same application ID, writes into it at its
   `/run/user/<uid>/doc/` path, temporary file and rename included. The window
@@ -102,13 +102,13 @@ Three text files in the service's data folder, each with its own switch
 |---|---|---|---|
 | The window | the window | the problems it showed | `events-window.log` |
 | The service | the service | starting and stopping, devices coming and going, what it did and what went wrong | `events.log` |
-| Output actions | the service | each run of an action set to note its runs (category, name, message), and the lines of event log actions | `events-outputs.log` |
+| Output Actions | the service | each run of an action set to note its runs (category, name, message), and the lines of event log actions | `events-outputs.log` |
 
 The window's switch is in `ui.json`, the service's two in `engine.toml`.
 Settings shows a log, newest at the bottom, updated with every sample, and
 opens its file with `xdg-open` (in the Flatpak through `flatpak-spawn --host`,
 else the sandbox's `xdg-open` through a portal). A log with no file yet is
-neither shown nor opened. "Empty all three logs" deletes the files. The
+neither shown nor opened. "Empty All Three Logs" deletes the files. The
 service's log names a device by the last three digits of its serial number,
 as its lines are asked for in bug reports; `coldplatectl probe` leaves serial
 numbers out of its report, in the text and in the reports' bytes, unless
@@ -229,7 +229,7 @@ window's icon is set as pixels.
 **Starting and stopping.** The window starts the service once if none
 answers. The Service page stops it with a `quit` request; the window then
 leaves it stopped until Start is pressed or the window starts anew
-(`crates/coldplate-ui/src/client.rs`). "Start in safe mode" runs
+(`crates/coldplate-ui/src/client.rs`). "Start in Safe Mode" runs
 `coldplated run --safe-mode`, which first switches the hardware monitor, the
 automation and the audio and video analysis off in `engine.toml` and notes
 `safe-mode = true`. They stay off across starts until switched on one by one;
@@ -486,7 +486,7 @@ AppImage (`$APPIMAGE`, with the program inside `$APPDIR`) or the Flatpak.
   `Coldplate-x86_64.AppImage` and `SHA256SUMS`.
 - The states are off, idle, checking, up to date, available, downloading
   (in per cent), downloaded, restarting and failed (at the check, the
-  download or the install, each with Try again). Settings → Updates shows
+  download or the install, each with Try Again). Settings → Updates shows
   them with one button; the navigation shows a button while there is
   something to do; a note appears when a download is done.
 - Nothing is downloaded or installed without a click. The download goes

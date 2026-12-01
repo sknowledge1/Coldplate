@@ -90,7 +90,7 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
 - Updates: the AppImage looks on GitHub for a new version 15 seconds after it
   starts and then every four hours, including betas. A new version shows as a
   button in the navigation and under Settings → Updates. Download, then
-  Restart and install: the download is checked against the release's
+  Restart and Install: the download is checked against the release's
   `SHA256SUMS`, replaces the AppImage file in place, and Coldplate starts
   again from it, service included. Nothing is downloaded or installed
   without a click. The Flatpak from the GitHub release only says a new
@@ -127,7 +127,7 @@ on the device in its own format, so other software still works with it.
 
 The device can only be opened once Coldplate's udev rule is installed. If
 it is missing, the device pages say the device is not allowed to be opened
-and offer "Allow access". It installs the rule
+and offer "Allow Access". It installs the rule
 (`packaging/udev/70-coldplate.rules`) to `/etc/udev/rules.d`, reloads the
 rules and applies them to what is plugged in, asking once for an
 administrator password through `pkexec`. The Flatpak runs `pkexec` outside
@@ -183,7 +183,7 @@ page shows the commands). Hotkeys that show desktop pages need the window
 open.
 
 In the Flatpak, "Run a command", "Start a systemd unit", rules for a
-running program and "Allow access" reach outside the sandbox through
+running program and "Allow Access" reach outside the sandbox through
 `--talk-name=org.freedesktop.Flatpak`. A Flatpak without that permission
 still runs, and says so where each is set up: a command runs only inside the
 sandbox, a unit does not start, rules for a running program see only

@@ -326,7 +326,7 @@ brightness is 0 to 100 %, stored as the percentage times 2.55.
 becomes 1.235) multiplies each strip's brightness, typed and applied or
 taken from a value offered and read as for a fan's output scale. The
 service lays it over the strip as it does a fan's override; a strip has no
-offsets. "Make an input value and link it" makes `OCTO.Strip n.Output scale`,
+offsets. "Make an Input Value and Link It" makes `OCTO.Strip n.Output scale`,
 0 to 2, starting at 1, two decimals, and links the scale to it. The row
 shows the scale and the brightness the device reports.
 
@@ -344,7 +344,7 @@ range; colours are typed as `#rrggbb` and kept as hue, saturation and value.
 A list of colours holds six at most, a background counted; one added is
 red. Bar graph, colour switch and colour gradient have limits: one added
 goes halfway between the lowest value shown and the first limit, with a red
-part above it; "Take a limit away" removes the first one and its part.
+part above it; "Take a Limit Away" removes the first one and its part.
 
 **Data source.** Choosing one sets where both curves start and end by what
 it measures: a temperature 20 to 70, the flow up to 300, a percentage up to

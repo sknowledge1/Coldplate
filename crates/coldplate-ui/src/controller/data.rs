@@ -714,7 +714,7 @@ impl Controller {
                     "Nothing has been logged yet. The service writes the log, also while this window is closed.",
                 ),
             }));
-            settings.push(button_row("clear", &tr("Empty this log")));
+            settings.push(button_row("clear", &tr("Empty This Log")));
         }
         sync_props(&self.data.log_settings, settings);
         self.refresh_rows();
@@ -1022,9 +1022,9 @@ impl Controller {
         settings.push(buttons_row(
             "do",
             &[
-                tr("Add data to chart").as_str(),
-                tr("Export data").as_str(),
-                tr("Delete data").as_str(),
+                tr("Add Data to Chart").as_str(),
+                tr("Export Data").as_str(),
+                tr("Delete Data").as_str(),
             ],
         ));
         sync_props(&self.data.source_settings, settings);
@@ -1422,7 +1422,7 @@ impl Controller {
         data.set_plot_height(h);
         let series = &self.data.chart.series;
         let empty = if series.is_empty() {
-            tr("Choose a value under Data sources and add it to the chart.")
+            tr("Choose a value under Data Sources and add it to the chart.")
         } else if self.data.read.iter().all(|read| {
             read.as_ref()
                 .is_some_and(|read| read.values.iter().all(Option::is_none))
@@ -1526,7 +1526,7 @@ impl Controller {
                 ],
                 usize::from(series.gaps == Gaps::Hide),
             ));
-            settings.push(button_row("reload", &tr("Reload chart data")));
+            settings.push(button_row("reload", &tr("Reload Chart Data")));
         }
         sync_props(&self.data.line_settings, settings);
         self.refresh_setup();
@@ -1552,15 +1552,15 @@ impl Controller {
         let axes = self.value_axes();
         let mut tabs = vec![
             SharedString::from(tr("Chart")),
-            SharedString::from(tr("Time axis")),
+            SharedString::from(tr("Time Axis")),
         ];
         for (place, (_, unit)) in axes.iter().enumerate() {
             tabs.push(if unit.is_empty() {
                 // i18n: a tab of a chart's setup: {0} is the number of the value axis
-                trf("Value axis {0}", &[&(place + 1)]).into()
+                trf("Value Axis {0}", &[&(place + 1)]).into()
             } else {
                 // i18n: a tab of a chart's setup: {0} is the number of the value axis, {1} its unit
-                trf("Value axis {0} ({1})", &[&(place + 1), unit]).into()
+                trf("Value Axis {0} ({1})", &[&(place + 1), unit]).into()
             });
         }
         let count = tabs.len();
@@ -2292,7 +2292,7 @@ impl Controller {
                 }));
             } else if crate::screenshot::sandboxed() {
                 settings.push(text_row("path", &tr("File"), &export.path));
-                settings.push(button_row("choose", &tr("Choose the folder…")));
+                settings.push(button_row("choose", &tr("Choose the Folder…")));
                 settings.push(note_row(&tr(
                     "In the Flatpak, Coldplate writes only into its own folder and into a folder chosen with the button.",
                 )));
@@ -2307,7 +2307,7 @@ impl Controller {
                 }
             } else {
                 settings.push(text_row("path", &tr("File"), &export.path));
-                settings.push(button_row("choose", &tr("Choose the file…")));
+                settings.push(button_row("choose", &tr("Choose the File…")));
             }
             settings.push(number_row(
                 "interval",

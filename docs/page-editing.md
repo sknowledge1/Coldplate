@@ -44,19 +44,19 @@ The settings panel shows the element chosen last.
 | Drag an edge or corner of a selected element | It grows or shrinks on that side, the opposite edge staying; never smaller than it can be drawn, never past the page's top or left |
 | Delete | The selected elements are removed, without a question |
 | Copy, Ctrl+C | The selected elements are copied |
-| Copy page | Every element of the page is copied |
+| Copy Page | Every element of the page is copied |
 | Paste, Ctrl+V | The copies go onto the page being looked at, any page, 5 pixels right of and below where they were, on top of everything, selected. Pasting again puts the next copies 5 pixels further on |
 | Duplicate, Ctrl+D | The selected elements are copied on the same page, one grid step right and down |
-| Bring to front, Send to back | The selected elements go above, or below, everything else |
-| Up one layer, Down one layer | Each selected element moves one place, past one element that is not selected |
+| Bring to Front, Send to Back | The selected elements go above, or below, everything else |
+| Up One Layer, Down One Layer | Each selected element moves one place, past one element that is not selected |
 
-There is no undo. Copy page and then Paste on an empty new page duplicates a
+There is no undo. Copy Page and then Paste on an empty new page duplicates a
 page.
 
-A right click on an empty spot of an unlocked page offers Paste, Copy page,
-Export page, Import page and Import items; one on an element offers Copy,
-Paste, Duplicate, Bring to front, Up one layer, Down one layer, Send to back,
-Export selected, Import items and Delete.
+A right click on an empty spot of an unlocked page offers Paste, Copy Page,
+Export Page, Import Page and Import Items; one on an element offers Copy,
+Paste, Duplicate, Bring to Front, Up One Layer, Down One Layer, Send to Back,
+Export Selected, Import Items and Delete.
 
 ## Adding elements
 
@@ -77,8 +77,8 @@ full turn as a full turn. An angle read from a page file or an older
 
 ## The page itself
 
-The side panel of an unlocked page has the page's name, "Delete page",
-"Import…", "Export…", "Done", "Copy page", "Paste", the grid size and "Open
+The side panel of an unlocked page has the page's name, "Delete Page",
+"Import…", "Export…", "Done", "Copy Page", "Paste", the grid size and "Open
 this page at start".
 
 "Open this page at start" is on for at most one page, written to `pages.json`
@@ -142,10 +142,10 @@ saved chart has to be chosen again.
   exactly, its numbers brought into the ranges the window draws and edits.
   Other software that reads page files is expected to pass over that
   entry; this was not tried.
-- "Export selected" writes only the selected elements, at their places on
+- "Export Selected" writes only the selected elements, at their places on
   the page.
-- "Import page" replaces the page's elements with the file's and takes the
-  file's name and grid size. "Import items" adds the file's elements at their
+- "Import Page" replaces the page's elements with the file's and takes the
+  file's name and grid size. "Import Items" adds the file's elements at their
   places in it and leaves the name alone.
 - Older Coldplate exports (`.coldplate-page.json`) are still read.
 - One unit of the file is one logical pixel of the page, which grows with

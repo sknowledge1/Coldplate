@@ -603,12 +603,12 @@ impl Controller {
                             rows.push(button_row(
                                 &format!("remove-colour{index}"),
                                 // i18n: a button below one colour of a list an effect goes through; {0} counts from 1
-                                &trf("Take colour {0} away", &[&(place + 1)]),
+                                &trf("Take Colour {0} Away", &[&(place + 1)]),
                             ));
                         }
                     }
                     if list.first + count < record.colours.len() {
-                        rows.push(button_row("add-colour", &tr("Add a colour")));
+                        rows.push(button_row("add-colour", &tr("Add a Colour")));
                     }
                 }
                 Limits => {
@@ -661,10 +661,10 @@ impl Controller {
                         ));
                     }
                     if count < limits.most {
-                        rows.push(button_row("add-limit", &tr("Add a limit")));
+                        rows.push(button_row("add-limit", &tr("Add a Limit")));
                     }
                     if count > 1 {
-                        rows.push(button_row("remove-limit", &tr("Take a limit away")));
+                        rows.push(button_row("remove-limit", &tr("Take a Limit Away")));
                     }
                 }
             }
@@ -676,7 +676,7 @@ impl Controller {
     }
 
     fn source_rows(&self, record: &LedRecord, effect: Effect, rows: &mut Vec<PropRow>) {
-        rows.push(heading_row(&tr("Data source")));
+        rows.push(heading_row(&tr("Data Source")));
         let raws = source_raws();
         let names = self.source_names();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
@@ -1110,13 +1110,13 @@ impl Controller {
             };
             rows.push(value_row("scale-source", &tr("Output scale"), &name));
             if !over.scale_source.is_empty() {
-                rows.push(button_row("scale-clear", &tr("Take the output scale away")));
+                rows.push(button_row("scale-clear", &tr("Take the Output Scale Away")));
             }
             rows.push(note_row(&tr(
                 "Makes an input value from 0 to 2 in the automation, starting at 1, and links \
                  the output scale to it. It can then be set from overview pages and the tray.",
             )));
-            rows.push(button_row("make", &tr("Make an input value and link it")));
+            rows.push(button_row("make", &tr("Make an Input Value and Link It")));
         } else {
             let scale = match self.rgbpx.draft {
                 Some((drafted, scale)) if drafted == strip => scale,
@@ -1130,9 +1130,9 @@ impl Controller {
                 3,
                 (0.0, 10.0),
             )));
-            rows.push(button_row("apply", &tr("Apply the override")));
+            rows.push(button_row("apply", &tr("Apply the Override")));
         }
-        rows.push(button_row("reset", &tr("Reset the override")));
+        rows.push(button_row("reset", &tr("Reset the Override")));
         sync_props(&self.rgbpx.override_settings, rows);
     }
 

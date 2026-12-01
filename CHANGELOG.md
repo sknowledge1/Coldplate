@@ -19,7 +19,7 @@ aquacontrol, and is not yet tested on real hardware; see `TESTED.md` and
   pump does not raise false alarms.
 - `coldplatectl set`, `restore` and `override` ask for `--force` before
   changing a fan marked as a pump, or a fan the pump follows.
-- When the device cannot be opened, an "Allow access" button installs the
+- When the device cannot be opened, an "Allow Access" button installs the
   udev rule with one password prompt, from the Flatpak too.
 - Shorter texts in the Automation's data source block.
 - Flatpak, getting ready for Flathub (the AppImage is unchanged):
@@ -30,7 +30,7 @@ aquacontrol, and is not yet tested on real hardware; see `TESTED.md` and
     by hand.
   - Only the Flatpak from the GitHub release looks for new versions; one
     built elsewhere leaves updates to the software centre it came from.
-  - Without permission to run programs outside the sandbox, "Allow access"
+  - Without permission to run programs outside the sandbox, "Allow Access"
     shows the commands to run in a terminal, with a Copy button, and
     systemd units, commands, the system log and rules for a running program
     say so where they are set up and in the event log.
@@ -38,7 +38,7 @@ aquacontrol, and is not yet tested on real hardware; see `TESTED.md` and
   colours, and says that the udev rule is needed once.
 - The Flatpak needs no folder permissions any more. Screenshots go to
   Coldplate's own folder until you choose one in Settings. Automatic exports
-  start in Coldplate's own folder; "Choose the folder…" picks another
+  start in Coldplate's own folder; "Choose the Folder…" picks another
   through the file dialog. Drive space covers the home drive only. An
   export in `~/Documents/Coldplate` needs its folder chosen again.
 - With both the AppImage and the Flatpak installed, Coldplate asks which

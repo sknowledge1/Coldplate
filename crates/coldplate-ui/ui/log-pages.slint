@@ -150,8 +150,8 @@ export component LogSettingsPage inherits Rectangle {
         spacing: 10px;
 
         log-list := ItemList {
-            // i18n: the title of the list of data logs; the switch that turns one log on is the same English without this context
-            title: @tr("list of logs" => "Log data");
+            // i18n: the title of the list of data logs; the switch that turns one log on is the same words without this context
+            title: @tr("list of logs" => "Log Data");
             items: Data.logs;
             selected: Data.selected-log;
             empty-text: @tr("Nothing is logged yet. Press + to make a data log, then tick the values it is to record.");
@@ -196,7 +196,7 @@ export component LogSettingsPage inherits Rectangle {
                 Text {
                     x: 12px;
                     y: 8px;
-                    text: @tr("Data sources");
+                    text: @tr("Data Sources");
                     font-size: 13px;
                     color: Theme.text;
                 }
@@ -343,7 +343,7 @@ export component AnalyzePage inherits Rectangle {
         border-radius: Theme.radius;
         Text {
             x: 12px;
-            text: @tr("Nothing is logged yet.\nMake a data log under Log settings.");
+            text: @tr("Nothing is logged yet.\nMake a data log under Log Settings.");
             font-size: 12px;
             color: Theme.text;
             vertical-alignment: center;
@@ -483,7 +483,7 @@ export component AnalyzePage inherits Rectangle {
                 width: self.preferred-width;
                 spacing: 6px;
                 // i18n: the tools of the log chart: zoom into a frame, move what is shown, put a line across or down, put a note, remove a line or note
-                for text[index] in [@tr("Zoom"), @tr("Move"), @tr("Line across"), @tr("Line down"), @tr("Note"), @tr("Remove")]: tool-button := RangeButton {
+                for text[index] in [@tr("Zoom"), @tr("Move"), @tr("Line Across"), @tr("Line Down"), @tr("Note"), @tr("Remove")]: tool-button := RangeButton {
                     text: text;
                     selected: Data.tool == index;
                     clicked => {
@@ -509,14 +509,14 @@ export component AnalyzePage inherits Rectangle {
 
                 close-button := Button {
                     // i18n: button: takes every series, line and note off the chart
-                    text: @tr("Clear chart");
+                    text: @tr("Clear Chart");
                     clicked => {
                         Data.close-chart();
                     }
                 }
 
                 picture-button := Button {
-                    text: @tr("Save as picture");
+                    text: @tr("Save as Picture");
                     clicked => {
                         Data.save-chart-picture(canvas.absolute-position.x, canvas.absolute-position.y, canvas.width, canvas.height);
                     }
@@ -538,7 +538,7 @@ export component AnalyzePage inherits Rectangle {
 
                 fold-button := Button {
                     // i18n: button: folds the tabs below the chart away, or brings them back
-                    text: root.folded ? @tr("Show the tabs") : @tr("Hide the tabs");
+                    text: root.folded ? @tr("Show the Tabs") : @tr("Hide the Tabs");
                     clicked => {
                         root.folded = !root.folded;
                     }
@@ -557,7 +557,7 @@ export component AnalyzePage inherits Rectangle {
                 height: 23px;
                 spacing: 6px;
                 alignment: start;
-                for text[index] in [@tr("Data sources"), @tr("Chart setup"), @tr("Data series"), @tr("Chart manager")]: tab-button := RangeButton {
+                for text[index] in [@tr("Data Sources"), @tr("Chart Setup"), @tr("Data Series"), @tr("Chart Manager")]: tab-button := RangeButton {
                     text: text;
                     selected: root.tab == index;
                     clicked => {
@@ -593,7 +593,7 @@ export component AnalyzePage inherits Rectangle {
                     height: parent.height - 34px;
                     items: Data.sources;
                     selected <=> Data.selected-source;
-                    empty-text: @tr("This log records nothing yet. Tick values under Log settings.");
+                    empty-text: @tr("This log records nothing yet. Tick values under Log Settings.");
                     chosen => {
                         Data.source-selected();
                     }
@@ -655,7 +655,7 @@ export component AnalyzePage inherits Rectangle {
                     lines: Data.lines;
                     removable: true;
                     selected <=> Data.selected-line;
-                    empty-text: @tr("The chart has no series yet. Choose a value under Data sources and add it to the chart.");
+                    empty-text: @tr("The chart has no series yet. Choose a value under Data Sources and add it to the chart.");
                     chosen => {
                         Data.line-selected();
                     }
@@ -707,7 +707,7 @@ export component AnalyzePage inherits Rectangle {
                     }
 
                     save-chart := Button {
-                        text: @tr("Save the chart under this name");
+                        text: @tr("Save the Chart Under This Name");
                         clicked => {
                             Data.save-chart(Data.chart-name);
                         }
@@ -865,7 +865,7 @@ export component ExportPage inherits Rectangle {
                 Text {
                     x: 12px;
                     y: 8px;
-                    text: @tr("Data sources");
+                    text: @tr("Data Sources");
                     font-size: 13px;
                     color: Theme.text;
                 }

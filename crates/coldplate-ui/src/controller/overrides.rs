@@ -15,9 +15,9 @@ const PARTS: [&str; 3] = [
     tr_later("Output scale"),
 ];
 const TAKE_AWAY: [&str; 3] = [
-    tr_later("Take the input offset away"),
-    tr_later("Take the output offset away"),
-    tr_later("Take the output scale away"),
+    tr_later("Take the Input Offset Away"),
+    tr_later("Take the Output Offset Away"),
+    tr_later("Take the Output Scale Away"),
 ];
 
 impl Controller {
@@ -75,7 +75,7 @@ impl Controller {
                     rows.push(button_row(&format!("{key}-clear"), &tr(take_away)));
                 }
             }
-            rows.push(heading_row(&tr("Make input values and link them")));
+            rows.push(heading_row(&tr("Make Input Values and Link Them")));
             rows.push(note_row(&tr(
                 "Makes an input value in the automation for each part switched on here and links it. \
                  The inputs can then be set from overview pages and the tray.",
@@ -87,7 +87,7 @@ impl Controller {
                     self.override_links[index],
                 ));
             }
-            rows.push(button_row("make", &tr("Make input values and link them")));
+            rows.push(button_row("make", &tr("Make Input Values and Link Them")));
         } else {
             rows.push(refusing(number_row(
                 "input",
@@ -113,9 +113,9 @@ impl Controller {
                 3,
                 (0.0, 10.0),
             )));
-            rows.push(button_row("apply", &tr("Apply the override")));
+            rows.push(button_row("apply", &tr("Apply the Override")));
         }
-        rows.push(button_row("reset", &tr("Reset the override")));
+        rows.push(button_row("reset", &tr("Reset the Override")));
         sync_props(&self.override_settings, rows);
     }
 

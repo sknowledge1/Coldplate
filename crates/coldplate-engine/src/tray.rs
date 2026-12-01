@@ -292,9 +292,9 @@ impl Icon {
     fn profile_entries(&self) -> Vec<MenuItem<Self>> {
         let automatic = self.shown.automatic;
         vec![
-            heading(tr("Global profiles")),
+            heading(tr("Global Profiles")),
             CheckmarkItem {
-                label: tr("Let the rules switch profiles"),
+                label: tr("Let the Rules Switch Profiles"),
                 checked: automatic,
                 activate: Box::new(move |icon: &mut Self| {
                     (icon.ask)(Asked::Automatic(!automatic));
@@ -447,7 +447,7 @@ impl ksni::Tray for Icon {
         }
         if !self.shown.controls.is_empty() {
             menu.push(MenuItem::Separator);
-            menu.push(heading(tr("Input values")));
+            menu.push(heading(tr("Input Values")));
             menu.extend(self.shown.controls.iter().map(Self::control_entry));
         }
         menu.push(MenuItem::Separator);

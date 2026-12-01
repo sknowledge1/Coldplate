@@ -380,8 +380,8 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
         &look.foreground(),
         // i18n: {0} numbers a colour of a ring; the row holds the value it belongs to
         |number| trf("Colour {0} at", &[&number]),
-        &tr("Add a colour"),
-        &tr("Remove the last colour"),
+        &tr("Add a Colour"),
+        &tr("Remove the Last Colour"),
     );
     rows.push(switch_row(
         "show-track",
@@ -404,8 +404,8 @@ pub(super) fn ring_rows(look: &RingLook, rows: &mut Vec<PropRow>) {
             // i18n: {0} numbers a colour of the rest of a ring, the part the value
             // i18n: has not reached; the row holds the value it belongs to
             |number| trf("Rest colour {0} at", &[&number]),
-            &tr("Add a colour for the rest"),
-            &tr("Remove the last colour of the rest"),
+            &tr("Add a Colour for the Rest"),
+            &tr("Remove the Last Colour of the Rest"),
         );
     }
 }

@@ -372,7 +372,7 @@ export component OverviewPage inherits Rectangle {
         HorizontalLayout {
             alignment: center;
             off-desktop := Button {
-                text: @tr("Take it off the desktop");
+                text: @tr("Take It off the Desktop");
                 clicked => {
                     Pages.toggle-desktop(Pages.current);
                 }
@@ -452,7 +452,7 @@ export component OverviewPage inherits Rectangle {
             }
 
             menu-front := MenuEntry {
-                text: @tr("Bring to front");
+                text: @tr("Bring to Front");
                 chosen => {
                     root.menu-open = false;
                     Pages.raise-selected();
@@ -460,7 +460,7 @@ export component OverviewPage inherits Rectangle {
             }
 
             menu-layer-up := MenuEntry {
-                text: @tr("Up one layer");
+                text: @tr("Up One Layer");
                 chosen => {
                     root.menu-open = false;
                     Pages.layer-selected(true);
@@ -468,7 +468,7 @@ export component OverviewPage inherits Rectangle {
             }
 
             menu-layer-down := MenuEntry {
-                text: @tr("Down one layer");
+                text: @tr("Down One Layer");
                 chosen => {
                     root.menu-open = false;
                     Pages.layer-selected(false);
@@ -476,7 +476,7 @@ export component OverviewPage inherits Rectangle {
             }
 
             menu-back := MenuEntry {
-                text: @tr("Send to back");
+                text: @tr("Send to Back");
                 chosen => {
                     root.menu-open = false;
                     Pages.lower-selected();
@@ -484,7 +484,7 @@ export component OverviewPage inherits Rectangle {
             }
 
             menu-export := MenuEntry {
-                text: @tr("Export selected…");
+                text: @tr("Export Selected…");
                 chosen => {
                     root.menu-open = false;
                     Pages.export-selected();
@@ -492,7 +492,7 @@ export component OverviewPage inherits Rectangle {
             }
 
             menu-import-here := MenuEntry {
-                text: @tr("Import items…");
+                text: @tr("Import Items…");
                 chosen => {
                     root.menu-open = false;
                     Pages.import-elements();
@@ -519,7 +519,7 @@ export component OverviewPage inherits Rectangle {
             }
 
             menu-copy-page := MenuEntry {
-                text: @tr("Copy page");
+                text: @tr("Copy Page");
                 enabled: Pages.elements.length > 0;
                 chosen => {
                     root.menu-open = false;
@@ -528,7 +528,7 @@ export component OverviewPage inherits Rectangle {
             }
 
             menu-export-page := MenuEntry {
-                text: @tr("Export page…");
+                text: @tr("Export Page…");
                 enabled: Pages.elements.length > 0;
                 chosen => {
                     root.menu-open = false;
@@ -537,7 +537,7 @@ export component OverviewPage inherits Rectangle {
             }
 
             menu-import-page := MenuEntry {
-                text: @tr("Import page…");
+                text: @tr("Import Page…");
                 chosen => {
                     root.menu-open = false;
                     Pages.import-page();
@@ -545,7 +545,7 @@ export component OverviewPage inherits Rectangle {
             }
 
             menu-import-items := MenuEntry {
-                text: @tr("Import items…");
+                text: @tr("Import Items…");
                 chosen => {
                     root.menu-open = false;
                     Pages.import-elements();
@@ -565,7 +565,7 @@ export component OverviewPage inherits Rectangle {
             padding: 12px;
             spacing: 8px;
             Text {
-                text: @tr("Edit page");
+                text: @tr("Edit Page");
                 font-size: 15px;
                 color: Theme.text;
             }
@@ -593,7 +593,7 @@ export component OverviewPage inherits Rectangle {
                 alignment: start;
                 spacing: 6px;
                 delete-page := Button {
-                    text: @tr("Delete page");
+                    text: @tr("Delete Page");
                     enabled: Pages.pages.length > 1;
                     clicked => {
                         Pages.delete-page();
@@ -629,7 +629,7 @@ export component OverviewPage inherits Rectangle {
                 alignment: start;
                 spacing: 6px;
                 copy-page := Button {
-                    text: @tr("Copy page");
+                    text: @tr("Copy Page");
                     enabled: Pages.elements.length > 0;
                     clicked => {
                         Pages.copy-page();
@@ -659,7 +659,7 @@ export component OverviewPage inherits Rectangle {
             }
 
             Text {
-                text: @tr("Add an element");
+                text: @tr("Add an Element");
                 font-size: 13px;
                 color: Theme.text;
             }
@@ -850,7 +850,7 @@ export component OverviewPage inherits Rectangle {
                 }
 
                 close-settings := Button {
-                    text: @tr("Back to the page");
+                    text: @tr("Back to the Page");
                     clicked => {
                         Pages.picking = false;
                         Pages.select(-1, false);
@@ -869,14 +869,14 @@ export component OverviewPage inherits Rectangle {
                 }
 
                 front-button := Button {
-                    text: @tr("To front");
+                    text: @tr("To Front");
                     clicked => {
                         Pages.raise-selected();
                     }
                 }
 
                 back-button := Button {
-                    text: @tr("To back");
+                    text: @tr("To Back");
                     clicked => {
                         Pages.lower-selected();
                     }
@@ -901,14 +901,14 @@ export component OverviewPage inherits Rectangle {
                 }
 
                 layer-up-button := Button {
-                    text: @tr("Up one layer");
+                    text: @tr("Up One Layer");
                     clicked => {
                         Pages.layer-selected(true);
                     }
                 }
 
                 layer-down-button := Button {
-                    text: @tr("Down one layer");
+                    text: @tr("Down One Layer");
                     clicked => {
                         Pages.layer-selected(false);
                     }
@@ -936,8 +936,8 @@ export component OverviewPage inherits Rectangle {
                 }
 
                 pick-value := Button {
-                    // i18n: two buttons: "Change…" opens the list of values to choose another one, "Keep it" closes the list without choosing
-                    text: Pages.picking ? @tr("Keep it") : @tr("Change…");
+                    // i18n: two buttons: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
+                    text: Pages.picking ? @tr("Keep It") : @tr("Change…");
                     clicked => {
                         Pages.picking = !Pages.picking;
                     }

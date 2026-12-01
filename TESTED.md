@@ -81,7 +81,7 @@ for them yet.
 | Exporting a log to a file from the Flatpak | 🧪 | |
 | Flatpak: start at login through the desktop's portal (service, window, both, wait, refusal) | 🧪 | |
 | Flatpak: black or white icon in the task bar (KDE Plasma) | 🧪 | KWin accepted it in a demo run; not checked on screen |
-| Flatpak without permission to run programs outside it: "Allow access" shows the commands, Copy works, actions and rules say why they don't run | 🧪 | Try with `flatpak override --user --no-talk-name=org.freedesktop.Flatpak io.github.sknowledge1.Coldplate` |
+| Flatpak without permission to run programs outside it: "Allow Access" shows the commands, Copy works, actions and rules say why they don't run | 🧪 | Try with `flatpak override --user --no-talk-name=org.freedesktop.Flatpak io.github.sknowledge1.Coldplate` |
 | Flatpak built without the GitHub mark: no update check, Updates points to the software centre | 🧪 | |
 | Flatpak: screenshots in Coldplate's own folder, or a folder chosen in Settings | 🧪 | |
 | Flatpak: automatic exports in Coldplate's own folder, or a folder chosen through the file dialog, still written after a reboot | 🧪 | |
@@ -113,7 +113,7 @@ tested here.
 | `coldplatectl` asks for `--force` before changing a fan marked as a pump, or a fan the pump follows | 🧪 | aqdctl |
 | Before the computer sleeps, settings not yet saved are saved; after it wakes, the usual check puts them back if the device lost them | 🧪 | aquacontrol |
 | Alert actions wait a moment after the computer wakes (15 s, set on the Service page) | 🧪 | aquacontrol |
-| "Allow access" button installs the udev rule with one password prompt, also from the Flatpak | 🧪 | open-aqua |
+| "Allow Access" button installs the udev rule with one password prompt, also from the Flatpak | 🧪 | open-aqua |
 
 ## Updating this file
 

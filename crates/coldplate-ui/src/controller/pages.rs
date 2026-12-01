@@ -665,9 +665,9 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                         ));
                         rows.push(colour_row(&format!("band{index}-colour"), "", band.colour));
                     }
-                    rows.push(button_row("band-add", &tr("Add a colour")));
+                    rows.push(button_row("band-add", &tr("Add a Colour")));
                     if !look.bands.is_empty() {
-                        rows.push(button_row("band-remove", &tr("Remove the last colour")));
+                        rows.push(button_row("band-remove", &tr("Remove the Last Colour")));
                     }
                 }
                 Style::Headline | Style::Text => {}
@@ -863,7 +863,7 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                 }
                 NodeKind::Image { path } => {
                     rows.push(text_row("path", &tr("Picture file"), path));
-                    rows.push(button_row("choose-picture", &tr("Choose a picture…")));
+                    rows.push(button_row("choose-picture", &tr("Choose a Picture…")));
                 }
                 NodeKind::Icon { name } => {
                     let names: Vec<&str> = icons::names().collect();
@@ -1590,7 +1590,7 @@ impl Controller {
         if matches!(element.look, Look::Control { .. }) && !value.starts_with("host/input/") {
             self.problem(&tr(
                 "A control sets an input value; choose one for it. Input values are made on the \
-                 \"Input values\" page of the automation.",
+                 \"Input Values\" page of the automation.",
             ));
             return;
         }
