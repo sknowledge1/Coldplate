@@ -36,13 +36,12 @@ finish-args:
   # Through flatpak-spawn --host: "Run a command" runs it outside the
   # sandbox, as the user would; "Start a systemd unit" calls the user's
   # systemctl; "System log" hands its line to logger where the journal's
-  # socket is missing; the settings page opens an event log with the host's
-  # xdg-open; rules for a running program see the user's programs; "Allow
-  # access" installs the udev rule through the host's pkexec, which asks for
+  # socket is missing; rules for a running program see the user's programs; "Allow
+  # Access" installs the udev rule through the host's pkexec, which asks for
   # an administrator password. This lets the application run commands on
   # the host. Coldplate works without it: each of these then says so where
-  # it is set up, "Allow access" shows the commands to run instead, and
-  # event logs open through the portal.
+  # it is set up, and "Allow Access" shows the commands to run instead.
+  # Folders and event logs open through the OpenURI portal.
   - --talk-name=org.freedesktop.Flatpak
 
 build-options:
@@ -77,13 +76,16 @@ modules:
         ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.sknowledge1.Coldplate-black.svg
       - install -Dm644 assets/icons/flow-window/white/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg
         ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.sknowledge1.Coldplate-white.svg
+      # One colour, for desktops that show applications that way.
+      - install -Dm644 assets/icons/flow-window/symbolic/hicolor/symbolic/apps/io.github.sknowledge1.Coldplate-symbolic.svg
+        ${FLATPAK_DEST}/share/icons/hicolor/symbolic/apps/io.github.sknowledge1.Coldplate-symbolic.svg
       - install -Dm644 packaging/udev/70-coldplate.rules ${FLATPAK_DEST}/share/coldplate/udev/70-coldplate.rules
       # The licences of the program, of its typeface and of everything it
       # is built from.
-      - install -Dm644 LICENSE ${FLATPAK_DEST}/share/licenses/coldplate/LICENSE
-      - install -Dm644 THIRD-PARTY-NOTICES.md ${FLATPAK_DEST}/share/licenses/coldplate/THIRD-PARTY-NOTICES.md
-      - install -Dm644 crates/coldplate-ui/ui/fonts/LICENSE-Selawik.txt
-        ${FLATPAK_DEST}/share/licenses/coldplate/LICENSE-Selawik.txt
+      - install -Dm644 LICENSE ${FLATPAK_DEST}/share/licenses/${FLATPAK_ID}/LICENSE
+      - install -Dm644 THIRD-PARTY-NOTICES.md ${FLATPAK_DEST}/share/licenses/${FLATPAK_ID}/THIRD-PARTY-NOTICES.md
+      - install -Dm644 crates/coldplate-ui/ui/fonts/LICENSE-NotoSans.txt
+        ${FLATPAK_DEST}/share/licenses/${FLATPAK_ID}/LICENSE-NotoSans.txt
     sources:
       - type: dir
         path: ../..
@@ -95,5 +97,7 @@ modules:
           - packaging/flatpak/build
           - packaging/flatpak/repo
           - packaging/appimage/build
+          - .claude
+          - customer_uses
       # Written by tools/build-flatpak.sh from Cargo.lock.
       - generated/cargo-sources.json
