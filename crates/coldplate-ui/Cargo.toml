@@ -31,6 +31,9 @@ clap = { version = "4.6", features = ["derive"] }
 # The icon in the system tray. It talks to the desktop through the D-Bus
 # library the window toolkit brings along anyway.
 ksni = { version = "0.3.7", default-features = false, features = ["async-io", "blocking"] }
+# Reads where a folder chosen through the Flatpak's document portal is on the
+# computer.
+libc = "0.2"
 png = "0.18"
 # Draws Coldplate's icons for the entries of the tray icon's menu. The
 # window toolkit brings the same version along for its own SVG pictures.

@@ -31,11 +31,13 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
 - A service (`coldplated`) that measures temperatures, processor load and
   frequency, graphics cards, memory, drives, network, fans and power (AMD,
   Intel and NVIDIA), and feeds chosen values to the device's software
-  sensors. Parts can be switched off.
+  sensors. Parts can be switched off. In the Flatpak drive space is read only
+  for the drive that holds the home folder.
 - Data logs: any number, each with its own values, interval and time to
   keep, as CSV files.
 - Automatic exports: any number of XML, JSON or CSV files, on disk or in
-  shared memory.
+  shared memory. In the Flatpak they go to Coldplate's own data folder or to
+  a folder chosen in the file dialog.
 
 **Automation**
 
@@ -89,7 +91,9 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
   ([translating.md](translating.md) to add more).
 - Audio analysis, off by default: what the computer plays in 24 bands, as
   values to show, log and use. No sound is kept.
-- A camera button that saves a picture of the window.
+- A camera button that saves a picture of the window. In the Flatpak the
+  pictures go to Coldplate's own data folder until another folder is chosen
+  in Settings.
 - Drawn at the display's refresh rate: 240 frames a second at 3840×2160 in
   the project's frame-time test.
 

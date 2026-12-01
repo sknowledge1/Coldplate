@@ -6,7 +6,7 @@ use coldplate_proto::octo::Backup;
 use slint::ComponentHandle as _;
 
 use crate::controller::Controller;
-use crate::{AppWindow, Data, Octo, Pages};
+use crate::{AppWindow, Data, Octo, Pages, Play};
 
 // i18n: a kind of file in a file dialog: the settings of a device
 const FILTER_NAME: &str = tr_later("Device backup");
@@ -66,6 +66,13 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
         let controller = Rc::downgrade(controller);
         move || {
             let _ = slint::spawn_local(choose_export_file(controller.clone()));
+        }
+    });
+
+    window.global::<Play>().on_choose_screenshot_folder({
+        let controller = Rc::downgrade(controller);
+        move || {
+            let _ = slint::spawn_local(choose_screenshot_folder(controller.clone()));
         }
     });
 
@@ -312,7 +319,39 @@ async fn save_chart_picture(
     }
 }
 
+async fn choose_screenshot_folder(controller: Weak<RefCell<Controller>>) {
+    // i18n: the title of a folder dialog: where the camera button saves its pictures
+    let mut dialog = rfd::AsyncFileDialog::new().set_title(tr("Screenshot folder"));
+    if let Some(folder) = crate::screenshot::pictures() {
+        dialog = dialog.set_directory(folder);
+    }
+    if let (Some(folder), Some(controller)) = (dialog.pick_folder().await, controller.upgrade()) {
+        controller.borrow_mut().set_screenshot_folder(folder.path());
+    }
+}
+
+async fn choose_export_folder(controller: Weak<RefCell<Controller>>) {
+    let Some(name) = controller
+        .upgrade()
+        .map(|controller| controller.borrow().export_file_name_kept())
+    else {
+        return;
+    };
+    // i18n: the title of a folder dialog: where an automatic export writes its file
+    let mut dialog = rfd::AsyncFileDialog::new().set_title(tr("Export folder"));
+    if let Some(folder) = crate::screenshot::documents() {
+        dialog = dialog.set_directory(folder);
+    }
+    if let (Some(folder), Some(controller)) = (dialog.pick_folder().await, controller.upgrade()) {
+        let path = folder.path().join(name).to_string_lossy().into_owned();
+        controller.borrow_mut().set_export_path(&path);
+    }
+}
+
 async fn choose_export_file(controller: Weak<RefCell<Controller>>) {
+    if crate::screenshot::sandboxed() {
+        return choose_export_folder(controller).await;
+    }
     let name = controller
         .upgrade()
         .map_or("coldplate-values.json", |controller| {

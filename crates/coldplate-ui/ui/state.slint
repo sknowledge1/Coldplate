@@ -697,6 +697,8 @@ export global Play {
     in property <string> config-folder;
     in property <string> data-folder;
     in property <string> screenshot-folder;
+    in property <bool> screenshot-folder-choosable;
+    callback choose-screenshot-folder();
     in property <string> renderer;
     in property <string> service-version;
     in property <bool> autostart;

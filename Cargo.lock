@@ -914,6 +914,7 @@ dependencies = [
  "coldplate-ipc",
  "coldplate-proto",
  "ksni",
+ "libc",
  "png",
  "resvg",
  "rfd",

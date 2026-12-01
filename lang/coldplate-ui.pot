@@ -1090,6 +1090,14 @@ msgstr ""
 msgid "Choose the file…"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "Choose the folder…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Choose the screenshot folder…"
+msgstr ""
+
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Choose the value the condition looks at"
 msgstr ""
@@ -1958,6 +1966,11 @@ msgstr ""
 msgid "Export file"
 msgstr ""
 
+#. the title of a folder dialog: where an automatic export writes its file
+#: crates/coldplate-ui/src/files.rs
+msgid "Export folder"
+msgstr ""
+
 #: crates/coldplate-ui/src/files.rs
 msgid "Export page"
 msgstr ""
@@ -2646,6 +2659,14 @@ msgstr ""
 #. {value} and {name} are what the user types into a text: keep both exactly as they are
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "In texts, {value} stands for the number at the trigger and {name} for the title."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "In the Flatpak, Coldplate writes only into its own folder and into a folder chosen with the button."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "In the Flatpak, how full a drive is can be read only for the drive that holds your home folder."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -3725,6 +3746,11 @@ msgctxt "flow sensor"
 msgid "Other"
 msgstr ""
 
+#. {0} is the file with its folder
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "Other programs find the file at {0}."
+msgstr ""
+
 #. the head of the block that takes the result of a graph; keep it short
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Out"
@@ -4511,6 +4537,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Screenshot"
+msgstr ""
+
+#. the title of a folder dialog: where the camera button saves its pictures
+#: crates/coldplate-ui/src/files.rs
+msgid "Screenshot folder"
 msgstr ""
 
 #. label; the path of a folder follows in the next column

@@ -1100,6 +1100,14 @@ msgstr "Wählen Sie, wie ein Wert angezeigt werden soll, und drücken Sie dann +
 msgid "Choose the file…"
 msgstr "Datei wählen…"
 
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "Choose the folder…"
+msgstr "Ordner wählen…"
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Choose the screenshot folder…"
+msgstr "Ordner für Bildschirmfotos wählen…"
+
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Choose the value the condition looks at"
 msgstr "Wert wählen, den die Bedingung prüft"
@@ -1968,6 +1976,11 @@ msgstr "Daten exportieren"
 msgid "Export file"
 msgstr "Exportdatei"
 
+#. the title of a folder dialog: where an automatic export writes its file
+#: crates/coldplate-ui/src/files.rs
+msgid "Export folder"
+msgstr "Exportordner"
+
 #: crates/coldplate-ui/src/files.rs
 msgid "Export page"
 msgstr "Seite exportieren"
@@ -2657,6 +2670,14 @@ msgstr "In Stufen"
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "In texts, {value} stands for the number at the trigger and {name} for the title."
 msgstr "In Texten steht {value} für die Zahl am Auslöser und {name} für den Titel."
+
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "In the Flatpak, Coldplate writes only into its own folder and into a folder chosen with the button."
+msgstr "Im Flatpak schreibt Coldplate nur in seinen eigenen Ordner und in einen mit der Schaltfläche gewählten Ordner."
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "In the Flatpak, how full a drive is can be read only for the drive that holds your home folder."
+msgstr "Im Flatpak lässt sich der Füllstand nur für das Laufwerk lesen, auf dem Ihr persönlicher Ordner liegt."
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "In use"
@@ -3737,6 +3758,11 @@ msgctxt "flow sensor"
 msgid "Other"
 msgstr "Anderer"
 
+#. {0} is the file with its folder
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "Other programs find the file at {0}."
+msgstr "Andere Programme finden die Datei unter {0}."
+
 #. the head of the block that takes the result of a graph; keep it short
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Out"
@@ -4524,6 +4550,11 @@ msgstr "Scanner"
 #: crates/coldplate-ui/ui/app.slint
 msgid "Screenshot"
 msgstr "Bildschirmfoto"
+
+#. the title of a folder dialog: where the camera button saves its pictures
+#: crates/coldplate-ui/src/files.rs
+msgid "Screenshot folder"
+msgstr "Ordner für Bildschirmfotos"
 
 #. label; the path of a folder follows in the next column
 #: crates/coldplate-ui/ui/app-pages.slint

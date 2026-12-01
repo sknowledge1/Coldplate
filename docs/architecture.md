@@ -62,6 +62,13 @@ to disk when it is taken (`crates/coldplate-engine/src/datalog.rs`).
   tried again at each of its times. The event log notes once when it stops
   and once when it works again; the exports event carries the reason to the
   window.
+- In the Flatpak a new export's path is in `exports` in the data folder, made
+  by the window. "Choose the folder…" picks a folder through the file chooser
+  portal (`rfd`); the folder is a persistent document of the document portal,
+  so the service, which has the same application ID, writes into it at its
+  `/run/user/<uid>/doc/` path, temporary file and rename included. The window
+  shows the path on the computer from the attribute
+  `user.document-portal.host-path` (`screenshot::shown`).
 
 ## The analysis chart and the log chart element
 
@@ -328,7 +335,8 @@ page, taking effect at once:
   name. IDs do not change with folders or names.
 - Switching a group off removes its values from every list at once; readers
   get their fallback, other groups keep their past. In the Flatpak the drives
-  are those whose file systems the sandbox sees.
+  are those whose file systems the sandbox sees: the one holding the home
+  folder and the Flatpak installation. The Service page says so.
 
 ### Audio analysis
 
@@ -457,8 +465,11 @@ The AppImage also carries update information for AppImageUpdate,
 
 In the Flatpak the files are under `~/.var/app/io.github.sknowledge1.Coldplate/`
 and the sockets in `$XDG_RUNTIME_DIR/app/io.github.sknowledge1.Coldplate/`,
-the folder a Flatpak application's instances share. A screenshot the sandbox
-cannot write to the pictures folder goes to `screenshots` in the logs' folder.
+the folder a Flatpak application's instances share. In the Flatpak screenshots
+go to `screenshots` in the logs' folder until a folder is chosen in Settings
+through the file chooser portal; that folder's document portal path is kept
+in `ui.json` as `screenshot-folder`. A picture that cannot be written there
+goes to the logs' folder.
 
 ## Screenshots
 
@@ -468,6 +479,7 @@ holds the version and local time to the second, plus a number for a second
 picture in the same second. The folder is made with the first picture. A
 two-second notice at the top right, put up after the picture is taken, says
 where it went; a folder button then appears beside the camera. Settings has
-buttons that open the settings, logs and screenshots folders with `xdg-open`.
+buttons that open the settings, logs and screenshots folders with `xdg-open`,
+and in the Flatpak one that chooses the screenshot folder.
 With `--demo` screenshots go to a folder under the temporary folder and no
 folder is opened.

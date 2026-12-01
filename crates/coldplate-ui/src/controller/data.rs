@@ -2236,7 +2236,7 @@ impl Controller {
                     (Some(file), true) => match self.data.export_problems.get(&export.id) {
                         // i18n: {0} is what the system said went wrong
                         Some(problem) => trf("cannot be written: {0}", &[problem]),
-                        None => file.display().to_string(),
+                        None => crate::screenshot::shown(&file).display().to_string(),
                     },
                 }
                 .into(),
@@ -2290,6 +2290,21 @@ impl Controller {
                         &[&"/dev/shm"],
                     ),
                 }));
+            } else if crate::screenshot::sandboxed() {
+                settings.push(text_row("path", &tr("File"), &export.path));
+                settings.push(button_row("choose", &tr("Choose the folder…")));
+                settings.push(note_row(&tr(
+                    "In the Flatpak, Coldplate writes only into its own folder and into a folder chosen with the button.",
+                )));
+                let file = export.file().unwrap_or_default();
+                let shown = crate::screenshot::shown(&file);
+                if shown != file {
+                    // i18n: {0} is the file with its folder
+                    settings.push(note_row(&trf(
+                        "Other programs find the file at {0}.",
+                        &[&shown.display()],
+                    )));
+                }
             } else {
                 settings.push(text_row("path", &tr("File"), &export.path));
                 settings.push(button_row("choose", &tr("Choose the file…")));
@@ -2337,9 +2352,16 @@ impl Controller {
         let id = free_id("export", &taken);
         // i18n: the name a new export gets; {0} is a number
         let name = trf("Export {0}", &[&(self.data.exports.len() + 1)]);
+        let format = ExportSet::default().format;
+        let path = self
+            .own_export_folder()
+            .map(|folder| own_export_path(&folder, format))
+            .unwrap_or_default();
         self.data.exports.push(ExportSet {
             id,
             name,
+            path,
+            format,
             ..ExportSet::default()
         });
         if let Some(window) = self.data_global() {
@@ -2364,9 +2386,23 @@ impl Controller {
         self.send_exports();
     }
 
+    fn own_export_folder(&self) -> Option<PathBuf> {
+        if !crate::screenshot::sandboxed() {
+            return None;
+        }
+        let folder = self.events_folder.as_ref()?.join("exports");
+        fs::create_dir_all(&folder).ok()?;
+        Some(folder)
+    }
+
     pub(super) fn set_export_setting(&mut self, key: &str, text: &str) {
         let Some(index) = self.selected_export() else {
             return;
+        };
+        let own_folder = if key == "type" {
+            self.own_export_folder()
+        } else {
+            None
         };
         let export = &mut self.data.exports[index];
         match key {
@@ -2379,6 +2415,12 @@ impl Controller {
             }
             "active" => export.active = text == "1",
             "type" => {
+                let own = |format| {
+                    own_folder
+                        .as_deref()
+                        .map(|folder| own_export_path(folder, format))
+                };
+                let was_own = own(export.format).is_some_and(|path| path == export.path);
                 let was_memory = export.memory;
                 (export.memory, export.format) = match text {
                     "0" => (false, ExportFormat::Xml),
@@ -2389,6 +2431,12 @@ impl Controller {
                 };
                 if was_memory != export.memory {
                     export.path.clear();
+                }
+                if !export.memory
+                    && (export.path.is_empty() || was_own)
+                    && let Some(path) = own(export.format)
+                {
+                    export.path = path;
                 }
             }
             "path" if !export.memory => {
@@ -2418,14 +2466,17 @@ impl Controller {
     }
 
     pub fn export_file_name(&self) -> &'static str {
-        match self
-            .selected_export()
-            .map(|index| self.data.exports[index].format)
-        {
-            Some(ExportFormat::Xml) => "coldplate-values.xml",
-            Some(ExportFormat::Csv) => "coldplate-values.csv",
-            _ => "coldplate-values.json",
-        }
+        export_name(
+            self.selected_export()
+                .map_or(ExportFormat::Json, |index| self.data.exports[index].format),
+        )
+    }
+
+    pub fn export_file_name_kept(&self) -> String {
+        self.selected_export()
+            .and_then(|index| self.data.exports[index].file())
+            .and_then(|file| Some(file.file_name()?.to_string_lossy().into_owned()))
+            .unwrap_or_else(|| self.export_file_name().to_string())
     }
 
     pub(super) fn toggle_exported(&mut self, id: &str) {
@@ -2441,6 +2492,21 @@ impl Controller {
         }
         self.send_exports();
     }
+}
+
+fn export_name(format: ExportFormat) -> &'static str {
+    match format {
+        ExportFormat::Xml => "coldplate-values.xml",
+        ExportFormat::Csv => "coldplate-values.csv",
+        ExportFormat::Json => "coldplate-values.json",
+    }
+}
+
+fn own_export_path(folder: &std::path::Path, format: ExportFormat) -> String {
+    folder
+        .join(export_name(format))
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn full_path(text: &str, home: Option<&std::path::Path>) -> Option<String> {

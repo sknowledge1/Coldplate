@@ -243,6 +243,13 @@ export component SettingsPage inherits Rectangle {
                         Play.set-app-setting("open-screenshot-folder", "");
                     }
                 }
+
+                if Play.screenshot-folder-choosable: choose-screenshot-folder := Button {
+                    text: @tr("Choose the screenshot folder…");
+                    clicked => {
+                        Play.choose-screenshot-folder();
+                    }
+                }
             }
         }
     }

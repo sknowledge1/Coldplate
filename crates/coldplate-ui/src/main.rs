@@ -471,6 +471,12 @@ fn main() -> Result<(), slint::PlatformError> {
                 Some(own.join("autostart")),
                 Some(own.join("screenshots")),
             )
+        } else if screenshot::sandboxed() {
+            (
+                data.clone(),
+                controller::login_folder(),
+                data.as_ref().map(|folder| folder.join("screenshots")),
+            )
         } else {
             (
                 data.clone(),
