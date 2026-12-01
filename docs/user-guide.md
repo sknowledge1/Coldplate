@@ -75,7 +75,8 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
 - Tray icon (copper, black or white): it comes with the service, so it
   stays while the window is closed. Its menu opens the window, switches
   global profiles, sets input values and quits Coldplate (the service and
-  the window). Closing the window closes only the window. GNOME shows no
+  the window). It asks for attention while a device alarm is active.
+  Closing the window closes only the window. GNOME shows no
   tray icons without the extension "AppIndicator and KStatusNotifierItem
   Support"; there, and on other desktops without tray icons, Settings says
   so, and Coldplate is opened from the application menu.
@@ -85,8 +86,23 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
   application menu keeps the copper icon. A copy an older Flatpak put into
   `~/.local/share/icons/hicolor/scalable/apps` stays until removed by hand.
 - °C or °F; l/h, l/min or gal/h; navigation order; event logs.
-- Light, dark, or the desktop's design. With no preference from the
-  desktop, the window is light unless the GTK theme is a dark one.
+- Light, dark, or Automatic, the desktop's design. On KDE Plasma,
+  Automatic takes the colours of the colour scheme; elsewhere it is the
+  light or dark design with the desktop's accent colour. With no
+  preference from the desktop, the window is light unless the GTK theme is
+  a dark one. High contrast and reduced motion from the desktop apply in
+  every design.
+- Noto Sans, Plasma's typeface, at the size of the desktop's font:
+  everything in the window grows with it, so Plasma's default of 10 pt
+  draws the window 11 % larger than 12 px text would.
+- Zoom: Ctrl++, Ctrl+- and Ctrl with the mouse wheel make everything in
+  the window larger or smaller in steps of 10 %, as far as the window still
+  fits on the screen; Ctrl+0 goes back to 100 %. Settings → Zoom has the
+  same, and the level is kept.
+- Keys: Ctrl+Q quits the window, Ctrl+W closes it, F1 opens Help and
+  Ctrl+Shift+, opens Settings. Settings → Keyboard Shortcuts changes them.
+- The window keeps its size between starts (and its place on X11). A
+  second start brings the open window to the front.
 - Updates: the AppImage looks on GitHub for a new version 15 seconds after it
   starts and then every four hours, including betas. A new version shows as a
   button in the navigation and under Settings → Updates. Download, then

@@ -60,6 +60,31 @@ aquacontrol, and is not yet tested on real hardware; see `TESTED.md` and
   Profile: Normal".
 - Where the desktop shows no tray icons, Settings says so, once also as a
   notice; on GNOME it names the extension that adds them.
+- Coldplate follows the KDE guidelines, and KDE's where KDE and GNOME
+  differ:
+  - Buttons, headings, navigation, page titles and menu entries are in
+    title case ("Export Settings to File", "Data Log"); sentences, notes,
+    switches, choices and labels in front of a field stay as they were.
+  - Noto Sans, Plasma's typeface, replaces Selawik everywhere, overview and
+    desktop pages included. Font names in page files are kept but drawn in
+    Noto Sans, and the page editor no longer offers a font name.
+  - The window takes the desktop's font size: everything grows with it, so
+    on a default Plasma (10 pt) the window is 11 % larger than before.
+  - Zoom with Ctrl++, Ctrl+-, Ctrl+0 and Ctrl with the mouse wheel, also
+    under Settings → Zoom.
+  - Ctrl+Q quits the window, Ctrl+W closes it, F1 opens Help, Ctrl+Shift+,
+    opens Settings; Settings → Keyboard Shortcuts changes them.
+  - Automatic takes the Plasma colour scheme's colours, and elsewhere the
+    desktop's accent colour. High contrast and reduced motion from the
+    desktop apply.
+  - The tray icon is given to the desktop by name, says it reports on
+    hardware, and asks for attention while a device alarm is active.
+  - The window keeps its size between starts, and a second start brings
+    it to the front.
+  - Notifications belong to Coldplate in the desktop's notification
+    settings. Folders and event logs open through the desktop's portal.
+  - The desktop entry and the software centre listing are in German too,
+    and the AppImage brings a one-colour icon.
 - `TESTED.md` lists what has been tested on real hardware.
   `CONTRIBUTING.md` lets features from other projects be built before they
   are tested, and is easier to read.
