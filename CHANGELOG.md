@@ -46,10 +46,20 @@ aquacontrol, and is not yet tested on real hardware; see `TESTED.md` and
   and a second service never opens the OCTO while another one holds it.
   While it waits, it runs no automation and writes no exports, and its
   event log says why.
-- With "Start hidden in the tray" on, starting Coldplate from the
-  application menu opens the window, and on Wayland the first click on the
-  tray icon shows it. Before, the window stayed hidden until the tray icon
-  was clicked two or three times.
+- The tray icon comes with the service, so it stays while the window is
+  closed. Its menu starts with "Open Coldplate" and ends with "Quit
+  Coldplate", which stops the service and closes the window. Closing the
+  window now only closes the window. "Start hidden in the tray" and
+  "Closing the window keeps Coldplate running in the tray" are gone; for
+  the tray icon at login, switch on "Start the service when I log in".
+  "Start Coldplate when I log in" is now "Open the window when I log in".
+- Flatpak: the stop button of KDE Plasma's and GNOME's background apps
+  stops the service cleanly: the OCTO keeps its settings, the event log
+  says so, and the window closes. Before, the desktop killed it. The entry
+  shows what the service is doing, such as "Controlling the fans and pump ·
+  Profile: Normal".
+- Where the desktop shows no tray icons, Settings says so, once also as a
+  notice; on GNOME it names the extension that adds them.
 - `TESTED.md` lists what has been tested on real hardware.
   `CONTRIBUTING.md` lets features from other projects be built before they
   are tested, and is easier to read.

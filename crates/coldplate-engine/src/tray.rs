@@ -1,10 +1,11 @@
-use std::sync::Arc;
+use std::time::Duration;
 
-use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::i18n::{self, tr, trf};
+use coldplate_ipc::{ControlKind, Finish, GlobalProfiles, InputValue};
 use ksni::blocking::TrayMethods as _;
 use ksni::menu::{CheckmarkItem, MenuItem, RadioGroup, RadioItem, StandardItem, SubMenu};
 
-use crate::icon::Finish;
+use crate::desktop::{APP_ID, Ask, Asked, Stop};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Look {
@@ -81,17 +82,83 @@ pub struct Shown {
     pub controls: Vec<Control>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum Wish {
-    Window,
-    Profile(u8),
-    Automatic(bool),
-    Input { id: String, value: f64 },
-    Press { input: String, control: String },
-    Quit,
+impl Shown {
+    pub fn of(
+        finish: Finish,
+        profiles: &GlobalProfiles,
+        active: u8,
+        inputs: &[InputValue],
+        values: &[f64],
+    ) -> Self {
+        Self {
+            language: i18n::language(),
+            finish,
+            profiles: if profiles.tray {
+                profiles
+                    .profiles
+                    .iter()
+                    .enumerate()
+                    .map(|(index, profile)| {
+                        (
+                            profile.name.clone(),
+                            profile.colour_at(index),
+                            profile.icon.clone(),
+                        )
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            },
+            active,
+            automatic: profiles.automatic,
+            controls: controls(inputs, values),
+        }
+    }
 }
 
-pub type Ask = Arc<dyn Fn(Wish) + Send + Sync>;
+fn controls(inputs: &[InputValue], values: &[f64]) -> Vec<Control> {
+    let mut marked: Vec<(usize, usize, Control)> = Vec::new();
+    for (place, input) in inputs.iter().enumerate() {
+        if !input.active {
+            continue;
+        }
+        for (order, control) in input.controls.iter().enumerate() {
+            if !control.tray {
+                continue;
+            }
+            let look = match control.kind {
+                ControlKind::Slider => Look::Slider,
+                ControlKind::Dial => Look::Dial,
+                ControlKind::Number => Look::Number,
+                ControlKind::Button | ControlKind::Action => Look::Press,
+            };
+            let icon = if control.icon.is_empty() {
+                &input.icon
+            } else {
+                &control.icon
+            };
+            marked.push((
+                order,
+                place,
+                Control {
+                    input: input.id.clone(),
+                    control: control.id.clone(),
+                    name: control.name.clone(),
+                    look,
+                    value: values.get(place).copied(),
+                    minimum: input.minimum,
+                    maximum: input.maximum,
+                    step: input.step(),
+                    decimals: usize::from(input.decimals),
+                    unit: input.unit.symbol().to_string(),
+                    icon: icon.clone(),
+                },
+            ));
+        }
+    }
+    marked.sort_by_key(|(order, place, _)| (*order, *place));
+    marked.into_iter().map(|(_, _, control)| control).collect()
+}
 
 struct Icon {
     shown: Shown,
@@ -99,7 +166,7 @@ struct Icon {
 }
 
 fn picture(finish: Finish, dot: Option<u32>) -> Vec<ksni::Icon> {
-    let Some((width, height, mut pixels)) = finish.pixels() else {
+    let Some((width, height, mut pixels)) = crate::icons::pixels(finish) else {
         return Vec::new();
     };
     if let Some(colour) = dot {
@@ -167,7 +234,7 @@ fn icon_picture(name: &str, colour: u32) -> Vec<u8> {
     let svg = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{SIDE}\" height=\"{SIDE}\" \
          viewBox=\"0 0 24 24\"><path fill=\"#{colour:06x}\" fill-rule=\"evenodd\" d=\"{}\"/></svg>",
-        crate::pages::icons::commands(name)
+        crate::icons::commands(name)
     );
     let Ok(tree) = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default()) else {
         return Vec::new();
@@ -230,7 +297,7 @@ impl Icon {
                 label: tr("Let the rules switch profiles"),
                 checked: automatic,
                 activate: Box::new(move |icon: &mut Self| {
-                    (icon.ask)(Wish::Automatic(!automatic));
+                    (icon.ask)(Asked::Automatic(!automatic));
                 }),
                 ..CheckmarkItem::default()
             }
@@ -241,7 +308,7 @@ impl Icon {
                     .unwrap_or(usize::MAX),
                 select: Box::new(|icon: &mut Self, index| {
                     if !icon.shown.automatic {
-                        (icon.ask)(Wish::Profile(index as u8 + 1));
+                        (icon.ask)(Asked::Profile(index as u8 + 1));
                     }
                 }),
                 options: self
@@ -277,7 +344,7 @@ impl Icon {
                 label,
                 icon_data,
                 activate: Box::new(move |icon: &mut Self| {
-                    (icon.ask)(Wish::Press {
+                    (icon.ask)(Asked::Press {
                         input: input.clone(),
                         control: id.clone(),
                     });
@@ -293,7 +360,7 @@ impl Icon {
                 enabled: value.is_some(),
                 activate: Box::new(move |icon: &mut Self| {
                     if let Some(value) = value {
-                        (icon.ask)(Wish::Input {
+                        (icon.ask)(Asked::Input {
                             id: input.clone(),
                             value,
                         });
@@ -326,7 +393,7 @@ impl Icon {
 
 impl ksni::Tray for Icon {
     fn id(&self) -> String {
-        crate::APP_ID.to_string()
+        APP_ID.to_string()
     }
 
     fn title(&self) -> String {
@@ -351,14 +418,25 @@ impl ksni::Tray for Icon {
     }
 
     fn activate(&mut self, _x: i32, _y: i32) {
-        (self.ask)(Wish::Window);
+        (self.ask)(Asked::Open(token()));
+    }
+
+    fn watcher_online(&self) {
+        (self.ask)(Asked::Tray(true));
+    }
+
+    fn watcher_offline(&self, _reason: ksni::OfflineReason) -> bool {
+        (self.ask)(Asked::Tray(false));
+        true
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let mut menu = vec![
             StandardItem {
-                label: tr("Show or hide Coldplate"),
-                activate: Box::new(|icon: &mut Self| (icon.ask)(Wish::Window)),
+                // i18n: the first entry of the tray icon's menu
+                label: tr("Open Coldplate"),
+                icon_name: "io.github.sknowledge1.Coldplate".into(),
+                activate: Box::new(|icon: &mut Self| (icon.ask)(Asked::Open(token()))),
                 ..StandardItem::default()
             }
             .into(),
@@ -375,9 +453,10 @@ impl ksni::Tray for Icon {
         menu.push(MenuItem::Separator);
         menu.push(
             StandardItem {
+                // i18n: the last entry of the tray icon's menu: stops the service and closes the window
                 label: tr("Quit Coldplate"),
                 icon_name: "application-exit".into(),
-                activate: Box::new(|icon: &mut Self| (icon.ask)(Wish::Quit)),
+                activate: Box::new(|icon: &mut Self| (icon.ask)(Asked::Stop(Stop::Tray))),
                 ..StandardItem::default()
             }
             .into(),
@@ -386,27 +465,46 @@ impl ksni::Tray for Icon {
     }
 }
 
+// The desktop may hand the token over a moment after the click.
+fn token() -> Option<String> {
+    for _ in 0..10 {
+        if let Some(token) = ksni::current_xdg_activation_token() {
+            return Some(token);
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    None
+}
+
 pub struct Tray {
     handle: ksni::blocking::Handle<Icon>,
+    shown: Shown,
 }
 
 impl Tray {
-    pub fn start(ask: Ask) -> Option<Self> {
+    pub fn start(ask: Ask, shown: Shown) -> Option<Self> {
         let icon = Icon {
-            shown: Shown::default(),
+            shown: shown.clone(),
             ask,
         };
         let sandboxed = std::env::var_os("FLATPAK_ID").is_some();
-        match icon.disable_dbus_name(sandboxed).spawn() {
-            Ok(handle) => Some(Self { handle }),
+        match icon
+            .disable_dbus_name(sandboxed)
+            .assume_sni_available(true)
+            .spawn()
+        {
+            Ok(handle) => Some(Self { handle, shown }),
             Err(error) => {
-                eprintln!("coldplate: no icon in the system tray: {error}");
+                eprintln!("no icon in the system tray: {error}");
                 None
             }
         }
     }
 
-    pub fn show(&self, shown: Shown) {
-        self.handle.update(move |icon| icon.shown = shown);
+    pub fn show(&mut self, shown: Shown) {
+        if self.shown != shown {
+            self.shown = shown.clone();
+            self.handle.update(move |icon| icon.shown = shown);
+        }
     }
 }

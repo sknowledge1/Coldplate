@@ -189,6 +189,9 @@ pub enum Request {
         kind: AccountKind,
         name: String,
     },
+    SetIcon {
+        finish: Finish,
+    },
     Quit,
 }
 
@@ -319,6 +322,10 @@ pub enum Event {
         name: String,
         problem: Option<String>,
     },
+    Tray {
+        shown: bool,
+    },
+    Stopping,
     Done,
     Failed {
         message: String,
@@ -498,6 +505,38 @@ impl Default for ServiceSettings {
             log_service: true,
             log_outputs: true,
             restart: RestartChoice::Ask,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Finish {
+    #[default]
+    Copper,
+    Black,
+    White,
+}
+
+impl Finish {
+    pub const ALL: [Self; 3] = [Self::Copper, Self::Black, Self::White];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            // i18n: a finish of Coldplate's icon
+            Self::Copper => tr_static("Copper"),
+            // i18n: a finish of Coldplate's icon
+            Self::Black => tr_static("Black"),
+            // i18n: a finish of Coldplate's icon
+            Self::White => tr_static("White"),
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Copper => "copper",
+            Self::Black => "black",
+            Self::White => "white",
         }
     }
 }

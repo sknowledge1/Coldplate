@@ -16,7 +16,6 @@ mod logchart;
 mod pages;
 mod screenshot;
 mod taskbar;
-mod tray;
 mod typed;
 mod update;
 
@@ -248,49 +247,14 @@ fn start_updates(
     updater
 }
 
-fn show_window(toggle: bool) {
+fn show_window() {
     WINDOW.with(|slot| {
-        let Some(window) = slot.borrow().as_ref().and_then(slint::Weak::upgrade) else {
-            return;
-        };
-        let result = if toggle && window.window().is_visible() {
-            window.hide()
-        } else {
-            drop_unshown_surface(&window);
-            window.show()
-        };
-        if let Err(error) = result {
-            eprintln!("coldplate: cannot show or hide the window: {error}");
+        if let Some(window) = slot.borrow().as_ref().and_then(slint::Weak::upgrade)
+            && let Err(error) = window.show()
+        {
+            eprintln!("coldplate: cannot show the window: {error}");
         }
     });
-}
-
-// Slint makes the Wayland surface of a window it has never shown, and show() then leaves it unmapped.
-fn drop_unshown_surface(window: &AppWindow) {
-    use slint::winit_030::WinitWindowAccessor as _;
-    use slint::winit_030::winit::platform::wayland::WindowExtWayland as _;
-
-    let wayland = window
-        .window()
-        .with_winit_window(|winit| winit.xdg_toplevel().is_some());
-    if wayland == Some(true) && !window.window().is_visible() {
-        let _ = window.show();
-        let _ = window.hide();
-    }
-}
-
-fn grant(wish: &tray::Wish) {
-    match wish {
-        tray::Wish::Window => show_window(true),
-        tray::Wish::Quit => {
-            let _ = slint::quit_event_loop();
-        }
-        other => CONTROLLER.with(|slot| {
-            if let Some(controller) = slot.borrow().as_ref() {
-                controller.borrow_mut().wish(other);
-            }
-        }),
-    }
 }
 
 fn deliverer() -> Deliver {
@@ -384,7 +348,7 @@ fn main() -> Result<(), slint::PlatformError> {
         if !window {
             return Ok(());
         }
-        if service && let Some(mut helper) = client::launch_service(false) {
+        if let Some(mut helper) = client::launch_service(false) {
             std::thread::spawn(move || helper.wait());
         }
         std::thread::sleep(Duration::from_secs(delay.into()));
@@ -750,46 +714,20 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         });
     }
-    if attended {
-        let ask: tray::Ask = Arc::new(|wish| {
-            let _ = slint::invoke_from_event_loop(move || grant(&wish));
-        });
-        if let Some(icon) = tray::Tray::start(ask) {
-            controller
-                .borrow_mut()
-                .set_tray(Box::new(move |shown| icon.show(shown)));
-        }
-    }
     if attended && sandboxed {
         taskbar::follow(window.window(), controller.borrow().icon_finish());
     }
     let _updater = attended.then(|| start_updates(&window, &controller, demo));
     if let Some(path) = &listen_at {
         instance::listen(path, || {
-            let _ = slint::invoke_from_event_loop(|| show_window(false));
+            let _ = slint::invoke_from_event_loop(show_window);
         });
     }
-    window.window().on_close_requested({
-        let controller = Rc::downgrade(&controller);
-        move || {
-            let stays = controller
-                .upgrade()
-                .and_then(|controller| Some(controller.try_borrow().ok()?.stays_in_tray().0))
-                .unwrap_or(false);
-            if !stays || choice::held_back() {
-                let _ = slint::quit_event_loop();
-            }
-            slint::CloseRequestResponse::HideWindow
-        }
+    window.window().on_close_requested(|| {
+        let _ = slint::quit_event_loop();
+        slint::CloseRequestResponse::HideWindow
     });
-    let (_, starts_hidden) = controller.borrow().stays_in_tray();
-    // A launcher hands over a token; the start at login has none.
-    let launched = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"]
-        .iter()
-        .any(|name| std::env::var_os(name).is_some());
-    if !starts_hidden || launched || choice::held_back() {
-        window.show()?;
-    }
+    window.show()?;
     slint::run_event_loop_until_quit()?;
     window.hide()?;
 

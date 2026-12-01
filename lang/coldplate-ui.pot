@@ -766,7 +766,7 @@ msgid "Binding keys by hand"
 msgstr ""
 
 #. a finish of Coldplate's icon
-#: crates/coldplate-ui/src/icon.rs
+#: crates/coldplate-ipc/src/lib.rs
 msgid "Black"
 msgstr ""
 
@@ -1165,10 +1165,6 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Closing the window keeps Coldplate running in the tray"
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Coldplate cannot send the sound or the screen this effect follows, so it does not set it up."
 msgstr ""
@@ -1193,10 +1189,6 @@ msgstr ""
 #. the subject of the test e-mail of an account; {0} is the name of the account
 #: crates/coldplate-engine/src/session.rs
 msgid "Coldplate e-mail test, {0}"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Coldplate has an icon in the system tray. Its menu brings the window back, switches global profiles and sets the input values marked for it."
 msgstr ""
 
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is "AppImage" or "Flatpak"
@@ -1457,13 +1449,23 @@ msgstr ""
 msgid "Controller speed"
 msgstr ""
 
+#. the status line under Coldplate in the desktop's list of background apps; at most 96 characters
+#: crates/coldplate-engine/src/server.rs
+msgid "Controlling the fans and pump"
+msgstr ""
+
+#. the status line under Coldplate in the desktop's list of background apps; {0} is the name of the active global profile; at most 96 characters
+#: crates/coldplate-engine/src/server.rs
+msgid "Controlling the fans and pump · Profile: {0}"
+msgstr ""
+
 #. what flows through the flow sensor
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Coolant"
 msgstr ""
 
 #. a finish of Coldplate's icon
-#: crates/coldplate-ui/src/icon.rs
+#: crates/coldplate-ipc/src/lib.rs
 msgid "Copper"
 msgstr ""
 
@@ -2363,6 +2365,10 @@ msgstr ""
 msgid "Functions"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "GNOME shows no tray icons. Coldplate keeps controlling the fans and is listed under Background Apps in the quick settings, where it can also be stopped. For a tray icon, install the extension \"AppIndicator and KStatusNotifierItem Support\" from extensions.gnome.org or your distribution's packages, then log out and in again."
+msgstr ""
+
 #. a value of a graphics card: the temperature or the load of its chip
 #: crates/coldplate-engine/src/host.rs
 msgid "GPU Core"
@@ -2464,8 +2470,8 @@ msgstr ""
 msgid "Global profile: {0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-ui/src/controller/settings.rs
-#: crates/coldplate-ui/src/tray.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Global profiles"
 msgstr ""
@@ -2571,6 +2577,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Highest, lowest, average"
+msgstr ""
+
+#. the status line under Coldplate in the desktop's list of background apps; at most 96 characters
+#: crates/coldplate-engine/src/server.rs
+msgid "Holding back: another Coldplate uses the device"
 msgstr ""
 
 #. for how long an interval condition holds in each round
@@ -2773,9 +2784,9 @@ msgstr ""
 msgid "Input value"
 msgstr ""
 
+#: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/src/controller/settings.rs
-#: crates/coldplate-ui/src/tray.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Input values"
@@ -2976,8 +2987,8 @@ msgstr ""
 msgid "Less or equal"
 msgstr ""
 
+#: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-ui/src/controller/settings.rs
-#: crates/coldplate-ui/src/tray.rs
 msgid "Let the rules switch profiles"
 msgstr ""
 
@@ -3555,6 +3566,11 @@ msgstr ""
 msgid "No speed signal although the fan has power"
 msgstr ""
 
+#. the heading of a note that the desktop shows no tray icon for Coldplate
+#: crates/coldplate-ui/ui/app.slint
+msgid "No tray icon"
+msgstr ""
+
 #. what an output action does: nothing
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -3785,6 +3801,11 @@ msgctxt "event log"
 msgid "Open"
 msgstr ""
 
+#. the first entry of the tray icon's menu
+#: crates/coldplate-engine/src/tray.rs
+msgid "Open Coldplate"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Open the log folder"
 msgstr ""
@@ -3799,6 +3820,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Open the settings folder"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Open the window when I log in"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages/edit.rs
@@ -4202,7 +4227,7 @@ msgstr ""
 msgid "Profile {0} was put back on the OCTO."
 msgstr ""
 
-#: crates/coldplate-ui/src/tray.rs
+#: crates/coldplate-engine/src/tray.rs
 msgid "Profile: {0}"
 msgstr ""
 
@@ -4267,9 +4292,15 @@ msgstr ""
 msgid "Quick view"
 msgstr ""
 
+#. the last entry of the tray icon's menu: stops the service and closes the window
+#: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-ui/src/choice.rs
-#: crates/coldplate-ui/src/tray.rs
 msgid "Quit Coldplate"
+msgstr ""
+
+#. a line of the event log; "Quit Coldplate" is an entry of the tray icon's menu
+#: crates/coldplate-engine/src/session.rs
+msgid "Quit Coldplate was chosen in the tray menu"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -4820,10 +4851,6 @@ msgstr ""
 msgid "Show minor grid lines"
 msgstr ""
 
-#: crates/coldplate-ui/src/tray.rs
-msgid "Show or hide Coldplate"
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Show the bar"
 msgstr ""
@@ -5034,10 +5061,6 @@ msgctxt "service"
 msgid "Start"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Start Coldplate when I log in"
-msgstr ""
-
 #. what an output action does; systemd keeps the name, a unit is a service or a timer of it
 #: crates/coldplate-ipc/src/play.rs
 msgid "Start a systemd unit"
@@ -5054,10 +5077,6 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Start delay in seconds"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Start hidden in the tray"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -5513,6 +5532,11 @@ msgstr ""
 msgid "The description is kept on this computer; the device is not told."
 msgstr ""
 
+#. a line of the event log
+#: crates/coldplate-engine/src/session.rs
+msgid "The desktop asked the service to stop"
+msgstr ""
+
 #. a line of the event log; {0} says what went wrong
 #: crates/coldplate-engine/src/hotkeys.rs
 msgid "The desktop cannot be asked for hotkeys: {0}"
@@ -5635,6 +5659,10 @@ msgstr ""
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "The hotkeys are switched off."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "The icon in the system tray belongs to the service and stays while it runs, with the window closed too. Its menu opens the window, switches global profiles, sets the input values marked for it and quits Coldplate. Closing the window leaves the service running."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -5790,7 +5818,7 @@ msgid "The service started"
 msgstr ""
 
 #. a line of the event log
-#: crates/coldplate-engine/src/server.rs
+#: crates/coldplate-engine/src/session.rs
 msgid "The service stopped"
 msgstr ""
 
@@ -5858,7 +5886,7 @@ msgid "The virtual sensors are switched off."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "The wait holds for the window only. The service, when it is set to start at login on the Service page, starts at once and then waits its own start delay, set there."
+msgid "The wait holds for the window only. For fan control and the tray icon without the window, switch on \"Start the service when I log in\" on the Service page: the service starts at once and then waits its own start delay, set there."
 msgstr ""
 
 #. the event log of what went wrong in Coldplate's window
@@ -6000,7 +6028,7 @@ msgid "This copy of Coldplate cannot add itself to the programs started at login
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "This desktop shows no tray icon for Coldplate right now, so the window is shown at startup and closing it quits. GNOME needs an extension for tray icons, such as AppIndicator support."
+msgid "This desktop shows no tray icons. Coldplate keeps controlling the fans in the background; open it from the application menu."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -6472,6 +6500,11 @@ msgstr ""
 msgid "Waiting for the Coldplate service."
 msgstr ""
 
+#. the status line under Coldplate in the desktop's list of background apps; at most 96 characters
+#: crates/coldplate-engine/src/server.rs
+msgid "Waiting for the device"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app.slint
 msgid "Waiting for the password…"
 msgstr ""
@@ -6574,7 +6607,7 @@ msgid "While maintenance mode is on, these switches keep what they are set to an
 msgstr ""
 
 #. a finish of Coldplate's icon
-#: crates/coldplate-ui/src/icon.rs
+#: crates/coldplate-ipc/src/lib.rs
 msgid "White"
 msgstr ""
 
@@ -7296,15 +7329,15 @@ msgid "{0}: there is no e-mail account {1}"
 msgstr ""
 
 #. {0} is the name of a thing, {1} what is wrong with it
+#. in the tray's menu: {0} names a control of an input value, {1} is the value now
 #. a value of the computer on its own: {0} is what it measures (a processor, a
 #. drive, "Time"), {1} the value's name
 #. a heading: {0} is a kind of control, such as "Slider", {1} the name the user gave the control
-#. in the tray's menu: {0} names a control of an input value, {1} is the value now
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/src/controller/play.rs
-#: crates/coldplate-ui/src/tray.rs
 msgid "{0}: {1}"
 msgstr ""
 

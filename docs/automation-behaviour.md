@@ -482,9 +482,12 @@ sleep.
 
 ## The tray icon and desktop pages
 
-- Both belong to Coldplate's window, not the service: they exist while the
-  window runs, hidden or not. A hotkey or profile asking for a desktop page
-  does nothing without it.
+- The tray icon belongs to the service: it is there while the service runs,
+  with the window open or not. Its menu starts with "Open Coldplate" and ends
+  with "Quit Coldplate", which stops the service and closes the window.
+- Desktop pages belong to Coldplate's window: they exist while the window is
+  open. A hotkey or profile asking for a desktop page does nothing without
+  it.
 - A menu cannot hold a slider or knob, so each control marked for the tray is
   its own entry, named by the control, with its icon (or its input value's).
   Order: every input value's first control, then every second one, and so

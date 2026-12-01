@@ -125,7 +125,6 @@ impl Controller {
         self.refresh_chart_name();
         self.refresh_exports();
         self.refresh_desktop_mark();
-        self.refresh_tray();
     }
 
     pub(super) fn send_service(&mut self) {

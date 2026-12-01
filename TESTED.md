@@ -86,6 +86,9 @@ for them yet.
 | Flatpak: screenshots in Coldplate's own folder, or a folder chosen in Settings | 🧪 | |
 | Flatpak: automatic exports in Coldplate's own folder, or a folder chosen through the file dialog, still written after a reboot | 🧪 | |
 | Flatpak: drive space of the home drive | 🧪 | |
+| The tray icon from the service: menu, "Open Coldplate" with the click's activation token, "Quit Coldplate" | 🧪 | Its D-Bus calls answered as meant in a test without the device on KDE Plasma; not tried from the packages |
+| Flatpak: the stop button of KDE Plasma's and GNOME's background apps stops the service cleanly; one tray icon on KDE Plasma; the status line | 🧪 | |
+| GNOME without tray icons: the note in Settings and the notice | 🧪 | |
 | AppImage and Flatpak both installed: Coldplate asks which one to use | ✅ | |
 | Switching between them while both run; only one service drives the device | ✅ | Settings unchanged byte for byte after each switch |
 | The package not chosen starts no service, and its `coldplatectl` refuses writes | ✅ | Start at login not tried |

@@ -32,12 +32,12 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use self::props::sync_props;
 pub use self::settings::{Design, login_choices, login_folder, own_login_files};
 
+use crate::chart;
 use crate::client::{Backend, Incoming};
 use crate::{
     App, AppWindow, AxisTick, ChartData, Data, FanConfig, FanLive, FollowChoice, HostSensor, Octo,
     Pages, Play, PlotPoint, ProfileInfo, SensorInfo, SourceChoice,
 };
-use crate::{chart, tray};
 
 const HISTORY_LEN: usize = 900;
 pub const VISIBLE_SAMPLES: usize = 600;
@@ -175,12 +175,11 @@ pub struct Controller {
     override_draft: Option<(usize, FanOverride)>,
     override_settings: Rc<VecModel<crate::PropRow>>,
     rgbpx: rgbpx::Rgbpx,
-    tray: Option<Box<dyn Fn(tray::Shown)>>,
     desktop: Option<Box<dyn Fn(Option<String>)>>,
     seen: Vec<coldplate_ipc::SeenDevice>,
     device_problem: Option<String>,
     changes_desktop: bool,
-    tray_shown: Option<tray::Shown>,
+    tray_missing: bool,
     language: language::LanguageState,
     audio: audio::AudioModels,
     design: design::DesignState,
@@ -307,8 +306,7 @@ impl Controller {
             override_draft: None,
             override_settings,
             rgbpx: rgbpx::Rgbpx::default(),
-            tray: None,
-            tray_shown: None,
+            tray_missing: false,
             desktop: None,
             seen: Vec::new(),
             device_problem: None,
@@ -442,6 +440,8 @@ impl Controller {
         connect!(c, octo, on_allow_access, |this| this.allow_access());
         let app = window.global::<App>();
         connect!(c, app, on_dismiss_problem, |this| this.problem(""));
+        connect!(c, app, on_dismiss_tray_note, |this| this
+            .tray_note_dismissed());
         connect!(c, app, on_stop_service, |this| this.stop_service());
         connect!(c, app, on_start_service, |this, safe_mode| this
             .start_service(safe_mode));
@@ -836,6 +836,10 @@ impl Controller {
                 problem,
             } => self.account_tested(kind, name, problem),
             Event::LogExported { path, problem } => self.source_exported(&path, problem),
+            Event::Tray { shown } => self.tray_arrived(shown),
+            Event::Stopping => {
+                let _ = slint::quit_event_loop();
+            }
             Event::History { samples } => {
                 self.history = samples.into_iter().map(moment).collect();
                 while self.history.len() > HISTORY_LEN {

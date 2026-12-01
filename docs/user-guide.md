@@ -72,9 +72,13 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
 - Quick view: every value at a glance.
 - Analysis chart of the data log: zoom, pan, lines, notes, saved by name;
   exports CSV, XML or a picture.
-- Tray icon (copper, black or white): brings the window back, switches
-  global profiles, sets input values. The window can start minimised, stay
-  in the tray when closed, and start at login.
+- Tray icon (copper, black or white): it comes with the service, so it
+  stays while the window is closed. Its menu opens the window, switches
+  global profiles, sets input values and quits Coldplate (the service and
+  the window). Closing the window closes only the window. GNOME shows no
+  tray icons without the extension "AppIndicator and KStatusNotifierItem
+  Support"; there, and on other desktops without tray icons, Settings says
+  so, and Coldplate is opened from the application menu.
 - The black or white icon also goes to the task bar and the application
   menu. In the Flatpak it goes to the open window's icon in the task bar
   instead, where the desktop lets programs choose it (KDE Plasma does); the
@@ -139,8 +143,15 @@ from a terminal.
   still shows the readings.
 - The window starts the service if none runs. To start it at login, use
   "Start the service when I log in" on the Service page, or
-  `packaging/systemd/coldplated.service`.
-- In the Flatpak, "Start the service when I log in" and "Start Coldplate
+  `packaging/systemd/coldplated.service`. It brings the tray icon along.
+  "Open the window when I log in" in Settings opens the window at login,
+  which starts the service too.
+- KDE Plasma and GNOME list the Flatpak as a background app while its
+  service runs without a window. Their stop button stops the service as
+  "Quit Coldplate" does: it tells the device to keep its settings, notes it
+  in the event log and closes the window. The entry shows what the service
+  is doing, such as "Controlling the fans and pump · Profile: Normal".
+- In the Flatpak, "Start the service when I log in" and "Open the window
   when I log in" ask the desktop's background portal, which may ask you
   once. The desktop keeps one login entry for Coldplate, and Coldplate
   starts from it what is switched on. If the desktop says no or cannot be
@@ -169,7 +180,7 @@ the desktop for these keys" and confirm once; change them later in the
 desktop's shortcut settings. Where a desktop cannot be asked, bind
 `coldplate --hotkey "NAME"` or `coldplate --switch-profile N` by hand (the
 page shows the commands). Hotkeys that show desktop pages need the window
-running, open or in the tray.
+open.
 
 In the Flatpak, "Run a command", "Start a systemd unit", rules for a
 running program and "Allow access" reach outside the sandbox through

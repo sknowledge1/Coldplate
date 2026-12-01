@@ -1,5 +1,5 @@
 pub mod drawing;
-pub mod icons;
+pub use coldplate_engine::icons;
 pub mod model;
 pub mod page_file;
 pub mod page_import;

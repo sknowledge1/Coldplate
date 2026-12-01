@@ -778,7 +778,7 @@ msgid "Binding keys by hand"
 msgstr "Tasten von Hand belegen"
 
 #. a finish of Coldplate's icon
-#: crates/coldplate-ui/src/icon.rs
+#: crates/coldplate-ipc/src/lib.rs
 msgid "Black"
 msgstr "Schwarz"
 
@@ -1177,10 +1177,6 @@ msgstr "Steigt in T Sekunden gleichmäßig von 0 auf 1 und bleibt dann bei 1. L�
 msgid "Close"
 msgstr "Schließen"
 
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Closing the window keeps Coldplate running in the tray"
-msgstr "Beim Schließen läuft Coldplate im Systemabschnitt weiter"
-
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Coldplate cannot send the sound or the screen this effect follows, so it does not set it up."
 msgstr "Coldplate kann den Ton oder den Bildschirm, dem dieser Effekt folgt, nicht senden und richtet ihn deshalb nicht ein."
@@ -1206,10 +1202,6 @@ msgstr "Coldplate aktualisiert keine Firmware."
 #: crates/coldplate-engine/src/session.rs
 msgid "Coldplate e-mail test, {0}"
 msgstr "Coldplate-E-Mail-Test, {0}"
-
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Coldplate has an icon in the system tray. Its menu brings the window back, switches global profiles and sets the input values marked for it."
-msgstr "Coldplate hat ein Symbol im Systemabschnitt. Sein Menü holt das Fenster zurück, wechselt globale Profile und setzt die dafür markierten Eingabewerte."
 
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is "AppImage" or "Flatpak"
 #: crates/coldplate-ipc/src/package.rs
@@ -1469,13 +1461,23 @@ msgstr "Reglerquelle"
 msgid "Controller speed"
 msgstr "Reglergeschwindigkeit"
 
+#. the status line under Coldplate in the desktop's list of background apps; at most 96 characters
+#: crates/coldplate-engine/src/server.rs
+msgid "Controlling the fans and pump"
+msgstr "Steuert Lüfter und Pumpe"
+
+#. the status line under Coldplate in the desktop's list of background apps; {0} is the name of the active global profile; at most 96 characters
+#: crates/coldplate-engine/src/server.rs
+msgid "Controlling the fans and pump · Profile: {0}"
+msgstr "Steuert Lüfter und Pumpe · Profil: {0}"
+
 #. what flows through the flow sensor
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Coolant"
 msgstr "Kühlmittel"
 
 #. a finish of Coldplate's icon
-#: crates/coldplate-ui/src/icon.rs
+#: crates/coldplate-ipc/src/lib.rs
 msgid "Copper"
 msgstr "Kupfer"
 
@@ -2375,6 +2377,10 @@ msgstr "Volle Leistung bis zum Anlaufen"
 msgid "Functions"
 msgstr "Funktionen"
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "GNOME shows no tray icons. Coldplate keeps controlling the fans and is listed under Background Apps in the quick settings, where it can also be stopped. For a tray icon, install the extension \"AppIndicator and KStatusNotifierItem Support\" from extensions.gnome.org or your distribution's packages, then log out and in again."
+msgstr "GNOME zeigt keine Symbole im Systemabschnitt. Coldplate steuert die Lüfter weiter und steht in den Schnelleinstellungen unter „Hintergrund-Apps“, wo es sich auch beenden lässt. Für ein Symbol im Systemabschnitt installieren Sie die Erweiterung „AppIndicator and KStatusNotifierItem Support“ von extensions.gnome.org oder aus den Paketen Ihrer Distribution, melden sich dann ab und wieder an."
+
 #. a value of a graphics card: the temperature or the load of its chip
 #: crates/coldplate-engine/src/host.rs
 msgid "GPU Core"
@@ -2476,8 +2482,8 @@ msgstr "Globales Profil {0} ist aktiv"
 msgid "Global profile: {0}"
 msgstr "Globales Profil: {0}"
 
+#: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-ui/src/controller/settings.rs
-#: crates/coldplate-ui/src/tray.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Global profiles"
 msgstr "Globale Profile"
@@ -2584,6 +2590,11 @@ msgstr "Höchster angezeigter Wert"
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Highest, lowest, average"
 msgstr "Max., Min., Mittelwert"
+
+#. the status line under Coldplate in the desktop's list of background apps; at most 96 characters
+#: crates/coldplate-engine/src/server.rs
+msgid "Holding back: another Coldplate uses the device"
+msgstr "Hält sich zurück: Ein anderes Coldplate verwendet das Gerät"
 
 #. for how long an interval condition holds in each round
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -2785,9 +2796,9 @@ msgstr "Eingabeart"
 msgid "Input value"
 msgstr "Eingabewert"
 
+#: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/src/controller/settings.rs
-#: crates/coldplate-ui/src/tray.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Input values"
@@ -2988,8 +2999,8 @@ msgstr "Kleiner"
 msgid "Less or equal"
 msgstr "Kleiner oder gleich"
 
+#: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-ui/src/controller/settings.rs
-#: crates/coldplate-ui/src/tray.rs
 msgid "Let the rules switch profiles"
 msgstr "Profilwechsel per Regel"
 
@@ -3567,6 +3578,11 @@ msgstr "Keine Quelle"
 msgid "No speed signal although the fan has power"
 msgstr "Kein Drehzahlsignal, obwohl der Lüfter Leistung hat"
 
+#. the heading of a note that the desktop shows no tray icon for Coldplate
+#: crates/coldplate-ui/ui/app.slint
+msgid "No tray icon"
+msgstr "Kein Symbol im Systemabschnitt"
+
 #. what an output action does: nothing
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -3799,6 +3815,11 @@ msgctxt "event log"
 msgid "Open"
 msgstr "Öffnen"
 
+#. the first entry of the tray icon's menu
+#: crates/coldplate-engine/src/tray.rs
+msgid "Open Coldplate"
+msgstr "Coldplate öffnen"
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Open the log folder"
 msgstr "Ordner der Aufzeichnungen öffnen"
@@ -3814,6 +3835,10 @@ msgstr "Ordner der Bildschirmfotos öffnen"
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Open the settings folder"
 msgstr "Ordner der Einstellungen öffnen"
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Open the window when I log in"
+msgstr "Fenster beim Anmelden öffnen"
 
 #: crates/coldplate-ui/src/controller/pages/edit.rs
 msgid "Open this page at start"
@@ -4216,7 +4241,7 @@ msgstr "Profil {0} konnte nicht wieder auf den OCTO geschrieben werden."
 msgid "Profile {0} was put back on the OCTO."
 msgstr "Profil {0} wurde wieder auf den OCTO geschrieben."
 
-#: crates/coldplate-ui/src/tray.rs
+#: crates/coldplate-engine/src/tray.rs
 msgid "Profile: {0}"
 msgstr "Profil: {0}"
 
@@ -4281,10 +4306,16 @@ msgstr "Frage (System)"
 msgid "Quick view"
 msgstr "Schnellansicht"
 
+#. the last entry of the tray icon's menu: stops the service and closes the window
+#: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-ui/src/choice.rs
-#: crates/coldplate-ui/src/tray.rs
 msgid "Quit Coldplate"
 msgstr "Coldplate beenden"
+
+#. a line of the event log; "Quit Coldplate" is an entry of the tray icon's menu
+#: crates/coldplate-engine/src/session.rs
+msgid "Quit Coldplate was chosen in the tray menu"
+msgstr "„Coldplate beenden“ wurde im Menü im Systemabschnitt gewählt"
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Quit maintenance mode"
@@ -4834,10 +4865,6 @@ msgstr "Hauptgitterlinien anzeigen"
 msgid "Show minor grid lines"
 msgstr "Nebengitterlinien anzeigen"
 
-#: crates/coldplate-ui/src/tray.rs
-msgid "Show or hide Coldplate"
-msgstr "Coldplate anzeigen oder ausblenden"
-
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Show the bar"
 msgstr "Balken anzeigen"
@@ -5048,10 +5075,6 @@ msgctxt "service"
 msgid "Start"
 msgstr "Starten"
 
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Start Coldplate when I log in"
-msgstr "Coldplate beim Anmelden starten"
-
 #. what an output action does; systemd keeps the name, a unit is a service or a timer of it
 #: crates/coldplate-ipc/src/play.rs
 msgid "Start a systemd unit"
@@ -5069,10 +5092,6 @@ msgstr "Startverzögerung"
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Start delay in seconds"
 msgstr "Startverzögerung in Sekunden"
-
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Start hidden in the tray"
-msgstr "Im Systemabschnitt verborgen starten"
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Start in safe mode"
@@ -5529,6 +5548,11 @@ msgstr "Das Standardprofil wird beim Start des Dienstes geladen und, solange die
 msgid "The description is kept on this computer; the device is not told."
 msgstr "Die Beschreibung wird auf diesem Computer gespeichert; das Gerät erfährt nichts davon."
 
+#. a line of the event log
+#: crates/coldplate-engine/src/session.rs
+msgid "The desktop asked the service to stop"
+msgstr "Die Arbeitsumgebung hat den Dienst gebeten, sich zu beenden"
+
 #. a line of the event log; {0} says what went wrong
 #: crates/coldplate-engine/src/hotkeys.rs
 msgid "The desktop cannot be asked for hotkeys: {0}"
@@ -5652,6 +5676,10 @@ msgstr "Die Tastenkürzel sind nicht sinnvoll eingerichtet."
 #: crates/coldplate-ui/ui/app.slint
 msgid "The hotkeys are switched off."
 msgstr "Die Tastenkürzel sind ausgeschaltet."
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "The icon in the system tray belongs to the service and stays while it runs, with the window closed too. Its menu opens the window, switches global profiles, sets the input values marked for it and quits Coldplate. Closing the window leaves the service running."
+msgstr "Das Symbol im Systemabschnitt gehört zum Dienst und bleibt, solange er läuft, auch bei geschlossenem Fenster. Sein Menü öffnet das Fenster, wechselt globale Profile, setzt die dafür markierten Eingabewerte und beendet Coldplate. Das Schließen des Fensters lässt den Dienst weiterlaufen."
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The icon in the tray changes at once, and so does the window's icon in the task bar where the desktop lets programs choose it, as KDE Plasma does. The application menu keeps the copper icon."
@@ -5806,7 +5834,7 @@ msgid "The service started"
 msgstr "Der Dienst wurde gestartet"
 
 #. a line of the event log
-#: crates/coldplate-engine/src/server.rs
+#: crates/coldplate-engine/src/session.rs
 msgid "The service stopped"
 msgstr "Der Dienst wurde beendet"
 
@@ -5874,8 +5902,8 @@ msgid "The virtual sensors are switched off."
 msgstr "Die virtuellen Sensoren sind ausgeschaltet."
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "The wait holds for the window only. The service, when it is set to start at login on the Service page, starts at once and then waits its own start delay, set there."
-msgstr "Die Wartezeit gilt nur für das Fenster. Der Dienst startet sofort, wenn er auf der Seite „Dienst“ beim Anmelden starten soll, und wartet dann seine eigene Startverzögerung ab, die dort eingestellt wird."
+msgid "The wait holds for the window only. For fan control and the tray icon without the window, switch on \"Start the service when I log in\" on the Service page: the service starts at once and then waits its own start delay, set there."
+msgstr "Die Wartezeit gilt nur für das Fenster. Für die Lüftersteuerung und das Symbol im Systemabschnitt ohne Fenster schalten Sie auf der Seite „Dienst“ „Dienst beim Anmelden starten“ ein: Der Dienst startet sofort und wartet dann seine eigene Startverzögerung ab, die dort eingestellt wird."
 
 #. the event log of what went wrong in Coldplate's window
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -6016,8 +6044,8 @@ msgid "This copy of Coldplate cannot add itself to the programs started at login
 msgstr "Diese Coldplate-Installation kann sich nicht selbst zu den Programmen hinzufügen, die beim Anmelden starten. Der Dienst startet trotzdem mit diesem Fenster."
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "This desktop shows no tray icon for Coldplate right now, so the window is shown at startup and closing it quits. GNOME needs an extension for tray icons, such as AppIndicator support."
-msgstr "Diese Arbeitsumgebung zeigt gerade kein Symbol im Systemabschnitt für Coldplate an, daher wird das Fenster beim Start angezeigt, und das Schließen beendet das Programm. GNOME braucht für Symbole im Systemabschnitt eine Erweiterung, etwa die AppIndicator-Unterstützung."
+msgid "This desktop shows no tray icons. Coldplate keeps controlling the fans in the background; open it from the application menu."
+msgstr "Diese Arbeitsumgebung zeigt keine Symbole im Systemabschnitt. Coldplate steuert die Lüfter im Hintergrund weiter; öffnen Sie es über das Anwendungsmenü."
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "This effect follows the sound the computer plays, which Coldplate cannot send to the device yet. It stays on the device as it is."
@@ -6488,6 +6516,11 @@ msgstr "Verzögerung, s"
 msgid "Waiting for the Coldplate service."
 msgstr "Warten auf den Coldplate-Dienst."
 
+#. the status line under Coldplate in the desktop's list of background apps; at most 96 characters
+#: crates/coldplate-engine/src/server.rs
+msgid "Waiting for the device"
+msgstr "Warten auf das Gerät"
+
 #: crates/coldplate-ui/ui/app.slint
 msgid "Waiting for the password…"
 msgstr "Warten auf das Passwort…"
@@ -6592,7 +6625,7 @@ msgid "While maintenance mode is on, these switches keep what they are set to an
 msgstr "Solange der Wartungsmodus an ist, behalten diese Schalter ihre Stellung und lassen sich nicht ändern."
 
 #. a finish of Coldplate's icon
-#: crates/coldplate-ui/src/icon.rs
+#: crates/coldplate-ipc/src/lib.rs
 msgid "White"
 msgstr "Weiß"
 
@@ -7314,15 +7347,15 @@ msgid "{0}: there is no e-mail account {1}"
 msgstr "{0}: es gibt kein E-Mail-Konto {1}"
 
 #. {0} is the name of a thing, {1} what is wrong with it
+#. in the tray's menu: {0} names a control of an input value, {1} is the value now
 #. a value of the computer on its own: {0} is what it measures (a processor, a
 #. drive, "Time"), {1} the value's name
 #. a heading: {0} is a kind of control, such as "Slider", {1} the name the user gave the control
-#. in the tray's menu: {0} names a control of an input value, {1} is the value now
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/src/controller/play.rs
-#: crates/coldplate-ui/src/tray.rs
 msgid "{0}: {1}"
 msgstr "{0}: {1}"
 

@@ -145,9 +145,40 @@ a second in wiring order; a circle uses the value of the second before.
 
 - **Hotkeys** (`crates/coldplate-engine/src/hotkeys.rs`) go through the
   GlobalShortcuts portal; the desktop confirms with the user and remembers.
-- **The tray icon** (`crates/coldplate-ui/src/tray.rs`) is a StatusNotifierItem
-  of the window's process, there while the window runs, shown or hidden. Its
-  menu cannot hold sliders or knobs; each control marked for the tray is an
+- **The tray icon** (`crates/coldplate-engine/src/tray.rs`) is a
+  StatusNotifierItem of the service's process, there while the service runs,
+  with or without the window. The window has none. The service builds the
+  menu from the automation it holds and acts on a choice itself, as on the
+  window's request. Its menu cannot hold sliders or knobs; each control
+  marked for the tray is an entry. "Open Coldplate" (also a click on the
+  icon) starts the window program with the click's activation token as
+  `XDG_ACTIVATION_TOKEN`: in the Flatpak `/app/bin/coldplate` through
+  `flatpak-spawn`, from an AppImage the AppImage file, otherwise the
+  `coldplate` beside `coldplated`. A window already open takes the start
+  over through `instance.rs` and is shown. Whether the desktop has a
+  `org.kde.StatusNotifierWatcher` goes to the window as a `tray` event, at
+  subscription and on every change; without one the window says so in
+  Settings and once as a notice, with the GNOME extension to install where
+  `XDG_CURRENT_DESKTOP` names GNOME. In the Flatpak the item owns no
+  well-known name; KDE Plasma then finds it by the process and hides its own
+  entry for the background app.
+- **The desktop's stop button** (`crates/coldplate-engine/src/desktop.rs`).
+  KDE Plasma and GNOME list a Flatpak without an open window as a
+  background app and, to stop it, first call `org.freedesktop.Application`
+  on the bus name of its application ID, then kill it. The service owns
+  `io.github.sknowledge1.Coldplate` (or goes on without it when another
+  process does) and serves at `/io/github/sknowledge1/Coldplate`:
+  `Activate` and `Open` open the window as the tray does; `ActivateAction`
+  takes `quit`, `activate` and `open-window`; `quit`, in small letters, is
+  what KDE Plasma calls. A quit, like "Quit Coldplate" in the tray menu,
+  notes in the event log who asked, sends `stopping` to the windows, which
+  close, and ends the service's loop the way SIGTERM does: an owed save is
+  sent to the device at once (`Session::finish`).
+- **The status line.** In the Flatpak the service tells the Background
+  portal (`SetStatus`) what it is doing, at most 96 characters, whenever
+  that changes: controlling the fans with the active global profile,
+  waiting for the device, or holding back for another Coldplate. GNOME shows
+  it under the app in its background apps, KDE Plasma as the subtitle of its
   entry.
 - **Desktop mode** (`crates/coldplate-ui/src/desktop.rs`) runs the page as its
   own process with an empty input region, so clicks reach the desktop, and
@@ -155,8 +186,8 @@ a second in wiring order; a circle uses the value of the second before.
   screen. A second start of the window is handed to the first through a
   socket (`instance.rs`). See `docs/page-editing.md`.
 - **No minimise to tray**: Wayland does not tell a program its window was
-  minimised. The window can start hidden in the tray, and closing it keeps it
-  running there.
+  minimised. Closing the window quits the window; the service and its tray
+  icon go on.
 
 **Autostart.** A login entry (`~/.config/autostart`) starts the service, the
 window, or both. The service answers its socket at once but starts work only
@@ -174,13 +205,16 @@ the window keeps the two choices in `ui.json` (`login-service`,
 `coldplate --login` whenever the first is switched on or the last switched
 off. `--login` reads `ui.json`: the service alone becomes `coldplated run`;
 with the window it starts the service through `flatpak-spawn` as the window
-does, waits the window's wait and opens the window. The switches show what
+does, whether or not the service's switch is on, waits the window's wait and
+opens the window, shown like any other start. The switches show what
 `ui.json` says, as the portal cannot be asked what it holds; if its answer
 says no entry was made, both go off. The wait is read at login, so changing
 it asks the portal nothing.
 
 **The icon's finish.** The tray icon is drawn from the 64 pixel PNG of the
-chosen finish. Outside the Flatpak, black or white is also written as
+chosen finish. The finish is the window's setting (`icon` in `ui.json`); the
+service reads it there when it starts, and the window sends `set-icon` when
+it is changed. Outside the Flatpak, black or white is also written as
 `~/.local/share/icons/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg`,
 which the task bar and the application menu then find first, and KDE is told
 to look again (`crates/coldplate-ui/src/icon.rs`). The Flatpak writes
