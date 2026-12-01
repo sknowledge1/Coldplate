@@ -12,7 +12,11 @@ const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const SETTINGS: &str = "org.freedesktop.portal.Settings";
 const APPEARANCE: (&str, &str) = ("org.freedesktop.appearance", "color-scheme");
 const GTK_THEME: (&str, &str) = ("org.gnome.desktop.interface", "gtk-theme");
+const KDE_FONT: (&str, &str) = ("org.kde.kdeglobals.General", "font");
+const GNOME_FONT: (&str, &str) = ("org.gnome.desktop.interface", "font-name");
+const GNOME_SCALING: (&str, &str) = ("org.gnome.desktop.interface", "text-scaling-factor");
 const PATIENCE: Duration = Duration::from_millis(400);
+pub const PLASMA_POINTS: f32 = 10.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Preference {
@@ -70,6 +74,73 @@ fn watch(first: &mpsc::Sender<Preference>, changed: &dyn Fn(Preference)) -> zbus
         }
     }
     Ok(())
+}
+
+pub fn follow_text(changed: impl Fn(f32) + Send + 'static) -> Option<f32> {
+    let (first, now) = mpsc::channel();
+    let started = thread::Builder::new()
+        .name("text size".into())
+        .spawn(move || {
+            if watch_text(&first, &changed).is_err() {
+                let _ = first.send(PLASMA_POINTS);
+            }
+        });
+    started.ok()?;
+    now.recv_timeout(PATIENCE).ok()
+}
+
+fn watch_text(first: &mpsc::Sender<f32>, changed: &dyn Fn(f32)) -> zbus::Result<()> {
+    let connection = Connection::session()?;
+    let rule = MatchRule::builder()
+        .msg_type(message::Type::Signal)
+        .interface(SETTINGS)?
+        .member("SettingChanged")?
+        .path(PORTAL_PATH)?
+        .build();
+    let signals = MessageIterator::for_match_rule(rule, &connection, Some(16))?;
+    let _ = first.send(points(&connection));
+    for signal in signals.flatten() {
+        let Ok((namespace, key, _)) = signal.body().deserialize::<(String, String, OwnedValue)>()
+        else {
+            continue;
+        };
+        if [KDE_FONT, GNOME_FONT, GNOME_SCALING].contains(&(namespace.as_str(), key.as_str())) {
+            changed(points(&connection));
+        }
+    }
+    Ok(())
+}
+
+fn points(connection: &Connection) -> f32 {
+    let kde = read(connection, KDE_FONT)
+        .ok()
+        .and_then(|value| text(&value)?.split(',').nth(1)?.trim().parse::<f32>().ok());
+    if let Some(points) = kde.filter(|points| *points > 0.0) {
+        return points;
+    }
+    let gnome = read(connection, GNOME_FONT)
+        .ok()
+        .and_then(|value| text(&value)?.split_whitespace().last()?.parse::<f32>().ok());
+    let scaling = read(connection, GNOME_SCALING)
+        .ok()
+        .and_then(|value| number(&value))
+        .filter(|scaling| *scaling > 0.0)
+        .unwrap_or(1.0);
+    gnome
+        .filter(|points| *points > 0.0)
+        .unwrap_or(PLASMA_POINTS)
+        * scaling as f32
+}
+
+fn number(value: &OwnedValue) -> Option<f64> {
+    fn of(value: &Value<'_>) -> Option<f64> {
+        match value {
+            Value::F64(number) => Some(*number),
+            Value::Value(inner) => of(inner),
+            _ => None,
+        }
+    }
+    of(value)
 }
 
 fn preference(connection: &Connection) -> Preference {

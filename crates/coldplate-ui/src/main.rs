@@ -781,7 +781,23 @@ fn main() -> Result<(), slint::PlatformError> {
     if let Some(zoom) = cli.zoom {
         controller.borrow_mut().show_zoom_once(zoom);
     }
-    if attended || cli.zoom.is_some() {
+    if cli.desktop.is_none() {
+        let points = if attended {
+            appearance::follow_text(|points| {
+                let _ = slint::invoke_from_event_loop(move || {
+                    CONTROLLER.with(|slot| {
+                        if let Some(controller) = slot.borrow().as_ref() {
+                            controller.borrow_mut().text_points(points);
+                        }
+                    });
+                });
+            })
+        } else {
+            None
+        };
+        controller
+            .borrow_mut()
+            .text_points(points.unwrap_or(appearance::PLASMA_POINTS));
         controller.borrow_mut().start_keys();
         shortcuts::install(window.window(), |heard| {
             let _ = slint::invoke_from_event_loop(move || hear(heard));

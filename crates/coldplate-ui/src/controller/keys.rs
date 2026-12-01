@@ -20,6 +20,12 @@ impl Controller {
         self.apply_zoom();
     }
 
+    // Coldplate's sizes were drawn for 12 px text; a point is 4/3 px.
+    pub fn text_points(&mut self, points: f32) {
+        self.text_scale = (points * 4.0 / 3.0 / 12.0).clamp(0.5, 3.0);
+        self.apply_zoom();
+    }
+
     pub fn show_zoom_once(&mut self, zoom: u32) {
         self.play.ui.zoom = zoom;
     }

@@ -195,7 +195,7 @@ fn outline(w: f32, h: f32, commands: String, colour: Colour, width: f32) -> Prim
 
 fn face(look: &ValueLook) -> Face {
     Face {
-        family: look.family.clone(),
+        family: String::new(),
         weight: look.weight,
     }
 }

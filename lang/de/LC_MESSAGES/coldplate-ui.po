@@ -2345,10 +2345,6 @@ msgid "Follows the input back to 0 once it has been there for the set number of 
 msgstr "Folgt dem Eingang zurück auf 0, sobald er die eingestellte Anzahl Sekunden lang dort liegt, die Sekunde des Abfallens mitgezählt."
 
 #: crates/coldplate-ui/src/controller/pages.rs
-msgid "Font"
-msgstr "Schriftart"
-
-#: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Font size"
 msgstr "Schriftgröße"
@@ -5766,8 +5762,8 @@ msgid "The input, held between a lower and an upper limit. Should the lower limi
 msgstr "Der Eingang, gehalten zwischen einem unteren und einem oberen Grenzwert. Liegt der untere Grenzwert über dem oberen, gilt der obere."
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "The interface is drawn with Slint and set in the Selawik typeface (SIL Open Font License 1.1)."
-msgstr "Die Oberfläche wird mit Slint gezeichnet und in der Schrift Selawik gesetzt (SIL Open Font License 1.1)."
+msgid "The interface is drawn with Slint and set in the Noto Sans typeface (SIL Open Font License 1.1)."
+msgstr "Die Oberfläche wird mit Slint gezeichnet und in der Schrift Noto Sans gesetzt (SIL Open Font License 1.1)."
 
 #: crates/coldplate-ui/src/controller/language.rs
 msgid "The language applies at once, here and in what the service writes. A text that has no translation yet is shown in English."

@@ -219,8 +219,8 @@ See [LICENSE](LICENSE).
 
 - The window is built with [Slint](https://slint.dev), used under the GPL
   version 3 only, so the packages are distributed under version 3.
-- The typeface is Selawik, under the SIL Open Font License 1.1
-  (`crates/coldplate-ui/ui/fonts/LICENSE-Selawik.txt`).
+- The typeface is Noto Sans, KDE Plasma's own, under the SIL Open Font
+  License 1.1 (`crates/coldplate-ui/ui/fonts/LICENSE-NotoSans.txt`).
 - The icons and sounds were made for this project and are under the same
   licence as the code.
 - [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists every crate the

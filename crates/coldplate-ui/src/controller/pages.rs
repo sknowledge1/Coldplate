@@ -478,7 +478,6 @@ fn properties(element: &Element, charts: &[String], controls: &[InputControl]) -
                 decimals_choice(look.decimals),
             ));
             if look.style != Style::Headline {
-                rows.push(text_row("family", &tr("Font"), &look.family));
                 rows.push(choice_row(
                     "weight",
                     &tr("Font weight"),
@@ -1019,7 +1018,6 @@ fn set_property(element: &mut Element, key: &str, text: &str) -> bool {
                         .clamp(6.0, 200.0)
                 }
                 "colour" => look.colour = colour.unwrap_or(look.colour),
-                "family" => look.family = text.trim().chars().take(80).collect(),
                 "weight" => {
                     if let Some(weight) = choice.and_then(|choice| WEIGHTS.get(choice)) {
                         look.weight = *weight;

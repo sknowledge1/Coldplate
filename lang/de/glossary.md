@@ -49,7 +49,7 @@ and changed where they differ.
   topic).
 - **Names stay as they are:** Coldplate, OCTO, Aqua Computer, product and
   company names, names of programs and of the desktop's parts that a text
-  names (GNOME, AppIndicator, systemd, Flatpak, Slint, Selawik), file
+  names (GNOME, AppIndicator, systemd, Flatpak, Slint, Noto Sans), file
   formats (CSV, XML, JSON), protocols (USB, MQTT, TLS, STARTTLS), the
   licence names. Compound words with a name take a hyphen:
   „Coldplate-Dienst“, „USB-ID“, „MQTT-Konto“, „E-Mail-Konto“.

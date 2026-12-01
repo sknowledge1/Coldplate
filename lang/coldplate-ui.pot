@@ -2333,10 +2333,6 @@ msgid "Follows the input back to 0 once it has been there for the set number of 
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
-msgid "Font"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Font size"
 msgstr ""
@@ -5750,7 +5746,7 @@ msgid "The input, held between a lower and an upper limit. Should the lower limi
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "The interface is drawn with Slint and set in the Selawik typeface (SIL Open Font License 1.1)."
+msgid "The interface is drawn with Slint and set in the Noto Sans typeface (SIL Open Font License 1.1)."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/language.rs
