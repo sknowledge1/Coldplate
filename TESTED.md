@@ -90,12 +90,12 @@ until it has been tested here.
 
 | Idea | Status | From |
 |---|---|---|
-| OCTO controller source 4 is the flow sensor | 🚧 | open-aqua |
-| OCTO overrides are not stored in the settings | 🚧 | aqdctl |
-| OCTO RGBpx effects `0x06` and `0x19` to `0x20` are stored but stay dark | 🚧 | aqdctl |
-| OCTO colour gradient `0x21`: fixed ends and colour list | 🚧 | aqdctl |
-| More RGBpx effect settings: start delay, interval, run time | 🚧 | aqdctl, aquacontrol (seen on a farbwerk 360) |
-| "Use the settings of another fan" copies its minimum and maximum (Coldplate says it resets them) | 🚧 | aqdctl |
+| OCTO controller source 4 is the flow sensor, offered on the fan page (read as 10 l/h per 1 °C, assumed) | 🧪 | open-aqua |
+| OCTO overrides are not stored in the settings (docs only) | 🧪 | aqdctl |
+| OCTO RGBpx effects `0x06` and `0x19` to `0x20` stay dark, so they are not offered | 🧪 | aqdctl |
+| OCTO colour gradient `0x21`: fixed ends, and adding a limit as recorded | 🧪 | aqdctl |
+| More RGBpx effect settings: start delay, interval, run time | 🧪 | aqdctl, aquacontrol |
+| What the Windows software writes when a fan is set to follow another: aqdctl says it copies the other fan's limits, Coldplate's notes say it resets them | 🚧 | aqdctl |
 | `coldplatectl` asks for `--force` before changing a pump output | 🚧 | aqdctl |
 | Put RGBpx settings back after the computer wakes | 🚧 | aquacontrol |
 | Hold alarms back for a moment after the computer wakes | 🚧 | aquacontrol |
