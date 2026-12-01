@@ -17,6 +17,7 @@ mod logchart;
 mod pages;
 mod placement;
 mod screenshot;
+mod shortcuts;
 mod taskbar;
 mod typed;
 mod update;
@@ -119,6 +120,13 @@ struct Cli {
         help = "Show the window light or dark, whatever is chosen in the settings"
     )]
     design: Option<FixedDesign>,
+    #[arg(
+        long,
+        value_name = "PERCENT",
+        value_parser = clap::value_parser!(u32).range(50..=300),
+        help = "Show the window at this zoom, whatever is chosen in the settings"
+    )]
+    zoom: Option<u32>,
     #[arg(
         long,
         value_name = "FILE",
@@ -247,6 +255,32 @@ fn start_updates(
         }
     });
     updater
+}
+
+fn hear(heard: shortcuts::Heard) {
+    use shortcuts::{Action, Heard};
+    let window = WINDOW.with(|slot| slot.borrow().as_ref().and_then(slint::Weak::upgrade));
+    let Some(window) = window else {
+        return;
+    };
+    CONTROLLER.with(|slot| {
+        let Some(controller) = slot.borrow().as_ref().map(Rc::clone) else {
+            return;
+        };
+        match heard {
+            Heard::Action(Action::Quit) => {
+                let _ = slint::quit_event_loop();
+            }
+            Heard::Action(Action::CloseWindow) => {
+                window
+                    .window()
+                    .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+            }
+            Heard::Action(action) => controller.borrow_mut().act(action),
+            Heard::Captured(binding) => controller.borrow_mut().captured(binding),
+            Heard::Zoom(steps) => controller.borrow_mut().zoom_by(steps),
+        }
+    });
 }
 
 fn raise_window(token: Option<String>) {
@@ -744,6 +778,15 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     let remembers = attended && !demo;
+    if let Some(zoom) = cli.zoom {
+        controller.borrow_mut().show_zoom_once(zoom);
+    }
+    if attended || cli.zoom.is_some() {
+        controller.borrow_mut().start_keys();
+        shortcuts::install(window.window(), |heard| {
+            let _ = slint::invoke_from_event_loop(move || hear(heard));
+        });
+    }
     window.window().on_close_requested({
         let window = window.as_weak();
         move || {

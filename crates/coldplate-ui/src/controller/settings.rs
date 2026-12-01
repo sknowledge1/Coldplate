@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -250,6 +251,9 @@ pub struct UiSettings {
     pub login_window: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tray_note_seen: bool,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub shortcuts: BTreeMap<String, Vec<String>>,
+    pub zoom: u32,
 }
 
 impl Default for UiSettings {
@@ -270,6 +274,8 @@ impl Default for UiSettings {
             login_service: false,
             login_window: false,
             tray_note_seen: false,
+            shortcuts: BTreeMap::new(),
+            zoom: 100,
         }
     }
 }
@@ -2018,6 +2024,10 @@ impl Controller {
                      the desktop is told to look again. A window that is open keeps the icon it was opened with.",
                 )
             }),
+        ]);
+        rows.extend(self.zoom_rows());
+        rows.extend(self.shortcut_rows());
+        rows.extend([
             heading_row(&tr("Overview Pages")),
             button_row(
                 "make-page",
@@ -2148,6 +2158,22 @@ impl Controller {
             }
             "make-page" => {
                 self.add_starter_page();
+                return;
+            }
+            "zoom" => {
+                match text {
+                    "0" => self.zoom_by(-1),
+                    "2" => self.zoom_by(1),
+                    _ => self.set_zoom(100),
+                }
+                return;
+            }
+            "reset-shortcuts" => {
+                self.reset_shortcuts();
+                return;
+            }
+            shortcut if shortcut.starts_with("shortcut:") => {
+                self.capture_shortcut(&shortcut["shortcut:".len()..]);
                 return;
             }
             "open-settings-folder" => {
@@ -2391,12 +2417,16 @@ impl Controller {
     }
 
     pub(super) fn show_notice(&mut self, kind: i32, path: &std::path::Path) {
+        self.show_notice_text(kind, &path.display().to_string());
+    }
+
+    pub(super) fn show_notice_text(&mut self, kind: i32, text: &str) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
         let app = window.global::<crate::App>();
         app.set_notice_kind(kind);
-        app.set_notice(path.display().to_string().into());
+        app.set_notice(text.into());
         let weak = window.as_weak();
         self.notice_timer.start(
             slint::TimerMode::SingleShot,

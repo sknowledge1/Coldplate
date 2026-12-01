@@ -781,7 +781,8 @@ export component HelpPage inherits Rectangle {
 
     PageScroll {
         Panel {
-            title: "Coldplate \{root.version}";
+            // i18n: heading of the Help page; {} is the version
+            title: @tr("About Coldplate {}", root.version);
             Label {
                 text: @tr("Coldplate is independent Linux fan and pump control for compatible Aqua Computer hardware. It is not made, endorsed or supported by Aqua Computer GmbH & Co. KG. Aqua Computer and OCTO are their trademarks.");
             }

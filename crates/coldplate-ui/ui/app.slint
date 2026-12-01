@@ -784,7 +784,7 @@ export component AppWindow inherits Window {
                         width: parent.width - 24px;
                         spacing: 2px;
                         Text {
-                            text: App.notice-kind == 1 ? @tr("Readings exported") : @tr("Screenshot");
+                            text: App.notice-kind == 1 ? @tr("Readings exported") : App.notice-kind == 2 ? @tr("Zoom") : @tr("Screenshot");
                             font-size: 13px;
                             font-weight: 600;
                             color: Theme.notice-text;

@@ -3,6 +3,7 @@ mod backup;
 pub(crate) mod curve;
 mod data;
 mod design;
+mod keys;
 mod language;
 mod overrides;
 mod pages;
@@ -187,6 +188,8 @@ pub struct Controller {
     data_folder: Option<PathBuf>,
     screenshot_folder: Option<PathBuf>,
     notice_timer: slint::Timer,
+    capturing: Option<crate::shortcuts::Action>,
+    text_scale: f32,
     overrides: Vec<FanOverride>,
     override_links: [bool; 3],
     override_pick: Option<usize>,
@@ -318,6 +321,8 @@ impl Controller {
             data_folder: None,
             screenshot_folder: None,
             notice_timer: slint::Timer::default(),
+            capturing: None,
+            text_scale: 1.0,
             overrides: Vec::new(),
             override_links: [false, true, false],
             override_pick: None,

@@ -265,6 +265,11 @@ msgstr ""
 msgid "A virtual sensor needs a name of at most {0} characters."
 msgstr ""
 
+#. heading of the Help page; {} is the version
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "About Coldplate {}"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "About This Installation"
 msgstr ""
@@ -314,6 +319,12 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Active Automation Modules"
+msgstr ""
+
+#. a keyboard shortcut's action: zoom back to 100 %
+#: crates/coldplate-ui/src/controller/keys.rs
+#: crates/coldplate-ui/src/shortcuts.rs
+msgid "Actual Size"
 msgstr ""
 
 #. button: makes a new virtual sensor or a new output action
@@ -466,7 +477,9 @@ msgid "Allow Access"
 msgstr ""
 
 #. a key held with another key, as a keyboard names it
+#. the Alt key, as written in this language
 #: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/shortcuts.rs
 msgid "Alt"
 msgstr ""
 
@@ -1165,6 +1178,11 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
+#. a keyboard shortcut's action, like the window's close button
+#: crates/coldplate-ui/src/shortcuts.rs
+msgid "Close Window"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app.slint
 msgid "Coldplate Desktop Page"
 msgstr ""
@@ -1478,6 +1496,10 @@ msgstr ""
 msgid "Copy Page"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/keys.rs
+msgid "Copying, pasting, duplicating, deleting and moving elements with the arrow keys while an overview page is being edited keep their keys: Ctrl+C, Ctrl+V, Ctrl+D, Delete."
+msgstr ""
+
 #. a sensor of the computer: the clock of one core of the processor; {0} is its number
 #: crates/coldplate-engine/src/host.rs
 msgid "Core #{0}"
@@ -1542,7 +1564,9 @@ msgid "Created with"
 msgstr ""
 
 #. a key held with another key, as a keyboard names it
+#. the Ctrl key, as written on keyboards in this language
 #: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/shortcuts.rs
 msgid "Ctrl"
 msgstr ""
 
@@ -1989,6 +2013,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Every LED in one colour."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/keys.rs
+msgid "Everything in the window is drawn at {0} % of the size the desktop asks for. Ctrl and the mouse wheel zoom as well. The zoom goes only as far as the window still fits on the screen."
 msgstr ""
 
 #. the name of a sound of the desktop's sound theme
@@ -2555,6 +2583,8 @@ msgstr ""
 msgid "Height in px"
 msgstr ""
 
+#. a keyboard shortcut's action: open the Help page
+#: crates/coldplate-ui/src/shortcuts.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Help"
 msgstr ""
@@ -2920,6 +2950,10 @@ msgstr ""
 #. a key of the keyboard
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Key"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/keys.rs
+msgid "Keyboard Shortcuts"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -3582,7 +3616,9 @@ msgid "No speed signal although the fan has power"
 msgstr ""
 
 #. what an output action does: nothing
+#. a keyboard shortcut's action has no keys
 #: crates/coldplate-ipc/src/play.rs
+#: crates/coldplate-ui/src/controller/keys.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "None"
 msgstr ""
@@ -4184,6 +4220,10 @@ msgstr ""
 msgid "Precision"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/keys.rs
+msgid "Press the new keys, or Esc to keep the old ones"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Problems the window had"
 msgstr ""
@@ -4300,6 +4340,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Quick View"
+msgstr ""
+
+#. a keyboard shortcut's action: end Coldplate's window, also when it stays in the tray
+#: crates/coldplate-ui/src/shortcuts.rs
+msgid "Quit"
 msgstr ""
 
 #. the last entry of the tray icon's menu: stops the service and closes the window
@@ -4477,6 +4522,10 @@ msgstr ""
 #. what a press of a button does to a value: it becomes what it starts with
 #: crates/coldplate-ipc/src/play.rs
 msgid "Reset"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/keys.rs
+msgid "Reset All Shortcuts"
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
@@ -4803,7 +4852,9 @@ msgstr ""
 msgid "Sets the value to"
 msgstr ""
 
+#. a keyboard shortcut's action: open the Settings page
 #: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/shortcuts.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Settings"
 msgstr ""
@@ -4830,7 +4881,9 @@ msgid "Shared memory, XML"
 msgstr ""
 
 #. a key held with another key, as a keyboard names it
+#. the Shift key, as written in this language
 #: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/shortcuts.rs
 msgid "Shift"
 msgstr ""
 
@@ -6688,8 +6741,23 @@ msgid "Yes"
 msgstr ""
 
 #. the tools of the log chart: zoom into a frame, move what is shown, put a line across or down, put a note, remove a line or note
+#. heading: how large everything in the window is drawn
+#: crates/coldplate-ui/src/controller/keys.rs
+#: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Zoom"
+msgstr ""
+
+#. a keyboard shortcut's action: make everything in the window larger
+#: crates/coldplate-ui/src/controller/keys.rs
+#: crates/coldplate-ui/src/shortcuts.rs
+msgid "Zoom In"
+msgstr ""
+
+#. a keyboard shortcut's action: make everything in the window smaller
+#: crates/coldplate-ui/src/controller/keys.rs
+#: crates/coldplate-ui/src/shortcuts.rs
+msgid "Zoom Out"
 msgstr ""
 
 #. a line of the event log: {0} says how weighty it is, such as "Warning", {1} what happened
@@ -7162,6 +7230,11 @@ msgstr ""
 #. why the readings of a value could not be written to a file
 #: crates/coldplate-engine/src/session.rs
 msgid "writing it went wrong"
+msgstr ""
+
+#. the window's zoom level; {0} is a number
+#: crates/coldplate-ui/src/controller/keys.rs
+msgid "{0} %"
 msgstr ""
 
 #. {0} is a controller output, {1} what the fan is given for it, {2} and {3} the fan's minimum and maximum power, all in whole percent
