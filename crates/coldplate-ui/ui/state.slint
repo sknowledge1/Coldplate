@@ -363,6 +363,7 @@ export global Octo {
     in property <bool> access-denied;
     in property <bool> allowing-access;
     in property <string> access-note;
+    in property <string> access-commands;
     callback allow-access();
     in property <string> serial;
     in property <string> firmware;
@@ -706,6 +707,7 @@ export global Play {
 
 export global Updates {
     in property <bool> shown;
+    in property <bool> from-store;
     in property <bool> automatic;
     in property <bool> can-switch;
     in property <string> detail;

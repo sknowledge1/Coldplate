@@ -1413,6 +1413,11 @@ impl Controller {
             let octo = window.global::<Octo>();
             octo.set_problem(device_problem_text(reason).into());
             octo.set_access_denied(access_denied(reason));
+            octo.set_access_commands(if coldplate_ipc::sandbox::host_closed() {
+                crate::access::commands().into()
+            } else {
+                SharedString::new()
+            });
         }
     }
 
@@ -1937,7 +1942,13 @@ fn access_denied(reason: &str) -> bool {
 }
 
 fn device_problem_text(reason: &str) -> String {
-    if access_denied(reason) {
+    if access_denied(reason) && coldplate_ipc::sandbox::host_closed() {
+        tr(
+            "An OCTO is plugged in, but this user is not allowed to open it.\n\
+             The udev rule that comes with Coldplate allows it, but from this Flatpak Coldplate cannot \
+             install it itself. Run these commands in a terminal, then unplug the OCTO and plug it in again.",
+        )
+    } else if access_denied(reason) {
         tr(
             "An OCTO is plugged in, but this user is not allowed to open it.\n\
              Allow access installs the udev rule that comes with Coldplate; it asks for an administrator password once.",

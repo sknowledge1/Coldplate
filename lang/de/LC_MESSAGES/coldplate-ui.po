@@ -480,6 +480,14 @@ msgstr ""
 "Ein OCTO ist angeschlossen, aber dieser Benutzer darf es nicht öffnen.\n"
 "„Zugriff erlauben“ installiert die udev-Regel, die Coldplate beiliegt; dabei wird einmal nach einem Administratorpasswort gefragt."
 
+#: crates/coldplate-ui/src/controller.rs
+msgid ""
+"An OCTO is plugged in, but this user is not allowed to open it.\n"
+"The udev rule that comes with Coldplate allows it, but from this Flatpak Coldplate cannot install it itself. Run these commands in a terminal, then unplug the OCTO and plug it in again."
+msgstr ""
+"Ein OCTO ist angeschlossen, aber dieser Benutzer darf es nicht öffnen.\n"
+"Die udev-Regel, die Coldplate beiliegt, erlaubt es; aus diesem Flatpak heraus kann Coldplate sie aber nicht selbst installieren. Führen Sie diese Befehle in einem Terminal aus, ziehen Sie dann das OCTO ab und stecken Sie es wieder ein."
+
 #: crates/coldplate-engine/src/session.rs
 msgid "An export holds at most {0} values."
 msgstr "Ein Export umfasst höchstens {0} Werte."
@@ -998,6 +1006,11 @@ msgstr "Auf den OCTO kann nicht geschrieben werden: {0}"
 
 #. a line of the event log; {0} is the line that was to go into the system's log
 #: crates/coldplate-engine/src/session.rs
+msgid "Cannot write to the system's log: this Flatpak finds no journal and may not start programs outside its sandbox. The line was: {0}"
+msgstr "In das Systemprotokoll kann nicht geschrieben werden: Dieses Flatpak findet kein Journal und darf keine Programme außerhalb seiner Sandbox starten. Die Zeile war: {0}"
+
+#. a line of the event log; {0} is the line that was to go into the system's log
+#: crates/coldplate-engine/src/session.rs
 msgid "Cannot write to the system's log: {0}"
 msgstr "Ins Systemprotokoll kann nicht geschrieben werden: {0}"
 
@@ -1428,6 +1441,7 @@ msgstr "Kühlmittel"
 msgid "Copper"
 msgstr "Kupfer"
 
+#: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Copy"
 msgstr "Kopieren"
@@ -3439,6 +3453,10 @@ msgstr "Neues Diagramm"
 msgid "New password"
 msgstr "Neues Passwort"
 
+#: crates/coldplate-ui/src/update.rs
+msgid "New versions of Coldplate come through the software centre it was installed from, together with your other applications."
+msgstr "Neue Versionen von Coldplate kommen über die Softwareverwaltung, aus der es installiert wurde, zusammen mit Ihren anderen Anwendungen."
+
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "No"
 msgstr "Nein"
@@ -5394,6 +5412,11 @@ msgstr "Die Farben des Bildschirms des Computers."
 msgid "The colours shift with the sound of the computer."
 msgstr "Die Farben verschieben sich mit dem Ton des Computers."
 
+#. a line of the event log; {0} is a command line
+#: crates/coldplate-engine/src/session.rs
+msgid "The command {0} ended with an error. This Flatpak may not run commands outside its sandbox, only programs inside it."
+msgstr "Der Befehl {0} endete mit einem Fehler. Dieses Flatpak darf keine Befehle außerhalb seiner Sandbox ausführen, nur Programme darin."
+
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The computer is going to sleep."
@@ -5610,6 +5633,10 @@ msgid "The name of a unit of your systemd, for example backup.service or backup.
 msgstr "Der Name einer Unit Ihres systemd, zum Beispiel backup.service oder backup.timer. Sie wird gestartet wie mit systemctl --user start, auch aus dem Flatpak heraus."
 
 #: crates/coldplate-ui/src/controller/play.rs
+msgid "The name of a unit of your systemd, for example backup.service or backup.timer. This Flatpak may not start programs outside its sandbox, so the unit does not start; the event log says so."
+msgstr "Der Name einer Unit Ihres systemd, zum Beispiel backup.service oder backup.timer. Dieses Flatpak darf keine Programme außerhalb seiner Sandbox starten, daher startet die Unit nicht; das Ereignisprotokoll vermerkt es."
+
+#: crates/coldplate-ui/src/controller/play.rs
 msgid "The name of the program as the system lists it, for example \"steam\" or \"blender\". Installed as a Flatpak, Coldplate cannot see the programs that run outside it."
 msgstr "Der Name des Programms, wie das System ihn führt, zum Beispiel „steam“ oder „blender“. Als Flatpak installiert, sieht Coldplate keine Programme, die außerhalb des Flatpaks laufen."
 
@@ -5712,6 +5739,11 @@ msgstr "Das gespeicherte Profil ist beschädigt: {0}"
 #: crates/coldplate-engine/src/session.rs
 msgid "The systemd unit {0} did not start."
 msgstr "Die systemd-Unit {0} ist nicht gestartet."
+
+#. a line of the event log; {0} is the name of a unit of systemd
+#: crates/coldplate-engine/src/session.rs
+msgid "The systemd unit {0} did not start: this Flatpak may not start programs outside its sandbox."
+msgstr "Die systemd-Unit {0} ist nicht gestartet: Dieses Flatpak darf keine Programme außerhalb seiner Sandbox starten."
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "The tangent of A; A is an angle in radians."
@@ -5861,6 +5893,18 @@ msgstr "Diese Teile werden ausgeschaltet, um zu finden, was den Dienst am Laufen
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Thickness"
 msgstr "Stärke"
+
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "This Flatpak finds no journal and may not start programs outside its sandbox, so the message cannot reach the system's log."
+msgstr "Dieses Flatpak findet kein Journal und darf keine Programme außerhalb seiner Sandbox starten, daher kann die Meldung das Systemprotokoll nicht erreichen."
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "This Flatpak may not look outside its sandbox, so the rule sees only Coldplate's own programs."
+msgstr "Dieses Flatpak darf nicht über seine Sandbox hinaussehen, daher sieht die Regel nur die eigenen Programme von Coldplate."
+
+#: crates/coldplate-engine/src/session.rs
+msgid "This Flatpak may not look outside its sandbox: checks for a running program see only Coldplate's own programs."
+msgstr "Dieses Flatpak darf nicht über seine Sandbox hinaussehen: Prüfungen auf ein laufendes Programm sehen nur die eigenen Programme von Coldplate."
 
 #. {} is the serial number of the device a backup file was made from
 #: crates/coldplate-ui/ui/system-page.slint

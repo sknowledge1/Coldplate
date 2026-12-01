@@ -20,6 +20,7 @@ const FIRST_CHECK: Duration = Duration::from_secs(15);
 const CHECK_EVERY: Duration = Duration::from_secs(4 * 60 * 60);
 const MARKER: &str = "update-installed.json";
 pub const SWITCH_OFF: &str = "COLDPLATE_DISABLE_AUTO_UPDATE";
+const GITHUB_BUNDLE: bool = option_env!("COLDPLATE_GITHUB_BUNDLE").is_some();
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Phase {
@@ -110,7 +111,17 @@ impl Updater {
     }
 }
 
+fn from_store() -> bool {
+    std::env::var_os("FLATPAK_ID").is_some() && !GITHUB_BUNDLE
+}
+
 pub fn off_reason() -> Option<String> {
+    if from_store() {
+        return Some(tr(
+            "New versions of Coldplate come through the software centre it was installed from, \
+             together with your other applications.",
+        ));
+    }
     if std::env::var_os(SWITCH_OFF).is_some() {
         // i18n: {0} is the name of an environment variable
         return Some(trf(
@@ -129,7 +140,7 @@ pub fn off_reason() -> Option<String> {
 
 fn kind() -> Option<Kind> {
     if std::env::var_os("FLATPAK_ID").is_some() {
-        return Some(Kind::Flatpak);
+        return GITHUB_BUNDLE.then_some(Kind::Flatpak);
     }
     let mounted = std::env::var_os("APPDIR")?;
     let image = std::env::var_os("APPIMAGE")?;
@@ -702,6 +713,7 @@ pub fn show(window: &crate::AppWindow, status: &Status) {
         _ => String::new(),
     };
     updates.set_shown(true);
+    updates.set_from_store(status.phase == Phase::Off && from_store());
     updates.set_can_switch(status.phase != Phase::Off);
     updates.set_detail(detail.into());
     updates.set_action(action.into());

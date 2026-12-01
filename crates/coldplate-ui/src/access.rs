@@ -4,11 +4,24 @@ use std::process::{Command, Stdio};
 const RULE: &str = include_str!("../../../packaging/udev/70-coldplate.rules");
 const INSTALL: &str = include_str!("../../../packaging/udev/install-udev-rule.sh");
 const PROMPT_CLOSED: i32 = 126;
+const RULE_FILE: &str = "/etc/udev/rules.d/70-coldplate.rules";
 
 pub enum Refused {
     NoPkexec,
     PromptClosed,
     Failed(String),
+}
+
+pub fn commands() -> String {
+    let rules: Vec<&str> = RULE
+        .lines()
+        .filter(|line| !line.trim().is_empty() && !line.starts_with('#'))
+        .collect();
+    format!(
+        "sudo tee {RULE_FILE} >/dev/null <<'EOF'\n{}\nEOF\n\
+         sudo udevadm control --reload-rules && sudo udevadm trigger",
+        rules.join("\n")
+    )
 }
 
 fn command(sandboxed: bool) -> Command {
