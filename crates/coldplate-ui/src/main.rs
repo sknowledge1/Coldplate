@@ -256,12 +256,27 @@ fn show_window(toggle: bool) {
         let result = if toggle && window.window().is_visible() {
             window.hide()
         } else {
+            drop_unshown_surface(&window);
             window.show()
         };
         if let Err(error) = result {
             eprintln!("coldplate: cannot show or hide the window: {error}");
         }
     });
+}
+
+// Slint makes the Wayland surface of a window it has never shown, and show() then leaves it unmapped.
+fn drop_unshown_surface(window: &AppWindow) {
+    use slint::winit_030::WinitWindowAccessor as _;
+    use slint::winit_030::winit::platform::wayland::WindowExtWayland as _;
+
+    let wayland = window
+        .window()
+        .with_winit_window(|winit| winit.xdg_toplevel().is_some());
+    if wayland == Some(true) && !window.window().is_visible() {
+        let _ = window.show();
+        let _ = window.hide();
+    }
 }
 
 fn grant(wish: &tray::Wish) {
@@ -768,7 +783,11 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     });
     let (_, starts_hidden) = controller.borrow().stays_in_tray();
-    if !starts_hidden || choice::held_back() {
+    // A launcher hands over a token; the start at login has none.
+    let launched = ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"]
+        .iter()
+        .any(|name| std::env::var_os(name).is_some());
+    if !starts_hidden || launched || choice::held_back() {
         window.show()?;
     }
     slint::run_event_loop_until_quit()?;
