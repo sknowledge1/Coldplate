@@ -16,3 +16,6 @@ __pycache__/
 
 # Scratch checkouts of the tools that work on this repository
 /.claude/
+
+# Customer-workflow test scripts and their results; kept on this machine only
+/customer_uses/
