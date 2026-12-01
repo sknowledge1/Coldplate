@@ -1,0 +1,740 @@
+// Parts of this file are derived from aquacontrol (https://github.com/raffaele-90/aquacontrol,
+// commit 2299824), Copyright Raffaele Schiavone, licensed GPL-3.0.
+
+use std::cmp::Reverse;
+use std::fmt;
+use std::str::FromStr;
+
+use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+use crate::checksum::{report_checksum_is_valid, seal_report};
+use crate::octo::{Effect, brightness_byte};
+
+pub const CONTROLLER_COUNT: usize = 20;
+pub const STRIP_COUNT: usize = 4;
+pub const PARAMETER_COUNT: usize = 9;
+pub const PALETTE_COLOURS: usize = 6;
+pub const PARAMETER_LIMIT: i32 = 100;
+pub const FIRST_LED_LIMIT: i32 = STRIP_LEDS - CONTROLLER_LEDS;
+
+const STRIP_LEDS: i32 = 90;
+const CONTROLLER_LEDS: i32 = 15;
+
+const STRUCTURE_VERSION: u16 = 1;
+const STRUCTURE_VERSION_OFFSET: usize = 0x01;
+const BRIGHTNESS_OFFSET: usize = 16;
+const RECORDS_OFFSET: usize = 19;
+const RECORD_LEN: usize = 70;
+const EFFECT_AT: usize = 1;
+const FLAGS_AT: usize = 5;
+const PARAMETERS_AT: usize = 22;
+const PALETTE_AT: usize = 46;
+const ROUTES_OFFSET: usize = 1419;
+const ROUTE_LEN: usize = 3;
+const ROUTES_END: usize = ROUTES_OFFSET + ROUTE_LEN * CONTROLLER_COUNT;
+
+pub const EFFECTS: [Effect; 16] = [
+    Effect::SingleColour,
+    Effect::Breathing,
+    Effect::RotatingRainbow,
+    Effect::Blinking,
+    Effect::ColourChange,
+    Effect::Sequence,
+    Effect::Scanner,
+    Effect::Laser,
+    Effect::Wave,
+    Effect::ColourSequence,
+    Effect::ColourShift,
+    Effect::Flame,
+    Effect::Rain,
+    Effect::Snowfall,
+    Effect::Stardust,
+    Effect::SwipingRainbow,
+];
+
+fn effect_of(raw: i32) -> Option<Effect> {
+    let code = u8::try_from(raw).ok()?;
+    EFFECTS.into_iter().find(|effect| effect.code() == code)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Controller(u8);
+
+impl Controller {
+    pub fn new(index: usize) -> Option<Self> {
+        (index < CONTROLLER_COUNT).then_some(Self(index as u8))
+    }
+
+    pub fn from_number(number: usize) -> Option<Self> {
+        number.checked_sub(1).and_then(Self::new)
+    }
+
+    pub fn index(self) -> usize {
+        usize::from(self.0)
+    }
+
+    pub fn number(self) -> usize {
+        self.index() + 1
+    }
+
+    pub fn all() -> impl Iterator<Item = Self> {
+        (0..CONTROLLER_COUNT).map(|index| Self(index as u8))
+    }
+
+    fn record(self) -> usize {
+        RECORDS_OFFSET + RECORD_LEN * self.index()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LedField {
+    Strip,
+    FirstLed,
+    Effect,
+    Flags,
+    Parameter(u8),
+    Colour(u8),
+    Intensity(u8),
+}
+
+impl LedField {
+    fn all() -> Vec<Self> {
+        let mut all = vec![Self::Strip, Self::FirstLed, Self::Effect, Self::Flags];
+        all.extend((0..PARAMETER_COUNT as u8).map(Self::Parameter));
+        for colour in 0..PALETTE_COLOURS as u8 {
+            all.extend([Self::Colour(colour), Self::Intensity(colour)]);
+        }
+        all
+    }
+
+    fn in_record(self) -> Option<Bytes> {
+        Some(match self {
+            Self::Strip | Self::FirstLed => return None,
+            Self::Effect => Bytes::U8(EFFECT_AT),
+            Self::Flags => Bytes::U8(FLAGS_AT),
+            Self::Parameter(index) => Bytes::U16(PARAMETERS_AT + 2 * usize::from(index)),
+            Self::Colour(colour) => Bytes::Grb(PALETTE_AT + 4 * usize::from(colour) + 1),
+            Self::Intensity(colour) => Bytes::U8(PALETTE_AT + 4 * usize::from(colour)),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Bytes {
+    U8(usize),
+    U16(usize),
+    Grb(usize),
+}
+
+impl Bytes {
+    fn at(self, base: usize) -> Self {
+        match self {
+            Self::U8(at) => Self::U8(base + at),
+            Self::U16(at) => Self::U16(base + at),
+            Self::Grb(at) => Self::Grb(base + at),
+        }
+    }
+
+    fn span(self) -> (usize, usize) {
+        match self {
+            Self::U8(at) => (at, 1),
+            Self::U16(at) => (at, 2),
+            Self::Grb(at) => (at, 3),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Setting {
+    Brightness,
+    Led(Controller, LedField),
+}
+
+impl Setting {
+    fn bytes(self) -> Option<Bytes> {
+        match self {
+            Self::Brightness => Some(Bytes::U8(BRIGHTNESS_OFFSET)),
+            Self::Led(controller, field) => {
+                field.in_record().map(|bytes| bytes.at(controller.record()))
+            }
+        }
+    }
+
+    pub fn range(self) -> (i32, i32) {
+        match self {
+            Self::Brightness => (0, 255),
+            Self::Led(_, field) => match field {
+                LedField::Strip => (0, STRIP_COUNT as i32 - 1),
+                LedField::FirstLed => (0, FIRST_LED_LIMIT),
+                LedField::Effect | LedField::Flags | LedField::Intensity(_) => (0, 255),
+                LedField::Parameter(_) => (0, PARAMETER_LIMIT),
+                LedField::Colour(_) => (0, 0xFF_FFFF),
+            },
+        }
+    }
+
+    pub fn accepts(self, raw: i32) -> bool {
+        let (low, high) = self.range();
+        match self {
+            Self::Led(_, LedField::Effect) => effect_of(raw).is_some(),
+            _ => (low..=high).contains(&raw),
+        }
+    }
+
+    pub fn unit(self) -> &'static str {
+        match self {
+            Self::Brightness => "%",
+            Self::Led(..) => "",
+        }
+    }
+
+    pub fn format(self, raw: i32) -> String {
+        match self {
+            Self::Brightness => ((raw * 100 + 127) / 255).to_string(),
+            Self::Led(_, LedField::Effect) => match effect_of(raw) {
+                _ if raw == 0 => "none".to_string(),
+                Some(effect) => effect.key().to_string(),
+                None => raw.to_string(),
+            },
+            Self::Led(_, LedField::Colour(_)) => format!("#{raw:06x}"),
+            Self::Led(..) => raw.to_string(),
+        }
+    }
+
+    pub fn parse(self, text: &str) -> Result<i32, ParseValueError> {
+        let text = text.trim();
+        let raw = match self {
+            Self::Brightness => {
+                let percent = whole_number(text)?;
+                if !(0..=100).contains(&percent) {
+                    return Err(ParseValueError::OutOfRange);
+                }
+                brightness_byte(f64::from(percent))
+            }
+            Self::Led(_, LedField::Effect) => {
+                let effect = Effect::from_key(text).ok_or(ParseValueError::UnknownName)?;
+                i32::from(effect.code())
+            }
+            Self::Led(_, LedField::Colour(_)) => {
+                let digits = text.strip_prefix('#').unwrap_or(text);
+                if digits.len() != 6 || !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                    return Err(ParseValueError::NotAColour);
+                }
+                i32::from_str_radix(digits, 16).map_err(|_| ParseValueError::NotAColour)?
+            }
+            Self::Led(..) => whole_number(text)?,
+        };
+        if self.accepts(raw) {
+            Ok(raw)
+        } else if matches!(self, Self::Led(_, LedField::Effect)) {
+            Err(ParseValueError::UnknownName)
+        } else {
+            Err(ParseValueError::OutOfRange)
+        }
+    }
+
+    pub fn all() -> Vec<Self> {
+        let mut all = vec![Self::Brightness];
+        for controller in Controller::all() {
+            all.extend(
+                LedField::all()
+                    .into_iter()
+                    .map(|field| Self::Led(controller, field)),
+            );
+        }
+        all
+    }
+}
+
+fn whole_number(text: &str) -> Result<i32, ParseValueError> {
+    let (negative, digits) = match text.strip_prefix('-') {
+        Some(digits) => (true, digits),
+        None => (false, text.strip_prefix('+').unwrap_or(text)),
+    };
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(ParseValueError::NotANumber);
+    }
+    if negative && digits.bytes().any(|byte| byte != b'0') {
+        return Err(ParseValueError::OutOfRange);
+    }
+    digits.parse().map_err(|_| ParseValueError::OutOfRange)
+}
+
+impl fmt::Display for Setting {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Brightness => f.write_str("rgbpx.brightness"),
+            Self::Led(controller, field) => {
+                write!(f, "rgbpx.led{}.", controller.number())?;
+                match field {
+                    LedField::Strip => f.write_str("strip"),
+                    LedField::FirstLed => f.write_str("first-led"),
+                    LedField::Effect => f.write_str("effect"),
+                    LedField::Flags => f.write_str("flags"),
+                    LedField::Parameter(index) => write!(f, "p{}", index + 1),
+                    LedField::Colour(colour) => write!(f, "colour{}", colour + 1),
+                    LedField::Intensity(colour) => write!(f, "colour{}.intensity", colour + 1),
+                }
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParseSettingError(String);
+
+impl fmt::Display for ParseSettingError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "the farbwerk 360 has no setting called {:?}", self.0)
+    }
+}
+
+impl std::error::Error for ParseSettingError {}
+
+impl FromStr for Setting {
+    type Err = ParseSettingError;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let numbered = |text: &str, prefix: &str, count: usize| {
+            let digits = text.strip_prefix(prefix)?;
+            let number: usize = digits.parse().ok()?;
+            (digits.bytes().all(|byte| byte.is_ascii_digit()) && (1..=count).contains(&number))
+                .then(|| number - 1)
+        };
+        let parts: Vec<&str> = text.split('.').collect();
+        let setting = match parts.as_slice() {
+            ["rgbpx", "brightness"] => Some(Self::Brightness),
+            ["rgbpx", controller, field @ ..] => numbered(controller, "led", CONTROLLER_COUNT)
+                .and_then(Controller::new)
+                .zip(match field {
+                    ["strip"] => Some(LedField::Strip),
+                    ["first-led"] => Some(LedField::FirstLed),
+                    ["effect"] => Some(LedField::Effect),
+                    ["flags"] => Some(LedField::Flags),
+                    [colour] if colour.starts_with("colour") => {
+                        numbered(colour, "colour", PALETTE_COLOURS)
+                            .map(|colour| LedField::Colour(colour as u8))
+                    }
+                    [parameter] => numbered(parameter, "p", PARAMETER_COUNT)
+                        .map(|index| LedField::Parameter(index as u8)),
+                    [colour, "intensity"] => numbered(colour, "colour", PALETTE_COLOURS)
+                        .map(|colour| LedField::Intensity(colour as u8)),
+                    _ => None,
+                })
+                .map(|(controller, field)| Self::Led(controller, field)),
+            _ => None,
+        };
+        setting.ok_or_else(|| ParseSettingError(text.to_string()))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParseValueError {
+    NotANumber,
+    NotAColour,
+    UnknownName,
+    OutOfRange,
+}
+
+impl fmt::Display for ParseValueError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NotANumber => "not a whole number",
+            Self::NotAColour => "not a colour of the form #rrggbb",
+            Self::UnknownName => "not one of the effects the farbwerk 360 is known to have",
+            Self::OutOfRange => "outside the range this setting accepts",
+        })
+    }
+}
+
+impl std::error::Error for ParseValueError {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Route {
+    pub controller: Controller,
+    pub strip: u8,
+    pub first_led: u8,
+}
+
+impl Route {
+    fn order(&self) -> (u8, Reverse<Controller>) {
+        (self.strip, Reverse(self.controller))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsError {
+    WrongLength { expected: usize, found: usize },
+    WrongReportId { expected: u8, found: u8 },
+    WrongChecksum,
+    UnknownStructure { found: u16 },
+}
+
+impl fmt::Display for SettingsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::WrongLength { expected, found } => {
+                write!(
+                    f,
+                    "expected a settings report of {expected} bytes, found {found}"
+                )
+            }
+            Self::WrongReportId { expected, found } => {
+                write!(f, "expected report ID {expected:#04x}, found {found:#04x}")
+            }
+            Self::WrongChecksum => f.write_str("the settings report has a wrong checksum"),
+            Self::UnknownStructure { found } => write!(
+                f,
+                "the settings use structure version {found}, but only version \
+                 {STRUCTURE_VERSION} is understood"
+            ),
+        }
+    }
+}
+
+impl std::error::Error for SettingsError {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetError {
+    OutOfRange { setting: Setting, value: i32 },
+    NotInUse(Controller),
+    RoutesNotUnderstood,
+}
+
+impl fmt::Display for SetError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::OutOfRange { setting, value } => {
+                write!(f, "{setting} cannot be set to {value}")
+            }
+            Self::NotInUse(controller) => write!(
+                f,
+                "LED controller {} is not in use; adding controllers is not built yet",
+                controller.number()
+            ),
+            Self::RoutesNotUnderstood => f.write_str(
+                "the table that places the LED controllers on the strips is not in the form \
+                 Coldplate knows, so nothing is changed",
+            ),
+        }
+    }
+}
+
+impl std::error::Error for SetError {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Difference {
+    pub setting: Setting,
+    pub from: Option<i32>,
+    pub to: Option<i32>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Settings {
+    report: Vec<u8>,
+}
+
+impl fmt::Debug for Settings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Settings").finish_non_exhaustive()
+    }
+}
+
+impl Settings {
+    pub fn from_report(report: &[u8]) -> Result<Self, SettingsError> {
+        if report.len() != SETTINGS_REPORT_LEN {
+            return Err(SettingsError::WrongLength {
+                expected: SETTINGS_REPORT_LEN,
+                found: report.len(),
+            });
+        }
+        if report[0] != SETTINGS_REPORT_ID {
+            return Err(SettingsError::WrongReportId {
+                expected: SETTINGS_REPORT_ID,
+                found: report[0],
+            });
+        }
+        if !report_checksum_is_valid(report) {
+            return Err(SettingsError::WrongChecksum);
+        }
+        let structure = u16::from_be_bytes([
+            report[STRUCTURE_VERSION_OFFSET],
+            report[STRUCTURE_VERSION_OFFSET + 1],
+        ]);
+        if structure != STRUCTURE_VERSION {
+            return Err(SettingsError::UnknownStructure { found: structure });
+        }
+        Ok(Self {
+            report: report.to_vec(),
+        })
+    }
+
+    pub fn as_report(&self) -> &[u8] {
+        &self.report
+    }
+
+    pub fn routes(&self) -> Option<Vec<Route>> {
+        let table = &self.report[ROUTES_OFFSET..ROUTES_END];
+        let mut routes: Vec<Route> = Vec::new();
+        for (index, record) in table.chunks(ROUTE_LEN).enumerate() {
+            if record[0] == 0 {
+                return table[ROUTE_LEN * index..]
+                    .iter()
+                    .all(|&byte| byte == 0)
+                    .then_some(routes);
+            }
+            let controller = Controller::from_number(usize::from(record[0]))?;
+            if routes.iter().any(|route| route.controller == controller)
+                || usize::from(record[1]) >= STRIP_COUNT
+                || i32::from(record[2]) >= STRIP_LEDS
+            {
+                return None;
+            }
+            routes.push(Route {
+                controller,
+                strip: record[1],
+                first_led: record[2],
+            });
+        }
+        Some(routes)
+    }
+
+    pub fn in_use(&self, controller: Controller) -> bool {
+        self.routes()
+            .is_some_and(|routes| routes.iter().any(|route| route.controller == controller))
+    }
+
+    pub fn get(&self, setting: Setting) -> Option<i32> {
+        let report = &self.report;
+        match setting.bytes() {
+            Some(Bytes::U8(at)) => Some(i32::from(report[at])),
+            Some(Bytes::U16(at)) => {
+                Some(i32::from(u16::from_be_bytes([report[at], report[at + 1]])))
+            }
+            Some(Bytes::Grb(at)) => {
+                let (green, red, blue) = (report[at], report[at + 1], report[at + 2]);
+                Some(i32::from_be_bytes([0, red, green, blue]))
+            }
+            None => {
+                let Setting::Led(controller, field) = setting else {
+                    return None;
+                };
+                let routes = self.routes()?;
+                let route = routes.iter().find(|route| route.controller == controller)?;
+                Some(i32::from(if field == LedField::Strip {
+                    route.strip
+                } else {
+                    route.first_led
+                }))
+            }
+        }
+    }
+
+    pub fn set(&mut self, setting: Setting, value: i32) -> Result<(), SetError> {
+        if !setting.accepts(value) {
+            return Err(SetError::OutOfRange { setting, value });
+        }
+        if let Setting::Led(controller, field) = setting {
+            let mut routes = self.routes().ok_or(SetError::RoutesNotUnderstood)?;
+            if !routes.is_sorted_by_key(Route::order) {
+                return Err(SetError::RoutesNotUnderstood);
+            }
+            let route = routes
+                .iter_mut()
+                .find(|route| route.controller == controller)
+                .ok_or(SetError::NotInUse(controller))?;
+            match field {
+                LedField::Strip => route.strip = value as u8,
+                LedField::FirstLed => route.first_led = value as u8,
+                _ => {}
+            }
+            routes.sort_by_key(Route::order);
+            for (index, route) in routes.iter().enumerate() {
+                let at = ROUTES_OFFSET + ROUTE_LEN * index;
+                self.report[at..at + ROUTE_LEN].copy_from_slice(&[
+                    route.controller.number() as u8,
+                    route.strip,
+                    route.first_led,
+                ]);
+            }
+        }
+        let report = &mut self.report;
+        match setting.bytes() {
+            Some(Bytes::U8(at)) => report[at] = value as u8,
+            Some(Bytes::U16(at)) => {
+                report[at..at + 2].copy_from_slice(&(value as u16).to_be_bytes());
+            }
+            Some(Bytes::Grb(at)) => {
+                let [_, red, green, blue] = value.to_be_bytes();
+                report[at..at + 3].copy_from_slice(&[green, red, blue]);
+            }
+            None => {}
+        }
+        seal_report(report);
+        Ok(())
+    }
+
+    pub fn differences(&self, other: &Self) -> Vec<Difference> {
+        Setting::all()
+            .into_iter()
+            .filter_map(|setting| {
+                let (from, to) = (self.get(setting), other.get(setting));
+                (from != to).then_some(Difference { setting, from, to })
+            })
+            .collect()
+    }
+
+    pub fn unexplained_differences(&self, other: &Self) -> Vec<usize> {
+        let mut known = vec![false; SETTINGS_REPORT_LEN];
+        for setting in Setting::all() {
+            if let Some(bytes) = setting.bytes() {
+                let (start, len) = bytes.span();
+                known[start..start + len].fill(true);
+            }
+        }
+        let placed = |settings: &Self| {
+            let mut routes = settings.routes()?;
+            routes.sort_by_key(|route| route.controller);
+            Some(routes)
+        };
+        if let (Some(mine), Some(theirs)) = (placed(self), placed(other))
+            && mine != theirs
+        {
+            known[ROUTES_OFFSET..ROUTES_END].fill(true);
+        }
+        (0..SETTINGS_REPORT_LEN - 2)
+            .filter(|&offset| self.report[offset] != other.report[offset] && !known[offset])
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SINGLE_COLOUR: &str = "0f01f0000000ffff0a0f0000006400ff0000006400ff000000000000000000000000000000000000000000000000ff000000ff00ff00ff00ff00ff00ff00ff00ff00ff00ff00";
+
+    fn bytes(hex: &str) -> Vec<u8> {
+        let hex: String = hex.split_whitespace().collect();
+        (0..hex.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&hex[at..at + 2], 16).unwrap())
+            .collect()
+    }
+
+    fn report(routes: &[[u8; 3]]) -> Vec<u8> {
+        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
+        report[..19].copy_from_slice(&bytes("03 0001 0200a9 00000000000000000000 ff 0000"));
+        for route in routes {
+            let record = Controller::from_number(usize::from(route[0]))
+                .unwrap()
+                .record();
+            report[record..record + RECORD_LEN].copy_from_slice(&bytes(SINGLE_COLOUR));
+        }
+        for (index, route) in routes.iter().enumerate() {
+            let at = ROUTES_OFFSET + ROUTE_LEN * index;
+            report[at..at + ROUTE_LEN].copy_from_slice(route);
+        }
+        seal_report(&mut report);
+        report
+    }
+
+    fn led(controller: usize, field: &str) -> Setting {
+        format!("rgbpx.led{controller}.{field}").parse().unwrap()
+    }
+
+    #[track_caller]
+    fn assert_writes(changes: &[(Setting, &str)], expected: &[(usize, &[u8])]) {
+        let before = Settings::from_report(&report(&[[2, 0, 0], [1, 0, 30]])).unwrap();
+        let mut after = before.clone();
+        for &(setting, text) in changes {
+            after.set(setting, setting.parse(text).unwrap()).unwrap();
+        }
+        let mut wanted = before.as_report().to_vec();
+        for &(offset, bytes) in expected {
+            wanted[offset..offset + bytes.len()].copy_from_slice(bytes);
+        }
+        seal_report(&mut wanted);
+        assert_eq!(after.as_report(), &wanted[..]);
+        assert!(Settings::from_report(after.as_report()).is_ok());
+    }
+
+    #[test]
+    fn a_change_writes_only_its_own_bytes() {
+        let second = RECORDS_OFFSET + RECORD_LEN;
+        assert_writes(
+            &[(led(2, "colour1"), "#ff8800")],
+            &[(second + 47, &[0x88, 0xFF, 0x00])],
+        );
+        assert_writes(
+            &[
+                (led(2, "colour3"), "0a0b0c"),
+                (led(2, "colour3.intensity"), "128"),
+            ],
+            &[(second + 54, &[0x80, 0x0B, 0x0A, 0x0C])],
+        );
+        assert_writes(
+            &[
+                (led(2, "effect"), "wave"),
+                (led(2, "flags"), "130"),
+                (led(2, "p1"), "25"),
+                (led(2, "p8"), "100"),
+            ],
+            &[
+                (second + 1, &[0x0A]),
+                (second + 5, &[0x82]),
+                (second + 22, &[0x00, 0x19]),
+                (second + 36, &[0x00, 0x64]),
+            ],
+        );
+        assert_writes(&[(Setting::Brightness, "50")], &[(16, &[127])]);
+    }
+
+    #[test]
+    fn moving_a_controller_keeps_the_table_in_its_order() {
+        assert_writes(
+            &[(led(1, "first-led"), "75")],
+            &[(ROUTES_OFFSET + 3, &[1, 0, 75])],
+        );
+        assert_writes(
+            &[(led(2, "strip"), "3")],
+            &[(ROUTES_OFFSET, &[1, 0, 30, 2, 3, 0])],
+        );
+    }
+
+    #[test]
+    fn values_the_device_must_not_be_given_are_refused() {
+        for (setting, text) in [
+            (led(1, "p1"), "101"),
+            (led(1, "p9"), "-1"),
+            (led(1, "first-led"), "76"),
+            (led(1, "strip"), "4"),
+            (led(1, "effect"), "sound-bars"),
+            (led(1, "effect"), "none"),
+            (led(1, "flags"), "256"),
+            (led(1, "colour1"), "#12345"),
+            (Setting::Brightness, "101"),
+        ] {
+            assert!(setting.parse(text).is_err(), "{setting} = {text}");
+        }
+        let mut settings = Settings::from_report(&report(&[[2, 0, 0], [1, 0, 30]])).unwrap();
+        assert_eq!(
+            settings.set(led(3, "effect"), 0x0A),
+            Err(SetError::NotInUse(Controller::from_number(3).unwrap()))
+        );
+        assert_eq!(
+            settings.set(led(1, "effect"), 0x15),
+            Err(SetError::OutOfRange {
+                setting: led(1, "effect"),
+                value: 0x15
+            })
+        );
+        let mut unsorted = Settings::from_report(&report(&[[1, 0, 30], [2, 0, 0]])).unwrap();
+        assert_eq!(
+            unsorted.set(led(1, "p1"), 10),
+            Err(SetError::RoutesNotUnderstood)
+        );
+        assert!("rgbpx.led21.effect".parse::<Setting>().is_err());
+        assert!("rgbpx.led1.p10".parse::<Setting>().is_err());
+        assert!("rgbpx.led1.colour7".parse::<Setting>().is_err());
+    }
+}
