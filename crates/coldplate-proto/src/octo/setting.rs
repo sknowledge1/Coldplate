@@ -93,6 +93,7 @@ const CHANNEL: usize = 0x5B;
 const CHANNEL_LEN: usize = 0x55;
 
 const SOURCE_NONE: i32 = 0xFFFF;
+const SOURCE_FLOW: usize = 4;
 const SOURCE_FIRST_SOFTWARE_SENSOR: usize = 5;
 
 const MODE_NAMES: [&str; 3] = ["power-preset", "target-temperature", "curve"];
@@ -301,6 +302,7 @@ impl Setting {
             Kind::Source => match usize::try_from(raw) {
                 _ if raw == SOURCE_NONE => "none".to_string(),
                 Ok(source) if source < TemperatureSensor::COUNT => format!("sensor{}", source + 1),
+                Ok(SOURCE_FLOW) => "flow".to_string(),
                 Ok(source)
                     if (SOURCE_FIRST_SOFTWARE_SENSOR
                         ..SOURCE_FIRST_SOFTWARE_SENSOR + SoftwareSensor::COUNT)
@@ -353,6 +355,8 @@ impl Setting {
             Kind::Source => {
                 if text == "none" {
                     SOURCE_NONE
+                } else if text == "flow" {
+                    SOURCE_FLOW as i32
                 } else if let Some(sensor) =
                     numbered(text, "sensor").and_then(TemperatureSensor::from_number)
                 {

@@ -892,16 +892,34 @@ impl LedRecord {
         if count >= limits.most {
             return false;
         }
+        let gradient = self.known_effect() == Some(Effect::ColourGradient);
         let minimum = i32::from(self.parameters[limits.minimum]);
         let first = i32::from(self.parameters[limits.first]);
         self.parameters
             .copy_within(limits.first..limits.first + count, limits.first + 1);
-        self.parameters[limits.first] = (minimum + first).div_euclid(2) as i16;
+        let halfway = if gradient {
+            (minimum + first + 1).div_euclid(2)
+        } else {
+            (minimum + first).div_euclid(2)
+        };
+        self.parameters[limits.first] = halfway as i16;
         let first = limits.first_colour + 1;
         let end = (limits.first_colour + count + 1).min(COLOUR_COUNT - 1);
         self.colours.copy_within(first..end, first + 1);
-        self.colours[first] = Hsv::RED;
+        self.colours[first] = if gradient {
+            self.colours[limits.first_colour]
+        } else {
+            Hsv::RED
+        };
         self.parameters[limits.count] = (count + 1) as i16;
+        if gradient {
+            let last = limits.first + count;
+            let kept = self.parameters[last];
+            self.parameters[last + 1..limits.first + limits.most].fill(kept);
+            let last = (limits.first_colour + count + 1).min(COLOUR_COUNT - 1);
+            let kept = self.colours[last];
+            self.colours[last + 1..].fill(kept);
+        }
         true
     }
 
@@ -1173,5 +1191,39 @@ mod tests {
         assert!(!gradient.add_limit());
         assert!(gradient.remove_limit());
         assert_eq!(&gradient.parameters[3..6], &[2, 500, 750]);
+    }
+
+    #[test]
+    fn a_gradient_limit_is_added_and_taken_away_as_aqdctl_recorded() {
+        let mut gradient = Effect::ColourGradient.defaults(0, 0, 15);
+        let b = gradient.colours[5];
+        assert!(gradient.remove_limit() && gradient.remove_limit());
+        assert_eq!(&gradient.parameters[3..7], &[1, 750, 750, 750]);
+        assert_eq!(&gradient.colours[3..], &[b, b, b]);
+        let a = Hsv {
+            hue: 100,
+            saturation: 200,
+            value: 150,
+        };
+        gradient.parameters[4] = 775;
+        gradient.colours[2] = a;
+        gradient.colours[4] = Hsv::RED;
+        assert!(gradient.add_limit());
+        assert_eq!(&gradient.parameters[3..7], &[2, 388, 775, 775]);
+        assert_eq!(&gradient.colours[2..], &[a, a, b, b]);
+        assert!(gradient.add_limit());
+        assert_eq!(&gradient.parameters[3..7], &[3, 194, 388, 775]);
+        assert_eq!(&gradient.colours[2..], &[a, a, a, b]);
+        assert!(gradient.remove_limit());
+        assert_eq!(&gradient.parameters[3..7], &[2, 388, 775, 775]);
+        assert_eq!(&gradient.colours[2..], &[a, a, b, b]);
+    }
+
+    #[test]
+    fn effects_that_stay_dark_are_refused() {
+        for code in std::iter::once(0x06).chain(0x19..=0x20) {
+            assert!(!LedField::Effect.accepts(code), "{code:#04x}");
+            assert_eq!(Effect::from_code(code as u8), None);
+        }
     }
 }

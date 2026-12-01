@@ -524,6 +524,14 @@ export component FansPage inherits Rectangle {
                         color: Theme.alarm-now;
                         vertical-alignment: center;
                     }
+
+                    if root.fan.source == 4: Text {
+                        // i18n: beside a fan's controller source when it is the flow sensor: the device compares the flow with the temperatures of the controller, 10 l/h as 1 °C
+                        text: @tr("The flow is read as a temperature: 10 l/h counts as 1 °C");
+                        font-size: 13px;
+                        color: Theme.text-dim;
+                        vertical-alignment: center;
+                    }
                 }
 
                 HorizontalLayout {
@@ -707,6 +715,14 @@ export component FansPage inherits Rectangle {
                         text: @tr("Not fed with a temperature: the fan runs at its fallback power");
                         font-size: 13px;
                         color: Theme.alarm-now;
+                        vertical-alignment: center;
+                    }
+
+                    if root.fan.source == 4: Text {
+                        // i18n: beside a fan's controller source when it is the flow sensor: the device compares the flow with the temperatures of the controller, 10 l/h as 1 °C
+                        text: @tr("The flow is read as a temperature: 10 l/h counts as 1 °C");
+                        font-size: 13px;
+                        color: Theme.text-dim;
                         vertical-alignment: center;
                     }
                 }

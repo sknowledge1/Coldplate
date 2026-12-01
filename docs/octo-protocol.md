@@ -15,6 +15,11 @@ Evidence levels:
 - **open**: not yet looked at.
 - **assumed**: not shown itself, but worked out from the pattern of what
   was; the words after it say what it rests on.
+- **reported**: from another project's notes, code or captures, named after
+  it; not yet seen on Coldplate's own OCTO. The projects are
+  [aqdctl](https://github.com/detrophy/aqdctl) (an OCTO with firmware 1020),
+  [open-aqua](https://github.com/lamba92/open-aqua) and
+  [aquacontrol](https://github.com/raffaele-90/aquacontrol) (a farbwerk 360).
 
 All multi-byte numbers are big-endian. Offsets count from the report ID byte.
 
@@ -54,7 +59,7 @@ Interrupt IN, 327 bytes, about once a second, no checksum. **seen**
 | `0x75` | 2 | supply voltage, 0.01 V (**seen**: 12.17 V while the fans reported 12.17 V) |
 | `0x77` | 2 | current of all fans, mA (**seen**: the sum of the fans' currents in 87 % of recorded reports, 1 to 4 mA off in the rest) |
 | `0x79` | 2 | electrical power of all fans, 0.01 W (**seen**: the sum of the fans' powers in 86 %, 1 to 4 off in the rest) |
-| `0x7B` | 2 | flow (**assumed**: the one word left before the first fan, 0 in every report while the Windows software showed 0.0 l/h). The unit 0.1 l/h is not confirmed: no flow sensor is fitted, so only 0 was read |
+| `0x7B` | 2 | flow (**assumed**: the one word left before the first fan, 0 in every report while the Windows software showed 0.0 l/h). The unit 0.1 l/h is not confirmed here: no flow sensor is fitted, so only 0 was read; open-aqua reads it so (**reported**) |
 | fan base + 0, 2, 4, 6, 8 | 2 each | output power 0.01 %, voltage 0.01 V, current mA, electrical power 0.01 W, speed rpm |
 | fan base + 10 | 2 | torque, 0.01 Ncm: electrical power over angular speed, worked out by the device (**seen**: the Windows software's chart showed 0.330 Ncm for 33; power / (rpm x 2π / 60) matched 154,285 of 155,904 recorded readings) |
 | fan base + 12 | 1 | flags: bit 2 (`0x04`) while the start boost gives full power; bit 3 (`0x08`) while the fan has output but no speed signal, set 5 s after the output rises without speed, cleared in the first report with output 0 (**seen**: `0x0C` with the boost switched on and the fan standing still) |
@@ -147,7 +152,7 @@ of those blocks rests on the 85-byte step.
 |---|---|---|
 | base − 1 | 1 | mode: 0 power preset, 1 target temperature, 2 curve, 3..10 use the settings of fan 1..8. **seen** for 0, 1, 2, 3, 5, 9; 4, 6, 7, 8 and 10 **assumed**: counted on from 3, 5 and 9 |
 | +0x00 | 2 | power preset, 0.01 % |
-| +0x02 | 2 | controller source: 0..3 temperature sensor 1..4, 5..20 software sensor 1..16, `0xFFFF` none. **seen** for 0, 1, 3, 5, 6; 2 and 7..20 **assumed**: counted on from those; what 4 means is **open** |
+| +0x02 | 2 | controller source: 0..3 temperature sensor 1..4, 4 the flow sensor, 5..20 software sensor 1..16, `0xFFFF` none. **seen** for 0, 1, 3, 5, 6; 2 and 7..20 **assumed**: counted on from those; 4 **reported** by open-aqua (see below) |
 | +0x04 | 2 | target temperature, 0.01 °C, signed (see below) |
 | +0x06 | 2 | factor P |
 | +0x08 | 2 | factor I |
@@ -161,6 +166,16 @@ of those blocks rests on the 85-byte step.
 
 The Windows software offers a software sensor as a controller source only when its unit
 is a temperature, also after its source was removed.
+
+Source 4 is the flow sensor (**reported**: open-aqua wrote 4 meaning the
+first software sensor; with no flow meter fitted, the fan ran at its
+fallback power). The LED controllers number their data sources the same way
+and take 4 as the flow (**seen**). In which unit the controller then reads
+the flow nobody has said. Coldplate **assumes** it reads the number as it
+is, in 0.1 l/h, against its temperatures in 0.01 °C, as it reads a software
+sensor (see the software sensors packet): a target of 1 °C, or a curve
+point at 1 °C, would stand for 10 l/h. Coldplate offers the flow as a source
+and says so beside it.
 
 A channel's temperatures are signed: the Windows software writes -0.1 °C as `0xFFF6`
 and -1 °C as `0xFF9C`, and the firmware reads them so (**seen**: with points
@@ -199,7 +214,7 @@ moves the first LED); and parameters 9 to 11 (see +22).
 | +2 | 1 | number of LEDs; 15 in every record read (the factory state is **assumed**: it was never read). A strip has room for 90 |
 | +3 | 1 | effect, see below; 0 = no controller |
 | +4 | 2 | flags, their meaning per effect; `0x4000` makes the speed (in some effects the rotation or the brightness) follow the data source, `0x8000` the brightness |
-| +6 | 2 | data source: `0xFFFF` none, 0..3 temperature sensors, 4 flow, 5..20 software sensors 1..16, 19 + 2n the speed of fan n (1..8), 20 + 2n its power, `0x25` the sound the computer plays. Seen for sensors 1 and 2, flow, software sensors 1 to 3, fan 1's speed, fan 1's and 8's power and the sound; the others **assumed**, counted on from those |
+| +6 | 2 | data source: `0xFFFF` none, 0..3 temperature sensors, 4 flow, 5..20 software sensors 1..16, 19 + 2n the speed of fan n (1..8), 20 + 2n its power, `0x25` the sound the computer plays. Seen for sensors 1 and 2, flow, software sensors 1 to 3, fan 1's speed, fan 1's and 8's power and the sound; the others **assumed**, counted on from those. aqdctl's dumps (firmware 1020) hold a sound bars controller with source 43 (`0x2B`) instead (**reported**); what 43 means there is **open** |
 | +8, +9 | 1 + 1 | how slowly a rising and a falling source value is followed, 1..100 (10 and 15 when an effect is chosen; Sound bars sets 1 and 1) |
 | +10, +12 | 2 + 2 | speed curve: the source values where it starts and ends, signed, whole units of the source; the Windows software takes -10000..10000 and rounds what is typed (25.5 is 26) |
 | +14, +15 | 1 + 1 | speed curve: the speed at either end, 0..100 %. Dragging a point below 0 wrote 1; 0 was seen only in the defaults the Windows software writes |
@@ -230,20 +245,51 @@ names slots 8 to 19.
 | Blinking | `0x04` | speed 1..100 (40), number of colours (1) | `0x02` fade in, `0x04` fade out, `0x08` random colour, `0x10` slide colours; colour 0 the background |
 | Colour change | `0x05` | speed 1..100 (40), number of colours (2) | `0x04` fade, `0x08` random colour, `0x10` slide colours |
 | Sequence | `0x07` | speed 1..100 (25), smoothness 0..100 (30), number of colours (2), delay after 1..100 (10), delay before 1..100 (5) | `0x02` reverse, `0x04` fade, `0x08` random colour; colour 0 the background |
-| Scanner, laser | `0x08`, `0x09` | speed 0..100 (25), smoothness 0..100 (40), width 1..100 (20) | `0x02` reverse, `0x08` random colour, `0x20` colour mode 2, `0x40` colour change, `0x80` circular; colour 0 the background, 1 and 2 fixed |
-| Wave | `0x0A` | as the scanner, and the number of colours (1) | `0x02` reverse, `0x08` random colour, `0x80` circular |
+| Scanner, laser | `0x08`, `0x09` | speed 0..100 (25), smoothness 0..100 (40), width 1..100 (20); start delay, shortest and longest interval 0..100 (0) (**reported**, see below) | `0x02` reverse, `0x08` random colour, `0x20` colour mode 2, `0x40` colour change, `0x80` circular; colour 0 the background, 1 and 2 fixed |
+| Wave | `0x0A` | as the scanner, and the number of colours (1); start delay and longest interval 0..100 (0) in parameters 5 and 7 (**reported**, see below) | `0x02` reverse, `0x08` random colour, `0x80` circular |
 | Colour sequence | `0x0B` | speed 1..100 (30), smoothness 0..100 (40), 1 not on the page, number of colours (2), colour change speed 1..100 (80) | `0x02` reverse, `0x08` random colour |
 | Colour shift | `0x0C` | speed 0..100 (30), colour range 0..100 (50), total area 1..100 (25) | `0x02` reverse |
 | Bar graph | `0x0D` | lowest value (0), highest value (100), rotation 0..100 (**assumed**: recorded only for the colour gradient), number of limits (1), limits (50, …) | `0x01` fade parts, `0x02` show bar, `0x04` show parts (these two **assumed**: recorded only for Sound bars), `0x20` show peak, `0x80` blink; `0x4000` rotation by source; colour 0 the background, 1 the peak (**assumed**: from the page alone), from 2 the parts |
 | Flame | `0x0E` | intensity 1..100 (50) | colour 0 the background |
-| Rain, snowfall, stardust | `0x0F`, `0x10`, `0x11` | drop speed 1..100, drops 1..4, drop size 1..100, drop smoothness 1..100 | `0x02` reverse, `0x08` random colour, `0x10` snow |
+| Rain, snowfall, stardust | `0x0F`, `0x10`, `0x11` | drop speed 1..100, drops 1..4, drop size 1..100, drop smoothness 1..100; run time, shortest and longest interval 0..100 (0) (**reported**, see below) | `0x02` reverse, `0x08` random colour, `0x10` snow |
 | Colour switch | `0x12` | number of limits 1..5 (1; **seen**: the field stopped at 5, with the limits in parameters 2 to 6 and the highest value in 7), lowest value (0), limits (25, …), highest value (100) | `0x01` fade, `0x02` blink; `0x4000` brightness by source; a colour per part |
 | Swiping rainbow | `0x13` | point speed, point smoothness, point size, colour change speed, colour range, all 1..100 (35, 10, 5, 90, 25) | `0x01` reverse |
 | Sound flash, bars, slider, shift | `0x14`..`0x17` | follow the sound the computer plays | |
 | AMBIENTpx | `0x18` | follows the computer's screen; its settings stay on the computer | |
-| Colour gradient | `0x21` | lowest value (0), highest value (1000) (these two **assumed**: never changed, taken from the bar graph), rotation 0..100, number of limits (3), limits (250, 500, 750) | `0x08` reverse, `0x10` reverse rotation |
+| Colour gradient | `0x21` | lowest value (0), highest value (1000) (these two fixed: **reported**, see below), rotation 0..100, number of limits (3), limits (250, 500, 750) | `0x08` reverse, `0x10` reverse rotation |
 
-Effect `0x06` was never seen. An added colour is red and raises the count; a
+Effect `0x06` was never seen here. aqdctl wrote `0x06` and `0x19` to `0x20`
+to its OCTO: the device stores each, reads it back unchanged, and the LEDs
+stay dark (**reported**). Coldplate does not offer them, and shows a record
+holding one as an effect it does not know, kept as it is.
+
+The extra settings of some effects (**reported**: aqdctl names them, taken
+from the farbwerk 360, and aquacontrol found them in its captures of the
+Windows software driving a farbwerk 360). Coldplate's recordings never show
+them, and aqdctl's 40 dumps hold 0 in each. Scanner and laser: start delay
+in parameter 3, shortest interval in 4, longest in 5, as both projects say.
+Rain, snowfall and stardust: run time in 4, shortest interval in 5, longest
+in 6, as both say. Wave, from aquacontrol alone: start delay in 5, which the
+control for the shortest interval writes too, and the longest interval in 7;
+no control moved 4 and 6 there. aquacontrol's controls take 0 to 100; the
+unit is not known. Coldplate offers them with that range.
+
+The colour gradient (**reported** by aqdctl, from its dumps and its captures
+of the Windows software on a high flow NEXT, which keeps its LED controllers
+in the same 70-byte records): the lowest and highest values are 0 and 1000
+in every gradient, and the Windows software has no control for them, so
+Coldplate does not offer them. Colours 0 and 1 hold `000000` and `050505`
+in every gradient, and the Windows software has no control for them either,
+aqdctl says; Coldplate's page offers them, as colour and background. The
+parts' colours start at colour 2, one more than there are limits. Unused
+limits and colours repeat the last one. Adding a limit puts it halfway
+between the lowest value and the first limit, the half rounded up (775 gave
+388, then 194), and gives the new part the colour of the first part; taking
+one away takes the first limit away. Coldplate writes it so. The bar graph and colour switch were
+recorded here with a red first part, so whether they too copy the first
+part's colour cannot be told.
+
+An added colour is red and raises the count; a
 list holds at most six colours (a background counted among them **assumed**:
 only colour change, which has none, was filled). Adding a limit puts one
 halfway between the lowest value and the first limit, in front of the
@@ -382,10 +428,21 @@ channels 0 to 6 **assumed**: only fan 8 was overridden; strip 2 on channel 9
 **assumed** too, never set.
 
 The Windows software sends the packet at its start and whenever a value changes; the
-device keeps the values until told otherwise. Not part of the settings
-report **assumed**: no settings write went with these packets, but the
-settings were not read back during an override. Lost at power loss
-**assumed**: the device never lost power during an override.
+device keeps the values until told otherwise. Not stored in the settings
+or the names report (**reported**: aqdctl read both reports with overrides
+set on five fans, in its dump 22; the only change from the dump before was a
+fan mode it had changed itself; here, no settings write went with these
+packets, but the settings were not read back during an override). Lost at
+power loss **assumed**: the device never lost power during an override.
+
+Releasing interface 0 straight after a bulk packet made the hidraw feature
+report requests that followed fail with `EPROTO` (**reported** by
+open-aqua, which keeps the interface claimed for as long as it runs). The
+service does the same. Some one-off commands of `coldplatectl` do release it
+straight after a packet: `info` after the device query and its answer,
+`override` after its last packet, which puts the overrides back to neutral;
+`feed` reads a status report after its last packet. No such failure was seen
+here.
 
 ### Device query: `C8 64`
 
@@ -498,7 +555,29 @@ repeat the "> 7 mm" values:
   survive the round trip drop by one unit, as two curve points of another
   channel did by 0.01 % in the very first write.
 - Choosing "Follow" for a fan also resets that fan's flags, minimum
-  power, maximum power and chart speed to their defaults.
+  power, maximum power and chart speed to their defaults. aqdctl reports
+  otherwise, see below.
+
+## Where other projects disagree
+
+Stated as each project states it; neither has been checked here yet.
+
+- **Choosing "use the settings of fan N".** Above: the Windows software
+  resets the follower's flags, minimum power, maximum power and chart speed
+  to their defaults. aqdctl says it copies the followed fan's power window
+  (flags, minimum, maximum) onto the follower; in its dump 21, fan 6 set to
+  follow fan 3, fan 6's flags, minimum and maximum came out as fan 3's,
+  while its fallback power stayed its own and the chart speeds were equal
+  already. That write also changed other fans, so it was not one setting
+  alone. Both claims are about what the Windows software writes into the
+  follower's own fields. What the device does with them is a separate
+  matter, and there they agree: `docs/octo-behaviour.md` measured that a
+  follower gets the followed fan's output, worked out with that fan's
+  minimum and maximum, and that its own are ignored.
+- **The power preset.** `docs/octo-behaviour.md` measured that the fan gets
+  the preset exactly, minimum and maximum playing no part. open-aqua says
+  the preset is applied as it is but kept between the fan's minimum and
+  maximum.
 
 ## Not captured yet
 

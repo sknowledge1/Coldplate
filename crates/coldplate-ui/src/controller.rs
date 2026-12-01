@@ -1368,6 +1368,7 @@ impl Controller {
         match usize::try_from(raw) {
             Ok(index @ 0..=3) => TemperatureSensor::new(index)
                 .map(|sensor| names.get(NameSlot::TemperatureSensor(sensor))),
+            Ok(4) => Some(names.get(NameSlot::Flow)),
             Ok(index @ 5..=20) => SoftwareSensor::new(index - 5)
                 .map(|sensor| names.get(NameSlot::SoftwareSensor(sensor))),
             _ => None,
@@ -1386,6 +1387,7 @@ impl Controller {
         let status = self.latest()?;
         match usize::try_from(raw).ok()? {
             index @ 0..=3 => status.temperatures[index].map(|value| value.0),
+            4 => Some(i16::try_from(status.flow_decilitres_per_hour).unwrap_or(i16::MAX)),
             index @ 5..=20 => status.software_sensors[index - 5].map(|value| value.0),
             _ => None,
         }
@@ -1396,6 +1398,9 @@ impl Controller {
             Ok(index @ 5..=20) => SoftwareSensor::new(index - 5)
                 .map_or_else(String::new, |sensor| self.software_value(sensor)),
             Ok(0..=3) => self.device_temperature_text(self.source_raw(raw).map(i32::from)),
+            Ok(4) => self.latest().map_or_else(String::new, |status| {
+                self.device_flow_text(status.flow_decilitres_per_hour)
+            }),
             _ => String::new(),
         }
     }
@@ -1576,6 +1581,11 @@ impl Controller {
             });
         }
         let flow = status.map_or(0, |status| status.flow_decilitres_per_hour);
+        sources.push(SourceChoice {
+            raw: 4,
+            name: names.get(NameSlot::Flow).into(),
+            value: self.device_flow_text(flow).into(),
+        });
         sensors.push(SensorInfo {
             slot: NameSlot::Flow.to_string().into(),
             kind: 1,

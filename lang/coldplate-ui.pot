@@ -3022,6 +3022,10 @@ msgstr[1] ""
 msgid "Logic"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Longest interval"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Look for new versions automatically"
 msgstr ""
@@ -4433,6 +4437,10 @@ msgstr ""
 msgid "Run it now"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Run time"
+msgstr ""
+
 #. what an output action does to an input value: {0} is the name of one of the input value's actions
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Runs its action \"{0}\""
@@ -4656,6 +4664,10 @@ msgstr ""
 #. a key held with another key, as a keyboard names it
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Shift"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Shortest interval"
 msgstr ""
 
 #. puts an event log on the settings page
@@ -4907,6 +4919,10 @@ msgstr ""
 #. shown while the device gives a fan full power because it shows no speed signal although it has power
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Start boost: full power until the fan shows a speed signal"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Start delay"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -5437,6 +5453,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The first rule in the list whose conditions all hold decides which profile is loaded; when none does, the default profile is. A green dot marks a rule that holds now, a red one a rule that does not, and no dot a rule that was not looked at."
+msgstr ""
+
+#. beside a fan's controller source when it is the flow sensor: the device compares the flow with the temperatures of the controller, 10 l/h as 1 °C
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "The flow is read as a temperature: 10 l/h counts as 1 °C"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs

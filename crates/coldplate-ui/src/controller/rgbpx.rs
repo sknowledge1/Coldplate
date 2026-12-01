@@ -64,6 +64,9 @@ const COLOUR_1: &str = tr_later("Colour 1");
 const COLOUR_2: &str = tr_later("Colour 2");
 const COLOUR_RANGE: &str = tr_later("Colour range");
 const ROTATION: &str = tr_later("Rotation");
+const START_DELAY: &str = tr_later("Start delay");
+const SHORTEST_INTERVAL: &str = tr_later("Shortest interval");
+const LONGEST_INTERVAL: &str = tr_later("Longest interval");
 
 fn controls(effect: Effect) -> Vec<Control> {
     match effect {
@@ -140,6 +143,9 @@ fn controls(effect: Effect) -> Vec<Control> {
             Slider(0, SPEED, 0, 100),
             Slider(1, SMOOTHNESS, 0, 100),
             Slider(2, WIDTH, 1, 100),
+            Slider(3, START_DELAY, 0, 100),
+            Slider(4, SHORTEST_INTERVAL, 0, 100),
+            Slider(5, LONGEST_INTERVAL, 0, 100),
             Switch(0x40, tr_later("Change the colour")),
             Switch(0x08, RANDOM),
             Switch(0x02, REVERSE),
@@ -152,6 +158,8 @@ fn controls(effect: Effect) -> Vec<Control> {
             Slider(0, SPEED, 0, 100),
             Slider(1, SMOOTHNESS, 0, 100),
             Slider(2, WIDTH, 1, 100),
+            Slider(5, START_DELAY, 0, 100),
+            Slider(7, LONGEST_INTERVAL, 0, 100),
             Switch(0x02, REVERSE),
             Switch(0x08, RANDOM),
             Switch(0x80, tr_later("Circular")),
@@ -169,6 +177,9 @@ fn controls(effect: Effect) -> Vec<Control> {
             Slider(1, tr_later("Drops at a time"), 1, 4),
             Slider(2, tr_later("Drop size"), 1, 100),
             Slider(3, tr_later("Drop smoothness"), 1, 100),
+            Slider(4, tr_later("Run time"), 0, 100),
+            Slider(5, SHORTEST_INTERVAL, 0, 100),
+            Slider(6, LONGEST_INTERVAL, 0, 100),
             Switch(0x02, REVERSE),
             Switch(0x08, RANDOM),
             Switch(0x10, tr_later("Snow")),
@@ -614,11 +625,14 @@ impl Controller {
                             (-f64::from(CURVE_LIMIT), f64::from(CURVE_LIMIT)),
                         )
                     };
-                    rows.push(number(
-                        &format!("p{}", limits.minimum),
-                        &tr("Lowest value shown"),
-                        limits.minimum,
-                    ));
+                    let fixed_ends = effect == Effect::ColourGradient;
+                    if !fixed_ends {
+                        rows.push(number(
+                            &format!("p{}", limits.minimum),
+                            &tr("Lowest value shown"),
+                            limits.minimum,
+                        ));
+                    }
                     for limit in 0..count {
                         rows.push(number(
                             &format!("p{}", limits.first + limit),
@@ -627,11 +641,13 @@ impl Controller {
                             limits.first + limit,
                         ));
                     }
-                    rows.push(number(
-                        &format!("p{}", limits.maximum),
-                        &tr("Highest value shown"),
-                        limits.maximum,
-                    ));
+                    if !fixed_ends {
+                        rows.push(number(
+                            &format!("p{}", limits.maximum),
+                            &tr("Highest value shown"),
+                            limits.maximum,
+                        ));
+                    }
                     for part in 0..=count {
                         let index = limits.first_colour + part;
                         if index >= record.colours.len() {

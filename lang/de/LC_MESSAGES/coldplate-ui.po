@@ -3032,6 +3032,10 @@ msgstr[1] "Aufgezeichnet von {0} bis {1}: {n} Messwerte"
 msgid "Logic"
 msgstr "Logik"
 
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Longest interval"
+msgstr "Längstes Intervall"
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Look for new versions automatically"
 msgstr "Automatisch nach neuen Versionen suchen"
@@ -4445,6 +4449,10 @@ msgstr "Wiederholung alle, s"
 msgid "Run it now"
 msgstr "Jetzt ausführen"
 
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Run time"
+msgstr "Laufzeit"
+
 #. what an output action does to an input value: {0} is the name of one of the input value's actions
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Runs its action \"{0}\""
@@ -4669,6 +4677,10 @@ msgstr "Gemeinsamer Speicher, XML"
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Shift"
 msgstr "Umschalt"
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Shortest interval"
+msgstr "Kürzestes Intervall"
 
 #. puts an event log on the settings page
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -4920,6 +4932,10 @@ msgstr "systemd-Unit starten"
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Start boost: full power until the fan shows a speed signal"
 msgstr "Anlaufhilfe: volle Leistung, bis der Lüfter ein Drehzahlsignal zeigt"
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Start delay"
+msgstr "Startverzögerung"
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Start delay in seconds"
@@ -5452,6 +5468,11 @@ msgstr "Die ersten vier globalen Profile bleiben immer erhalten."
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The first rule in the list whose conditions all hold decides which profile is loaded; when none does, the default profile is. A green dot marks a rule that holds now, a red one a rule that does not, and no dot a rule that was not looked at."
 msgstr "Die erste Regel der Liste, deren Bedingungen alle zutreffen, bestimmt, welches Profil geladen wird; trifft keine zu, wird das Standardprofil geladen. Ein grüner Punkt kennzeichnet eine Regel, die gerade zutrifft, ein roter eine, die nicht zutrifft, und kein Punkt eine Regel, die nicht geprüft wurde."
+
+#. beside a fan's controller source when it is the flow sensor: the device compares the flow with the temperatures of the controller, 10 l/h as 1 °C
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "The flow is read as a temperature: 10 l/h counts as 1 °C"
+msgstr "Der Durchfluss wird als Temperatur gelesen: 10 l/h zählen als 1 °C"
 
 #: crates/coldplate-engine/src/session.rs
 msgid "The global profiles are not set up sensibly."
