@@ -171,7 +171,9 @@ Coldplate is not made, endorsed, sponsored or supported by Aqua Computer GmbH
 instead.
 
 - **Its own code and look.** Coldplate ships no code, files, artwork or
-  sounds from other software, and needs none to run.
+  sounds from Aqua Computer's software, and needs none of it to run. Code
+  it takes from other open-source projects is listed in
+  [CREDITS.md](CREDITS.md).
 - **Made for interoperability,** so that owners can use hardware they bought
   on the operating system they choose. The protocol notes in
   [docs/octo-protocol.md](docs/octo-protocol.md) distinguish what was
