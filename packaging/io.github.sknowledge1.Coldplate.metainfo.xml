@@ -75,23 +75,23 @@
   <screenshots>
     <screenshot type="default">
       <caption>Overview page with the device's readings and charts</caption>
-      <image type="source" width="1431" height="931">https://raw.githubusercontent.com/sknowledge1/Coldplate/16389b13a891d46d700438d8778711886bce9b86/docs/screenshots/flathub/overview.png</image>
+      <image type="source" width="1584" height="1029">https://raw.githubusercontent.com/sknowledge1/Coldplate/c0602fa11e0f835b4d384f728ccfa2f34d0233e2/docs/screenshots/flathub/overview.png</image>
     </screenshot>
     <screenshot>
       <caption>Data log of the water temperature and pump speed</caption>
-      <image type="source" width="1431" height="931">https://raw.githubusercontent.com/sknowledge1/Coldplate/16389b13a891d46d700438d8778711886bce9b86/docs/screenshots/flathub/data-log.png</image>
+      <image type="source" width="1584" height="1029">https://raw.githubusercontent.com/sknowledge1/Coldplate/c0602fa11e0f835b4d384f728ccfa2f34d0233e2/docs/screenshots/flathub/data-log.png</image>
     </screenshot>
     <screenshot>
       <caption>Virtual sensor that takes the hottest of two readings</caption>
-      <image type="source" width="1431" height="931">https://raw.githubusercontent.com/sknowledge1/Coldplate/16389b13a891d46d700438d8778711886bce9b86/docs/screenshots/flathub/virtual-sensors.png</image>
+      <image type="source" width="1584" height="1029">https://raw.githubusercontent.com/sknowledge1/Coldplate/c0602fa11e0f835b4d384f728ccfa2f34d0233e2/docs/screenshots/flathub/virtual-sensors.png</image>
     </screenshot>
     <screenshot>
       <caption>Output action that warns when the water gets warm</caption>
-      <image type="source" width="1431" height="931">https://raw.githubusercontent.com/sknowledge1/Coldplate/16389b13a891d46d700438d8778711886bce9b86/docs/screenshots/flathub/output-actions.png</image>
+      <image type="source" width="1584" height="1029">https://raw.githubusercontent.com/sknowledge1/Coldplate/c0602fa11e0f835b4d384f728ccfa2f34d0233e2/docs/screenshots/flathub/output-actions.png</image>
     </screenshot>
     <screenshot>
       <caption>Global profiles, each with its own colour</caption>
-      <image type="source" width="1431" height="931">https://raw.githubusercontent.com/sknowledge1/Coldplate/16389b13a891d46d700438d8778711886bce9b86/docs/screenshots/flathub/global-profiles.png</image>
+      <image type="source" width="1584" height="1029">https://raw.githubusercontent.com/sknowledge1/Coldplate/c0602fa11e0f835b4d384f728ccfa2f34d0233e2/docs/screenshots/flathub/global-profiles.png</image>
     </screenshot>
   </screenshots>
   <branding>
@@ -108,6 +108,13 @@
   </supports>
   <translation type="gettext">coldplate-ui</translation>
   <releases>
+    <release version="0.2.0" date="2026-12-02" type="development">
+      <description>
+        <p>Coldplate follows the KDE guidelines: title case for buttons and headings, Noto Sans at the desktop's font size, zoom with Ctrl and plus or minus, KDE's keyboard shortcuts, colours from the Plasma colour scheme, and every control by keyboard and for screen readers.</p>
+        <p>The tray icon comes with the service and stays while the window is closed. In the Flatpak, start at login goes through the desktop's portal, and updates come from the software centre unless it is the GitHub bundle.</p>
+        <p>The command line reads and sets more Aqua Computer devices, not yet tested on real hardware.</p>
+      </description>
+    </release>
     <release version="0.1.2" date="2026-12-01" type="development">
       <description>
         <p>The window is light when the desktop states no preference, unless its GTK theme is a dark one.</p>

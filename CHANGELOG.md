@@ -1,10 +1,10 @@
 # Changes
 
-## Not released yet
+## 0.2.0 (beta, 2026-12-02)
 
-Most of this comes from three other projects, aqdctl, open-aqua and
-aquacontrol, and is not yet tested on real hardware; see `TESTED.md` and
-`CREDITS.md`.
+The support for more devices comes from three other projects, aqdctl,
+open-aqua and aquacontrol, and is not yet tested on real hardware; see
+`TESTED.md` and `CREDITS.md`.
 
 - `coldplatectl` has commands for more devices: `quadro`, `highflow` (high
   flow NEXT) and `farbwerk360` read and change settings; `d5next` only
