@@ -1,34 +1,114 @@
-# Checks every push and pull request: formatting, lints, tests.
+# Checks every push and pull request: formatting, lints, tests, licences and advisories.
+# Each check has its own runner so they run side by side; the slowest one sets the wait.
 name: CI
 
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".github/ISSUE_TEMPLATE/**"
+      - "packaging/**"
+      - "tools/**"
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - ".github/ISSUE_TEMPLATE/**"
+      - "packaging/**"
+      - "tools/**"
 
 permissions:
   contents: read
 
+# A new push to a pull request stops the run for the push before it. Runs on main always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  # Without debug info the test binaries link faster and the cache is smaller.
+  CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
-  check:
+  fmt:
+    name: Format
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - name: Install what the window needs to build
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends \
-            libfontconfig-dev libxkbcommon-dev libwayland-dev libgl-dev libudev-dev
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          components: rustfmt
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
-      - uses: EmbarkStudios/cargo-deny-action@v2
+
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Clippy
+            components: clippy
+            run: cargo clippy --workspace --all-targets --locked -- -D warnings
+          - name: Test
+            components: ""
+            run: cargo test --workspace --locked
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Runs in the background while the toolchain and cache are set up; the step before cargo waits for it.
+      # Only the package indexes are fetched, and the man page database is not rebuilt.
+      - name: Start installing what the window needs to build
+        run: |
+          sudo rm -f /var/lib/man-db/auto-update
+          (
+            set +e
+            sudo apt-get update -o Acquire::Languages=none \
+              -o Acquire::IndexTargets::deb::DEP-11::DefaultEnabled=false \
+              -o Acquire::IndexTargets::deb::CNF::DefaultEnabled=false &&
+              sudo apt-get install --yes --no-install-recommends \
+                libfontconfig-dev libxkbcommon-dev libwayland-dev libgl-dev libudev-dev
+            echo "$?" > "$RUNNER_TEMP/apt-status"
+          ) > "$RUNNER_TEMP/apt.log" 2>&1 < /dev/null &
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          components: ${{ matrix.components }}
+
+      # Only pushes to main save the cache, so pull requests restore main's and never evict each other's.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.name }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Finish installing what the window needs to build
+        timeout-minutes: 5
+        run: |
+          for _ in $(seq 280); do test -s "$RUNNER_TEMP/apt-status" && break; sleep 1; done
+          cat "$RUNNER_TEMP/apt.log"
+          test -s "$RUNNER_TEMP/apt-status" || { echo "::error::apt did not finish in 280s"; exit 1; }
+          exit "$(cat "$RUNNER_TEMP/apt-status")"
+
+      - run: ${{ matrix.run }}
+
+  deny:
+    name: Licences and advisories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check advisories licenses
