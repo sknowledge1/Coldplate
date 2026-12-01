@@ -85,8 +85,8 @@ for them yet.
 Found in [aqdctl](https://github.com/detrophy/aqdctl),
 [open-aqua](https://github.com/lamba92/open-aqua) and
 [aquacontrol](https://github.com/raffaele-90/aquacontrol). Each says the
-idea works on its own hardware. Once one is built, its status becomes 🧪
-until it has been tested here.
+idea works on its own hardware. Built ones are 🧪 until they have been
+tested here.
 
 | Idea | Status | From |
 |---|---|---|
@@ -96,10 +96,10 @@ until it has been tested here.
 | OCTO colour gradient `0x21`: fixed ends, and adding a limit as recorded | 🧪 | aqdctl |
 | More RGBpx effect settings: start delay, interval, run time | 🧪 | aqdctl, aquacontrol |
 | What the Windows software writes when a fan is set to follow another: aqdctl says it copies the other fan's limits, Coldplate's notes say it resets them | 🚧 | aqdctl |
-| `coldplatectl` asks for `--force` before changing a pump output | 🚧 | aqdctl |
-| Put RGBpx settings back after the computer wakes | 🚧 | aquacontrol |
-| Hold alarms back for a moment after the computer wakes | 🚧 | aquacontrol |
-| Install the udev rule with one click, also from the Flatpak | 🚧 | open-aqua |
+| `coldplatectl` asks for `--force` before changing a fan marked as a pump, or a fan the pump follows | 🧪 | aqdctl |
+| Before the computer sleeps, settings not yet saved are saved; after it wakes, the usual check puts them back if the device lost them | 🧪 | aquacontrol |
+| Alert actions wait a moment after the computer wakes (15 s, set on the Service page) | 🧪 | aquacontrol |
+| "Allow access" button installs the udev rule with one password prompt, also from the Flatpak | 🧪 | open-aqua |
 
 ## Updating this file
 

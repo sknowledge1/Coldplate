@@ -104,6 +104,8 @@ Allow access to the device once (asks for your password):
 <details>
 <summary>Using the Flatpak instead?</summary>
 
+Open Coldplate and press **Allow access** on the device's page, or run:
+
 ```sh
 sudo tee /etc/udev/rules.d/70-coldplate.rules >/dev/null <<'EOF'
 KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c70", TAG+="uaccess"

@@ -23,6 +23,11 @@ free licences:
   Schiavone: the farbwerk 360's lighting and the aquaero's PWM and DC
   switch.
 
+Ideas taken from them without their code: aqdctl's protected channels
+(`coldplatectl` asks for `--force` before changing a pump), aquacontrol's
+handling of sleep and its alarm delay after waking, and open-aqua's one-click
+udev rule install.
+
 What came from them is marked 🧪 in [TESTED.md](TESTED.md) until it has
 been tested with Coldplate on real hardware.
 
