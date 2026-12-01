@@ -101,6 +101,10 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
   same, and the level is kept.
 - Keys: Ctrl+Q quits the window, Ctrl+W closes it, F1 opens Help and
   Ctrl+Shift+, opens Settings. Settings → Keyboard Shortcuts changes them.
+- Keyboard and screen reader: Tab reaches every control, Space or Return
+  presses it, arrow, Page and Home/End keys step values and move through
+  choices and lists, Esc closes pop-ups and dialogs. Screen readers such as
+  Orca hear each control's role, name and value.
 - The window keeps its size between starts (and its place on X11). A
   second start brings the open window to the front.
 - Updates: the AppImage looks on GitHub for a new version 15 seconds after it

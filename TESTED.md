@@ -96,6 +96,7 @@ for them yet.
 | Keyboard shortcuts, zoom by keys and by Ctrl with the mouse wheel, changing shortcuts in Settings | 🧪 | |
 | A second start brings the window to the front with its activation token | 🧪 | The second start handed over and quit; the raise not checked on screen |
 | The window's size kept between starts | 🧪 | |
+| Every control by keyboard; roles, names and values for a screen reader | 🧪 | Not yet heard with Orca |
 | AppImage and Flatpak both installed: Coldplate asks which one to use | ✅ | |
 | Switching between them while both run; only one service drives the device | ✅ | Settings unchanged byte for byte after each switch |
 | The package not chosen starts no service, and its `coldplatectl` refuses writes | ✅ | Start at login not tried |
