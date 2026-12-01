@@ -3,7 +3,7 @@ use std::fs;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use coldplate_ipc::{AccountKind, Category, MailAccount, MqttAccount, Power};
@@ -249,6 +249,7 @@ struct OnScreen {
     due: Mutex<Due>,
     changed: Condvar,
     last: Mutex<HashMap<String, u32>>,
+    markup: OnceLock<bool>,
 }
 
 fn notification_call(method: &str) -> Vec<String> {
@@ -264,6 +265,23 @@ fn notification_call(method: &str) -> Vec<String> {
     ]
     .map(String::from)
     .to_vec()
+}
+
+const DESKTOP_ENTRY: &str = "io.github.sknowledge1.Coldplate";
+
+fn reads_markup() -> bool {
+    Command::new("gdbus")
+        .args(notification_call("GetCapabilities"))
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .is_ok_and(|answer| String::from_utf8_lossy(&answer.stdout).contains("'body-markup'"))
+}
+
+fn plain_markup(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 fn close_notification(id: u32) {
@@ -486,17 +504,8 @@ impl Doer for System {
             .get(note.source)
             .copied()
             .unwrap_or(0);
-        let mut notify = notification_call("Notify");
-        notify.extend([
-            "Coldplate".to_string(),
-            replaces.to_string(),
-            quoted(&icon),
-            quoted(note.title),
-            quoted(note.text),
-            "[]".to_string(),
-            format!("{{\"urgency\": <byte {urgency}>}}"),
-            timeout.to_string(),
-        ]);
+        let title = note.title.to_string();
+        let text = note.text.to_string();
         let fallback = [
             "--app-name=Coldplate".to_string(),
             format!(
@@ -505,8 +514,9 @@ impl Doer for System {
             ),
             format!("--icon={icon}"),
             format!("--expire-time={timeout}"),
-            note.title.to_string(),
-            note.text.to_string(),
+            format!("--hint=string:desktop-entry:{DESKTOP_ENTRY}"),
+            title.clone(),
+            text.clone(),
         ];
         if seconds.is_some() && !self.taking_away {
             self.taking_away = true;
@@ -516,6 +526,24 @@ impl Doer for System {
         let on_screen = Arc::clone(&self.on_screen);
         let source = note.source.to_string();
         std::thread::spawn(move || {
+            let body = if *on_screen.markup.get_or_init(reads_markup) {
+                plain_markup(&text)
+            } else {
+                text
+            };
+            let mut notify = notification_call("Notify");
+            notify.extend([
+                "Coldplate".to_string(),
+                replaces.to_string(),
+                quoted(&icon),
+                quoted(&title),
+                quoted(&body),
+                "[]".to_string(),
+                format!(
+                    "{{\"urgency\": <byte {urgency}>, \"desktop-entry\": <\"{DESKTOP_ENTRY}\">}}"
+                ),
+                timeout.to_string(),
+            ]);
             let answer = Command::new("gdbus")
                 .args(&notify)
                 .stdin(Stdio::null())
@@ -551,7 +579,7 @@ impl Doer for System {
                     if !sent {
                         eprintln!(
                             "cannot show a notification: {}: {}",
-                            fallback[4], fallback[5]
+                            fallback[5], fallback[6]
                         );
                     }
                 }

@@ -1,4 +1,5 @@
 mod access;
+mod activation;
 mod appearance;
 mod background;
 mod bench;
@@ -14,6 +15,7 @@ mod icon;
 mod instance;
 mod logchart;
 mod pages;
+mod placement;
 mod screenshot;
 mod taskbar;
 mod typed;
@@ -247,11 +249,26 @@ fn start_updates(
     updater
 }
 
-fn show_window() {
+fn raise_window(token: Option<String>) {
+    use slint::winit_030::WinitWindowAccessor as _;
     WINDOW.with(|slot| {
-        if let Some(window) = slot.borrow().as_ref().and_then(slint::Weak::upgrade)
-            && let Err(error) = window.show()
-        {
+        let Some(window) = slot.borrow().as_ref().and_then(slint::Weak::upgrade) else {
+            return;
+        };
+        activation::keep(token);
+        let shown = window.window().is_visible();
+        let result = if !shown {
+            window.show()
+        } else if activation::on_wayland() {
+            window.hide().and_then(|()| window.show())
+        } else {
+            activation::keep(None);
+            window
+                .window()
+                .with_winit_window(|window| window.focus_window());
+            Ok(())
+        };
+        if let Err(error) = result {
             eprintln!("coldplate: cannot show the window: {error}");
         }
     });
@@ -278,6 +295,7 @@ fn choose_renderer() -> Result<String, slint::PlatformError> {
     slint::BackendSelector::new()
         .backend_name("winit".into())
         .renderer_name(DEFAULT_RENDERER.into())
+        .with_winit_window_attributes_hook(activation::attributes)
         .select()?;
     Ok(format!("winit-{DEFAULT_RENDERER}"))
 }
@@ -337,6 +355,7 @@ fn run_service() -> std::io::Error {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    let token = activation::from_environment();
     let cli = Cli::parse();
 
     if cli.login {
@@ -395,10 +414,11 @@ fn main() -> Result<(), slint::PlatformError> {
     let attended = cli.bench.is_none() && cli.snapshot.is_none() && cli.desktop.is_none();
     let listen_at = instance::path().filter(|_| attended && !demo);
     if let Some(path) = &listen_at
-        && instance::raise_other(path)
+        && instance::raise_other(path, token.as_deref())
     {
         return Ok(());
     }
+    activation::keep(token);
 
     let renderer = choose_renderer()?;
     let window = AppWindow::new()?;
@@ -719,16 +739,29 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     let _updater = attended.then(|| start_updates(&window, &controller, demo));
     if let Some(path) = &listen_at {
-        instance::listen(path, || {
-            let _ = slint::invoke_from_event_loop(show_window);
+        instance::listen(path, |token| {
+            let _ = slint::invoke_from_event_loop(move || raise_window(token));
         });
     }
-    window.window().on_close_requested(|| {
-        let _ = slint::quit_event_loop();
-        slint::CloseRequestResponse::HideWindow
+    let remembers = attended && !demo;
+    window.window().on_close_requested({
+        let window = window.as_weak();
+        move || {
+            if remembers && let Some(window) = window.upgrade() {
+                placement::remember(window.window());
+            }
+            let _ = slint::quit_event_loop();
+            slint::CloseRequestResponse::HideWindow
+        }
     });
+    if remembers {
+        placement::restore(window.window());
+    }
     window.show()?;
     slint::run_event_loop_until_quit()?;
+    if remembers {
+        placement::remember(window.window());
+    }
     window.hide()?;
 
     if let Some(bench) = bench {

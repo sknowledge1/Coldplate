@@ -328,7 +328,7 @@ pub(super) fn own_command() -> String {
 }
 
 pub fn login_folder() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("HOME")?).join(".config/autostart"))
+    Some(super::host_folder("XDG_CONFIG_HOME", ".config")?.join("autostart"))
 }
 
 pub fn login_choices() -> (bool, bool, u32) {
@@ -532,17 +532,6 @@ fn set_login_file(file: &std::path::Path, entry: Option<String>) -> std::io::Res
 }
 
 const MOST_EVENT_LINES: usize = 2000;
-
-fn opener(file: &std::path::Path, sandboxed: bool) -> (&'static str, Vec<std::ffi::OsString>) {
-    if sandboxed {
-        (
-            "flatpak-spawn",
-            vec!["--host".into(), "xdg-open".into(), file.into()],
-        )
-    } else {
-        ("xdg-open", vec![file.into()])
-    }
-}
 
 fn seconds_of(text: &str) -> Option<u32> {
     let parts: Vec<&str> = text.trim().split(':').map(str::trim).collect();
@@ -2443,18 +2432,16 @@ impl Controller {
         if !self.changes_desktop {
             return;
         }
-        let sandboxed = std::env::var_os("FLATPAK_ID").is_some();
+        // In the Flatpak, xdg-open is the runtime's, which asks the OpenURI portal.
         std::thread::spawn(move || {
-            let opened = |(program, words): (&str, Vec<std::ffi::OsString>)| {
-                std::process::Command::new(program)
-                    .args(words)
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .status()
-                    .is_ok_and(|status| status.success())
-            };
-            if !opened(opener(&file, sandboxed)) && (!sandboxed || !opened(opener(&file, false))) {
+            let opened = std::process::Command::new("xdg-open")
+                .arg(&file)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|status| status.success());
+            if !opened {
                 eprintln!("cannot open {}", file.display());
             }
         });

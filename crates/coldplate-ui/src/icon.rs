@@ -39,9 +39,9 @@ pub fn pixels(finish: Finish) -> Option<(u32, u32, Vec<u8>)> {
 }
 
 fn own_icon_file() -> Option<PathBuf> {
-    let home = PathBuf::from(std::env::var_os("HOME")?);
     Some(
-        home.join(".local/share/icons/hicolor/scalable/apps")
+        crate::controller::host_folder("XDG_DATA_HOME", ".local/share")?
+            .join("icons/hicolor/scalable/apps")
             .join(format!("{}.svg", crate::APP_ID)),
     )
 }

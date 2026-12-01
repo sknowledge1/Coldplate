@@ -60,6 +60,24 @@ struct Moment {
     host: Vec<Option<i64>>,
 }
 
+pub fn base_folder(key: &str, fallback: &str) -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    Some(
+        std::env::var_os(key)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .unwrap_or_else(|| home.join(fallback)),
+    )
+}
+
+// The sandbox's own XDG folders are not the ones the desktop reads.
+pub fn host_folder(key: &str, fallback: &str) -> Option<PathBuf> {
+    if std::env::var_os("FLATPAK_ID").is_some() {
+        return Some(PathBuf::from(std::env::var_os("HOME")?).join(fallback));
+    }
+    base_folder(key, fallback)
+}
+
 pub fn config_folder() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
