@@ -2,10 +2,14 @@
 Type=Application
 Name=Coldplate
 GenericName=Cooling Control
+GenericName[de]=Kühlungssteuerung
 Comment=Control fans and pumps
+Comment[de]=Lüfter und Pumpen steuern
 Exec=coldplate
 Icon=io.github.sknowledge1.Coldplate
 Terminal=false
 Categories=System;Monitor;
 Keywords=fan;pump;cooling;temperature;water;octo;
+Keywords[de]=Lüfter;Pumpe;Kühlung;Temperatur;Wasserkühlung;Wasser;OCTO;
+SingleMainWindow=true
 StartupWMClass=io.github.sknowledge1.Coldplate

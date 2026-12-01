@@ -3,6 +3,7 @@
   <id>io.github.sknowledge1.Coldplate</id>
   <name>Coldplate</name>
   <summary>Control fans and pumps</summary>
+  <summary xml:lang="de">Lüfter und Pumpen steuern</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <developer id="io.github.sknowledge1">
@@ -16,18 +17,40 @@
       the computer's own temperatures to the device, so fan curves can follow
       them, and keeps a data log.
     </p>
+    <p xml:lang="de">
+      Coldplate richtet die Lüftersteuerung OCTO von Aqua Computer ein und
+      überwacht sie: Lüftermodi und Kurven, Sensoren, Alarme und Geräteprofile.
+      Übersichtsseiten zeigen die Messwerte in frei angeordneten Elementen. Ein
+      Hintergrunddienst schickt die Temperaturen des Computers an das Gerät,
+      damit Lüfterkurven ihnen folgen können, und führt eine Aufzeichnung.
+    </p>
     <p>
       The device can only be opened once a udev rule is installed, which asks
       for an administrator password once. Coldplate offers to install it, or
       shows the commands to run.
     </p>
+    <p xml:lang="de">
+      Das Gerät lässt sich erst öffnen, wenn eine udev-Regel installiert ist,
+      wofür einmal ein Administratorpasswort nötig ist. Coldplate bietet an, sie
+      zu installieren, oder zeigt die Befehle dafür.
+    </p>
     <p>
       Other Aqua Computer devices have no settings pages yet. They can be set
       from the command line, which has not been tested on them.
     </p>
+    <p xml:lang="de">
+      Andere Geräte von Aqua Computer haben noch keine Einstellungsseiten. Sie
+      lassen sich über die Befehlszeile einstellen, was an ihnen noch nicht
+      getestet ist.
+    </p>
     <p>
       Coldplate is independent. It is not made, endorsed or supported by Aqua
       Computer GmbH &amp; Co. KG. Aqua Computer and OCTO are their trademarks.
+    </p>
+    <p xml:lang="de">
+      Coldplate ist unabhängig. Es wird nicht von der Aqua Computer GmbH &amp;
+      Co. KG hergestellt, empfohlen oder unterstützt. Aqua Computer und OCTO
+      sind deren Marken.
     </p>
   </description>
   <launchable type="desktop-id">io.github.sknowledge1.Coldplate.desktop</launchable>
@@ -76,6 +99,14 @@
     <color type="primary" scheme_preference="dark">#24504e</color>
   </branding>
   <content_rating type="oars-1.1"/>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <translation type="gettext">coldplate-ui</translation>
   <releases>
     <release version="0.1.2" date="2026-12-01" type="development">
       <description>
@@ -96,6 +127,7 @@
     </release>
   </releases>
   <provides>
+    <modalias>usb:v0C70p*</modalias>
     <binary>coldplate</binary>
     <binary>coldplatectl</binary>
     <binary>coldplated</binary>

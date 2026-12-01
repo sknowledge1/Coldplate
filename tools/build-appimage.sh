@@ -35,11 +35,12 @@ podman run --rm --userns=keep-id --security-opt label=disable \
         install -Dm644 "packaging/$APP_ID.desktop" "$appdir/usr/share/applications/$APP_ID.desktop"
         install -Dm644 "packaging/$APP_ID.metainfo.xml" "$appdir/usr/share/metainfo/$APP_ID.metainfo.xml"
         install -Dm644 "assets/icons/flow-window/copper/hicolor/scalable/apps/$APP_ID.svg" "$appdir/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
+        install -Dm644 "assets/icons/flow-window/symbolic/hicolor/symbolic/apps/$APP_ID-symbolic.svg" "$appdir/usr/share/icons/hicolor/symbolic/apps/$APP_ID-symbolic.svg"
         install -Dm644 packaging/udev/70-coldplate.rules "$appdir/usr/share/coldplate/udev/70-coldplate.rules"
         install -Dm755 packaging/udev/install-udev-rule.sh "$appdir/usr/share/coldplate/udev/install-udev-rule.sh"
-        install -Dm644 LICENSE "$appdir/usr/share/licenses/coldplate/LICENSE"
-        install -Dm644 THIRD-PARTY-NOTICES.md "$appdir/usr/share/licenses/coldplate/THIRD-PARTY-NOTICES.md"
-        install -Dm644 crates/coldplate-ui/ui/fonts/LICENSE-Selawik.txt "$appdir/usr/share/licenses/coldplate/LICENSE-Selawik.txt"
+        install -Dm644 LICENSE "$appdir/usr/share/licenses/$APP_ID/LICENSE"
+        install -Dm644 THIRD-PARTY-NOTICES.md "$appdir/usr/share/licenses/$APP_ID/THIRD-PARTY-NOTICES.md"
+        install -Dm644 crates/coldplate-ui/ui/fonts/LICENSE-NotoSans.txt "$appdir/usr/share/licenses/$APP_ID/LICENSE-NotoSans.txt"
         install -Dm755 packaging/appimage/AppRun "$appdir/AppRun"
 
         # Libraries the window loads at run time that not every system has,
@@ -56,7 +57,7 @@ podman run --rm --userns=keep-id --security-opt label=disable \
             package="$(dpkg -S "$source" | cut -d: -f1)"
             install -Dm644 "$source" "$appdir/usr/lib/fallback/$library/$library"
             install -Dm644 "/usr/share/doc/$package/copyright" \
-                "$appdir/usr/share/licenses/coldplate/libraries/$package.copyright"
+                "$appdir/usr/share/licenses/$APP_ID/libraries/$package.copyright"
         done
         ln -s "usr/share/applications/$APP_ID.desktop" "$appdir/$APP_ID.desktop"
         ln -s "usr/share/icons/hicolor/scalable/apps/$APP_ID.svg" "$appdir/$APP_ID.svg"
