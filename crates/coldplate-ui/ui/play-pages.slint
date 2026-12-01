@@ -1,10 +1,10 @@
 import { Theme } from "theme.slint";
 import { Icon } from "icons.slint";
-import { Button, Slider, TextField } from "widgets.slint";
+import { Button, KeyFocus, Slider, TextField } from "widgets.slint";
 import { PropList } from "props.slint";
 import { Play, BlockRow, ItemRow } from "state.slint";
 import { ValueTree } from "value-tree.slint";
-import { ItemList } from "log-pages.slint";
+import { GlyphButton, ItemList } from "log-pages.slint";
 
 export component InputValuesPage inherits Rectangle {
     clip: true;
@@ -16,6 +16,10 @@ export component InputValuesPage inherits Rectangle {
 
         input-list := ItemList {
             title: @tr("Input Values");
+            // i18n: a screen reader's name for the + above the list of input values
+            add-label: @tr("Add an Input Value");
+            // i18n: a screen reader's name for the × above the list of input values
+            delete-label: @tr("Delete the Input Value");
             items: Play.inputs;
             selected: Play.selected-input;
             empty-text: @tr("An input value is a number you set by hand: with the slider here, with a control on an overview page, or from an output action. Press + to make one.");
@@ -49,6 +53,8 @@ export component InputValuesPage inherits Rectangle {
                     x: 12px;
                     y: 44px;
                     width: Math.min(520px, parent.width - 160px);
+                    label: @tr("Current Value");
+                    value-text: Play.input-text;
                     value: Play.input-now;
                     minimum: Play.input-low;
                     maximum: Play.input-high;
@@ -98,6 +104,9 @@ component Block inherits Rectangle {
     y: block.y;
     width: block.w;
     height: block.h;
+    accessible-role: groupbox;
+    accessible-label: block.comment != "" ? block.comment : block.name == "" ? block.symbol : block.symbol + " " + block.name;
+    accessible-description: block.has-output ? "\{block.output} = X" : block.output;
 
     symbol-measure := Text {
         visible: false;
@@ -171,6 +180,13 @@ component Block inherits Rectangle {
         }
     }
 
+    KeyFocus {
+        ring-radius: 4px;
+        activate => {
+            Play.select-block(block.id);
+        }
+    }
+
     if block.testable: test-touch := TouchArea {
         x: 2px;
         y: 2px;
@@ -184,6 +200,20 @@ component Block inherits Rectangle {
         Rectangle {
             border-radius: 3px;
             background: test-touch.has-hover ? #00000038 : transparent;
+            accessible-role: button;
+            // i18n: a screen reader's name for the small triangle in a block's heading that tries the block once
+            accessible-label: @tr("Try the Block");
+            accessible-action-default => {
+                Play.select-block(block.id);
+                Play.test-block(block.id);
+            }
+        }
+
+        KeyFocus {
+            activate => {
+                Play.select-block(block.id);
+                Play.test-block(block.id);
+            }
         }
 
         Path {
@@ -216,6 +246,21 @@ component Block inherits Rectangle {
                     }
                 }
             }
+
+            if port.wired: Rectangle {
+                accessible-role: button;
+                // i18n: a screen reader's name for the dot of a wired input of a block, which takes the wire off; {} is the input
+                accessible-label: @tr("Take the Wire off {}", port.label);
+                accessible-action-default => {
+                    Play.unwire(block.id, index);
+                }
+                KeyFocus {
+                    ring-radius: 7px;
+                    activate => {
+                        Play.unwire(block.id, index);
+                    }
+                }
+            }
         }
 
         Text {
@@ -225,6 +270,7 @@ component Block inherits Rectangle {
             font-size: 11px;
             color: white;
             vertical-alignment: center;
+            accessible-role: none;
         }
 
         if root.edited-port != index: port-value := Rectangle {
@@ -236,6 +282,7 @@ component Block inherits Rectangle {
                 font-size: 11px;
                 color: port.wired ? #ffffffb0 : white;
                 vertical-alignment: center;
+                accessible-role: none;
             }
 
             if !port.wired: TouchArea {
@@ -244,11 +291,34 @@ component Block inherits Rectangle {
                     root.edited-port = index;
                 }
             }
+
+            if !port.wired: Rectangle {
+                accessible-role: button;
+                accessible-label: "\{port.label} = \{port.value}";
+                // i18n: read out for the value of a block's input that is not wired
+                accessible-description: @tr("Press to type another value.");
+                accessible-action-default => {
+                    root.edited-port = index;
+                }
+                KeyFocus {
+                    activate => {
+                        root.edited-port = index;
+                    }
+                }
+            }
+            if port.wired: Rectangle {
+                accessible-role: text;
+                accessible-label: "\{port.label} = \{port.value}";
+            }
         }
         if root.edited-port == index: port-field := TextField {
             x: 48px;
             y: -2px;
             width: 76px;
+            label: port.label;
+            init => {
+                self.focus();
+            }
             value: port.value;
             edited(text) => {
                 Play.set-port(block.id, index, text);
@@ -361,6 +431,15 @@ component BlockEditor inherits Rectangle {
                 border-width: index == root.selected ? 2px : 0px;
                 border-color: Theme.selection-line;
                 background: tile-touch.has-hover ? Theme.tile-hover : Theme.tile;
+                accessible-role: list-item;
+                accessible-label: item.name;
+                accessible-description: item.active ? item.detail : item.detail + ", " + @tr("Switched off");
+                accessible-item-selectable: true;
+                accessible-item-selected: index == root.selected;
+                accessible-action-default => {
+                    root.adding = false;
+                    root.select(index);
+                }
                 Text {
                     x: 10px;
                     y: 6px;
@@ -369,6 +448,7 @@ component BlockEditor inherits Rectangle {
                     font-size: 12px;
                     color: item.active ? Theme.text : Theme.text-dim;
                     overflow: elide;
+                    accessible-role: none;
                 }
 
                 Text {
@@ -379,10 +459,20 @@ component BlockEditor inherits Rectangle {
                     font-size: 12px;
                     color: Theme.text;
                     overflow: elide;
+                    accessible-role: none;
                 }
 
                 tile-touch := TouchArea {
                     clicked => {
+                        root.adding = false;
+                        root.select(index);
+                    }
+                }
+
+                KeyFocus {
+                    ring-gap: -3px;
+                    ring-radius: 4px;
+                    activate => {
                         root.adding = false;
                         root.select(index);
                     }
@@ -484,48 +574,34 @@ component BlockEditor inherits Rectangle {
             }
         }
 
-        add-block := Rectangle {
+        add-block := GlyphButton {
             x: parent.width - 66px;
             y: 8px;
             width: 24px;
             height: 24px;
             border-radius: 12px;
-            background: add-block-touch.has-hover ? Theme.selection : Theme.tile;
-            Text {
-                text: "+";
-                font-size: 17px;
-                color: add-block-touch.has-hover ? Theme.selection-text : Theme.text;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-
-            add-block-touch := TouchArea {
-                clicked => {
-                    Play.select-block(-1);
-                    root.adding = !root.adding;
-                }
+            glyph: "+";
+            glyph-size: 17px;
+            // i18n: a screen reader's name for the round + above the blocks, which shows the kinds of blocks to add
+            label: @tr("Add a Block");
+            clicked => {
+                Play.select-block(-1);
+                root.adding = !root.adding;
             }
         }
 
-        delete-block := Rectangle {
+        delete-block := GlyphButton {
             x: parent.width - 36px;
             y: 8px;
             width: 24px;
             height: 24px;
             border-radius: 12px;
-            background: delete-block-touch.has-hover ? Theme.danger-hover : Theme.tile;
-            Text {
-                text: "×";
-                font-size: 16px;
-                color: Theme.text;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-
-            delete-block-touch := TouchArea {
-                clicked => {
-                    Play.delete-block();
-                }
+            glyph: "×";
+            danger: true;
+            // i18n: a screen reader's name for the round × above the blocks, which deletes the selected block
+            label: @tr("Delete the Block");
+            clicked => {
+                Play.delete-block();
             }
         }
 
@@ -570,6 +646,13 @@ component BlockEditor inherits Rectangle {
                         height: 26px + description.preferred-height;
                         border-radius: 3px;
                         background: entry-touch.has-hover ? Theme.tile-hover : Theme.tile;
+                        accessible-role: button;
+                        accessible-label: entry.title;
+                        accessible-description: entry.description;
+                        accessible-action-default => {
+                            root.adding = false;
+                            Play.add-block(index);
+                        }
                         Rectangle {
                             x: 6px;
                             y: 5px;
@@ -583,6 +666,7 @@ component BlockEditor inherits Rectangle {
                                 color: white;
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
+                                accessible-role: none;
                             }
                         }
 
@@ -592,6 +676,7 @@ component BlockEditor inherits Rectangle {
                             text: entry.title;
                             font-size: 12px;
                             color: Theme.text;
+                            accessible-role: none;
                         }
 
                         description := Text {
@@ -602,10 +687,18 @@ component BlockEditor inherits Rectangle {
                             font-size: 10px;
                             color: Theme.text-dim;
                             wrap: word-wrap;
+                            accessible-role: none;
                         }
 
                         entry-touch := TouchArea {
                             clicked => {
+                                root.adding = false;
+                                Play.add-block(index);
+                            }
+                        }
+
+                        KeyFocus {
+                            activate => {
                                 root.adding = false;
                                 Play.add-block(index);
                             }
@@ -732,6 +825,16 @@ export component GlobalProfilesPage inherits Rectangle {
                 border-width: Play.selected-profile == index ? 2px : 0px;
                 border-color: Theme.bright;
                 opacity: profile-touch.has-hover ? 0.85 : 1;
+                accessible-role: list-item;
+                accessible-label: "\{index + 1} \{profile.name}";
+                // i18n: read out for the global profile that is active now
+                accessible-description: Play.active-profile == index + 1 ? @tr("Active now") : "";
+                accessible-item-selectable: true;
+                accessible-item-selected: Play.selected-profile == index;
+                accessible-action-default => {
+                    Play.selected-profile = index;
+                    Play.profile-selected();
+                }
                 Rectangle {
                     x: 8px;
                     y: 6px;
@@ -777,6 +880,14 @@ export component GlobalProfilesPage inherits Rectangle {
                 }
                 profile-touch := TouchArea {
                     clicked => {
+                        Play.selected-profile = index;
+                        Play.profile-selected();
+                    }
+                }
+
+                KeyFocus {
+                    ring-radius: 4px;
+                    activate => {
                         Play.selected-profile = index;
                         Play.profile-selected();
                     }

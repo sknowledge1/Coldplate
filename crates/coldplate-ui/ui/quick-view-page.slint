@@ -83,6 +83,7 @@ export component QuickViewPage inherits Rectangle {
                         background: Theme.grid;
                     }
                     AreaChart {
+                        label: "\{Data.selected-title}: \{Data.selected-value}";
                         area: Data.chart.area;
                         line: Data.chart.line;
                         made-width: Data.chart.width;

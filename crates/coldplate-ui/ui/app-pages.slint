@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Panel, Button, Toggle, PageScroll } from "widgets.slint";
+import { Panel, Button, DialogKeys, Toggle, PageScroll } from "widgets.slint";
 import { PropList } from "props.slint";
 import { App, Octo, Play, OtherDevice, PropRow, Updates } from "state.slint";
 
@@ -263,6 +263,7 @@ component LockedProps inherits Rectangle {
     height: list.needed;
     list := PropList {
         opacity: root.locked ? 0.45 : 1;
+        enabled: !root.locked;
         height: self.needed;
         settings: root.settings;
         label-width: root.label-width;
@@ -507,8 +508,14 @@ export component ServicePage inherits Rectangle {
         }
     }
 
-    if root.asking-safe: Rectangle {
-        background: Theme.shadow;
+    if root.asking-safe: DialogKeys {
+        cancel => {
+            root.asking-safe = false;
+        }
+        Rectangle {
+            background: Theme.shadow;
+        }
+
         TouchArea { }
 
         Rectangle {
@@ -520,6 +527,8 @@ export component ServicePage inherits Rectangle {
             border-radius: Theme.radius;
             border-width: 1px;
             border-color: Theme.field-border;
+            accessible-role: groupbox;
+            accessible-label: @tr("Start the Service in Safe Mode");
             safe-dialog := VerticalLayout {
                 padding: 18px;
                 spacing: 10px;
@@ -547,6 +556,9 @@ export component ServicePage inherits Rectangle {
                     spacing: 8px;
                     abort-safe := Button {
                         text: @tr("Cancel");
+                        init => {
+                            self.show-focus();
+                        }
                         clicked => {
                             root.asking-safe = false;
                         }
@@ -568,9 +580,15 @@ export component ServicePage inherits Rectangle {
 
 component LevelBar inherits Rectangle {
     in property <float> level;
+    in property <string> label;
     height: 14px;
     border-radius: 2px;
     background: Theme.sunken;
+    accessible-role: progress-indicator;
+    accessible-label: root.label;
+    accessible-value: "\{Math.round(Math.clamp(root.level, 0, 1) * 100)} %";
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 1;
     Rectangle {
         x: 0px;
         width: parent.width * Math.clamp(root.level, 0, 1);
@@ -609,12 +627,16 @@ export component AudioVideoPage inherits Rectangle {
 
                 LevelBar {
                     y: 1px;
+                    label: index == 0 ? @tr("Left") : @tr("Right");
                     level: channel;
                 }
             }
 
             spectrum := Rectangle {
                 height: 180px;
+                accessible-role: image;
+                // i18n: a screen reader's name for the bars of the sound's frequency bands
+                accessible-label: @tr("Frequency Bands");
                 property <length> slot: self.width / Math.max(1, Play.audio-bands.length);
                 for band[index] in Play.audio-bands: Rectangle {
                     x: index * parent.slot + 2px;
@@ -654,6 +676,7 @@ export component AudioVideoPage inherits Rectangle {
 
                 LevelBar {
                     y: 1px;
+                    label: filter.name;
                     level: filter.level;
                 }
             }

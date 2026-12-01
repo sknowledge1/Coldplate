@@ -1,20 +1,27 @@
 import { Theme } from "theme.slint";
-import { TextField } from "widgets.slint";
+import { FocusRing, ListKeys, TextField } from "widgets.slint";
 import { Data, Octo, Pages, Play } from "state.slint";
 
 component MiniButton inherits Rectangle {
     in property <string> text;
+    in property <string> label;
     callback clicked;
     width: 20px;
     height: 18px;
     border-radius: 3px;
     background: touch.has-hover ? Theme.selection : Theme.field;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        root.clicked();
+    }
     Text {
         text: root.text;
         font-size: 10px;
         color: touch.has-hover ? Theme.selection-text : Theme.text;
         horizontal-alignment: center;
         vertical-alignment: center;
+        accessible-role: none;
     }
 
     touch := TouchArea {
@@ -26,6 +33,7 @@ component MiniButton inherits Rectangle {
 
 component Check inherits Rectangle {
     in property <bool> on;
+    in property <string> label;
     callback clicked;
     width: 16px;
     height: 16px;
@@ -33,6 +41,13 @@ component Check inherits Rectangle {
     border-width: 1px;
     border-color: touch.has-hover ? Theme.bright : Theme.text-dim;
     background: root.on ? Theme.accent : Theme.check;
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => {
+        root.clicked();
+    }
     if root.on: Path {
         width: 10px;
         height: 8px;
@@ -53,6 +68,27 @@ export component ValueTree inherits Rectangle {
     in property <int> mode;
     min-height: 100px;
 
+    function act(index: int) {
+        let row = Data.rows[index];
+        if row.folder {
+            Data.toggle-folder(row.id);
+        } else if root.mode == 0 {
+            Data.select(row.id);
+        } else if root.mode == 1 {
+            Data.toggle-logged(row.id);
+        } else if root.mode == 2 {
+            Data.toggle-exported(row.id);
+        } else if root.mode == 3 {
+            Pages.add-element(Pages.add-kind, row.id);
+        } else if root.mode == 7 {
+            Play.pick(row.id);
+        } else if root.mode == 8 {
+            Octo.pick-override(row.id);
+        } else if root.mode == 6 {
+            Pages.bind-selected(row.id);
+        }
+    }
+
     VerticalLayout {
         spacing: 6px;
         HorizontalLayout {
@@ -63,10 +99,13 @@ export component ValueTree inherits Rectangle {
                 font-size: 17px;
                 color: Theme.text-dim;
                 vertical-alignment: center;
+                accessible-role: none;
             }
 
             search-field := TextField {
                 width: 240px;
+                // i18n: a screen reader's name for the field that filters the list of values
+                label: @tr("Search");
                 live: true;
                 edited(text) => {
                     Data.search(text);
@@ -76,87 +115,131 @@ export component ValueTree inherits Rectangle {
             Rectangle { }
         }
 
-        Flickable {
-            interactive: false;
-            content-height: Data.rows.length * 22px;
-            for row[index] in Data.rows: value-row := Rectangle {
-                y: index * 22px;
-                height: 22px;
-                background: !row.folder && root.mode == 0 && Data.selected == row.id ? Theme.nav-selected : row-touch.has-hover ? Theme.row-hover : transparent;
+        Rectangle {
+            accessible-role: list;
+            // i18n: a screen reader's name for the list of every value Coldplate knows
+            accessible-label: @tr("Values");
+            accessible-delegate-focus: Math.max(0, tree-keys.cursor);
+            accessible-item-count: Data.rows.length;
 
-                row-touch := TouchArea {
-                    clicked => {
-                        if row.folder {
-                            Data.toggle-folder(row.id);
-                        } else if root.mode == 0 {
-                            Data.select(row.id);
-                        } else if root.mode == 1 {
-                            Data.toggle-logged(row.id);
-                        } else if root.mode == 2 {
-                            Data.toggle-exported(row.id);
-                        } else if root.mode == 7 {
-                            Play.pick(row.id);
-                        } else if root.mode == 8 {
-                            Octo.pick-override(row.id);
-                        } else if root.mode == 6 {
-                            Pages.bind-selected(row.id);
+            tree-flick := Flickable {
+                interactive: false;
+                content-height: Data.rows.length * 22px;
+                for row[index] in Data.rows: value-row := Rectangle {
+                    y: index * 22px;
+                    height: 22px;
+                    background: !row.folder && root.mode == 0 && Data.selected == row.id ? Theme.nav-selected : row-touch.has-hover ? Theme.row-hover : transparent;
+                    accessible-role: list-item;
+                    accessible-label: row.folder || row.value == "" ? row.name : row.name + ": " + row.value;
+                    accessible-item-index: index;
+                    accessible-item-selectable: !row.folder && root.mode == 0;
+                    accessible-item-selected: !row.folder && root.mode == 0 && Data.selected == row.id;
+                    accessible-checkable: !row.folder && (root.mode == 1 || root.mode == 2);
+                    accessible-checked: root.mode == 1 ? row.logged : root.mode == 2 && row.exported;
+                    accessible-expandable: row.folder;
+                    accessible-expanded: row.folder && row.open;
+                    accessible-action-default => {
+                        root.act(index);
+                    }
+
+                    row-touch := TouchArea {
+                        clicked => {
+                            if row.folder {
+                                Data.toggle-folder(row.id);
+                            } else if root.mode == 0 {
+                                Data.select(row.id);
+                            } else if root.mode == 1 {
+                                Data.toggle-logged(row.id);
+                            } else if root.mode == 2 {
+                                Data.toggle-exported(row.id);
+                            } else if root.mode == 7 {
+                                Play.pick(row.id);
+                            } else if root.mode == 8 {
+                                Octo.pick-override(row.id);
+                            } else if root.mode == 6 {
+                                Pages.bind-selected(row.id);
+                            }
                         }
                     }
-                }
 
-                if row.folder: Path {
-                    x: 4px + row.depth * 14px;
-                    y: 8px;
-                    width: 7px;
-                    height: 7px;
-                    commands: row.open ? "M0 0 L10 0 L5 8 Z" : "M0 0 L8 5 L0 10 Z";
-                    fill: Theme.text-dim;
-                    stroke-width: 0px;
-                }
-                if !row.folder && root.mode == 1: Check {
-                    x: 2px + row.depth * 14px;
-                    y: 3px;
-                    on: row.logged;
-                    clicked => {
-                        Data.toggle-logged(row.id);
+                    if row.folder: Path {
+                        x: 4px + row.depth * 14px;
+                        y: 8px;
+                        width: 7px;
+                        height: 7px;
+                        commands: row.open ? "M0 0 L10 0 L5 8 Z" : "M0 0 L8 5 L0 10 Z";
+                        fill: Theme.text-dim;
+                        stroke-width: 0px;
+                    }
+                    if !row.folder && root.mode == 1: Check {
+                        x: 2px + row.depth * 14px;
+                        y: 3px;
+                        label: row.name;
+                        on: row.logged;
+                        clicked => {
+                            Data.toggle-logged(row.id);
+                        }
+                    }
+                    if !row.folder && root.mode == 2: Check {
+                        x: 2px + row.depth * 14px;
+                        y: 3px;
+                        label: row.name;
+                        on: row.exported;
+                        clicked => {
+                            Data.toggle-exported(row.id);
+                        }
+                    }
+                    Text {
+                        x: 22px + row.depth * 14px;
+                        width: parent.width - self.x - (root.mode == 3 ? 130px : 110px);
+                        height: parent.height;
+                        text: row.name;
+                        font-size: 12px;
+                        font-weight: row.folder ? 600 : 400;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        accessible-role: none;
+                    }
+
+                    if !row.folder: Text {
+                        x: 0px;
+                        width: parent.width - (root.mode == 3 ? 34px : 10px);
+                        height: parent.height;
+                        text: row.value;
+                        font-size: 12px;
+                        color: Theme.text;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                        accessible-role: none;
+                    }
+                    if !row.folder && root.mode == 3: add-value := MiniButton {
+                        x: parent.width - 26px;
+                        y: 2px;
+                        text: "+";
+                        // i18n: a screen reader's name for the + beside a value in the editor of an overview page; {} is the value
+                        label: @tr("Add {} to the Page", row.name);
+                        clicked => {
+                            Pages.add-element(Pages.add-kind, row.id);
+                        }
+                    }
+                    if tree-keys.keyboard && index == tree-keys.cursor: FocusRing {
+                        gap: -2px;
                     }
                 }
-                if !row.folder && root.mode == 2: Check {
-                    x: 2px + row.depth * 14px;
-                    y: 3px;
-                    on: row.exported;
-                    clicked => {
-                        Data.toggle-exported(row.id);
-                    }
-                }
-                Text {
-                    x: 22px + row.depth * 14px;
-                    width: parent.width - self.x - (root.mode == 3 ? 130px : 110px);
-                    height: parent.height;
-                    text: row.name;
-                    font-size: 12px;
-                    font-weight: row.folder ? 600 : 400;
-                    color: Theme.text;
-                    vertical-alignment: center;
-                    overflow: elide;
-                }
+            }
 
-                if !row.folder: Text {
-                    x: 0px;
-                    width: parent.width - (root.mode == 3 ? 34px : 10px);
-                    height: parent.height;
-                    text: row.value;
-                    font-size: 12px;
-                    color: Theme.text;
-                    horizontal-alignment: right;
-                    vertical-alignment: center;
+            tree-keys := ListKeys {
+                count: Data.rows.length;
+                row-height: 22px;
+                view-height: tree-flick.height;
+                viewport-y <=> tree-flick.content-y;
+                chosen(index) => {
+                    root.act(index);
                 }
-                if !row.folder && root.mode == 3: add-value := MiniButton {
-                    x: parent.width - 26px;
-                    y: 2px;
-                    text: "+";
-                    clicked => {
-                        Pages.add-element(Pages.add-kind, row.id);
+                side(by) => {
+                    if self.cursor >= 0 && self.cursor < Data.rows.length && Data.rows[self.cursor].folder && Data.rows[self.cursor].open != (by > 0) {
+                        Data.toggle-folder(Data.rows[self.cursor].id);
                     }
                 }
             }

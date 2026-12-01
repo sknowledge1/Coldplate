@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Panel, FanTile, ValueBar, ModeTile, NumberField, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units } from "widgets.slint";
+import { Panel, FanTile, ValueBar, ModeTile, NumberField, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, ListKeys, FocusRing } from "widgets.slint";
 import { Octo, FanConfig, FanLive } from "state.slint";
 import { Picker, PropList } from "props.slint";
 import { ValueTree } from "value-tree.slint";
@@ -21,22 +21,44 @@ component SourcePicker inherits Rectangle {
     in property <string> name;
     in property <string> value;
     in property <bool> empty;
+    in property <int> current: -1;
+    property <int> cursor: -1;
 
     height: 33px;
     width: row.preferred-width + 20px;
     border-radius: 8px;
     border-width: root.empty ? 2px : 1px;
     border-color: root.empty ? Theme.alarm-now : touch.has-hover ? Theme.text-dim : Theme.field-border;
+    forward-focus: keys;
+    accessible-role: combobox;
+    accessible-label: @tr("Controller source");
+    accessible-value: root.value == "" ? root.name : root.name + ", " + root.value;
+    // i18n: read out for a fan's controller source that is shown with a red frame
+    accessible-description: root.empty ? @tr("No value comes from this source.") : "";
+    accessible-expandable: true;
+    accessible-expanded: popup.is-open;
+    accessible-action-expand => {
+        popup.show();
+    }
+    accessible-action-default => {
+        popup.show();
+    }
 
     row := HorizontalLayout {
         padding-left: 10px;
         padding-right: 6px;
         spacing: 14px;
+        if root.empty: Icon {
+            width: 18px;
+            icon: Icons.warning-outline;
+            colour: Theme.alarm-now;
+        }
         Text {
             text: root.name;
             font-size: 14px;
             color: Theme.text;
             vertical-alignment: center;
+            accessible-role: none;
         }
 
         Text {
@@ -44,6 +66,7 @@ component SourcePicker inherits Rectangle {
             font-size: 14px;
             color: Theme.text;
             vertical-alignment: center;
+            accessible-role: none;
         }
 
         Icon {
@@ -58,33 +81,54 @@ component SourcePicker inherits Rectangle {
         }
     }
 
+    keys := KeyFocus {
+        ring-radius: 8px;
+        activate => {
+            popup.show();
+        }
+    }
+
     popup := PopupWindow {
         x: 0px;
         y: root.height + 3px;
         width: 340px;
         height: Math.min(424px, Octo.sources.length * 26px + 2px);
+        forward-focus: source-keys;
 
         Rectangle {
             background: Theme.popup;
             border-width: 1px;
             border-color: Theme.field-border;
-            Flickable {
+            accessible-role: list;
+            accessible-label: @tr("Controller source");
+            accessible-delegate-focus: Math.max(0, root.cursor);
+            source-flick := Flickable {
                 x: 1px;
                 y: 1px;
                 width: parent.width - 2px;
                 height: parent.height - 2px;
                 content-height: Octo.sources.length * 26px;
                 for choice[index] in Octo.sources: source-choice := Rectangle {
+                    property <bool> lit: choice-touch.has-hover || index == root.cursor;
                     y: index * 26px;
                     height: 26px;
-                    background: choice-touch.has-hover ? Theme.selection : transparent;
+                    background: self.lit ? Theme.selection : transparent;
+                    accessible-role: list-item;
+                    accessible-label: choice.value == "" ? choice.name : choice.name + ", " + choice.value;
+                    accessible-item-selectable: true;
+                    accessible-item-selected: choice.raw == root.current;
+                    accessible-action-default => {
+                        Octo.set-fan(root.fan, "source", choice.raw);
+                        popup.close();
+                    }
                     Text {
                         x: 10px;
                         height: parent.height;
                         text: choice.name;
                         font-size: 12px;
-                        color: choice-touch.has-hover ? Theme.selection-text : Theme.text;
+                        color: source-choice.lit ? Theme.selection-text : Theme.text;
                         vertical-alignment: center;
+                        accessible-role: none;
                     }
 
                     Text {
@@ -92,9 +136,10 @@ component SourcePicker inherits Rectangle {
                         height: parent.height;
                         text: choice.value;
                         font-size: 12px;
-                        color: choice-touch.has-hover ? Theme.selection-text : Theme.text;
+                        color: source-choice.lit ? Theme.selection-text : Theme.text;
                         horizontal-alignment: right;
                         vertical-alignment: center;
+                        accessible-role: none;
                     }
 
                     choice-touch := TouchArea {
@@ -102,6 +147,22 @@ component SourcePicker inherits Rectangle {
                             Octo.set-fan(root.fan, "source", choice.raw);
                         }
                     }
+                }
+            }
+
+            source-keys := ListKeys {
+                count: Octo.sources.length;
+                cursor <=> root.cursor;
+                escapes: true;
+                row-height: 26px;
+                view-height: source-flick.height;
+                viewport-y <=> source-flick.content-y;
+                chosen(index) => {
+                    Octo.set-fan(root.fan, "source", Octo.sources[index].raw);
+                    popup.close();
+                }
+                escape => {
+                    popup.close();
                 }
             }
         }
@@ -129,6 +190,12 @@ component RangeSlider inherits Rectangle {
             root.low-edited(Math.min(root.value-at(x), root.high));
         }
     }
+    function set-low(value: int) {
+        root.low-edited(Math.min(Math.clamp(value, 0, root.maximum), root.high));
+    }
+    function set-high(value: int) {
+        root.high-edited(Math.max(Math.clamp(value, 0, root.maximum), root.low));
+    }
 
     height: 20px;
 
@@ -153,6 +220,33 @@ component RangeSlider inherits Rectangle {
         height: 16px;
         border-radius: 2px;
         background: Theme.accent-line;
+        accessible-role: slider;
+        accessible-label: @tr("Minimum power in %");
+        accessible-value: "\{Math.round(root.low / 100)} %";
+        accessible-value-minimum: 0;
+        accessible-value-maximum: root.maximum;
+        accessible-value-step: root.step;
+        accessible-action-increment => {
+            root.set-low(root.low + root.step);
+        }
+        accessible-action-decrement => {
+            root.set-low(root.low - root.step);
+        }
+
+        KeyFocus {
+            arrows: true;
+            ends: true;
+            ring-radius: 2px;
+            step(by) => {
+                root.set-low(root.low + by * root.step);
+            }
+            page(by) => {
+                root.set-low(root.low + by * 10 * root.step);
+            }
+            end(last) => {
+                root.set-low(last ? root.high : 0);
+            }
+        }
     }
 
     Rectangle {
@@ -162,6 +256,33 @@ component RangeSlider inherits Rectangle {
         height: 16px;
         border-radius: 2px;
         background: Theme.accent-line;
+        accessible-role: slider;
+        accessible-label: @tr("Maximum power");
+        accessible-value: "\{Math.round(root.high / 100)} %";
+        accessible-value-minimum: 0;
+        accessible-value-maximum: root.maximum;
+        accessible-value-step: root.step;
+        accessible-action-increment => {
+            root.set-high(root.high + root.step);
+        }
+        accessible-action-decrement => {
+            root.set-high(root.high - root.step);
+        }
+
+        KeyFocus {
+            arrows: true;
+            ends: true;
+            ring-radius: 2px;
+            step(by) => {
+                root.set-high(root.high + by * root.step);
+            }
+            page(by) => {
+                root.set-high(root.high + by * 10 * root.step);
+            }
+            end(last) => {
+                root.set-high(last ? root.maximum : root.low);
+            }
+        }
     }
 
     touch := TouchArea {
@@ -175,6 +296,50 @@ component RangeSlider inherits Rectangle {
             if self.pressed {
                 root.move(self.mouse-x);
             }
+        }
+    }
+}
+
+component Expander inherits Rectangle {
+    in property <string> text;
+    in property <bool> open;
+    callback clicked;
+    width: expander-row.preferred-width;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-expandable: true;
+    accessible-expanded: root.open;
+    accessible-action-default => {
+        root.clicked();
+    }
+    accessible-action-expand => {
+        root.clicked();
+    }
+
+    expander-row := HorizontalLayout {
+        spacing: 6px;
+        Icon {
+            width: 22px;
+            icon: Icons.list;
+            colour: root.open ? Theme.accent-line : Theme.text;
+        }
+
+        Label {
+            text: root.text;
+            font-weight: root.open ? 600 : 400;
+            accessible-role: none;
+        }
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    KeyFocus {
+        activate => {
+            root.clicked();
         }
     }
 }
@@ -228,6 +393,9 @@ export component FansPage inherits Rectangle {
             height: Math.ceil(Octo.fans.length / self.per-row) * 79px + 14px;
             background: Theme.panel;
             border-radius: Theme.radius;
+            accessible-role: list;
+            // i18n: a screen reader's name for the tiles of the fan outputs at the top of the Fans page
+            accessible-label: @tr("Fan outputs");
             for tile[index] in Octo.fans: FanTile {
                 x: 10px + Math.mod(index, fan-tiles.per-row) * 190px;
                 y: 7px + Math.floor(index / fan-tiles.per-row) * 79px;
@@ -314,6 +482,8 @@ export component FansPage inherits Rectangle {
                             Octo.fan-history-resized(self.width, self.height);
                         }
                         AreaChart {
+                            // i18n: a screen reader's name for the chart of a fan's last minutes; {0} is its speed, {1} its current
+                            label: @tr("Rotation speed and current over time, now {0} rpm and {1} A", root.live.rpm, (root.live.current / 1000).to-fixed(2));
                             area: Octo.fan-history.area;
                             line: Octo.fan-history.line;
                             line2: Octo.fan-history.line2;
@@ -478,6 +648,8 @@ export component FansPage inherits Rectangle {
                 }
 
                 power-field := NumberField {
+                    label: @tr("Output power");
+                    unit: "%";
                     refuse-outside: true;
                     value: root.fan.power;
                     scale: 100;
@@ -492,6 +664,8 @@ export component FansPage inherits Rectangle {
                 }
 
                 power-slider := Slider {
+                    label: @tr("Output power");
+                    value-text: "\{Math.round(root.fan.power / 100)} %";
                     value: root.fan.power;
                     maximum: 10000;
                     step: 100;
@@ -515,6 +689,7 @@ export component FansPage inherits Rectangle {
                         name: root.fan.source-name;
                         value: Octo.fans-live[root.index].source-value;
                         empty: root.fan.source == 65535 || root.fan.source-unfed;
+                        current: root.fan.source;
                     }
 
                     if root.fan.source-unfed: Text {
@@ -543,6 +718,8 @@ export component FansPage inherits Rectangle {
                     }
 
                     target-field := NumberField {
+                        label: @tr("Temperature");
+                        unit: Units.temperature-unit;
                         refuse-outside: true;
                         value: Units.temperature(root.fan.target);
                         scale: 100;
@@ -574,6 +751,7 @@ export component FansPage inherits Rectangle {
 
                     speed-picker := Picker {
                         width: 210px;
+                        label: @tr("Controller speed");
                         choices: [
                             // i18n: the fastest of five speeds a controller reacts at; +2 counts the steps above normal
                             @tr("Fastest (+2)"),
@@ -607,6 +785,7 @@ export component FansPage inherits Rectangle {
                     }
 
                     factor-p := NumberField {
+                        label: @tr("Factor P");
                         refuse-outside: true;
                         value: root.fan.p;
                         maximum: 30000;
@@ -621,6 +800,7 @@ export component FansPage inherits Rectangle {
                     }
 
                     factor-i := NumberField {
+                        label: @tr("Factor I");
                         refuse-outside: true;
                         value: root.fan.i;
                         maximum: 30000;
@@ -635,6 +815,7 @@ export component FansPage inherits Rectangle {
                     }
 
                     factor-d := NumberField {
+                        label: @tr("Factor D");
                         refuse-outside: true;
                         value: root.fan.d;
                         maximum: 30000;
@@ -649,6 +830,8 @@ export component FansPage inherits Rectangle {
                     }
 
                     reset-field := NumberField {
+                        label: @tr("D reset time");
+                        unit: "s";
                         refuse-outside: true;
                         value: root.fan.reset-time;
                         scale: 10;
@@ -671,6 +854,8 @@ export component FansPage inherits Rectangle {
                     }
 
                     hysteresis-field := NumberField {
+                        label: @tr("Hysteresis, K");
+                        unit: "K";
                         refuse-outside: true;
                         value: root.fan.hysteresis;
                         scale: 100;
@@ -708,6 +893,7 @@ export component FansPage inherits Rectangle {
                         name: root.fan.source-name;
                         value: Octo.fans-live[root.index].source-value;
                         empty: root.fan.source == 65535 || root.fan.source-unfed;
+                        current: root.fan.source;
                     }
 
                     if root.fan.source-unfed: Text {
@@ -764,6 +950,8 @@ export component FansPage inherits Rectangle {
                             background: Theme.grid;
                         }
                         AreaChart {
+                            // i18n: a screen reader's name for the chart of a fan curve
+                            label: @tr("Fan curve: controller output over the temperature of the source");
                             area: Octo.curve.area;
                             line: Octo.curve.line;
                             made-width: Octo.curve.width;
@@ -881,28 +1069,14 @@ export component FansPage inherits Rectangle {
                             alignment: start;
                             spacing: 6px;
                             height: 22px;
-                            Rectangle {
-                                width: automatic-row.preferred-width;
-                                automatic-row := HorizontalLayout {
-                                    spacing: 6px;
-                                    Icon {
-                                        width: 22px;
-                                        icon: Icons.list;
-                                        colour: root.automatic-open ? Theme.accent-line : Theme.text;
-                                    }
-
-                                    Label {
-                                        text: @tr("Automatic Setup");
-                                    }
-                                }
-
-                                automatic-button := TouchArea {
-                                    clicked => {
-                                        root.automatic-open = !root.automatic-open;
-                                        root.manual-open = false;
-                                        if root.automatic-open {
-                                            root.open-automatic();
-                                        }
+                            automatic-button := Expander {
+                                text: @tr("Automatic Setup");
+                                open: root.automatic-open;
+                                clicked => {
+                                    root.automatic-open = !root.automatic-open;
+                                    root.manual-open = false;
+                                    if root.automatic-open {
+                                        root.open-automatic();
                                     }
                                 }
                             }
@@ -911,26 +1085,12 @@ export component FansPage inherits Rectangle {
                                 width: 8px;
                             }
 
-                            Rectangle {
-                                width: manual-row.preferred-width;
-                                manual-row := HorizontalLayout {
-                                    spacing: 6px;
-                                    Icon {
-                                        width: 22px;
-                                        icon: Icons.list;
-                                        colour: root.manual-open ? Theme.accent-line : Theme.text;
-                                    }
-
-                                    Label {
-                                        text: @tr("Manual Setup");
-                                    }
-                                }
-
-                                manual-button := TouchArea {
-                                    clicked => {
-                                        root.manual-open = !root.manual-open;
-                                        root.automatic-open = false;
-                                    }
+                            manual-button := Expander {
+                                text: @tr("Manual Setup");
+                                open: root.manual-open;
+                                clicked => {
+                                    root.manual-open = !root.manual-open;
+                                    root.automatic-open = false;
                                 }
                             }
 
@@ -943,6 +1103,8 @@ export component FansPage inherits Rectangle {
                             }
 
                             startup-field := NumberField {
+                                label: @tr("Startup temperature");
+                                unit: Units.temperature-unit;
                                 refuse-outside: true;
                                 height: 22px;
                                 value: Units.temperature(root.fan.startup);
@@ -973,6 +1135,7 @@ export component FansPage inherits Rectangle {
 
                                 shape-slider := Slider {
                                     width: 180px;
+                                    label: @tr("Curve shape");
                                     value: root.auto-shape;
                                     minimum: -30;
                                     maximum: 30;
@@ -1003,6 +1166,8 @@ export component FansPage inherits Rectangle {
                                 }
 
                                 auto-from-field := NumberField {
+                                    label: @tr("Minimum temperature");
+                                    unit: Units.temperature-unit;
                                     refuse-outside: true;
                                     value: Units.temperature(root.auto-from);
                                     scale: 100;
@@ -1029,6 +1194,8 @@ export component FansPage inherits Rectangle {
                                 }
 
                                 auto-to-field := NumberField {
+                                    label: @tr("Maximum temperature");
+                                    unit: Units.temperature-unit;
                                     refuse-outside: true;
                                     value: Units.temperature(root.auto-to);
                                     scale: 100;
@@ -1055,6 +1222,8 @@ export component FansPage inherits Rectangle {
                                 }
 
                                 auto-low-field := NumberField {
+                                    label: @tr("Minimum power in %");
+                                    unit: "%";
                                     refuse-outside: true;
                                     value: root.auto-low;
                                     scale: 100;
@@ -1074,6 +1243,8 @@ export component FansPage inherits Rectangle {
                                 }
 
                                 auto-high-field := NumberField {
+                                    label: @tr("Maximum power in %");
+                                    unit: "%";
                                     refuse-outside: true;
                                     value: root.auto-high;
                                     scale: 100;
@@ -1091,6 +1262,8 @@ export component FansPage inherits Rectangle {
                             height: 25px;
                             point-back := Button {
                                 text: "<";
+                                // i18n: a screen reader's name for the button "<" that shows the curve point before
+                                accessible-label: @tr("Previous Point");
                                 enabled: Octo.curve-selected > 0;
                                 clicked => {
                                     Octo.curve-selected = Math.max(Octo.curve-selected - 1, 0);
@@ -1106,6 +1279,8 @@ export component FansPage inherits Rectangle {
 
                             point-forward := Button {
                                 text: ">";
+                                // i18n: a screen reader's name for the button ">" that shows the next curve point
+                                accessible-label: @tr("Next Point");
                                 enabled: Octo.curve-selected < Octo.curve-temperatures.length - 1;
                                 clicked => {
                                     Octo.curve-selected = Math.min(Octo.curve-selected + 1, Octo.curve-temperatures.length - 1);
@@ -1121,6 +1296,8 @@ export component FansPage inherits Rectangle {
                             }
 
                             point-temperature := NumberField {
+                                label: @tr("Temperature");
+                                unit: Units.temperature-unit;
                                 refuse-outside: true;
                                 value: Units.temperature(Octo.curve-temperatures[Octo.curve-selected]);
                                 scale: 100;
@@ -1146,6 +1323,8 @@ export component FansPage inherits Rectangle {
                             }
 
                             point-power := NumberField {
+                                label: @tr("Controller output");
+                                unit: "%";
                                 refuse-outside: true;
                                 value: Octo.curve-powers[Octo.curve-selected];
                                 scale: 100;
@@ -1274,6 +1453,7 @@ export component FansPage inherits Rectangle {
                 }
 
                 name-field := TextField {
+                    label: @tr("Name");
                     value: root.fan.name;
                     max-length: 23;
                     edited(text) => {
@@ -1303,6 +1483,8 @@ export component FansPage inherits Rectangle {
                 }
 
                 chart-field := NumberField {
+                    label: @tr("Top of the speed scale");
+                    unit: "rpm";
                     refuse-outside: true;
                     width: 70px;
                     value: root.fan.chart-max;
@@ -1338,6 +1520,8 @@ export component FansPage inherits Rectangle {
                 }
 
                 min-field := NumberField {
+                    label: @tr("Minimum power in %");
+                    unit: "%";
                     refuse-outside: true;
                     width: 55px;
                     value: root.fan.min-power;
@@ -1360,6 +1544,8 @@ export component FansPage inherits Rectangle {
                 }
 
                 max-field := NumberField {
+                    label: @tr("Maximum power");
+                    unit: "%";
                     refuse-outside: true;
                     width: 55px;
                     value: root.fan.max-power;
@@ -1396,6 +1582,8 @@ export component FansPage inherits Rectangle {
 
                 simulation-slider := Slider {
                     width: 200px;
+                    label: @tr("Controller output");
+                    value-text: "\{Math.round(root.simulated / 100)} %";
                     value: root.simulated;
                     maximum: 10000;
                     step: 100;
@@ -1438,6 +1626,8 @@ export component FansPage inherits Rectangle {
                 }
 
                 fallback-field := NumberField {
+                    label: @tr("Fallback power in %");
+                    unit: "%";
                     refuse-outside: true;
                     value: root.fan.fallback;
                     scale: 100;
@@ -1452,6 +1642,8 @@ export component FansPage inherits Rectangle {
                 }
 
                 Slider {
+                    label: @tr("Fallback power in %");
+                    value-text: "\{Math.round(root.fan.fallback / 100)} %";
                     value: root.fan.fallback;
                     maximum: 10000;
                     step: 100;

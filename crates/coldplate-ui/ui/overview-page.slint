@@ -1,6 +1,6 @@
 import { Theme, Card } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, TextField } from "widgets.slint";
+import { Button, KeyFocus, TextField } from "widgets.slint";
 import { PropList } from "props.slint";
 import { PageElement, Pages, Data } from "state.slint";
 import { ValueTree } from "value-tree.slint";
@@ -10,19 +10,38 @@ component MenuEntry inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
     callback chosen;
+    property <bool> lit: root.enabled && (touch.has-hover || keys.has-focus);
     height: 24px;
-    background: touch.has-hover && root.enabled ? Theme.selection : transparent;
+    background: root.lit ? Theme.selection : transparent;
+    forward-focus: keys;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled {
+            root.chosen();
+        }
+    }
     Text {
         x: 10px;
         text: root.text;
         font-size: 12px;
-        color: !root.enabled ? Theme.text-disabled : touch.has-hover ? Theme.selection-text : Theme.text;
+        color: !root.enabled ? Theme.text-disabled : root.lit ? Theme.selection-text : Theme.text;
         vertical-alignment: center;
+        accessible-role: none;
     }
 
     touch := TouchArea {
         enabled: root.enabled;
         clicked => {
+            root.chosen();
+        }
+    }
+
+    keys := KeyFocus {
+        enabled: root.enabled;
+        ring: false;
+        activate => {
             root.chosen();
         }
     }
@@ -46,20 +65,36 @@ component EdgeGrip inherits TouchArea {
 component KindTile inherits Rectangle {
     in property <string> text;
     in property <bool> selected;
+    in property <bool> checkable;
     callback clicked;
     height: 24px;
     border-radius: 3px;
     background: root.selected ? Theme.selection : touch.has-hover ? Theme.tile-hover : Theme.tile;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checkable: root.checkable;
+    accessible-checked: root.selected;
+    accessible-action-default => {
+        root.clicked();
+    }
     Text {
         text: root.text;
         font-size: 11px;
+        font-weight: root.selected ? 600 : 400;
         color: root.selected ? Theme.selection-text : Theme.text;
         horizontal-alignment: center;
         vertical-alignment: center;
+        accessible-role: none;
     }
 
     touch := TouchArea {
         clicked => {
+            root.clicked();
+        }
+    }
+
+    KeyFocus {
+        activate => {
             root.clicked();
         }
     }
@@ -97,7 +132,12 @@ export component OverviewPage inherits Rectangle {
     keys := FocusScope {
         x: 0px;
         width: parent.width - root.panel-width;
+        focus-on-tab-navigation: root.arranging;
         key-pressed(event) => {
+            if root.menu-open && event.text == Key.Escape {
+                root.menu-open = false;
+                return accept;
+            }
             if !root.arranging {
                 return reject;
             }
@@ -399,156 +439,187 @@ export component OverviewPage inherits Rectangle {
             wrap: word-wrap;
         }
 
-        Text {
-            x: parent.width - 28px;
-            y: 6px;
-            text: "×";
-            font-size: 16px;
-            color: Theme.text;
-        }
-
         TouchArea {
             clicked => {
                 Pages.dismiss-notice();
             }
         }
+
+        Rectangle {
+            x: parent.width - 32px;
+            y: 4px;
+            width: 22px;
+            height: 22px;
+            accessible-role: button;
+            accessible-label: @tr("Close");
+            accessible-action-default => {
+                Pages.dismiss-notice();
+            }
+            Text {
+                text: "×";
+                font-size: 16px;
+                color: Theme.text;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            KeyFocus {
+                activate => {
+                    Pages.dismiss-notice();
+                }
+            }
+        }
     }
 
-    if root.menu-open: context-menu := Rectangle {
+    if root.menu-open: context-menu := FocusScope {
         x: root.menu-x;
         y: root.menu-y;
         width: 200px;
         height: root.menu-height;
-        background: Theme.popup;
-        border-width: 1px;
-        border-color: Theme.field-border;
-        drop-shadow-blur: 8px;
-        drop-shadow-color: Theme.shadow;
-        if root.menu-on-element: VerticalLayout {
-            padding: 4px;
-            menu-copy := MenuEntry {
-                text: @tr("Copy");
-                chosen => {
-                    root.menu-open = false;
-                    Pages.copy-selected();
-                }
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.menu-open = false;
+                keys.focus();
+                return accept;
             }
-
-            menu-paste := MenuEntry {
-                text: @tr("Paste");
-                enabled: Pages.can-paste;
-                chosen => {
-                    root.menu-open = false;
-                    Pages.paste();
-                }
-            }
-
-            menu-duplicate := MenuEntry {
-                text: @tr("Duplicate");
-                chosen => {
-                    root.menu-open = false;
-                    Pages.duplicate-selected();
-                }
-            }
-
-            menu-front := MenuEntry {
-                text: @tr("Bring to Front");
-                chosen => {
-                    root.menu-open = false;
-                    Pages.raise-selected();
-                }
-            }
-
-            menu-layer-up := MenuEntry {
-                text: @tr("Up One Layer");
-                chosen => {
-                    root.menu-open = false;
-                    Pages.layer-selected(true);
-                }
-            }
-
-            menu-layer-down := MenuEntry {
-                text: @tr("Down One Layer");
-                chosen => {
-                    root.menu-open = false;
-                    Pages.layer-selected(false);
-                }
-            }
-
-            menu-back := MenuEntry {
-                text: @tr("Send to Back");
-                chosen => {
-                    root.menu-open = false;
-                    Pages.lower-selected();
-                }
-            }
-
-            menu-export := MenuEntry {
-                text: @tr("Export Selected…");
-                chosen => {
-                    root.menu-open = false;
-                    Pages.export-selected();
-                }
-            }
-
-            menu-import-here := MenuEntry {
-                text: @tr("Import Items…");
-                chosen => {
-                    root.menu-open = false;
-                    Pages.import-elements();
-                }
-            }
-
-            menu-delete := MenuEntry {
-                text: @tr("Delete");
-                chosen => {
-                    root.menu-open = false;
-                    Pages.delete-selected();
-                }
-            }
+            reject
         }
-        if !root.menu-on-element: VerticalLayout {
-            padding: 4px;
-            menu-paste-page := MenuEntry {
-                text: @tr("Paste");
-                enabled: Pages.can-paste;
-                chosen => {
-                    root.menu-open = false;
-                    Pages.paste();
+
+        Rectangle {
+            background: Theme.popup;
+            border-width: 1px;
+            border-color: Theme.field-border;
+            drop-shadow-blur: 8px;
+            drop-shadow-color: Theme.shadow;
+            if root.menu-on-element: VerticalLayout {
+                padding: 4px;
+                menu-copy := MenuEntry {
+                    text: @tr("Copy");
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.copy-selected();
+                    }
+                }
+
+                menu-paste := MenuEntry {
+                    text: @tr("Paste");
+                    enabled: Pages.can-paste;
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.paste();
+                    }
+                }
+
+                menu-duplicate := MenuEntry {
+                    text: @tr("Duplicate");
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.duplicate-selected();
+                    }
+                }
+
+                menu-front := MenuEntry {
+                    text: @tr("Bring to Front");
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.raise-selected();
+                    }
+                }
+
+                menu-layer-up := MenuEntry {
+                    text: @tr("Up One Layer");
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.layer-selected(true);
+                    }
+                }
+
+                menu-layer-down := MenuEntry {
+                    text: @tr("Down One Layer");
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.layer-selected(false);
+                    }
+                }
+
+                menu-back := MenuEntry {
+                    text: @tr("Send to Back");
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.lower-selected();
+                    }
+                }
+
+                menu-export := MenuEntry {
+                    text: @tr("Export Selected…");
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.export-selected();
+                    }
+                }
+
+                menu-import-here := MenuEntry {
+                    text: @tr("Import Items…");
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.import-elements();
+                    }
+                }
+
+                menu-delete := MenuEntry {
+                    text: @tr("Delete");
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.delete-selected();
+                    }
                 }
             }
-
-            menu-copy-page := MenuEntry {
-                text: @tr("Copy Page");
-                enabled: Pages.elements.length > 0;
-                chosen => {
-                    root.menu-open = false;
-                    Pages.copy-page();
+            if !root.menu-on-element: VerticalLayout {
+                padding: 4px;
+                menu-paste-page := MenuEntry {
+                    text: @tr("Paste");
+                    enabled: Pages.can-paste;
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.paste();
+                    }
                 }
-            }
 
-            menu-export-page := MenuEntry {
-                text: @tr("Export Page…");
-                enabled: Pages.elements.length > 0;
-                chosen => {
-                    root.menu-open = false;
-                    Pages.export-page();
+                menu-copy-page := MenuEntry {
+                    text: @tr("Copy Page");
+                    enabled: Pages.elements.length > 0;
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.copy-page();
+                    }
                 }
-            }
 
-            menu-import-page := MenuEntry {
-                text: @tr("Import Page…");
-                chosen => {
-                    root.menu-open = false;
-                    Pages.import-page();
+                menu-export-page := MenuEntry {
+                    text: @tr("Export Page…");
+                    enabled: Pages.elements.length > 0;
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.export-page();
+                    }
                 }
-            }
 
-            menu-import-items := MenuEntry {
-                text: @tr("Import Items…");
-                chosen => {
-                    root.menu-open = false;
-                    Pages.import-elements();
+                menu-import-page := MenuEntry {
+                    text: @tr("Import Page…");
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.import-page();
+                    }
+                }
+
+                menu-import-items := MenuEntry {
+                    text: @tr("Import Items…");
+                    chosen => {
+                        root.menu-open = false;
+                        Pages.import-elements();
+                    }
                 }
             }
         }
@@ -582,6 +653,7 @@ export component OverviewPage inherits Rectangle {
 
                 page-name := TextField {
                     width: 200px;
+                    label: @tr("Name");
                     value: Pages.pages[Pages.current].name;
                     edited(text) => {
                         Pages.rename-page(text);
@@ -677,6 +749,7 @@ export component OverviewPage inherits Rectangle {
                     kind-text := KindTile {
                         // i18n: a kind of element to put on an overview page
                         text: @tr("Text");
+                        checkable: true;
                         selected: Pages.add-kind == 2;
                         clicked => {
                             Pages.add-kind = 2;
@@ -685,6 +758,7 @@ export component OverviewPage inherits Rectangle {
 
                     kind-headline := KindTile {
                         text: @tr("Headline");
+                        checkable: true;
                         selected: Pages.add-kind == 4;
                         clicked => {
                             Pages.add-kind = 4;
@@ -693,6 +767,7 @@ export component OverviewPage inherits Rectangle {
 
                     kind-bar := KindTile {
                         text: @tr("Bar graph");
+                        checkable: true;
                         selected: Pages.add-kind == 5;
                         clicked => {
                             Pages.add-kind = 5;
@@ -701,6 +776,7 @@ export component OverviewPage inherits Rectangle {
 
                     kind-chart := KindTile {
                         text: @tr("Chart");
+                        checkable: true;
                         selected: Pages.add-kind == 1;
                         clicked => {
                             Pages.add-kind = 1;
@@ -711,6 +787,7 @@ export component OverviewPage inherits Rectangle {
                 Row {
                     kind-gauge := KindTile {
                         text: @tr("Gauge");
+                        checkable: true;
                         selected: Pages.add-kind == 6;
                         clicked => {
                             Pages.add-kind = 6;
@@ -720,6 +797,7 @@ export component OverviewPage inherits Rectangle {
                     kind-ring := KindTile {
                         // i18n: a kind of element to put on an overview page
                         text: @tr("Ring");
+                        checkable: true;
                         selected: Pages.add-kind == 0;
                         clicked => {
                             Pages.add-kind = 0;
@@ -729,6 +807,7 @@ export component OverviewPage inherits Rectangle {
                     kind-number := KindTile {
                         // i18n: a kind of element to put on an overview page
                         text: @tr("Number");
+                        checkable: true;
                         selected: Pages.add-kind == 7;
                         clicked => {
                             Pages.add-kind = 7;
@@ -738,6 +817,7 @@ export component OverviewPage inherits Rectangle {
                     kind-fan := KindTile {
                         // i18n: a kind of element to put on an overview page
                         text: @tr("Fan");
+                        checkable: true;
                         selected: Pages.add-kind == 3;
                         clicked => {
                             Pages.add-kind = 3;
@@ -749,6 +829,7 @@ export component OverviewPage inherits Rectangle {
                     kind-name := KindTile {
                         // i18n: a kind of element to put on an overview page: the name of the value
                         text: @tr("Name");
+                        checkable: true;
                         selected: Pages.add-kind == 8;
                         clicked => {
                             Pages.add-kind = 8;
@@ -758,6 +839,7 @@ export component OverviewPage inherits Rectangle {
                     kind-control := KindTile {
                         // i18n: a kind of element to put on an overview page: something to set an input value with
                         text: @tr("Control");
+                        checkable: true;
                         selected: Pages.add-kind == 30;
                         clicked => {
                             Pages.add-kind = 30;

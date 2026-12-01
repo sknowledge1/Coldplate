@@ -73,6 +73,7 @@ export global Theme {
 
     out property <color> accent: root.scheme || root.accented ? root.k-accent : root.dark ? #2a9d8f : #1f8a7e;
     out property <color> accent-line: root.scheme || root.accented ? root.k-accent : root.dark ? #4fd1bf : #11766a;
+    out property <color> focus: root.high-contrast ? root.text : root.handle-hover;
     out property <color> accent-area: root.scheme || root.accented ? root.k-accent.mix(root.panel, 0.35) : root.dark ? #1f6f67 : #b1ded7;
     out property <color> on-accent: root.scheme ? root.k-selection-text : root.dark ? #ffffff : #ffffff;
     out property <color> selection: root.scheme || root.accented ? root.k-accent : root.dark ? #1c7f77 : #7ecbbf;

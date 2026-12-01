@@ -8,6 +8,14 @@ component Label inherits Text {
     vertical-alignment: center;
 }
 
+component AlarmMark inherits Rectangle {
+    in property <int> state;
+    width: 14px;
+    height: 14px;
+    border-radius: root.state == 1 ? 7px : 0px;
+    background: root.state == 2 ? Theme.alarm-now : Theme.alarm-earlier;
+}
+
 component AlarmRow inherits Rectangle {
     in property <string> name;
     in property <string> value;
@@ -17,6 +25,9 @@ component AlarmRow inherits Rectangle {
     border-radius: 3px;
     border-width: 1px;
     border-color: Theme.frame;
+    accessible-role: groupbox;
+    accessible-label: root.second-value == "" ? "\{root.name}: \{root.value}" : "\{root.name}: \{root.value}, \{root.second-value}";
+    accessible-description: root.state == 2 ? @tr("raised now") : root.state == 1 ? @tr("raised earlier, since the device was switched on") : "";
 
     Text {
         x: 10px;
@@ -24,6 +35,7 @@ component AlarmRow inherits Rectangle {
         text: root.name;
         font-size: 12px;
         color: Theme.text;
+        accessible-role: none;
     }
 
     Text {
@@ -34,6 +46,7 @@ component AlarmRow inherits Rectangle {
         font-size: 12px;
         color: Theme.text;
         horizontal-alignment: right;
+        accessible-role: none;
     }
 
     Text {
@@ -42,14 +55,13 @@ component AlarmRow inherits Rectangle {
         text: root.second-value;
         font-size: 12px;
         color: Theme.text;
+        accessible-role: none;
     }
 
-    if root.state > 0: Rectangle {
+    if root.state > 0: AlarmMark {
         x: 200px;
         y: 9px;
-        width: 14px;
-        height: 14px;
-        background: root.state == 2 ? Theme.alarm-now : Theme.alarm-earlier;
+        state: root.state;
     }
 
     HorizontalLayout {
@@ -69,35 +81,59 @@ export component AlarmsPage inherits Rectangle {
     PageScroll {
         Panel {
             title: @tr("Signal Output");
-            Radio {
+            pulse-radio := Radio {
                 text: @tr("Pulse for 1 second when an alarm is raised (for Aqua Computer article 53216)");
                 selected: Octo.signal-output == 1;
                 clicked => {
                     Octo.set("alarm.signal-output", 1);
                 }
+                step(by) => {
+                    if by > 0 {
+                        speed-radio.choose-by-keys();
+                    }
+                }
             }
 
-            Radio {
+            speed-radio := Radio {
                 text: @tr("Pass on a speed signal, stopped while an alarm is raised (for Aqua Computer article 53294)");
                 selected: Octo.signal-output == 0;
                 clicked => {
                     Octo.set("alarm.signal-output", 0);
                 }
+                step(by) => {
+                    if by > 0 {
+                        raised-radio.choose-by-keys();
+                    } else {
+                        pulse-radio.choose-by-keys();
+                    }
+                }
             }
 
-            Radio {
+            raised-radio := Radio {
                 text: @tr("On while an alarm is raised");
                 selected: Octo.signal-output == 2;
                 clicked => {
                     Octo.set("alarm.signal-output", 2);
                 }
+                step(by) => {
+                    if by > 0 {
+                        always-radio.choose-by-keys();
+                    } else {
+                        speed-radio.choose-by-keys();
+                    }
+                }
             }
 
-            Radio {
+            always-radio := Radio {
                 text: @tr("On all the time, off while an alarm is raised");
                 selected: Octo.signal-output == 3;
                 clicked => {
                     Octo.set("alarm.signal-output", 3);
+                }
+                step(by) => {
+                    if by < 0 {
+                        raised-radio.choose-by-keys();
+                    }
                 }
             }
         }
@@ -110,10 +146,9 @@ export component AlarmsPage inherits Rectangle {
                 height: 20px;
                 Rectangle {
                     width: 14px;
-                    Rectangle {
+                    AlarmMark {
                         y: 3px;
-                        height: 14px;
-                        background: Theme.alarm-now;
+                        state: 2;
                     }
                 }
 
@@ -128,10 +163,9 @@ export component AlarmsPage inherits Rectangle {
 
                 Rectangle {
                     width: 14px;
-                    Rectangle {
+                    AlarmMark {
                         y: 3px;
-                        height: 14px;
-                        background: Theme.alarm-earlier;
+                        state: 1;
                     }
                 }
 
@@ -158,6 +192,8 @@ export component AlarmsPage inherits Rectangle {
                     text: @tr("Upper limit");
                 }
                 if sensor.kind == 0: limit-field := NumberField {
+                    label: @tr("Upper limit");
+                    unit: Units.temperature-unit;
                     refuse-outside: true;
                     value: Units.temperature(sensor.limit);
                     scale: 100;
@@ -183,6 +219,8 @@ export component AlarmsPage inherits Rectangle {
                     text: @tr("Lower limit");
                 }
                 if sensor.kind == 1: flow-limit-field := NumberField {
+                    label: @tr("Lower limit");
+                    unit: Units.flow-unit;
                     refuse-outside: true;
                     width: 80px;
                     value: Units.flow-shown(Octo.flow-limit);

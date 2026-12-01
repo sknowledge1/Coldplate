@@ -5,11 +5,233 @@ export global TextLimit {
     pure callback clip(text: string, length: int) -> string;
 }
 
+export component FocusRing inherits Rectangle {
+    in property <bool> on-card;
+    in property <length> radius: 3px;
+    in property <length> gap: 2px;
+    Rectangle {
+        x: -root.gap - 2px;
+        y: -root.gap - 2px;
+        width: root.width + 2 * (root.gap + 2px);
+        height: root.height + 2 * (root.gap + 2px);
+        border-width: 2px;
+        border-radius: root.radius + root.gap + 2px;
+        border-color: root.on-card ? Card.handle-hover : Theme.focus;
+    }
+}
+
+export component KeyFocus inherits FocusScope {
+    in property <bool> arrows;
+    in property <bool> list-order;
+    in property <bool> ends;
+    in property <bool> ring: true;
+    in property <bool> on-card;
+    in property <length> ring-radius: 3px;
+    in property <length> ring-gap: 2px;
+    property <bool> by-keys;
+    out property <bool> keyboard: self.has-focus && self.by-keys;
+    callback activate();
+    callback step(by: int);
+    callback page(by: int);
+    callback end(last: bool);
+
+    focus-on-click: false;
+
+    public function show-focus() {
+        self.focus();
+        self.by-keys = true;
+    }
+
+    focus-changed-event(reason) => {
+        if reason == FocusReason.tab-navigation {
+            self.by-keys = true;
+        } else if reason == FocusReason.pointer-click || reason == FocusReason.programmatic {
+            self.by-keys = false;
+        }
+    }
+    key-pressed(event) => {
+        if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+            return reject;
+        }
+        if event.text == " " || event.text == Key.Return {
+            self.by-keys = true;
+            root.activate();
+            return accept;
+        }
+        if root.arrows && (event.text == Key.RightArrow || event.text == (root.list-order ? Key.DownArrow : Key.UpArrow)) {
+            self.by-keys = true;
+            root.step(1);
+            return accept;
+        }
+        if root.arrows && (event.text == Key.LeftArrow || event.text == (root.list-order ? Key.UpArrow : Key.DownArrow)) {
+            self.by-keys = true;
+            root.step(-1);
+            return accept;
+        }
+        if root.ends && event.text == Key.PageUp {
+            self.by-keys = true;
+            root.page(1);
+            return accept;
+        }
+        if root.ends && event.text == Key.PageDown {
+            self.by-keys = true;
+            root.page(-1);
+            return accept;
+        }
+        if root.ends && (event.text == Key.Home || event.text == Key.End) {
+            self.by-keys = true;
+            root.end(event.text == Key.End);
+            return accept;
+        }
+        reject
+    }
+
+    if root.ring && root.keyboard: FocusRing {
+        on-card: root.on-card;
+        radius: root.ring-radius;
+        gap: root.ring-gap;
+    }
+}
+
+export component ListKeys inherits FocusScope {
+    in property <int> count;
+    in property <int> selected: -1;
+    in property <bool> follow;
+    in property <bool> escapes;
+    in property <length> row-height: 22px;
+    in property <length> view-height;
+    in-out property <length> viewport-y;
+    in-out property <int> cursor: -1;
+    property <bool> by-keys;
+    out property <bool> keyboard: self.has-focus && self.by-keys;
+    callback chosen(index: int);
+    callback side(by: int);
+    callback escape();
+
+    enabled: root.count > 0;
+    focus-on-click: false;
+
+    function move(to: int) {
+        if root.count == 0 {
+            return;
+        }
+        root.cursor = Math.clamp(to, 0, root.count - 1);
+        let top = root.cursor * root.row-height;
+        if top + root.viewport-y < 0 {
+            root.viewport-y = -top;
+        } else if top + root.row-height + root.viewport-y > root.view-height {
+            root.viewport-y = Math.min(0px, root.view-height - top - root.row-height);
+        }
+        if root.follow && root.cursor != root.selected {
+            root.chosen(root.cursor);
+        }
+    }
+
+    focus-changed-event(reason) => {
+        if reason == FocusReason.tab-navigation {
+            self.by-keys = true;
+        } else if reason == FocusReason.pointer-click || reason == FocusReason.programmatic {
+            self.by-keys = false;
+        }
+        if self.has-focus && (root.cursor < 0 || root.cursor >= root.count) {
+            root.cursor = root.selected >= 0 && root.selected < root.count ? root.selected : 0;
+        }
+    }
+    key-pressed(event) => {
+        if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+            return reject;
+        }
+        if root.escapes && event.text == Key.Escape {
+            root.escape();
+            return accept;
+        }
+        self.by-keys = true;
+        if event.text == Key.UpArrow {
+            root.move(root.cursor - 1);
+        } else if event.text == Key.DownArrow {
+            root.move(root.cursor + 1);
+        } else if event.text == Key.PageUp {
+            root.move(root.cursor - Math.max(1, Math.floor(root.view-height / root.row-height) - 1));
+        } else if event.text == Key.PageDown {
+            root.move(root.cursor + Math.max(1, Math.floor(root.view-height / root.row-height) - 1));
+        } else if event.text == Key.Home {
+            root.move(0);
+        } else if event.text == Key.End {
+            root.move(root.count - 1);
+        } else if event.text == Key.LeftArrow {
+            root.side(-1);
+        } else if event.text == Key.RightArrow {
+            root.side(1);
+        } else if (event.text == " " || event.text == Key.Return) && root.cursor >= 0 && root.cursor < root.count {
+            root.chosen(root.cursor);
+        } else {
+            return reject;
+        }
+        accept
+    }
+}
+
+export component DialogKeys inherits FocusScope {
+    callback cancel();
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
+    key-pressed(event) => {
+        if event.text == Key.Escape {
+            root.cancel();
+            return accept;
+        }
+        reject
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <brush> colour: Theme.text;
+    in property <brush> hover-colour: Theme.bright;
+    in property <bool> checkable;
+    in property <bool> checked;
+    callback clicked;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-checkable: root.checkable;
+    accessible-checked: root.checked;
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
+
+    Icon {
+        icon: root.icon;
+        colour: !root.enabled ? Theme.text-dim.with-alpha(0.35) : touch.has-hover ? root.hover-colour : root.colour;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    KeyFocus {
+        enabled: root.enabled;
+        activate => {
+            root.clicked();
+        }
+    }
+}
+
 export component Panel inherits Rectangle {
     in property <string> title;
     background: Theme.panel;
     border-radius: Theme.radius;
     clip: true;
+    accessible-role: groupbox;
+    accessible-label: root.title;
 
     VerticalLayout {
         Rectangle {
@@ -22,6 +244,7 @@ export component Panel inherits Rectangle {
                 font-size: 15px;
                 color: Theme.text;
                 vertical-alignment: center;
+                accessible-role: none;
             }
         }
 
@@ -33,14 +256,50 @@ export component Panel inherits Rectangle {
     }
 }
 
+component MoveArrows inherits HorizontalLayout {
+    in property <string> name;
+    in property <bool> can-up;
+    in property <bool> can-down;
+    callback up-clicked;
+    callback down-clicked;
+    width: 46px;
+    height: 20px;
+    spacing: 6px;
+    IconButton {
+        width: 20px;
+        icon: Icons.arrow-up;
+        // i18n: a button in the navigation while its order is changed; {} is the name of an entry
+        label: @tr("Move {} Up", root.name);
+        enabled: root.can-up;
+        clicked => {
+            root.up-clicked();
+        }
+    }
+
+    IconButton {
+        width: 20px;
+        icon: Icons.arrow-down;
+        // i18n: a button in the navigation while its order is changed; {} is the name of an entry
+        label: @tr("Move {} Down", root.name);
+        enabled: root.can-down;
+        clicked => {
+            root.down-clicked();
+        }
+    }
+}
+
 export component NavHeader inherits Rectangle {
     in property <string> text;
     in property <string> subtitle;
     in property <bool> selected;
     in property <bool> has-add;
+    in property <string> add-label;
     in property <bool> sorting;
     in property <bool> can-up: true;
     in property <bool> can-down: true;
+    in property <bool> expandable;
+    in property <bool> expanded;
+    in property <bool> clickable: true;
     callback clicked;
     callback add-clicked;
     callback up-clicked;
@@ -49,9 +308,31 @@ export component NavHeader inherits Rectangle {
     height: 49px;
     border-radius: Theme.radius;
     background: root.selected ? Theme.nav-selected : touch.has-hover ? Theme.nav-header-hover : Theme.nav-header;
+    accessible-role: list-item;
+    accessible-label: root.text;
+    accessible-description: root.subtitle;
+    accessible-item-selectable: root.clickable && !root.expandable;
+    accessible-item-selected: root.selected;
+    accessible-expandable: root.expandable;
+    accessible-expanded: root.expanded;
+    accessible-action-default => {
+        root.clicked();
+    }
+    accessible-action-expand => {
+        root.clicked();
+    }
 
     touch := TouchArea {
         clicked => {
+            root.clicked();
+        }
+    }
+
+    KeyFocus {
+        enabled: root.clickable;
+        ring-radius: Theme.radius;
+        ring-gap: -3px;
+        activate => {
             root.clicked();
         }
     }
@@ -62,6 +343,7 @@ export component NavHeader inherits Rectangle {
         text: root.text;
         font-size: 15px;
         color: Theme.text;
+        accessible-role: none;
     }
 
     if root.subtitle != "": Text {
@@ -72,61 +354,32 @@ export component NavHeader inherits Rectangle {
         font-size: 11px;
         color: Theme.text-dim;
         overflow: elide;
+        accessible-role: none;
     }
 
-    if root.sorting: HorizontalLayout {
+    if root.sorting: MoveArrows {
         x: parent.width - 49px;
         y: 14px;
-        width: 46px;
-        height: 20px;
-        spacing: 6px;
-        up-arrow := Rectangle {
-            width: 20px;
-            Icon {
-                icon: Icons.arrow-up;
-                colour: !root.can-up ? Theme.text-dim.with-alpha(0.35) : up-touch.has-hover ? Theme.bright : Theme.text;
-            }
-
-            up-touch := TouchArea {
-                clicked => {
-                    if root.can-up {
-                        root.up-clicked();
-                    }
-                }
-            }
+        name: root.text;
+        can-up: root.can-up;
+        can-down: root.can-down;
+        up-clicked => {
+            root.up-clicked();
         }
-
-        down-arrow := Rectangle {
-            width: 20px;
-            Icon {
-                icon: Icons.arrow-down;
-                colour: !root.can-down ? Theme.text-dim.with-alpha(0.35) : down-touch.has-hover ? Theme.bright : Theme.text;
-            }
-
-            down-touch := TouchArea {
-                clicked => {
-                    if root.can-down {
-                        root.down-clicked();
-                    }
-                }
-            }
+        down-clicked => {
+            root.down-clicked();
         }
     }
 
-    if root.has-add && !root.sorting: Rectangle {
+    if root.has-add && !root.sorting: IconButton {
         x: parent.width - 24px;
         y: 24px;
         width: 20px;
         height: 20px;
-        Icon {
-            icon: Icons.plus-circle;
-            colour: add-touch.has-hover ? Theme.bright : Theme.text;
-        }
-
-        add-touch := TouchArea {
-            clicked => {
-                root.add-clicked();
-            }
+        icon: Icons.plus-circle;
+        label: root.add-label;
+        clicked => {
+            root.add-clicked();
         }
     }
 }
@@ -149,9 +402,23 @@ export component NavItem inherits Rectangle {
 
     height: 40px;
     background: root.selected ? Theme.nav-selected : touch.has-hover ? Theme.nav-hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.text;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => {
+        root.clicked();
+    }
 
     touch := TouchArea {
         clicked => {
+            root.clicked();
+        }
+    }
+
+    KeyFocus {
+        ring-gap: -3px;
+        activate => {
             root.clicked();
         }
     }
@@ -182,44 +449,20 @@ export component NavItem inherits Rectangle {
         color: Theme.text;
         vertical-alignment: center;
         overflow: elide;
+        accessible-role: none;
     }
 
-    if root.sorting: HorizontalLayout {
+    if root.sorting: MoveArrows {
         x: parent.width - 49px;
         y: (parent.height - 20px) / 2;
-        width: 46px;
-        height: 20px;
-        spacing: 6px;
-        up-arrow := Rectangle {
-            width: 20px;
-            Icon {
-                icon: Icons.arrow-up;
-                colour: !root.can-up ? Theme.text-dim.with-alpha(0.35) : up-touch.has-hover ? Theme.bright : Theme.text;
-            }
-
-            up-touch := TouchArea {
-                clicked => {
-                    if root.can-up {
-                        root.up-clicked();
-                    }
-                }
-            }
+        name: root.text;
+        can-up: root.can-up;
+        can-down: root.can-down;
+        up-clicked => {
+            root.up-clicked();
         }
-
-        down-arrow := Rectangle {
-            width: 20px;
-            Icon {
-                icon: Icons.arrow-down;
-                colour: !root.can-down ? Theme.text-dim.with-alpha(0.35) : down-touch.has-hover ? Theme.bright : Theme.text;
-            }
-
-            down-touch := TouchArea {
-                clicked => {
-                    if root.can-down {
-                        root.down-clicked();
-                    }
-                }
-            }
+        down-clicked => {
+            root.down-clicked();
         }
     }
 
@@ -229,45 +472,40 @@ export component NavItem inherits Rectangle {
         width: 66px;
         height: 20px;
         spacing: 3px;
-        Rectangle {
+        IconButton {
             width: 20px;
-            Icon {
-                icon: Icons.monitor;
-                colour: root.on-desktop ? Theme.accent-line : desktop-touch.has-hover ? Theme.bright : Theme.text;
-            }
-
-            desktop-touch := TouchArea {
-                clicked => {
-                    root.desktop-clicked();
-                }
+            icon: Icons.monitor;
+            // i18n: a switch beside an overview page in the navigation: shows the page on the desktop, or takes it off
+            label: @tr("Show on the Desktop");
+            checkable: true;
+            checked: root.on-desktop;
+            colour: root.on-desktop ? Theme.accent-line : Theme.text;
+            hover-colour: root.on-desktop ? Theme.accent-line : Theme.bright;
+            clicked => {
+                root.desktop-clicked();
             }
         }
 
-        Rectangle {
+        IconButton {
             width: 20px;
-            Icon {
-                icon: Icons.lock;
-                colour: root.unlocked ? Theme.warning : lock-touch.has-hover ? Theme.bright : Theme.text;
-            }
-
-            lock-touch := TouchArea {
-                clicked => {
-                    root.lock-clicked();
-                }
+            icon: Icons.lock;
+            // i18n: a switch beside an overview page in the navigation: unlocks the page to arrange it, or locks it again
+            label: @tr("Unlock to Arrange");
+            checkable: true;
+            checked: root.unlocked;
+            colour: root.unlocked ? Theme.warning : Theme.text;
+            hover-colour: root.unlocked ? Theme.warning : Theme.bright;
+            clicked => {
+                root.lock-clicked();
             }
         }
 
-        Rectangle {
+        IconButton {
             width: 20px;
-            Icon {
-                icon: Icons.gear;
-                colour: gear-touch.has-hover ? Theme.bright : Theme.text;
-            }
-
-            gear-touch := TouchArea {
-                clicked => {
-                    root.lock-clicked();
-                }
+            icon: Icons.gear;
+            label: @tr("Edit Page");
+            clicked => {
+                root.lock-clicked();
             }
         }
     }
@@ -292,6 +530,15 @@ export component FanTile inherits Rectangle {
 
     width: 190px;
     height: 79px;
+    accessible-role: list-item;
+    // i18n: what a screen reader says for a fan's tile: {0} is the fan's name, {1} its speed, {2} the power it is given
+    accessible-label: @tr("{0}: {1}, output {2}", root.name, root.speed, root.output);
+    accessible-description: root.warning ? @tr("No speed signal although the fan has power") : "";
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => {
+        root.clicked();
+    }
 
     Rectangle {
         x: 5px;
@@ -315,9 +562,21 @@ export component FanTile inherits Rectangle {
         Text {
             x: 10px;
             y: 5px;
+            width: parent.width - (root.warning ? 34px : 20px);
             text: root.name;
             font-size: 14px;
             color: root.ink;
+            overflow: elide;
+            accessible-role: none;
+        }
+
+        if root.warning: Icon {
+            x: parent.width - 24px;
+            y: 6px;
+            width: 16px;
+            height: 16px;
+            icon: Icons.warning;
+            colour: root.ink;
         }
 
         Text {
@@ -326,6 +585,7 @@ export component FanTile inherits Rectangle {
             text: @tr("Speed");
             font-size: 12px;
             color: root.ink;
+            accessible-role: none;
         }
 
         Text {
@@ -335,6 +595,7 @@ export component FanTile inherits Rectangle {
             text: @tr("Output");
             font-size: 12px;
             color: root.ink;
+            accessible-role: none;
         }
 
         Text {
@@ -345,6 +606,7 @@ export component FanTile inherits Rectangle {
             font-size: 12px;
             color: root.ink;
             horizontal-alignment: right;
+            accessible-role: none;
         }
 
         Text {
@@ -355,11 +617,20 @@ export component FanTile inherits Rectangle {
             font-size: 12px;
             color: root.ink;
             horizontal-alignment: right;
+            accessible-role: none;
         }
     }
 
     touch := TouchArea {
         clicked => {
+            root.clicked();
+        }
+    }
+
+    KeyFocus {
+        ring-gap: -3px;
+        ring-radius: 6px;
+        activate => {
             root.clicked();
         }
     }
@@ -372,6 +643,11 @@ export component ValueBar inherits Rectangle {
     in property <string> maximum;
 
     height: 26px;
+    accessible-role: progress-indicator;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 1;
 
     Text {
         x: 0px;
@@ -381,6 +657,7 @@ export component ValueBar inherits Rectangle {
         font-size: 14px;
         color: Theme.text;
         vertical-alignment: center;
+        accessible-role: none;
     }
 
     Text {
@@ -391,6 +668,7 @@ export component ValueBar inherits Rectangle {
         font-size: 14px;
         color: Theme.text;
         vertical-alignment: center;
+        accessible-role: none;
     }
 
     Text {
@@ -402,6 +680,7 @@ export component ValueBar inherits Rectangle {
         color: Theme.text;
         vertical-alignment: center;
         horizontal-alignment: right;
+        accessible-role: none;
     }
 
     Rectangle {
@@ -427,6 +706,7 @@ export component ValueBar inherits Rectangle {
         font-size: 9px;
         color: Theme.text;
         vertical-alignment: center;
+        accessible-role: none;
     }
 }
 
@@ -439,6 +719,13 @@ export component ModeTile inherits Rectangle {
 
     width: root.small ? 100px : 120px;
     height: root.small ? 70px : 90px;
+    accessible-role: radio-button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => {
+        root.clicked();
+    }
 
     Rectangle {
         x: 0px;
@@ -446,7 +733,7 @@ export component ModeTile inherits Rectangle {
         width: parent.width;
         height: parent.height - 22px;
         border-radius: 8px;
-        border-width: 1px;
+        border-width: root.selected ? 2px : 1px;
         border-color: root.selected ? Theme.outline : touch.has-hover ? Theme.text-dim : Theme.mode-border;
         Icon {
             width: root.small ? 34px : 52px;
@@ -463,14 +750,23 @@ export component ModeTile inherits Rectangle {
         height: 18px;
         text: root.text;
         font-size: 12px;
+        font-weight: root.selected ? 600 : 400;
         color: root.selected ? Theme.text : Theme.mode-dim;
         horizontal-alignment: center;
         vertical-alignment: center;
         overflow: elide;
+        accessible-role: none;
     }
 
     touch := TouchArea {
         clicked => {
+            root.clicked();
+        }
+    }
+
+    KeyFocus {
+        ring-radius: 8px;
+        activate => {
             root.clicked();
         }
     }
@@ -488,6 +784,15 @@ export component Button inherits Rectangle {
     border-width: 1px;
     border-color: root.enabled ? Theme.field-border : Theme.border-disabled;
     background: !root.enabled ? transparent : touch.pressed ? Theme.selection : touch.has-hover ? Theme.tile-hover : Theme.field;
+    forward-focus: keys;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
 
     label := Text {
         text: root.text;
@@ -495,20 +800,28 @@ export component Button inherits Rectangle {
         color: !root.enabled ? Theme.text-disabled : touch.pressed ? Theme.selection-text : Theme.text;
         horizontal-alignment: center;
         vertical-alignment: center;
-    }
-
-    focus-taker := FocusScope {
-        enabled: root.enabled && root.takes-focus;
+        accessible-role: none;
     }
 
     touch := TouchArea {
         enabled: root.enabled;
         pointer-event(event) => {
             if event.kind == PointerEventKind.down && root.takes-focus {
-                focus-taker.focus();
+                keys.focus();
             }
         }
         clicked => {
+            root.clicked();
+        }
+    }
+
+    public function show-focus() {
+        keys.show-focus();
+    }
+
+    keys := KeyFocus {
+        enabled: root.enabled;
+        activate => {
             root.clicked();
         }
     }
@@ -577,13 +890,21 @@ export component NumberField inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> on-card;
     in property <bool> refuse-outside;
+    in property <string> label;
+    in property <string> unit;
     callback edited(value: int);
+    property <bool> typing;
 
     pure function shown(raw: int) -> string {
         return (raw / root.scale).to-fixed(root.decimals);
     }
     function submit(raw: int) {
         root.edited(Math.clamp(raw, root.minimum, root.maximum));
+    }
+    function stepped(raw: int) {
+        root.typing = false;
+        input.text = root.shown(root.value);
+        root.submit(raw);
     }
     function commit() {
         if input.text != root.shown(root.value) {
@@ -592,22 +913,47 @@ export component NumberField inherits Rectangle {
                 root.edited(typed.raw);
             }
         }
+        root.typing = false;
         input.text = root.shown(root.value);
     }
 
     width: 60px;
     height: 25px;
     border-radius: 3px;
-    border-width: 1px;
-    border-color: input.has-focus ? (root.on-card ? Card.accent-line : Theme.accent-line) : (root.on-card ? Card.field-border : Theme.field-border);
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? (root.on-card ? Card.accent-line : Theme.focus) : (root.on-card ? Card.field-border : Theme.field-border);
     background: root.on-card ? Card.field : Theme.field;
     opacity: root.enabled ? 1 : 0.45;
+    forward-focus: input;
+    accessible-role: spinbox;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-value: root.unit == "" ? root.shown(root.value) : root.shown(root.value) + " " + root.unit;
+    accessible-value-minimum: root.minimum / root.scale;
+    accessible-value-maximum: root.maximum / root.scale;
+    accessible-value-step: root.step / root.scale;
+    accessible-action-increment => {
+        if root.enabled {
+            root.stepped(root.value + root.step);
+        }
+    }
+    accessible-action-decrement => {
+        if root.enabled {
+            root.stepped(root.value - root.step);
+        }
+    }
+    accessible-action-set-value(text) => {
+        if root.enabled {
+            input.text = text;
+            root.commit();
+        }
+    }
 
     init => {
         input.text = root.shown(root.value);
     }
     changed value => {
-        if !input.has-focus {
+        if !input.has-focus || !root.typing {
             input.text = root.shown(root.value);
         }
     }
@@ -624,6 +970,37 @@ export component NumberField inherits Rectangle {
         input-type: decimal;
         selection-background-color: root.on-card ? Card.selection : Theme.selection;
         selection-foreground-color: root.on-card ? Card.selection-text : Theme.selection-text;
+        accessible-role: none;
+        edited => {
+            root.typing = true;
+        }
+        key-pressed(event) => {
+            if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+                return reject;
+            }
+            if event.text == Key.UpArrow {
+                root.stepped(root.value + root.step);
+                return accept;
+            }
+            if event.text == Key.DownArrow {
+                root.stepped(root.value - root.step);
+                return accept;
+            }
+            if event.text == Key.PageUp {
+                root.stepped(root.value + 10 * root.step);
+                return accept;
+            }
+            if event.text == Key.PageDown {
+                root.stepped(root.value - 10 * root.step);
+                return accept;
+            }
+            if event.text == Key.Escape && self.text != root.shown(root.value) {
+                root.typing = false;
+                self.text = root.shown(root.value);
+                return accept;
+            }
+            reject
+        }
         accepted => {
             root.commit();
             self.clear-focus();
@@ -683,6 +1060,7 @@ export component TextField inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> live;
     in property <int> max-length: 0;
+    in property <string> label;
     callback edited(text: string);
 
     function commit() {
@@ -698,9 +1076,10 @@ export component TextField inherits Rectangle {
     width: 250px;
     height: 25px;
     border-radius: 3px;
-    border-width: 1px;
-    border-color: input.has-focus ? Theme.accent-line : Theme.field-border;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? Theme.focus : Theme.field-border;
     background: Theme.field;
+    forward-focus: input;
 
     init => {
         input.text = root.value;
@@ -730,6 +1109,14 @@ export component TextField inherits Rectangle {
         enabled: root.enabled;
         selection-background-color: Theme.selection;
         selection-foreground-color: Theme.selection-text;
+        accessible-label: root.label;
+        key-pressed(event) => {
+            if event.text == Key.Escape && !root.live && self.text != root.value {
+                self.text = root.value;
+                return accept;
+            }
+            reject
+        }
         accepted => {
             root.commit();
             self.clear-focus();
@@ -751,6 +1138,16 @@ export component Toggle inherits Rectangle {
     height: 20px;
     width: 50px + label.preferred-width;
     opacity: root.enabled ? 1 : 0.45;
+    accessible-role: switch;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => {
+        if root.enabled {
+            root.toggled(!root.on);
+        }
+    }
 
     Rectangle {
         x: 0px;
@@ -770,6 +1167,14 @@ export component Toggle inherits Rectangle {
                 easing: ease-out;
             }
         }
+
+        KeyFocus {
+            enabled: root.enabled;
+            ring-radius: 10px;
+            activate => {
+                root.toggled(!root.on);
+            }
+        }
     }
 
     label := Text {
@@ -779,6 +1184,7 @@ export component Toggle inherits Rectangle {
         font-size: 12px;
         color: Theme.text;
         vertical-alignment: center;
+        accessible-role: none;
     }
 
     touch := TouchArea {
@@ -793,9 +1199,23 @@ export component Radio inherits Rectangle {
     in property <bool> selected;
     in property <string> text;
     callback clicked;
+    callback step(by: int);
 
     height: 22px;
     width: 26px + label.preferred-width;
+    forward-focus: keys;
+    accessible-role: radio-button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    public function choose-by-keys() {
+        keys.show-focus();
+        root.clicked();
+    }
 
     Rectangle {
         x: 2px;
@@ -812,6 +1232,18 @@ export component Radio inherits Rectangle {
             border-radius: 3px;
             background: root.selected ? Theme.bright : transparent;
         }
+
+        keys := KeyFocus {
+            arrows: true;
+            list-order: true;
+            ring-radius: 7px;
+            activate => {
+                root.clicked();
+            }
+            step(by) => {
+                root.step(by);
+            }
+        }
     }
 
     label := Text {
@@ -821,6 +1253,7 @@ export component Radio inherits Rectangle {
         font-size: 12px;
         color: Theme.text;
         vertical-alignment: center;
+        accessible-role: none;
     }
 
     touch := TouchArea {
@@ -838,6 +1271,8 @@ export component Slider inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> on-card;
     in property <int> small-step: 0;
+    in property <string> label;
+    in property <string> value-text: root.value;
     callback edited(value: int);
 
     property <float> fraction: Math.clamp((root.value - root.minimum) / Math.max(1, root.maximum - root.minimum), 0, 1);
@@ -850,9 +1285,29 @@ export component Slider inherits Rectangle {
     function pick(x: length) {
         root.edited(Math.clamp(root.minimum + Math.round((x - 5.5px) / root.travel * (root.maximum - root.minimum) / root.step) * root.step, root.minimum, root.maximum));
     }
+    function stepped(steps: int) {
+        root.edited(Math.clamp(root.minimum + (Math.round((root.value - root.minimum) / root.step) + steps) * root.step, root.minimum, root.maximum));
+    }
 
     height: 20px;
     opacity: root.enabled ? 1 : 0.45;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-value: root.value-text;
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: root.step;
+    accessible-action-increment => {
+        if root.enabled {
+            root.stepped(1);
+        }
+    }
+    accessible-action-decrement => {
+        if root.enabled {
+            root.stepped(-1);
+        }
+    }
 
     Rectangle {
         y: 9px;
@@ -904,6 +1359,22 @@ export component Slider inherits Rectangle {
             }
         }
     }
+
+    KeyFocus {
+        enabled: root.enabled;
+        arrows: true;
+        ends: true;
+        on-card: root.on-card;
+        step(by) => {
+            root.stepped(by);
+        }
+        page(by) => {
+            root.stepped(by * (root.small-step > root.step ? Math.round(root.small-step / root.step) : 10));
+        }
+        end(last) => {
+            root.edited(last ? root.maximum : root.minimum);
+        }
+    }
 }
 
 export component Notice inherits Rectangle {
@@ -912,6 +1383,9 @@ export component Notice inherits Rectangle {
     height: label.preferred-height + 10px;
     border-radius: 3px;
     background: root.warning ? Theme.notice-warning : Theme.notice;
+    accessible-role: AccessibleRole.text;
+    // i18n: what a screen reader says for a note shown with a warning sign; {} is the note
+    accessible-label: root.warning ? @tr("Warning: {}", root.text) : root.text;
 
     if root.warning: Icon {
         x: 10px;
@@ -929,6 +1403,7 @@ export component Notice inherits Rectangle {
         color: Theme.notice-text;
         wrap: word-wrap;
         vertical-alignment: center;
+        accessible-role: none;
     }
 }
 
@@ -960,6 +1435,7 @@ export component PageScroll inherits Rectangle {
     catcher := FocusScope {
         width: 0px;
         height: 0px;
+        focus-on-tab-navigation: false;
     }
 
     if flick.content-height > flick.height: Rectangle {
@@ -983,7 +1459,10 @@ export component AreaChart inherits Rectangle {
     in property <brush> line-colour: Theme.accent-line;
     in property <brush> line2-colour: Theme.line2;
     in property <length> line-width: 1.5px;
+    in property <string> label;
     clip: true;
+    accessible-role: image;
+    accessible-label: root.label;
 
     Path {
         width: 100%;

@@ -1,31 +1,74 @@
 import { Theme } from "theme.slint";
 import { Icon } from "icons.slint";
-import { Button, NumberField, Slider, TextField, Toggle } from "widgets.slint";
+import { Button, FocusRing, KeyFocus, ListKeys, NumberField, Slider, TextField, Toggle } from "widgets.slint";
 import { PropRow, Pages } from "state.slint";
 
-export component Chips inherits HorizontalLayout {
+export component Chips inherits Rectangle {
     in property <[string]> choices;
     in property <int> choice;
+    in property <string> label;
+    in property <bool> enabled: true;
     callback chosen(index: int);
-    alignment: start;
-    spacing: 3px;
-    for text[index] in root.choices: Rectangle {
-        width: label.preferred-width + 12px;
-        height: 22px;
-        border-radius: 3px;
-        background: index == root.choice ? Theme.selection : touch.has-hover ? Theme.tile-hover : Theme.field;
-        label := Text {
-            text: text;
-            font-size: 11px;
-            color: index == root.choice ? Theme.selection-text : Theme.text;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
 
-        touch := TouchArea {
-            clicked => {
+    function pick(index: int) {
+        if index >= 0 && index < root.choices.length && index != root.choice {
+            root.chosen(index);
+        }
+    }
+
+    width: row.preferred-width;
+    height: 22px;
+    accessible-role: radio-group;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-delegate-focus: Math.max(0, root.choice);
+
+    row := HorizontalLayout {
+        alignment: start;
+        spacing: 3px;
+        for text[index] in root.choices: Rectangle {
+            width: label.preferred-width + 12px;
+            height: 22px;
+            border-radius: 3px;
+            background: index == root.choice ? Theme.selection : touch.has-hover ? Theme.tile-hover : Theme.field;
+            accessible-role: radio-button;
+            accessible-label: text;
+            accessible-checkable: true;
+            accessible-checked: index == root.choice;
+            accessible-action-default => {
                 root.chosen(index);
             }
+            label := Text {
+                text: text;
+                font-size: 11px;
+                color: index == root.choice ? Theme.selection-text : Theme.text;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+
+            touch := TouchArea {
+                enabled: root.enabled;
+                clicked => {
+                    root.chosen(index);
+                }
+            }
+
+            if keys.keyboard && index == Math.max(0, root.choice): FocusRing { }
+        }
+    }
+
+    keys := KeyFocus {
+        enabled: root.enabled;
+        ring: false;
+        arrows: true;
+        list-order: true;
+        ends: true;
+        step(by) => {
+            root.pick(root.choice < 0 ? 0 : root.choice + by);
+        }
+        end(last) => {
+            root.pick(last ? root.choices.length - 1 : 0);
         }
     }
 }
@@ -34,13 +77,45 @@ export component Picker inherits Rectangle {
     in property <[string]> choices;
     in property <[string]> details;
     in property <int> choice;
+    in property <string> label;
+    in property <bool> enabled: true;
     callback chosen(index: int);
     property <string> chosen-detail: root.choice >= 0 && root.choice < root.details.length ? root.details[root.choice] : "";
+    property <int> cursor;
+
+    function pick(index: int) {
+        if index >= 0 && index < root.choices.length && index != root.choice {
+            root.chosen(index);
+        }
+    }
+    function open-list() {
+        root.cursor = root.choice;
+        list.show();
+    }
+
     height: 24px;
     border-radius: 3px;
     border-width: 1px;
     border-color: touch.has-hover ? Theme.text-dim : Theme.field-border;
     background: Theme.field;
+    opacity: root.enabled ? 1 : 0.45;
+    forward-focus: keys;
+    accessible-role: combobox;
+    accessible-label: root.label;
+    accessible-value: chosen-text.text;
+    accessible-enabled: root.enabled;
+    accessible-expandable: true;
+    accessible-expanded: list.is-open;
+    accessible-action-expand => {
+        if root.enabled {
+            root.open-list();
+        }
+    }
+    accessible-action-default => {
+        if root.enabled {
+            root.open-list();
+        }
+    }
 
     chosen-text := Text {
         x: 8px;
@@ -50,6 +125,7 @@ export component Picker inherits Rectangle {
         color: Theme.text;
         vertical-alignment: center;
         overflow: elide;
+        accessible-role: none;
     }
 
     if root.chosen-detail != "": Text {
@@ -60,6 +136,7 @@ export component Picker inherits Rectangle {
         color: Theme.text-dim;
         vertical-alignment: center;
         overflow: elide;
+        accessible-role: none;
     }
 
     Path {
@@ -73,8 +150,25 @@ export component Picker inherits Rectangle {
     }
 
     touch := TouchArea {
+        enabled: root.enabled;
         clicked => {
-            list.show();
+            root.open-list();
+        }
+    }
+
+    keys := KeyFocus {
+        enabled: root.enabled;
+        arrows: true;
+        list-order: true;
+        ends: true;
+        activate => {
+            root.open-list();
+        }
+        step(by) => {
+            root.pick(root.choice < 0 ? 0 : root.choice + by);
+        }
+        end(last) => {
+            root.pick(last ? root.choices.length - 1 : 0);
         }
     }
 
@@ -83,12 +177,16 @@ export component Picker inherits Rectangle {
         y: root.height + 2px;
         width: Math.max(root.width, 160px);
         height: Math.min(330px, entries.preferred-height + 2px);
+        forward-focus: list-keys;
 
         Rectangle {
             background: Theme.popup;
             border-width: 1px;
             border-color: Theme.field-border;
-            Flickable {
+            accessible-role: AccessibleRole.list;
+            accessible-label: root.label;
+            accessible-delegate-focus: Math.max(0, root.cursor);
+            list-flick := Flickable {
                 x: 1px;
                 y: 1px;
                 width: parent.width - 2px;
@@ -99,9 +197,18 @@ export component Picker inherits Rectangle {
                     height: self.preferred-height;
                     for text[index] in root.choices: picker-choice := Rectangle {
                         property <string> detail: index < root.details.length ? root.details[index] : "";
-                        property <bool> lit: choice-touch.has-hover || index == root.choice;
+                        property <bool> lit: choice-touch.has-hover || index == root.cursor;
                         height: self.detail == "" ? 22px : 36px;
                         background: self.lit ? Theme.selection : transparent;
+                        accessible-role: list-item;
+                        accessible-label: text;
+                        accessible-description: picker-choice.detail;
+                        accessible-item-selectable: true;
+                        accessible-item-selected: index == root.choice;
+                        accessible-action-default => {
+                            root.chosen(index);
+                            list.close();
+                        }
                         Text {
                             x: 8px;
                             y: picker-choice.detail == "" ? 0px : 3px;
@@ -112,6 +219,7 @@ export component Picker inherits Rectangle {
                             color: picker-choice.lit ? Theme.selection-text : Theme.text;
                             vertical-alignment: center;
                             overflow: elide;
+                            accessible-role: none;
                         }
 
                         if picker-choice.detail != "": picker-detail := Text {
@@ -124,6 +232,7 @@ export component Picker inherits Rectangle {
                             color: picker-choice.lit ? Theme.selection-text : Theme.text-dim;
                             vertical-alignment: center;
                             overflow: elide;
+                            accessible-role: none;
                         }
 
                         choice-touch := TouchArea {
@@ -134,18 +243,81 @@ export component Picker inherits Rectangle {
                     }
                 }
             }
+
+            list-keys := ListKeys {
+                count: root.choices.length;
+                selected: root.choice;
+                cursor <=> root.cursor;
+                escapes: true;
+                row-height: root.details.length > 0 ? 36px : 22px;
+                view-height: list-flick.height;
+                viewport-y <=> list-flick.content-y;
+                chosen(index) => {
+                    root.chosen(index);
+                    list.close();
+                }
+                escape => {
+                    list.close();
+                }
+            }
         }
+    }
+}
+
+component Swatches inherits Rectangle {
+    in property <int> count;
+    in property <int> across;
+    in property <length> pitch;
+    in-out property <int> cursor;
+    callback chosen(index: int);
+    callback escape();
+
+    forward-focus: keys;
+
+    keys := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+                return reject;
+            }
+            if event.text == Key.Escape {
+                root.escape();
+                return accept;
+            }
+            if event.text == " " || event.text == Key.Return {
+                if root.cursor >= 0 && root.cursor < root.count {
+                    root.chosen(root.cursor);
+                }
+                return accept;
+            }
+            let by = event.text == Key.LeftArrow ? -1 : event.text == Key.RightArrow ? 1 : event.text == Key.UpArrow ? -root.across : event.text == Key.DownArrow ? root.across : 0;
+            if by == 0 {
+                return reject;
+            }
+            root.cursor = Math.clamp(Math.max(0, root.cursor) + by, 0, root.count - 1);
+            accept
+        }
+    }
+
+    if keys.has-focus && root.cursor >= 0: FocusRing {
+        x: Math.mod(root.cursor, root.across) * root.pitch;
+        y: Math.floor(root.cursor / root.across) * root.pitch;
+        width: root.pitch - 2px;
+        height: root.pitch - 2px;
+        gap: 0px;
     }
 }
 
 export component PropLine inherits Rectangle {
     in property <PropRow> setting;
     in property <length> label-width: 130px;
+    in property <bool> enabled: true;
     in-out property <string> open-colour;
     callback set(key: string, value: string);
 
     property <length> at: root.label-width + 4px;
     property <int> icons-across: Math.max(1, Math.floor((root.width - root.at) / 30px));
+    property <int> swatch-cursor: -1;
     height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 10 ? 92px : setting.kind == 4 && root.open-colour == setting.key ? 26px + 8 * 19px : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : 26px;
 
     if setting.kind == 0 && setting.on: Rectangle {
@@ -154,7 +326,9 @@ export component PropLine inherits Rectangle {
         width: 10px;
         height: 10px;
         border-radius: 5px;
-        background: setting.choice == 1 ? Theme.met : Theme.not-met;
+        border-width: 2px;
+        border-color: setting.choice == 1 ? Theme.met : Theme.not-met;
+        background: setting.choice == 1 ? Theme.met : transparent;
     }
     if setting.kind == 0: Text {
         x: setting.on ? 16px : 0px;
@@ -163,6 +337,7 @@ export component PropLine inherits Rectangle {
         font-size: 12px;
         font-weight: 600;
         color: Theme.text;
+        accessible-description: !setting.on ? "" : setting.choice == 1 ? @tr("The rule is met now.") : @tr("The rule is not met now.");
     }
     if setting.kind != 0 && setting.kind != 6 && setting.kind != 7: Text {
         x: 0px;
@@ -179,6 +354,8 @@ export component PropLine inherits Rectangle {
         x: root.at;
         y: 0px;
         width: 100px;
+        label: setting.label;
+        enabled: root.enabled;
         value: setting.number;
         scale: Math.max(1, setting.scale);
         decimals: setting.decimals;
@@ -193,6 +370,8 @@ export component PropLine inherits Rectangle {
         x: root.at;
         y: 0px;
         width: parent.width - root.at;
+        label: setting.label;
+        enabled: root.enabled;
         value: setting.text;
         max-length: setting.maximum;
         edited(text) => {
@@ -202,6 +381,8 @@ export component PropLine inherits Rectangle {
     if setting.kind == 3: prop-switch := Toggle {
         x: root.at;
         y: 2px;
+        accessible-label: setting.label;
+        enabled: root.enabled;
         on: setting.on;
         toggled(on) => {
             root.set(setting.key, on ? "1" : "0");
@@ -219,6 +400,15 @@ export component PropLine inherits Rectangle {
             border-width: 1px;
             border-color: swatch-touch.has-hover ? Theme.bright : Theme.field-border;
             background: Theme.swatch-back;
+            accessible-role: button;
+            // i18n: a screen reader's name for the button that opens the colours to choose from; {} is the setting
+            accessible-label: @tr("Choose a Colour for {}", setting.label);
+            accessible-expandable: true;
+            accessible-expanded: root.open-colour == setting.key;
+            accessible-enabled: root.enabled;
+            accessible-action-default => {
+                root.open-colour = root.open-colour == setting.key ? "" : setting.key;
+            }
             Rectangle {
                 x: 1px;
                 y: 1px;
@@ -228,7 +418,17 @@ export component PropLine inherits Rectangle {
             }
 
             swatch-touch := TouchArea {
+                enabled: root.enabled;
                 clicked => {
+                    root.open-colour = root.open-colour == setting.key ? "" : setting.key;
+                }
+            }
+
+            swatch-keys := KeyFocus {
+                enabled: root.enabled;
+                ring-radius: 0px;
+                activate => {
+                    root.swatch-cursor = 0;
                     root.open-colour = root.open-colour == setting.key ? "" : setting.key;
                 }
             }
@@ -238,6 +438,8 @@ export component PropLine inherits Rectangle {
             x: 34px;
             y: 0px;
             width: 90px;
+            label: setting.label;
+            enabled: root.enabled;
             value: setting.text;
             edited(text) => {
                 root.set(setting.key, text);
@@ -249,6 +451,9 @@ export component PropLine inherits Rectangle {
             y: 28px;
             width: 10 * 19px;
             height: 8 * 19px;
+            accessible-role: list;
+            accessible-label: setting.label;
+            accessible-delegate-focus: Math.max(0, root.swatch-cursor);
             for entry[index] in Pages.palette: Rectangle {
                 x: Math.mod(index, 10) * 19px;
                 y: Math.floor(index / 10) * 19px;
@@ -257,11 +462,37 @@ export component PropLine inherits Rectangle {
                 border-width: 1px;
                 border-color: pick.has-hover ? Theme.bright : Theme.control;
                 background: entry.colour;
+                accessible-role: list-item;
+                accessible-label: entry.text;
+                accessible-action-default => {
+                    root.set(setting.key, entry.text);
+                    root.open-colour = "";
+                }
                 pick := TouchArea {
                     clicked => {
                         root.set(setting.key, entry.text);
                         root.open-colour = "";
                     }
+                }
+            }
+            palette-keys := Swatches {
+                count: Pages.palette.length;
+                across: 10;
+                pitch: 19px;
+                cursor <=> root.swatch-cursor;
+                init => {
+                    if swatch-keys.has-focus {
+                        self.focus();
+                    }
+                }
+                chosen(index) => {
+                    root.set(setting.key, Pages.palette[index].text);
+                    root.open-colour = "";
+                    swatch-keys.show-focus();
+                }
+                escape => {
+                    root.open-colour = "";
+                    swatch-keys.show-focus();
                 }
             }
         }
@@ -276,11 +507,14 @@ export component PropLine inherits Rectangle {
         color: Theme.text;
         horizontal-alignment: right;
         vertical-alignment: center;
+        accessible-role: none;
     }
     if setting.kind == 12: prop-slider := Slider {
         x: root.at + 48px;
         y: 2px;
         width: Math.max(60px, parent.width - root.at - 48px);
+        label: setting.label;
+        enabled: root.enabled;
         value: setting.number;
         minimum: setting.minimum;
         maximum: setting.maximum;
@@ -291,6 +525,8 @@ export component PropLine inherits Rectangle {
     if setting.kind == 5: Chips {
         x: root.at;
         y: 1px;
+        label: setting.label;
+        enabled: root.enabled;
         choices: setting.choices;
         choice: setting.choice;
         chosen(index) => {
@@ -301,6 +537,7 @@ export component PropLine inherits Rectangle {
         x: 0px;
         y: 0px;
         text: setting.label;
+        enabled: root.enabled;
         takes-focus: true;
         clicked => {
             root.set(setting.key, "");
@@ -314,6 +551,7 @@ export component PropLine inherits Rectangle {
         alignment: start;
         for label[index] in setting.choices: prop-buttons := Button {
             text: label;
+            enabled: root.enabled;
             takes-focus: true;
             clicked => {
                 root.set(setting.key, "\{index}");
@@ -335,6 +573,8 @@ export component PropLine inherits Rectangle {
         x: root.at;
         y: 0px;
         width: Math.min(260px, parent.width - root.at);
+        label: setting.label;
+        enabled: root.enabled;
         choices: setting.choices;
         details: setting.details;
         choice: setting.choice;
@@ -361,6 +601,9 @@ export component PropLine inherits Rectangle {
             x: parent.width - 80px;
             y: 0px;
             text: @tr("Change…");
+            // i18n: a screen reader's name for the button "Change…" beside a chosen value; {} is the setting
+            accessible-label: @tr("Change {}", setting.label);
+            enabled: root.enabled;
             clicked => {
                 root.set(setting.key, "");
             }
@@ -379,6 +622,15 @@ export component PropLine inherits Rectangle {
             border-width: 1px;
             border-color: icon-swatch-touch.has-hover ? Theme.bright : Theme.field-border;
             background: Theme.field;
+            accessible-role: button;
+            // i18n: a screen reader's name for the button that opens the icons to choose from; {} is the setting
+            accessible-label: @tr("Choose an Icon for {}", setting.label);
+            accessible-expandable: true;
+            accessible-expanded: root.open-colour == setting.key;
+            accessible-enabled: root.enabled;
+            accessible-action-default => {
+                root.open-colour = root.open-colour == setting.key ? "" : setting.key;
+            }
             if setting.text != "": Icon {
                 x: 5px;
                 y: 3px;
@@ -392,9 +644,19 @@ export component PropLine inherits Rectangle {
                 color: Theme.text-dim;
                 horizontal-alignment: center;
                 vertical-alignment: center;
+                accessible-role: none;
             }
             icon-swatch-touch := TouchArea {
+                enabled: root.enabled;
                 clicked => {
+                    root.open-colour = root.open-colour == setting.key ? "" : setting.key;
+                }
+            }
+
+            icon-keys := KeyFocus {
+                enabled: root.enabled;
+                activate => {
+                    root.swatch-cursor = Math.max(0, setting.choice);
                     root.open-colour = root.open-colour == setting.key ? "" : setting.key;
                 }
             }
@@ -403,6 +665,9 @@ export component PropLine inherits Rectangle {
         if root.open-colour == setting.key: Rectangle {
             x: 0px;
             y: 30px;
+            accessible-role: list;
+            accessible-label: setting.label;
+            accessible-delegate-focus: Math.max(0, root.swatch-cursor);
             for outline[index] in setting.choices: icon-choice := Rectangle {
                 x: Math.mod(index, root.icons-across) * 30px;
                 y: Math.floor(index / root.icons-across) * 30px;
@@ -412,6 +677,15 @@ export component PropLine inherits Rectangle {
                 border-width: 1px;
                 border-color: index == setting.choice ? Theme.bright : pick-icon.has-hover ? Theme.text-dim : Theme.field-border;
                 background: index == setting.choice ? Theme.selection : Theme.field;
+                accessible-role: list-item;
+                // i18n: a screen reader's name for an icon to choose; {} counts the icons from 1
+                accessible-label: outline == "" ? @tr("No Icon") : @tr("Icon {}", setting.choices[0] == "" ? index : index + 1);
+                accessible-item-selectable: true;
+                accessible-item-selected: index == setting.choice;
+                accessible-action-default => {
+                    root.set(setting.key, "\{index}");
+                    root.open-colour = "";
+                }
                 if outline != "": Icon {
                     x: 4px;
                     y: 4px;
@@ -426,12 +700,33 @@ export component PropLine inherits Rectangle {
                     color: Theme.text-dim;
                     horizontal-alignment: center;
                     vertical-alignment: center;
+                    accessible-role: none;
                 }
                 pick-icon := TouchArea {
                     clicked => {
                         root.set(setting.key, "\{index}");
                         root.open-colour = "";
                     }
+                }
+            }
+            icon-grid-keys := Swatches {
+                count: setting.choices.length;
+                across: root.icons-across;
+                pitch: 30px;
+                cursor <=> root.swatch-cursor;
+                init => {
+                    if icon-keys.has-focus {
+                        self.focus();
+                    }
+                }
+                chosen(index) => {
+                    root.set(setting.key, "\{index}");
+                    root.open-colour = "";
+                    icon-keys.show-focus();
+                }
+                escape => {
+                    root.open-colour = "";
+                    icon-keys.show-focus();
                 }
             }
         }
@@ -441,8 +736,8 @@ export component PropLine inherits Rectangle {
         y: 0px;
         width: parent.width - root.at;
         height: 88px;
-        border-width: 1px;
-        border-color: Theme.field-border;
+        border-width: long-text.has-focus ? 2px : 1px;
+        border-color: long-text.has-focus ? Theme.focus : Theme.field-border;
         background: Theme.field;
         long-text := TextInput {
             x: 6px;
@@ -454,6 +749,8 @@ export component PropLine inherits Rectangle {
             color: Theme.text;
             single-line: false;
             wrap: word-wrap;
+            enabled: root.enabled;
+            accessible-label: setting.label;
             edited => {
                 root.set(setting.key, self.text);
             }
@@ -464,6 +761,7 @@ export component PropLine inherits Rectangle {
 export component PropList inherits Rectangle {
     in property <[PropRow]> settings;
     in property <length> label-width: 130px;
+    in property <bool> enabled: true;
     out property <length> needed: rows.preferred-height;
     callback set(key: string, value: string);
     property <string> open-colour;
@@ -477,6 +775,7 @@ export component PropList inherits Rectangle {
             for setting in root.settings: PropLine {
                 setting: setting;
                 label-width: root.label-width;
+                enabled: root.enabled;
                 open-colour <=> root.open-colour;
                 set(key, value) => {
                     root.set(key, value);

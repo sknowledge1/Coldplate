@@ -323,6 +323,11 @@ msgstr "Aktiv"
 msgid "Active Automation Modules"
 msgstr "Aktive Teile der Automatisierung"
 
+#. read out for the global profile that is active now
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Active now"
+msgstr "Jetzt aktiv"
+
 #. a keyboard shortcut's action: zoom back to 100 %
 #: crates/coldplate-ui/src/controller/keys.rs
 #: crates/coldplate-ui/src/shortcuts.rs
@@ -337,6 +342,11 @@ msgstr "Hinzufügen"
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Add Data to Chart"
 msgstr "Zum Diagramm hinzufügen"
+
+#. a screen reader's name for the round + above the blocks, which shows the kinds of blocks to add
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Add a Block"
+msgstr "Block hinzufügen"
 
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
@@ -356,6 +366,11 @@ msgstr "Bedingung hinzufügen"
 msgid "Add a Controller"
 msgstr "LED-Steuerung hinzufügen"
 
+#. a screen reader's name for the + above the list of data logs
+#: crates/coldplate-ui/ui/log-pages.slint
+msgid "Add a Data Log"
+msgstr "Aufzeichnung hinzufügen"
+
 #. a button: choose one more value for an output action to send with its message
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Add a Data Source"
@@ -372,6 +387,11 @@ msgstr "Tastenkürzel hinzufügen"
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Add a Limit"
 msgstr "Grenzwert hinzufügen"
+
+#. a screen reader's name for the + beside "Overview Pages" in the navigation
+#: crates/coldplate-ui/ui/app.slint
+msgid "Add a Page"
+msgstr "Seite hinzufügen"
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Add a Profile"
@@ -397,6 +417,16 @@ msgstr "E-Mail-Konto hinzufügen"
 msgid "Add an Element"
 msgstr "Element hinzufügen"
 
+#. a screen reader's name for the + above the list of exports
+#: crates/coldplate-ui/ui/log-pages.slint
+msgid "Add an Export"
+msgstr "Export hinzufügen"
+
+#. a screen reader's name for the + above the list of input values
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Add an Input Value"
+msgstr "Eingabewert hinzufügen"
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Add an MQTT Account"
 msgstr "MQTT-Konto hinzufügen"
@@ -404,6 +434,11 @@ msgstr "MQTT-Konto hinzufügen"
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Add an action"
 msgstr "Aktion hinzufügen"
+
+#. a screen reader's name for the + beside a value in the editor of an overview page; {} is the value
+#: crates/coldplate-ui/ui/value-tree.slint
+msgid "Add {} to the Page"
+msgstr "{} zur Seite hinzufügen"
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Addition"
@@ -1053,6 +1088,11 @@ msgstr "Einstellungen ändern"
 msgid "Change the colour"
 msgstr "Farbe wechseln"
 
+#. a screen reader's name for the button "Change…" beside a chosen value; {} is the setting
+#: crates/coldplate-ui/ui/props.slint
+msgid "Change {}"
+msgstr "{} ändern"
+
 #. two buttons: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/props.slint
@@ -1062,6 +1102,7 @@ msgstr "Ändern…"
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/pages/model.rs
+#: crates/coldplate-ui/ui/log-pages.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Chart"
 msgstr "Diagramm"
@@ -1095,6 +1136,11 @@ msgstr "Suche läuft …"
 msgid "Choose File…"
 msgstr "Datei wählen…"
 
+#. a screen reader's name for the button that opens the colours to choose from; {} is the setting
+#: crates/coldplate-ui/ui/props.slint
+msgid "Choose a Colour for {}"
+msgstr "Farbe für {} wählen"
+
 #: crates/coldplate-ui/src/files.rs
 msgid "Choose a Picture"
 msgstr "Bild wählen"
@@ -1123,6 +1169,11 @@ msgstr "Wählen Sie links einen Wert der Aufzeichnung: Hier steht, was die Aufze
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Choose a value under Data Sources and add it to the chart."
 msgstr "Wählen Sie unter „Datenquellen“ einen Wert und fügen Sie ihn zum Diagramm hinzu."
+
+#. a screen reader's name for the button that opens the icons to choose from; {} is the setting
+#: crates/coldplate-ui/ui/props.slint
+msgid "Choose an Icon for {}"
+msgstr "Symbol für {} wählen"
 
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Choose how a value is shown, then press + next to the value."
@@ -1182,10 +1233,13 @@ msgstr "Steigt von 0 auf 1 und fällt wieder zurück, ein Durchlauf alle T Sekun
 msgid "Climbs in a straight line from 0 to 1, taking T seconds, and stays at 1. Runs while EN is above 0; otherwise, and while RES is above 0, it gives 0 and starts over."
 msgstr "Steigt in T Sekunden gleichmäßig von 0 auf 1 und bleibt dann bei 1. Läuft, solange EN über 0 liegt; andernfalls und solange RES über 0 liegt, gibt der Block 0 aus und beginnt von vorn."
 
+#. a screen reader's name for the × that closes a note
 #. one button: "Set Up…" opens the settings of the controller override, "Close" hides them again
 #. one button: "Set Up…" opens the settings of a strip's brightness override, "Close" hides them again
 #: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Close"
 msgstr "Schließen"
@@ -1754,6 +1808,31 @@ msgstr "Dieses Profil löschen"
 msgid "Delete data after"
 msgstr "Daten löschen nach"
 
+#. a screen reader's name for the round × above the blocks, which deletes the selected block
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Delete the Block"
+msgstr "Block löschen"
+
+#. a screen reader's name for the × above the list of data logs
+#: crates/coldplate-ui/ui/log-pages.slint
+msgid "Delete the Data Log"
+msgstr "Aufzeichnung löschen"
+
+#. a screen reader's name for the × above the list of exports
+#: crates/coldplate-ui/ui/log-pages.slint
+msgid "Delete the Export"
+msgstr "Export löschen"
+
+#. a screen reader's name for the × above the list of input values
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Delete the Input Value"
+msgstr "Eingabewert löschen"
+
+#. a screen reader's name for the button "Delete" beside a saved chart; {} is the chart's name
+#: crates/coldplate-ui/ui/log-pages.slint
+msgid "Delete {}"
+msgstr "{} löschen"
+
 #. label of a field: what the user writes about a backup of the settings
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Description"
@@ -1969,6 +2048,7 @@ msgid "Edit Menu Order"
 msgstr "Menüreihenfolge bearbeiten"
 
 #: crates/coldplate-ui/ui/overview-page.slint
+#: crates/coldplate-ui/ui/widgets.slint
 msgid "Edit Page"
 msgstr "Seite bearbeiten"
 
@@ -2198,6 +2278,16 @@ msgstr "Lüftereinrichtung"
 msgid "Fan and pump control for water-cooled computers"
 msgstr "Lüfter- und Pumpensteuerung für wassergekühlte Computer"
 
+#. a screen reader's name for the chart of a fan curve
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "Fan curve: controller output over the temperature of the source"
+msgstr "Lüfterkurve: Reglerausgang über der Temperatur der Reglerquelle"
+
+#. a screen reader's name for the tiles of the fan outputs at the top of the Fans page
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "Fan outputs"
+msgstr "Lüfterausgänge"
+
 #. what a fan output is called while it has no name
 #: crates/coldplate-engine/src/session.rs
 msgid "Fan {0}"
@@ -2369,6 +2459,11 @@ msgstr "Für die Testzeit gibt der Block den Testwert statt seines echten Werts 
 #: crates/coldplate-engine/src/host.rs
 msgid "Free Space"
 msgstr "Freier Speicherplatz"
+
+#. a screen reader's name for the bars of the sound's frequency bands
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Frequency Bands"
+msgstr "Frequenzbänder"
 
 #. a day of the week, shortened, like "Mon"
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -2676,6 +2771,11 @@ msgstr "Symbol"
 msgid "Icon size"
 msgstr "Symbolgröße"
 
+#. a screen reader's name for an icon to choose; {} counts the icons from 1
+#: crates/coldplate-ui/ui/props.slint
+msgid "Icon {}"
+msgstr "Symbol {}"
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "If Something Is Wrong"
 msgstr "Wenn etwas nicht stimmt"
@@ -2972,6 +3072,7 @@ msgstr "Art"
 msgid "Kind of device"
 msgstr "Geräteart"
 
+#. a screen reader's name for the strip on which the LED controllers are placed
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "LED Controllers"
 msgstr "LED-Steuerungen"
@@ -3021,6 +3122,11 @@ msgstr "Neueste Daten"
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Left"
 msgstr "Links"
+
+#. read out for an LED controller on the strip
+#: crates/coldplate-ui/ui/rgbpx-page.slint
+msgid "Left and right arrow move it, with Shift they change its length."
+msgstr "Die Pfeiltasten nach links und rechts verschieben sie, mit Umschalt ändern sie ihre Länge."
 
 #. where the legend of a chart stands
 #: crates/coldplate-ui/src/controller/data.rs
@@ -3133,6 +3239,11 @@ msgstr "Geräteprofil {0} laden"
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Load profile"
 msgstr "Profil laden"
+
+#. a screen reader's name for the button "Load" beside a saved chart; {} is the chart's name
+#: crates/coldplate-ui/ui/log-pages.slint
+msgid "Load {}"
+msgstr "{} laden"
 
 #. the label of the profile a rule loads: "Loads: Gaming"
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -3479,6 +3590,16 @@ msgstr "Verschieben Sie die Übersichtsseiten und die Geräte mit den Pfeilen da
 msgid "Move to a new value"
 msgstr "Zum neuen Wert gleiten"
 
+#. a button in the navigation while its order is changed; {} is the name of an entry
+#: crates/coldplate-ui/ui/widgets.slint
+msgid "Move {} Down"
+msgstr "{} nach unten verschieben"
+
+#. a button in the navigation while its order is changed; {} is the name of an entry
+#: crates/coldplate-ui/ui/widgets.slint
+msgid "Move {} Up"
+msgstr "{} nach oben verschieben"
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Multiplication"
 msgstr "Multiplikation"
@@ -3505,6 +3626,7 @@ msgstr "NVIDIA-Grafikkarte {0}"
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/log-pages.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/profiles-page.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
@@ -3529,6 +3651,11 @@ msgstr "Farbe Name"
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Name font size"
 msgstr "Schriftgröße Name"
+
+#. a screen reader's name for the strip at the left edge that shows or hides the navigation
+#: crates/coldplate-ui/ui/app.slint
+msgid "Navigation"
+msgstr "Navigation"
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgctxt "rounding"
@@ -3574,9 +3701,19 @@ msgstr "Neues Passwort"
 msgid "New versions of Coldplate come through the software centre it was installed from, together with your other applications."
 msgstr "Neue Versionen von Coldplate kommen über die Softwareverwaltung, aus der es installiert wurde, zusammen mit Ihren anderen Anwendungen."
 
+#. a screen reader's name for the button ">" that shows the next curve point
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "Next Point"
+msgstr "Nächster Punkt"
+
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "No"
 msgstr "Nein"
+
+#. a screen reader's name for an icon to choose; {} counts the icons from 1
+#: crates/coldplate-ui/ui/props.slint
+msgid "No Icon"
+msgstr "Kein Symbol"
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "No Linux driver has taken this device, so its sensors cannot be read. The report of the command below says why and what helps."
@@ -3620,8 +3757,19 @@ msgid "No source"
 msgstr "Keine Quelle"
 
 #: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/widgets.slint
 msgid "No speed signal although the fan has power"
 msgstr "Kein Drehzahlsignal, obwohl der Lüfter Leistung hat"
+
+#. read out for a chart on an overview page whose value is missing
+#: crates/coldplate-ui/ui/elements.slint
+msgid "No value at the moment"
+msgstr "Zurzeit kein Wert"
+
+#. read out for a fan's controller source that is shown with a red frame
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "No value comes from this source."
+msgstr "Von dieser Quelle kommt kein Wert."
 
 #. what an output action does: nothing
 #. a keyboard shortcut's action has no keys
@@ -3870,7 +4018,9 @@ msgstr "Ordner der Aufzeichnungen öffnen"
 msgid "Open the Release Page"
 msgstr "Release-Seite öffnen"
 
+#. a screen reader's name for the folder button beside the camera at the top right
 #: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/app.slint
 msgid "Open the Screenshot Folder"
 msgstr "Ordner der Bildschirmfotos öffnen"
 
@@ -4234,6 +4384,16 @@ msgstr "Nachkommastellen"
 msgid "Press the new keys, or Esc to keep the old ones"
 msgstr "Drücken Sie die neuen Tasten oder Esc, um die alten zu behalten"
 
+#. read out for the value of a block's input that is not wired
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Press to type another value."
+msgstr "Drücken Sie hier, um einen anderen Wert einzugeben."
+
+#. a screen reader's name for the button "<" that shows the curve point before
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "Previous Point"
+msgstr "Vorheriger Punkt"
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Problems the window had"
 msgstr "Probleme des Fensters"
@@ -4524,10 +4684,20 @@ msgstr "Letzte Zeile entfernen"
 msgid "Remove this action"
 msgstr "Diese Aktion entfernen"
 
+#. a screen reader's name for the × beside a series of the chart; {} is the series
+#: crates/coldplate-ui/ui/log-pages.slint
+msgid "Remove {}"
+msgstr "{} entfernen"
+
 #. a button: gives the profile the name typed beside it
 #: crates/coldplate-ui/ui/profiles-page.slint
 msgid "Rename"
 msgstr "Umbenennen"
+
+#. a screen reader's name for the gear button in a profile's heading, which shows the field for its name
+#: crates/coldplate-ui/ui/profiles-page.slint
+msgid "Rename the Profile"
+msgstr "Profil umbenennen"
 
 #. what a press of a button does to a value: it becomes what it starts with
 #: crates/coldplate-ipc/src/play.rs
@@ -4615,6 +4785,11 @@ msgstr "Drehung"
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Rotation speed"
 msgstr "Drehzahl"
+
+#. a screen reader's name for the chart of a fan's last minutes; {0} is its speed, {1} its current
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "Rotation speed and current over time, now {0} rpm and {1} A"
+msgstr "Drehzahl und Strom im Zeitverlauf, jetzt {0} rpm und {1} A"
 
 #. a kind of block: it rounds a number
 #: crates/coldplate-ipc/src/graph.rs
@@ -4724,6 +4899,11 @@ msgstr "Ordner für Bildschirmfotos"
 msgid "Screenshots are saved in"
 msgstr "Bildschirmfotos in"
 
+#. a screen reader's name for the field that filters the list of values
+#: crates/coldplate-ui/ui/value-tree.slint
+msgid "Search"
+msgstr "Suche"
+
 #: crates/coldplate-engine/src/host.rs
 msgid "Second"
 msgstr "Sekunde"
@@ -4791,6 +4971,7 @@ msgid "Sensor {0}"
 msgstr "Sensor {0}"
 
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Sensors"
 msgstr "Sensoren"
 
@@ -4923,6 +5104,16 @@ msgstr "Hauptgitterlinien anzeigen"
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Show minor grid lines"
 msgstr "Nebengitterlinien anzeigen"
+
+#. a switch beside an overview page in the navigation: shows the page on the desktop, or takes it off
+#: crates/coldplate-ui/ui/widgets.slint
+msgid "Show on the Desktop"
+msgstr "Auf dem Desktop anzeigen"
+
+#. a screen reader's name for the button in a profile's heading that folds the profile's settings away or shows them
+#: crates/coldplate-ui/ui/profiles-page.slint
+msgid "Show the Settings"
+msgstr "Einstellungen anzeigen"
 
 #. button: folds the tabs below the chart away, or brings them back
 #: crates/coldplate-ui/ui/log-pages.slint
@@ -5307,6 +5498,11 @@ msgstr "Schalten Sie mindestens einen Teil ein, für den ein Eingabewert angeleg
 msgid "Switch them on in the service settings, or end maintenance mode."
 msgstr "Schalten Sie sie in den Einstellungen des Dienstes ein, oder beenden Sie den Wartungsmodus."
 
+#: crates/coldplate-ui/ui/log-pages.slint
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Switched off"
+msgstr "Ausgeschaltet"
+
 #. the device's own settings, in the navigation
 #: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/ui/app.slint
@@ -5343,6 +5539,11 @@ msgstr "Vom Desktop nehmen"
 msgid "Take a Limit Away"
 msgstr "Grenzwert entfernen"
 
+#. a screen reader's name for the camera button at the top right
+#: crates/coldplate-ui/ui/app.slint
+msgid "Take a Screenshot"
+msgstr "Bildschirmfoto aufnehmen"
+
 #: crates/coldplate-ui/src/controller/overrides.rs
 msgid "Take the Input Offset Away"
 msgstr "Eingangs-Offset entfernen"
@@ -5355,6 +5556,11 @@ msgstr "Ausgangs-Offset entfernen"
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Take the Output Scale Away"
 msgstr "Ausgangsfaktor entfernen"
+
+#. a screen reader's name for the dot of a wired input of a block, which takes the wire off; {} is the input
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Take the Wire off {}"
+msgstr "Verbindung von {} lösen"
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Takes A in at the start and while S is above 0, and keeps giving out what it took last."
@@ -5848,6 +6054,14 @@ msgstr "Die Messwerte konnten nicht in {0} geschrieben werden: {1}"
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "The readings of {0} from {1} to {2} are deleted for good; the other values of the log stay. Delete them?"
 msgstr "Die Messwerte von {0} von {1} bis {2} werden endgültig gelöscht; die anderen Werte der Aufzeichnung bleiben. Löschen?"
+
+#: crates/coldplate-ui/ui/props.slint
+msgid "The rule is met now."
+msgstr "Die Regel trifft jetzt zu."
+
+#: crates/coldplate-ui/ui/props.slint
+msgid "The rule is not met now."
+msgstr "Die Regel trifft jetzt nicht zu."
 
 #: crates/coldplate-engine/src/session.rs
 msgid "The rules choose the global profile while they switch profiles."
@@ -6364,6 +6578,11 @@ msgstr "Erneut versuchen"
 msgid "Try It…"
 msgstr "Ausprobieren…"
 
+#. a screen reader's name for the small triangle in a block's heading that tries the block once
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Try the Block"
+msgstr "Block ausprobieren"
+
 #. a day of the week, shortened, like "Mon"
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Tue"
@@ -6430,6 +6649,11 @@ msgstr "Unix-Zeit"
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Unlit part"
 msgstr "Ungefüllter Teil"
+
+#. a switch beside an overview page in the navigation: unlocks the page to arrange it, or locks it again
+#: crates/coldplate-ui/ui/widgets.slint
+msgid "Unlock to Arrange"
+msgstr "Zum Anordnen entsperren"
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgctxt "rounding"
@@ -6528,6 +6752,11 @@ msgstr "Schriftgröße Wert"
 msgid "Value {0}"
 msgstr "Wert {0}"
 
+#. a screen reader's name for the list of every value Coldplate knows
+#: crates/coldplate-ui/ui/value-tree.slint
+msgid "Values"
+msgstr "Werte"
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Version"
 msgstr "Version"
@@ -6592,6 +6821,11 @@ msgstr "Warten auf das Passwort…"
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Warning"
 msgstr "Warnung"
+
+#. what a screen reader says for a note shown with a warning sign; {} is the note
+#: crates/coldplate-ui/ui/widgets.slint
+msgid "Warning: {}"
+msgstr "Warnung: {}"
 
 #: crates/coldplate-ui/ui/alarms-page.slint
 msgid "Watch this limit"
@@ -7403,6 +7637,11 @@ msgstr "{0}. Ein Name auf dem Gerät fasst bis zu {1} einfache Zeichen ohne Akze
 msgid "{0}. This service waits, and leaves the device, the automation and the exports to it."
 msgstr "{0}. Dieser Dienst wartet und überlässt ihm das Gerät, die Automatisierung und die Exporte."
 
+#. what a screen reader says for an LED controller on the strip: {0} is its name, {1} its first LED, {2} its last
+#: crates/coldplate-ui/ui/rgbpx-page.slint
+msgid "{0}: LEDs {1} to {2}"
+msgstr "{0}: LEDs {1} bis {2}"
+
 #. {0} is the name of a fan or the pump; {1} and {2} are powers in percent: the least the backup lets it get, and the least it gets now
 #: crates/coldplate-ui/src/controller/backup.rs
 msgid "{0}: can go down to {1} (now at least {2})"
@@ -7440,6 +7679,11 @@ msgstr "{0}: es gibt kein E-Mail-Konto {1}"
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "{0}: {1}"
 msgstr "{0}: {1}"
+
+#. what a screen reader says for a fan's tile: {0} is the fan's name, {1} its speed, {2} the power it is given
+#: crates/coldplate-ui/ui/widgets.slint
+msgid "{0}: {1}, output {2}"
+msgstr "{0}: {1}, Leistung {2}"
 
 #: crates/coldplate-ui/src/pages/page_import.rs
 msgid "{n} control has to be given one of its input value's controls in its settings"

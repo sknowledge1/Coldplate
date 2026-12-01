@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Toggle, Slider, Button, PageScroll, Numbers } from "widgets.slint";
+import { Toggle, Slider, Button, PageScroll, Numbers, FocusRing } from "widgets.slint";
 import { PropList } from "props.slint";
 import { ValueTree } from "value-tree.slint";
 import { Octo, LedBar } from "state.slint";
@@ -33,6 +33,16 @@ component Bar inherits Rectangle {
     border-width: root.selected ? 2px : 1px;
     border-color: root.selected ? Theme.bright : Theme.field-border;
     background: root.bar.colour;
+    accessible-role: list-item;
+    // i18n: what a screen reader says for an LED controller on the strip: {0} is its name, {1} its first LED, {2} its last
+    accessible-label: @tr("{0}: LEDs {1} to {2}", root.bar.name, root.bar.first + 1, root.bar.first + root.bar.count);
+    // i18n: read out for an LED controller on the strip
+    accessible-description: @tr("Left and right arrow move it, with Shift they change its length.");
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => {
+        Octo.select-led(root.bar.controller);
+    }
 
     Rectangle {
         x: 3px;
@@ -49,7 +59,42 @@ component Bar inherits Rectangle {
             horizontal-alignment: center;
             vertical-alignment: center;
             overflow: elide;
+            accessible-role: none;
         }
+    }
+
+    keys := FocusScope {
+        enabled: root.visible;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+                return reject;
+            }
+            if event.text == " " || event.text == Key.Return {
+                Octo.select-led(root.bar.controller);
+                return accept;
+            }
+            let by = event.text == Key.LeftArrow ? -1 : event.text == Key.RightArrow ? 1 : 0;
+            if by == 0 {
+                return reject;
+            }
+            if event.modifiers.shift {
+                let count = Math.clamp(root.bar.count + by, 1, Strip.leds - root.bar.first);
+                if count != root.bar.count {
+                    Octo.resize-led(root.bar.controller, root.bar.first, count);
+                }
+            } else {
+                let first = Math.clamp(root.bar.first + by, 0, Strip.leds - root.bar.count);
+                if first != root.bar.first {
+                    Octo.move-led(root.bar.controller, first);
+                }
+            }
+            accept
+        }
+    }
+
+    if keys.has-focus: FocusRing {
+        gap: 1px;
     }
 
     touch := TouchArea {
@@ -154,6 +199,9 @@ component Timeline inherits Rectangle {
         border-width: 1px;
         border-color: Theme.field-border;
         background: Theme.field;
+        accessible-role: list;
+        // i18n: a screen reader's name for the strip on which the LED controllers are placed
+        accessible-label: @tr("LED Controllers");
         for bar in Octo.led-bars: Bar {
             visible: bar.strip == root.strip;
             y: 2px + bar.lane * 22px;
@@ -188,6 +236,7 @@ export component RgbpxPage inherits Rectangle {
                     }
 
                     strips-toggle := Toggle {
+                        accessible-label: @tr("Strips");
                         on: Octo.led-strips;
                         toggled(on) => {
                             Octo.set("rgbpx.strips", on ? 1 : 0);
@@ -209,6 +258,8 @@ export component RgbpxPage inherits Rectangle {
                     }
 
                     brightness-slider := Slider {
+                        label: @tr("Brightness");
+                        value-text: "\{root.percent} %";
                         value: root.percent;
                         edited(value) => {
                             Octo.set("rgbpx.brightness", Numbers.brightness-byte(value));

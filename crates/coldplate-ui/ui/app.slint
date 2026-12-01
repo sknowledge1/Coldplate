@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, NavHeader, NavItem, Numbers, TextLimit, TypedNumber, Units } from "widgets.slint";
+import { Button, DialogKeys, IconButton, KeyFocus, NavHeader, NavItem, Numbers, TextLimit, TypedNumber, Units } from "widgets.slint";
 import { FansPage } from "fans-page.slint";
 import { SensorsPage } from "sensors-page.slint";
 import { AlarmsPage } from "alarms-page.slint";
@@ -127,6 +127,38 @@ component EmptyState inherits Rectangle {
     }
 }
 
+component CloseButton inherits Rectangle {
+    in property <color> colour;
+    in property <length> size: 16px;
+    callback clicked;
+    accessible-role: button;
+    // i18n: a screen reader's name for the × that closes a note
+    accessible-label: @tr("Close");
+    accessible-action-default => {
+        root.clicked();
+    }
+    Text {
+        text: "×";
+        font-size: root.size;
+        color: root.colour;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    KeyFocus {
+        activate => {
+            root.clicked();
+        }
+    }
+}
+
 component ModuleOff inherits Rectangle {
     in property <string> text;
     callback settings();
@@ -233,6 +265,14 @@ export component AppWindow inherits Window {
         if !root.desktop-mode: Rectangle {
             width: 35px;
             background: strip-touch.has-hover ? Theme.nav-hover : Theme.nav;
+            accessible-role: button;
+            // i18n: a screen reader's name for the strip at the left edge that shows or hides the navigation
+            accessible-label: @tr("Navigation");
+            accessible-expandable: true;
+            accessible-expanded: root.nav-open;
+            accessible-action-default => {
+                root.nav-open = !root.nav-open;
+            }
             for dot in 12: Rectangle {
                 x: 12px + Math.mod(dot, 2) * 6px;
                 y: parent.height / 2 - 18px + Math.floor(dot / 2) * 6px;
@@ -245,6 +285,13 @@ export component AppWindow inherits Window {
                     root.nav-open = !root.nav-open;
                 }
             }
+
+            KeyFocus {
+                ring-gap: -3px;
+                activate => {
+                    root.nav-open = !root.nav-open;
+                }
+            }
         }
 
         if root.nav-open && !root.desktop-mode: Rectangle {
@@ -252,6 +299,8 @@ export component AppWindow inherits Window {
             background: Theme.nav;
             Flickable {
                 content-height: nav-column.preferred-height;
+                accessible-role: list;
+                accessible-label: @tr("Navigation");
                 nav-column := VerticalLayout {
                     x: 1px;
                     width: 234px;
@@ -266,7 +315,10 @@ export component AppWindow inherits Window {
                             spacing: 5px;
                             NavHeader {
                                 text: @tr("Overview Pages");
+                                clickable: false;
                                 has-add: true;
+                                // i18n: a screen reader's name for the + beside "Overview Pages" in the navigation
+                                add-label: @tr("Add a Page");
                                 add-clicked => {
                                     Pages.add-page();
                                     root.page = Page.overview;
@@ -322,6 +374,8 @@ export component AppWindow inherits Window {
                             spacing: 5px;
                             NavHeader {
                                 text: @tr("Data Log");
+                                expandable: true;
+                                expanded: root.data-log-open;
                                 clicked => {
                                     root.data-log-open = !root.data-log-open;
                                 }
@@ -365,6 +419,8 @@ export component AppWindow inherits Window {
                                     NavHeader {
                                         text: App.device-name;
                                         subtitle: App.device-description;
+                                        expandable: true;
+                                        expanded: root.device-open;
                                         sorting: root.page == Page.sorting;
                                         can-up: place > 0;
                                         can-down: place < App.device-places.length - 1;
@@ -438,6 +494,7 @@ export component AppWindow inherits Window {
                                 }
                                 if device-place >= 0: other-device := NavHeader {
                                     text: App.other-devices[device-place].name;
+                                    selected: root.page == Page.other-device && App.other-selected == device-place;
                                     sorting: root.page == Page.sorting;
                                     can-up: place > 0;
                                     can-down: place < App.device-places.length - 1;
@@ -458,6 +515,8 @@ export component AppWindow inherits Window {
                             spacing: 5px;
                             NavHeader {
                                 text: @tr("Automation");
+                                expandable: true;
+                                expanded: root.automation-open;
                                 clicked => {
                                     root.automation-open = !root.automation-open;
                                 }
@@ -514,6 +573,8 @@ export component AppWindow inherits Window {
                             spacing: 5px;
                             NavHeader {
                                 text: "Coldplate";
+                                expandable: true;
+                                expanded: root.app-open;
                                 clicked => {
                                     root.app-open = !root.app-open;
                                 }
@@ -602,6 +663,7 @@ export component AppWindow inherits Window {
                     color: Theme.text;
                     vertical-alignment: center;
                     overflow: elide;
+                    accessible-live-region: polite;
                 }
 
                 HorizontalLayout {
@@ -610,30 +672,24 @@ export component AppWindow inherits Window {
                     height: 24px;
                     spacing: 10px;
                     alignment: end;
-                    if App.has-screenshots: screenshot-folder := Rectangle {
+                    if App.has-screenshots: screenshot-folder := IconButton {
                         width: 24px;
-                        Icon {
-                            icon: Icons.folder;
-                            colour: folder-touch.has-hover ? Theme.bright : Theme.text-dim;
-                        }
-
-                        folder-touch := TouchArea {
-                            clicked => {
-                                App.open-screenshots();
-                            }
+                        icon: Icons.folder;
+                        // i18n: a screen reader's name for the folder button beside the camera at the top right
+                        label: @tr("Open the Screenshot Folder");
+                        colour: Theme.text-dim;
+                        clicked => {
+                            App.open-screenshots();
                         }
                     }
-                    screenshot-button := Rectangle {
+                    screenshot-button := IconButton {
                         width: 24px;
-                        Icon {
-                            icon: Icons.camera;
-                            colour: camera-touch.has-hover ? Theme.bright : Theme.text-dim;
-                        }
-
-                        camera-touch := TouchArea {
-                            clicked => {
-                                App.take-screenshot();
-                            }
+                        icon: Icons.camera;
+                        // i18n: a screen reader's name for the camera button at the top right
+                        label: @tr("Take a Screenshot");
+                        colour: Theme.text-dim;
+                        clicked => {
+                            App.take-screenshot();
                         }
                     }
                 }
@@ -820,16 +876,11 @@ export component AppWindow inherits Window {
                                 color: Theme.notice-text;
                             }
 
-                            Text {
+                            CloseButton {
                                 width: 20px;
-                                text: "×";
-                                font-size: 16px;
-                                color: Theme.notice-text;
-                                horizontal-alignment: right;
-                                TouchArea {
-                                    clicked => {
-                                        Updates.dismiss-toast();
-                                    }
+                                colour: Theme.notice-text;
+                                clicked => {
+                                    Updates.dismiss-toast();
                                 }
                             }
                         }
@@ -884,16 +935,11 @@ export component AppWindow inherits Window {
                                 color: Theme.notice-text;
                             }
 
-                            Text {
+                            CloseButton {
                                 width: 20px;
-                                text: "×";
-                                font-size: 16px;
-                                color: Theme.notice-text;
-                                horizontal-alignment: right;
-                                TouchArea {
-                                    clicked => {
-                                        App.dismiss-tray-note();
-                                    }
+                                colour: Theme.notice-text;
+                                clicked => {
+                                    App.dismiss-tray-note();
                                 }
                             }
                         }
@@ -975,31 +1021,41 @@ export component AppWindow inherits Window {
                         vertical-alignment: center;
                     }
 
-                    Text {
-                        x: parent.width - 34px;
-                        width: 24px;
-                        text: "×";
-                        font-size: 18px;
-                        color: Theme.problem-text;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                    TouchArea {
+                        clicked => {
+                            App.dismiss-problem();
+                        }
                     }
 
-                    TouchArea {
+                    CloseButton {
+                        x: parent.width - 34px;
+                        y: (parent.height - 24px) / 2;
+                        width: 24px;
+                        height: 24px;
+                        size: 18px;
+                        colour: Theme.problem-text;
                         clicked => {
                             App.dismiss-problem();
                         }
                     }
                 }
 
-                if Updates.asking: Rectangle {
-                    background: #00000080;
+                if Updates.asking: DialogKeys {
+                    cancel => {
+                        Updates.asking = false;
+                    }
+                    Rectangle {
+                        background: #00000080;
+                    }
+
                     TouchArea { }
                     Rectangle {
                         width: Math.min(parent.width - 40px, 460px);
                         height: ask-layout.preferred-height;
                         border-radius: Theme.radius;
                         background: Theme.panel;
+                        accessible-role: groupbox;
+                        accessible-label: Updates.question;
                         ask-layout := VerticalLayout {
                             padding: 18px;
                             spacing: 14px;
@@ -1016,6 +1072,9 @@ export component AppWindow inherits Window {
                                 ask-later := Button {
                                     // i18n: a button: do not install the update now
                                     text: @tr("Later");
+                                    init => {
+                                        self.show-focus();
+                                    }
                                     clicked => {
                                         Updates.asking = false;
                                     }
@@ -1045,6 +1104,9 @@ export component AppWindow inherits Window {
             height: choice-layout.preferred-height;
             border-radius: Theme.radius;
             background: Theme.panel;
+            accessible-role: groupbox;
+            accessible-label: Choice.heading;
+            accessible-description: Choice.text;
             choice-layout := VerticalLayout {
                 padding: 18px;
                 spacing: 14px;
@@ -1086,6 +1148,9 @@ export component AppWindow inherits Window {
                     }
                     Button {
                         text: Choice.this-button;
+                        init => {
+                            self.show-focus();
+                        }
                         clicked => {
                             Choice.use-this();
                         }

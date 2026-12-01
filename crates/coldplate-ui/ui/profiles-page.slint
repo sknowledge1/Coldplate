@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Button, Notice, PageScroll, TextField } from "widgets.slint";
+import { Button, KeyFocus, Notice, PageScroll, TextField } from "widgets.slint";
 import { Icon, Icons } from "icons.slint";
 import { Octo, ProfileInfo } from "state.slint";
 
@@ -11,6 +11,13 @@ component ProfileButton inherits Rectangle {
 
     width: Math.clamp(label.preferred-width + 28px, 116px, 260px);
     height: 44px;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.active;
+    accessible-action-default => {
+        root.clicked();
+    }
 
     Rectangle {
         border-radius: 6px;
@@ -34,6 +41,7 @@ component ProfileButton inherits Rectangle {
             color: white;
             vertical-alignment: center;
             overflow: elide;
+            accessible-role: none;
         }
     }
 
@@ -42,16 +50,33 @@ component ProfileButton inherits Rectangle {
             root.clicked();
         }
     }
+
+    KeyFocus {
+        ring-radius: 6px;
+        activate => {
+            root.clicked();
+        }
+    }
 }
 
 component HeaderButton inherits Rectangle {
     in property <string> icon;
+    in property <string> label;
+    in property <bool> expandable;
+    in property <bool> expanded;
     callback clicked;
 
     width: 24px;
     height: 24px;
     border-radius: 3px;
     background: touch.has-hover ? Theme.tile-hover : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-expandable: root.expandable;
+    accessible-expanded: root.expanded;
+    accessible-action-default => {
+        root.clicked();
+    }
 
     Icon {
         x: 4px;
@@ -64,6 +89,12 @@ component HeaderButton inherits Rectangle {
 
     touch := TouchArea {
         clicked => {
+            root.clicked();
+        }
+    }
+
+    KeyFocus {
+        activate => {
             root.clicked();
         }
     }
@@ -80,6 +111,8 @@ component ProfilePanel inherits Rectangle {
     border-radius: Theme.radius;
     clip: true;
     height: column.preferred-height;
+    accessible-role: groupbox;
+    accessible-label: root.profile.name;
 
     column := VerticalLayout {
         Rectangle {
@@ -100,6 +133,10 @@ component ProfilePanel inherits Rectangle {
                 x: parent.width - 62px;
                 y: 3px;
                 icon: Icons.gear;
+                // i18n: a screen reader's name for the gear button in a profile's heading, which shows the field for its name
+                label: @tr("Rename the Profile");
+                expandable: true;
+                expanded: root.renaming;
                 clicked => {
                     root.draft = root.profile.named ? root.profile.name : "";
                     root.renaming = !root.renaming;
@@ -111,6 +148,10 @@ component ProfilePanel inherits Rectangle {
                 x: parent.width - 34px;
                 y: 3px;
                 icon: Icons.list;
+                // i18n: a screen reader's name for the button in a profile's heading that folds the profile's settings away or shows them
+                label: @tr("Show the Settings");
+                expandable: true;
+                expanded: !root.folded;
                 clicked => {
                     root.folded = !root.folded;
                 }
@@ -136,6 +177,7 @@ component ProfilePanel inherits Rectangle {
 
                 name-field := TextField {
                     width: 300px;
+                    label: @tr("Name");
                     value: root.draft;
                     live: true;
                     edited(text) => {

@@ -1,6 +1,6 @@
 import { Card, Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { AreaChart, NumberField, Slider } from "widgets.slint";
+import { AreaChart, KeyFocus, NumberField, Slider } from "widgets.slint";
 import { Prim, PageElement, Pages, RingStretch } from "state.slint";
 
 export component PrimView inherits Rectangle {
@@ -163,9 +163,25 @@ component RingArc inherits Rectangle {
     }
 }
 
+global Reading {
+    public pure function spoken(data: PageElement) -> string {
+        let value = data.unit == "" ? data.value : data.value + " " + data.unit;
+        if data.title == "" {
+            return value;
+        }
+        if value == "" {
+            return data.title;
+        }
+        return data.title + ": " + value;
+    }
+}
+
 export component RingElement inherits Rectangle {
     in property <PageElement> data;
     in property <float> fraction;
+    accessible-role: progress-indicator;
+    accessible-label: Reading.spoken(root.data);
+    accessible-value: root.data.unit == "" ? root.data.value : root.data.value + " " + root.data.unit;
     property <float> f: clamp(root.fraction, 0.0005, 1);
     property <float> shown: root.f;
     animate shown {
@@ -209,6 +225,7 @@ export component RingElement inherits Rectangle {
             text: data.value;
             font-size: data.size;
             color: data.ring.value-colour;
+            accessible-role: none;
         }
 
         Text {
@@ -216,6 +233,7 @@ export component RingElement inherits Rectangle {
             font-size: data.ring.unit-size;
             color: data.ring.unit-colour;
             vertical-alignment: bottom;
+            accessible-role: none;
         }
     }
     if data.ring.unit-below: VerticalLayout {
@@ -227,6 +245,7 @@ export component RingElement inherits Rectangle {
             font-size: data.size;
             color: data.ring.value-colour;
             horizontal-alignment: center;
+            accessible-role: none;
         }
 
         Text {
@@ -234,6 +253,7 @@ export component RingElement inherits Rectangle {
             font-size: data.ring.unit-size;
             color: data.ring.unit-colour;
             horizontal-alignment: center;
+            accessible-role: none;
         }
     }
 
@@ -245,6 +265,7 @@ export component RingElement inherits Rectangle {
         font-size: data.title-size;
         color: data.ring.title-colour;
         horizontal-alignment: center;
+        accessible-role: none;
     }
     if data.show-range: HorizontalLayout {
         y: root.cy + data.ring.range-offset - self.preferred-height / 2;
@@ -269,6 +290,10 @@ export component ChartElement inherits Rectangle {
     in property <PageElement> data;
     in property <float> pan;
     background: data.background;
+    accessible-role: image;
+    accessible-label: Reading.spoken(root.data);
+    // i18n: read out for a chart on an overview page whose value is missing
+    accessible-description: data.missing ? @tr("No value at the moment") : "";
 
     for tick in data.y-ticks: Rectangle {
         x: data.plot-x;
@@ -333,6 +358,8 @@ export component FanElement inherits Rectangle {
     in property <PageElement> data;
     in property <float> pan;
     background: #16202b;
+    accessible-role: image;
+    accessible-label: Reading.spoken(root.data);
 
     AreaChart {
         x: 46px;
@@ -373,6 +400,9 @@ export component BarElement inherits Rectangle {
     in property <float> fraction;
     property <float> f: clamp(root.fraction, 0, 1);
     background: data.background;
+    accessible-role: progress-indicator;
+    accessible-label: Reading.spoken(root.data);
+    accessible-value: root.data.unit == "" ? root.data.value : root.data.value + " " + root.data.unit;
 
     bar := Rectangle {
         x: data.plot-x;
@@ -452,6 +482,8 @@ export component ControlElement inherits Rectangle {
             }
             page-slider := Slider {
                 on-card: true;
+                label: data.title;
+                value-text: data.text;
                 value: data.control-value;
                 minimum: data.control-low;
                 maximum: data.control-high;
@@ -467,6 +499,14 @@ export component ControlElement inherits Rectangle {
     if data.kind == 11: Rectangle {
         border-radius: 4px;
         background: push.pressed ? Card.selection : push.has-hover ? Card.face-hover : Card.face;
+        accessible-role: button;
+        accessible-label: data.text == "" ? data.title : data.title + " " + data.text;
+        accessible-enabled: root.enabled;
+        accessible-action-default => {
+            if root.enabled {
+                Pages.control-used(root.index, data.control-high);
+            }
+        }
         HorizontalLayout {
             alignment: center;
             spacing: 10px;
@@ -502,9 +542,29 @@ export component ControlElement inherits Rectangle {
                 Pages.control-used(root.index, data.control-high);
             }
         }
+
+        KeyFocus {
+            enabled: root.enabled;
+            on-card: true;
+            ring-gap: -3px;
+            ring-radius: 4px;
+            activate => {
+                Pages.control-used(root.index, data.control-high);
+            }
+        }
     }
     if data.kind == 12: flip-box := Rectangle {
         property <bool> on: data.control-value >= (data.control-low + data.control-high) / 2;
+        accessible-role: switch;
+        accessible-label: data.title;
+        accessible-enabled: root.enabled;
+        accessible-checkable: true;
+        accessible-checked: flip-box.on;
+        accessible-action-default => {
+            if root.enabled {
+                Pages.control-used(root.index, flip-box.on ? data.control-low : data.control-high);
+            }
+        }
         if data.icon != "": Icon {
             x: 8px;
             y: (parent.height - self.height) / 2;
@@ -546,11 +606,38 @@ export component ControlElement inherits Rectangle {
                 Pages.control-used(root.index, flip-box.on ? data.control-low : data.control-high);
             }
         }
+
+        KeyFocus {
+            enabled: root.enabled;
+            on-card: true;
+            ring-gap: -3px;
+            ring-radius: 4px;
+            activate => {
+                Pages.control-used(root.index, flip-box.on ? data.control-low : data.control-high);
+            }
+        }
     }
     if data.kind == 13: dial-box := Rectangle {
         property <float> fraction: Math.clamp((data.control-value - data.control-low) / Math.max(1, data.control-high - data.control-low), 0, 1);
         property <length> side: Math.max(24px, Math.min(self.width - 12px, self.height - 26px));
         property <angle> at: 135deg + self.fraction * 270deg;
+        accessible-role: slider;
+        accessible-label: data.title;
+        accessible-value: data.text;
+        accessible-enabled: root.enabled;
+        accessible-value-minimum: data.control-low;
+        accessible-value-maximum: data.control-high;
+        accessible-value-step: Math.max(1, data.control-step);
+        accessible-action-increment => {
+            if root.enabled {
+                root.nudged(1);
+            }
+        }
+        accessible-action-decrement => {
+            if root.enabled {
+                root.nudged(-1);
+            }
+        }
         HorizontalLayout {
             x: 6px;
             y: 4px;
@@ -599,6 +686,23 @@ export component ControlElement inherits Rectangle {
                 background: Card.accent;
             }
 
+            KeyFocus {
+                enabled: root.enabled;
+                on-card: true;
+                arrows: true;
+                ends: true;
+                ring-radius: dial-box.side / 2;
+                step(by) => {
+                    root.nudged(by);
+                }
+                page(by) => {
+                    root.nudged(10 * by);
+                }
+                end(last) => {
+                    Pages.control-used(root.index, last ? data.control-high : data.control-low);
+                }
+            }
+
             turn := TouchArea {
                 enabled: root.enabled;
                 function pick(x: length, y: length) {
@@ -640,6 +744,7 @@ export component ControlElement inherits Rectangle {
             }
             typed := NumberField {
                 on-card: true;
+                label: data.title;
                 width: Math.max(60px, root.width - 20px - (data.icon != "" ? root.icon-side + 8px : 0px));
                 value: data.control-value;
                 scale: 100;
@@ -656,6 +761,9 @@ export component ControlElement inherits Rectangle {
         }
     }
 
+    function nudged(steps: int) {
+        Pages.control-used(root.index, Math.clamp(data.control-value + steps * Math.max(1, data.control-step), data.control-low, data.control-high));
+    }
     function turned(degrees: float) {
         Pages.control-used(root.index, Math.clamp(data.control-low + Math.round((degrees > 315 ? 0 : Math.min(degrees, 270)) / 270 * (data.control-high - data.control-low) / Math.max(1, data.control-step)) * Math.max(1, data.control-step), data.control-low, data.control-high));
     }
