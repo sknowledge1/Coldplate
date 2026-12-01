@@ -442,7 +442,7 @@ impl Setting {
     }
 }
 
-fn format_decimal(raw: i32, decimals: u32) -> String {
+pub(crate) fn format_decimal(raw: i32, decimals: u32) -> String {
     if decimals == 0 {
         return raw.to_string();
     }
@@ -458,7 +458,7 @@ fn format_decimal(raw: i32, decimals: u32) -> String {
     )
 }
 
-fn parse_decimal(text: &str, decimals: u32) -> Result<i32, ParseValueError> {
+pub(crate) fn parse_decimal(text: &str, decimals: u32) -> Result<i32, ParseValueError> {
     let (negative, digits) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, text.strip_prefix('+').unwrap_or(text)),

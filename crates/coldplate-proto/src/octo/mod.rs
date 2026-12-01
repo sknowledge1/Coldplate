@@ -16,6 +16,7 @@ pub use bulk::{
 pub use flow::{Coolant, FlowSensorChoice, FlowSensorType};
 pub use index::{CurvePoint, Fan, LedController, SoftwareSensor, TemperatureSensor};
 pub use names::{MAX_NAME_LEN, NameError, NameSlot, Names, NamesError, ParseNameSlotError};
+pub(crate) use rgbpx::FieldLayout;
 pub use rgbpx::{
     COLOUR_COUNT, CONTROLLERS_PER_STRIP, CURVE_LIMIT, ColourList, Curve, Effect,
     FLAG_BRIGHTNESS_BY_SOURCE, FLAG_SPEED_BY_SOURCE, HUE_STEPS, Hsv, LED_RECORD_LEN,
@@ -24,6 +25,7 @@ pub use rgbpx::{
     brightness_byte, controllers_of, strip_of,
 };
 pub use setting::{Kind, ParseSettingError, ParseValueError, Setting, led_source_name};
+pub(crate) use setting::{format_decimal, parse_decimal};
 pub use settings::{Difference, Settings, SettingsError, ValueError};
 pub use status::{Alarms, FanStatus, ParseError, Status, StripStatus, Temperature, blank_serial};
 

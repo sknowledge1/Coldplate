@@ -141,7 +141,7 @@ impl LedField {
         }
     }
 
-    fn write_name(self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    pub(crate) fn write_name(self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Strip => f.write_str("strip"),
             Self::FirstLed => f.write_str("first-led"),
