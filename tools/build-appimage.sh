@@ -38,6 +38,23 @@ podman run --rm --userns=keep-id --security-opt label=disable \
         install -Dm644 THIRD-PARTY-NOTICES.md "$appdir/usr/share/licenses/coldplate/THIRD-PARTY-NOTICES.md"
         install -Dm644 crates/coldplate-ui/ui/fonts/LICENSE-Selawik.txt "$appdir/usr/share/licenses/coldplate/LICENSE-Selawik.txt"
         install -Dm755 packaging/appimage/AppRun "$appdir/AppRun"
+
+        # Libraries the window loads at run time that not every system has,
+        # with what they need in turn. Libraries every system has (glibc,
+        # libX11, libxcb, libGL, libEGL, libwayland-client, fontconfig,
+        # freetype) stay out, following the AppImage excludelist. Each gets
+        # its own folder: AppRun uses only those the system lacks.
+        for library in \
+            libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1 \
+            libXcursor.so.1 libXrender.so.1 libXfixes.so.3 libXi.so.6 libXext.so.6 \
+            libwayland-egl.so.1
+        do
+            source="$(readlink -f "/usr/lib/x86_64-linux-gnu/$library")"
+            package="$(dpkg -S "$source" | cut -d: -f1)"
+            install -Dm644 "$source" "$appdir/usr/lib/fallback/$library/$library"
+            install -Dm644 "/usr/share/doc/$package/copyright" \
+                "$appdir/usr/share/licenses/coldplate/libraries/$package.copyright"
+        done
         ln -s "usr/share/applications/$APP_ID.desktop" "$appdir/$APP_ID.desktop"
         ln -s "usr/share/icons/hicolor/scalable/apps/$APP_ID.svg" "$appdir/$APP_ID.svg"
         ln -s "$APP_ID.svg" "$appdir/.DirIcon"

@@ -31,4 +31,17 @@ case "${1:-}" in
         ;;
 esac
 
+# The window needs libraries that not every system has. The AppImage brings
+# them in usr/lib/fallback, one folder each, and uses only those the system
+# lacks: the system's own copies are newer and match its keyboard settings.
+known="$( (ldconfig -p || /sbin/ldconfig -p || /usr/sbin/ldconfig -p) 2>/dev/null )"
+for folder in "$here"/usr/lib/fallback/*; do
+    [ -d "$folder" ] || continue
+    case "$known" in
+        *"${folder##*/} (libc6,x86-64)"*) ;;
+        *) LD_LIBRARY_PATH="$folder${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+    esac
+done
+[ -n "${LD_LIBRARY_PATH:-}" ] && export LD_LIBRARY_PATH
+
 exec "$here/usr/bin/coldplate" "$@"

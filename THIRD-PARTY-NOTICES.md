@@ -11,7 +11,7 @@ the texts follow the list. This file is written by
 - ISC License (ISC): 25
 - Apache License 2.0 (Apache-2.0): 20
 - GNU General Public License v3.0 only (GPL-3.0-only): 11
-- GNU General Public License v3.0 or later (GPL-3.0-or-later): 6
+- GNU General Public License v3.0 or later (GPL-3.0-or-later): 7
 - BSD 3-Clause "New" or "Revised" License (BSD-3-Clause): 5
 - zlib License (Zlib): 3
 - BSD 2-Clause "Simplified" License (BSD-2-Clause): 1
@@ -2027,12 +2027,13 @@ The GNU General Public License does not permit incorporating your program into p
 
 Used by:
 
-- coldplate-device 0.1.0, https://github.com/sknowledge1/Coldplate
-- coldplate-engine 0.1.0, https://github.com/sknowledge1/Coldplate
-- coldplate-ipc 0.1.0, https://github.com/sknowledge1/Coldplate
-- coldplate-proto 0.1.0, https://github.com/sknowledge1/Coldplate
-- coldplate-ui 0.1.0, https://github.com/sknowledge1/Coldplate
-- coldplatectl 0.1.0, https://github.com/sknowledge1/Coldplate
+- coldplate-device 0.1.1, https://github.com/sknowledge1/Coldplate
+- coldplate-engine 0.1.1, https://github.com/sknowledge1/Coldplate
+- coldplate-i18n 0.1.1, https://github.com/sknowledge1/Coldplate
+- coldplate-ipc 0.1.1, https://github.com/sknowledge1/Coldplate
+- coldplate-proto 0.1.1, https://github.com/sknowledge1/Coldplate
+- coldplate-ui 0.1.1, https://github.com/sknowledge1/Coldplate
+- coldplatectl 0.1.1, https://github.com/sknowledge1/Coldplate
 
 ```text
 GNU GENERAL PUBLIC LICENSE
@@ -3254,7 +3255,7 @@ SOFTWARE.
 
 Used by:
 
-- form_urlencoded 1.2.2, https://github.com/servo/rust-url
+- form_urlencoded 1.2.3, https://github.com/servo/rust-url
 
 ```text
 Copyright (c) 2013-2016 The rust-url developers
@@ -3292,7 +3293,7 @@ Used by:
 - data-url 0.3.2, https://github.com/servo/rust-url
 - idna 1.1.0, https://github.com/servo/rust-url/
 - percent-encoding 2.3.2, https://github.com/servo/rust-url/
-- url 2.5.8, https://github.com/servo/rust-url
+- url 2.5.9, https://github.com/servo/rust-url
 
 ```text
 Copyright (c) 2013-2025 The rust-url developers

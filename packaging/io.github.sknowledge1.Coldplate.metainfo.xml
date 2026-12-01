@@ -34,6 +34,12 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.1" date="2026-12-01" type="development">
+      <description>
+        <p>Aqua Computer devices that no Linux driver took are now listed, with the reason, instead of not being found. This is what happens to some aquaero units since Linux 7.3.5.</p>
+        <p>The AppImage now starts on systems without libxkbcommon-x11 and similar libraries.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-11-28" type="development">
       <description>
         <p>First beta, for the OCTO with firmware 1021.</p>
