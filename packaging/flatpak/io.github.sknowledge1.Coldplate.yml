@@ -14,12 +14,6 @@ finish-args:
   # Devices are reached through /dev/hidraw*. Flatpak has no narrower
   # permission that covers hidraw nodes.
   - --device=all
-  # "Start the service when I log in" and "Start Coldplate when I log in"
-  # each write one file into the desktop's autostart folder.
-  - --filesystem=xdg-config/autostart:create
-  # The black or the white finish of the icon for the task bar is a copy in
-  # the user's own icon folder.
-  - --filesystem=xdg-data/icons:create
 
   # Window screenshots saved in the Coldplate folder under Pictures.
   - --filesystem=xdg-pictures/Coldplate:create
@@ -50,7 +44,9 @@ finish-args:
   # xdg-open; rules for a running program see the user's programs; "Allow
   # access" installs the udev rule through the host's pkexec, which asks for
   # an administrator password. This lets the application run commands on
-  # the host.
+  # the host. Coldplate works without it: each of these then says so where
+  # it is set up, "Allow access" shows the commands to run instead, and
+  # event logs open through the portal.
   - --talk-name=org.freedesktop.Flatpak
 
 build-options:
@@ -58,6 +54,12 @@ build-options:
   env:
     CARGO_HOME: /run/build/coldplate/cargo
     CARGO_NET_OFFLINE: 'true'
+    # Marks this build as the bundle for GitHub releases: only a program
+    # compiled with it looks on GitHub for new versions and points to the
+    # release page. A Flatpak built without it leaves updates to the
+    # software centre it came from. It is read when the program is compiled,
+    # so no permission, override or environment at run time can change it.
+    COLDPLATE_GITHUB_BUNDLE: '1'
 
 modules:
   - name: coldplate
@@ -73,6 +75,12 @@ modules:
         ${FLATPAK_DEST}/share/metainfo/io.github.sknowledge1.Coldplate.metainfo.xml
       - install -Dm644 assets/icons/flow-window/copper/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg
         ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg
+      # The black and white finishes, by name for the window's icon in the
+      # task bar.
+      - install -Dm644 assets/icons/flow-window/black/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg
+        ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.sknowledge1.Coldplate-black.svg
+      - install -Dm644 assets/icons/flow-window/white/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg
+        ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.sknowledge1.Coldplate-white.svg
       - install -Dm644 packaging/udev/70-coldplate.rules ${FLATPAK_DEST}/share/coldplate/udev/70-coldplate.rules
       # The licences of the program, of its typeface and of everything it
       # is built from.

@@ -160,6 +160,31 @@ sensors anew. A window wait of 0 to 300 seconds makes its entry run
 `sh -c 'sleep N; exec …'`. With `--demo` the window keeps its login entries in
 a folder under the temporary folder.
 
+The Flatpak writes no entries itself. The background portal keeps one per
+application, so both switches share it (`crates/coldplate-ui/src/background.rs`):
+the window keeps the two choices in `ui.json` (`login-service`,
+`login-window`) and calls `RequestBackground` with `autostart` and the command
+`coldplate --login` whenever the first is switched on or the last switched
+off. `--login` reads `ui.json`: the service alone becomes `coldplated run`;
+with the window it starts the service through `flatpak-spawn` as the window
+does, waits the window's wait and opens the window. The switches show what
+`ui.json` says, as the portal cannot be asked what it holds; if its answer
+says no entry was made, both go off. The wait is read at login, so changing
+it asks the portal nothing.
+
+**The icon's finish.** The tray icon is drawn from the 64 pixel PNG of the
+chosen finish. Outside the Flatpak, black or white is also written as
+`~/.local/share/icons/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg`,
+which the task bar and the application menu then find first, and KDE is told
+to look again (`crates/coldplate-ui/src/icon.rs`). The Flatpak writes
+nothing: it ships `io.github.sknowledge1.Coldplate-black` and `-white` beside
+the copper icon and gives the open window its icon over the Wayland
+connection with `xdg-toplevel-icon-v1`, by that name and as pixels
+(`crates/coldplate-ui/src/taskbar.rs`). Each new window gets it again, as
+hiding a window on Wayland destroys it. KDE Plasma uses that icon in its task
+manager; desktops without the protocol keep the copper icon. Under X11 the
+window's icon is set as pixels.
+
 **Starting and stopping.** The window starts the service once if none
 answers. The Service page stops it with a `quit` request; the window then
 leaves it stopped until Start is pressed or the window starts anew
@@ -431,7 +456,12 @@ AppImage (`$APPIMAGE`, with the program inside `$APPDIR`) or the Flatpak.
 - Before the swap, `update-installed.json` notes the versions. If the next
   start is still the old version, Settings says the update did not take
   effect.
-- The Flatpak only reports a new version and opens its release page.
+- The Flatpak only reports a new version and opens its release page, and
+  only when it is the bundle for GitHub releases: the repository's manifest
+  sets `COLDPLATE_GITHUB_BUNDLE` while compiling, and `option_env!` keeps it
+  in the program. A Flatpak compiled without it, as one from a software
+  centre's repository, never looks on GitHub; Settings → Updates says its
+  updates come through the software centre.
   `COLDPLATE_DISABLE_AUTO_UPDATE` turns it all off.
 
 The AppImage also carries update information for AppImageUpdate,

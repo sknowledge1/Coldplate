@@ -627,8 +627,41 @@ impl Session {
     }
 
     fn note_failures(&mut self) {
+        let shut_in = coldplate_ipc::sandbox::host_closed();
         for failure in self.doer.failures() {
+            let category = match failure {
+                Failure::Programs => coldplate_ipc::Category::Warning,
+                _ => coldplate_ipc::Category::Error,
+            };
             let line = match failure {
+                Failure::Unit(unit) if shut_in => {
+                    // i18n: a line of the event log; {0} is the name of a unit of systemd
+                    trf(
+                        "The systemd unit {0} did not start: this Flatpak may not start programs outside \
+                         its sandbox.",
+                        &[&in_quotes(&unit)],
+                    )
+                }
+                Failure::Journal(text) if shut_in => {
+                    // i18n: a line of the event log; {0} is the line that was to go into the system's log
+                    trf(
+                        "Cannot write to the system's log: this Flatpak finds no journal and may not start \
+                         programs outside its sandbox. The line was: {0}",
+                        &[&text],
+                    )
+                }
+                Failure::Command(command) => {
+                    // i18n: a line of the event log; {0} is a command line
+                    trf(
+                        "The command {0} ended with an error. This Flatpak may not run commands outside its \
+                         sandbox, only programs inside it.",
+                        &[&in_quotes(&command)],
+                    )
+                }
+                Failure::Programs => tr(
+                    "This Flatpak may not look outside its sandbox: checks for a running program see only \
+                     Coldplate's own programs.",
+                ),
                 Failure::Unit(unit) => {
                     // i18n: a line of the event log; {0} is the name of a unit of systemd
                     trf("The systemd unit {0} did not start.", &[&in_quotes(&unit)])
@@ -638,8 +671,7 @@ impl Session {
                     trf("Cannot write to the system's log: {0}", &[&text])
                 }
             };
-            self.outputs
-                .note_as(coldplate_ipc::Category::Error.name(), &line);
+            self.outputs.note_as(category.name(), &line);
         }
     }
 

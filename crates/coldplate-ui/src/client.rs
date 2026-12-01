@@ -149,7 +149,7 @@ fn serve(stream: UnixStream, queue: &Receiver<Request>, deliver: &Deliver) {
     let _ = reader.join();
 }
 
-fn launch_service(safe_mode: bool) -> Option<Child> {
+pub fn launch_service(safe_mode: bool) -> Option<Child> {
     let sandboxed = std::env::var_os("FLATPAK_ID").is_some();
     let mut command = if sandboxed {
         let mut command = Command::new("flatpak-spawn");
