@@ -73,6 +73,11 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
 - Tray icon (copper, black or white): brings the window back, switches
   global profiles, sets input values. The window can start minimised, stay
   in the tray when closed, and start at login.
+- The black or white icon also goes to the task bar and the application
+  menu. In the Flatpak it goes to the open window's icon in the task bar
+  instead, where the desktop lets programs choose it (KDE Plasma does); the
+  application menu keeps the copper icon. A copy an older Flatpak put into
+  `~/.local/share/icons/hicolor/scalable/apps` stays until removed by hand.
 - °C or °F; l/h, l/min or gal/h; navigation order; event logs.
 - Light, dark, or the desktop's design. With no preference from the
   desktop, the window is light unless the GTK theme is a dark one.
@@ -124,8 +129,17 @@ found after a few seconds, unplug it and plug it in again. The AppImage's
 - The kernel's `aquacomputer_d5next` driver keeps working, so `sensors`
   still shows the readings.
 - The window starts the service if none runs. To start it at login, use
-  "Start the service when I log in" on the Settings page, or
+  "Start the service when I log in" on the Service page, or
   `packaging/systemd/coldplated.service`.
+- In the Flatpak, "Start the service when I log in" and "Start Coldplate
+  when I log in" ask the desktop's background portal, which may ask you
+  once. The desktop keeps one login entry for Coldplate, and Coldplate
+  starts from it what is switched on. If the desktop says no or cannot be
+  asked, the switch goes back off and a note says why. Older Flatpaks
+  wrote their own entries into `~/.config/autostart`; the Flatpak can no
+  longer see that folder, so remove `io.github.sknowledge1.Coldplate.desktop`
+  and `io.github.sknowledge1.Coldplate.Service.desktop` there by hand, then
+  switch on again what should start.
 - Fans follow their curves on the device. The service is only needed for
   software sensors, data logs and output actions. If it stops, the device
   drops software sensor values after 15 seconds and fans that follow them

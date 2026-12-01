@@ -19,6 +19,7 @@ use super::props::{
     value_row,
 };
 use super::{Awaiting, Controller, Installation, sync, sync_props};
+use crate::background;
 use crate::icon::{self, Finish};
 use crate::pages::palette::Colour;
 use crate::{EventLogRow, Pages, Play, ProfileRow, PropRow, tray};
@@ -243,6 +244,10 @@ pub struct UiSettings {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub known_device: String,
     pub check_updates: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub login_service: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub login_window: bool,
 }
 
 impl Default for UiSettings {
@@ -261,6 +266,8 @@ impl Default for UiSettings {
             log_window: true,
             known_device: String::new(),
             check_updates: true,
+            login_service: false,
+            login_window: false,
         }
     }
 }
@@ -320,6 +327,18 @@ pub(super) fn own_command() -> String {
 
 pub fn login_folder() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("HOME")?).join(".config/autostart"))
+}
+
+pub fn login_choices() -> (bool, bool, u32) {
+    let ui: UiSettings = super::config_folder()
+        .and_then(|folder| fs::read_to_string(folder.join("ui.json")).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    (
+        ui.login_service,
+        ui.login_window,
+        ui.start_delay.min(MOST_START_DELAY),
+    )
 }
 
 fn autostart_file(folder: &std::path::Path) -> PathBuf {
@@ -1212,7 +1231,7 @@ impl Controller {
 
     pub fn set_changes_desktop(&mut self) {
         self.changes_desktop = true;
-        if icon::desktop_finish() != self.play.ui.icon {
+        if std::env::var_os("FLATPAK_ID").is_none() && icon::desktop_finish() != self.play.ui.icon {
             let _ = icon::set_desktop_finish(self.play.ui.icon);
         }
     }
@@ -1714,6 +1733,14 @@ impl Controller {
         }
     }
 
+    pub fn set_login_portal(&mut self, ask: Box<dyn Fn(bool)>) {
+        self.login_portal = Some(ask);
+    }
+
+    pub fn icon_finish(&self) -> Finish {
+        self.play.ui.icon
+    }
+
     pub fn set_tray(&mut self, show: Box<dyn Fn(tray::Shown)>) {
         self.tray = Some(show);
         self.tray_shown = None;
@@ -1849,12 +1876,13 @@ impl Controller {
             play.set_renderer(installation.renderer.as_str().into());
             play.set_config_folder(installation.config.as_str().into());
             play.set_data_folder(installation.data.as_str().into());
-            let possible = self
-                .login_folder
-                .as_ref()
-                .is_some_and(|folder| fs::create_dir_all(folder).is_ok());
+            let possible = self.login_portal.is_some()
+                || self
+                    .login_folder
+                    .as_ref()
+                    .is_some_and(|folder| fs::create_dir_all(folder).is_ok());
             play.set_autostart_possible(possible);
-            play.set_autostart(self.login_file(false).is_some_and(|file| file.exists()));
+            play.set_autostart(self.starts_at_login(false));
             play.set_screenshot_folder(
                 self.screenshot_folder
                     .as_ref()
@@ -1881,7 +1909,65 @@ impl Controller {
         })
     }
 
+    fn starts_at_login(&self, window: bool) -> bool {
+        match (&self.login_portal, window) {
+            (Some(_), false) => self.play.ui.login_service,
+            (Some(_), true) => self.play.ui.login_window,
+            (None, _) => self.login_file(window).is_some_and(|file| file.exists()),
+        }
+    }
+
+    fn choose_login(&mut self, window: bool, enabled: bool) {
+        let ui = &mut self.play.ui;
+        let before = ui.login_service || ui.login_window;
+        if window {
+            ui.login_window = enabled;
+        } else {
+            ui.login_service = enabled;
+        }
+        let after = ui.login_service || ui.login_window;
+        self.save_ui();
+        if before != after
+            && let Some(ask) = &self.login_portal
+        {
+            ask(after);
+        }
+    }
+
+    pub fn login_answered(&mut self, asked: bool, answer: &background::Answer) {
+        let wanted = self.play.ui.login_service || self.play.ui.login_window;
+        if !asked || !wanted {
+            return;
+        }
+        let note = match answer {
+            background::Answer::Set(true) => return,
+            background::Answer::Set(false) | background::Answer::Refused => {
+                tr("The desktop did not let Coldplate start when you log in.")
+            }
+            // i18n: {0} is what went wrong
+            background::Answer::Failed(error) => trf(
+                "Cannot ask the desktop to start Coldplate when you log in: {0}",
+                &[error],
+            ),
+        };
+        self.play.ui.login_service = false;
+        self.play.ui.login_window = false;
+        self.save_ui();
+        if let Some(window) = self.window.upgrade() {
+            window.global::<Play>().set_autostart(false);
+        }
+        self.refresh_app_settings();
+        self.problem(&note);
+    }
+
     pub(super) fn set_autostart(&mut self, enabled: bool) {
+        if self.login_portal.is_some() {
+            self.choose_login(false, enabled);
+            if let Some(window) = self.window.upgrade() {
+                window.global::<Play>().set_autostart(enabled);
+            }
+            return;
+        }
         let Some(file) = self.login_file(false) else {
             return;
         };
@@ -1935,7 +2021,7 @@ impl Controller {
             switch_row(
                 "autostart-app",
                 &tr("Start Coldplate when I log in"),
-                self.login_file(true).is_some_and(|file| file.exists()),
+                self.starts_at_login(true),
             ),
             number_row(
                 "start-delay",
@@ -1982,11 +2068,19 @@ impl Controller {
                     .position(|finish| *finish == ui.icon)
                     .unwrap_or(0),
             ),
-            note_row(&tr(
-                "The icon in the tray changes at once. The task bar and the application menu show the icon the \
-                 desktop finds for Coldplate: for black or white, a copy is put into your own icon folder and \
-                 the desktop is told to look again. A window that is open keeps the icon it was opened with.",
-            )),
+            note_row(&if std::env::var_os("FLATPAK_ID").is_some() {
+                tr(
+                    "The icon in the tray changes at once, and so does the window's icon in the task bar where \
+                     the desktop lets programs choose it, as KDE Plasma does. The application menu keeps the \
+                     copper icon.",
+                )
+            } else {
+                tr(
+                    "The icon in the tray changes at once. The task bar and the application menu show the icon the \
+                     desktop finds for Coldplate: for black or white, a copy is put into your own icon folder and \
+                     the desktop is told to look again. A window that is open keeps the icon it was opened with.",
+                )
+            }),
             heading_row(&tr("Overview pages")),
             button_row(
                 "make-page",
@@ -2051,6 +2145,11 @@ impl Controller {
                     _ => FlowUnit::LitrePerHour,
                 };
             }
+            "autostart-app" if self.login_portal.is_some() => {
+                self.choose_login(true, text == "1");
+                self.refresh_app_settings();
+                return;
+            }
             "autostart-app" => {
                 let delay = self.play.ui.start_delay;
                 if let Some(file) = self.login_file(true)
@@ -2071,7 +2170,11 @@ impl Controller {
                     return;
                 };
                 self.play.ui.icon = finish;
-                if self.changes_desktop {
+                if std::env::var_os("FLATPAK_ID").is_some() {
+                    if let Some(window) = self.window.upgrade() {
+                        crate::taskbar::show(window.window(), finish);
+                    }
+                } else if self.changes_desktop {
                     match icon::set_desktop_finish(finish) {
                         Ok(()) => icon::announce(),
                         Err(error) => self.problem(&match finish {

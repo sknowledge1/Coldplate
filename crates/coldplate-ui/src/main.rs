@@ -1,5 +1,6 @@
 mod access;
 mod appearance;
+mod background;
 mod bench;
 mod chart;
 mod client;
@@ -13,6 +14,7 @@ mod instance;
 mod logchart;
 mod pages;
 mod screenshot;
+mod taskbar;
 mod tray;
 mod typed;
 mod update;
@@ -87,6 +89,8 @@ struct Cli {
     hotkey: Option<String>,
     #[arg(long, help = "Run the background service instead of the window")]
     service: bool,
+    #[arg(long, hide = true)]
+    login: bool,
     #[arg(
         long,
         value_name = "PAGE",
@@ -355,6 +359,20 @@ fn run_service() -> std::io::Error {
 fn main() -> Result<(), slint::PlatformError> {
     let cli = Cli::parse();
 
+    if cli.login {
+        let (service, window, delay) = controller::login_choices();
+        if service && !window {
+            eprintln!("coldplate: cannot start the service: {}", run_service());
+            std::process::exit(1);
+        }
+        if !window {
+            return Ok(());
+        }
+        if service && let Some(mut helper) = client::launch_service(false) {
+            std::thread::spawn(move || helper.wait());
+        }
+        std::thread::sleep(Duration::from_secs(delay.into()));
+    }
     if cli.service {
         eprintln!("coldplate: cannot start the service: {}", run_service());
         std::process::exit(1);
@@ -412,6 +430,7 @@ fn main() -> Result<(), slint::PlatformError> {
     window.set_desktop_mode(cli.desktop.is_some());
     window.set_version(env!("CARGO_PKG_VERSION").into());
     WINDOW.with(|slot| *slot.borrow_mut() = Some(window.as_weak()));
+    let sandboxed = std::env::var_os("FLATPAK_ID").is_some();
 
     let folder = if demo {
         None
@@ -463,6 +482,24 @@ fn main() -> Result<(), slint::PlatformError> {
             .map(PathBuf::from)
             .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share")))
             .map(|base| base.join("coldplate"));
+        let by_portal = sandboxed && !demo;
+        if by_portal {
+            let portal = background::Portal::start(|asked, answer| {
+                let _ = slint::invoke_from_event_loop(move || {
+                    CONTROLLER.with(|slot| {
+                        if let Some(controller) = slot.borrow().as_ref() {
+                            controller.borrow_mut().login_answered(asked, &answer);
+                        }
+                    });
+                });
+            });
+            controller.borrow_mut().set_login_portal(Box::new(move |autostart| {
+                portal.ask(
+                    autostart,
+                    tr("Coldplate starts its service, and its window if you chose so, when you log in."),
+                );
+            }));
+        }
         let (events, login, screenshots) = if demo {
             let own =
                 std::env::temp_dir().join(format!("coldplate-demo-{}-window", std::process::id()));
@@ -474,7 +511,7 @@ fn main() -> Result<(), slint::PlatformError> {
         } else {
             (
                 data.clone(),
-                controller::login_folder(),
+                controller::login_folder().filter(|_| !by_portal),
                 screenshot::folder(),
             )
         };
@@ -691,6 +728,9 @@ fn main() -> Result<(), slint::PlatformError> {
                 .borrow_mut()
                 .set_tray(Box::new(move |shown| icon.show(shown)));
         }
+    }
+    if attended && sandboxed {
+        taskbar::follow(window.window(), controller.borrow().icon_finish());
     }
     let _updater = attended.then(|| start_updates(&window, &controller, demo));
     if let Some(path) = &listen_at {

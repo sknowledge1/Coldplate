@@ -30,7 +30,7 @@ use coldplate_proto::octo::{
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use self::props::sync_props;
-pub use self::settings::{Design, login_folder};
+pub use self::settings::{Design, login_choices, login_folder};
 
 use crate::client::{Backend, Incoming};
 use crate::{
@@ -164,6 +164,7 @@ pub struct Controller {
     events_folder: Option<PathBuf>,
     event_log_shown: Option<Category>,
     login_folder: Option<PathBuf>,
+    login_portal: Option<Box<dyn Fn(bool)>>,
     config_folder: Option<PathBuf>,
     data_folder: Option<PathBuf>,
     screenshot_folder: Option<PathBuf>,
@@ -295,6 +296,7 @@ impl Controller {
             events_folder: None,
             event_log_shown: None,
             login_folder: None,
+            login_portal: None,
             config_folder: None,
             data_folder: None,
             screenshot_folder: None,
