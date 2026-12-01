@@ -79,6 +79,10 @@ for them yet.
 | 240 frames a second at 3840×2160 | ✅ | Frame-time test |
 | AppImage and Flatpak install | ✅ | |
 | Exporting a log to a file from the Flatpak | 🧪 | |
+| Flatpak: start at login through the desktop's portal (service, window, both, wait, refusal) | 🧪 | |
+| Flatpak: black or white icon in the task bar (KDE Plasma) | 🧪 | KWin accepted it in a demo run; not checked on screen |
+| Flatpak without permission to run programs outside it: "Allow access" shows the commands, Copy works, actions and rules say why they don't run | 🧪 | Try with `flatpak override --user --no-talk-name=org.freedesktop.Flatpak io.github.sknowledge1.Coldplate` |
+| Flatpak built without the GitHub mark: no update check, Updates points to the software centre | 🧪 | |
 
 ## Ideas from other projects
 
