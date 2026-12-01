@@ -105,10 +105,37 @@ python3 tools/extract-texts.py --check
   notices of code taken from elsewhere, and a one-line note where the code
   would mislead without it.
 - **Trying the window:** run `target/release/coldplate --demo` (a made-up
-  device). Run the real window only from an installed package. Started
-  from the source tree, it would start a second service.
+  device). `--snapshot file.png --page fans --zoom 150 --design light`
+  saves a picture of a page and exits. Run the real window only from an
+  installed package. Started from the source tree, it would start a second
+  service.
 - **In the pull request**, say what you tested on real hardware and what
   you couldn't, and whether a tool such as an AI model wrote part of it.
+
+## Looks, words and keys
+
+Coldplate follows the [KDE Human Interface
+Guidelines](https://develop.kde.org/hig/), and where KDE and GNOME
+disagree, KDE wins. In short:
+
+- **Capitalisation:** title case for buttons, headings, navigation, page
+  titles and menu items; sentence case for sentences, notes, tooltips,
+  check boxes and switches, radio buttons, choices in a list, and labels
+  in front of a field.
+- **Typeface:** Noto Sans only, Plasma's own, at the size the desktop's
+  font has. Sizes in the `.slint` files are for 12 px text; the window is
+  scaled to the desktop's text size and the zoom.
+- **Colours:** the theme's tokens in `ui/theme.slint`, never a colour of
+  your own. In Automatic, they come from the Plasma colour scheme.
+- **Keys:** KDE's standard shortcuts; new ones go into
+  `src/shortcuts.rs`, where they can be changed in Settings.
+- **Every control** can be reached with Tab, used with the keyboard and
+  read by a screen reader.
+
+Chosen on purpose against KDE's guidelines: the service's tray icon is
+always shown and stays when the window is closed, the window has its own
+Light and Dark choice besides Automatic, and the typeface stays Noto Sans
+whatever font the desktop uses.
 
 ## Licence
 
