@@ -3288,6 +3288,10 @@ msgstr "Neues Passwort"
 msgid "No"
 msgstr "Nein"
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "No Linux driver has taken this device, so its sensors cannot be read. The report of the command below says why and what helps."
+msgstr "Kein Linux-Treiber hat dieses Gerät übernommen, daher lassen sich seine Sensoren nicht lesen. Der Bericht des Befehls unten sagt, warum, und was hilft."
+
 #. {0} is the reason as the service or the system gives it
 #: crates/coldplate-ui/src/controller.rs
 msgid "No OCTO can be used right now: {0}."

@@ -3278,6 +3278,10 @@ msgstr ""
 msgid "No"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "No Linux driver has taken this device, so its sensors cannot be read. The report of the command below says why and what helps."
+msgstr ""
+
 #. {0} is the reason as the service or the system gives it
 #: crates/coldplate-ui/src/controller.rs
 msgid "No OCTO can be used right now: {0}."

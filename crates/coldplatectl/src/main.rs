@@ -20,6 +20,7 @@ use coldplate_proto::octo::{
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
 const SERVICE_TIMEOUT: Duration = Duration::from_secs(10);
+const AQUAERO: u16 = 0xf001;
 
 #[derive(Parser)]
 #[command(
@@ -706,7 +707,7 @@ fn describe_device(
     let _ = write!(
         report,
         "\n== {} ==\nUSB ID:        {:04x}:{:04x}\nCarried name:  {}\nSerial number: {serial}\n\
-         Known as:      {}\nKernel driver: {}\nNode:          {}\n",
+         Known as:      {}\nUSB interface: {}\nKernel driver: {}\nNode:          {}\n",
         devices::display_name(node.product_id, &node.name),
         devices::USB_VENDOR_ID,
         node.product_id,
@@ -723,12 +724,20 @@ fn describe_device(
                 }
             )
         ),
+        if node.usb_interface.is_empty() {
+            "not known"
+        } else {
+            &node.usb_interface
+        },
         if node.driver.is_empty() {
             "none"
         } else {
             &node.driver
         },
-        node.node.display(),
+        node.node.as_ref().map_or_else(
+            || "none (Linux made no hidraw node for this interface)".to_string(),
+            |node| node.display().to_string()
+        ),
     );
     match descriptor {
         Ok(descriptor) => {
@@ -738,6 +747,9 @@ fn describe_device(
         Err(error) => {
             let _ = writeln!(report, "Report descriptor: cannot be read ({error})");
         }
+    }
+    if node.node.is_none() {
+        return;
     }
     match heard {
         Ok(kinds) if kinds.is_empty() => {
@@ -767,13 +779,58 @@ fn describe_device(
     }
 }
 
+fn explain_unreachable(report: &mut String, found: &[Found]) {
+    use coldplate_proto::devices;
+
+    let mut seen: Vec<&str> = Vec::new();
+    for device in found {
+        let usb = device.usb_device();
+        if seen.contains(&usb) {
+            continue;
+        }
+        seen.push(usb);
+        let functions: Vec<&Found> = found
+            .iter()
+            .filter(|other| other.usb_device() == usb && other.product_id == device.product_id)
+            .collect();
+        if functions.iter().any(|function| function.node.is_some()) {
+            continue;
+        }
+        let _ = write!(
+            report,
+            "\n== Why {} at USB port {usb} has no node ==\n",
+            devices::display_name(device.product_id, &device.name),
+        );
+        if device.product_id == AQUAERO
+            && functions.iter().all(|function| function.driver.is_empty())
+        {
+            report.push_str(
+                "The aquaero shows Linux three HID interfaces. The kernel's aquacomputer_d5next \
+                 driver takes the one that carries the sensors and leaves the other two alone, \
+                 so that one gets a hidraw node. Here the driver took none of them: since Linux \
+                 7.3.5 it turns down the sensor interface of some aquaero units as well. The \
+                 fix is on its way into the kernel. Until your kernel has it, an earlier kernel \
+                 or the driver from https://github.com/aleksamagicka/aquacomputer_d5next-hwmon \
+                 brings the node, and the aquaero's sensors, back.\n",
+            );
+        } else {
+            report.push_str(
+                "No HID driver took this device, so Linux made no hidraw node for it and nothing \
+                 can listen to it. The kernel log (journalctl -k) may say why.\n",
+            );
+        }
+    }
+}
+
 fn probe(seconds: u64, with_serial: bool) -> CommandResult {
     use coldplate_device::hidraw::{self, Hidraw};
     use coldplate_proto::devices;
 
     let nodes = hidraw::nodes(devices::USB_VENDOR_ID)?;
+    let kernel = fs::read_to_string("/proc/sys/kernel/osrelease")
+        .map_or_else(|_| "not known".to_string(), |text| text.trim().to_string());
     let mut report = format!(
-        "Coldplate {} device report\nNothing was written to any device.\n{}\n",
+        "Coldplate {} device report\nLinux {kernel}\nNothing was written to any device.\n{}\n",
         env!("CARGO_PKG_VERSION"),
         if with_serial {
             "The reports below hold the serial number of your device."
@@ -786,7 +843,18 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
         report.push_str("\nNo Aqua Computer device was found.\n");
     }
     for node in &nodes {
-        let heard = Hidraw::open_read_only(&node.node).and_then(|mut device| {
+        let Some(path) = &node.node else {
+            describe_device(
+                &mut report,
+                node,
+                hidraw::report_descriptor(node),
+                Ok(Vec::new()),
+                seconds,
+                with_serial,
+            );
+            continue;
+        };
+        let heard = Hidraw::open_read_only(path).and_then(|mut device| {
             let until = Instant::now() + Duration::from_secs(seconds);
             let mut kinds: Heard = Vec::new();
             while let Some(left) = until.checked_duration_since(Instant::now()) {
@@ -806,12 +874,13 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
         describe_device(
             &mut report,
             node,
-            hidraw::report_descriptor(&node.node),
+            hidraw::report_descriptor(node),
             heard,
             seconds,
             with_serial,
         );
     }
+    explain_unreachable(&mut report, &nodes);
     print(&report)
 }
 
@@ -1026,7 +1095,9 @@ mod tests {
             name: "Device".into(),
             serial: serial.into(),
             driver: String::new(),
-            node: "/dev/hidraw0".into(),
+            node: Some("/dev/hidraw0".into()),
+            hid: "/sys/bus/hid/devices/0003:0C70:F011.0001".into(),
+            usb_interface: "1-1:1.1".into(),
         };
 
         let mut report = String::new();

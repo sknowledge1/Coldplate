@@ -33,10 +33,27 @@ pub struct Found {
     pub name: String,
     pub serial: String,
     pub driver: String,
-    pub node: PathBuf,
+    pub node: Option<PathBuf>,
+    pub hid: PathBuf,
+    pub usb_interface: String,
 }
 
-fn described(uevent: &str, vendor_id: u16, node: PathBuf) -> Option<Found> {
+impl Found {
+    pub fn usb_device(&self) -> &str {
+        self.usb_interface
+            .split_once(':')
+            .map_or(&self.usb_interface, |(device, _)| device)
+    }
+
+    fn same_device(&self, other: &Found) -> bool {
+        (!self.usb_interface.is_empty() && self.usb_device() == other.usb_device())
+            || (self.product_id == other.product_id
+                && !self.serial.is_empty()
+                && self.serial == other.serial)
+    }
+}
+
+fn described(uevent: &str, vendor_id: u16, hid: &Path) -> Option<Found> {
     let value = |key: &str| {
         uevent
             .lines()
@@ -50,54 +67,53 @@ fn described(uevent: &str, vendor_id: u16, node: PathBuf) -> Option<Found> {
     {
         return None;
     }
+    let node = fs::read_dir(hid.join("hidraw"))
+        .ok()
+        .and_then(|mut entries| entries.find_map(Result::ok))
+        .map(|entry| Path::new("/dev").join(entry.file_name()));
+    let usb_interface = fs::canonicalize(hid)
+        .ok()
+        .and_then(|path| Some(path.parent()?.file_name()?.to_string_lossy().into_owned()))
+        .unwrap_or_default();
     Some(Found {
         product_id: u16::try_from(u32::from_str_radix(product, 16).ok()?).ok()?,
         name: value("HID_NAME").to_string(),
         serial: value("HID_UNIQ").to_string(),
         driver: value("DRIVER").to_string(),
         node,
+        hid: hid.to_path_buf(),
+        usb_interface,
     })
 }
 
 pub fn nodes(vendor_id: u16) -> io::Result<Vec<Found>> {
-    let mut entries: Vec<_> = fs::read_dir("/sys/class/hidraw")?
-        .filter_map(Result::ok)
-        .collect();
+    let mut entries: Vec<_> = match fs::read_dir("/sys/bus/hid/devices") {
+        Ok(entries) => entries.filter_map(Result::ok).collect(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
+    };
     entries.sort_by_key(std::fs::DirEntry::file_name);
     Ok(entries
         .into_iter()
         .filter_map(|entry| {
-            let uevent = fs::read_to_string(entry.path().join("device/uevent")).ok()?;
-            described(
-                &uevent,
-                vendor_id,
-                Path::new("/dev").join(entry.file_name()),
-            )
+            let hid = entry.path();
+            let uevent = fs::read_to_string(hid.join("uevent")).ok()?;
+            described(&uevent, vendor_id, &hid)
         })
         .collect())
 }
 
-pub fn report_descriptor(node: &Path) -> io::Result<Vec<u8>> {
-    let name = node
-        .file_name()
-        .ok_or_else(|| io::Error::other("not a hidraw node"))?;
-    fs::read(
-        Path::new("/sys/class/hidraw")
-            .join(name)
-            .join("device/report_descriptor"),
-    )
+pub fn report_descriptor(device: &Found) -> io::Result<Vec<u8>> {
+    fs::read(device.hid.join("report_descriptor"))
 }
 
 pub fn list(vendor_id: u16) -> io::Result<Vec<Found>> {
     let mut found: Vec<Found> = Vec::new();
     for device in nodes(vendor_id)? {
-        let listed = found.iter().any(|other| {
-            other.product_id == device.product_id
-                && other.serial == device.serial
-                && !device.serial.is_empty()
-        });
-        if !listed {
-            found.push(device);
+        match found.iter_mut().find(|other| other.same_device(&device)) {
+            Some(other) if other.node.is_none() && device.node.is_some() => *other = device,
+            Some(_) => {}
+            None => found.push(device),
         }
     }
     Ok(found)
