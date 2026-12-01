@@ -464,6 +464,13 @@ impl Session {
         )
     }
 
+    pub fn alarming(&self) -> bool {
+        self.reading
+            .0
+            .as_ref()
+            .is_some_and(|status| status.alarms_now.any())
+    }
+
     pub fn standing_by(&self) -> bool {
         self.standing_by
     }

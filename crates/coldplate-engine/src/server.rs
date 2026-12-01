@@ -476,13 +476,10 @@ impl Service {
         }
         self.next_desktop = now + DESKTOP_INTERVAL;
         let (profiles, active, inputs, values) = self.session.automation();
-        desktop.show(Shown::of(
-            desktop.finish(),
-            profiles,
-            active,
-            inputs,
-            values,
-        ));
+        desktop.show(Shown {
+            alarm: self.session.alarming(),
+            ..Shown::of(desktop.finish(), profiles, active, inputs, values)
+        });
         let profile = usize::from(active)
             .checked_sub(1)
             .and_then(|index| profiles.profiles.get(index));
