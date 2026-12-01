@@ -1778,6 +1778,14 @@ impl Controller {
                      coldplate and at the level of the category, with the title of the action. \
                      journalctl -t coldplate shows it.",
                 )));
+                if coldplate_ipc::sandbox::host_closed()
+                    && !std::path::Path::new("/run/systemd/journal/socket").exists()
+                {
+                    rows.push(note_row(&tr(
+                        "This Flatpak finds no journal and may not start programs outside its sandbox, \
+                         so the message cannot reach the system's log.",
+                    )));
+                }
             }
             Action::SwitchProfile { profile } => {
                 let names: Vec<&str> = self
@@ -1860,11 +1868,19 @@ impl Controller {
             Action::StartUnit { unit } => {
                 // i18n: a unit of systemd, such as a service or a timer
                 rows.push(text_row("unit", &trc("systemd", "Unit"), unit));
-                rows.push(note_row(&tr(
-                    "The name of a unit of your systemd, for example backup.service or \
-                     backup.timer. It is started as systemctl --user start does, also from \
-                     the Flatpak.",
-                )));
+                rows.push(note_row(&if coldplate_ipc::sandbox::host_closed() {
+                    tr(
+                        "The name of a unit of your systemd, for example backup.service or \
+                         backup.timer. This Flatpak may not start programs outside its sandbox, so \
+                         the unit does not start; the event log says so.",
+                    )
+                } else {
+                    tr(
+                        "The name of a unit of your systemd, for example backup.service or \
+                         backup.timer. It is started as systemctl --user start does, also from \
+                         the Flatpak.",
+                    )
+                }));
             }
             Action::RunCommand { command } => {
                 rows.push(text_row("command", &tr("Command line"), command));

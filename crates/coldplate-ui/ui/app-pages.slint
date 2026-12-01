@@ -149,7 +149,7 @@ export component SettingsPage inherits Rectangle {
         if Updates.shown: Panel {
             // i18n: the heading of the part of the settings about new versions of Coldplate
             title: @tr("Updates");
-            Toggle {
+            if !Updates.from-store: Toggle {
                 text: @tr("Look for new versions automatically");
                 on: Updates.automatic;
                 enabled: Updates.can-switch;

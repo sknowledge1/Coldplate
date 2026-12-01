@@ -476,6 +476,12 @@ msgid ""
 "Allow access installs the udev rule that comes with Coldplate; it asks for an administrator password once."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller.rs
+msgid ""
+"An OCTO is plugged in, but this user is not allowed to open it.\n"
+"The udev rule that comes with Coldplate allows it, but from this Flatpak Coldplate cannot install it itself. Run these commands in a terminal, then unplug the OCTO and plug it in again."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "An export holds at most {0} values."
 msgstr ""
@@ -891,6 +897,11 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
+#. {0} is what went wrong
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Cannot ask the desktop to start Coldplate when you log in: {0}"
+msgstr ""
+
 #. {0} is a file, {1} what the system said went wrong
 #: crates/coldplate-ui/src/choice.rs
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -980,6 +991,11 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
 msgid "Cannot write to the OCTO: {0}"
+msgstr ""
+
+#. a line of the event log; {0} is the line that was to go into the system's log
+#: crates/coldplate-engine/src/session.rs
+msgid "Cannot write to the system's log: this Flatpak finds no journal and may not start programs outside its sandbox. The line was: {0}"
 msgstr ""
 
 #. a line of the event log; {0} is the line that was to go into the system's log
@@ -1262,6 +1278,10 @@ msgstr ""
 msgid "Coldplate service"
 msgstr ""
 
+#: crates/coldplate-ui/src/main.rs
+msgid "Coldplate starts its service, and its window if you chose so, when you log in."
+msgstr ""
+
 #. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate {0} is available."
@@ -1447,6 +1467,7 @@ msgstr ""
 msgid "Copper"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Copy"
 msgstr ""
@@ -3486,6 +3507,10 @@ msgstr ""
 msgid "New password"
 msgstr ""
 
+#: crates/coldplate-ui/src/update.rs
+msgid "New versions of Coldplate come through the software centre it was installed from, together with your other applications."
+msgstr ""
+
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "No"
 msgstr ""
@@ -5457,6 +5482,11 @@ msgstr ""
 msgid "The colours shift with the sound of the computer."
 msgstr ""
 
+#. a line of the event log; {0} is a command line
+#: crates/coldplate-engine/src/session.rs
+msgid "The command {0} ended with an error. This Flatpak may not run commands outside its sandbox, only programs inside it."
+msgstr ""
+
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The computer is going to sleep."
@@ -5486,6 +5516,10 @@ msgstr ""
 #. a line of the event log; {0} says what went wrong
 #: crates/coldplate-engine/src/hotkeys.rs
 msgid "The desktop cannot be asked for hotkeys: {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "The desktop did not let Coldplate start when you log in."
 msgstr ""
 
 #. a line of the event log
@@ -5604,6 +5638,10 @@ msgid "The hotkeys are switched off."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
+msgid "The icon in the tray changes at once, and so does the window's icon in the task bar where the desktop lets programs choose it, as KDE Plasma does. The application menu keeps the copper icon."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
 msgid "The icon in the tray changes at once. The task bar and the application menu show the icon the desktop finds for Coldplate: for black or white, a copy is put into your own icon folder and the desktop is told to look again. A window that is open keeps the icon it was opened with."
 msgstr ""
 
@@ -5662,6 +5700,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The name of a unit of your systemd, for example backup.service or backup.timer. It is started as systemctl --user start does, also from the Flatpak."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "The name of a unit of your systemd, for example backup.service or backup.timer. This Flatpak may not start programs outside its sandbox, so the unit does not start; the event log says so."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -5771,6 +5813,11 @@ msgstr ""
 #. a line of the event log; {0} is the name of a unit of systemd
 #: crates/coldplate-engine/src/session.rs
 msgid "The systemd unit {0} did not start."
+msgstr ""
+
+#. a line of the event log; {0} is the name of a unit of systemd
+#: crates/coldplate-engine/src/session.rs
+msgid "The systemd unit {0} did not start: this Flatpak may not start programs outside its sandbox."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -5920,6 +5967,18 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Thickness"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "This Flatpak finds no journal and may not start programs outside its sandbox, so the message cannot reach the system's log."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "This Flatpak may not look outside its sandbox, so the rule sees only Coldplate's own programs."
+msgstr ""
+
+#: crates/coldplate-engine/src/session.rs
+msgid "This Flatpak may not look outside its sandbox: checks for a running program see only Coldplate's own programs."
 msgstr ""
 
 #. {} is the serial number of the device a backup file was made from

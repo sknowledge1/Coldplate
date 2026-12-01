@@ -104,7 +104,9 @@ Allow access to the device once (asks for your password):
 <details>
 <summary>Using the Flatpak instead?</summary>
 
-Open Coldplate and press **Allow access** on the device's page, or run:
+Open Coldplate and press **Allow access** on the device's page (a Flatpak
+not allowed to run programs outside its sandbox shows the commands
+instead), or run:
 
 ```sh
 sudo tee /etc/udev/rules.d/70-coldplate.rules >/dev/null <<'EOF'

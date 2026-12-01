@@ -31,9 +31,6 @@ clap = { version = "4.6", features = ["derive"] }
 # The icon in the system tray. It talks to the desktop through the D-Bus
 # library the window toolkit brings along anyway.
 ksni = { version = "0.3.7", default-features = false, features = ["async-io", "blocking"] }
-# Reads where a folder chosen through the Flatpak's document portal is on the
-# computer.
-libc = "0.2"
 png = "0.18"
 # Draws Coldplate's icons for the entries of the tray icon's menu. The
 # window toolkit brings the same version along for its own SVG pictures.
@@ -59,6 +56,13 @@ slint = { version = "1.18", default-features = false, features = [
 # Looks for new versions on GitHub. The same TLS library and certificate
 # list the service sends mail and MQTT with.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+# Give the window another icon in the task bar inside the Flatpak, over the
+# Wayland connection the window toolkit has open anyway. Both are already
+# brought along by it. libc also reads where a folder chosen through the
+# Flatpak's document portal is on the computer.
+libc = "0.2"
+wayland-client = { version = "0.31", features = ["system"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 # Asks the desktop's settings portal whether it prefers light or dark
 # applications. The same version the service talks to the portal with.
 zbus = "5"

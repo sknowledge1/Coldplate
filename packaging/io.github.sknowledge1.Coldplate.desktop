@@ -2,7 +2,7 @@
 Type=Application
 Name=Coldplate
 GenericName=Cooling Control
-Comment=Fan and pump control for water-cooled computers
+Comment=Control fans and pumps
 Exec=coldplate
 Icon=io.github.sknowledge1.Coldplate
 Terminal=false

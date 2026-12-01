@@ -55,6 +55,7 @@ component EmptyState inherits Rectangle {
     in property <string> action;
     in property <bool> action-enabled: true;
     in property <string> note;
+    in property <string> commands;
     callback act();
     VerticalLayout {
         alignment: center;
@@ -83,6 +84,45 @@ component EmptyState inherits Rectangle {
             color: Theme.text-disabled;
             horizontal-alignment: center;
             wrap: word-wrap;
+        }
+        if root.commands != "": VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: min(640px, root.width - 32px);
+                    height: commands-text.preferred-height + 16px;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: Theme.field-border;
+                    background: Theme.field;
+                    commands-text := TextInput {
+                        x: 8px;
+                        y: 8px;
+                        width: parent.width - 16px;
+                        height: parent.height - 16px;
+                        text: root.commands;
+                        read-only: true;
+                        single-line: false;
+                        wrap: word-wrap;
+                        font-size: 12px;
+                        color: Theme.text;
+                        selection-background-color: Theme.selection;
+                        selection-foreground-color: Theme.selection-text;
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: center;
+                Button {
+                    text: @tr("Copy");
+                    clicked => {
+                        commands-text.select-all();
+                        commands-text.copy();
+                        commands-text.clear-selection();
+                    }
+                }
+            }
         }
     }
 }
@@ -672,9 +712,10 @@ export component AppWindow inherits Window {
                 if root.page == Page.automatic-exports: ExportPage { }
                 if root.is-device-page(root.page) && !Octo.connected: EmptyState {
                     text: App.service-connected ? Octo.problem : @tr("Waiting for the Coldplate service.");
-                    action: !App.service-connected || !Octo.access-denied ? "" : Octo.allowing-access ? @tr("Waiting for the password…") : @tr("Allow access");
+                    action: !App.service-connected || !Octo.access-denied || Octo.access-commands != "" ? "" : Octo.allowing-access ? @tr("Waiting for the password…") : @tr("Allow access");
                     action-enabled: !Octo.allowing-access;
                     note: App.service-connected && Octo.access-denied ? Octo.access-note : "";
+                    commands: App.service-connected && Octo.access-denied ? Octo.access-commands : "";
                     act => {
                         Octo.allow-access();
                     }

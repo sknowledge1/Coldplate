@@ -22,6 +22,20 @@ aquacontrol, and is not yet tested on real hardware; see `TESTED.md` and
 - When the device cannot be opened, an "Allow access" button installs the
   udev rule with one password prompt, from the Flatpak too.
 - Shorter texts in the Automation's data source block.
+- Flatpak, getting ready for Flathub (the AppImage is unchanged):
+  - "Start at login" goes through the desktop's background portal, and the
+    black or white icon is given to the open window without writing files.
+    The Flatpak no longer needs access to the autostart and icon folders.
+    Entries an older Flatpak wrote in `~/.config/autostart` must be removed
+    by hand.
+  - Only the Flatpak from the GitHub release looks for new versions; one
+    built elsewhere leaves updates to the software centre it came from.
+  - Without permission to run programs outside the sandbox, "Allow access"
+    shows the commands to run in a terminal, with a Copy button, and
+    systemd units, commands, the system log and rules for a running program
+    say so where they are set up and in the event log.
+- The software centre listing has a shorter summary, screenshots, brand
+  colours, and says that the udev rule is needed once.
 - The Flatpak needs no folder permissions any more. Screenshots go to
   Coldplate's own folder until you choose one in Settings. Automatic exports
   start in Coldplate's own folder; "Choose the folder…" picks another

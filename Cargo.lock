@@ -927,6 +927,8 @@ dependencies = [
  "slint",
  "slint-build",
  "ureq",
+ "wayland-client",
+ "wayland-protocols",
  "zbus",
 ]
 

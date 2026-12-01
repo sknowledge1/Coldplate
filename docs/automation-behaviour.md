@@ -67,7 +67,7 @@ A graph is worked out once a second, each block after those wired to it
 | Block | What it does |
 | --- | --- |
 | Data source | The value. While it cannot be read, the fallback value (100) stands in: from the start until the first reading, and once it has been missing for the fallback time (10 s), the last reading holding until then. A fallback time of 0 gives the fallback value always. |
-| Process | 1 while a program of that whole name runs, case ignored. |
+| Process | 1 while a program of that whole name runs, case ignored. A Flatpak that may not reach outside its sandbox sees only Coldplate's own programs, and the event log says so once. |
 | Random number | Three decimals. With the limits the wrong way round, between the first limit and the first limit plus their distance. |
 | Ramp, triangle, square, sawtooth, sine | One round every T seconds; the sine swings between 0 and 1, starting at 0.5 and rising. While EN ≤ 0 or RES > 0 the output is 0, and the generator starts from the beginning when it runs again. With T = 0 a ramp is 1 at once, the square flips between 1 and 0 every second starting with 1, and triangle, sawtooth and sine go as with T = 10. |
 | Counter | +1 for every T seconds during which CNT > 0 and EN on, however far above 0. RES > 0 sets it to 0. T = 0 counts every second. |
@@ -134,8 +134,8 @@ Information (the default), Success, Warning or Error. It sets:
 | --- | --- |
 | Message that stays | Stays for its display time, then is taken away; 0 keeps it until dismissed. New: 15 s; saved before display times existed: 0. Can have a sound. |
 | Notification | A desktop notification, display time likewise. New: 15 s; saved before display times existed: 15 s. Can have a sound. |
-| System log | A journal line under `coldplate`, the action's title in the field `COLDPLATE_ACTION`, priority info, notice, warning or err by category. Written to the journal's socket, which a Flatpak reaches too; failing that, through `logger -t coldplate -p <level>` with the title before the line. |
-| Start a systemd unit | `systemctl --user start` for a user unit such as `backup.service` or `backup.timer`; from the Flatpak through `flatpak-spawn --host`, as running a command does. |
+| System log | A journal line under `coldplate`, the action's title in the field `COLDPLATE_ACTION`, priority info, notice, warning or err by category. Written to the journal's socket, which a Flatpak reaches too; failing that, through `logger -t coldplate -p <level>` with the title before the line (in a Flatpak that may not reach outside its sandbox, the sandbox's own `logger`). |
+| Start a systemd unit | `systemctl --user start` for a user unit such as `backup.service` or `backup.timer`; from the Flatpak through `flatpak-spawn --host`, as running a command does. A Flatpak that may not reach outside its sandbox starts no unit and says so in the event log; a command then runs inside the sandbox, and the event log notes when it ends with an error. |
 | Shut down or restart | Shuts the computer down or restarts it. One set by an older version to suspend or hibernate still does so. |
 
 A message or notification shown again while the action's last one is still
@@ -342,7 +342,8 @@ changed in any way keeps its actions.
 
 Rules load profiles by themselves. Conditions: a value compared with a
 number, the time of day, an interval, or programs (a comma-separated list of
-which one, all or none has to run). The first rule whose conditions all hold
+which one, all or none has to run; a Flatpak that may not reach outside its
+sandbox sees only Coldplate's own). The first rule whose conditions all hold
 decides; when none does, the default profile is loaded. A holding rule is
 marked green, a failing one red, those below the deciding rule not at all.
 

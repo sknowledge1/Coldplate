@@ -75,6 +75,11 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
 - Tray icon (copper, black or white): brings the window back, switches
   global profiles, sets input values. The window can start minimised, stay
   in the tray when closed, and start at login.
+- The black or white icon also goes to the task bar and the application
+  menu. In the Flatpak it goes to the open window's icon in the task bar
+  instead, where the desktop lets programs choose it (KDE Plasma does); the
+  application menu keeps the copper icon. A copy an older Flatpak put into
+  `~/.local/share/icons/hicolor/scalable/apps` stays until removed by hand.
 - °C or °F; l/h, l/min or gal/h; navigation order; event logs.
 - Light, dark, or the desktop's design. With no preference from the
   desktop, the window is light unless the GTK theme is a dark one.
@@ -84,9 +89,12 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
   Restart and install: the download is checked against the release's
   `SHA256SUMS`, replaces the AppImage file in place, and Coldplate starts
   again from it, service included. Nothing is downloaded or installed
-  without a click. The Flatpak only says a new version is out. The automatic
-  check can be switched off in Settings; `COLDPLATE_DISABLE_AUTO_UPDATE=1`
-  turns off looking for updates altogether.
+  without a click. The Flatpak from the GitHub release only says a new
+  version is out. A Flatpak built any other way, as by a software centre's
+  repository, does not look on GitHub at all: its updates come through the
+  software centre, and Settings → Updates says so. The automatic check can
+  be switched off in Settings; `COLDPLATE_DISABLE_AUTO_UPDATE=1` turns off
+  looking for updates altogether.
 - English, German, or the system's language
   ([translating.md](translating.md) to add more).
 - Audio analysis, off by default: what the computer plays in 24 bands, as
@@ -119,17 +127,28 @@ and offer "Allow access". It installs the rule
 (`packaging/udev/70-coldplate.rules`) to `/etc/udev/rules.d`, reloads the
 rules and applies them to what is plugged in, asking once for an
 administrator password through `pkexec`. The Flatpak runs `pkexec` outside
-the sandbox through `flatpak-spawn --host`. If the device is still not
-found after a few seconds, unplug it and plug it in again. The AppImage's
-`--install-udev-rule` does the same from a terminal.
+the sandbox through `flatpak-spawn --host`. A Flatpak that may not reach
+outside its sandbox shows the commands to run in a terminal instead, with a
+Copy button. If the device is still not found after a few seconds, unplug it
+and plug it in again. The AppImage's `--install-udev-rule` does the same
+from a terminal.
 
 ## The service
 
 - The kernel's `aquacomputer_d5next` driver keeps working, so `sensors`
   still shows the readings.
 - The window starts the service if none runs. To start it at login, use
-  "Start the service when I log in" on the Settings page, or
+  "Start the service when I log in" on the Service page, or
   `packaging/systemd/coldplated.service`.
+- In the Flatpak, "Start the service when I log in" and "Start Coldplate
+  when I log in" ask the desktop's background portal, which may ask you
+  once. The desktop keeps one login entry for Coldplate, and Coldplate
+  starts from it what is switched on. If the desktop says no or cannot be
+  asked, the switch goes back off and a note says why. Older Flatpaks
+  wrote their own entries into `~/.config/autostart`; the Flatpak can no
+  longer see that folder, so remove `io.github.sknowledge1.Coldplate.desktop`
+  and `io.github.sknowledge1.Coldplate.Service.desktop` there by hand, then
+  switch on again what should start.
 - Fans follow their curves on the device. The service is only needed for
   software sensors, data logs and output actions. If it stops, the device
   drops software sensor values after 15 seconds and fans that follow them
@@ -154,7 +173,12 @@ running, open or in the tray.
 
 In the Flatpak, "Run a command", "Start a systemd unit", rules for a
 running program and "Allow access" reach outside the sandbox through
-`--talk-name=org.freedesktop.Flatpak`.
+`--talk-name=org.freedesktop.Flatpak`. A Flatpak without that permission
+still runs, and says so where each is set up: a command runs only inside the
+sandbox, a unit does not start, rules for a running program see only
+Coldplate's own programs, and the event log notes each time one of them
+cannot do its job. The permission can be given back with
+`flatpak override --user --talk-name=org.freedesktop.Flatpak io.github.sknowledge1.Coldplate`.
 
 When the computer goes to sleep, the service tells the device at once to
 keep settings it has just written. After waking it checks the device's

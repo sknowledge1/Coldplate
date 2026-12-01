@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>io.github.sknowledge1.Coldplate</id>
   <name>Coldplate</name>
-  <summary>Fan and pump control for water-cooled computers</summary>
+  <summary>Control fans and pumps</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <developer id="io.github.sknowledge1">
@@ -10,15 +10,21 @@
   </developer>
   <description>
     <p>
-      Coldplate is independent Linux fan and pump control for compatible Aqua
-      Computer hardware. It monitors and configures the OCTO fan controller.
+      Coldplate sets up and watches the OCTO fan controller from Aqua Computer:
+      fan modes and curves, sensors, alarms and device profiles. Overview pages
+      show the readings in freely arranged widgets. A background service feeds
+      the computer's own temperatures to the device, so fan curves can follow
+      them, and keeps a data log.
     </p>
-    <ul>
-      <li>Fan modes, curves, sensors, alarms and profiles of the device</li>
-      <li>Overview pages with freely arranged widgets</li>
-      <li>A background service that feeds the computer's own temperatures to the device, so fan curves can follow them</li>
-      <li>Virtual sensors, output actions, a data log and an export file</li>
-    </ul>
+    <p>
+      The device can only be opened once a udev rule is installed, which asks
+      for an administrator password once. Coldplate offers to install it, or
+      shows the commands to run.
+    </p>
+    <p>
+      Other Aqua Computer devices have no settings pages yet. They can be set
+      from the command line, which has not been tested on them.
+    </p>
     <p>
       Coldplate is independent. It is not made, endorsed or supported by Aqua
       Computer GmbH &amp; Co. KG. Aqua Computer and OCTO are their trademarks.
@@ -28,10 +34,47 @@
   <url type="homepage">https://github.com/sknowledge1/Coldplate</url>
   <url type="bugtracker">https://github.com/sknowledge1/Coldplate/issues</url>
   <url type="vcs-browser">https://github.com/sknowledge1/Coldplate</url>
+  <url type="help">https://github.com/sknowledge1/Coldplate/blob/main/docs/user-guide.md</url>
+  <url type="translate">https://github.com/sknowledge1/Coldplate/blob/main/docs/translating.md</url>
+  <url type="contribute">https://github.com/sknowledge1/Coldplate/blob/main/CONTRIBUTING.md</url>
   <categories>
     <category>System</category>
     <category>Monitor</category>
   </categories>
+  <keywords>
+    <keyword>fan</keyword>
+    <keyword>pump</keyword>
+    <keyword>cooling</keyword>
+    <keyword>temperature</keyword>
+    <keyword>water</keyword>
+    <keyword>octo</keyword>
+  </keywords>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Overview page with the device's readings and charts</caption>
+      <image type="source" width="1431" height="931">https://raw.githubusercontent.com/sknowledge1/Coldplate/16389b13a891d46d700438d8778711886bce9b86/docs/screenshots/flathub/overview.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Data log of the water temperature and pump speed</caption>
+      <image type="source" width="1431" height="931">https://raw.githubusercontent.com/sknowledge1/Coldplate/16389b13a891d46d700438d8778711886bce9b86/docs/screenshots/flathub/data-log.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Virtual sensor that takes the hottest of two readings</caption>
+      <image type="source" width="1431" height="931">https://raw.githubusercontent.com/sknowledge1/Coldplate/16389b13a891d46d700438d8778711886bce9b86/docs/screenshots/flathub/virtual-sensors.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Output action that warns when the water gets warm</caption>
+      <image type="source" width="1431" height="931">https://raw.githubusercontent.com/sknowledge1/Coldplate/16389b13a891d46d700438d8778711886bce9b86/docs/screenshots/flathub/output-actions.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Global profiles, each with its own colour</caption>
+      <image type="source" width="1431" height="931">https://raw.githubusercontent.com/sknowledge1/Coldplate/16389b13a891d46d700438d8778711886bce9b86/docs/screenshots/flathub/global-profiles.png</image>
+    </screenshot>
+  </screenshots>
+  <branding>
+    <color type="primary" scheme_preference="light">#9ccbc8</color>
+    <color type="primary" scheme_preference="dark">#24504e</color>
+  </branding>
   <content_rating type="oars-1.1"/>
   <releases>
     <release version="0.1.2" date="2026-12-01" type="development">
