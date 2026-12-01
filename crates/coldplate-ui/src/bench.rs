@@ -4,7 +4,6 @@ use std::time::{Duration, Instant};
 
 use clap::ValueEnum;
 use slint::winit_030::winit::event::WindowEvent;
-use slint::winit_030::{EventResult, WinitWindowAccessor};
 use slint::{ComponentHandle, LogicalSize, RenderingState, Timer, TimerMode};
 
 use crate::{AppWindow, Page};
@@ -89,13 +88,12 @@ pub fn start(window: &AppWindow, scenario: Scenario, seconds: f32) -> Bench {
 
     let recording = Rc::new(Recording::default());
 
-    window.window().on_winit_window_event({
+    crate::shortcuts::observe({
         let recording = recording.clone();
-        move |_, event| {
+        move |event| {
             if matches!(event, WindowEvent::RedrawRequested) && recording.active.get() {
                 recording.frames.borrow_mut().push(Instant::now());
             }
-            EventResult::Propagate
         }
     });
 

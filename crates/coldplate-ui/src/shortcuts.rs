@@ -175,10 +175,17 @@ pub enum Heard {
     Zoom(i32),
 }
 
+type Observer = Box<dyn Fn(&WindowEvent)>;
+
 thread_local! {
     static TABLE: RefCell<Vec<(Binding, Action)>> = const { RefCell::new(Vec::new()) };
     static CAPTURING: Cell<bool> = const { Cell::new(false) };
     static SCALE: Cell<f32> = const { Cell::new(1.0) };
+    static OBSERVER: RefCell<Option<Observer>> = const { RefCell::new(None) };
+}
+
+pub fn observe(observer: impl Fn(&WindowEvent) + 'static) {
+    OBSERVER.with(|slot| *slot.borrow_mut() = Some(Box::new(observer)));
 }
 
 pub fn set_table(chosen: &BTreeMap<String, Vec<String>>) {
@@ -258,6 +265,11 @@ pub fn install(window: &slint::Window, heard: impl Fn(Heard) + 'static) {
     let modifiers = Cell::new(ModifiersState::empty());
     let wheel = Cell::new(0.0_f64);
     window.on_winit_window_event(move |window, event| {
+        OBSERVER.with(|slot| {
+            if let Some(observer) = slot.borrow().as_ref() {
+                observer(event);
+            }
+        });
         let wanted = SCALE.with(Cell::get);
         let system = window
             .with_winit_window(|winit| winit.scale_factor() as f32)
