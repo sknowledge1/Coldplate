@@ -6,7 +6,7 @@ use slint::ComponentHandle;
 use super::Controller;
 use super::props::{heading_row, note_row, picker_row};
 use super::settings::{Design, UiSettings};
-use crate::appearance::Preference;
+use crate::appearance::{Look, Preference, Rgb};
 use crate::{PropRow, Theme};
 
 const DESIGNS: [Design; 3] = [Design::Automatic, Design::Light, Design::Dark];
@@ -15,6 +15,16 @@ const DESIGNS: [Design; 3] = [Design::Automatic, Design::Light, Design::Dark];
 pub(super) struct DesignState {
     asked: Option<Design>,
     desktop: Preference,
+    look: Look,
+}
+
+fn colour((red, green, blue): Rgb) -> slint::Color {
+    slint::Color::from_rgb_u8(red, green, blue)
+}
+
+fn dark_colour((red, green, blue): Rgb) -> bool {
+    let light = 0.2126 * f32::from(red) + 0.7152 * f32::from(green) + 0.0722 * f32::from(blue);
+    light < 128.0
 }
 
 pub(super) fn is_dark(design: Design, desktop: Preference) -> bool {
@@ -34,18 +44,58 @@ fn stored_choice(folder: &Path) -> Design {
 }
 
 impl Controller {
+    fn follows_desktop(&self) -> bool {
+        self.design.asked.unwrap_or(self.play.ui.design) == Design::Automatic
+    }
+
     pub(super) fn dark(&self) -> bool {
-        is_dark(
-            self.design.asked.unwrap_or(self.play.ui.design),
-            self.design.desktop,
-        )
+        match self.design.look.scheme.filter(|_| self.follows_desktop()) {
+            Some(scheme) => dark_colour(scheme.window),
+            None => is_dark(
+                self.design.asked.unwrap_or(self.play.ui.design),
+                self.design.desktop,
+            ),
+        }
     }
 
     pub(super) fn show_design(&mut self) {
         if let Some(window) = self.window.upgrade() {
-            window.global::<Theme>().set_dark(self.dark());
+            let theme = window.global::<Theme>();
+            let look = self.design.look;
+            let scheme = look.scheme.filter(|_| self.follows_desktop());
+            theme.set_dark(self.dark());
+            theme.set_scheme(scheme.is_some());
+            theme.set_high_contrast(look.high_contrast);
+            theme.set_still(look.still);
+            if let Some(scheme) = scheme {
+                theme.set_k_window(colour(scheme.window));
+                theme.set_k_window_alt(colour(scheme.window_alt));
+                theme.set_k_view(colour(scheme.view));
+                theme.set_k_header(colour(scheme.header));
+                theme.set_k_button(colour(scheme.button));
+                theme.set_k_text(colour(scheme.text));
+                theme.set_k_text_dim(colour(scheme.text_dim));
+                theme.set_k_selection(colour(scheme.selection));
+                theme.set_k_selection_text(colour(scheme.selection_text));
+                theme.set_k_focus(colour(scheme.focus));
+                theme.set_k_negative(colour(scheme.negative));
+                theme.set_k_neutral(colour(scheme.neutral));
+                theme.set_k_positive(colour(scheme.positive));
+            }
+            let accent = scheme
+                .map(|scheme| scheme.selection)
+                .or(look.accent.filter(|_| self.follows_desktop()));
+            theme.set_accented(accent.is_some());
+            if let Some(accent) = accent {
+                theme.set_k_accent(colour(accent));
+            }
         }
         self.refresh_lines();
+    }
+
+    pub fn desktop_look(&mut self, look: Look) {
+        self.design.look = look;
+        self.show_design();
     }
 
     pub(super) fn design_rows(&self) -> Vec<PropRow> {
@@ -68,8 +118,9 @@ impl Controller {
             picker_row("design", &tr("Design"), &names, chosen),
             note_row(&tr(
                 "Automatic follows what the desktop prefers for applications, and changes over when that \
-                 changes; a desktop with no preference gets the light design, unless its GTK theme is a dark one. \
-                 The design applies at once.",
+                 changes: on KDE Plasma it takes the colours of the colour scheme, elsewhere the light or dark \
+                 design with the desktop's accent colour; a desktop with no preference gets the light design, \
+                 unless its GTK theme is a dark one. The design applies at once.",
             )),
         ]
     }

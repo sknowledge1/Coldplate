@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
@@ -141,6 +142,135 @@ fn number(value: &OwnedValue) -> Option<f64> {
         }
     }
     of(value)
+}
+
+pub type Rgb = (u8, u8, u8);
+
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Scheme {
+    pub window: Rgb,
+    pub window_alt: Rgb,
+    pub view: Rgb,
+    pub header: Rgb,
+    pub button: Rgb,
+    pub text: Rgb,
+    pub text_dim: Rgb,
+    pub selection: Rgb,
+    pub selection_text: Rgb,
+    pub focus: Rgb,
+    pub negative: Rgb,
+    pub neutral: Rgb,
+    pub positive: Rgb,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Look {
+    pub scheme: Option<Scheme>,
+    pub accent: Option<Rgb>,
+    pub high_contrast: bool,
+    pub still: bool,
+}
+
+type Groups = HashMap<String, HashMap<String, OwnedValue>>;
+
+pub fn follow_look(changed: impl Fn(Look) + Send + 'static) -> Option<Look> {
+    let (first, now) = mpsc::channel();
+    let started = thread::Builder::new().name("look".into()).spawn(move || {
+        if watch_look(&first, &changed).is_err() {
+            let _ = first.send(Look::default());
+        }
+    });
+    started.ok()?;
+    now.recv_timeout(PATIENCE).ok()
+}
+
+fn watch_look(first: &mpsc::Sender<Look>, changed: &dyn Fn(Look)) -> zbus::Result<()> {
+    let connection = Connection::session()?;
+    let rule = MatchRule::builder()
+        .msg_type(message::Type::Signal)
+        .interface(SETTINGS)?
+        .member("SettingChanged")?
+        .path(PORTAL_PATH)?
+        .build();
+    let signals = MessageIterator::for_match_rule(rule, &connection, Some(64))?;
+    let mut last = look(&connection);
+    let _ = first.send(last);
+    for signal in signals.flatten() {
+        let Ok((namespace, _, _)) = signal.body().deserialize::<(String, String, OwnedValue)>()
+        else {
+            continue;
+        };
+        if namespace.starts_with("org.kde.kdeglobals") || namespace == APPEARANCE.0 {
+            let now = look(&connection);
+            if now != last {
+                last = now;
+                changed(now);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn look(connection: &Connection) -> Look {
+    let groups: Groups = connection
+        .call_method(
+            Some(PORTAL),
+            PORTAL_PATH,
+            Some(SETTINGS),
+            "ReadAll",
+            &(vec![
+                "org.kde.kdeglobals.Colors:*",
+                "org.kde.kdeglobals.KDE",
+                APPEARANCE.0,
+            ],),
+        )
+        .and_then(|reply| reply.body().deserialize())
+        .unwrap_or_default();
+    let value = |group: &str, key: &str| groups.get(group)?.get(key);
+    let colour = |group: &str, key: &str| {
+        let text = text(value(&format!("org.kde.kdeglobals.Colors:{group}"), key)?)?;
+        let mut parts = text.split(',').map(|part| part.trim().parse::<u8>().ok());
+        Some((parts.next()??, parts.next()??, parts.next()??))
+    };
+    let scheme = (|| {
+        Some(Scheme {
+            window: colour("Window", "BackgroundNormal")?,
+            window_alt: colour("Window", "BackgroundAlternate")?,
+            view: colour("View", "BackgroundNormal")?,
+            header: colour("Header", "BackgroundNormal")
+                .or(colour("Window", "BackgroundNormal"))?,
+            button: colour("Button", "BackgroundNormal")?,
+            text: colour("View", "ForegroundNormal")?,
+            text_dim: colour("View", "ForegroundInactive")?,
+            selection: colour("Selection", "BackgroundNormal")?,
+            selection_text: colour("Selection", "ForegroundNormal")?,
+            focus: colour("View", "DecorationFocus")?,
+            negative: colour("View", "ForegroundNegative")?,
+            neutral: colour("View", "ForegroundNeutral")?,
+            positive: colour("View", "ForegroundPositive")?,
+        })
+    })();
+    let appearance = |key: &str| value(APPEARANCE.0, key);
+    let flag = |key: &str| {
+        appearance(key)
+            .and_then(|value| u32::try_from(value).ok())
+            .is_some_and(|on| on == 1)
+    };
+    let accent = appearance("accent-color").and_then(|value| {
+        let (red, green, blue) = <(f64, f64, f64)>::try_from(value.try_clone().ok()?).ok()?;
+        let byte = |part: f64| (part.clamp(0.0, 1.0) * 255.0).round() as u8;
+        ((0.0..=1.0).contains(&red)).then(|| (byte(red), byte(green), byte(blue)))
+    });
+    let animations_off = value("org.kde.kdeglobals.KDE", "AnimationDurationFactor")
+        .and_then(text)
+        .and_then(|factor| factor.trim().parse::<f64>().ok())
+        .is_some_and(|factor| factor <= 0.0);
+    Look {
+        scheme,
+        accent,
+        high_contrast: flag("contrast"),
+        still: flag("reduced-motion") || animations_off,
+    }
 }
 
 fn preference(connection: &Connection) -> Preference {

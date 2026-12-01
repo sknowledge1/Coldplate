@@ -671,7 +671,7 @@ msgid "Automatic Setup"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/design.rs
-msgid "Automatic follows what the desktop prefers for applications, and changes over when that changes; a desktop with no preference gets the light design, unless its GTK theme is a dark one. The design applies at once."
+msgid "Automatic follows what the desktop prefers for applications, and changes over when that changes: on KDE Plasma it takes the colours of the colour scheme, elsewhere the light or dark design with the desktop's accent colour; a desktop with no preference gets the light design, unless its GTK theme is a dark one. The design applies at once."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs

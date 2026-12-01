@@ -766,7 +766,7 @@ export component Toggle inherits Rectangle {
             border-radius: 8px;
             background: Theme.knob;
             animate x {
-                duration: 90ms;
+                duration: Theme.still ? 0ms : 90ms;
                 easing: ease-out;
             }
         }

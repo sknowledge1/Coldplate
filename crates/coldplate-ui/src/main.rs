@@ -497,6 +497,18 @@ fn main() -> Result<(), slint::PlatformError> {
             if let Some(preference) = now {
                 controller.borrow_mut().desktop_prefers(preference);
             }
+            let look = appearance::follow_look(|look| {
+                let _ = slint::invoke_from_event_loop(move || {
+                    CONTROLLER.with(|slot| {
+                        if let Some(controller) = slot.borrow().as_ref() {
+                            controller.borrow_mut().desktop_look(look);
+                        }
+                    });
+                });
+            });
+            if let Some(look) = look {
+                controller.borrow_mut().desktop_look(look);
+            }
         }
     }
     files::install(&window, &controller);

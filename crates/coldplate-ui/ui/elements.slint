@@ -1,4 +1,4 @@
-import { Card } from "theme.slint";
+import { Card, Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
 import { AreaChart, NumberField, Slider } from "widgets.slint";
 import { Prim, PageElement, Pages, RingStretch } from "state.slint";
@@ -32,11 +32,11 @@ export component PrimView inherits Rectangle {
         horizontal-alignment: prim.across == 1 ? center : prim.across == 2 ? right : left;
         vertical-alignment: prim.down == 1 ? center : prim.down == 2 ? bottom : top;
     }
-    if prim.kind == 3 && prim.motion == 0: Icon {
+    if prim.kind == 3 && (prim.motion == 0 || Theme.still): Icon {
         icon: prim.commands;
         colour: prim.fill;
     }
-    if prim.kind == 3 && prim.motion != 0: Icon {
+    if prim.kind == 3 && prim.motion != 0 && !Theme.still: Icon {
         icon: prim.commands;
         colour: prim.fill;
         opacity: prim.motion == 1 ? 0.7 + 0.3 * Math.cos(Math.mod(animation-tick() / 1ms, 1600) / 1600 * 360deg) : 1;
@@ -45,7 +45,7 @@ export component PrimView inherits Rectangle {
     if prim.kind == 4: Image {
         source: prim.picture;
         image-fit: contain;
-        transform-rotation: prim.motion == 2 ? Math.mod(animation-tick() / 1ms, 2000) / 2000 * 360deg : 0deg;
+        transform-rotation: prim.motion == 2 && !Theme.still ? Math.mod(animation-tick() / 1ms, 2000) / 2000 * 360deg : 0deg;
     }
     if prim.kind == 5: Path {
         commands: prim.commands;
@@ -169,7 +169,7 @@ export component RingElement inherits Rectangle {
     property <float> f: clamp(root.fraction, 0.0005, 1);
     property <float> shown: root.f;
     animate shown {
-        duration: data.ring.animate ? 400ms : 0ms;
+        duration: data.ring.animate && !Theme.still ? 400ms : 0ms;
         easing: ease-out;
     }
     property <length> radius: Math.max(1px, Math.min(root.width, root.height) / 2 - data.thickness / 2);
