@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { Panel, Button, Toggle, PageScroll } from "widgets.slint";
 import { PropList } from "props.slint";
-import { App, Octo, Play, OtherDevice, PropRow } from "state.slint";
+import { App, Octo, Play, OtherDevice, PropRow, Updates } from "state.slint";
 
 component Label inherits Text {
     font-size: 12px;
@@ -141,6 +141,43 @@ export component SettingsPage inherits Rectangle {
                     text: @tr("Empty all three logs");
                     clicked => {
                         Play.set-app-setting("reset-event-log", "");
+                    }
+                }
+            }
+        }
+
+        if Updates.shown: Panel {
+            // i18n: the heading of the part of the settings about new versions of Coldplate
+            title: @tr("Updates");
+            Toggle {
+                text: @tr("Look for new versions automatically");
+                on: Updates.automatic;
+                enabled: Updates.can-switch;
+                toggled(on) => {
+                    Updates.set-automatic(on);
+                }
+            }
+
+            Label {
+                color: Theme.text-dim;
+                text: Updates.detail;
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                if Updates.action != "": update-action := Button {
+                    text: Updates.action;
+                    enabled: Updates.action-enabled;
+                    clicked => {
+                        Updates.act();
+                    }
+                }
+
+                if Updates.has-page: update-page := Button {
+                    text: @tr("What's new");
+                    clicked => {
+                        Updates.open-page();
                     }
                 }
             }

@@ -14,6 +14,7 @@ mod pages;
 mod screenshot;
 mod tray;
 mod typed;
+mod update;
 
 use std::cell::RefCell;
 use std::fs::File;
@@ -163,6 +164,82 @@ enum StartPage {
 thread_local! {
     static CONTROLLER: RefCell<Option<Rc<RefCell<Controller>>>> = const { RefCell::new(None) };
     static WINDOW: RefCell<Option<slint::Weak<AppWindow>>> = const { RefCell::new(None) };
+}
+
+fn start_updates(
+    window: &AppWindow,
+    controller: &Rc<RefCell<Controller>>,
+    demo: bool,
+) -> Rc<update::Updater> {
+    let automatic = controller.borrow().checks_updates();
+    let updates = window.global::<Updates>();
+    updates.set_automatic(automatic);
+    let config = controller::config_folder().filter(|_| !demo);
+    let updater = Rc::new(update::start(automatic, config, |status| {
+        let _ = slint::invoke_from_event_loop(move || {
+            WINDOW.with(|slot| {
+                if let Some(window) = slot.borrow().as_ref().and_then(slint::Weak::upgrade) {
+                    update::show(&window, &status);
+                }
+            });
+        });
+    }));
+    update::show(window, &updater.status());
+    let weak = window.as_weak();
+    updates.on_act({
+        let updater = Rc::downgrade(&updater);
+        move || {
+            let (Some(updater), Some(window)) = (updater.upgrade(), weak.upgrade()) else {
+                return;
+            };
+            match updater.act() {
+                update::Acted::Ask => window.global::<Updates>().set_asking(true),
+                update::Acted::Open(page) => update::open(&page),
+                update::Acted::Nothing => {}
+            }
+        }
+    });
+    updates.on_install({
+        let updater = Rc::downgrade(&updater);
+        move || {
+            if let Some(updater) = updater.upgrade() {
+                updater.install();
+            }
+        }
+    });
+    updates.on_open_page({
+        let updater = Rc::downgrade(&updater);
+        move || {
+            if let Some(updater) = updater.upgrade() {
+                update::open(&updater.status().page);
+            }
+        }
+    });
+    updates.on_dismiss_toast({
+        let weak = window.as_weak();
+        move || {
+            if let Some(window) = weak.upgrade() {
+                window.global::<Updates>().set_toast("".into());
+            }
+        }
+    });
+    updates.on_set_automatic({
+        let updater = Rc::downgrade(&updater);
+        let controller = Rc::downgrade(controller);
+        let weak = window.as_weak();
+        move |on| {
+            let (Some(updater), Some(controller), Some(window)) =
+                (updater.upgrade(), controller.upgrade(), weak.upgrade())
+            else {
+                return;
+            };
+            controller.borrow_mut().set_checks_updates(on);
+            window.global::<Updates>().set_automatic(on);
+            updater.set_automatic(on);
+            update::show(&window, &updater.status());
+        }
+    });
+    updater
 }
 
 fn show_window(toggle: bool) {
@@ -348,7 +425,11 @@ fn main() -> Result<(), slint::PlatformError> {
     match cli.design {
         Some(FixedDesign::Light) => controller.borrow_mut().show_design_once(Design::Light),
         Some(FixedDesign::Dark) => controller.borrow_mut().show_design_once(Design::Dark),
-        None if cli.bench.is_some() || cli.snapshot.is_some() => {}
+        None if cli.bench.is_some() || cli.snapshot.is_some() => {
+            controller
+                .borrow_mut()
+                .desktop_prefers(appearance::Preference::Dark);
+        }
         None => {
             let now = appearance::follow(|preference| {
                 let _ = slint::invoke_from_event_loop(move || {
@@ -610,6 +691,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 .set_tray(Box::new(move |shown| icon.show(shown)));
         }
     }
+    let _updater = attended.then(|| start_updates(&window, &controller, demo));
     if let Some(path) = &listen_at {
         instance::listen(path, || {
             let _ = slint::invoke_from_event_loop(|| show_window(false));

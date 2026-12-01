@@ -36,7 +36,11 @@ png = "0.18"
 # window toolkit brings the same version along for its own SVG pictures.
 resvg = { version = "0.48", default-features = false }
 rfd = "0.18"
+# Checks the AppImage's download against SHA256SUMS. Already brought along
+# by the TLS library.
+ring = "0.17"
 roxmltree = "0.21"
+semver = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 slint = { version = "1.18", default-features = false, features = [
@@ -49,6 +53,9 @@ slint = { version = "1.18", default-features = false, features = [
     # Lets the frame-time test see each redraw of the window.
     "unstable-winit-030",
 ] }
+# Looks for new versions on GitHub. The same TLS library and certificate
+# list the service sends mail and MQTT with.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 # Asks the desktop's settings portal whether it prefers light or dark
 # applications. The same version the service talks to the portal with.
 zbus = "5"

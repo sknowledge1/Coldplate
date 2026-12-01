@@ -21,7 +21,7 @@ pub(super) fn is_dark(design: Design, desktop: Preference) -> bool {
     match design {
         Design::Light => false,
         Design::Dark => true,
-        Design::Automatic => desktop != Preference::Light,
+        Design::Automatic => desktop == Preference::Dark,
     }
 }
 
@@ -68,7 +68,8 @@ impl Controller {
             picker_row("design", &tr("Design"), &names, chosen),
             note_row(&tr(
                 "Automatic follows what the desktop prefers for applications, and changes over when that \
-                 changes; a desktop with no preference gets the dark design. The design applies at once.",
+                 changes; a desktop with no preference gets the light design, unless its GTK theme is a dark one. \
+                 The design applies at once.",
             )),
         ]
     }

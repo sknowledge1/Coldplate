@@ -11,8 +11,8 @@
 ![Status: beta](https://img.shields.io/badge/status-beta-orange)
 ![Tested on: OCTO](https://img.shields.io/badge/tested%20on-OCTO-success)
 
-[![Download the AppImage](https://img.shields.io/badge/Download-AppImage-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.1.1/Coldplate-x86_64.AppImage)
-[![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.1.1/Coldplate.flatpak)
+[![Download the AppImage](https://img.shields.io/badge/Download-AppImage-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.1.2/Coldplate-x86_64.AppImage)
+[![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.1.2/Coldplate.flatpak)
 
 [Install](#install) ·
 [Devices](#supported-devices) ·
@@ -44,8 +44,9 @@
 - 💡 **RGBpx lighting**, data logs, a tray icon, light and dark designs,
   English or German.
 
-No telemetry, no account, no cloud. The [user guide](docs/user-guide.md)
-lists everything.
+No telemetry, no account, no cloud. The only thing Coldplate asks the
+internet is whether GitHub has a new version, and you can switch that off.
+The [user guide](docs/user-guide.md) lists everything.
 
 > [!WARNING]
 > **Coldplate controls cooling hardware.** A wrong setting can stop a fan or
@@ -61,6 +62,9 @@ lists everything.
 |---|---|
 | **OCTO** | ✅ Fan and pump control, tested on firmware 1021 |
 | aquaero, QUADRO, D5 NEXT, high flow NEXT, farbwerk 360, LEAKSHIELD and others | 🟡 Recognised. Sensors the Linux kernel reads can be shown and logged. Settings pages are still to come. |
+
+What has been tested on real hardware, and what hasn't yet:
+[TESTED.md](TESTED.md).
 
 **Not there yet:** settings pages for devices other than the OCTO, RGBpx
 effects that follow sound or the screen, firmware updates and factory reset,
@@ -79,7 +83,7 @@ Taken in demo mode (`coldplate --demo`), with a made-up OCTO.
 
 ## Install
 
-0.1.1 is a beta. Download it above or from the
+0.1.2 is a beta. Download it above or from the
 [Releases page](https://github.com/sknowledge1/Coldplate/releases).
 
 ```sh
@@ -108,6 +112,13 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 Then open Coldplate from your application menu. Your device appears on the
 left, with a starter page of your loop's readings.
+
+**Updates:** the AppImage updates itself. When a new version is out, a button
+shows up in the navigation (and under Settings → Updates). Click it to
+download the new version; Coldplate checks it against the release's
+checksums, then asks before it restarts into it. AppImageUpdate works too.
+The Flatpak only tells you a new version is out; install the new
+`Coldplate.flatpak` the same way as the first one.
 
 ## How it works
 

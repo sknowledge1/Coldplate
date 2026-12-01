@@ -34,6 +34,12 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="0.1.2" date="2026-12-01" type="development">
+      <description>
+        <p>The window is light when the desktop states no preference, unless its GTK theme is a dark one.</p>
+        <p>The AppImage updates itself: it looks for a new version on GitHub, downloads it on a click, checks it and restarts into it once you say so. It also carries update information for AppImageUpdate.</p>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-12-01" type="development">
       <description>
         <p>Aqua Computer devices that no Linux driver took are now listed, with the reason, instead of not being found. This is what happens to some aquaero units since Linux 7.3.5.</p>

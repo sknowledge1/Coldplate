@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
@@ -9,33 +10,27 @@ use zbus::{MatchRule, message};
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const SETTINGS: &str = "org.freedesktop.portal.Settings";
-const NAMESPACE: &str = "org.freedesktop.appearance";
-const KEY: &str = "color-scheme";
+const APPEARANCE: (&str, &str) = ("org.freedesktop.appearance", "color-scheme");
+const GTK_THEME: (&str, &str) = ("org.gnome.desktop.interface", "gtk-theme");
 const PATIENCE: Duration = Duration::from_millis(400);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Preference {
     #[default]
-    None,
-    Dark,
     Light,
+    Dark,
 }
 
 impl Preference {
-    pub fn from_scheme(scheme: u32) -> Self {
-        match scheme {
-            1 => Self::Dark,
-            2 => Self::Light,
-            _ => Self::None,
+    fn of_theme(name: &str) -> Option<Self> {
+        if name.is_empty() {
+            return None;
         }
-    }
-
-    fn of(value: &Value<'_>) -> Self {
-        match value {
-            Value::U32(scheme) => Self::from_scheme(*scheme),
-            Value::Value(inner) => Self::of(inner),
-            _ => Self::None,
-        }
+        Some(if name.to_ascii_lowercase().contains("dark") {
+            Self::Dark
+        } else {
+            Self::Light
+        })
     }
 }
 
@@ -45,8 +40,8 @@ pub fn follow(changed: impl Fn(Preference) + Send + 'static) -> Option<Preferenc
         .name("appearance".into())
         .spawn(move || {
             if let Err(error) = watch(&first, &changed) {
-                eprintln!("coldplate: the desktop's light or dark preference is unknown: {error}");
-                let _ = first.send(Preference::None);
+                eprintln!("coldplate: the desktop's settings portal cannot be asked: {error}");
+                let _ = first.send(without_portal());
             }
         });
     started.ok()?;
@@ -62,29 +57,101 @@ fn watch(first: &mpsc::Sender<Preference>, changed: &dyn Fn(Preference)) -> zbus
         .path(PORTAL_PATH)?
         .build();
     let signals = MessageIterator::for_match_rule(rule, &connection, Some(16))?;
-    let now = read(&connection).unwrap_or_default();
+    let now = preference(&connection);
     let _ = first.send(now);
     changed(now);
     for signal in signals.flatten() {
-        let Ok((namespace, key, value)) =
-            signal.body().deserialize::<(String, String, OwnedValue)>()
+        let Ok((namespace, key, _)) = signal.body().deserialize::<(String, String, OwnedValue)>()
         else {
             continue;
         };
-        if namespace == NAMESPACE && key == KEY {
-            changed(Preference::of(&value));
+        if [APPEARANCE, GTK_THEME].contains(&(namespace.as_str(), key.as_str())) {
+            changed(preference(&connection));
         }
     }
     Ok(())
 }
 
-fn read(connection: &Connection) -> zbus::Result<Preference> {
+fn preference(connection: &Connection) -> Preference {
+    match read(connection, APPEARANCE).as_ref().map(scheme) {
+        Ok(Some(preference)) => preference,
+        _ => {
+            let theme = read(connection, GTK_THEME).ok();
+            match theme.as_ref().and_then(text).and_then(Preference::of_theme) {
+                Some(Preference::Dark) => Preference::Dark,
+                _ => without_portal(),
+            }
+        }
+    }
+}
+
+fn scheme(value: &OwnedValue) -> Option<Preference> {
+    fn of(value: &Value<'_>) -> Option<Preference> {
+        match value {
+            Value::U32(1) => Some(Preference::Dark),
+            Value::U32(2) => Some(Preference::Light),
+            Value::Value(inner) => of(inner),
+            _ => None,
+        }
+    }
+    of(value)
+}
+
+fn text(value: &OwnedValue) -> Option<&str> {
+    fn of<'a>(value: &'a Value<'_>) -> Option<&'a str> {
+        match value {
+            Value::Str(text) => Some(text.as_str()),
+            Value::Value(inner) => of(inner),
+            _ => None,
+        }
+    }
+    of(value)
+}
+
+fn without_portal() -> Preference {
+    if let Some(preference) = std::env::var("GTK_THEME")
+        .ok()
+        .and_then(|theme| Preference::of_theme(&theme))
+    {
+        return preference;
+    }
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")));
+    let Some(config) = config else {
+        return Preference::Light;
+    };
+    for version in ["gtk-4.0", "gtk-3.0"] {
+        let Ok(settings) = std::fs::read_to_string(config.join(version).join("settings.ini"))
+        else {
+            continue;
+        };
+        let setting = |name: &str| {
+            settings.lines().find_map(|line| {
+                let (key, value) = line.split_once('=')?;
+                (key.trim() == name).then(|| value.trim().to_string())
+            })
+        };
+        if setting("gtk-application-prefer-dark-theme").is_some_and(|on| on == "1" || on == "true")
+        {
+            return Preference::Dark;
+        }
+        if let Some(preference) =
+            setting("gtk-theme-name").and_then(|theme| Preference::of_theme(&theme))
+        {
+            return preference;
+        }
+    }
+    Preference::Light
+}
+
+fn read(connection: &Connection, (namespace, key): (&str, &str)) -> zbus::Result<OwnedValue> {
     let asked = connection.call_method(
         Some(PORTAL),
         PORTAL_PATH,
         Some(SETTINGS),
         "ReadOne",
-        &(NAMESPACE, KEY),
+        &(namespace, key),
     );
     let reply = match asked {
         Ok(reply) => reply,
@@ -93,9 +160,8 @@ fn read(connection: &Connection) -> zbus::Result<Preference> {
             PORTAL_PATH,
             Some(SETTINGS),
             "Read",
-            &(NAMESPACE, KEY),
+            &(namespace, key),
         )?,
     };
-    let value: OwnedValue = reply.body().deserialize()?;
-    Ok(Preference::of(&value))
+    reply.body().deserialize()
 }

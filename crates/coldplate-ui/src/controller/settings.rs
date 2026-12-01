@@ -242,6 +242,7 @@ pub struct UiSettings {
     pub log_window: bool,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub known_device: String,
+    pub check_updates: bool,
 }
 
 impl Default for UiSettings {
@@ -259,6 +260,7 @@ impl Default for UiSettings {
             start_delay: 0,
             log_window: true,
             known_device: String::new(),
+            check_updates: true,
         }
     }
 }
@@ -1717,6 +1719,15 @@ impl Controller {
         self.tray_shown = None;
         self.refresh_tray();
         self.refresh_app_settings();
+    }
+
+    pub fn checks_updates(&self) -> bool {
+        self.play.ui.check_updates
+    }
+
+    pub fn set_checks_updates(&mut self, on: bool) {
+        self.play.ui.check_updates = on;
+        self.save_ui();
     }
 
     pub fn stays_in_tray(&self) -> (bool, bool) {

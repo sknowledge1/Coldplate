@@ -643,8 +643,8 @@ msgid "Automatic"
 msgstr "Automatisch"
 
 #: crates/coldplate-ui/src/controller/design.rs
-msgid "Automatic follows what the desktop prefers for applications, and changes over when that changes; a desktop with no preference gets the dark design. The design applies at once."
-msgstr "„Automatisch“ folgt dem Design, das die Arbeitsumgebung für Anwendungen bevorzugt, und wechselt mit, wenn sich das ändert; bevorzugt die Arbeitsumgebung keines, gilt das dunkle Design. Das Design gilt sofort."
+msgid "Automatic follows what the desktop prefers for applications, and changes over when that changes; a desktop with no preference gets the light design, unless its GTK theme is a dark one. The design applies at once."
+msgstr "„Automatisch“ folgt dem Design, das die Arbeitsumgebung für Anwendungen bevorzugt, und wechselt mit, wenn sich das ändert; bevorzugt die Arbeitsumgebung keines, gilt das helle Design, außer ihr GTK-Theme ist ein dunkles. Das Design gilt sofort."
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Automatic maintenance mode"
@@ -932,6 +932,10 @@ msgstr "Die Daten der Aufzeichnung können nicht gelesen werden: {0}"
 msgid "Cannot read the profile: {0}"
 msgstr "Das Profil kann nicht gelesen werden: {0}"
 
+#: crates/coldplate-ui/src/update.rs
+msgid "Cannot replace {0}: {1}"
+msgstr "{0} kann nicht ersetzt werden: {1}"
+
 #. {0} is what the system said went wrong
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Cannot save the charts: {0}"
@@ -1033,6 +1037,14 @@ msgstr "Diagramm einrichten"
 msgid "Chart title"
 msgstr "Diagrammtitel"
 
+#: crates/coldplate-ui/src/update.rs
+msgid "Check for updates"
+msgstr "Nach Updates suchen"
+
+#: crates/coldplate-ui/src/update.rs
+msgid "Checking…"
+msgstr "Suche läuft …"
+
 #. the first entry of the list of kinds of control, shown until one is chosen
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Choose a kind"
@@ -1133,6 +1145,11 @@ msgstr "Beim Schließen läuft Coldplate im Systemabschnitt weiter"
 msgid "Coldplate cannot send the sound or the screen this effect follows, so it does not set it up."
 msgstr "Coldplate kann den Ton oder den Bildschirm, dem dieser Effekt folgt, nicht senden und richtet ihn deshalb nicht ein."
 
+#. {0} is a folder, {1} what the system said went wrong
+#: crates/coldplate-ui/src/update.rs
+msgid "Coldplate cannot write into the folder the AppImage is in, {0}: {1}"
+msgstr "Coldplate kann nicht in den Ordner des AppImage schreiben, {0}: {1}"
+
 #: crates/coldplate-ui/ui/app.slint
 msgid "Coldplate desktop page"
 msgstr "Coldplate-Desktopseite"
@@ -1174,6 +1191,18 @@ msgstr "Coldplate lernt ein Gerät aus den Daten kennen, die es selbst sendet. D
 msgid "Coldplate listens to what this computer plays, through the sound server, and takes it apart into 24 bands from 18 Hz to 4.7 kHz. Nothing of the sound is kept. Each filter below, each band and the level of each channel is a value that can be shown, logged and used in the automation."
 msgstr "Coldplate hört über den Soundserver, was dieser Computer abspielt, und zerlegt es in 24 Bänder von 18 Hz bis 4.7 kHz. Vom Ton wird nichts aufbewahrt. Jeder Filter unten, jedes Band und der Pegel jedes Kanals ist ein Wert, der angezeigt, aufgezeichnet und in der Automatisierung verwendet werden kann."
 
+#: crates/coldplate-ui/src/update.rs
+msgid "Coldplate looks for a new version on GitHub a little after it starts and then every four hours."
+msgstr "Coldplate sucht kurz nach dem Start auf GitHub nach einer neuen Version und danach alle vier Stunden."
+
+#: crates/coldplate-ui/src/update.rs
+msgid "Coldplate looks for a new version only when you ask."
+msgstr "Coldplate sucht nur nach einer neuen Version, wenn Sie es verlangen."
+
+#: crates/coldplate-ui/src/update.rs
+msgid "Coldplate looks for new versions only as an AppImage or a Flatpak. Update this installation the way it was installed."
+msgstr "Coldplate sucht nur als AppImage oder Flatpak nach neuen Versionen. Aktualisieren Sie diese Installation auf dem Weg, auf dem sie installiert wurde."
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate notes what happens in three logs, each in a file of its own. Show puts a log on this page, the newest at the bottom; Open hands its file to the desktop's viewer for text."
 msgstr "Coldplate vermerkt, was geschieht, in drei Ereignisprotokollen, jedes in einer eigenen Datei. „Anzeigen“ zeigt ein Protokoll auf dieser Seite, das Neueste unten; „Öffnen“ übergibt seine Datei dem Textbetrachter der Arbeitsumgebung."
@@ -1191,6 +1220,41 @@ msgstr "Coldplate erkennt dieses Gerät. Seine Seiten sind noch in Arbeit."
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate service"
 msgstr "Coldplate-Dienst"
+
+#. {0} is a version number
+#: crates/coldplate-ui/src/update.rs
+msgid "Coldplate {0} is available."
+msgstr "Coldplate {0} ist verfügbar."
+
+#. {0} is a version number
+#: crates/coldplate-ui/src/update.rs
+msgid "Coldplate {0} is available. Install the new Coldplate.flatpak from its release page."
+msgstr "Coldplate {0} ist verfügbar. Installieren Sie die neue Coldplate.flatpak von ihrer Release-Seite."
+
+#. {0} is a version number
+#: crates/coldplate-ui/src/update.rs
+msgid "Coldplate {0} is downloaded. Restart Coldplate to install it."
+msgstr "Coldplate {0} ist heruntergeladen. Starten Sie Coldplate neu, um es zu installieren."
+
+#. {0} is a version number, {1} what the system said went wrong
+#: crates/coldplate-ui/src/update.rs
+msgid "Coldplate {0} is installed, but it could not be started: {1}. Close Coldplate and start it again."
+msgstr "Coldplate {0} ist installiert, konnte aber nicht gestartet werden: {1}. Schließen Sie Coldplate und starten Sie es erneut."
+
+#. a button in the navigation; {0} is a version number
+#: crates/coldplate-ui/src/update.rs
+msgid "Coldplate {0} is out"
+msgstr "Coldplate {0} ist da"
+
+#. {0} is a version number
+#: crates/coldplate-ui/src/update.rs
+msgid "Coldplate {0} is ready. Restart Coldplate to install it, now or whenever suits you."
+msgstr "Coldplate {0} ist bereit. Starten Sie Coldplate neu, um es zu installieren – jetzt oder wann es Ihnen passt."
+
+#. {0} is a version number
+#: crates/coldplate-ui/src/update.rs
+msgid "Coldplate {0} is the newest version."
+msgstr "Coldplate {0} ist die neueste Version."
 
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -1384,6 +1448,16 @@ msgstr "Korrektur"
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Cosine"
 msgstr "Kosinus"
+
+#. {0} is a version number, {1} what went wrong
+#: crates/coldplate-ui/src/update.rs
+msgid "Could not download Coldplate {0}: {1}"
+msgstr "Coldplate {0} konnte nicht heruntergeladen werden: {1}"
+
+#. {0} is what went wrong
+#: crates/coldplate-ui/src/update.rs
+msgid "Could not look for a new version: {0}"
+msgstr "Die Suche nach einer neuen Version ist fehlgeschlagen: {0}"
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Counter"
@@ -1675,10 +1749,29 @@ msgstr "Abrunden"
 msgid "Down one layer"
 msgstr "Eine Ebene nach hinten"
 
+#. a button: download the new version of Coldplate
+#: crates/coldplate-ui/src/update.rs
+msgid "Download"
+msgstr "Herunterladen"
+
 #. a sensor of the computer: how fast a network connection receives
 #: crates/coldplate-engine/src/host.rs
 msgid "Download Speed"
 msgstr "Empfangsrate"
+
+#. {0} is a version number, {1} how much of it is downloaded, in per cent
+#: crates/coldplate-ui/src/update.rs
+msgid "Downloading Coldplate {0}: {1} %"
+msgstr "Coldplate {0} wird heruntergeladen: {1} %"
+
+#. a button in the navigation; {0} is how much of the update is downloaded, in per cent
+#: crates/coldplate-ui/src/update.rs
+msgid "Downloading {0} %"
+msgstr "Download {0} %"
+
+#: crates/coldplate-ui/src/update.rs
+msgid "Downloading…"
+msgstr "Wird heruntergeladen …"
 
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Drag to move them together, or use the arrow keys. Settings are shown for one element at a time."
@@ -2245,6 +2338,15 @@ msgstr "GPU-Leistungsaufnahme"
 msgid "Gauge"
 msgstr "Zeigerinstrument"
 
+#. {0} is an HTTP status number, such as 404
+#: crates/coldplate-ui/src/update.rs
+msgid "GitHub answered with status {0}."
+msgstr "GitHub antwortete mit Status {0}."
+
+#: crates/coldplate-ui/src/update.rs
+msgid "GitHub turns away too many questions in a row right now; try again in an hour."
+msgstr "GitHub weist gerade zu viele Anfragen hintereinander ab; versuchen Sie es in einer Stunde erneut."
+
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Give a full path, such as ~/Documents/Coldplate/values.json"
 msgstr "Geben Sie einen vollständigen Pfad an, etwa ~/Dokumente/Coldplate/values.json"
@@ -2610,6 +2712,11 @@ msgstr "Eingabewert: {0} / {1}"
 msgid "Input: {0} – {1}"
 msgstr "Eingabewert: {0} – {1}"
 
+#. {0} is a version number
+#: crates/coldplate-ui/src/update.rs
+msgid "Install Coldplate {0} and restart? The window closes and opens again, and the Coldplate service restarts with it."
+msgstr "Coldplate {0} installieren und neu starten? Das Fenster schließt sich und öffnet sich wieder, und der Coldplate-Dienst startet mit neu."
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Intensity"
 msgstr "Stärke"
@@ -2744,6 +2851,11 @@ msgstr "Zuletzt gespeichert"
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Lasting memory"
 msgstr "Dauerspeicher"
+
+#. a button: do not install the update now
+#: crates/coldplate-ui/ui/app.slint
+msgid "Later"
+msgstr "Später"
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Latest data"
@@ -2919,6 +3031,19 @@ msgstr[1] "Aufgezeichnet von {0} bis {1}: {n} Messwerte"
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Logic"
 msgstr "Logik"
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Look for new versions automatically"
+msgstr "Automatisch nach neuen Versionen suchen"
+
+#: crates/coldplate-ui/src/update.rs
+msgid "Looking for a new version…"
+msgstr "Suche nach einer neuen Version …"
+
+#. {0} is the name of an environment variable
+#: crates/coldplate-ui/src/update.rs
+msgid "Looking for new versions is turned off by {0}."
+msgstr "Die Suche nach neuen Versionen ist durch {0} abgeschaltet."
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Looks the input up in a table of points. Between points it reads off a straight line, or, set to steps, keeps the output of the point below."
@@ -3559,6 +3684,10 @@ msgstr "Öffnen"
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Open the log folder"
 msgstr "Ordner der Aufzeichnungen öffnen"
+
+#: crates/coldplate-ui/src/update.rs
+msgid "Open the release page"
+msgstr "Release-Seite öffnen"
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Open the screenshot folder"
@@ -4217,6 +4346,24 @@ msgstr "Restfarbe {0} bei"
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Restart"
 msgstr "Neu starten"
+
+#: crates/coldplate-ui/src/update.rs
+#: crates/coldplate-ui/ui/app.slint
+msgid "Restart and install"
+msgstr "Neu starten und installieren"
+
+#. a button: install the downloaded update and restart Coldplate
+#: crates/coldplate-ui/ui/app.slint
+msgid "Restart now"
+msgstr "Jetzt neu starten"
+
+#: crates/coldplate-ui/src/update.rs
+msgid "Restart to update"
+msgstr "Neu starten zum Aktualisieren"
+
+#: crates/coldplate-ui/src/update.rs
+msgid "Restarting…"
+msgstr "Startet neu …"
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Reverse direction"
@@ -5253,6 +5400,10 @@ msgstr "Das Gerät rechnet mit (Regler(Quelle + Eingangs-Offset) + Ausgangs-Offs
 msgid "The device's settings differ from what is stored as profile {}. Switching to another profile discards the difference unless it is saved into a profile first."
 msgstr "Die Einstellungen des Geräts weichen von dem ab, was als Profil {} gespeichert ist. Beim Wechsel zu einem anderen Profil geht der Unterschied verloren, sofern er nicht zuvor in einem Profil gespeichert wird."
 
+#: crates/coldplate-ui/src/update.rs
+msgid "The download does not match its checksum and was thrown away."
+msgstr "Der Download passt nicht zu seiner Prüfsumme und wurde verworfen."
+
 #: crates/coldplate-engine/src/session.rs
 msgid "The export interval has to be between 1 second and 1 hour."
 msgstr "Das Exportintervall muss zwischen 1 Sekunde und 1 Stunde liegen."
@@ -5508,6 +5659,11 @@ msgstr "Der Systemabschnitt zeigt jetzt das kupferfarbene Symbol, aber die Kopie
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The tray has the white icon now, but the copy for the task bar could not be written: {0}"
 msgstr "Der Systemabschnitt zeigt jetzt das weiße Symbol, aber die Kopie für die Kontrollleiste konnte nicht geschrieben werden: {0}"
+
+#. {0} and {1} are version numbers
+#: crates/coldplate-ui/src/update.rs
+msgid "The update to Coldplate {0} did not take effect: this is still {1}."
+msgstr "Das Update auf Coldplate {0} hat nicht gegriffen: Dies ist noch {1}."
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "The value halfway between A and B."
@@ -5861,6 +6017,11 @@ msgctxt "output action"
 msgid "Trigger"
 msgstr "Auslöser"
 
+#. a button: do again what did not work
+#: crates/coldplate-ui/src/update.rs
+msgid "Try again"
+msgstr "Erneut versuchen"
+
 #. a button: shows what a controller output gives between the minimum and the maximum power, without changing anything
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Try it…"
@@ -5941,6 +6102,21 @@ msgstr "Aufrunden"
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Up one layer"
 msgstr "Eine Ebene nach vorn"
+
+#. the heading of a note that a new version of Coldplate is downloaded
+#: crates/coldplate-ui/ui/app.slint
+msgid "Update downloaded"
+msgstr "Update heruntergeladen"
+
+#. a button in the navigation; {0} is the version Coldplate can be updated to
+#: crates/coldplate-ui/src/update.rs
+msgid "Update to {0}"
+msgstr "Update auf {0}"
+
+#. the heading of the part of the settings about new versions of Coldplate
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Updates"
+msgstr "Updates"
 
 #. a sensor of the computer: how fast a network connection sends
 #: crates/coldplate-engine/src/host.rs
@@ -6113,6 +6289,12 @@ msgstr "Was dieser Computer selbst misst. Jede Zeile kann angezeigt, aufgezeichn
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "What to do"
 msgstr "Vorgehen"
+
+#. a button that opens the release notes of a new version
+#: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/app.slint
+msgid "What's new"
+msgstr "Neuigkeiten"
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "When the OCTO has other settings"
@@ -6743,6 +6925,11 @@ msgstr "{0} kann nicht die ID eines Eingabewerts sein; erlaubt sind Buchstaben, 
 #: crates/coldplate-ipc/src/values.rs
 msgid "{0} current"
 msgstr "{0} Strom"
+
+#. {0} and {1} are file names
+#: crates/coldplate-ui/src/update.rs
+msgid "{0} does not list {1}."
+msgstr "{0} führt {1} nicht auf."
 
 #. {0} is a combination of keys, {1} the name of the hotkey it is for
 #: crates/coldplate-engine/src/hotkeys.rs
