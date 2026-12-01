@@ -8,6 +8,12 @@ use std::process::ExitCode;
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod aquaero;
+mod d5next;
+mod farbwerk360;
+mod highflow;
+mod quadro;
+
 use clap::{Parser, Subcommand};
 use coldplate_device::hidraw::Found;
 use coldplate_device::octo::{Octo, OctoBulk, SAVE_DELAY};
@@ -128,6 +134,33 @@ enum Command {
         /// Folder to write the reports into; created if missing
         dir: PathBuf,
     },
+    /// Commands for the QUADRO (not yet tested on real hardware)
+    Quadro {
+        #[command(subcommand)]
+        command: quadro::Command,
+    },
+    /// Commands for the D5 NEXT (not yet tested on real hardware)
+    #[command(name = "d5next")]
+    D5Next {
+        #[command(subcommand)]
+        command: d5next::Command,
+    },
+    /// Commands for the high flow NEXT (not yet tested on real hardware)
+    Highflow {
+        #[command(subcommand)]
+        command: highflow::Command,
+    },
+    /// Commands for the farbwerk 360 (not yet tested on real hardware)
+    #[command(name = "farbwerk360")]
+    Farbwerk360 {
+        #[command(subcommand)]
+        command: farbwerk360::Command,
+    },
+    /// Commands for the aquaero (not yet tested on real hardware)
+    Aquaero {
+        #[command(subcommand)]
+        command: aquaero::Command,
+    },
 }
 
 #[derive(Debug)]
@@ -174,6 +207,11 @@ fn main() -> ExitCode {
             with_serial,
         } => probe(seconds, with_serial),
         Command::Dump { dir } => dump(&dir),
+        Command::Quadro { command } => quadro::run(command),
+        Command::D5Next { command } => d5next::run(command),
+        Command::Highflow { command } => highflow::run(command),
+        Command::Farbwerk360 { command } => farbwerk360::run(command),
+        Command::Aquaero { command } => aquaero::run(command),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
