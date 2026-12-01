@@ -79,6 +79,12 @@ for them yet.
 | 240 frames a second at 3840×2160 | ✅ | Frame-time test |
 | AppImage and Flatpak install | ✅ | |
 | Exporting a log to a file from the Flatpak | 🧪 | |
+| Flatpak: screenshots in Coldplate's own folder, or a folder chosen in Settings | 🧪 | |
+| Flatpak: automatic exports in Coldplate's own folder, or a folder chosen through the file dialog, still written after a reboot | 🧪 | |
+| Flatpak: drive space of the home drive | 🧪 | |
+| AppImage and Flatpak both installed: Coldplate asks which one to use | 🧪 | |
+| Switching between them while both run; only one service drives the device | 🧪 | |
+| The package not chosen starts no service at login, and its `coldplatectl` refuses writes | 🧪 | |
 
 ## Ideas from other projects
 
