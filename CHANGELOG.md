@@ -46,6 +46,10 @@ aquacontrol, and is not yet tested on real hardware; see `TESTED.md` and
   and a second service never opens the OCTO while another one holds it.
   While it waits, it runs no automation and writes no exports, and its
   event log says why.
+- With "Start hidden in the tray" on, starting Coldplate from the
+  application menu opens the window, and on Wayland the first click on the
+  tray icon shows it. Before, the window stayed hidden until the tray icon
+  was clicked two or three times.
 - `TESTED.md` lists what has been tested on real hardware.
   `CONTRIBUTING.md` lets features from other projects be built before they
   are tested, and is easier to read.
