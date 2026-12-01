@@ -265,13 +265,15 @@ pub fn not_chosen(look: &Look) -> String {
     )
 }
 
-pub fn held_elsewhere() -> String {
+pub fn held_elsewhere(by_coldplate: bool) -> String {
     match Look::read() {
         // i18n: why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is "AppImage" or "Flatpak"
         Some(look) if look.other_present => trf(
             "Coldplate is already running as the {0}",
             &[&look.own.other().name()],
         ),
+        // i18n: why the OCTO cannot be used, after "No OCTO can be used right now:"
+        _ if by_coldplate => tr("another Coldplate service is using the OCTO"),
         // i18n: why the OCTO cannot be used, after "No OCTO can be used right now:"
         _ => tr("another Coldplate service or another program is using the OCTO"),
     }

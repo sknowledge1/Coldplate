@@ -182,7 +182,9 @@ where both can reach it.
   the device over.
 - A service never opens the OCTO while another one holds it, chosen or
   not. It says "Coldplate is already running as the AppImage" (or the
-  Flatpak) and waits.
+  Flatpak) and waits. While it waits, it runs none of the automation and
+  writes no exports, so nothing happens twice; it takes over once it gets
+  the device.
 - To remove the Flatpak: `flatpak uninstall io.github.sknowledge1.Coldplate`.
   To remove the AppImage, delete its file; its window offers to stop
   starting it at login first.

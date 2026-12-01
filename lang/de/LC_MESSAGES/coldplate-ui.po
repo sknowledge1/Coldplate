@@ -5686,6 +5686,11 @@ msgstr "Der Name des Programms, wie das System ihn führt, zum Beispiel „steam
 msgid "The notification is taken away after the display time; with 0 it is left until it is dismissed. An Error is critical for the desktop, the other categories are normal."
 msgstr "Die Benachrichtigung wird nach der Anzeigedauer entfernt; bei 0 bleibt sie, bis sie geschlossen wird. Ein Fehler ist für den Desktop kritisch, die anderen Kategorien sind normal."
 
+#. a line of the event log
+#: crates/coldplate-engine/src/server.rs
+msgid "The other Coldplate service let go of the device; this one takes over."
+msgstr "Der andere Coldplate-Dienst hat das Gerät freigegeben; dieser übernimmt es."
+
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "The output actions are switched off."
@@ -6610,12 +6615,17 @@ msgstr "eine Nachricht braucht ein Topic ohne # und +"
 
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"
 #: crates/coldplate-ipc/src/package.rs
-msgid "another Coldplate service or another program is using the OCTO"
-msgstr "ein anderer Coldplate-Dienst oder ein anderes Programm verwendet den OCTO"
+msgid "another Coldplate service is using the OCTO"
+msgstr "ein anderer Coldplate-Dienst verwendet den OCTO"
 
 #: crates/coldplate-device/src/hidraw.rs
-msgid "another program is using the device"
-msgstr "ein anderes Programm verwendet das Gerät"
+msgid "another Coldplate service is using the device"
+msgstr "ein anderer Coldplate-Dienst verwendet das Gerät"
+
+#. why the OCTO cannot be used, after "No OCTO can be used right now:"
+#: crates/coldplate-ipc/src/package.rs
+msgid "another Coldplate service or another program is using the OCTO"
+msgstr "ein anderer Coldplate-Dienst oder ein anderes Programm verwendet den OCTO"
 
 #. the device whose profile an action loads: whichever OCTO is connected
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -7211,6 +7221,11 @@ msgstr "{0}, {2}. {1} {3}, {5}"
 #: crates/coldplate-ui/src/controller.rs
 msgid "{0}. A name on the device holds up to {1} plain characters without accents."
 msgstr "{0}. Ein Name auf dem Gerät fasst bis zu {1} einfache Zeichen ohne Akzente und Umlaute."
+
+#. a line of the event log; {0} says which Coldplate holds the device
+#: crates/coldplate-engine/src/server.rs
+msgid "{0}. This service waits, and leaves the device, the automation and the exports to it."
+msgstr "{0}. Dieser Dienst wartet und überlässt ihm das Gerät, die Automatisierung und die Exporte."
 
 #. {0} is the name of a fan or the pump; {1} and {2} are powers in percent: the least the backup lets it get, and the least it gets now
 #: crates/coldplate-ui/src/controller/backup.rs

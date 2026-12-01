@@ -319,7 +319,7 @@ fn open_octo(access: Access) -> Result<Octo, Box<dyn Error>> {
     };
     opened.map_err(|error| {
         if error.kind() == io::ErrorKind::ResourceBusy {
-            busy()
+            busy(&error)
         } else if error.kind() == io::ErrorKind::PermissionDenied {
             format!(
                 "no permission to open {}. Install the Coldplate udev rule \
@@ -336,18 +336,18 @@ fn open_octo(access: Access) -> Result<Octo, Box<dyn Error>> {
 fn open_bulk(device: &Octo) -> Result<OctoBulk, Box<dyn Error>> {
     OctoBulk::open(device.path()).map_err(|error| {
         if error.kind() == io::ErrorKind::ResourceBusy {
-            busy()
+            busy(&error)
         } else {
             error.into()
         }
     })
 }
 
-fn busy() -> Box<dyn Error> {
+fn busy(error: &io::Error) -> Box<dyn Error> {
     if coldplate_ipc::connect().is_some() {
         "the Coldplate service is using the device; stop it or use the window".into()
     } else {
-        package::held_elsewhere().into()
+        package::held_elsewhere(coldplate_device::hidraw::held_by_coldplate(error)).into()
     }
 }
 

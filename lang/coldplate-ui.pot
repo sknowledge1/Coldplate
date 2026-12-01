@@ -5672,6 +5672,11 @@ msgstr ""
 msgid "The notification is taken away after the display time; with 0 it is left until it is dismissed. An Error is critical for the desktop, the other categories are normal."
 msgstr ""
 
+#. a line of the event log
+#: crates/coldplate-engine/src/server.rs
+msgid "The other Coldplate service let go of the device; this one takes over."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "The output actions are switched off."
@@ -6594,11 +6599,16 @@ msgstr ""
 
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"
 #: crates/coldplate-ipc/src/package.rs
-msgid "another Coldplate service or another program is using the OCTO"
+msgid "another Coldplate service is using the OCTO"
 msgstr ""
 
 #: crates/coldplate-device/src/hidraw.rs
-msgid "another program is using the device"
+msgid "another Coldplate service is using the device"
+msgstr ""
+
+#. why the OCTO cannot be used, after "No OCTO can be used right now:"
+#: crates/coldplate-ipc/src/package.rs
+msgid "another Coldplate service or another program is using the OCTO"
 msgstr ""
 
 #. the device whose profile an action loads: whichever OCTO is connected
@@ -7194,6 +7204,11 @@ msgstr ""
 #. {0} is what is wrong with the name, {1} a number of characters
 #: crates/coldplate-ui/src/controller.rs
 msgid "{0}. A name on the device holds up to {1} plain characters without accents."
+msgstr ""
+
+#. a line of the event log; {0} says which Coldplate holds the device
+#: crates/coldplate-engine/src/server.rs
+msgid "{0}. This service waits, and leaves the device, the automation and the exports to it."
 msgstr ""
 
 #. {0} is the name of a fan or the pump; {1} and {2} are powers in percent: the least the backup lets it get, and the least it gets now

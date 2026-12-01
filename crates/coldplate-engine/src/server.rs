@@ -461,6 +461,12 @@ impl Service {
         });
         let reason = match opened {
             Ok(Some((port, info, events))) => {
+                if self.session.stand_by(false) {
+                    // i18n: a line of the event log
+                    self.session.note(&tr(
+                        "The other Coldplate service let go of the device; this one takes over.",
+                    ));
+                }
                 // i18n: a line of the event log; {0} is "…" and the last three digits of a serial number, {1} a version
                 self.session.note(&trf(
                     "OCTO {0} connected (firmware {1})",
@@ -473,11 +479,26 @@ impl Service {
                 self.hub.broadcast(&events);
                 return;
             }
-            Ok(None) => "none is connected".to_string(),
-            Err(DeviceError::Io(error)) if error.kind() == io::ErrorKind::ResourceBusy => {
-                coldplate_ipc::package::held_elsewhere()
+            Ok(None) => {
+                self.session.stand_by(false);
+                "none is connected".to_string()
             }
-            Err(error) => error.to_string(),
+            Err(DeviceError::Io(error)) if error.kind() == io::ErrorKind::ResourceBusy => {
+                let by_coldplate = coldplate_device::hidraw::held_by_coldplate(&error);
+                let reason = coldplate_ipc::package::held_elsewhere(by_coldplate);
+                if by_coldplate && self.session.stand_by(true) {
+                    // i18n: a line of the event log; {0} says which Coldplate holds the device
+                    self.session.note(&trf(
+                        "{0}. This service waits, and leaves the device, the automation and the exports to it.",
+                        &[&upper_first(&reason)],
+                    ));
+                }
+                reason
+            }
+            Err(error) => {
+                self.session.stand_by(false);
+                error.to_string()
+            }
         };
         if self.waiting_for.as_ref() != Some(&reason) {
             eprintln!("waiting for an OCTO: {reason}");
@@ -712,4 +733,11 @@ impl Drop for SocketFile {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.0);
     }
+}
+
+fn upper_first(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
 }

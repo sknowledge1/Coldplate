@@ -480,8 +480,15 @@ hidraw node. It is the same inode inside the sandbox (`--device=all`), so a
 second holder, from either installation, gets `ResourceBusy` before
 anything is written. The service then waits and names the other
 installation if it knows of one ("Coldplate is already running as the
-Flatpak"); `coldplatectl` refuses. Claiming USB interface 0 for the bulk endpoint was exclusive
-before and still is. Both go when the OCTO starts again with new device
+Flatpak", or "another Coldplate service" when the choice file is missing);
+`coldplatectl` refuses. The lock's error carries `HeldByColdplate`, so a
+service can tell another Coldplate from another program. While another
+Coldplate holds the device, the service stands by (`Session::stand_by`):
+inputs, virtual sensors, output actions, global profiles, hotkeys and
+exports are held, as in maintenance mode, and the event log says so once.
+It takes over when it gets the device, and stops standing by when the
+reason changes (no OCTO, another error). Claiming USB interface 0 for the
+bulk endpoint was exclusive before and still is. Both go when the OCTO starts again with new device
 nodes; for that moment only the choice keeps a second service away.
 
 ## Where things are kept

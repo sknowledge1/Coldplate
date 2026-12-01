@@ -247,13 +247,29 @@ impl Hidraw {
     }
 }
 
+#[derive(Debug)]
+pub struct HeldByColdplate;
+
+impl std::fmt::Display for HeldByColdplate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&tr("another Coldplate service is using the device"))
+    }
+}
+
+impl std::error::Error for HeldByColdplate {}
+
+pub fn held_by_coldplate(error: &io::Error) -> bool {
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.is::<HeldByColdplate>())
+}
+
 fn hold(file: &File) -> io::Result<()> {
     match file.try_lock() {
         Ok(()) => Ok(()),
-        Err(fs::TryLockError::WouldBlock) => Err(io::Error::new(
-            io::ErrorKind::ResourceBusy,
-            tr("another program is using the device"),
-        )),
+        Err(fs::TryLockError::WouldBlock) => {
+            Err(io::Error::new(io::ErrorKind::ResourceBusy, HeldByColdplate))
+        }
         Err(fs::TryLockError::Error(error)) => Err(error),
     }
 }
@@ -285,6 +301,7 @@ mod tests {
         hold(&first).unwrap();
         let refused = hold(&second).unwrap_err();
         assert_eq!(refused.kind(), io::ErrorKind::ResourceBusy);
+        assert!(held_by_coldplate(&refused));
         drop(first);
         hold(&second).unwrap();
         fs::remove_file(&path).unwrap();
