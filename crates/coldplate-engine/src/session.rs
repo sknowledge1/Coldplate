@@ -24,6 +24,7 @@ use coldplate_proto::octo::{
 
 use crate::config::Config;
 use crate::datalog::{DataLog, LogFiles};
+use crate::desktop::Stop;
 use crate::effects::{Doer, Errand, Failure, Mail, Message, Note, Shown};
 use crate::events::{Category, EventLog};
 use crate::guard;
@@ -428,6 +429,43 @@ impl Session {
 
     pub fn quit_requested(&self) -> bool {
         self.quit
+    }
+
+    pub fn stop_for(&mut self, why: Stop) -> Vec<Event> {
+        self.note(&match why {
+            // i18n: a line of the event log
+            Stop::Desktop => tr("The desktop asked the service to stop"),
+            // i18n: a line of the event log; "Quit Coldplate" is an entry of the tray icon's menu
+            Stop::Tray => tr("Quit Coldplate was chosen in the tray menu"),
+        });
+        self.quit = true;
+        vec![Event::Stopping]
+    }
+
+    pub fn finish(&mut self, port: Option<&mut dyn Port>) -> Vec<Event> {
+        if let Some(port) = port
+            && let Err(error) = self.save_now(port)
+        {
+            eprintln!("could not tell the OCTO to keep its settings: {error}");
+        }
+        let exported = self.exports_finished();
+        self.keep_state();
+        // i18n: a line of the event log
+        self.note(&tr("The service stopped"));
+        exported
+    }
+
+    pub fn automation(&self) -> (&GlobalProfiles, u8, &[InputValue], &[f64]) {
+        (
+            &self.config.play.profiles,
+            self.active_profile,
+            &self.config.play.inputs,
+            &self.input_values,
+        )
+    }
+
+    pub fn standing_by(&self) -> bool {
+        self.standing_by
     }
 
     pub fn monitor(&self) -> coldplate_ipc::Monitor {
@@ -2679,6 +2717,7 @@ impl Session {
                 self.quit = true;
                 Outcome::done(Vec::new())
             }
+            Request::SetIcon { .. } => Outcome::done(Vec::new()),
             Request::SetSoftwareSensor { sensor, source } => {
                 self.set_software_sensor(sensor, source, port, now)
             }
@@ -4498,6 +4537,20 @@ mod tests {
             .tick(Some(&mut f.port), f.start + SAVE_DELAY)
             .unwrap();
         assert_eq!(f.port.log, ["write settings", "save"], "saved once only");
+    }
+
+    #[test]
+    fn the_desktops_quit_stops_the_service_as_sigterm_does() {
+        let mut f = fixture();
+        f.session
+            .handle(set("fan8.power", 500), Some(&mut f.port), f.start);
+        assert_eq!(f.session.stop_for(Stop::Desktop), [Event::Stopping]);
+        assert!(
+            f.session.quit_requested(),
+            "the service's loop ends, as it does after SIGTERM"
+        );
+        f.session.finish(Some(&mut f.port));
+        assert_eq!(f.port.log, ["write settings", "save"]);
     }
 
     #[test]

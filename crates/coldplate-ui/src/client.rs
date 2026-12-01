@@ -63,7 +63,7 @@ pub fn start(deliver: Deliver) -> Client {
     Client { requests, wish }
 }
 
-fn run(queue: &Receiver<Request>, deliver: &Deliver, wish: &Mutex<Wish>) {
+fn run(queue: &Receiver<Request>, deliver: &Deliver, wish: &Arc<Mutex<Wish>>) {
     let Some(path) = coldplate_ipc::socket_path() else {
         eprintln!("coldplate: XDG_RUNTIME_DIR is not set, so the service cannot be reached");
         return;
@@ -78,7 +78,7 @@ fn run(queue: &Receiver<Request>, deliver: &Deliver, wish: &Mutex<Wish>) {
                     let _ = child.wait();
                 }
                 while queue.try_recv().is_ok() {}
-                serve(stream, queue, deliver);
+                serve(stream, queue, deliver, wish);
                 deliver(Incoming::Disconnected);
             }
             Err(_) => {
@@ -112,7 +112,12 @@ fn to_start(wish: &mut Wish, launched: bool) -> Option<bool> {
     }
 }
 
-fn serve(stream: UnixStream, queue: &Receiver<Request>, deliver: &Deliver) {
+fn serve(
+    stream: UnixStream,
+    queue: &Receiver<Request>,
+    deliver: &Deliver,
+    wish: &Arc<Mutex<Wish>>,
+) {
     let Ok(mut writer) = stream.try_clone() else {
         return;
     };
@@ -125,9 +130,13 @@ fn serve(stream: UnixStream, queue: &Receiver<Request>, deliver: &Deliver) {
     let reader = thread::spawn({
         let alive = Arc::clone(&alive);
         let deliver = Arc::clone(deliver);
+        let wish = Arc::clone(wish);
         move || {
             let mut reader = BufReader::new(stream);
             while let Ok(Some(event)) = read_message::<Event>(&mut reader) {
+                if event == Event::Stopping {
+                    *wish.lock().unwrap_or_else(PoisonError::into_inner) = Wish::Stopped;
+                }
                 deliver(Incoming::Event(event));
             }
             alive.store(false, Ordering::Relaxed);

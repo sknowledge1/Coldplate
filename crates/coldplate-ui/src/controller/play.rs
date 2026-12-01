@@ -454,7 +454,6 @@ impl Controller {
         self.play.active_profile = active;
         self.refresh_profiles_page();
         self.refresh_hotkeys();
-        self.refresh_tray();
     }
 
     pub(super) fn rules_arrived(&mut self, met: Vec<Option<bool>>) {
@@ -551,7 +550,6 @@ impl Controller {
         sync(&self.play.action_rows, actions);
         self.refresh_input();
         self.refresh_blocks();
-        self.refresh_tray();
     }
 
     fn refresh_input(&mut self) {

@@ -22,7 +22,7 @@ use super::{Awaiting, Controller, Installation, sync, sync_props};
 use crate::background;
 use crate::icon::{self, Finish};
 use crate::pages::palette::Colour;
-use crate::{EventLogRow, Pages, Play, ProfileRow, PropRow, tray};
+use crate::{EventLogRow, Pages, Play, ProfileRow, PropRow};
 use coldplate_engine::events::Category;
 
 const APP_ID: &str = "io.github.sknowledge1.Coldplate";
@@ -231,8 +231,6 @@ pub enum Design {
 pub struct UiSettings {
     pub temperature: TemperatureUnit,
     pub flow: FlowUnit,
-    pub start_minimised: bool,
-    pub close_to_tray: bool,
     pub desktop_page: String,
     pub icon: Finish,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -250,6 +248,8 @@ pub struct UiSettings {
     pub login_service: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub login_window: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tray_note_seen: bool,
 }
 
 impl Default for UiSettings {
@@ -257,8 +257,6 @@ impl Default for UiSettings {
         Self {
             temperature: TemperatureUnit::default(),
             flow: FlowUnit::default(),
-            start_minimised: false,
-            close_to_tray: true,
             desktop_page: String::new(),
             icon: Finish::default(),
             device_order: Vec::new(),
@@ -271,6 +269,7 @@ impl Default for UiSettings {
             screenshot_folder: String::new(),
             login_service: false,
             login_window: false,
+            tray_note_seen: false,
         }
     }
 }
@@ -364,6 +363,27 @@ fn worded_line(key: &str, text: &'static str) -> String {
 }
 
 pub(super) const MOST_START_DELAY: u32 = 300;
+
+fn tray_note() -> String {
+    let gnome = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|desktop| {
+        desktop
+            .split(':')
+            .any(|part| part.eq_ignore_ascii_case("gnome"))
+    });
+    if gnome {
+        tr(
+            "GNOME shows no tray icons. Coldplate keeps controlling the fans and is listed under Background \
+             Apps in the quick settings, where it can also be stopped. For a tray icon, install the extension \
+             \"AppIndicator and KStatusNotifierItem Support\" from extensions.gnome.org or your distribution's \
+             packages, then log out and in again.",
+        )
+    } else {
+        tr(
+            "This desktop shows no tray icons. Coldplate keeps controlling the fans in the background; open it \
+             from the application menu.",
+        )
+    }
+}
 
 fn own_program() -> Vec<String> {
     match packaging() {
@@ -1768,13 +1788,6 @@ impl Controller {
         self.play.ui.icon
     }
 
-    pub fn set_tray(&mut self, show: Box<dyn Fn(tray::Shown)>) {
-        self.tray = Some(show);
-        self.tray_shown = None;
-        self.refresh_tray();
-        self.refresh_app_settings();
-    }
-
     pub fn checks_updates(&self) -> bool {
         self.play.ui.check_updates
     }
@@ -1784,110 +1797,26 @@ impl Controller {
         self.save_ui();
     }
 
-    pub fn stays_in_tray(&self) -> (bool, bool) {
-        let ui = &self.play.ui;
-        (
-            self.tray.is_some() && ui.close_to_tray,
-            self.tray.is_some() && ui.start_minimised,
-        )
-    }
-
-    fn tray_state(&self) -> tray::Shown {
-        let profiles = &self.play.profiles;
-        tray::Shown {
-            language: i18n::language(),
-            finish: self.play.ui.icon,
-            profiles: if profiles.tray {
-                profiles
-                    .profiles
-                    .iter()
-                    .enumerate()
-                    .map(|(index, profile)| {
-                        (
-                            profile.name.clone(),
-                            profile.colour_at(index),
-                            profile.icon.clone(),
-                        )
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            },
-            active: self.play.active_profile,
-            automatic: profiles.automatic,
-            controls: self.tray_controls(),
+    pub fn tray_arrived(&mut self, shown: bool) {
+        self.tray_missing = !shown;
+        self.refresh_app_settings();
+        let note = if shown || self.play.ui.tray_note_seen {
+            String::new()
+        } else {
+            tray_note()
+        };
+        if let Some(window) = self.window.upgrade()
+            && !window.get_desktop_mode()
+        {
+            window.global::<crate::App>().set_tray_note(note.into());
         }
     }
 
-    fn tray_controls(&self) -> Vec<tray::Control> {
-        let mut marked: Vec<(usize, usize, tray::Control)> = Vec::new();
-        for (place, input) in self.play.inputs.iter().enumerate() {
-            if !input.active {
-                continue;
-            }
-            let value = self.reading_raw(&format!("host/{}", input.host_id()));
-            for (order, control) in input.controls.iter().enumerate() {
-                if !control.tray {
-                    continue;
-                }
-                let look = match control.kind {
-                    ControlKind::Slider => tray::Look::Slider,
-                    ControlKind::Dial => tray::Look::Dial,
-                    ControlKind::Number => tray::Look::Number,
-                    ControlKind::Button | ControlKind::Action => tray::Look::Press,
-                };
-                let icon = if control.icon.is_empty() {
-                    &input.icon
-                } else {
-                    &control.icon
-                };
-                marked.push((
-                    order,
-                    place,
-                    tray::Control {
-                        input: input.id.clone(),
-                        control: control.id.clone(),
-                        name: control.name.clone(),
-                        look,
-                        value,
-                        minimum: input.minimum,
-                        maximum: input.maximum,
-                        step: input.step(),
-                        decimals: usize::from(input.decimals),
-                        unit: input.unit.symbol().to_string(),
-                        icon: icon.clone(),
-                    },
-                ));
-            }
-        }
-        marked.sort_by_key(|(order, place, _)| (*order, *place));
-        marked.into_iter().map(|(_, _, control)| control).collect()
-    }
-
-    pub(super) fn refresh_tray(&mut self) {
-        if self.tray.is_none() {
-            return;
-        }
-        let state = self.tray_state();
-        if self.tray_shown.as_ref() != Some(&state) {
-            if let Some(show) = &self.tray {
-                show(state.clone());
-            }
-            self.tray_shown = Some(state);
-        }
-    }
-
-    pub fn wish(&mut self, wish: &tray::Wish) {
-        match wish {
-            tray::Wish::Profile(profile) => self.switch_global(i32::from(*profile)),
-            tray::Wish::Automatic(on) => {
-                self.set_rule_setting("automatic", if *on { "1" } else { "0" });
-            }
-            tray::Wish::Input { id, value } => {
-                self.set_input_value(&format!("host/input/{id}"), *value);
-            }
-            tray::Wish::Press { input, control } => self.press_control(input, control),
-            tray::Wish::Window | tray::Wish::Quit => {}
+    pub(super) fn tray_note_dismissed(&mut self) {
+        self.play.ui.tray_note_seen = true;
+        self.save_ui();
+        if let Some(window) = self.window.upgrade() {
+            window.global::<crate::App>().set_tray_note("".into());
         }
     }
 
@@ -2050,7 +1979,7 @@ impl Controller {
             heading_row(&tr("Application start-up")),
             switch_row(
                 "autostart-app",
-                &tr("Start Coldplate when I log in"),
+                &tr("Open the window when I log in"),
                 self.starts_at_login(true),
             ),
             number_row(
@@ -2063,28 +1992,17 @@ impl Controller {
                 (0.0, f64::from(MOST_START_DELAY)),
             ),
             note_row(&tr(
-                "The wait holds for the window only. The service, when it is set to start at login on the \
-                 Service page, starts at once and then waits its own start delay, set there.",
+                "The wait holds for the window only. For fan control and the tray icon without the window, \
+                 switch on \"Start the service when I log in\" on the Service page: the service starts at \
+                 once and then waits its own start delay, set there.",
             )),
-            switch_row(
-                "start-minimised",
-                &tr("Start hidden in the tray"),
-                ui.start_minimised,
-            ),
-            switch_row(
-                "close-to-tray",
-                &tr("Closing the window keeps Coldplate running in the tray"),
-                ui.close_to_tray,
-            ),
-            note_row(&if self.tray.is_some() {
-                tr(
-                    "Coldplate has an icon in the system tray. Its menu brings the window back, switches global \
-                     profiles and sets the input values marked for it.",
-                )
+            note_row(&if self.tray_missing {
+                tray_note()
             } else {
                 tr(
-                    "This desktop shows no tray icon for Coldplate right now, so the window is shown at startup and \
-                     closing it quits. GNOME needs an extension for tray icons, such as AppIndicator support.",
+                    "The icon in the system tray belongs to the service and stays while it runs, with the window \
+                     closed too. Its menu opens the window, switches global profiles, sets the input values marked \
+                     for it and quits Coldplate. Closing the window leaves the service running.",
                 )
             }),
             heading_row(&tr("Icon")),
@@ -2200,6 +2118,7 @@ impl Controller {
                     return;
                 };
                 self.play.ui.icon = finish;
+                self.send(Request::SetIcon { finish }, Awaiting::Other);
                 if std::env::var_os("FLATPAK_ID").is_some() {
                     if let Some(window) = self.window.upgrade() {
                         crate::taskbar::show(window.window(), finish);
@@ -2229,7 +2148,6 @@ impl Controller {
                         }),
                     }
                 }
-                self.refresh_tray();
             }
             "start-delay" => {
                 let Ok(seconds) = text.trim().parse::<f64>() else {
@@ -2239,8 +2157,6 @@ impl Controller {
                 self.play.ui.start_delay = seconds.clamp(0.0, f64::from(MOST_START_DELAY)) as u32;
                 self.rewrite_login_files();
             }
-            "start-minimised" => self.play.ui.start_minimised = text == "1",
-            "close-to-tray" => self.play.ui.close_to_tray = text == "1",
             "make-page" => {
                 self.add_starter_page();
                 return;

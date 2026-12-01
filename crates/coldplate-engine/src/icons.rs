@@ -1,3 +1,5 @@
+use coldplate_ipc::Finish;
+
 const ICONS: [(&str, &str); 28] = [
     (
         "check-circle",
@@ -114,4 +116,44 @@ pub fn commands(name: &str) -> &'static str {
 
 pub fn names() -> impl Iterator<Item = &'static str> {
     ICONS.iter().map(|(name, _)| *name)
+}
+
+macro_rules! art {
+    ($finish:literal, $file:literal) => {
+        concat!(
+            "../../../assets/icons/flow-window/",
+            $finish,
+            "/hicolor/",
+            $file
+        )
+    };
+}
+
+fn png(finish: Finish) -> &'static [u8] {
+    match finish {
+        Finish::Copper => include_bytes!(art!(
+            "copper",
+            "64x64/apps/io.github.sknowledge1.Coldplate.png"
+        )),
+        Finish::Black => include_bytes!(art!(
+            "black",
+            "64x64/apps/io.github.sknowledge1.Coldplate.png"
+        )),
+        Finish::White => include_bytes!(art!(
+            "white",
+            "64x64/apps/io.github.sknowledge1.Coldplate.png"
+        )),
+    }
+}
+
+pub fn pixels(finish: Finish) -> Option<(u32, u32, Vec<u8>)> {
+    let decoder = png::Decoder::new(std::io::Cursor::new(png(finish)));
+    let mut reader = decoder.read_info().ok()?;
+    let mut pixels = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut pixels).ok()?;
+    if info.color_type != png::ColorType::Rgba || info.bit_depth != png::BitDepth::Eight {
+        return None;
+    }
+    pixels.truncate(info.buffer_size());
+    Some((info.width, info.height, pixels))
 }

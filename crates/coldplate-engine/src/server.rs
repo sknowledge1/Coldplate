@@ -22,10 +22,12 @@ use coldplate_proto::octo::{
 };
 
 use crate::audio::Capture;
+use crate::desktop::{self, Asked, Desktop};
 use crate::host::HostSensor;
 use crate::hotkeys::{Keys, Report};
 use crate::session::{Port, Session};
 use crate::sleep::Sleep;
+use crate::tray::Shown;
 
 const POLL: Duration = Duration::from_millis(20);
 const RECONNECT_INTERVAL: Duration = Duration::from_secs(3);
@@ -34,6 +36,7 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(5);
 const HOST_INTERVAL: Duration = Duration::from_secs(1);
 const LOOK_INTERVAL: Duration = Duration::from_secs(5);
 const CHOICE_INTERVAL: Duration = Duration::from_secs(1);
+const DESKTOP_INTERVAL: Duration = Duration::from_millis(200);
 const CLIENT_QUEUE: usize = 1024;
 
 pub enum Command {
@@ -51,6 +54,7 @@ pub enum Command {
     },
     Hotkeys(Report),
     Sleep(Sleep),
+    Desktop(Asked),
 }
 
 pub fn bind(path: &Path) -> io::Result<UnixListener> {
@@ -187,6 +191,13 @@ impl Hub {
         }
     }
 
+    fn settle(&self) {
+        if self.clients.values().any(|client| client.subscribed) {
+            // Lets the clients' writer threads pass on the last events.
+            thread::sleep(Duration::from_millis(150));
+        }
+    }
+
     fn broadcast(&mut self, events: &[Event]) {
         let mut stalled = Vec::new();
         for event in events {
@@ -300,6 +311,8 @@ pub struct Service {
     discover: Box<dyn Fn(coldplate_ipc::Monitor) -> Vec<HostSensor>>,
     released: Box<dyn FnMut() -> Option<String>>,
     next_choice_check: Instant,
+    desktop: Option<Desktop>,
+    next_desktop: Instant,
 }
 
 fn seen_devices() -> Vec<SeenDevice> {
@@ -366,6 +379,8 @@ impl Service {
             discover: Box::new(crate::host::discover_all),
             released: Box::new(|| None),
             next_choice_check: now,
+            desktop: None,
+            next_desktop: now,
         }
     }
 
@@ -387,6 +402,12 @@ impl Service {
     #[must_use]
     pub fn with_hotkeys(mut self, keys: Keys) -> Self {
         self.keys = Some(keys);
+        self
+    }
+
+    #[must_use]
+    pub fn with_desktop(mut self, desktop: Desktop) -> Self {
+        self.desktop = Some(desktop);
         self
     }
 
@@ -420,6 +441,7 @@ impl Service {
             for (client, event) in self.session.log_answers(false) {
                 self.hub.reply(client, &[event]);
             }
+            self.follow_desktop(now);
             if now < self.work_from {
                 self.wait_for_work(now);
                 continue;
@@ -439,16 +461,88 @@ impl Service {
             self.do_what_is_due();
         }
 
-        if let Some(port) = &mut self.port
-            && let Err(error) = self.session.save_now(port)
-        {
-            eprintln!("could not tell the OCTO to keep its settings: {error}");
-        }
-        let exported = self.session.exports_finished();
+        let port = self.port.as_mut().map(|port| port as &mut dyn Port);
+        let exported = self.session.finish(port);
         self.hub.broadcast(&exported);
-        self.session.keep_state();
-        // i18n: a line of the event log
-        self.session.note(&tr("The service stopped"));
+        self.hub.settle();
+    }
+
+    fn follow_desktop(&mut self, now: Instant) {
+        let Some(desktop) = &mut self.desktop else {
+            return;
+        };
+        if now < self.next_desktop {
+            return;
+        }
+        self.next_desktop = now + DESKTOP_INTERVAL;
+        let (profiles, active, inputs, values) = self.session.automation();
+        desktop.show(Shown::of(
+            desktop.finish(),
+            profiles,
+            active,
+            inputs,
+            values,
+        ));
+        let profile = usize::from(active)
+            .checked_sub(1)
+            .and_then(|index| profiles.profiles.get(index));
+        let status = match profile {
+            _ if self.session.standing_by() => {
+                // i18n: the status line under Coldplate in the desktop's list of background apps; at most 96 characters
+                tr("Holding back: another Coldplate uses the device")
+            }
+            // i18n: the status line under Coldplate in the desktop's list of background apps; at most 96 characters
+            _ if self.port.is_none() => tr("Waiting for the device"),
+            // i18n: the status line under Coldplate in the desktop's list of background apps; {0} is the name of the active global profile; at most 96 characters
+            Some(profile) => trf(
+                "Controlling the fans and pump · Profile: {0}",
+                &[&profile.name],
+            ),
+            // i18n: the status line under Coldplate in the desktop's list of background apps; at most 96 characters
+            None => tr("Controlling the fans and pump"),
+        };
+        desktop.set_status(&status);
+    }
+
+    fn asked(&mut self, asked: Asked) {
+        let request = match asked {
+            Asked::Stop(why) => {
+                let events = self.session.stop_for(why);
+                self.hub.broadcast(&events);
+                return;
+            }
+            Asked::Open(token) => {
+                desktop::open_window(token.as_deref());
+                return;
+            }
+            Asked::Tray(shown) => {
+                if let Some(desktop) = &mut self.desktop
+                    && desktop.set_tray_shown(shown)
+                {
+                    let shown = desktop.tray_shown();
+                    self.hub.broadcast(&[Event::Tray { shown }]);
+                }
+                return;
+            }
+            Asked::Profile(profile) => {
+                let (_, active, _, _) = self.session.automation();
+                Request::SwitchGlobalProfile {
+                    profile,
+                    again: profile == active,
+                }
+            }
+            Asked::Automatic(on) => {
+                let mut profiles = self.session.automation().0.clone();
+                profiles.automatic = on;
+                Request::SetGlobalProfiles { profiles }
+            }
+            Asked::Input { id, value } => Request::SetInput { id, value },
+            Asked::Press { input, control } => Request::PressControl { input, control },
+        };
+        let port = self.port.as_mut().map(|port| port as &mut dyn Port);
+        let outcome = self.session.handle(request, port, Instant::now());
+        self.hub.broadcast(&outcome.broadcast);
+        self.next_desktop = Instant::now();
     }
 
     fn connect(&mut self, now: Instant) {
@@ -618,6 +712,15 @@ impl Service {
             Command::Request { client, request } => {
                 if request == Request::Subscribe {
                     self.hub.subscribe(client);
+                    if let Some(desktop) = &self.desktop {
+                        let shown = desktop.tray_shown();
+                        self.hub.reply(client, &[Event::Tray { shown }]);
+                    }
+                }
+                if let (Request::SetIcon { finish }, Some(desktop)) = (&request, &mut self.desktop)
+                {
+                    desktop.set_finish(*finish);
+                    self.next_desktop = Instant::now();
                 }
                 let about_hotkeys = match request {
                     Request::SetHotkeys { .. } => Some(false),
@@ -654,6 +757,7 @@ impl Service {
                 drop(lock);
             }
             Command::Sleep(Sleep::Woke) => self.session.woke(),
+            Command::Desktop(asked) => self.asked(asked),
         }
     }
 

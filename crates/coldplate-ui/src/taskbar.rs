@@ -119,7 +119,7 @@ impl Wayland {
     }
 
     fn buffer(&self, finish: Finish, handle: &QueueHandle<Events>) -> Option<WlBuffer> {
-        let (width, height, pixels) = finish.pixels()?;
+        let (width, height, pixels) = crate::icon::pixels(finish)?;
         if width != height {
             return None;
         }
@@ -171,7 +171,7 @@ impl Shown {
         if window.xdg_toplevel().is_none() {
             if self.x11 != Some((window.id(), finish)) {
                 let icon = (finish != Finish::default())
-                    .then(|| finish.pixels())
+                    .then(|| crate::icon::pixels(finish))
                     .flatten()
                     .and_then(|(width, height, pixels)| {
                         Icon::from_rgba(pixels, width, height).ok()

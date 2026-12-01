@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::io::{self, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
@@ -8,11 +8,12 @@ use std::sync::mpsc;
 
 use clap::{Parser, Subcommand};
 use coldplate_engine::config::Config;
+use coldplate_engine::desktop::{Ask, Desktop};
 use coldplate_engine::host;
 use coldplate_engine::hotkeys::Keys;
 use coldplate_engine::server::{self, Service, SocketFile};
 use coldplate_engine::session::Session;
-use coldplate_ipc::{i18n, package};
+use coldplate_ipc::{Finish, i18n, package};
 
 #[derive(Parser)]
 #[command(name = "coldplated", version, about = "Coldplate background service")]
@@ -84,6 +85,20 @@ fn sensors() -> Result<(), Box<dyn Error>> {
     }
 }
 
+fn chosen_finish(config_path: &Path) -> Finish {
+    #[derive(Default, serde::Deserialize)]
+    #[serde(default)]
+    struct Window {
+        icon: Finish,
+    }
+    config_path
+        .parent()
+        .and_then(|folder| std::fs::read_to_string(folder.join("ui.json")).ok())
+        .and_then(|text| serde_json::from_str::<Window>(&text).ok())
+        .unwrap_or_default()
+        .icon
+}
+
 fn run(
     config_path: Option<PathBuf>,
     socket: Option<PathBuf>,
@@ -136,6 +151,7 @@ fn run(
     let (sender, commands) = mpsc::channel();
     server::accept_clients(listener, sender.clone());
 
+    let finish = chosen_finish(&config_path);
     let session = Session::new(
         config,
         Some(config_path),
@@ -159,9 +175,17 @@ fn run(
         let sender = sender.clone();
         move |told| sender.send(server::Command::Sleep(told)).is_ok()
     });
+    let ask: Ask = Arc::new({
+        let sender = sender.clone();
+        move |asked| {
+            let _ = sender.send(server::Command::Desktop(asked));
+        }
+    });
+    let desktop = Desktop::start(&ask, finish);
     let mut watch = package::Watch::new();
     Service::new(session, sensors, commands, stop)
         .with_hotkeys(keys)
+        .with_desktop(desktop)
         .with_release(move || {
             if !watch.changed() {
                 return None;

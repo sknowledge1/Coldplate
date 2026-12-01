@@ -17,7 +17,12 @@ coldplate-ipc.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4.6", features = ["derive"] }
 libc = "0.2"
+# The icon in the system tray, over the same D-Bus library as the portals.
+ksni = { version = "0.3.7", default-features = false, features = ["async-io", "blocking"] }
 libloading = "0.9"
+png = "0.18"
+# Draws Coldplate's icons for the entries of the tray icon's menu.
+resvg = { version = "0.48", default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
