@@ -166,9 +166,30 @@ refused: stop the service to try a change without saving it. `feed`,
 The report of `probe` can be posted as it is: serial numbers are left out
 of it unless `--with-serial` is given.
 
-`coldplatectl quadro` has `status`, `get`, `set`, `dump` and `restore` for
-the QUADRO, built from another project's work and not yet tested on real
-hardware. Any of its outputs may drive a pump, so `set` and `restore`
-refuse a minimum, maximum or fallback power, a power preset or a curve
-point below 20 %, and switching off "hold minimum power", unless `--force`
-is given. See `docs/quadro-protocol.md`.
+### Other devices
+
+These commands were built from other projects' work and are not yet tested
+on real hardware (see [TESTED.md](../TESTED.md)). Each prints a line saying
+so before it writes anything.
+
+```sh
+coldplatectl quadro status|get|set|dump|restore
+coldplatectl highflow status|get|set|name|dump|restore|reset-volume
+coldplatectl farbwerk360 status|get|set|dump|restore
+coldplatectl d5next status|get|dump          # only reads
+coldplatectl aquaero get|set                 # PWM or DC per output
+```
+
+- **QUADRO:** any of its outputs may drive a pump, so `set` and `restore`
+  refuse a minimum, maximum or fallback power, a power preset or a curve
+  point below 20 %, and switching off "hold minimum power", unless
+  `--force` is given.
+- **high flow NEXT:** changing the signal output, a USB current above
+  500 mA, or an alarm that would be raised at once needs `--force`.
+- **D5 NEXT:** it drives a pump, so Coldplate only reads it for now.
+- **aquaero:** switching an output to DC needs `--force`, since a pump or
+  fan that needs PWM can stop.
+
+The protocol notes are in `docs/quadro-protocol.md`,
+`docs/highflow-protocol.md`, `docs/farbwerk360-protocol.md`,
+`docs/d5next-protocol.md` and `docs/aquaero-protocol.md`.

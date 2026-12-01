@@ -46,10 +46,26 @@ Tested something? See [Updating this file](#updating-this-file) at the end.
 
 ## Other devices
 
-| Device | Status | Notes |
-|---|---|---|
-| aquaero, QUADRO, D5 NEXT, high flow NEXT, farbwerk 360, LEAKSHIELD | 🧪 | Recognised, and the kernel's readings are shown. Never tried with the real device. |
-| Settings pages for these devices | 🚧 | |
+Built from other projects' work, for the command line only
+(`coldplatectl quadro`, `highflow`, `farbwerk360`, `d5next`, `aquaero`).
+The window shows these devices' kernel readings, but has no settings pages
+for them yet.
+
+| Feature | Status | Notes | From |
+|---|---|---|---|
+| QUADRO readings | 🧪 | One open-aqua user found they match the Windows software (firmware 1033) | open-aqua |
+| QUADRO fan modes, powers, start boost, hold minimum, sensor offsets, flow pulses | 🧪 | open-aqua's fixes for saving on firmware 1034 were never confirmed | open-aqua |
+| QUADRO controller speeds and flow correction | 🧪 | Places assumed from the OCTO | |
+| QUADRO asks for `--force` before a pump could go below 20 % | 🧪 | | |
+| high flow NEXT readings | 🧪 | | aqdctl |
+| high flow NEXT settings, names and volume counter reset | 🧪 | aqdctl checked these writes only against recordings (firmware 1017) | aqdctl |
+| high flow NEXT asks for `--force` for the signal output, high USB current, alarms raised at once | 🧪 | | aqdctl |
+| farbwerk 360 readings | 🧪 | | open-aqua |
+| farbwerk 360 lighting: brightness, effect, colours and place of LED controllers in use | 🧪 | Firmware 1025. Adding or removing LED controllers is not built | aquacontrol |
+| D5 NEXT readings and settings | 🧪 | Only reads: it drives a pump | open-aqua |
+| aquaero 6 LT: PWM or DC per output | 🧪 | Firmware 2104. Not saved to the device's memory | aquacontrol |
+| aquaero, LEAKSHIELD and others: the kernel's readings in the window | 🧪 | Never tried with the real device | |
+| Settings pages in the window for these devices | 🚧 | The service handles one OCTO for now | |
 
 ## The computer and the desktop
 
@@ -80,11 +96,6 @@ until it has been tested here.
 | OCTO colour gradient `0x21`: fixed ends and colour list | 🚧 | aqdctl |
 | More RGBpx effect settings: start delay, interval, run time | 🚧 | aqdctl, aquacontrol (seen on a farbwerk 360) |
 | "Use the settings of another fan" copies its minimum and maximum (Coldplate says it resets them) | 🚧 | aqdctl |
-| high flow NEXT readings and settings | 🚧 | aqdctl |
-| QUADRO settings pages | 🚧 | open-aqua |
-| D5 NEXT settings pages | 🚧 | open-aqua |
-| farbwerk 360 lighting | 🚧 | aquacontrol |
-| aquaero 6 LT: switching an output between PWM and DC | 🚧 | aquacontrol |
 | `coldplatectl` asks for `--force` before changing a pump output | 🚧 | aqdctl |
 | Put RGBpx settings back after the computer wakes | 🚧 | aquacontrol |
 | Hold alarms back for a moment after the computer wakes | 🚧 | aquacontrol |
