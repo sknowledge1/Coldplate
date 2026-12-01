@@ -431,7 +431,12 @@ AppImage (`$APPIMAGE`, with the program inside `$APPDIR`) or the Flatpak.
 - Before the swap, `update-installed.json` notes the versions. If the next
   start is still the old version, Settings says the update did not take
   effect.
-- The Flatpak only reports a new version and opens its release page.
+- The Flatpak only reports a new version and opens its release page, and
+  only when it is the bundle for GitHub releases: the repository's manifest
+  sets `COLDPLATE_GITHUB_BUNDLE` while compiling, and `option_env!` keeps it
+  in the program. A Flatpak compiled without it, as one from a software
+  centre's repository, never looks on GitHub; Settings → Updates says its
+  updates come through the software centre.
   `COLDPLATE_DISABLE_AUTO_UPDATE` turns it all off.
 
 The AppImage also carries update information for AppImageUpdate,

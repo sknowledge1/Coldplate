@@ -82,9 +82,12 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
   Restart and install: the download is checked against the release's
   `SHA256SUMS`, replaces the AppImage file in place, and Coldplate starts
   again from it, service included. Nothing is downloaded or installed
-  without a click. The Flatpak only says a new version is out. The automatic
-  check can be switched off in Settings; `COLDPLATE_DISABLE_AUTO_UPDATE=1`
-  turns off looking for updates altogether.
+  without a click. The Flatpak from the GitHub release only says a new
+  version is out. A Flatpak built any other way, as by a software centre's
+  repository, does not look on GitHub at all: its updates come through the
+  software centre, and Settings → Updates says so. The automatic check can
+  be switched off in Settings; `COLDPLATE_DISABLE_AUTO_UPDATE=1` turns off
+  looking for updates altogether.
 - English, German, or the system's language
   ([translating.md](translating.md) to add more).
 - Audio analysis, off by default: what the computer plays in 24 bands, as
@@ -115,9 +118,11 @@ and offer "Allow access". It installs the rule
 (`packaging/udev/70-coldplate.rules`) to `/etc/udev/rules.d`, reloads the
 rules and applies them to what is plugged in, asking once for an
 administrator password through `pkexec`. The Flatpak runs `pkexec` outside
-the sandbox through `flatpak-spawn --host`. If the device is still not
-found after a few seconds, unplug it and plug it in again. The AppImage's
-`--install-udev-rule` does the same from a terminal.
+the sandbox through `flatpak-spawn --host`. A Flatpak that may not reach
+outside its sandbox shows the commands to run in a terminal instead, with a
+Copy button. If the device is still not found after a few seconds, unplug it
+and plug it in again. The AppImage's `--install-udev-rule` does the same
+from a terminal.
 
 ## The service
 
@@ -150,7 +155,12 @@ running, open or in the tray.
 
 In the Flatpak, "Run a command", "Start a systemd unit", rules for a
 running program and "Allow access" reach outside the sandbox through
-`--talk-name=org.freedesktop.Flatpak`.
+`--talk-name=org.freedesktop.Flatpak`. A Flatpak without that permission
+still runs, and says so where each is set up: a command runs only inside the
+sandbox, a unit does not start, rules for a running program see only
+Coldplate's own programs, and the event log notes each time one of them
+cannot do its job. The permission can be given back with
+`flatpak override --user --talk-name=org.freedesktop.Flatpak io.github.sknowledge1.Coldplate`.
 
 When the computer goes to sleep, the service tells the device at once to
 keep settings it has just written. After waking it checks the device's

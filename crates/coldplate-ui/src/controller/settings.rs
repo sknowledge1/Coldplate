@@ -969,6 +969,12 @@ impl Controller {
                                 .unwrap_or(0),
                         ));
                         rules.push(note_row(&tr("Several programs are separated by commas.")));
+                        if coldplate_ipc::sandbox::host_closed() {
+                            rules.push(note_row(&tr(
+                                "This Flatpak may not look outside its sandbox, so the rule sees only \
+                                 Coldplate's own programs.",
+                            )));
+                        }
                     }
                     RuleCondition::Time { from, to, days } => {
                         rules.push(text_row(

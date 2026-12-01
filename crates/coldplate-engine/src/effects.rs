@@ -44,6 +44,8 @@ pub struct Note<'a> {
 pub enum Failure {
     Unit(String),
     Journal(String),
+    Command(String),
+    Programs,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -316,6 +318,7 @@ const HOST_LIST_AGE: Duration = Duration::from_secs(3);
 pub struct System {
     reaches_out: Option<bool>,
     outside: Option<(Instant, HashSet<String>)>,
+    told_programs: bool,
     on_screen: Arc<OnScreen>,
     taking_away: bool,
     failed: Arc<Mutex<Vec<Failure>>>,
@@ -347,6 +350,7 @@ impl System {
     fn reaches_out(&mut self) -> bool {
         *self.reaches_out.get_or_insert_with(|| {
             std::env::var_os("FLATPAK_ID").is_some()
+                && !coldplate_ipc::sandbox::host_closed()
                 && Command::new("flatpak-spawn")
                     .args(["--host", "true"])
                     .stdin(Stdio::null())
@@ -574,6 +578,10 @@ impl Doer for System {
     }
 
     fn start_unit(&mut self, unit: &str) {
+        if coldplate_ipc::sandbox::host_closed() {
+            self.noter(Failure::Unit(unit.to_string()))(false);
+            return;
+        }
         let noted = self.noter(Failure::Unit(unit.to_string()));
         if !self.start_outside_then(&unit_command(unit), noted) {
             self.noter(Failure::Unit(unit.to_string()))(false);
@@ -585,7 +593,13 @@ impl Doer for System {
     }
 
     fn command(&mut self, command: &str) {
-        if !self.start_outside(&["sh", "-c", command]) {
+        let started = if coldplate_ipc::sandbox::host_closed() {
+            let noted = self.noter(Failure::Command(command.to_string()));
+            self.start_outside_then(&["sh", "-c", command], noted)
+        } else {
+            self.start_outside(&["sh", "-c", command])
+        };
+        if !started {
             eprintln!("cannot run {command:?}");
         }
     }
@@ -671,6 +685,10 @@ impl Doer for System {
                 .unwrap_or_default();
             self.outside = Some((Instant::now(), names.clone()));
             return names;
+        }
+        if coldplate_ipc::sandbox::host_closed() && !self.told_programs {
+            self.told_programs = true;
+            self.noter(Failure::Programs)(false);
         }
         let Ok(entries) = fs::read_dir("/proc") else {
             return HashSet::new();

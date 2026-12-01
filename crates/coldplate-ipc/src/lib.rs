@@ -2,6 +2,7 @@ pub mod graph;
 pub mod i18n;
 pub mod logfile;
 pub mod play;
+pub mod sandbox;
 pub mod values;
 
 use std::collections::BTreeMap;
