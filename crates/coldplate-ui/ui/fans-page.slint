@@ -417,38 +417,50 @@ export component FansPage inherits Rectangle {
                 height: 150px;
                 spacing: 20px;
                 VerticalLayout {
-                    width: 410px;
+                    property <length> label-width: Math.max(130px, output-bar.label-needs, speed-bar.label-needs, power-bar.label-needs, voltage-bar.label-needs, current-bar.label-needs) + 8px;
+                    property <length> bar-width: Math.clamp(root.width - 2 * Theme.page-margin - 30px - 20px - 300px - self.label-width - 130px, 80px, 150px);
+                    width: self.label-width + self.bar-width + 130px;
                     alignment: start;
                     padding-top: 4px;
-                    ValueBar {
+                    output-bar := ValueBar {
+                        label-width: parent.label-width;
+                        bar-width: parent.bar-width;
                         label: @tr("Output");
                         value: "\{Math.round(root.live.output / 100)} %";
                         fraction: root.live.output / 10000;
                         maximum: "100";
                     }
 
-                    ValueBar {
+                    speed-bar := ValueBar {
+                        label-width: parent.label-width;
+                        bar-width: parent.bar-width;
                         label: @tr("Rotation speed");
                         value: "\{root.live.rpm} rpm";
                         fraction: root.live.rpm / Math.max(1, root.fan.chart-max);
                         maximum: root.fan.chart-max;
                     }
 
-                    ValueBar {
+                    power-bar := ValueBar {
+                        label-width: parent.label-width;
+                        bar-width: parent.bar-width;
                         label: @tr("Power consumption");
                         value: "\{(root.live.watts / 100).to-fixed(1)} W";
                         fraction: root.live.watts / 2500;
                         maximum: "25";
                     }
 
-                    ValueBar {
+                    voltage-bar := ValueBar {
+                        label-width: parent.label-width;
+                        bar-width: parent.bar-width;
                         label: @tr("Voltage");
                         value: "\{(root.live.voltage / 100).to-fixed(1)} V";
                         fraction: root.live.voltage / 1300;
                         maximum: "13";
                     }
 
-                    ValueBar {
+                    current-bar := ValueBar {
+                        label-width: parent.label-width;
+                        bar-width: parent.bar-width;
                         // i18n: electric current
                         label: @tr("Current");
                         value: "\{(root.live.current / 1000).to-fixed(2)} A";
@@ -458,6 +470,8 @@ export component FansPage inherits Rectangle {
                 }
 
                 Rectangle {
+                    property <length> legend-width: Math.max(54px, speed-legend.preferred-width, current-legend.preferred-width);
+                    property <int> tick-stride: Math.max(1, Math.ceil(36px * (Octo.fan-history-ticks.length + 1) / Math.max(1px, history-plot.width)));
                     for step in 5: Text {
                         x: 0px;
                         y: step / 4 * history-plot.height - 6px;
@@ -470,7 +484,7 @@ export component FansPage inherits Rectangle {
                     history-plot := Rectangle {
                         x: 40px;
                         y: 0px;
-                        width: parent.width - 40px - 120px;
+                        width: parent.width - 106px - parent.legend-width;
                         height: parent.height - 22px;
                         init => {
                             Octo.fan-history-resized(self.width, self.height);
@@ -511,7 +525,8 @@ export component FansPage inherits Rectangle {
                         }
                     }
 
-                    for tick in Octo.fan-history-ticks: Text {
+                    for tick[place] in Octo.fan-history-ticks: Text {
+                        visible: Math.mod(place, parent.tick-stride) == 0;
                         x: 40px + tick.position * history-plot.width - 30px;
                         y: history-plot.height + 6px;
                         width: 60px;
@@ -528,15 +543,15 @@ export component FansPage inherits Rectangle {
                         color: Theme.text;
                     }
                     Rectangle {
-                        x: parent.width - 66px;
+                        x: parent.width - parent.legend-width - 12px;
                         y: 12px;
                         width: 8px;
                         height: 3px;
                         background: Theme.accent-line;
                     }
 
-                    Text {
-                        x: parent.width - 54px;
+                    speed-legend := Text {
+                        x: parent.width - parent.legend-width;
                         y: 7px;
                         text: @tr("Rotation speed");
                         font-size: 9px;
@@ -544,15 +559,15 @@ export component FansPage inherits Rectangle {
                     }
 
                     Rectangle {
-                        x: parent.width - 66px;
+                        x: parent.width - parent.legend-width - 12px;
                         y: 25px;
                         width: 8px;
                         height: 3px;
                         background: Theme.line2;
                     }
 
-                    Text {
-                        x: parent.width - 54px;
+                    current-legend := Text {
+                        x: parent.width - parent.legend-width;
                         y: 20px;
                         // i18n: electric current
                         text: @tr("Current");
@@ -623,9 +638,14 @@ export component FansPage inherits Rectangle {
                         text: @tr("Follow");
                     }
 
-                    HorizontalLayout {
-                        spacing: 10px;
-                        for choice in Octo.follow-choices: ModeTile {
+                    follow-tiles := Rectangle {
+                        property <int> per-row: Math.max(1, Math.floor((self.width + 10px) / 110px));
+                        min-width: 100px;
+                        preferred-width: Octo.follow-choices.length * 110px - 10px;
+                        height: Math.ceil(Octo.follow-choices.length / self.per-row) * 80px - 10px;
+                        for choice[place] in Octo.follow-choices: ModeTile {
+                            x: Math.mod(place, follow-tiles.per-row) * 110px;
+                            y: Math.floor(place / follow-tiles.per-row) * 80px;
                             small: true;
                             text: choice.name;
                             icon: Icons.fan;
@@ -691,22 +711,22 @@ export component FansPage inherits Rectangle {
                         empty: root.fan.source == 65535 || root.fan.source-unfed;
                         current: root.fan.source;
                     }
+                }
 
-                    if root.fan.source-unfed: Text {
-                        // i18n: beside a fan's controller source: the software sensor it follows is fed with a value that is not a temperature, so the device is sent no value for it
-                        text: @tr("Not fed with a temperature: the fan runs at its fallback power");
-                        font-size: 13px;
-                        color: Theme.alarm-now;
-                        vertical-alignment: center;
-                    }
+                if root.fan.source-unfed: Text {
+                    // i18n: beside a fan's controller source: the software sensor it follows is fed with a value that is not a temperature, so the device is sent no value for it
+                    text: @tr("Not fed with a temperature: the fan runs at its fallback power");
+                    font-size: 13px;
+                    color: Theme.alarm-now;
+                    wrap: word-wrap;
+                }
 
-                    if root.fan.source == 4: Text {
-                        // i18n: beside a fan's controller source when it is the flow sensor: the device compares the flow with the temperatures of the controller, 10 l/h as 1 °C
-                        text: @tr("The flow is read as a temperature: 10 l/h counts as 1 °C");
-                        font-size: 13px;
-                        color: Theme.text-dim;
-                        vertical-alignment: center;
-                    }
+                if root.fan.source == 4: Text {
+                    // i18n: beside a fan's controller source when it is the flow sensor: the device compares the flow with the temperatures of the controller, 10 l/h as 1 °C
+                    text: @tr("The flow is read as a temperature: 10 l/h counts as 1 °C");
+                    font-size: 13px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
                 }
 
                 HorizontalLayout {
@@ -824,7 +844,12 @@ export component FansPage inherits Rectangle {
                             Octo.set-fan(root.index, "factor-d", value);
                         }
                     }
+                }
 
+                if root.user-defined || root.fan.speed-choice == 5: HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    height: 25px;
                     Label {
                         text: @tr("D reset time");
                     }
@@ -895,22 +920,22 @@ export component FansPage inherits Rectangle {
                         empty: root.fan.source == 65535 || root.fan.source-unfed;
                         current: root.fan.source;
                     }
+                }
 
-                    if root.fan.source-unfed: Text {
-                        // i18n: beside a fan's controller source: the software sensor it follows is fed with a value that is not a temperature, so the device is sent no value for it
-                        text: @tr("Not fed with a temperature: the fan runs at its fallback power");
-                        font-size: 13px;
-                        color: Theme.alarm-now;
-                        vertical-alignment: center;
-                    }
+                if root.fan.source-unfed: Text {
+                    // i18n: beside a fan's controller source: the software sensor it follows is fed with a value that is not a temperature, so the device is sent no value for it
+                    text: @tr("Not fed with a temperature: the fan runs at its fallback power");
+                    font-size: 13px;
+                    color: Theme.alarm-now;
+                    wrap: word-wrap;
+                }
 
-                    if root.fan.source == 4: Text {
-                        // i18n: beside a fan's controller source when it is the flow sensor: the device compares the flow with the temperatures of the controller, 10 l/h as 1 °C
-                        text: @tr("The flow is read as a temperature: 10 l/h counts as 1 °C");
-                        font-size: 13px;
-                        color: Theme.text-dim;
-                        vertical-alignment: center;
-                    }
+                if root.fan.source == 4: Text {
+                    // i18n: beside a fan's controller source when it is the flow sensor: the device compares the flow with the temperatures of the controller, 10 l/h as 1 °C
+                    text: @tr("The flow is read as a temperature: 10 l/h counts as 1 °C");
+                    font-size: 13px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
                 }
 
                 Rectangle {
@@ -1150,11 +1175,12 @@ export component FansPage inherits Rectangle {
                                     text: root.auto-shape;
                                     horizontal-alignment: right;
                                 }
+                            }
 
-                                Label {
-                                    text: @tr("0 is a straight line. Above 0 the curve rises late and steeply, below 0 early.");
-                                    color: Theme.text-dim;
-                                }
+                            Label {
+                                text: @tr("0 is a straight line. Above 0 the curve rises late and steeply, below 0 early.");
+                                color: Theme.text-dim;
+                                wrap: word-wrap;
                             }
 
                             HorizontalLayout {
@@ -1212,11 +1238,12 @@ export component FansPage inherits Rectangle {
                                 Label {
                                     text: Units.temperature-unit;
                                 }
+                            }
 
-                                Rectangle {
-                                    width: 10px;
-                                }
-
+                            HorizontalLayout {
+                                alignment: start;
+                                spacing: 10px;
+                                height: 25px;
                                 Label {
                                     text: @tr("Minimum power in %");
                                 }
@@ -1357,6 +1384,22 @@ export component FansPage inherits Rectangle {
                     text: @tr("Controller override");
                 }
 
+                Rectangle { }
+
+                override-button := Button {
+                    // i18n: one button: "Set Up…" opens the settings of the controller override, "Close" hides them again
+                    text: root.override-open ? @tr("Close") : @tr("Set Up\u{2026}");
+                    clicked => {
+                        root.override-open = !root.override-open;
+                        Octo.picking-override = false;
+                        Octo.stop-picking-override();
+                    }
+                }
+            }
+            if root.fan.mode < 3: HorizontalLayout {
+                alignment: start;
+                spacing: 15px;
+                height: 25px;
                 Label {
                     text: @tr("Input offset");
                     color: Theme.text-dim;
@@ -1365,8 +1408,6 @@ export component FansPage inherits Rectangle {
                 Label {
                     text: "\{(root.live.input-offset / 100).to-fixed(1)} K";
                 }
-
-                Rectangle { }
 
                 Label {
                     text: @tr("Output offset");
@@ -1393,16 +1434,6 @@ export component FansPage inherits Rectangle {
 
                 Label {
                     text: "\{(root.live.controller / 100).to-fixed(1)} %";
-                }
-
-                override-button := Button {
-                    // i18n: one button: "Set Up…" opens the settings of the controller override, "Close" hides them again
-                    text: root.override-open ? @tr("Close") : @tr("Set Up\u{2026}");
-                    clicked => {
-                        root.override-open = !root.override-open;
-                        Octo.picking-override = false;
-                        Octo.stop-picking-override();
-                    }
                 }
             }
             if root.fan.mode < 3 && root.override-open && !Octo.picking-override: override-list := PropList {
@@ -1591,11 +1622,12 @@ export component FansPage inherits Rectangle {
                         root.simulated = value;
                     }
                 }
+            }
 
-                simulation-text := Label {
-                    // i18n: {0} is a controller output, {1} what the fan is given for it, {2} and {3} the fan's minimum and maximum power, all in whole percent
-                    text: @tr("{0} % from the controller gives the fan {1} %, within its range of {2} % to {3} %.", Math.round(root.simulated / 100), Math.round((root.fan.min-power + root.simulated * (root.fan.max-power - root.fan.min-power) / 10000) / 100), Math.round(root.fan.min-power / 100), Math.round(root.fan.max-power / 100));
-                }
+            if root.controlled && root.simulation-open: simulation-text := Label {
+                wrap: word-wrap;
+                // i18n: {0} is a controller output, {1} what the fan is given for it, {2} and {3} the fan's minimum and maximum power, all in whole percent
+                text: @tr("{0} % from the controller gives the fan {1} %, within its range of {2} % to {3} %.", Math.round(root.simulated / 100), Math.round((root.fan.min-power + root.simulated * (root.fan.max-power - root.fan.min-power) / 10000) / 100), Math.round(root.fan.min-power / 100), Math.round(root.fan.max-power / 100));
             }
 
             if root.controlled && root.fan.min-power < 500: Notice {

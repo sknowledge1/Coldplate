@@ -641,6 +641,9 @@ export component ValueBar inherits Rectangle {
     in property <string> value;
     in property <float> fraction;
     in property <string> maximum;
+    in property <length> label-width: 130px;
+    in property <length> bar-width: 150px;
+    out property <length> label-needs: label-text.preferred-width;
 
     height: 26px;
     accessible-role: progress-indicator;
@@ -649,9 +652,9 @@ export component ValueBar inherits Rectangle {
     accessible-value-minimum: 0;
     accessible-value-maximum: 1;
 
-    Text {
+    label-text := Text {
         x: 0px;
-        width: 130px;
+        width: root.label-width;
         height: parent.height;
         text: root.label;
         font-size: 14px;
@@ -661,7 +664,7 @@ export component ValueBar inherits Rectangle {
     }
 
     Text {
-        x: 136px;
+        x: root.label-width + 6px;
         width: 70px;
         height: parent.height;
         text: root.value;
@@ -672,7 +675,7 @@ export component ValueBar inherits Rectangle {
     }
 
     Text {
-        x: 206px;
+        x: root.label-width + 76px;
         width: 16px;
         height: parent.height;
         text: "0";
@@ -684,9 +687,9 @@ export component ValueBar inherits Rectangle {
     }
 
     Rectangle {
-        x: 226px;
+        x: root.label-width + 96px;
         y: 6px;
-        width: 150px;
+        width: root.bar-width;
         height: 14px;
         border-width: 1px;
         border-color: Theme.outline;
@@ -700,7 +703,7 @@ export component ValueBar inherits Rectangle {
     }
 
     Text {
-        x: 381px;
+        x: root.label-width + root.bar-width + 101px;
         height: parent.height;
         text: root.maximum;
         font-size: 9px;

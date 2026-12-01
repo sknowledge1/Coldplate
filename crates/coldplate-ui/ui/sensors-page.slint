@@ -559,6 +559,7 @@ export component SensorsPage inherits Rectangle {
                 if root.sensor.kind == 2: Label {
                     text: @tr("The Coldplate service sends this value to the device once a second, also while this window is closed.\nIf the value stops arriving, the device uses each fan's fallback power.");
                     color: Theme.text-dim;
+                    wrap: word-wrap;
                 }
             }
         }

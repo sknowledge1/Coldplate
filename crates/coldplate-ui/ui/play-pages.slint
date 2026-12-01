@@ -151,14 +151,15 @@ component Block inherits Rectangle {
             }
 
             Text {
-                x: 0px;
-                width: parent.width - 8px;
+                x: root.symbol-width + (block.testable ? 24px : 14px);
+                width: parent.width - self.x - 8px;
                 height: parent.height;
                 text: block.name;
                 font-size: 11px;
                 color: #ffffffc0;
                 horizontal-alignment: right;
                 vertical-alignment: center;
+                overflow: elide;
             }
         }
     }
@@ -417,15 +418,16 @@ component BlockEditor inherits Rectangle {
             vertical-alignment: center;
             wrap: word-wrap;
         }
-        Flickable {
+        item-strip := Flickable {
+            property <length> tile-width: Math.clamp(self.width / Math.max(1, root.items.length) - 6px, 150px, 300px);
             x: 6px;
             width: parent.width - 110px;
             interactive: false;
-            content-width: root.items.length * 156px;
+            content-width: root.items.length * (self.tile-width + 6px);
             for item[index] in root.items: item-tile := Rectangle {
-                x: index * 156px;
+                x: index * (item-strip.tile-width + 6px);
                 y: 6px;
-                width: 150px;
+                width: item-strip.tile-width;
                 height: 50px;
                 border-radius: 4px;
                 border-width: index == root.selected ? 2px : 0px;

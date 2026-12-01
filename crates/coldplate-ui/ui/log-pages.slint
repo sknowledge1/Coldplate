@@ -455,7 +455,7 @@ export component AnalyzePage inherits Rectangle {
         spacing: 10px;
 
         chart-panel := Rectangle {
-            property <bool> two-rows: tools-row.preferred-width + actions-row.preferred-width + 30px > self.width - 24px;
+            property <bool> two-rows: tools-row.preferred-width + actions-row.line-width + 30px > self.width - 24px;
             background: Theme.panel;
             border-radius: Theme.radius;
             min-height: 160px;
@@ -464,7 +464,7 @@ export component AnalyzePage inherits Rectangle {
                 x: 0px;
                 y: 0px;
                 width: parent.width;
-                height: parent.height - (chart-panel.two-rows ? 69px : 40px);
+                height: parent.height - (chart-panel.two-rows ? 46px + actions-row.height : 40px);
                 accessible-role: image;
                 accessible-label: @tr("Chart");
                 accessible-description: Data.chart-empty;
@@ -582,7 +582,7 @@ export component AnalyzePage inherits Rectangle {
 
             tools-row := HorizontalLayout {
                 x: 12px;
-                y: parent.height - (chart-panel.two-rows ? 61px : 32px);
+                y: chart-panel.two-rows ? actions-row.y - 29px : parent.height - 32px;
                 height: 23px;
                 width: self.preferred-width;
                 spacing: 6px;
@@ -596,14 +596,16 @@ export component AnalyzePage inherits Rectangle {
                 }
             }
 
-            actions-row := HorizontalLayout {
+            actions-row := Rectangle {
+                property <length> line-width: refresh-button.width + close-button.width + picture-button.width + save-button.width + xml-button.width + fold-button.width + 30px;
                 x: chart-panel.two-rows ? 12px : parent.width - 12px - self.width;
-                y: parent.height - 32px;
-                height: 23px;
-                width: Math.min(self.preferred-width, parent.width - 24px);
-                spacing: 6px;
+                y: parent.height - 9px - self.height;
+                width: chart-panel.two-rows ? parent.width - 24px : self.line-width;
+                height: fold-button.y + 23px;
 
                 refresh-button := Button {
+                    x: 0px;
+                    y: 0px;
                     // i18n: button: reads every series of the chart again
                     text: @tr("Reload");
                     clicked => {
@@ -612,6 +614,9 @@ export component AnalyzePage inherits Rectangle {
                 }
 
                 close-button := Button {
+                    property <bool> fits: refresh-button.x + refresh-button.width + 6px + self.width <= parent.width;
+                    x: self.fits ? refresh-button.x + refresh-button.width + 6px : 0px;
+                    y: self.fits ? refresh-button.y : refresh-button.y + 29px;
                     // i18n: button: takes every series, line and note off the chart
                     text: @tr("Clear Chart");
                     clicked => {
@@ -620,6 +625,9 @@ export component AnalyzePage inherits Rectangle {
                 }
 
                 picture-button := Button {
+                    property <bool> fits: close-button.x + close-button.width + 6px + self.width <= parent.width;
+                    x: self.fits ? close-button.x + close-button.width + 6px : 0px;
+                    y: self.fits ? close-button.y : close-button.y + 29px;
                     text: @tr("Save as Picture");
                     clicked => {
                         Data.save-chart-picture(canvas.absolute-position.x, canvas.absolute-position.y, canvas.width, canvas.height);
@@ -627,6 +635,9 @@ export component AnalyzePage inherits Rectangle {
                 }
 
                 save-button := Button {
+                    property <bool> fits: picture-button.x + picture-button.width + 6px + self.width <= parent.width;
+                    x: self.fits ? picture-button.x + picture-button.width + 6px : 0px;
+                    y: self.fits ? picture-button.y : picture-button.y + 29px;
                     text: @tr("Export as CSV");
                     clicked => {
                         Data.save-log();
@@ -634,6 +645,9 @@ export component AnalyzePage inherits Rectangle {
                 }
 
                 xml-button := Button {
+                    property <bool> fits: save-button.x + save-button.width + 6px + self.width <= parent.width;
+                    x: self.fits ? save-button.x + save-button.width + 6px : 0px;
+                    y: self.fits ? save-button.y : save-button.y + 29px;
                     text: @tr("Export as XML");
                     clicked => {
                         Data.save-log-xml();
@@ -641,6 +655,9 @@ export component AnalyzePage inherits Rectangle {
                 }
 
                 fold-button := Button {
+                    property <bool> fits: xml-button.x + xml-button.width + 6px + self.width <= parent.width;
+                    x: self.fits ? xml-button.x + xml-button.width + 6px : 0px;
+                    y: self.fits ? xml-button.y : xml-button.y + 29px;
                     // i18n: button: folds the tabs below the chart away, or brings them back
                     text: root.folded ? @tr("Show the Tabs") : @tr("Hide the Tabs");
                     clicked => {
@@ -754,7 +771,7 @@ export component AnalyzePage inherits Rectangle {
                 line-list := PickList {
                     x: 14px;
                     y: 0px;
-                    width: 340px;
+                    width: Math.clamp(parent.width - 438px, 240px, 340px);
                     height: parent.height - 4px;
                     lines: Data.lines;
                     removable: true;
@@ -769,9 +786,9 @@ export component AnalyzePage inherits Rectangle {
                 }
 
                 PropList {
-                    x: 370px;
+                    x: line-list.width + 30px;
                     y: 0px;
-                    width: Math.min(520px, parent.width - 384px);
+                    width: Math.min(520px, parent.width - line-list.width - 44px);
                     height: parent.height - 4px;
                     settings: Data.line-settings;
                     label-width: 130px;
@@ -784,7 +801,7 @@ export component AnalyzePage inherits Rectangle {
             if root.tab == 3: Rectangle {
                 y: 36px;
                 height: parent.height - 40px;
-                Text {
+                chart-note := Text {
                     x: 14px;
                     y: 0px;
                     width: parent.width - 28px;
@@ -795,9 +812,9 @@ export component AnalyzePage inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                HorizontalLayout {
+                chart-row := HorizontalLayout {
                     x: 14px;
-                    y: 36px;
+                    y: chart-note.preferred-height + 8px;
                     height: 25px;
                     spacing: 8px;
                     alignment: start;
@@ -821,9 +838,9 @@ export component AnalyzePage inherits Rectangle {
 
                 Flickable {
                     x: 14px;
-                    y: 70px;
+                    y: chart-row.y + 34px;
                     width: 560px;
-                    height: parent.height - 74px;
+                    height: parent.height - self.y - 4px;
                     interactive: true;
                     content-height: Data.charts.length * 26px;
                     for name[index] in Data.charts: Rectangle {

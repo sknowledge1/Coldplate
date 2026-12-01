@@ -13,6 +13,10 @@ export component SystemPage inherits Rectangle {
     property <string> export-title;
     property <string> export-comment;
     property <bool> lowering;
+    property <length> label-width: Math.max(150px, firmware-label.preferred-width + 16px, hardware-label.preferred-width + 16px, description-label.preferred-width + 16px);
+    property <length> second-label-width: Math.max(150px, serial-label.preferred-width + 16px, supply-label.preferred-width + 16px);
+    property <length> inner-width: root.width - 2 * Theme.page-margin - 30px;
+    property <length> value-width: Math.clamp(root.inner-width - root.label-width - root.second-label-width - 100px, 80px, 300px);
 
     clip: true;
 
@@ -22,18 +26,18 @@ export component SystemPage inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 height: 20px;
-                Label {
-                    width: 150px;
+                firmware-label := Label {
+                    width: root.label-width;
                     text: @tr("Firmware");
                 }
 
                 Label {
-                    width: 300px;
+                    width: root.value-width;
                     text: Octo.firmware;
                 }
 
-                Label {
-                    width: 150px;
+                serial-label := Label {
+                    width: root.second-label-width;
                     text: @tr("Serial number");
                 }
 
@@ -45,19 +49,19 @@ export component SystemPage inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 height: 20px;
-                Label {
-                    width: 150px;
+                hardware-label := Label {
+                    width: root.label-width;
                     // i18n: label; the revision of the device's hardware follows
                     text: @tr("Hardware");
                 }
 
                 Label {
-                    width: 300px;
+                    width: root.value-width;
                     text: Octo.hardware;
                 }
 
-                Label {
-                    width: 150px;
+                supply-label := Label {
+                    width: root.second-label-width;
                     text: @tr("Supply voltage");
                 }
 
@@ -69,14 +73,14 @@ export component SystemPage inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 height: 25px;
-                Label {
-                    width: 150px;
+                description-label := Label {
+                    width: root.label-width;
                     // i18n: label of a field where the user describes the device in own words
                     text: @tr("Device description");
                 }
 
                 description-field := TextField {
-                    width: 450px;
+                    width: Math.min(450px, root.inner-width - root.label-width);
                     label: @tr("Device description");
                     value: Octo.device-description;
                     edited(text) => {
@@ -88,20 +92,26 @@ export component SystemPage inherits Rectangle {
             Label {
                 color: Theme.text-dim;
                 text: @tr("The description is kept on this computer; the device is not told.");
+                wrap: word-wrap;
             }
         }
 
         Panel {
             title: @tr("Device Settings");
-            HorizontalLayout {
-                alignment: start;
-                spacing: 8px;
-                Button {
+            Rectangle {
+                property <bool> second-fits: reset-button.width + 8px + export-button.width <= self.width;
+                property <bool> third-fits: self.second-fits && export-button.x + export-button.width + 8px + import-button.width <= self.width;
+                height: self.third-fits ? 23px : self.second-fits ? 54px : 85px;
+                reset-button := Button {
+                    x: 0px;
+                    y: 0px;
                     text: @tr("Reset Device to Factory Defaults");
                     enabled: false;
                 }
 
                 export-button := Button {
+                    x: parent.second-fits ? reset-button.width + 8px : 0px;
+                    y: parent.second-fits ? 0px : 31px;
                     text: @tr("Export Settings to File");
                     clicked => {
                         // i18n: the name a backup of the settings is given unless the user gives another
@@ -111,7 +121,9 @@ export component SystemPage inherits Rectangle {
                     }
                 }
 
-                Button {
+                import-button := Button {
+                    x: parent.third-fits ? export-button.x + export-button.width + 8px : 0px;
+                    y: parent.third-fits ? 0px : export-button.y + 31px;
                     text: @tr("Import Settings From File");
                     clicked => {
                         Octo.import-settings();
@@ -369,6 +381,7 @@ export component SystemPage inherits Rectangle {
             Label {
                 color: Theme.text-dim;
                 text: @tr("Resetting to factory defaults is not available in Coldplate: how the device is told to do it has not been established.");
+                wrap: word-wrap;
             }
         }
 
@@ -377,6 +390,7 @@ export component SystemPage inherits Rectangle {
             Label {
                 color: Theme.text-dim;
                 text: @tr("Coldplate does not update firmware.");
+                wrap: word-wrap;
             }
         }
     }

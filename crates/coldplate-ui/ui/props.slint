@@ -318,7 +318,8 @@ export component PropLine inherits Rectangle {
     property <length> at: root.label-width + 4px;
     property <int> icons-across: Math.max(1, Math.floor((root.width - root.at) / 30px));
     property <int> swatch-cursor: -1;
-    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 10 ? 92px : setting.kind == 4 && root.open-colour == setting.key ? 26px + 8 * 19px : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : 26px;
+    property <bool> labelled: setting.kind != 0 && setting.kind != 6 && setting.kind != 7;
+    height: setting.kind == 7 ? note.preferred-height + 6px : setting.kind == 10 ? 92px : setting.kind == 4 && root.open-colour == setting.key ? 26px + 8 * 19px : setting.kind == 11 && root.open-colour == setting.key ? 30px + Math.ceil(setting.choices.length / root.icons-across) * 30px : Math.max(26px, label-text.height + 2px);
 
     if setting.kind == 0 && setting.on: Rectangle {
         x: 0px;
@@ -339,16 +340,17 @@ export component PropLine inherits Rectangle {
         color: Theme.text;
         accessible-description: !setting.on ? "" : setting.choice == 1 ? @tr("The rule is met now.") : @tr("The rule is not met now.");
     }
-    if setting.kind != 0 && setting.kind != 6 && setting.kind != 7: Text {
+    label-text := Text {
+        visible: root.labelled;
         x: 0px;
         y: 0px;
         width: root.label-width;
-        height: 24px;
-        text: setting.label;
+        height: root.labelled ? Math.max(24px, self.preferred-height) : 0px;
+        text: root.labelled ? setting.label : "";
         font-size: 12px;
         color: Theme.text;
         vertical-alignment: center;
-        overflow: elide;
+        wrap: word-wrap;
     }
     if setting.kind == 1: prop-number := NumberField {
         x: root.at;
@@ -583,10 +585,10 @@ export component PropLine inherits Rectangle {
         }
     }
     if setting.kind == 9: Rectangle {
-        x: root.at;
+        x: Math.max(Math.min(root.at, parent.width - picked-text.preferred-width - 86px), Math.min(root.at, label-text.preferred-width + 16px));
         y: 0px;
-        width: parent.width - root.at;
-        Text {
+        width: parent.width - self.x;
+        picked-text := Text {
             x: 0px;
             width: parent.width - 86px;
             height: 24px;

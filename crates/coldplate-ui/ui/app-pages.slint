@@ -32,6 +32,8 @@ export component SettingsPage inherits Rectangle {
         Play.refresh-event-log();
     }
 
+    property <length> inner-width: root.width - 2 * Theme.page-margin - 30px;
+
     PageScroll {
         Panel {
             title: @tr("Application");
@@ -67,9 +69,9 @@ export component SettingsPage inherits Rectangle {
                 }
 
                 Label {
+                    width: root.inner-width - 194px - show-log.width - open-log.width;
                     color: Theme.text-dim;
                     text: log.about;
-                    horizontal-stretch: 1;
                 }
 
                 show-log := Button {
@@ -220,10 +222,22 @@ export component SettingsPage inherits Rectangle {
                 value: Play.screenshot-folder;
             }
 
-            HorizontalLayout {
-                alignment: start;
-                spacing: 8px;
+            Rectangle {
+                property <length> choose-width: choose-measure.preferred-width + 28px;
+                property <bool> choose-fits: open-screenshot-folder.x + open-screenshot-folder.width + 8px + self.choose-width <= self.width;
+                property <length> choose-x: self.choose-fits ? open-screenshot-folder.x + open-screenshot-folder.width + 8px : 0px;
+                property <length> choose-y: self.choose-fits ? open-screenshot-folder.y : open-screenshot-folder.y + 31px;
+                height: (Play.screenshot-folder-choosable ? self.choose-y : open-screenshot-folder.y) + 23px;
+
+                choose-measure := Text {
+                    visible: false;
+                    text: @tr("Choose the Screenshot Folder…");
+                    font-size: 11px;
+                }
+
                 open-settings-folder := Button {
+                    x: 0px;
+                    y: 0px;
                     text: @tr("Open the Settings Folder");
                     clicked => {
                         Play.set-app-setting("open-settings-folder", "");
@@ -231,6 +245,9 @@ export component SettingsPage inherits Rectangle {
                 }
 
                 open-log-folder := Button {
+                    property <bool> fits: open-settings-folder.width + 8px + self.width <= parent.width;
+                    x: self.fits ? open-settings-folder.width + 8px : 0px;
+                    y: self.fits ? 0px : 31px;
                     text: @tr("Open the Log Folder");
                     clicked => {
                         Play.set-app-setting("open-log-folder", "");
@@ -238,6 +255,9 @@ export component SettingsPage inherits Rectangle {
                 }
 
                 open-screenshot-folder := Button {
+                    property <bool> fits: open-log-folder.x + open-log-folder.width + 8px + self.width <= parent.width;
+                    x: self.fits ? open-log-folder.x + open-log-folder.width + 8px : 0px;
+                    y: self.fits ? open-log-folder.y : open-log-folder.y + 31px;
                     text: @tr("Open the Screenshot Folder");
                     clicked => {
                         Play.set-app-setting("open-screenshot-folder", "");
@@ -245,6 +265,8 @@ export component SettingsPage inherits Rectangle {
                 }
 
                 if Play.screenshot-folder-choosable: choose-screenshot-folder := Button {
+                    x: parent.choose-x;
+                    y: parent.choose-y;
                     text: @tr("Choose the Screenshot Folder…");
                     clicked => {
                         Play.choose-screenshot-folder();
