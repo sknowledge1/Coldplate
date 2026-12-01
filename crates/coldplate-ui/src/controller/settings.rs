@@ -1131,6 +1131,7 @@ impl Controller {
                 usb_id: format!("0c70:{:04x}", seen.product).into(),
                 serial: seen.serial.as_str().into(),
                 kernel_driver: seen.kernel_driver,
+                unreachable: seen.unreachable,
             })
             .collect();
         if app.get_other_selected() >= others.len() as i32 {

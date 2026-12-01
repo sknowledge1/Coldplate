@@ -657,6 +657,11 @@ export component OtherDevicePage inherits Rectangle {
                 color: Theme.text-dim;
                 text: @tr("Its sensors are read by the Linux kernel's own driver. They are listed among this computer's sensors, so they can be put on overview pages, logged and used in the automation.");
             }
+
+            if root.device.unreachable: Label {
+                color: Theme.text-dim;
+                text: @tr("No Linux driver has taken this device, so its sensors cannot be read. The report of the command below says why and what helps.");
+            }
         }
 
         Panel {

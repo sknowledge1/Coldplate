@@ -822,6 +822,8 @@ pub struct SeenDevice {
     pub supported: bool,
     #[serde(default)]
     pub kernel_driver: bool,
+    #[serde(default)]
+    pub unreachable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

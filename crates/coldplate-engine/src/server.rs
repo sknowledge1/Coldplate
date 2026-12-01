@@ -220,7 +220,11 @@ impl OctoPort {
         let info = bulk.query()?;
         let carried = hidraw::list(USB_VENDOR_ID)
             .ok()
-            .and_then(|found| found.into_iter().find(|device| &device.node == node))
+            .and_then(|found| {
+                found
+                    .into_iter()
+                    .find(|device| device.node.as_ref() == Some(node))
+            })
             .map_or_else(String::new, |device| device.name);
         let info = DeviceInfo {
             name: devices::shown_name(USB_PRODUCT_ID, &carried),
@@ -306,6 +310,7 @@ fn seen_devices() -> Vec<SeenDevice> {
                 serial: found.serial,
                 supported: known.is_some_and(|known| known.support == devices::Support::Full),
                 kernel_driver: found.driver == "aquacomputer_d5next",
+                unreachable: found.node.is_none(),
             }
         })
         .collect()
