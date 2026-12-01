@@ -85,6 +85,8 @@ aquacontrol, and is not yet tested on real hardware; see `TESTED.md` and
     settings. Folders and event logs open through the desktop's portal.
   - The desktop entry and the software centre listing are in German too,
     and the AppImage brings a one-colour icon.
+- `coldplatectl aquaero set` refuses to write when the aquaero describes its
+  settings report as other than 1025 bytes, as firmware 2009 does (#13).
 - `TESTED.md` lists what has been tested on real hardware.
   `CONTRIBUTING.md` lets features from other projects be built before they
   are tested, and is easier to read.
