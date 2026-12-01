@@ -3,6 +3,8 @@
 
 use std::fmt;
 
+use crate::hid_descriptor::{self, ReportKind};
+
 pub const USB_VENDOR_ID: u16 = 0x0c70;
 pub const USB_PRODUCT_ID: u16 = 0xf001;
 
@@ -55,10 +57,25 @@ impl OutputMode {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsError {
-    WrongLength { expected: usize, found: usize },
-    WrongReportId { expected: u8, found: u8 },
-    NoSuchOutput { index: usize },
-    UnknownMode { index: usize, found: u8 },
+    WrongLength {
+        expected: usize,
+        found: usize,
+    },
+    DescribedLength {
+        expected: usize,
+        found: Option<usize>,
+    },
+    WrongReportId {
+        expected: u8,
+        found: u8,
+    },
+    NoSuchOutput {
+        index: usize,
+    },
+    UnknownMode {
+        index: usize,
+        found: u8,
+    },
 }
 
 impl fmt::Display for SettingsError {
@@ -68,6 +85,23 @@ impl fmt::Display for SettingsError {
                 f,
                 "the aquaero sent a report 0x0b of {found} bytes, but aquacontrol's \
                  layout is for {expected} bytes"
+            ),
+            Self::DescribedLength {
+                expected,
+                found: Some(found),
+            } => write!(
+                f,
+                "this aquaero describes its report 0x0b as {found} bytes, but aquacontrol \
+                 reads and writes {expected}; a shorter write could change settings in a way \
+                 nobody has tried"
+            ),
+            Self::DescribedLength {
+                expected,
+                found: None,
+            } => write!(
+                f,
+                "the length of this aquaero's report 0x0b could not be read from its report \
+                 descriptor, so it cannot be checked against aquacontrol's {expected} bytes"
             ),
             Self::WrongReportId { expected, found } => {
                 write!(f, "expected report ID {expected:#04x}, found {found:#04x}")
@@ -90,6 +124,20 @@ impl fmt::Display for SettingsError {
 }
 
 impl std::error::Error for SettingsError {}
+
+pub fn described_length(descriptor: &[u8]) -> Option<usize> {
+    hid_descriptor::report_len(descriptor, ReportKind::Feature, SETTINGS_REPORT_ID)
+}
+
+pub fn check_writable(descriptor: &[u8]) -> Result<(), SettingsError> {
+    match described_length(descriptor) {
+        Some(SETTINGS_REPORT_LEN) => Ok(()),
+        found => Err(SettingsError::DescribedLength {
+            expected: SETTINGS_REPORT_LEN,
+            found,
+        }),
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
@@ -180,6 +228,51 @@ mod tests {
             .collect();
         assert_eq!(changed, [(559, 0x00)]);
         assert_eq!(after.as_report().len(), SETTINGS_REPORT_LEN);
+    }
+
+    #[test]
+    fn writing_is_refused_unless_the_descriptor_gives_report_0x0b_aquacontrols_length() {
+        let firmware_2009 = descriptor(0x0a92);
+        assert_eq!(described_length(&firmware_2009), Some(2707));
+        assert_eq!(
+            check_writable(&firmware_2009),
+            Err(SettingsError::DescribedLength {
+                expected: 1025,
+                found: Some(2707)
+            })
+        );
+
+        assert_eq!(check_writable(&descriptor(0x0400)), Ok(()));
+
+        let mut long_item = descriptor(0x0400);
+        long_item.insert(0, 0xfe);
+        assert!(check_writable(&long_item).is_err());
+    }
+
+    fn descriptor(settings_count: u16) -> Vec<u8> {
+        let [low, high] = settings_count.to_le_bytes();
+        let mut bytes = hex(
+            "0600ff0901a1018501150026ff007508966603090181028503150026ff007508\
+             960700090181028504150026ff007508964108090191028506150026ff007508\
+             960600090191028507150026ff0075089610000901910285089640080900b202\
+             01850a150026ff007508961b0009019102850b96920a0900b20201850915002\
+             6ff007508960d0409019102850c150026ff007508960d0409018102c0",
+        );
+        let at = bytes
+            .windows(3)
+            .position(|w| w == [0x96, 0x92, 0x0a])
+            .unwrap();
+        bytes[at + 1] = low;
+        bytes[at + 2] = high;
+        bytes
+    }
+
+    fn hex(text: &str) -> Vec<u8> {
+        let digits: Vec<u8> = text.bytes().filter(u8::is_ascii_hexdigit).collect();
+        digits
+            .chunks(2)
+            .map(|pair| u8::from_str_radix(std::str::from_utf8(pair).unwrap(), 16).unwrap())
+            .collect()
     }
 
     #[test]

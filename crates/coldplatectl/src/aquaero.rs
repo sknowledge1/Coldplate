@@ -4,7 +4,7 @@ use std::io;
 
 use clap::Subcommand;
 use coldplate_device::aquaero::Aquaero;
-use coldplate_proto::aquaero::{OUTPUT_COUNT, OutputMode, Settings};
+use coldplate_proto::aquaero::{self, OUTPUT_COUNT, OutputMode, SETTINGS_REPORT_LEN, Settings};
 
 use crate::{CommandResult, print};
 
@@ -100,6 +100,21 @@ fn get() -> CommandResult {
         };
         writeln!(text, "output{} = {shown}", index + 1)?;
     }
+    let described = device
+        .report_descriptor()
+        .ok()
+        .and_then(|descriptor| aquaero::described_length(&descriptor));
+    if described != Some(SETTINGS_REPORT_LEN) {
+        let length = described.map_or_else(
+            || "of unknown length".to_string(),
+            |len| format!("{len} bytes"),
+        );
+        writeln!(
+            text,
+            "Report 0x0b is {length} on this aquaero, not {SETTINGS_REPORT_LEN}: \
+             `coldplatectl aquaero set` refuses to write to it."
+        )?;
+    }
     print(&text)
 }
 
@@ -149,6 +164,7 @@ fn set(changes: &[String], force: bool) -> CommandResult {
     print(UNTESTED)?;
 
     let (device, report) = open(Access::ReadWrite)?;
+    device.check_writable().map_err(refused)?;
     let before = Settings::from_report(&report).map_err(refused)?;
     let after = before.with_modes(&wanted).map_err(refused)?;
     let to_dc = switched_to_dc(&before, &after);

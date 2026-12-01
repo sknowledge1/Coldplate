@@ -44,8 +44,29 @@ whole 2707 bytes, put the OCTO's CRC-16/USB in the last two, and send no
 save command. It does not say this was tried on an aquaero.
 
 If the report is really 2707 bytes, aquacontrol reads and writes only its
-first 1025, and there is no checksum among them to check. Which is right is
-**open**.
+first 1025, and there is no checksum among them to check.
+
+An aquaero 6 PRO with firmware 2009 (issue #13) describes report `0x0B` in
+its HID report descriptor as a feature report of 2707 bytes, the report ID
+included. **read from the device** Its descriptor gives these reports:
+
+| Report | Kind | Bytes |
+|---|---|---|
+| `0x01` | input | 871 |
+| `0x03` | input | 8 |
+| `0x04` | output | 2114 |
+| `0x06` | output | 7 |
+| `0x07` | output | 17 |
+| `0x08` | feature | 2113 |
+| `0x09` | output | 1038 |
+| `0x0A` | output | 28 |
+| `0x0B` | feature | 2707 |
+| `0x0C` | input | 1038 |
+
+Asked for 1025 bytes, such a device would most likely send the first 1025,
+and a write of 1025 bytes would be shorter than the report it expects. What
+the aquaero does with a short write is **open**. Whether firmware 2104
+describes the report as 1025 bytes is **open**.
 
 ## What Coldplate does
 
@@ -54,12 +75,16 @@ set output1=pwm` does what aquacontrol does, and no more:
 
 1. Reads report `0x0B` with a length of 1025 bytes, from the first of the
    aquaero's HID interfaces that answers, as aquacontrol does.
-2. Refuses unless the device sent exactly 1025 bytes, with `0x0B` first, and
+2. Refuses unless the aquaero's report descriptor gives report `0x0B` as
+   1025 bytes, so firmware like 2009 is never sent a short write. Refuses
+   too when the descriptor cannot be read or holds items Coldplate does not
+   follow. `get` says when the descriptor gives another length.
+3. Refuses unless the device sent exactly 1025 bytes, with `0x0B` first, and
    all four outputs hold `0x00` or `0x02`. Anything else suggests other
    firmware.
-3. Changes only the bytes of the outputs asked for, and writes the 1025
+4. Changes only the bytes of the outputs asked for, and writes the 1025
    bytes back.
-4. Reads the report again and checks that those bytes hold what was written.
+5. Reads the report again and checks that those bytes hold what was written.
 
 It adds no checksum and sends no save command, because aquacontrol does
 neither. Switching an output from PWM to DC needs `--force`: a pump or fan
