@@ -39,6 +39,14 @@ impl Finish {
         }
     }
 
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Copper => "copper",
+            Self::Black => "black",
+            Self::White => "white",
+        }
+    }
+
     fn png(self) -> &'static [u8] {
         match self {
             Self::Copper => include_bytes!(art!(

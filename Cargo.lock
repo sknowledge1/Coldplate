@@ -914,6 +914,7 @@ dependencies = [
  "coldplate-ipc",
  "coldplate-proto",
  "ksni",
+ "libc",
  "png",
  "resvg",
  "rfd",
@@ -925,6 +926,8 @@ dependencies = [
  "slint",
  "slint-build",
  "ureq",
+ "wayland-client",
+ "wayland-protocols",
  "zbus",
 ]
 

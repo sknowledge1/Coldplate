@@ -901,6 +901,11 @@ msgstr "CSV-Aufzeichnungsdatei"
 msgid "Cancel"
 msgstr "Abbrechen"
 
+#. {0} is what went wrong
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Cannot ask the desktop to start Coldplate when you log in: {0}"
+msgstr "Die Arbeitsumgebung kann nicht gebeten werden, Coldplate beim Anmelden zu starten: {0}"
+
 #. {0} is a file, {1} what the system said went wrong
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Cannot change {0}: {1}"
@@ -1233,6 +1238,10 @@ msgstr "Coldplate erkennt dieses Gerät. Seine Seiten sind noch in Arbeit."
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate service"
 msgstr "Coldplate-Dienst"
+
+#: crates/coldplate-ui/src/main.rs
+msgid "Coldplate starts its service, and its window if you chose so, when you log in."
+msgstr "Coldplate startet beim Anmelden seinen Dienst und, wenn Sie es so gewählt haben, sein Fenster."
 
 #. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
@@ -5416,6 +5425,10 @@ msgstr "Die Beschreibung wird auf diesem Computer gespeichert; das Gerät erfäh
 msgid "The desktop cannot be asked for hotkeys: {0}"
 msgstr "Tastenkürzel können nicht bei der Arbeitsumgebung angefordert werden: {0}"
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "The desktop did not let Coldplate start when you log in."
+msgstr "Die Arbeitsumgebung hat nicht erlaubt, dass Coldplate beim Anmelden startet."
+
 #. a line of the event log
 #: crates/coldplate-engine/src/hotkeys.rs
 msgid "The desktop did not take the hotkeys: the request was turned down"
@@ -5530,6 +5543,10 @@ msgstr "Die Tastenkürzel sind nicht sinnvoll eingerichtet."
 #: crates/coldplate-ui/ui/app.slint
 msgid "The hotkeys are switched off."
 msgstr "Die Tastenkürzel sind ausgeschaltet."
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "The icon in the tray changes at once, and so does the window's icon in the task bar where the desktop lets programs choose it, as KDE Plasma does. The application menu keeps the copper icon."
+msgstr "Das Symbol im Systemabschnitt ändert sich sofort, ebenso das Symbol des Fensters in der Kontrollleiste, wo die Arbeitsumgebung Programme es wählen lässt, wie KDE Plasma. Das Anwendungsmenü behält das kupferfarbene Symbol."
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The icon in the tray changes at once. The task bar and the application menu show the icon the desktop finds for Coldplate: for black or white, a copy is put into your own icon folder and the desktop is told to look again. A window that is open keeps the icon it was opened with."

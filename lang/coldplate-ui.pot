@@ -891,6 +891,11 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
+#. {0} is what went wrong
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Cannot ask the desktop to start Coldplate when you log in: {0}"
+msgstr ""
+
 #. {0} is a file, {1} what the system said went wrong
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Cannot change {0}: {1}"
@@ -1222,6 +1227,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate service"
+msgstr ""
+
+#: crates/coldplate-ui/src/main.rs
+msgid "Coldplate starts its service, and its window if you chose so, when you log in."
 msgstr ""
 
 #. {0} is a version number
@@ -5402,6 +5411,10 @@ msgstr ""
 msgid "The desktop cannot be asked for hotkeys: {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "The desktop did not let Coldplate start when you log in."
+msgstr ""
+
 #. a line of the event log
 #: crates/coldplate-engine/src/hotkeys.rs
 msgid "The desktop did not take the hotkeys: the request was turned down"
@@ -5515,6 +5528,10 @@ msgstr ""
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "The hotkeys are switched off."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "The icon in the tray changes at once, and so does the window's icon in the task bar where the desktop lets programs choose it, as KDE Plasma does. The application menu keeps the copper icon."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs

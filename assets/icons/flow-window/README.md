@@ -17,8 +17,11 @@ pixels under `hicolor/<size>x<size>/apps/`.
 
 What uses them:
 
-- Both packages install the copper SVG as the application's icon.
+- Both packages install the copper SVG as the application's icon. The
+  Flatpak also installs the black and white SVGs as
+  `io.github.sknowledge1.Coldplate-black` and `-white`.
 - `crates/coldplate-ui/src/icon.rs` builds all three in: the 64 pixel PNGs
-  for the tray icon, and the SVGs for the setting that gives the task bar
-  another finish.
+  for the tray icon (and, in the Flatpak, the window's icon), and the SVGs
+  for the setting that gives the task bar another finish outside the
+  Flatpak.
 - The other PNG sizes are kept for whoever packages Coldplate elsewhere.
