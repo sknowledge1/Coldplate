@@ -463,6 +463,7 @@ pub struct ServiceSettings {
     pub maintenance: bool,
     pub guard_shutdown: bool,
     pub start_delay: u32,
+    pub wake_hold: u32,
     pub safe_mode: bool,
     pub audio: Audio,
     pub language: String,
@@ -488,6 +489,7 @@ impl Default for ServiceSettings {
             maintenance: false,
             guard_shutdown: true,
             start_delay: START_DELAY,
+            wake_hold: WAKE_HOLD,
             safe_mode: false,
             audio: Audio::default(),
             language: String::new(),
@@ -500,6 +502,8 @@ impl Default for ServiceSettings {
 
 pub const START_DELAY: u32 = 5;
 pub const MOST_START_DELAY: u32 = 600;
+pub const WAKE_HOLD: u32 = 15;
+pub const MOST_WAKE_HOLD: u32 = 600;
 
 impl ServiceSettings {
     pub fn running(&self) -> Modules {

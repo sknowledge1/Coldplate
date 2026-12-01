@@ -1,0 +1,279 @@
+use std::error::Error;
+use std::fmt::Write as _;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::thread;
+
+use clap::Subcommand;
+use coldplate_device::farbwerk360::{Farbwerk360, SAVE_DELAY};
+use coldplate_proto::farbwerk360::{Controller, Difference, Setting, Settings};
+
+use crate::{Access, CommandResult, STATUS_TIMEOUT, print, save_file};
+
+const UNTESTED: &str = "Coldplate's farbwerk 360 support is not yet tested on real hardware.\n";
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// Print the current readings of the connected farbwerk 360
+    Status,
+    /// Print the lighting settings stored on the farbwerk 360
+    Get {
+        /// Only print entries whose name contains this text
+        filter: Option<String>,
+    },
+    /// Change the lighting of LED controllers in use, for example:
+    /// rgbpx.led3.effect=wave rgbpx.led3.colour1=#ff8800
+    Set {
+        #[arg(required = true, value_name = "NAME=VALUE")]
+        changes: Vec<String>,
+        /// Do not make the device keep the change across a power loss
+        #[arg(long)]
+        no_save: bool,
+    },
+    /// Save the raw status and settings reports to a folder
+    Dump {
+        /// Folder to write the reports into; created if missing
+        dir: PathBuf,
+    },
+    /// Write a saved settings report back to the farbwerk 360
+    Restore {
+        /// Settings report as saved by `dump` (feature-03.bin)
+        file: PathBuf,
+        /// Actually write; without this the changes are only listed
+        #[arg(long)]
+        apply: bool,
+        /// Do not make the device keep the change across a power loss
+        #[arg(long)]
+        no_save: bool,
+    },
+}
+
+pub fn run(command: Command) -> CommandResult {
+    match command {
+        Command::Status => status(),
+        Command::Get { filter } => get(filter.as_deref()),
+        Command::Set { changes, no_save } => set(&changes, !no_save),
+        Command::Dump { dir } => dump(&dir),
+        Command::Restore {
+            file,
+            apply,
+            no_save,
+        } => restore(&file, apply, !no_save),
+    }
+}
+
+fn open(access: Access) -> Result<Farbwerk360, Box<dyn Error>> {
+    let nodes = Farbwerk360::find()?;
+    let Some(node) = nodes.first() else {
+        return Err("no farbwerk 360 is connected".into());
+    };
+    let opened = match access {
+        Access::ReadOnly => Farbwerk360::open_read_only(node),
+        Access::ReadWrite => Farbwerk360::open_read_write(node),
+    };
+    opened.map_err(|error| {
+        if error.kind() == io::ErrorKind::PermissionDenied {
+            format!(
+                "no permission to open {}. Install the Coldplate udev rule \
+                 (packaging/udev/install-udev-rule.sh) and try again",
+                node.display()
+            )
+            .into()
+        } else {
+            format!("cannot open {}: {error}", node.display()).into()
+        }
+    })
+}
+
+fn status() -> CommandResult {
+    let mut device = open(Access::ReadOnly)?;
+    let status = device.read_status(STATUS_TIMEOUT)?;
+
+    let mut text = String::new();
+    writeln!(
+        text,
+        "farbwerk 360 on {}, firmware {}",
+        device.path().display(),
+        status.firmware
+    )?;
+    for (index, sensor) in status.temperatures.iter().enumerate() {
+        if let Some(temperature) = sensor {
+            writeln!(
+                text,
+                "Temperature {}:      {:6.2} °C",
+                index + 1,
+                temperature.celsius()
+            )?;
+        }
+    }
+    for (index, sensor) in status.software_sensors.iter().enumerate() {
+        if let Some(temperature) = sensor {
+            writeln!(
+                text,
+                "Software sensor {:2}: {:6.2} °C",
+                index + 1,
+                temperature.celsius()
+            )?;
+        }
+    }
+    print(&text)
+}
+
+fn shown(setting: Setting, raw: Option<i32>) -> String {
+    let Some(raw) = raw else {
+        return "not in use".to_string();
+    };
+    match setting.unit() {
+        "" => setting.format(raw),
+        unit => format!("{} {unit}", setting.format(raw)),
+    }
+}
+
+fn get(filter: Option<&str>) -> CommandResult {
+    let device = open(Access::ReadOnly)?;
+    let settings = device.read_settings()?;
+    let wanted = |key: &str| filter.is_none_or(|filter| key.contains(filter));
+    let routes = settings.routes();
+
+    let mut text = String::new();
+    if routes.is_none() {
+        text.push_str(
+            "The table that places the LED controllers on the strips is not in a form \
+             Coldplate knows; where each controller sits is not shown.\n",
+        );
+    }
+    let mut unused: Vec<Controller> = Vec::new();
+    for setting in Setting::all() {
+        if let Setting::Led(controller, _) = setting
+            && routes.is_some()
+            && !settings.in_use(controller)
+        {
+            if !unused.contains(&controller) {
+                unused.push(controller);
+                let key = format!("rgbpx.led{}", controller.number());
+                if wanted(&key) {
+                    writeln!(text, "{key} = not in use")?;
+                }
+            }
+            continue;
+        }
+        let key = setting.to_string();
+        if wanted(&key) {
+            writeln!(text, "{key} = {}", shown(setting, settings.get(setting)))?;
+        }
+    }
+    print(&text)
+}
+
+fn list_differences(differences: &[Difference]) -> String {
+    let mut text = String::new();
+    for difference in differences {
+        let setting = difference.setting;
+        let _ = writeln!(
+            text,
+            "{setting}: {} -> {}",
+            shown(setting, difference.from),
+            shown(setting, difference.to)
+        );
+    }
+    text
+}
+
+fn write_and_save(device: &mut Farbwerk360, settings: &Settings, save: bool) -> CommandResult {
+    print(UNTESTED)?;
+    device.write_settings(settings)?;
+    if !save {
+        return print("Written and read back. Not saved: a power loss will undo this.\n");
+    }
+    print(&format!(
+        "Written and read back. Saving in {:.1} s.\n",
+        SAVE_DELAY.as_secs_f32()
+    ))?;
+    thread::sleep(SAVE_DELAY);
+    device.save()?;
+    print("Saved.\n")
+}
+
+fn set(changes: &[String], save: bool) -> CommandResult {
+    let mut wanted = Vec::new();
+    for change in changes {
+        let (key, value) = change
+            .split_once('=')
+            .ok_or_else(|| format!("{change:?} is not of the form NAME=VALUE"))?;
+        let setting: Setting = key.parse()?;
+        let raw = setting
+            .parse(value)
+            .map_err(|error| format!("{setting} cannot be set to {value:?}: {error}"))?;
+        wanted.push((setting, raw));
+    }
+
+    let mut device = open(Access::ReadWrite)?;
+    let before = device.read_settings()?;
+    let mut after = before.clone();
+    for &(setting, raw) in &wanted {
+        after.set(setting, raw)?;
+    }
+    let differences = before.differences(&after);
+    if differences.is_empty() {
+        return print("The device already holds these values. Nothing written.\n");
+    }
+    print(&list_differences(&differences))?;
+    write_and_save(&mut device, &after, save)
+}
+
+fn describe_differences(from: &Settings, to: &Settings) -> (usize, String) {
+    let differences = from.differences(to);
+    let unexplained = from.unexplained_differences(to);
+    let mut text = list_differences(&differences);
+    if !unexplained.is_empty() {
+        let offsets: Vec<String> = unexplained
+            .iter()
+            .map(|offset| format!("{offset:#05x}"))
+            .collect();
+        let _ = writeln!(
+            text,
+            "{} bytes outside the known settings differ, at {}",
+            unexplained.len(),
+            offsets.join(" ")
+        );
+    }
+    (differences.len() + unexplained.len(), text)
+}
+
+fn restore(file: &Path, apply: bool, save: bool) -> CommandResult {
+    let report =
+        fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+    let wanted =
+        Settings::from_report(&report).map_err(|error| format!("{}: {error}", file.display()))?;
+    let mut device = open(if apply {
+        Access::ReadWrite
+    } else {
+        Access::ReadOnly
+    })?;
+    let current = device.read_settings()?;
+
+    let (count, text) = describe_differences(&current, &wanted);
+    if count == 0 {
+        return print("The device already matches this file. Nothing written.\n");
+    }
+    print(&text)?;
+    if !apply {
+        return print(&format!(
+            "Nothing written. Add --apply to write these {count} differences.\n"
+        ));
+    }
+    write_and_save(&mut device, &wanted, save)
+}
+
+fn dump(dir: &Path) -> CommandResult {
+    let mut device = open(Access::ReadOnly)?;
+    fs::create_dir_all(dir).map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
+
+    let mut summary = String::new();
+    let status = device.read_status_report(STATUS_TIMEOUT)?;
+    save_file(dir, "input-01.bin", &status, &mut summary)?;
+    let settings = device.read_settings()?;
+    save_file(dir, "feature-03.bin", settings.as_report(), &mut summary)?;
+    print(&summary)
+}

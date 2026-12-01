@@ -499,6 +499,7 @@ impl Config {
             .service
             .start_delay
             .min(coldplate_ipc::MOST_START_DELAY);
+        config.service.wake_hold = config.service.wake_hold.min(coldplate_ipc::MOST_WAKE_HOLD);
         Ok(config)
     }
 

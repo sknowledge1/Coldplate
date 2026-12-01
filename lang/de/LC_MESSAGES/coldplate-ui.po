@@ -247,10 +247,6 @@ msgstr "Ein kurzes, scharfes Lichtband schießt die LEDs entlang."
 msgid "A strip has room for six controllers."
 msgstr "Ein Streifen hat Platz für sechs LED-Steuerungen."
 
-#: crates/coldplate-ui/src/controller/play.rs
-msgid "A test has the block give the test value instead of its value, for the test time, through everything wired to it and into the sensor. It is started here or with a click on the block's symbol, and a click during a test starts it over. It goes on when the window is closed."
-msgstr "Ein Test lässt den Block für die Testzeit den Testwert statt seines Werts ausgeben, durch alles, was mit ihm verbunden ist, bis in den Sensor. Er wird hier oder mit einem Klick auf das Kurzzeichen des Blocks gestartet; ein Klick während eines Tests startet ihn neu. Er läuft weiter, wenn das Fenster geschlossen wird."
-
 #: crates/coldplate-ipc/src/graph.rs
 msgid "A times B."
 msgstr "A mal B."
@@ -260,8 +256,8 @@ msgid "A to the power of B."
 msgstr "A hoch B."
 
 #: crates/coldplate-ipc/src/graph.rs
-msgid "A value of a device or of this computer. While it cannot be read, the fallback value stands in once the fallback time has passed, and from the start until it is first read."
-msgstr "Ein Wert eines Geräts oder dieses Computers. Solange er sich nicht lesen lässt, tritt nach Ablauf der Ersatzwertzeit der Ersatzwert an seine Stelle, ebenso vom Start an, bis er zum ersten Mal gelesen wurde."
+msgid "A value from a device or from this computer."
+msgstr "Ein Wert eines Geräts oder dieses Computers."
 
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "A virtual sensor is a value worked out from other values by blocks you wire together. Press Add to make one."
@@ -279,6 +275,15 @@ msgstr "Über diese Installation"
 #: crates/coldplate-ipc/src/play.rs
 msgid "Absolute"
 msgstr "Absolut"
+
+#. {0} is what the system said went wrong
+#: crates/coldplate-ui/src/controller.rs
+msgid "Access could not be allowed: {0}"
+msgstr "Der Zugriff konnte nicht erlaubt werden: {0}"
+
+#: crates/coldplate-ui/src/controller.rs
+msgid "Access is allowed. If Coldplate does not find the OCTO within a few seconds, unplug it and plug it in again."
+msgstr "Der Zugriff ist erlaubt. Findet Coldplate das OCTO nicht innerhalb weniger Sekunden, ziehen Sie es ab und stecken Sie es wieder ein."
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Account"
@@ -428,6 +433,10 @@ msgstr "Alarm, wenn der Lüfter Leistung, aber keine Drehzahl hat"
 msgid "Alarms"
 msgstr "Alarme"
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Alert delay in seconds"
+msgstr "Verzögerung der Warnungen in Sekunden"
+
 #. a choice of how far back a chart reads: everything the log holds
 #: crates/coldplate-ui/src/logchart.rs
 msgid "All"
@@ -454,6 +463,10 @@ msgstr "Alle laufen"
 msgid "All the colours of the rainbow run along the LEDs."
 msgstr "Alle Farben des Regenbogens laufen die LEDs entlang."
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Allow access"
+msgstr "Zugriff erlauben"
+
 #. a key held with another key, as a keyboard names it
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Alt"
@@ -462,10 +475,10 @@ msgstr "Alt"
 #: crates/coldplate-ui/src/controller.rs
 msgid ""
 "An OCTO is plugged in, but this user is not allowed to open it.\n"
-"Install the udev rule that comes with Coldplate (see the README), then plug the device in again."
+"Allow access installs the udev rule that comes with Coldplate; it asks for an administrator password once."
 msgstr ""
 "Ein OCTO ist angeschlossen, aber dieser Benutzer darf es nicht öffnen.\n"
-"Installieren Sie die udev-Regel, die Coldplate beiliegt (siehe README), und stecken Sie das Gerät dann neu ein."
+"„Zugriff erlauben“ installiert die udev-Regel, die Coldplate beiliegt; dabei wird einmal nach einem Administratorpasswort gefragt."
 
 #: crates/coldplate-engine/src/session.rs
 msgid "An export holds at most {0} values."
@@ -2245,6 +2258,10 @@ msgstr "Schriftgröße {0}"
 msgid "Font weight"
 msgstr "Schriftstärke"
 
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "For the test time, the block gives the test value instead of its real value. Start the test here or by clicking the block's symbol. It keeps running when the window is closed."
+msgstr "Für die Testzeit gibt der Block den Testwert statt seines echten Werts aus. Starten Sie den Test hier oder mit einem Klick auf das Kurzzeichen des Blocks. Er läuft weiter, wenn das Fenster geschlossen wird."
+
 #: crates/coldplate-engine/src/host.rs
 msgid "Free Space"
 msgstr "Freier Speicherplatz"
@@ -3032,6 +3049,10 @@ msgstr[1] "Aufgezeichnet von {0} bis {1}: {n} Messwerte"
 msgid "Logic"
 msgstr "Logik"
 
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Longest interval"
+msgstr "Längstes Intervall"
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Look for new versions automatically"
 msgstr "Automatisch nach neuen Versionen suchen"
@@ -3794,6 +3815,10 @@ msgstr "Ausgabeaktionen"
 msgid "Output actions send e-mails and MQTT messages through the accounts set up here. Passwords stay with the service, in a file only you can read; they are never shown again. Coldplate has no account of its own and talks to no online service."
 msgstr "Ausgabeaktionen senden E-Mails und MQTT-Nachrichten über die hier eingerichteten Konten. Passwörter bleiben beim Dienst, in einer Datei, die nur Sie lesen können; sie werden nie wieder angezeigt. Coldplate hat kein eigenes Konto und verbindet sich mit keinem Onlinedienst."
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Output actions that alert (a message, notification, sound, log line, e-mail or MQTT message, shutting down or restarting) wait this long after the computer wakes, so that a pump still speeding up or a sensor not yet read again does not set them off. One still due afterwards runs then. Nothing that sets the device or its fans waits."
+msgstr "Ausgabeaktionen, die warnen (eine Meldung, Benachrichtigung, ein Ton, eine Protokollzeile, eine E-Mail oder MQTT-Nachricht, Herunterfahren oder Neustarten), warten nach dem Aufwachen des Computers so lange, damit eine Pumpe, die noch anläuft, oder ein noch nicht wieder gelesener Sensor sie nicht auslöst. Eine danach noch fällige wird dann ausgeführt. Was das Gerät oder seine Lüfter einstellt, wartet nicht."
+
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -4445,6 +4470,10 @@ msgstr "Wiederholung alle, s"
 msgid "Run it now"
 msgstr "Jetzt ausführen"
 
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Run time"
+msgstr "Laufzeit"
+
 #. what an output action does to an input value: {0} is the name of one of the input value's actions
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Runs its action \"{0}\""
@@ -4669,6 +4698,10 @@ msgstr "Gemeinsamer Speicher, XML"
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Shift"
 msgstr "Umschalt"
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Shortest interval"
+msgstr "Kürzestes Intervall"
 
 #. puts an event log on the settings page
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -4920,6 +4953,10 @@ msgstr "systemd-Unit starten"
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Start boost: full power until the fan shows a speed signal"
 msgstr "Anlaufhilfe: volle Leistung, bis der Lüfter ein Drehzahlsignal zeigt"
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Start delay"
+msgstr "Startverzögerung"
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Start delay in seconds"
@@ -5348,6 +5385,16 @@ msgstr "Die Farben des Bildschirms des Computers."
 msgid "The colours shift with the sound of the computer."
 msgstr "Die Farben verschieben sich mit dem Ton des Computers."
 
+#. a line of the event log
+#: crates/coldplate-engine/src/session.rs
+msgid "The computer is going to sleep."
+msgstr "Der Computer geht in den Bereitschaftsmodus."
+
+#. a line of the event log; {0} is a number of seconds
+#: crates/coldplate-engine/src/session.rs
+msgid "The computer woke up. Output actions that alert wait {0} s."
+msgstr "Der Computer ist aufgewacht. Ausgabeaktionen, die warnen, warten {0} s."
+
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "The controller's 0 to 100 % is spread over the range between the minimum and the maximum power."
 msgstr "Die 0 bis 100 % des Reglers werden auf den Bereich zwischen Mindest- und Maximalleistung verteilt."
@@ -5408,6 +5455,10 @@ msgstr "Der Download passt nicht zu seiner Prüfsumme und wurde verworfen."
 msgid "The export interval has to be between 1 second and 1 hour."
 msgstr "Das Exportintervall muss zwischen 1 Sekunde und 1 Stunde liegen."
 
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "The fallback value is used while the value cannot be read: at the start, and after it has been missing for the fallback time. At 0 s it is always used."
+msgstr "Der Ersatzwert gilt, solange der Wert nicht gelesen werden kann: beim Start und wenn er die Ersatzwertzeit lang fehlt. Bei 0 s gilt er immer."
+
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "The fan element shows a fan's speed; choose a fan's speed for it."
 msgstr "Das Element „Lüfter“ zeigt die Drehzahl eines Lüfters; wählen Sie dafür die Drehzahl eines Lüfters."
@@ -5448,6 +5499,11 @@ msgstr "Die ersten vier globalen Profile bleiben immer erhalten."
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The first rule in the list whose conditions all hold decides which profile is loaded; when none does, the default profile is. A green dot marks a rule that holds now, a red one a rule that does not, and no dot a rule that was not looked at."
 msgstr "Die erste Regel der Liste, deren Bedingungen alle zutreffen, bestimmt, welches Profil geladen wird; trifft keine zu, wird das Standardprofil geladen. Ein grüner Punkt kennzeichnet eine Regel, die gerade zutrifft, ein roter eine, die nicht zutrifft, und kein Punkt eine Regel, die nicht geprüft wurde."
+
+#. beside a fan's controller source when it is the flow sensor: the device compares the flow with the temperatures of the controller, 10 l/h as 1 °C
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "The flow is read as a temperature: 10 l/h counts as 1 °C"
+msgstr "Der Durchfluss wird als Temperatur gelesen: 10 l/h zählen als 1 °C"
 
 #: crates/coldplate-engine/src/session.rs
 msgid "The global profiles are not set up sensibly."
@@ -5556,6 +5612,10 @@ msgstr "Der Block „Ausgabe“ gehört zum Graphen; löschen Sie stattdessen de
 #: crates/coldplate-ui/src/pages/page_import.rs
 msgid "The page file has nothing on it that Coldplate can show."
 msgstr "Die Seitendatei enthält nichts, was Coldplate anzeigen kann."
+
+#: crates/coldplate-ui/src/controller.rs
+msgid "The password prompt was closed. Nothing was changed."
+msgstr "Die Passwortabfrage wurde geschlossen. Nichts wurde geändert."
 
 #. a line of the event log; {0} is a file, {1} what went wrong
 #: crates/coldplate-engine/src/session.rs
@@ -5853,6 +5913,10 @@ msgstr "Diese Seite wird auf dem Desktop angezeigt. Nehmen Sie sie vom Desktop, 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "This profile"
 msgstr "Dieses Profil"
+
+#: crates/coldplate-ui/src/controller.rs
+msgid "This system has no pkexec to ask for the password. Install the udev rule as the README shows."
+msgstr "Dieses System hat kein pkexec, um nach dem Passwort zu fragen. Installieren Sie die udev-Regel, wie es die README zeigt."
 
 #. a day of the week, shortened, like "Mon"
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -6236,6 +6300,10 @@ msgstr "Verzögerung, s"
 msgid "Waiting for the Coldplate service."
 msgstr "Warten auf den Coldplate-Dienst."
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Waiting for the password…"
+msgstr "Warten auf das Passwort…"
+
 #. the category of an output action, and the level of a line in the logs
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ui/src/controller/play.rs
@@ -6300,6 +6368,11 @@ msgstr "Neuigkeiten"
 msgid "When the OCTO has other settings"
 msgstr "Wenn der OCTO andere Einstellungen hat"
 
+#. a heading on the Service page, above the alert delay after sleep
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "When the computer wakes from sleep"
+msgstr "Wenn der Computer aus der Bereitschaft aufwacht"
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "When the service runs again, switch them on one by one on this page to narrow down the cause. They stay off until then, also after the service starts again."
 msgstr "Wenn der Dienst wieder läuft, schalten Sie sie auf dieser Seite einzeln ein, um die Ursache einzugrenzen. Bis dahin bleiben sie aus, auch wenn der Dienst erneut startet."
@@ -6329,10 +6402,6 @@ msgstr "Der kleinere Wert von A und B."
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "While maintenance mode is on, these switches keep what they are set to and cannot be changed."
 msgstr "Solange der Wartungsmodus an ist, behalten diese Schalter ihre Stellung und lassen sich nicht ändern."
-
-#: crates/coldplate-ui/src/controller/play.rs
-msgid "While the value cannot be read, the fallback value is given instead: from the start until it is first read, and once it has been missing for the fallback time. With a fallback time of 0 the fallback value is always given."
-msgstr "Solange der Wert nicht gelesen werden kann, wird stattdessen der Ersatzwert ausgegeben: vom Start an, bis er zum ersten Mal gelesen wird, und sobald er die Ersatzwertzeit lang fehlt. Bei einer Ersatzwertzeit von 0 wird immer der Ersatzwert ausgegeben."
 
 #. a finish of Coldplate's icon
 #: crates/coldplate-ui/src/icon.rs

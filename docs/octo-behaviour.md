@@ -11,7 +11,8 @@ made-up device of `coldplate --demo` runs on it.
 
 **Power preset.** The fan gets the preset exactly; minimum, maximum and
 "hold minimum power" play no part (limits 20 % and 60 %: a preset of 1 %
-gives 1 %, 100 % gives 100 %).
+gives 1 %, 100 % gives 100 %). open-aqua says otherwise; see "Where other
+projects disagree" in `docs/octo-protocol.md`.
 
 **Curve controller.** The controller output is read off the curve by
 straight lines between the points, held at the first point's power below it
@@ -111,7 +112,9 @@ Chains work; a fan following itself keeps the output it had. Coldplate
 offers only fans with settings of their own, shows a follower's name and
 nothing else, and on choosing the mode sets the follower's flags, minimum
 (3 %), maximum (100 %) and chart speed (2000 rpm) back, since the device
-ignores a follower's limits and its start boost would act unseen.
+ignores a follower's limits and its start boost would act unseen. What the
+Windows software writes there is disputed; see "Where other projects
+disagree" in `docs/octo-protocol.md`.
 
 ## What applies in every mode
 
@@ -140,7 +143,9 @@ back the controller takes over at the next report. "Hold minimum power"
 does not apply: a fallback of 0 % switches the fan off. A power preset has
 no source and never falls back. The 15 seconds count from each software
 sensor's own last real value; "no value" (`0x7FFF`) does not shorten
-them.
+them. A fan whose source is the flow sensor, with no flow meter fitted,
+runs at its fallback power too (reported by open-aqua; the made-up device
+of `--demo` has no flow meter and does the same).
 
 **Controller override.** The host can lay an input offset, an output offset
 and an output scale over each fan's controller:

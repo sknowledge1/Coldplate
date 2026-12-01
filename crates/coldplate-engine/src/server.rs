@@ -25,6 +25,7 @@ use crate::audio::Capture;
 use crate::host::HostSensor;
 use crate::hotkeys::{Keys, Report};
 use crate::session::{Port, Session};
+use crate::sleep::Sleep;
 
 const POLL: Duration = Duration::from_millis(20);
 const RECONNECT_INTERVAL: Duration = Duration::from_secs(3);
@@ -48,6 +49,7 @@ pub enum Command {
         client: u64,
     },
     Hotkeys(Report),
+    Sleep(Sleep),
 }
 
 pub fn bind(path: &Path) -> io::Result<UnixListener> {
@@ -601,6 +603,14 @@ impl Service {
                 self.hub.broadcast(&outcome.broadcast);
             }
             Command::Hotkeys(Report::Note(text)) => self.session.note(&text),
+            Command::Sleep(Sleep::Going(lock)) => {
+                let port = self.port.as_mut().map(|port| port as &mut dyn Port);
+                if let Err(error) = self.session.going_to_sleep(port) {
+                    self.lose_device(&error);
+                }
+                drop(lock);
+            }
+            Command::Sleep(Sleep::Woke) => self.session.woke(),
         }
     }
 

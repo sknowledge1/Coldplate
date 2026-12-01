@@ -2497,6 +2497,22 @@ impl Controller {
                 "After each start, however it was started, the service waits this long before it opens the \
                  device, reads this computer's sensors and runs the automation. It answers the window at once.",
             )),
+            // i18n: a heading on the Service page, above the alert delay after sleep
+            heading_row(&tr("When the computer wakes from sleep")),
+            number_row(
+                "service-wake-hold",
+                &tr("Alert delay in seconds"),
+                f64::from(service.wake_hold),
+                1,
+                0,
+                (0.0, f64::from(coldplate_ipc::MOST_WAKE_HOLD)),
+            ),
+            note_row(&tr(
+                "Output actions that alert (a message, notification, sound, log line, e-mail or MQTT message, \
+                 shutting down or restarting) wait this long after the computer wakes, so that a pump still \
+                 speeding up or a sensor not yet read again does not set them off. One still due afterwards runs \
+                 then. Nothing that sets the device or its fans waits.",
+            )),
         ];
         sync_props(&self.play.service_settings, administration);
         let rows = vec![
@@ -2556,6 +2572,14 @@ impl Controller {
                 };
                 service.start_delay =
                     seconds.clamp(0.0, f64::from(coldplate_ipc::MOST_START_DELAY)) as u32;
+            }
+            "service-wake-hold" => {
+                let Ok(seconds) = text.trim().parse::<f64>() else {
+                    self.refresh_service_settings();
+                    return;
+                };
+                service.wake_hold =
+                    seconds.clamp(0.0, f64::from(coldplate_ipc::MOST_WAKE_HOLD)) as u32;
             }
             "guard" if !locked => service.guard_shutdown = on,
             "module-inputs" if !locked => service.modules.inputs = on,

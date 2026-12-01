@@ -43,6 +43,7 @@ const MOST_DEEDS: usize = 16;
 const SHUTDOWN_GUARD: u64 = 600;
 const SHUTDOWN_STREAK: u32 = 3;
 const MAINTENANCE_HOLD: u64 = 60;
+const SLEEP_GAP: u64 = 5;
 const PUT_BACK_LIMIT: usize = 3;
 const WRITTEN_KEPT: usize = 64;
 const PUT_BACK_SPAN: Duration = Duration::from_secs(600);
@@ -135,6 +136,9 @@ pub struct Session {
     rules_met: Vec<Option<bool>>,
     hold_until: Option<u64>,
     hold_from_next: bool,
+    asleep: bool,
+    woke: bool,
+    alerts_from: Option<u64>,
     seen: Vec<SeenDevice>,
     quit: bool,
     rediscover: bool,
@@ -352,6 +356,9 @@ impl Session {
             rules_met: Vec::new(),
             hold_until: None,
             hold_from_next: false,
+            asleep: false,
+            woke: false,
+            alerts_from: None,
             seen: Vec::new(),
             quit: false,
             rediscover: false,
@@ -1344,6 +1351,7 @@ impl Session {
             settings.language.clear();
         }
         settings.start_delay = settings.start_delay.min(coldplate_ipc::MOST_START_DELAY);
+        settings.wake_hold = settings.wake_hold.min(coldplate_ipc::MOST_WAKE_HOLD);
         let filters = &mut settings.audio.filters;
         let ids: HashSet<u32> = filters.iter().map(|filter| filter.id).collect();
         if filters.len() > MOST_OF_A_KIND
@@ -3113,6 +3121,17 @@ impl Session {
         if std::mem::take(&mut self.hold_from_next) {
             self.hold_until = Some(time + MAINTENANCE_HOLD);
         }
+        let slept = self
+            .history
+            .back()
+            .is_some_and(|last| time > last.time + SLEEP_GAP);
+        if self.asleep && slept {
+            self.asleep = false;
+            self.woke = true;
+        }
+        if std::mem::take(&mut self.woke) {
+            self.alerts_from = Some(time + u64::from(self.config.service.wake_hold));
+        }
         let running = self.config.service.running();
 
         let first_input = host.len();
@@ -3252,6 +3271,7 @@ impl Session {
         }
         if running.outputs {
             let held = self.hold_until.is_some_and(|until| time < until);
+            let alerts_wait = self.asleep || self.alerts_from.is_some_and(|from| time < from);
             let due = {
                 let read = |id: &str| {
                     Source::parse(id, &self.host_sensors, &self.config.software_sensors)
@@ -3265,6 +3285,7 @@ impl Session {
                     &mut self.state.stored.blocks,
                     &mut stored_changed,
                     held,
+                    alerts_wait,
                 )
             };
             let any_ran = !due.is_empty();
@@ -3574,6 +3595,26 @@ impl Session {
             self.save_at = None;
         }
         Ok(())
+    }
+
+    pub fn going_to_sleep(&mut self, port: Option<&mut dyn Port>) -> Result<(), DeviceError> {
+        self.asleep = true;
+        // i18n: a line of the event log
+        self.events.note(&tr("The computer is going to sleep."));
+        match port {
+            Some(port) => self.save_now(port),
+            None => Ok(()),
+        }
+    }
+
+    pub fn woke(&mut self) {
+        self.asleep = false;
+        self.woke = true;
+        // i18n: a line of the event log; {0} is a number of seconds
+        self.events.note(&trf(
+            "The computer woke up. Output actions that alert wait {0} s.",
+            &[&self.config.service.wake_hold],
+        ));
     }
 
     pub fn save_now(&mut self, port: &mut dyn Port) -> Result<(), DeviceError> {
@@ -4406,6 +4447,22 @@ mod tests {
         f.session.save_now(&mut f.port).unwrap();
         assert_eq!(f.port.log, ["write settings", "save"]);
         f.session.save_now(&mut f.port).unwrap();
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        assert_eq!(f.port.log, ["write settings", "save"], "saved once only");
+    }
+
+    #[test]
+    fn going_to_sleep_with_a_save_still_owed_sends_it_at_once() {
+        let mut f = fixture();
+        f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+        assert!(f.port.log.is_empty(), "nothing owed, nothing sent");
+        f.session.woke();
+        f.session
+            .handle(set("fan8.power", 500), Some(&mut f.port), f.start);
+        f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+        assert_eq!(f.port.log, ["write settings", "save"]);
         f.session
             .tick(Some(&mut f.port), f.start + SAVE_DELAY)
             .unwrap();

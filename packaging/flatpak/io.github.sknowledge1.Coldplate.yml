@@ -47,8 +47,10 @@ finish-args:
   # sandbox, as the user would; "Start a systemd unit" calls the user's
   # systemctl; "System log" hands its line to logger where the journal's
   # socket is missing; the settings page opens an event log with the host's
-  # xdg-open; rules for a running program see the user's programs. This
-  # lets the application run commands on the host.
+  # xdg-open; rules for a running program see the user's programs; "Allow
+  # access" installs the udev rule through the host's pkexec, which asks for
+  # an administrator password. This lets the application run commands on
+  # the host.
   - --talk-name=org.freedesktop.Flatpak
 
 build-options:

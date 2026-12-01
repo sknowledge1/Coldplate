@@ -107,6 +107,18 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
 Online accounts and cloud services are left out on purpose. Settings stay
 on the device in its own format, so other software still works with it.
 
+## Access to the device
+
+The device can only be opened once Coldplate's udev rule is installed. If
+it is missing, the device pages say the device is not allowed to be opened
+and offer "Allow access". It installs the rule
+(`packaging/udev/70-coldplate.rules`) to `/etc/udev/rules.d`, reloads the
+rules and applies them to what is plugged in, asking once for an
+administrator password through `pkexec`. The Flatpak runs `pkexec` outside
+the sandbox through `flatpak-spawn --host`. If the device is still not
+found after a few seconds, unplug it and plug it in again. The AppImage's
+`--install-udev-rule` does the same from a terminal.
+
 ## The service
 
 - The kernel's `aquacomputer_d5next` driver keeps working, so `sensors`
@@ -136,9 +148,15 @@ desktop's shortcut settings. Where a desktop cannot be asked, bind
 page shows the commands). Hotkeys that show desktop pages need the window
 running, open or in the tray.
 
-In the Flatpak, "Run a command", "Start a systemd unit" and rules for a
-running program reach outside the sandbox through
+In the Flatpak, "Run a command", "Start a systemd unit", rules for a
+running program and "Allow access" reach outside the sandbox through
 `--talk-name=org.freedesktop.Flatpak`.
+
+When the computer goes to sleep, the service tells the device at once to
+keep settings it has just written. After waking it checks the device's
+settings as after any restart, and output actions that alert wait for a
+while (15 s, the alert delay on the Service page); see
+[automation-behaviour.md](automation-behaviour.md).
 
 ## The command line
 
@@ -163,5 +181,38 @@ writes and saves the changes, so the window shows them and `--no-save` is
 refused: stop the service to try a change without saving it. `feed`,
 `override` and `info` need the service stopped.
 
+`set`, `restore --apply` and `override` leave the fans you marked as pumps
+in Coldplate alone, and any fan whose settings such a pump uses, unless
+`--force` is given. The marks are read from `engine.toml`, the Flatpak's
+too. Without marks they change any fan.
+
 The report of `probe` can be posted as it is: serial numbers are left out
 of it unless `--with-serial` is given.
+
+### Other devices
+
+These commands were built from other projects' work and are not yet tested
+on real hardware (see [TESTED.md](../TESTED.md)). Each prints a line saying
+so before it writes anything.
+
+```sh
+coldplatectl quadro status|get|set|dump|restore
+coldplatectl highflow status|get|set|name|dump|restore|reset-volume
+coldplatectl farbwerk360 status|get|set|dump|restore
+coldplatectl d5next status|get|dump          # only reads
+coldplatectl aquaero get|set                 # PWM or DC per output
+```
+
+- **QUADRO:** any of its outputs may drive a pump, so `set` and `restore`
+  refuse a minimum, maximum or fallback power, a power preset or a curve
+  point below 20 %, and switching off "hold minimum power", unless
+  `--force` is given.
+- **high flow NEXT:** changing the signal output, a USB current above
+  500 mA, or an alarm that would be raised at once needs `--force`.
+- **D5 NEXT:** it drives a pump, so Coldplate only reads it for now.
+- **aquaero:** switching an output to DC needs `--force`, since a pump or
+  fan that needs PWM can stop.
+
+The protocol notes are in `docs/quadro-protocol.md`,
+`docs/highflow-protocol.md`, `docs/farbwerk360-protocol.md`,
+`docs/d5next-protocol.md` and `docs/aquaero-protocol.md`.

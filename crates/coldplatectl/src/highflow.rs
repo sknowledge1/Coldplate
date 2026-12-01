@@ -1,0 +1,495 @@
+// Parts of this file are derived from aqdctl (https://github.com/detrophy/aqdctl,
+// commit 7283d18), Copyright (C) 2026 detrophy, licensed GPL-3.0-or-later.
+
+use std::error::Error;
+use std::fmt::Write as _;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use clap::Subcommand;
+use coldplate_device::highflow::{HighFlow, SAVE_DELAY};
+use coldplate_proto::highflow::{
+    Difference, FIRMWARE_REPORTED, NameSlot, Names, Setting, Settings, Status,
+    alarms_firing_at_once,
+};
+
+use crate::{Access, CommandResult, STATUS_TIMEOUT, print, save_file};
+
+const UNTESTED: &str = "Note: Coldplate's high flow NEXT support is not yet tested on real \
+                        hardware; it follows aqdctl, which checked these writes only against \
+                        recordings of the Windows software.\n";
+const RESET_CHECK_TIME: Duration = Duration::from_secs(4);
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// Print the current readings of the connected high flow NEXT
+    Status,
+    /// Print the settings and names stored on the high flow NEXT
+    Get {
+        /// Only print entries whose name contains this text
+        filter: Option<String>,
+    },
+    /// Change settings, for example: alarm.flow=on alarm.flow.limit=60
+    Set {
+        #[arg(required = true, value_name = "NAME=VALUE")]
+        changes: Vec<String>,
+        /// Do not make the device keep the change across a power loss
+        #[arg(long)]
+        no_save: bool,
+        /// Write a change that can cut the computer's power, draw more than
+        /// 500 mA from USB or raise an alarm at once
+        #[arg(long)]
+        force: bool,
+    },
+    /// Change stored names, for example: internal="Cold plate". Names are
+    /// always saved
+    Name {
+        #[arg(required = true, value_name = "SLOT=TEXT")]
+        names: Vec<String>,
+    },
+    /// Save the raw status, settings and names reports to a folder
+    Dump {
+        /// Folder to write the reports into; created if missing
+        dir: PathBuf,
+    },
+    /// Write a saved settings report back to the high flow NEXT
+    Restore {
+        /// Settings report as saved by `dump` (feature-03.bin)
+        file: PathBuf,
+        /// Actually write; without this the changes are only listed
+        #[arg(long)]
+        apply: bool,
+        /// Do not make the device keep the change across a power loss
+        #[arg(long)]
+        no_save: bool,
+        /// Write a change that can cut the computer's power, draw more than
+        /// 500 mA from USB or raise an alarm at once
+        #[arg(long)]
+        force: bool,
+    },
+    /// Set the volume counter, its impulse count and its time to 0. This
+    /// cannot be undone
+    ResetVolume {
+        /// Really reset the counter; without this it is only shown
+        #[arg(long)]
+        yes: bool,
+    },
+}
+
+pub fn run(command: Command) -> CommandResult {
+    match command {
+        Command::Status => status(),
+        Command::Get { filter } => get(filter.as_deref()),
+        Command::Set {
+            changes,
+            no_save,
+            force,
+        } => set(&changes, !no_save, force),
+        Command::Name { names } => name(&names),
+        Command::Dump { dir } => dump(&dir),
+        Command::Restore {
+            file,
+            apply,
+            no_save,
+            force,
+        } => restore(&file, apply, !no_save, force),
+        Command::ResetVolume { yes } => reset_volume(yes),
+    }
+}
+
+fn open(access: Access) -> Result<HighFlow, Box<dyn Error>> {
+    let nodes = HighFlow::find()?;
+    let Some(node) = nodes.first() else {
+        return Err("no high flow NEXT is connected".into());
+    };
+    let opened = match access {
+        Access::ReadOnly => HighFlow::open_read_only(node),
+        Access::ReadWrite => HighFlow::open_read_write(node),
+    };
+    opened.map_err(|error| {
+        if error.kind() == io::ErrorKind::PermissionDenied {
+            format!(
+                "no permission to open {}. Install the Coldplate udev rule \
+                 (packaging/udev/install-udev-rule.sh) and try again",
+                node.display()
+            )
+            .into()
+        } else {
+            format!("cannot open {}: {error}", node.display()).into()
+        }
+    })
+}
+
+fn wrapped(text: &str) -> String {
+    let mut out = String::new();
+    let mut line = 0;
+    for word in text.split_whitespace() {
+        if line > 0 && line + 1 + word.len() > 78 {
+            out.push('\n');
+            line = 0;
+        } else if line > 0 {
+            out.push(' ');
+            line += 1;
+        }
+        out.push_str(word);
+        line += word.chars().count();
+    }
+    out.push('\n');
+    out
+}
+
+fn hundredths(value: impl Into<i32>) -> String {
+    let value: i32 = value.into();
+    format!("{:.2}", f64::from(value) / 100.0)
+}
+
+fn tenths(value: impl Into<i32>) -> String {
+    let value: i32 = value.into();
+    format!("{:.1}", f64::from(value) / 10.0)
+}
+
+fn duration(seconds: u32) -> String {
+    let (days, rest) = (seconds / 86_400, seconds % 86_400);
+    format!(
+        "{days} d {:02}:{:02}:{:02}",
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60
+    )
+}
+
+fn counters(status: &Status) -> String {
+    format!(
+        "{} l, {} impulses, {} since the last reset",
+        status.volume_litres,
+        status.impulses,
+        duration(status.since_reset_seconds)
+    )
+}
+
+fn status() -> CommandResult {
+    let mut device = open(Access::ReadOnly)?;
+    let status = device.read_status(STATUS_TIMEOUT)?;
+    let reading = |value: Option<String>, unit: &str| {
+        value.map_or_else(
+            || "no reading".to_string(),
+            |value| format!("{value} {unit}"),
+        )
+    };
+
+    let mut text = String::new();
+    write!(
+        text,
+        "high flow NEXT on {}, firmware {}",
+        device.path().display(),
+        status.firmware
+    )?;
+    if status.firmware != FIRMWARE_REPORTED {
+        write!(text, " (aqdctl's work was done on {FIRMWARE_REPORTED})")?;
+    }
+    text.push('\n');
+    writeln!(
+        text,
+        "Flow:                  {}",
+        reading(status.flow_decilitres_per_hour.map(tenths), "l/h")
+    )?;
+    writeln!(
+        text,
+        "Internal temperature:  {}",
+        reading(status.internal.map(|t| hundredths(t.0)), "°C")
+    )?;
+    writeln!(
+        text,
+        "External temperature:  {}",
+        status.external.map_or_else(
+            || "not connected".to_string(),
+            |t| format!("{} °C", hundredths(t.0))
+        )
+    )?;
+    writeln!(
+        text,
+        "Water quality:         {}",
+        reading(status.water_quality_centipercent.map(hundredths), "%")
+    )?;
+    writeln!(
+        text,
+        "Conductivity:          {}",
+        reading(status.conductivity_deci_microsiemens.map(tenths), "µS/cm")
+    )?;
+    writeln!(
+        text,
+        "Power dissipation:     {}",
+        status.power().map_or_else(
+            || "needs the external sensor".to_string(),
+            |watts| format!("{watts} W")
+        )
+    )?;
+    writeln!(
+        text,
+        "Supply:                {}, USB {}",
+        reading(status.supply_centivolts.map(hundredths), "V"),
+        reading(status.usb_supply_centivolts.map(hundredths), "V")
+    )?;
+    writeln!(text, "Volume counter:        {}", counters(&status))?;
+    print(&text)
+}
+
+fn shown(setting: Setting, raw: i32) -> String {
+    match setting.unit() {
+        "" => setting.format(raw),
+        unit => format!("{} {unit}", setting.format(raw)),
+    }
+}
+
+fn get(filter: Option<&str>) -> CommandResult {
+    let device = open(Access::ReadOnly)?;
+    let settings = device.read_settings()?;
+    let names = device.read_names()?;
+    let wanted = |key: &str| filter.is_none_or(|filter| key.contains(filter));
+
+    let mut text = String::new();
+    for setting in Setting::all() {
+        let key = setting.to_string();
+        if wanted(&key) {
+            writeln!(text, "{key} = {}", shown(setting, settings.get(setting)))?;
+        }
+    }
+    for slot in NameSlot::all() {
+        let key = format!("name.{slot}");
+        if wanted(&key) {
+            writeln!(text, "{key} = {:?}", names.get(slot))?;
+        }
+    }
+    print(&text)
+}
+
+fn list_differences(differences: &[Difference]) -> String {
+    let mut text = String::new();
+    for difference in differences {
+        let setting = difference.setting;
+        let _ = writeln!(
+            text,
+            "{setting}: {} -> {}",
+            shown(setting, difference.from),
+            shown(setting, difference.to)
+        );
+    }
+    text
+}
+
+fn describe_differences(from: &Settings, to: &Settings) -> (usize, String) {
+    let differences = from.differences(to);
+    let unexplained = from.unexplained_differences(to);
+    let mut text = list_differences(&differences);
+    if !unexplained.is_empty() {
+        let offsets: Vec<String> = unexplained
+            .iter()
+            .map(|offset| format!("{offset:#05x}"))
+            .collect();
+        let _ = writeln!(
+            text,
+            "{} bytes outside the known settings differ, at {}",
+            unexplained.len(),
+            offsets.join(" ")
+        );
+    }
+    (differences.len() + unexplained.len(), text)
+}
+
+fn check_risks(
+    device: &mut HighFlow,
+    before: &Settings,
+    after: &Settings,
+    force: bool,
+) -> CommandResult {
+    let mut warnings: Vec<String> = before
+        .risks(after)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    if !alarms_firing_at_once(before, after, &Status::default()).is_empty() {
+        match device.read_status(STATUS_TIMEOUT) {
+            Ok(status) => warnings.extend(
+                alarms_firing_at_once(before, after, &status)
+                    .iter()
+                    .map(ToString::to_string),
+            ),
+            Err(error) => warnings.push(format!(
+                "An alarm is switched on or its limit moved, but the readings it would see \
+                 are unknown: {error}."
+            )),
+        }
+    }
+    if warnings.is_empty() {
+        return Ok(());
+    }
+    let mut text = String::new();
+    for warning in &warnings {
+        text.push_str(&wrapped(&format!("WARNING: {warning}")));
+    }
+    if !force {
+        print(&text)?;
+        return Err("nothing written. Add --force to write it anyway".into());
+    }
+    text.push_str("--force is given, so it is written anyway.\n");
+    print(&text)
+}
+
+fn finish_write(device: &mut HighFlow, save: bool) -> CommandResult {
+    if !save {
+        return print("Written and read back. Not saved: a power loss will undo this.\n");
+    }
+    print(&format!(
+        "Written and read back. Saving in {:.1} s.\n",
+        SAVE_DELAY.as_secs_f32()
+    ))?;
+    thread::sleep(SAVE_DELAY);
+    device.save()?;
+    print("Saved.\n")
+}
+
+fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
+    let mut wanted = Vec::new();
+    for change in changes {
+        let (key, value) = change
+            .split_once('=')
+            .ok_or_else(|| format!("{change:?} is not of the form NAME=VALUE"))?;
+        let setting: Setting = key.parse()?;
+        let raw = setting
+            .parse(value)
+            .map_err(|error| format!("{setting} cannot be set to {value:?}: {error}"))?;
+        wanted.push((setting, raw));
+    }
+
+    let mut device = open(Access::ReadWrite)?;
+    let before = device.read_settings()?;
+    let mut after = before.clone();
+    for &(setting, raw) in &wanted {
+        after.set(setting, raw)?;
+    }
+    let differences = before.differences(&after);
+    if differences.is_empty() {
+        return print("The device already holds these values. Nothing written.\n");
+    }
+    let problems: Vec<String> = before
+        .new_problems(&after)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    if !problems.is_empty() {
+        return Err(format!("nothing written: {}", problems.join("; ")).into());
+    }
+    check_risks(&mut device, &before, &after, force)?;
+    print(UNTESTED)?;
+    print(&list_differences(&differences))?;
+    device.write_settings(&after)?;
+    finish_write(&mut device, save)
+}
+
+fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>, Box<dyn Error>> {
+    let mut after = before.clone();
+    let mut text = String::new();
+    for &(slot, new_name) in wanted {
+        let old_name = before.get(slot);
+        after
+            .set(slot, new_name)
+            .map_err(|error| format!("{slot} cannot be named {new_name:?}: {error}"))?;
+        if old_name != new_name {
+            writeln!(text, "name.{slot}: {old_name:?} -> {new_name:?}")?;
+        }
+    }
+    if after == *before {
+        print("The device already holds these names. Nothing written.\n")?;
+        return Ok(None);
+    }
+    print(UNTESTED)?;
+    print(&text)?;
+    Ok(Some(after))
+}
+
+fn name(names: &[String]) -> CommandResult {
+    let mut wanted = Vec::new();
+    for entry in names {
+        let (key, text) = entry
+            .split_once('=')
+            .ok_or_else(|| format!("{entry:?} is not of the form SLOT=TEXT"))?;
+        wanted.push((key.parse::<NameSlot>()?, text));
+    }
+    let mut device = open(Access::ReadWrite)?;
+    let Some(after) = renamed(&device.read_names()?, &wanted)? else {
+        return Ok(());
+    };
+    device.write_names(&after)?;
+    finish_write(&mut device, true)
+}
+
+fn dump(dir: &Path) -> CommandResult {
+    let mut device = open(Access::ReadOnly)?;
+    fs::create_dir_all(dir).map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
+
+    let mut summary = String::new();
+    let status = device.read_status_report(STATUS_TIMEOUT)?;
+    save_file(dir, "input-01.bin", &status, &mut summary)?;
+    let settings = device.read_settings()?;
+    save_file(dir, "feature-03.bin", settings.as_report(), &mut summary)?;
+    let names = device.read_names()?;
+    save_file(dir, "feature-08.bin", names.as_report(), &mut summary)?;
+    print(&summary)
+}
+
+fn restore(file: &Path, apply: bool, save: bool, force: bool) -> CommandResult {
+    let report =
+        fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+    let wanted =
+        Settings::from_report(&report).map_err(|error| format!("{}: {error}", file.display()))?;
+    let mut device = open(if apply {
+        Access::ReadWrite
+    } else {
+        Access::ReadOnly
+    })?;
+    let current = device.read_settings()?;
+
+    let (count, text) = describe_differences(&current, &wanted);
+    if count == 0 {
+        return print("The device already matches this file. Nothing written.\n");
+    }
+    print(&text)?;
+    if !apply {
+        return print(&format!(
+            "Nothing written. Add --apply to write these {count} differences.\n"
+        ));
+    }
+    check_risks(&mut device, &current, &wanted, force)?;
+    print(UNTESTED)?;
+    device.write_settings(&wanted)?;
+    finish_write(&mut device, save)
+}
+
+fn reset_volume(yes: bool) -> CommandResult {
+    let mut device = open(if yes {
+        Access::ReadWrite
+    } else {
+        Access::ReadOnly
+    })?;
+    let before = device.read_status(STATUS_TIMEOUT)?;
+    print(&format!(
+        "Volume counter: {}.\nA reset sets all three to 0. It cannot be undone.\n",
+        counters(&before)
+    ))?;
+    if !yes {
+        return Err("nothing sent. Add --yes to reset the volume counter".into());
+    }
+    print(UNTESTED)?;
+    device.reset_volume()?;
+    let until = Instant::now() + RESET_CHECK_TIME;
+    while Instant::now() < until {
+        let after = device.read_status(STATUS_TIMEOUT)?;
+        if after.volume_litres == 0 && after.since_reset_seconds < 10 {
+            return print(&format!("Reset. Volume counter: {}.\n", counters(&after)));
+        }
+    }
+    Err("the reset was sent, but no status report since shows the counter at 0".into())
+}

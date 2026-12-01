@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use coldplate_ipc::graph::{Kind, Runner, World};
-use coldplate_ipc::{GlobalProfiles, OutputAction, RuleCondition, VirtualSensor};
+use coldplate_ipc::{Action, GlobalProfiles, OutputAction, RuleCondition, VirtualSensor};
 
 use crate::config::Automation;
 
@@ -50,6 +50,20 @@ impl World for Scope<'_> {
         self.stored.insert(format!("{}/{block}", self.owner), value);
         *self.changed = true;
     }
+}
+
+fn alerts(action: &Action) -> bool {
+    matches!(
+        action,
+        Action::Sound { .. }
+            | Action::Popup { .. }
+            | Action::Notification { .. }
+            | Action::Log { .. }
+            | Action::Journal { .. }
+            | Action::Email { .. }
+            | Action::Mqtt { .. }
+            | Action::Computer { .. }
+    )
 }
 
 pub struct Runtime {
@@ -186,6 +200,7 @@ impl Runtime {
         stored: &mut BTreeMap<String, f64>,
         changed: &mut bool,
         held: bool,
+        alerts_wait: bool,
     ) -> Vec<(usize, f64)> {
         let mut due = Vec::new();
         for (index, action) in actions.iter().enumerate() {
@@ -216,7 +231,7 @@ impl Runtime {
                 continue;
             };
             let since = *state.high_since.get_or_insert(time);
-            if time < since + u64::from(action.delay) {
+            if time < since + u64::from(action.delay) || (alerts_wait && alerts(&action.action)) {
                 continue;
             }
             let again = match state.ran_at {

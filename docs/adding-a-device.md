@@ -70,10 +70,13 @@ for `--demo`; a new device needs the same.
 
 Once its pages work, set the device's entry in `devices.rs` to
 `Support::Full`, and say in the README what was tested on which firmware.
+Add what you built to `TESTED.md`: ✅ for what you tried on the device,
+🧪 for the rest.
 
 ## Safety
 
 A wrong write can stop a pump. Until a device's limits are known, build only
-the reading side. When you start writing: one setting at a time, on an output
-nothing depends on, read back after every write, and restore the saved
-settings at the end.
+the reading side, unless another project's working code shows how it writes;
+then build it and mark it 🧪 in `TESTED.md`. When you try writing on a device:
+one setting at a time, on an output nothing depends on, read back after every
+write, and restore the saved settings at the end.

@@ -191,7 +191,11 @@ socket or the Flatpak's (`coldplate_ipc::socket_paths`), `set`, `name` and
 `restore --apply` take the settings or names from it and send the change as
 the window's requests (`set-settings`, `set-name`, `write-settings`), so the
 service's copy and its restart watch know the write; `--no-save` is refused.
-Without a service it writes and saves the report itself.
+Without a service it writes and saves the report itself. Before `set`,
+`restore --apply` or `override` changes a fan, it reads `pump_outputs` from
+`engine.toml` (the plain one and the Flatpak's) and refuses, unless given
+`--force`, to touch a fan marked as a pump on that serial number or a fan
+whose settings such a pump uses.
 
 ## The device is watched for restarts
 
@@ -223,6 +227,14 @@ compares, `Session::watch_device` acts).
 - The notice names every pump output (by name or by the user's word on the fan
   page) whose lowest possible power under the device's settings is below the
   profile's minimum.
+- **Sleep.** The service follows logind's `PrepareForSleep` signal on the
+  system bus (`sleep.rs`), holding a delay lock while the computer is awake.
+  When the computer is about to sleep, an owed save is sent at once and the
+  lock let go, so settings written in the last 3.8 seconds survive a suspend
+  that cuts the device's power. Nothing else is needed after waking: a device
+  that lost power has started again, and the checks above compare all its
+  settings, RGBpx included, with the profile. Alerting output actions wait for
+  a while after waking; see `docs/automation-behaviour.md`.
 
 ## How Coldplate handles the OCTO's features
 

@@ -1,16 +1,24 @@
 # Contributing to Coldplate
 
-Coldplate sets up one device fully so far, the OCTO. It recognises the
-other Aqua Computer devices by name and waits for people who own them.
 Issues and pull requests are welcome, for devices and for everything else.
 
-## Getting a device supported
+**In short:**
 
-Nobody can build support for a device they cannot plug in. If you own one
-that Coldplate only recognises, this is how you can help, from the least
-effort to the most.
+- Code from other open-source projects is welcome if its licence allows it.
+  If that project says a feature works, you can build it here too.
+- Mark anything not yet tested on real hardware as 🧪 in
+  [`TESTED.md`](TESTED.md).
+- Nothing from Aqua Computer's own software.
+- No recordings, dumps or screenshots of your device in the repository.
 
-1. **Send a report.** Run
+## Help with a device
+
+Coldplate fully supports the OCTO and recognises the other Aqua Computer
+devices. If you own one of the others, you can help in three ways. The
+first takes the least effort.
+
+1. **Send a report.** Run this. It only reads, and leaves out your serial
+   number:
 
    ```sh
    coldplatectl probe
@@ -18,70 +26,66 @@ effort to the most.
    flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate probe
    ```
 
-   It reads what each device says about itself and prints it. It writes
-   nothing to any device. Open an issue with the "Device support" form and
-   attach the output. It leaves out your device's serial number, so it can
-   be posted as it is.
+   Open an issue with the "Device support" form and attach the output.
 
-2. **Say what the numbers mean.** A report is a row of bytes. If you can tell
-   which reading is which (the water temperature is 31.4 °C, fan 2 turns at
-   900 rpm), write that into the issue: one report with a handful of known
-   values is often enough to find where they sit.
+2. **Say what the numbers mean.** If you know some of the readings (water
+   at 31.4 °C, fan 2 at 900 rpm), write them in the issue. A few known
+   values are often enough to find where they sit.
 
-3. **Write the code.** `docs/adding-a-device.md` describes where a device's
-   report layouts, its transport and its pages go, and what the OCTO's look
-   like as a model.
+3. **Write the code.** [`docs/adding-a-device.md`](docs/adding-a-device.md)
+   shows where everything goes. You don't need to own the device if
+   another project's working code shows how it works; it stays 🧪 until an
+   owner tests it.
 
-## What a contribution must not contain
+## Using other projects' work
 
-- No recordings, dumps or screenshots in the repository. Describe what you
-  measured; keep the raw material with you. Tests use made-up serial
-  numbers.
+If another project says a feature works, you can build it in Coldplate
+without testing it first. Then:
 
-## Code and other material from elsewhere
+1. Add it to [`TESTED.md`](TESTED.md), marked 🧪, with the project's name.
+2. Once someone has tried it on real hardware, change the mark to ✅.
 
-Code, pictures and texts from other projects are welcome, as long as their
-licence lets Coldplate use them.
+### Licences
 
-- **Fine:** MIT, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Apache-2.0,
-  MPL-2.0, LGPL-2.1, LGPL-3.0, GPL-2.0-or-later, GPL-3.0, Unlicense,
-  CC0-1.0 and public domain. For pictures and texts, also CC-BY-4.0 and
-  CC-BY-SA-4.0.
-- **Not allowed:** code with no licence at all (that means all rights
-  reserved, even when it is public on GitHub), GPL-2.0-only,
-  non-commercial or no-derivatives licences such as CC-BY-NC and CC-BY-ND,
-  source-available licences such as BUSL and SSPL, and anything
-  proprietary.
-- **Not sure?** Ask in the issue or pull request before you build on it.
+| | Licences |
+|---|---|
+| ✅ **Fine** | MIT, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, Apache-2.0, MPL-2.0, LGPL-2.1, LGPL-3.0, GPL-2.0-or-later, GPL-3.0, Unlicense, CC0-1.0, public domain. For pictures and texts also CC-BY-4.0 and CC-BY-SA-4.0. |
+| ❌ **Not allowed** | No licence at all (that means all rights reserved, even on GitHub), GPL-2.0-only, non-commercial or no-derivatives (CC-BY-NC, CC-BY-ND), source-available (BUSL, SSPL), proprietary. |
+| ❓ **Not sure?** | Ask in the issue or pull request before you build on it. |
 
-When you take something:
+### When you take code, pictures or texts
 
-- Keep its copyright and licence notice, at the top of the file, or next
-  to the part you took if you took only a part.
-- Say in the pull request where it came from (a link and the commit) and
-  under which licence.
-- Add it to `CREDITS.md`.
-- Only send what you have the right to send: your own work, or work under
-  one of the licences above.
+- Keep its copyright and licence notice at the top of the file, or next to
+  the part you took.
+- In the pull request, link the project and commit, and name the licence.
+- Add it to [`CREDITS.md`](CREDITS.md).
 
-Nothing from Aqua Computer:
+Facts about the USB protocol aren't code: you can use them however you
+learnt them, from your own device or another project's notes. Write them
+in your own words and say where they came from.
 
-- No code, firmware, pictures, icons, sounds, fonts, texts or translations
-  from Aqua Computer's software or website, and nothing worked out by
-  decompiling or disassembling their software.
-- What a device sends and accepts over USB is fine to use, however you
-  learnt it: recorded on your own hardware or read in another project's
-  notes. Write such facts in your own words and say where they came from.
+## Nothing from Aqua Computer
 
-## Changing the device's settings while you work
+No code, firmware, pictures, icons, sounds, fonts, texts or translations
+from Aqua Computer's software or website. Nothing worked out by
+decompiling or disassembling their software.
 
-Coldplate writes to cooling hardware. While trying things out:
+## Never in the repository
 
-- Work on an output nothing depends on. Never experiment on the output that
-  drives a pump.
+- Recordings, dumps or screenshots of your device. Describe what you
+  measured, and keep the raw files yourself.
+- Real serial numbers. Tests use made-up ones.
+
+## Testing on a real device
+
+Coldplate controls cooling hardware, and a wrong setting can stop a pump.
+
 - Save the device's settings first (`coldplatectl dump <folder>` for the
-  OCTO) and put them back when you are done.
+  OCTO), and restore them when you are done.
+- Try things on an output nothing depends on. **Never on the pump's
+  output.**
 - Read back what you wrote and compare.
+- Afterwards, update [`TESTED.md`](TESTED.md).
 
 ## Before you open a pull request
 
@@ -93,23 +97,22 @@ tools/dev cargo test --workspace
 python3 tools/extract-texts.py --check
 ```
 
-- Tests are kept to a minimum: they guard what is written to the device,
-  the recorded protocol bytes and the pump and restart safety rules. A
-  change to any of those comes with a test; other changes do not need one.
-  The service is tested against a stand-in for the device, without hardware.
-- Comments are kept to a minimum too: translator notes (`// i18n:`),
-  `// SAFETY:` notes, the copyright and licence notices of code taken from
-  elsewhere, and a one-line note only where code would mislead without it.
-- `target/release/coldplate --demo` runs the window against a made-up
-  device. Run the real window only from an installed package: a window
-  started from the source tree would start a second service.
-- Say in the pull request what you tested on real hardware and what you
-  could not.
-- If a tool wrote part of the change, such as an AI model, say so.
+- **Tests** only for what is written to the device, the recorded protocol
+  bytes, and the pump and restart safety rules. Changing one of those
+  needs a test; other changes don't. Tests run against a stand-in for
+  the device, without hardware.
+- **Comments** only for translators (`// i18n:`), `// SAFETY:` notes, the
+  notices of code taken from elsewhere, and a one-line note where the code
+  would mislead without it.
+- **Trying the window:** run `target/release/coldplate --demo` (a made-up
+  device). Run the real window only from an installed package. Started
+  from the source tree, it would start a second service.
+- **In the pull request**, say what you tested on real hardware and what
+  you couldn't, and whether a tool such as an AI model wrote part of it.
 
 ## Licence
 
-Coldplate is under the GNU General Public License, version 3 or later. By
-contributing you agree that your own work in a contribution is under the
-same licence. Material taken from elsewhere keeps its own licence, which
-must be one of those listed above.
+Coldplate is under the GNU General Public License, version 3 or later. Your
+own work in a contribution is under the same licence. Material from
+elsewhere keeps its own licence, which must be one of those in the table
+above.

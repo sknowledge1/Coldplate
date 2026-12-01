@@ -437,6 +437,7 @@ impl Controller {
             on_make_curve,
             |this, from, to, low, high, shape| this.make_curve(from, to, low, high, shape)
         );
+        connect!(c, octo, on_allow_access, |this| this.allow_access());
         let app = window.global::<App>();
         connect!(c, app, on_dismiss_problem, |this| this.problem(""));
         connect!(c, app, on_stop_service, |this| this.stop_service());
@@ -1368,6 +1369,7 @@ impl Controller {
         match usize::try_from(raw) {
             Ok(index @ 0..=3) => TemperatureSensor::new(index)
                 .map(|sensor| names.get(NameSlot::TemperatureSensor(sensor))),
+            Ok(4) => Some(names.get(NameSlot::Flow)),
             Ok(index @ 5..=20) => SoftwareSensor::new(index - 5)
                 .map(|sensor| names.get(NameSlot::SoftwareSensor(sensor))),
             _ => None,
@@ -1386,6 +1388,7 @@ impl Controller {
         let status = self.latest()?;
         match usize::try_from(raw).ok()? {
             index @ 0..=3 => status.temperatures[index].map(|value| value.0),
+            4 => Some(i16::try_from(status.flow_decilitres_per_hour).unwrap_or(i16::MAX)),
             index @ 5..=20 => status.software_sensors[index - 5].map(|value| value.0),
             _ => None,
         }
@@ -1396,16 +1399,58 @@ impl Controller {
             Ok(index @ 5..=20) => SoftwareSensor::new(index - 5)
                 .map_or_else(String::new, |sensor| self.software_value(sensor)),
             Ok(0..=3) => self.device_temperature_text(self.source_raw(raw).map(i32::from)),
+            Ok(4) => self.latest().map_or_else(String::new, |status| {
+                self.device_flow_text(status.flow_decilitres_per_hour)
+            }),
             _ => String::new(),
         }
     }
 
     fn refresh_device_problem(&self) {
         if let (Some(reason), Some(window)) = (&self.device_problem, self.window.upgrade()) {
-            window
-                .global::<Octo>()
-                .set_problem(device_problem_text(reason).into());
+            let octo = window.global::<Octo>();
+            octo.set_problem(device_problem_text(reason).into());
+            octo.set_access_denied(access_denied(reason));
         }
+    }
+
+    fn allow_access(&mut self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let octo = window.global::<Octo>();
+        if octo.get_allowing_access() {
+            return;
+        }
+        octo.set_allowing_access(true);
+        octo.set_access_note(SharedString::new());
+        let weak = window.as_weak();
+        let sandboxed = std::env::var_os("FLATPAK_ID").is_some();
+        std::thread::spawn(move || {
+            let outcome = crate::access::allow(sandboxed);
+            let _ = weak.upgrade_in_event_loop(move |window| {
+                let note = match outcome {
+                    Ok(()) => tr(
+                        "Access is allowed. If Coldplate does not find the OCTO within a few seconds, \
+                         unplug it and plug it in again.",
+                    ),
+                    Err(crate::access::Refused::PromptClosed) => {
+                        tr("The password prompt was closed. Nothing was changed.")
+                    }
+                    Err(crate::access::Refused::NoPkexec) => tr(
+                        "This system has no pkexec to ask for the password. Install the udev rule as \
+                         the README shows.",
+                    ),
+                    Err(crate::access::Refused::Failed(said)) => {
+                        // i18n: {0} is what the system said went wrong
+                        trf("Access could not be allowed: {0}", &[&said])
+                    }
+                };
+                let octo = window.global::<Octo>();
+                octo.set_allowing_access(false);
+                octo.set_access_note(note.into());
+            });
+        });
     }
 
     pub fn refresh_static(&mut self) {
@@ -1576,6 +1621,11 @@ impl Controller {
             });
         }
         let flow = status.map_or(0, |status| status.flow_decilitres_per_hour);
+        sources.push(SourceChoice {
+            raw: 4,
+            name: names.get(NameSlot::Flow).into(),
+            value: self.device_flow_text(flow).into(),
+        });
         sensors.push(SensorInfo {
             slot: NameSlot::Flow.to_string().into(),
             kind: 1,
@@ -1880,11 +1930,15 @@ fn version_numbers(version: &str) -> Vec<u32> {
         .collect()
 }
 
+fn access_denied(reason: &str) -> bool {
+    reason.contains("ermission denied")
+}
+
 fn device_problem_text(reason: &str) -> String {
-    if reason.contains("ermission denied") {
+    if access_denied(reason) {
         tr(
             "An OCTO is plugged in, but this user is not allowed to open it.\n\
-             Install the udev rule that comes with Coldplate (see the README), then plug the device in again.",
+             Allow access installs the udev rule that comes with Coldplate; it asks for an administrator password once.",
         )
     } else if reason == "none is connected" {
         tr("No OCTO is connected.")

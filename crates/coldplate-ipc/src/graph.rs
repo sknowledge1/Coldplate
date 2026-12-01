@@ -504,9 +504,7 @@ impl Kind {
 
     pub fn description(&self) -> &'static str {
         match self {
-            Self::Source { .. } => tr_static(
-                "A value of a device or of this computer. While it cannot be read, the fallback value stands in once the fallback time has passed, and from the start until it is first read.",
-            ),
+            Self::Source { .. } => tr_static("A value from a device or from this computer."),
             Self::Constant { .. } => tr_static("A number you type in."),
             Self::Process { .. } => {
                 tr_static("1 while a program of the given name runs, otherwise 0.")

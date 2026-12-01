@@ -275,6 +275,8 @@ mod tests {
         assert_writes(Setting::Hysteresis(fan(8)), 50, 0x2BC, &[0x00, 0x32]);
         assert_writes(Setting::Source(fan(8)), 1, 0x2B0, &[0x00, 0x01]);
         assert_writes(Setting::Source(fan(8)), 3, 0x2B0, &[0x00, 0x03]);
+        assert_writes(Setting::Source(fan(8)), 4, 0x2B0, &[0x00, 0x04]);
+        assert_eq!(Setting::Source(fan(8)).parse("flow"), Ok(4));
         assert_writes(Setting::Source(fan(8)), 5, 0x2B0, &[0x00, 0x05]);
         assert_writes(Setting::Source(fan(8)), 6, 0x2B0, &[0x00, 0x06]);
         assert_writes(Setting::Source(fan(8)), 0xFFFF, 0x2B0, &[0xFF, 0xFF]);

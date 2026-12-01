@@ -52,12 +52,38 @@ export enum Page {
 
 component EmptyState inherits Rectangle {
     in property <string> text;
-    Text {
-        text: root.text;
-        font-size: 15px;
-        color: Theme.text-disabled;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    in property <string> action;
+    in property <bool> action-enabled: true;
+    in property <string> note;
+    callback act();
+    VerticalLayout {
+        alignment: center;
+        spacing: 12px;
+        padding: 16px;
+        Text {
+            text: root.text;
+            font-size: 15px;
+            color: Theme.text-disabled;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.action != "": HorizontalLayout {
+            alignment: center;
+            Button {
+                text: root.action;
+                enabled: root.action-enabled;
+                clicked => {
+                    root.act();
+                }
+            }
+        }
+        if root.note != "": Text {
+            text: root.note;
+            font-size: 13px;
+            color: Theme.text-disabled;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
     }
 }
 
@@ -646,6 +672,12 @@ export component AppWindow inherits Window {
                 if root.page == Page.automatic-exports: ExportPage { }
                 if root.is-device-page(root.page) && !Octo.connected: EmptyState {
                     text: App.service-connected ? Octo.problem : @tr("Waiting for the Coldplate service.");
+                    action: !App.service-connected || !Octo.access-denied ? "" : Octo.allowing-access ? @tr("Waiting for the password…") : @tr("Allow access");
+                    action-enabled: !Octo.allowing-access;
+                    note: App.service-connected && Octo.access-denied ? Octo.access-note : "";
+                    act => {
+                        Octo.allow-access();
+                    }
                 }
                 if root.page == Page.input-values && Play.inputs-running: InputValuesPage { }
                 if root.page == Page.virtual-sensors && Play.sensors-running: VirtualSensorsPage { }

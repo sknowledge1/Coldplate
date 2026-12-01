@@ -245,10 +245,6 @@ msgstr ""
 msgid "A strip has room for six controllers."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/play.rs
-msgid "A test has the block give the test value instead of its value, for the test time, through everything wired to it and into the sensor. It is started here or with a click on the block's symbol, and a click during a test starts it over. It goes on when the window is closed."
-msgstr ""
-
 #: crates/coldplate-ipc/src/graph.rs
 msgid "A times B."
 msgstr ""
@@ -258,7 +254,7 @@ msgid "A to the power of B."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
-msgid "A value of a device or of this computer. While it cannot be read, the fallback value stands in once the fallback time has passed, and from the start until it is first read."
+msgid "A value from a device or from this computer."
 msgstr ""
 
 #: crates/coldplate-ui/ui/play-pages.slint
@@ -276,6 +272,15 @@ msgstr ""
 #. what a press of a button does to a value: it becomes the button's number
 #: crates/coldplate-ipc/src/play.rs
 msgid "Absolute"
+msgstr ""
+
+#. {0} is what the system said went wrong
+#: crates/coldplate-ui/src/controller.rs
+msgid "Access could not be allowed: {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller.rs
+msgid "Access is allowed. If Coldplate does not find the OCTO within a few seconds, unplug it and plug it in again."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -426,6 +431,10 @@ msgstr ""
 msgid "Alarms"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Alert delay in seconds"
+msgstr ""
+
 #. a choice of how far back a chart reads: everything the log holds
 #: crates/coldplate-ui/src/logchart.rs
 msgid "All"
@@ -452,6 +461,10 @@ msgstr ""
 msgid "All the colours of the rainbow run along the LEDs."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Allow access"
+msgstr ""
+
 #. a key held with another key, as a keyboard names it
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Alt"
@@ -460,7 +473,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller.rs
 msgid ""
 "An OCTO is plugged in, but this user is not allowed to open it.\n"
-"Install the udev rule that comes with Coldplate (see the README), then plug the device in again."
+"Allow access installs the udev rule that comes with Coldplate; it asks for an administrator password once."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -2235,6 +2248,10 @@ msgstr ""
 msgid "Font weight"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "For the test time, the block gives the test value instead of its real value. Start the test here or by clicking the block's symbol. It keeps running when the window is closed."
+msgstr ""
+
 #: crates/coldplate-engine/src/host.rs
 msgid "Free Space"
 msgstr ""
@@ -3022,6 +3039,10 @@ msgstr[1] ""
 msgid "Logic"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Longest interval"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Look for new versions automatically"
 msgstr ""
@@ -3782,6 +3803,10 @@ msgstr ""
 msgid "Output actions send e-mails and MQTT messages through the accounts set up here. Passwords stay with the service, in a file only you can read; they are never shown again. Coldplate has no account of its own and talks to no online service."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Output actions that alert (a message, notification, sound, log line, e-mail or MQTT message, shutting down or restarting) wait this long after the computer wakes, so that a pump still speeding up or a sensor not yet read again does not set them off. One still due afterwards runs then. Nothing that sets the device or its fans waits."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -4433,6 +4458,10 @@ msgstr ""
 msgid "Run it now"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Run time"
+msgstr ""
+
 #. what an output action does to an input value: {0} is the name of one of the input value's actions
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Runs its action \"{0}\""
@@ -4656,6 +4685,10 @@ msgstr ""
 #. a key held with another key, as a keyboard names it
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Shift"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Shortest interval"
 msgstr ""
 
 #. puts an event log on the settings page
@@ -4907,6 +4940,10 @@ msgstr ""
 #. shown while the device gives a fan full power because it shows no speed signal although it has power
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Start boost: full power until the fan shows a speed signal"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Start delay"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -5334,6 +5371,16 @@ msgstr ""
 msgid "The colours shift with the sound of the computer."
 msgstr ""
 
+#. a line of the event log
+#: crates/coldplate-engine/src/session.rs
+msgid "The computer is going to sleep."
+msgstr ""
+
+#. a line of the event log; {0} is a number of seconds
+#: crates/coldplate-engine/src/session.rs
+msgid "The computer woke up. Output actions that alert wait {0} s."
+msgstr ""
+
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "The controller's 0 to 100 % is spread over the range between the minimum and the maximum power."
 msgstr ""
@@ -5394,6 +5441,10 @@ msgstr ""
 msgid "The export interval has to be between 1 second and 1 hour."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "The fallback value is used while the value cannot be read: at the start, and after it has been missing for the fallback time. At 0 s it is always used."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "The fan element shows a fan's speed; choose a fan's speed for it."
 msgstr ""
@@ -5433,6 +5484,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The first rule in the list whose conditions all hold decides which profile is loaded; when none does, the default profile is. A green dot marks a rule that holds now, a red one a rule that does not, and no dot a rule that was not looked at."
+msgstr ""
+
+#. beside a fan's controller source when it is the flow sensor: the device compares the flow with the temperatures of the controller, 10 l/h as 1 °C
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "The flow is read as a temperature: 10 l/h counts as 1 °C"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -5541,6 +5597,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/pages/page_import.rs
 msgid "The page file has nothing on it that Coldplate can show."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller.rs
+msgid "The password prompt was closed. Nothing was changed."
 msgstr ""
 
 #. a line of the event log; {0} is a file, {1} what went wrong
@@ -5838,6 +5898,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "This profile"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller.rs
+msgid "This system has no pkexec to ask for the password. Install the udev rule as the README shows."
 msgstr ""
 
 #. a day of the week, shortened, like "Mon"
@@ -6222,6 +6286,10 @@ msgstr ""
 msgid "Waiting for the Coldplate service."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Waiting for the password…"
+msgstr ""
+
 #. the category of an output action, and the level of a line in the logs
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ui/src/controller/play.rs
@@ -6284,6 +6352,11 @@ msgstr ""
 msgid "When the OCTO has other settings"
 msgstr ""
 
+#. a heading on the Service page, above the alert delay after sleep
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "When the computer wakes from sleep"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "When the service runs again, switch them on one by one on this page to narrow down the cause. They stay off until then, also after the service starts again."
 msgstr ""
@@ -6312,10 +6385,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "While maintenance mode is on, these switches keep what they are set to and cannot be changed."
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/play.rs
-msgid "While the value cannot be read, the fallback value is given instead: from the start until it is first read, and once it has been missing for the fallback time. With a fallback time of 0 the fallback value is always given."
 msgstr ""
 
 #. a finish of Coldplate's icon

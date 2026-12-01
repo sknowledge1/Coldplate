@@ -447,6 +447,31 @@ action shut down or restarted the computer three times in a row, each within
 ten minutes of the service starting. The Service page lists the last three
 such times, kept in `state.json`.
 
+## After the computer wakes
+
+Waking from sleep, a pump can take a few seconds to speed up again, and a
+device that lost power is gone until it has started again and been opened
+anew; meanwhile its values stand in with their fallback. So output actions
+that alert wait after the computer wakes: a message, notification, sound,
+log line, system log line, e-mail, MQTT message, and shutting down or
+restarting. They also wait from the moment the computer starts going to
+sleep.
+
+- The wait is the alert delay on the Service page, kept in `engine.toml` as
+  `wake-hold`: 15 s by default, 0 to 600. 15 s outlasts a data source's
+  usual fallback time (10 s) and the service's 3 s between tries to open the
+  device.
+- It works like an action's own delay: an output that went above 0 during
+  the wait and is still above 0 at its end runs then; one that fell back to
+  0 meanwhile does not run. One that ran before the computer slept does not
+  run again.
+- Nothing else waits: loading a profile, setting an input value, running a
+  command and starting a unit run at once, as do overrides and putting a
+  device profile back, since they may be what keeps a pump going.
+- The service learns of sleep and waking from logind (`PrepareForSleep`).
+  Should the message about waking be missed, the first gap of more than 5 s
+  between readings after going to sleep counts as the wake.
+
 ## The tray icon and desktop pages
 
 - Both belong to Coldplate's window, not the service: they exist while the

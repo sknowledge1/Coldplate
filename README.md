@@ -61,7 +61,10 @@ The [user guide](docs/user-guide.md) lists everything.
 | Device | Status |
 |---|---|
 | **OCTO** | ✅ Fan and pump control, tested on firmware 1021 |
-| aquaero, QUADRO, D5 NEXT, high flow NEXT, farbwerk 360, LEAKSHIELD and others | 🟡 Recognised. Sensors the Linux kernel reads can be shown and logged. Settings pages are still to come. |
+| QUADRO, high flow NEXT, farbwerk 360 | 🧪 Settings from the command line, built from [other projects' work](CREDITS.md) and not yet tested on real hardware. Sensors the Linux kernel reads can be shown and logged. |
+| D5 NEXT | 🧪 Readings and settings from the command line, only read. Sensors the kernel reads can be shown and logged. |
+| aquaero | 🧪 PWM or DC per output from the command line. Sensors the kernel reads can be shown and logged. |
+| LEAKSHIELD and others | 🟡 Recognised. Sensors the Linux kernel reads can be shown and logged. |
 
 What has been tested on real hardware, and what hasn't yet:
 [TESTED.md](TESTED.md).
@@ -100,6 +103,8 @@ Allow access to the device once (asks for your password):
 
 <details>
 <summary>Using the Flatpak instead?</summary>
+
+Open Coldplate and press **Allow access** on the device's page, or run:
 
 ```sh
 sudo tee /etc/udev/rules.d/70-coldplate.rules >/dev/null <<'EOF'

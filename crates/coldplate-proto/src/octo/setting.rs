@@ -93,6 +93,7 @@ const CHANNEL: usize = 0x5B;
 const CHANNEL_LEN: usize = 0x55;
 
 const SOURCE_NONE: i32 = 0xFFFF;
+const SOURCE_FLOW: usize = 4;
 const SOURCE_FIRST_SOFTWARE_SENSOR: usize = 5;
 
 const MODE_NAMES: [&str; 3] = ["power-preset", "target-temperature", "curve"];
@@ -301,6 +302,7 @@ impl Setting {
             Kind::Source => match usize::try_from(raw) {
                 _ if raw == SOURCE_NONE => "none".to_string(),
                 Ok(source) if source < TemperatureSensor::COUNT => format!("sensor{}", source + 1),
+                Ok(SOURCE_FLOW) => "flow".to_string(),
                 Ok(source)
                     if (SOURCE_FIRST_SOFTWARE_SENSOR
                         ..SOURCE_FIRST_SOFTWARE_SENSOR + SoftwareSensor::COUNT)
@@ -353,6 +355,8 @@ impl Setting {
             Kind::Source => {
                 if text == "none" {
                     SOURCE_NONE
+                } else if text == "flow" {
+                    SOURCE_FLOW as i32
                 } else if let Some(sensor) =
                     numbered(text, "sensor").and_then(TemperatureSensor::from_number)
                 {
@@ -442,7 +446,7 @@ impl Setting {
     }
 }
 
-fn format_decimal(raw: i32, decimals: u32) -> String {
+pub(crate) fn format_decimal(raw: i32, decimals: u32) -> String {
     if decimals == 0 {
         return raw.to_string();
     }
@@ -458,7 +462,7 @@ fn format_decimal(raw: i32, decimals: u32) -> String {
     )
 }
 
-fn parse_decimal(text: &str, decimals: u32) -> Result<i32, ParseValueError> {
+pub(crate) fn parse_decimal(text: &str, decimals: u32) -> Result<i32, ParseValueError> {
     let (negative, digits) = match text.strip_prefix('-') {
         Some(rest) => (true, rest),
         None => (false, text.strip_prefix('+').unwrap_or(text)),
@@ -509,7 +513,7 @@ pub fn led_source_name(raw: i32) -> String {
     }
 }
 
-fn numbered(text: &str, prefix: &str) -> Option<usize> {
+pub(crate) fn numbered(text: &str, prefix: &str) -> Option<usize> {
     let digits = text.strip_prefix(prefix)?;
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
