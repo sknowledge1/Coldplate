@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.1.2 (beta, 2026-12-01)
 
 - The window is light when the desktop states no light or dark preference,
   unless its GTK theme is a dark one. Before, it was dark.

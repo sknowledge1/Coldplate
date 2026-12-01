@@ -2027,13 +2027,13 @@ The GNU General Public License does not permit incorporating your program into p
 
 Used by:
 
-- coldplate-device 0.1.1, https://github.com/sknowledge1/Coldplate
-- coldplate-engine 0.1.1, https://github.com/sknowledge1/Coldplate
-- coldplate-i18n 0.1.1, https://github.com/sknowledge1/Coldplate
-- coldplate-ipc 0.1.1, https://github.com/sknowledge1/Coldplate
-- coldplate-proto 0.1.1, https://github.com/sknowledge1/Coldplate
-- coldplate-ui 0.1.1, https://github.com/sknowledge1/Coldplate
-- coldplatectl 0.1.1, https://github.com/sknowledge1/Coldplate
+- coldplate-device 0.1.2, https://github.com/sknowledge1/Coldplate
+- coldplate-engine 0.1.2, https://github.com/sknowledge1/Coldplate
+- coldplate-i18n 0.1.2, https://github.com/sknowledge1/Coldplate
+- coldplate-ipc 0.1.2, https://github.com/sknowledge1/Coldplate
+- coldplate-proto 0.1.2, https://github.com/sknowledge1/Coldplate
+- coldplate-ui 0.1.2, https://github.com/sknowledge1/Coldplate
+- coldplatectl 0.1.2, https://github.com/sknowledge1/Coldplate
 
 ```text
 GNU GENERAL PUBLIC LICENSE
