@@ -509,7 +509,7 @@ pub fn led_source_name(raw: i32) -> String {
     }
 }
 
-fn numbered(text: &str, prefix: &str) -> Option<usize> {
+pub(crate) fn numbered(text: &str, prefix: &str) -> Option<usize> {
     let digits = text.strip_prefix(prefix)?;
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;

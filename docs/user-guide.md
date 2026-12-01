@@ -165,3 +165,10 @@ refused: stop the service to try a change without saving it. `feed`,
 
 The report of `probe` can be posted as it is: serial numbers are left out
 of it unless `--with-serial` is given.
+
+`coldplatectl quadro` has `status`, `get`, `set`, `dump` and `restore` for
+the QUADRO, built from another project's work and not yet tested on real
+hardware. Any of its outputs may drive a pump, so `set` and `restore`
+refuse a minimum, maximum or fallback power, a power preset or a curve
+point below 20 %, and switching off "hold minimum power", unless `--force`
+is given. See `docs/quadro-protocol.md`.
