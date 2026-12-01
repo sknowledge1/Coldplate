@@ -1,5 +1,31 @@
 # Changes
 
+## Not released yet
+
+Most of this comes from three other projects, aqdctl, open-aqua and
+aquacontrol, and is not yet tested on real hardware; see `TESTED.md` and
+`CREDITS.md`.
+
+- `coldplatectl` has commands for more devices: `quadro`, `highflow` (high
+  flow NEXT) and `farbwerk360` read and change settings; `d5next` only
+  reads; `aquaero` switches an output between PWM and DC. Each says before a
+  write that it is not yet tested, and asks for `--force` where a change
+  could stop a pump or cut the computer's power.
+- OCTO: a fan's controller can follow the flow sensor. More settings for the
+  scanner, laser, wave, rain, snowfall and stardust effects. Adding a limit
+  to a colour gradient works as the Windows software does it.
+- Before the computer sleeps, settings not yet saved are saved. After it
+  wakes, alert actions wait 15 seconds (set on the Service page), so a slow
+  pump does not raise false alarms.
+- `coldplatectl set`, `restore` and `override` ask for `--force` before
+  changing a fan marked as a pump, or a fan the pump follows.
+- When the device cannot be opened, an "Allow access" button installs the
+  udev rule with one password prompt, from the Flatpak too.
+- Shorter texts in the Automation's data source block.
+- `TESTED.md` lists what has been tested on real hardware.
+  `CONTRIBUTING.md` lets features from other projects be built before they
+  are tested, and is easier to read.
+
 ## 0.1.2 (beta, 2026-12-01)
 
 - The window is light when the desktop states no light or dark preference,
