@@ -247,10 +247,6 @@ msgstr "Ein kurzes, scharfes Lichtband schießt die LEDs entlang."
 msgid "A strip has room for six controllers."
 msgstr "Ein Streifen hat Platz für sechs LED-Steuerungen."
 
-#: crates/coldplate-ui/src/controller/play.rs
-msgid "A test has the block give the test value instead of its value, for the test time, through everything wired to it and into the sensor. It is started here or with a click on the block's symbol, and a click during a test starts it over. It goes on when the window is closed."
-msgstr "Ein Test lässt den Block für die Testzeit den Testwert statt seines Werts ausgeben, durch alles, was mit ihm verbunden ist, bis in den Sensor. Er wird hier oder mit einem Klick auf das Kurzzeichen des Blocks gestartet; ein Klick während eines Tests startet ihn neu. Er läuft weiter, wenn das Fenster geschlossen wird."
-
 #: crates/coldplate-ipc/src/graph.rs
 msgid "A times B."
 msgstr "A mal B."
@@ -260,8 +256,8 @@ msgid "A to the power of B."
 msgstr "A hoch B."
 
 #: crates/coldplate-ipc/src/graph.rs
-msgid "A value of a device or of this computer. While it cannot be read, the fallback value stands in once the fallback time has passed, and from the start until it is first read."
-msgstr "Ein Wert eines Geräts oder dieses Computers. Solange er sich nicht lesen lässt, tritt nach Ablauf der Ersatzwertzeit der Ersatzwert an seine Stelle, ebenso vom Start an, bis er zum ersten Mal gelesen wurde."
+msgid "A value from a device or from this computer."
+msgstr "Ein Wert eines Geräts oder dieses Computers."
 
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "A virtual sensor is a value worked out from other values by blocks you wire together. Press Add to make one."
@@ -2244,6 +2240,10 @@ msgstr "Schriftgröße {0}"
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Font weight"
 msgstr "Schriftstärke"
+
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "For the test time, the block gives the test value instead of its real value. Start the test here or by clicking the block's symbol. It keeps running when the window is closed."
+msgstr "Für die Testzeit gibt der Block den Testwert statt seines echten Werts aus. Starten Sie den Test hier oder mit einem Klick auf das Kurzzeichen des Blocks. Er läuft weiter, wenn das Fenster geschlossen wird."
 
 #: crates/coldplate-engine/src/host.rs
 msgid "Free Space"
@@ -5408,6 +5408,10 @@ msgstr "Der Download passt nicht zu seiner Prüfsumme und wurde verworfen."
 msgid "The export interval has to be between 1 second and 1 hour."
 msgstr "Das Exportintervall muss zwischen 1 Sekunde und 1 Stunde liegen."
 
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "The fallback value is used while the value cannot be read: at the start, and after it has been missing for the fallback time. At 0 s it is always used."
+msgstr "Der Ersatzwert gilt, solange der Wert nicht gelesen werden kann: beim Start und wenn er die Ersatzwertzeit lang fehlt. Bei 0 s gilt er immer."
+
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "The fan element shows a fan's speed; choose a fan's speed for it."
 msgstr "Das Element „Lüfter“ zeigt die Drehzahl eines Lüfters; wählen Sie dafür die Drehzahl eines Lüfters."
@@ -6329,10 +6333,6 @@ msgstr "Der kleinere Wert von A und B."
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "While maintenance mode is on, these switches keep what they are set to and cannot be changed."
 msgstr "Solange der Wartungsmodus an ist, behalten diese Schalter ihre Stellung und lassen sich nicht ändern."
-
-#: crates/coldplate-ui/src/controller/play.rs
-msgid "While the value cannot be read, the fallback value is given instead: from the start until it is first read, and once it has been missing for the fallback time. With a fallback time of 0 the fallback value is always given."
-msgstr "Solange der Wert nicht gelesen werden kann, wird stattdessen der Ersatzwert ausgegeben: vom Start an, bis er zum ersten Mal gelesen wird, und sobald er die Ersatzwertzeit lang fehlt. Bei einer Ersatzwertzeit von 0 wird immer der Ersatzwert ausgegeben."
 
 #. a finish of Coldplate's icon
 #: crates/coldplate-ui/src/icon.rs

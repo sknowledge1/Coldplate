@@ -1414,10 +1414,9 @@ impl Controller {
                     .map_or_else(|| tr("nothing yet"), |info| info.title.clone());
                 rows.push(value_row("source", &tr("Data source"), &name));
                 rows.push(note_row(&tr(
-                    "While the value cannot be read, the fallback value is given instead: \
-                     from the start until it is first read, and once it has been missing \
-                     for the fallback time. With a fallback time of 0 the fallback value \
-                     is always given.",
+                    "The fallback value is used while the value cannot be read: at the \
+                     start, and after it has been missing for the fallback time. At 0 s it \
+                     is always used.",
                 )));
                 rows.push(number_row(
                     "fallback-seconds",
@@ -1438,10 +1437,9 @@ impl Controller {
                 // i18n: a heading in the settings of a data source block
                 rows.push(heading_row(&tr("Test")));
                 rows.push(note_row(&tr(
-                    "A test has the block give the test value instead of its value, for the \
-                     test time, through everything wired to it and into the sensor. It is \
-                     started here or with a click on the block's symbol, and a click during a \
-                     test starts it over. It goes on when the window is closed.",
+                    "For the test time, the block gives the test value instead of its real \
+                     value. Start the test here or by clicking the block's symbol. It keeps \
+                     running when the window is closed.",
                 )));
                 rows.push(number_row(
                     "test-value",

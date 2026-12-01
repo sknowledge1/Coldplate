@@ -245,10 +245,6 @@ msgstr ""
 msgid "A strip has room for six controllers."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/play.rs
-msgid "A test has the block give the test value instead of its value, for the test time, through everything wired to it and into the sensor. It is started here or with a click on the block's symbol, and a click during a test starts it over. It goes on when the window is closed."
-msgstr ""
-
 #: crates/coldplate-ipc/src/graph.rs
 msgid "A times B."
 msgstr ""
@@ -258,7 +254,7 @@ msgid "A to the power of B."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
-msgid "A value of a device or of this computer. While it cannot be read, the fallback value stands in once the fallback time has passed, and from the start until it is first read."
+msgid "A value from a device or from this computer."
 msgstr ""
 
 #: crates/coldplate-ui/ui/play-pages.slint
@@ -2233,6 +2229,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Font weight"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "For the test time, the block gives the test value instead of its real value. Start the test here or by clicking the block's symbol. It keeps running when the window is closed."
 msgstr ""
 
 #: crates/coldplate-engine/src/host.rs
@@ -5394,6 +5394,10 @@ msgstr ""
 msgid "The export interval has to be between 1 second and 1 hour."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "The fallback value is used while the value cannot be read: at the start, and after it has been missing for the fallback time. At 0 s it is always used."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "The fan element shows a fan's speed; choose a fan's speed for it."
 msgstr ""
@@ -6312,10 +6316,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "While maintenance mode is on, these switches keep what they are set to and cannot be changed."
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/play.rs
-msgid "While the value cannot be read, the fallback value is given instead: from the start until it is first read, and once it has been missing for the fallback time. With a fallback time of 0 the fallback value is always given."
 msgstr ""
 
 #. a finish of Coldplate's icon
