@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Builds the Coldplate AppImage and writes dist/Coldplate-x86_64.AppImage.
+# Builds the Coldplate AppImage and writes dist/Coldplate-x86_64.AppImage,
+# with dist/Coldplate-x86_64.AppImage.zsync beside it. Upload both to the
+# release: the update information in the AppImage points AppImageUpdate and
+# similar tools at the .zsync file of the newest release, beta or not.
 #
 # Run on the host. Needs podman. The build happens in an Ubuntu 22.04
 # container so the result runs on older distributions too.
@@ -60,7 +63,10 @@ podman run --rm --userns=keep-id --security-opt label=disable \
         ln -s "$APP_ID.svg" "$appdir/.DirIcon"
 
         ARCH=x86_64 appimagetool --no-appstream --runtime-file /opt/appimage-runtime-x86_64 \
+            --updateinformation "gh-releases-zsync|sknowledge1|Coldplate|latest-all|Coldplate-x86_64.AppImage.zsync" \
             "$appdir" dist/Coldplate-x86_64.AppImage
+        # appimagetool writes the .zsync file into the current folder.
+        mv Coldplate-x86_64.AppImage.zsync dist/
     '
 
-ls -lh dist/Coldplate-x86_64.AppImage
+ls -lh dist/Coldplate-x86_64.AppImage dist/Coldplate-x86_64.AppImage.zsync

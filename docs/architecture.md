@@ -359,7 +359,8 @@ If the service refuses, the value goes back and the reason is shown.
 - Colours come from the global `Theme` in `theme.slint`, a dark and a light
   set switched by `dark`, set from the design chosen in Settings. Automatic
   follows the desktop (`crates/coldplate-ui/src/appearance.rs`, settings portal
-  `org.freedesktop.appearance` `color-scheme`). Content colours (page
+  `org.freedesktop.appearance` `color-scheme`); with no preference there, a
+  dark GTK theme gives dark and anything else light. Content colours (page
   elements, profiles, blocks, starter cards) and an overview page's dark
   ground (`Card` in `theme.slint`) are the same in both; analysis chart lines
   without a colour of their own take one of the design's. `--snapshot` and `--bench` come out
@@ -394,6 +395,37 @@ add `--snapshot` for a picture.
 
 The protocol tests hold bytes recorded from a real device.
 
+## Updates
+
+`crates/coldplate-ui/src/update.rs` follows what T3 Code's updater does,
+without Electron. Only the window takes part, and only when it runs from an
+AppImage (`$APPIMAGE`, with the program inside `$APPDIR`) or the Flatpak.
+
+- A thread asks the GitHub releases API 15 seconds after the start and every
+  four hours, or when asked from Settings. The newest release that is not a
+  draft counts, beta or not; for the AppImage it must carry
+  `Coldplate-x86_64.AppImage` and `SHA256SUMS`.
+- The states are off, idle, checking, up to date, available, downloading
+  (in per cent), downloaded, restarting and failed (at the check, the
+  download or the install, each with Try again). Settings → Updates shows
+  them with one button; the navigation shows a button while there is
+  something to do; a note appears when a download is done.
+- Nothing is downloaded or installed without a click. The download goes
+  beside the AppImage, is compared with `SHA256SUMS`, and is renamed over
+  the AppImage only after the user confirms the restart. Then a small
+  `sh` waits for the window to exit and starts the new file, without the old
+  mount's libraries in `LD_LIBRARY_PATH`. The new window finds the older
+  service and asks it to quit, as at any start, and starts its own.
+- Before the swap, `update-installed.json` notes the versions. If the next
+  start is still the old version, Settings says the update did not take
+  effect.
+- The Flatpak only reports a new version and opens its release page.
+  `COLDPLATE_DISABLE_AUTO_UPDATE` turns it all off.
+
+The AppImage also carries update information for AppImageUpdate,
+`gh-releases-zsync|sknowledge1|Coldplate|latest-all|Coldplate-x86_64.AppImage.zsync`.
+`tools/build-appimage.sh` writes the `.zsync` file to go with each release.
+
 ## Where things are kept
 
 | What | Where |
@@ -407,6 +439,8 @@ The protocol tests hold bytes recorded from a real device.
 | Service state: input values, active global profile, last software sensor values, each device's last start and settings info | `~/.local/share/coldplate/state.json` |
 | Event logs | `~/.local/share/coldplate/events-window.log`, `events.log`, `events-outputs.log` |
 | Sockets of the service and the window | `$XDG_RUNTIME_DIR/coldplate/engine.sock`, `window.sock` |
+| A note of an update being installed, read once at the next start to tell whether it took effect | `~/.config/coldplate/update-installed.json` |
+| An update being downloaded, beside the AppImage | `.Coldplate-x86_64.AppImage.download`, then `.new` |
 | Screenshots, `coldplate_<version>_<date>_<time>.png` | `Coldplate` in the pictures folder from `user-dirs.dirs`, else `~/Pictures/Coldplate` |
 
 In the Flatpak the files are under `~/.var/app/io.github.sknowledge1.Coldplate/`

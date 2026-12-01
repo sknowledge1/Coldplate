@@ -12,13 +12,13 @@ import { QuickViewPage } from "quick-view-page.slint";
 import { LogSettingsPage, AnalyzePage, ExportPage } from "log-pages.slint";
 import { VirtualSensorsPage, InputValuesPage, OutputActionsPage, GlobalProfilesPage, HotkeysPage } from "play-pages.slint";
 import { SettingsPage, ServicePage, AudioVideoPage, AccountsPage, HelpPage, OtherDevicePage, SortingPage } from "app-pages.slint";
-import { RingStretch, RingFace } from "state.slint";
+import { RingStretch, RingFace, Updates } from "state.slint";
 import { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow } from "state.slint";
 import { App, OtherDevice, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow } from "state.slint";
 
 export { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow }
 export { App, OtherDevice, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow }
-export { RingStretch, RingFace }
+export { RingStretch, RingFace, Updates }
 export { TextLimit }
 export { Theme }
 export { Numbers, TypedNumber, Units }
@@ -502,6 +502,17 @@ export component AppWindow inherits Window {
                         }
                     }
 
+                    if Updates.pill != "": HorizontalLayout {
+                        alignment: center;
+                        padding-bottom: 4px;
+                        update-pill := Button {
+                            text: Updates.pill;
+                            clicked => {
+                                Updates.act();
+                            }
+                        }
+                    }
+
                     Text {
                         text: "Coldplate \{root.version}";
                         font-size: 11px;
@@ -715,6 +726,70 @@ export component AppWindow inherits Window {
                     }
                 }
 
+                if Updates.toast != "": update-toast := Rectangle {
+                    x: parent.width - self.width - 12px;
+                    y: App.notice != "" ? 70px : 4px;
+                    width: Math.min(parent.width - 24px, 420px);
+                    height: toast-column.preferred-height + 16px;
+                    border-radius: 4px;
+                    background: Theme.notice;
+                    toast-column := VerticalLayout {
+                        x: 12px;
+                        y: 8px;
+                        width: parent.width - 24px;
+                        spacing: 6px;
+                        HorizontalLayout {
+                            Text {
+                                // i18n: the heading of a note that a new version of Coldplate is downloaded
+                                text: @tr("Update downloaded");
+                                font-size: 13px;
+                                font-weight: 600;
+                                color: Theme.notice-text;
+                            }
+
+                            Text {
+                                width: 20px;
+                                text: "×";
+                                font-size: 16px;
+                                color: Theme.notice-text;
+                                horizontal-alignment: right;
+                                TouchArea {
+                                    clicked => {
+                                        Updates.dismiss-toast();
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: Updates.toast;
+                            font-size: 12px;
+                            color: Theme.notice-text;
+                            wrap: word-wrap;
+                        }
+
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            toast-install := Button {
+                                text: @tr("Restart and install");
+                                clicked => {
+                                    Updates.dismiss-toast();
+                                    Updates.asking = true;
+                                }
+                            }
+
+                            if Updates.has-page: toast-page := Button {
+                                // i18n: a button that opens the release notes of a new version
+                                text: @tr("What's new");
+                                clicked => {
+                                    Updates.open-page();
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if Octo.changed-notice != "": changed-notice := Rectangle {
                     x: 15px;
                     y: parent.height - self.height - 15px - (App.problem != "" ? 70px : 0px);
@@ -796,6 +871,48 @@ export component AppWindow inherits Window {
                     TouchArea {
                         clicked => {
                             App.dismiss-problem();
+                        }
+                    }
+                }
+
+                if Updates.asking: Rectangle {
+                    background: #00000080;
+                    TouchArea { }
+                    Rectangle {
+                        width: Math.min(parent.width - 40px, 460px);
+                        height: ask-layout.preferred-height;
+                        border-radius: Theme.radius;
+                        background: Theme.panel;
+                        ask-layout := VerticalLayout {
+                            padding: 18px;
+                            spacing: 14px;
+                            Text {
+                                text: Updates.question;
+                                font-size: 13px;
+                                color: Theme.text;
+                                wrap: word-wrap;
+                            }
+
+                            HorizontalLayout {
+                                alignment: end;
+                                spacing: 8px;
+                                ask-later := Button {
+                                    // i18n: a button: do not install the update now
+                                    text: @tr("Later");
+                                    clicked => {
+                                        Updates.asking = false;
+                                    }
+                                }
+
+                                ask-restart := Button {
+                                    // i18n: a button: install the downloaded update and restart Coldplate
+                                    text: @tr("Restart now");
+                                    clicked => {
+                                        Updates.asking = false;
+                                        Updates.install();
+                                    }
+                                }
+                            }
                         }
                     }
                 }

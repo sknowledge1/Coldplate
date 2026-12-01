@@ -74,7 +74,17 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
   global profiles, sets input values. The window can start minimised, stay
   in the tray when closed, and start at login.
 - °C or °F; l/h, l/min or gal/h; navigation order; event logs.
-- Light, dark, or the desktop's design.
+- Light, dark, or the desktop's design. With no preference from the
+  desktop, the window is light unless the GTK theme is a dark one.
+- Updates: the AppImage looks on GitHub for a new version 15 seconds after it
+  starts and then every four hours, including betas. A new version shows as a
+  button in the navigation and under Settings → Updates. Download, then
+  Restart and install: the download is checked against the release's
+  `SHA256SUMS`, replaces the AppImage file in place, and Coldplate starts
+  again from it, service included. Nothing is downloaded or installed
+  without a click. The Flatpak only says a new version is out. The automatic
+  check can be switched off in Settings; `COLDPLATE_DISABLE_AUTO_UPDATE=1`
+  turns off looking for updates altogether.
 - English, German, or the system's language
   ([translating.md](translating.md) to add more).
 - Audio analysis, off by default: what the computer plays in 24 bands, as
