@@ -12,3 +12,6 @@ coldplate-proto.workspace = true
 coldplate-device.workspace = true
 coldplate-ipc.workspace = true
 clap = { version = "4.6", features = ["derive"] }
+# Reads which fans the user marked as pumps from the service's engine.toml.
+serde = { version = "1", features = ["derive"] }
+toml = "1.2"

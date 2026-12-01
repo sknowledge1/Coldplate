@@ -360,6 +360,10 @@ export global App {
 export global Octo {
     in property <bool> connected;
     in property <string> problem: @tr("No OCTO is connected.");
+    in property <bool> access-denied;
+    in property <bool> allowing-access;
+    in property <string> access-note;
+    callback allow-access();
     in property <string> serial;
     in property <string> firmware;
     in property <string> hardware;

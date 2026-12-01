@@ -15,6 +15,7 @@ pub mod play;
 pub mod profiles;
 pub mod server;
 pub mod session;
+pub mod sleep;
 pub mod sounds;
 pub mod state;
 mod wifi;

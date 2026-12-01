@@ -274,6 +274,15 @@ msgstr ""
 msgid "Absolute"
 msgstr ""
 
+#. {0} is what the system said went wrong
+#: crates/coldplate-ui/src/controller.rs
+msgid "Access could not be allowed: {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller.rs
+msgid "Access is allowed. If Coldplate does not find the OCTO within a few seconds, unplug it and plug it in again."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Account"
 msgstr ""
@@ -422,6 +431,10 @@ msgstr ""
 msgid "Alarms"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Alert delay in seconds"
+msgstr ""
+
 #. a choice of how far back a chart reads: everything the log holds
 #: crates/coldplate-ui/src/logchart.rs
 msgid "All"
@@ -448,6 +461,10 @@ msgstr ""
 msgid "All the colours of the rainbow run along the LEDs."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Allow access"
+msgstr ""
+
 #. a key held with another key, as a keyboard names it
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Alt"
@@ -456,7 +473,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller.rs
 msgid ""
 "An OCTO is plugged in, but this user is not allowed to open it.\n"
-"Install the udev rule that comes with Coldplate (see the README), then plug the device in again."
+"Allow access installs the udev rule that comes with Coldplate; it asks for an administrator password once."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -3786,6 +3803,10 @@ msgstr ""
 msgid "Output actions send e-mails and MQTT messages through the accounts set up here. Passwords stay with the service, in a file only you can read; they are never shown again. Coldplate has no account of its own and talks to no online service."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Output actions that alert (a message, notification, sound, log line, e-mail or MQTT message, shutting down or restarting) wait this long after the computer wakes, so that a pump still speeding up or a sensor not yet read again does not set them off. One still due afterwards runs then. Nothing that sets the device or its fans waits."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -5350,6 +5371,16 @@ msgstr ""
 msgid "The colours shift with the sound of the computer."
 msgstr ""
 
+#. a line of the event log
+#: crates/coldplate-engine/src/session.rs
+msgid "The computer is going to sleep."
+msgstr ""
+
+#. a line of the event log; {0} is a number of seconds
+#: crates/coldplate-engine/src/session.rs
+msgid "The computer woke up. Output actions that alert wait {0} s."
+msgstr ""
+
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "The controller's 0 to 100 % is spread over the range between the minimum and the maximum power."
 msgstr ""
@@ -5566,6 +5597,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/pages/page_import.rs
 msgid "The page file has nothing on it that Coldplate can show."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller.rs
+msgid "The password prompt was closed. Nothing was changed."
 msgstr ""
 
 #. a line of the event log; {0} is a file, {1} what went wrong
@@ -5863,6 +5898,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "This profile"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller.rs
+msgid "This system has no pkexec to ask for the password. Install the udev rule as the README shows."
 msgstr ""
 
 #. a day of the week, shortened, like "Mon"
@@ -6247,6 +6286,10 @@ msgstr ""
 msgid "Waiting for the Coldplate service."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Waiting for the password…"
+msgstr ""
+
 #. the category of an output action, and the level of a line in the logs
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ui/src/controller/play.rs
@@ -6307,6 +6350,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "When the OCTO has other settings"
+msgstr ""
+
+#. a heading on the Service page, above the alert delay after sleep
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "When the computer wakes from sleep"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint

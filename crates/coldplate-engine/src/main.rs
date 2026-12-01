@@ -149,6 +149,10 @@ fn run(
             let _ = sender.send(server::Command::Hotkeys(report));
         }
     });
+    coldplate_engine::sleep::watch({
+        let sender = sender.clone();
+        move |told| sender.send(server::Command::Sleep(told)).is_ok()
+    });
     Service::new(session, sensors, commands, stop)
         .with_hotkeys(keys)
         .run();
