@@ -623,6 +623,7 @@ impl Controller {
             this.refresh_hotkeys();
         }
         controller.borrow_mut().refresh_pages();
+        controller.borrow_mut().tell_newer_pages();
         if controller.borrow().pages.opens_on().is_none() {
             window.set_page(crate::Page::Blank);
         }

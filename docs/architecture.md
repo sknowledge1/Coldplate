@@ -561,10 +561,11 @@ choice keeps a second service away.
 | Which installation is chosen, and what the AppImage and the Flatpak last noted about themselves, for both | `~/.var/app/io.github.sknowledge1.Coldplate/config/coldplate/package.toml` |
 | Screenshots, `coldplate_<version>_<date>_<time>.png` | `Coldplate` in the pictures folder from `user-dirs.dirs`, else `~/Pictures/Coldplate` |
 
-The settings version covers all three files, which are saved together. A
-newer version's files (`config.rs`) are copied unchanged to
-`newer-settings` once, before any save; a save that cannot copy fails.
-Unknown `engine.toml` keys are skipped. The event log and the window say so.
+The version in `automation.json` covers all three files; a save writes it
+first. While it is newer than this build knows, any save first refreshes
+`newer-settings` to match them, or fails. The window does the same for
+`pages.json`, and gives an unreadable one no starter page. Unknown
+`engine.toml` keys are skipped (`config.rs`).
 
 In the Flatpak the files are under
 `~/.var/app/io.github.sknowledge1.Coldplate/`. The sockets are in

@@ -99,7 +99,8 @@ The automatic check can be switched off in Settings.
 
 An older version can read the settings of a newer one. It keeps only what
 it knows, so it first copies the newer settings unchanged to
-`newer-settings` beside them, once. The window and the event log say so.
+`newer-settings` beside them. The copy holds the newest of them. The window
+and the event log say so.
 To go back to them, quit Coldplate and copy the files back.
 
 ## Access to the device

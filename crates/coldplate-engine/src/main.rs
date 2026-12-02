@@ -173,11 +173,8 @@ fn run(
         Ok(Some(folder)) => session.kept_newer(folder),
         Ok(None) => {}
         Err((folder, error)) => {
-            // i18n: a line of the event log; {0} is a folder, {1} what the system said went wrong
-            session.note(&i18n::trf(
-                "The settings come from a newer Coldplate, and no copy of them can be kept in {0}: {1}. \
-                 They are not saved until one can be.",
-                &[&folder.display(), &error],
+            session.note(&coldplate_ipc::newer_settings_uncopied_text(
+                &folder, &error,
             ));
         }
     }

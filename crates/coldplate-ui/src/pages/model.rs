@@ -765,6 +765,15 @@ impl PagesFile {
         }
     }
 
+    pub fn is_newer(text: &str) -> bool {
+        #[derive(Deserialize)]
+        struct Stamp {
+            #[serde(default)]
+            version: u32,
+        }
+        serde_json::from_str::<Stamp>(text).is_ok_and(|stamp| stamp.version > Self::VERSION)
+    }
+
     pub fn parse(text: &str) -> Result<Self, serde_json::Error> {
         let mut file: Self = serde_json::from_str(text)?;
         let unversioned = file.version < 1;

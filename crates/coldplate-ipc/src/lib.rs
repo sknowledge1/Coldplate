@@ -777,6 +777,18 @@ pub fn newer_settings_text(folder: &std::path::Path) -> String {
     )
 }
 
+pub fn newer_settings_uncopied_text(
+    folder: &std::path::Path,
+    error: &dyn std::fmt::Display,
+) -> String {
+    // i18n: {0} is a folder, {1} what the system said went wrong
+    trf(
+        "The settings come from a newer Coldplate, and no copy of them can be kept in {0}: {1}. \
+         They are not saved until one can be.",
+        &[&folder.display(), error],
+    )
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PumpFloor {
     pub fan: u8,

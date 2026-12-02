@@ -442,6 +442,25 @@ fn write_whole(path: &Path, text: &[u8], private: bool) -> io::Result<()> {
     fs::rename(temporary, path)
 }
 
+fn keep_copy(folder: &Path, files: &[(PathBuf, bool)]) -> io::Result<()> {
+    fs::create_dir_all(folder)?;
+    for (file, private) in files {
+        let Some(name) = file.file_name() else {
+            continue;
+        };
+        let kept = folder.join(name);
+        match fs::read(file) {
+            Ok(bytes) => write_whole(&kept, &bytes, *private)?,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => match fs::remove_file(&kept) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+                _ => {}
+            },
+            Err(error) => return Err(error),
+        }
+    }
+    Ok(())
+}
+
 impl Config {
     fn from_text(
         text: &str,
@@ -629,27 +648,21 @@ impl Config {
             return Ok(None);
         }
         let folder = Self::newer_copy(path);
-        let files = [
-            (path.to_path_buf(), false),
-            (Self::accounts_path(path), true),
-            (Self::automation_path(path), false),
-        ];
-        let copy = |file: &Path| file.file_name().map(|name| folder.join(name));
-        if copy(&Self::automation_path(path)).is_some_and(|kept| kept.exists()) {
-            return Ok(Some(folder));
-        }
-        fs::create_dir_all(&folder)?;
-        for (file, private) in files {
-            let Some(kept) = copy(&file) else {
-                continue;
-            };
-            match fs::read(&file) {
-                Ok(bytes) => write_whole(&kept, &bytes, private)?,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error),
-            }
-        }
+        keep_copy(
+            &folder,
+            &[
+                (path.to_path_buf(), false),
+                (Self::accounts_path(path), true),
+                (Self::automation_path(path), false),
+            ],
+        )?;
         Ok(Some(folder))
+    }
+
+    pub fn keep_newer_file(path: &Path) -> io::Result<PathBuf> {
+        let folder = Self::newer_copy(path);
+        keep_copy(&folder, &[(path.to_path_buf(), false)])?;
+        Ok(folder)
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
@@ -657,9 +670,10 @@ impl Config {
             fs::create_dir_all(folder)?;
         }
         Self::keep_newer(path)?;
-        write_whole(path, self.to_toml().as_bytes(), false)?;
+        // SAFETY: the version goes first, so files still marked newer were all written by a newer build.
         let automation = serde_json::to_string_pretty(&self.play)?;
         write_whole(&Self::automation_path(path), automation.as_bytes(), false)?;
+        write_whole(path, self.to_toml().as_bytes(), false)?;
         let accounts = serde_json::to_string_pretty(&self.accounts)?;
         write_whole(&Self::accounts_path(path), accounts.as_bytes(), true)
     }
@@ -718,11 +732,18 @@ mod tests {
         let saved = Config::load_or_default(&path).unwrap();
         assert_eq!(saved.pump_marks, config.pump_marks);
 
-        fs::write(Config::automation_path(&path), r#"{"version": 100}"#).unwrap();
+        let engine = "[pump_outputs.TEST0001]\nfan2 = true\n";
+        let later = r#"{"version": 100}"#;
+        fs::write(&path, engine).unwrap();
+        fs::write(Config::automation_path(&path), later).unwrap();
         config.save(&path).unwrap();
         assert_eq!(
+            fs::read_to_string(kept.join("engine.toml")).unwrap(),
+            engine
+        );
+        assert_eq!(
             fs::read_to_string(kept.join("automation.json")).unwrap(),
-            newer
+            later
         );
     }
 }

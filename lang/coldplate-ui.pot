@@ -6278,8 +6278,8 @@ msgstr ""
 msgid "The settings are not valid hex text."
 msgstr ""
 
-#. a line of the event log; {0} is a folder, {1} what the system said went wrong
-#: crates/coldplate-engine/src/main.rs
+#. {0} is a folder, {1} what the system said went wrong
+#: crates/coldplate-ipc/src/lib.rs
 msgid "The settings come from a newer Coldplate, and no copy of them can be kept in {0}: {1}. They are not saved until one can be."
 msgstr ""
 
