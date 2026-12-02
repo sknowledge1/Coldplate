@@ -828,9 +828,9 @@ export component AppWindow inherits Window {
                 }
 
                 if App.notice != "": screenshot-notice := Rectangle {
-                    x: parent.width - self.width - 12px;
-                    y: 4px;
-                    width: Math.min(parent.width - 24px, notice-path.preferred-width + 24px);
+                    x: App.notice-kind == 2 ? 12px : parent.width - self.width - 12px;
+                    y: App.notice-kind == 2 ? parent.height - self.height - 12px : 4px;
+                    width: Math.min(parent.width - 24px, Math.max(notice-title.preferred-width, notice-path.preferred-width) + 24px);
                     height: notice-column.preferred-height + 16px;
                     border-radius: 4px;
                     background: Theme.notice;
@@ -839,7 +839,7 @@ export component AppWindow inherits Window {
                         y: 8px;
                         width: parent.width - 24px;
                         spacing: 2px;
-                        Text {
+                        notice-title := Text {
                             text: App.notice-kind == 1 ? @tr("Readings exported") : App.notice-kind == 2 ? @tr("Zoom") : @tr("Screenshot");
                             font-size: 13px;
                             font-weight: 600;
@@ -857,7 +857,7 @@ export component AppWindow inherits Window {
 
                 if Updates.toast != "": update-toast := Rectangle {
                     x: parent.width - self.width - 12px;
-                    y: App.notice != "" ? 70px : 4px;
+                    y: App.notice != "" && App.notice-kind != 2 ? 70px : 4px;
                     width: Math.min(parent.width - 24px, 420px);
                     height: toast-column.preferred-height + 16px;
                     border-radius: 4px;
@@ -916,7 +916,7 @@ export component AppWindow inherits Window {
 
                 if App.tray-note != "" && Updates.toast == "": tray-toast := Rectangle {
                     x: parent.width - self.width - 12px;
-                    y: App.notice != "" ? 70px : 4px;
+                    y: App.notice != "" && App.notice-kind != 2 ? 70px : 4px;
                     width: Math.min(parent.width - 24px, 420px);
                     height: tray-column.preferred-height + 16px;
                     border-radius: 4px;
