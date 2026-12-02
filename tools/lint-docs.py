@@ -17,7 +17,7 @@ LONGEST_SENTENCE = 25
 DEFAULT_BUDGET = 500
 BUDGETS = {
     "README.md": 650,
-    "CONTRIBUTING.md": 600,
+    "CONTRIBUTING.md": 660,
     "CREDITS.md": 150,
     "TESTED.md": 150,
     "assets/icons/flow-window/README.md": 120,

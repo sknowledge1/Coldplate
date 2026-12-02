@@ -28,6 +28,8 @@ coldplate-ipc.workspace = true
 coldplate-proto.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4.6", features = ["derive"] }
+# Checks that SHA256SUMS is signed with the release key, packaging/release-key.pub.
+minisign-verify = "0.3"
 png = "0.18"
 rfd = "0.18"
 # Checks the AppImage's download against SHA256SUMS. Already brought along

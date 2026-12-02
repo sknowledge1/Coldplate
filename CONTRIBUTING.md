@@ -192,6 +192,21 @@ python3 tools/lint-docs.py          # if you changed a .md file
   short imperative line per change, with its pull request or commit.
   `python3 tools/lint-changelog.py` checks it.
 
+## Releasing
+
+```sh
+tools/build-appimage.sh
+tools/build-flatpak.sh
+tools/sign-release.sh               # asks for the key's password
+python3 tools/release-notes.py VERSION > notes.md
+```
+
+Upload the packages with `dist/SHA256SUMS` and `dist/SHA256SUMS.minisig`.
+From the version after 0.2.0, the updater refuses a release without a
+valid signature. The signature names the version, so it fits only that
+release. The private key stays outside the repository;
+`packaging/release-key.pub` is its public half.
+
 ## Looks, words and keys
 
 Coldplate follows the [KDE Human Interface

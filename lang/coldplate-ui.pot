@@ -6207,6 +6207,11 @@ msgstr ""
 msgid "The readings of {0} from {1} to {2} are deleted for good; the other values of the log stay. Delete them?"
 msgstr ""
 
+#. {0} is a file name
+#: crates/coldplate-ui/src/update.rs
+msgid "The release has no signature, {0}. The update was refused."
+msgstr ""
+
 #: crates/coldplate-ui/ui/props.slint
 msgid "The rule is met now."
 msgstr ""
@@ -7997,9 +8002,19 @@ msgstr ""
 msgid "{0} is not set up sensibly."
 msgstr ""
 
+#. {0} is a file name
+#: crates/coldplate-ui/src/update.rs
+msgid "{0} is not signed with Coldplate's release key. The update was refused."
+msgstr ""
+
 #. error reason; {0} is the value given, {1} the highest value that can be sent
 #: crates/coldplate-proto/src/leakshield.rs
 msgid "{0} is out of range: at most {1} can be sent"
+msgstr ""
+
+#. {0} is a file name, {1} a version number
+#: crates/coldplate-ui/src/update.rs
+msgid "{0} is signed for another version than {1}. The update was refused."
 msgstr ""
 
 #. how long the statistics look back; m is short for minutes

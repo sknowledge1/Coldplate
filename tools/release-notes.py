@@ -47,6 +47,8 @@ def downloads(version):
     if numbers >= (0, 1, 2):
         lines.append("- `Coldplate-x86_64.AppImage.zsync`: for AppImageUpdate.")
     lines.append("- `SHA256SUMS`: checksums.")
+    if numbers > (0, 2, 0):
+        lines.append("- `SHA256SUMS.minisig`: their signature, for the key in `packaging/release-key.pub`.")
     return "\n".join(lines)
 
 
