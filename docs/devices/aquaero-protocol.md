@@ -44,7 +44,7 @@ An input report the aquaero sends by itself.
 | `0x0F` | hardware version: 5600 aquaero 5, 6000 aquaero 6 | hwmon, pyquaero |
 | `0xBD` to `0xC3` | the four fan amplifiers' temperatures, 0.01 °C | issue #13 (**seen**) |
 | `0xF9` | flow sensor 1, dL/h | kernel; issue #13 (**seen**) |
-| `0xFB` | flow sensor 2. A flow sensor on a poweradjust, over aquabus, is not here | kernel; issue #13 (**seen**) |
+| `0xFB` | flow sensor 2, dL/h. 0 while its input is off, the default. It can count the pulses on fan 1's connector instead. A flow sensor on a poweradjust, over aquabus, is not here | kernel; issue #13 (**seen**) |
 
 | Firmware | Length | Source |
 |---|---|---|
@@ -161,3 +161,5 @@ An aquaero 5 LT on firmware 2104, changed from Linux:
 | aquaero 4 (`0c70:f0b0`): one interface, 552-byte status report | another device; not built here |
 | Whether report `0x06` with `02` is a save | **open** |
 | Where a poweradjust's flow sensor shows in the status report | **open** |
+| Where the settings report keeps flow sensor 2's input: off or fan 1's connector | **open** |
+| Whether flow sensor 2 can count pulses from the aquabus's low pin; the manual says so, issue #13 saw nothing | **open** |
