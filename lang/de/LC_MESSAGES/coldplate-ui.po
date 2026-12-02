@@ -6226,7 +6226,7 @@ msgstr "Die Messwerte von {0} von {1} bis {2} werden endgültig gelöscht; die a
 #. {0} is a file name
 #: crates/coldplate-ui/src/update.rs
 msgid "The release has no signature, {0}. The update was refused."
-msgstr "Das Release hat keine Signatur, {0}. Die Aktualisierung wurde abgelehnt."
+msgstr "Diese Version hat keine Signatur, {0}. Die Aktualisierung wurde abgelehnt."
 
 #: crates/coldplate-ui/ui/props.slint
 msgid "The rule is met now."
@@ -8023,7 +8023,7 @@ msgstr "{0} ist nicht sinnvoll eingerichtet."
 #. {0} is a file name
 #: crates/coldplate-ui/src/update.rs
 msgid "{0} is not signed with Coldplate's release key. The update was refused."
-msgstr "{0} ist nicht mit dem Release-Schlüssel von Coldplate signiert. Die Aktualisierung wurde abgelehnt."
+msgstr "{0} ist nicht mit dem Signaturschlüssel von Coldplate signiert. Die Aktualisierung wurde abgelehnt."
 
 #. error reason; {0} is the value given, {1} the highest value that can be sent
 #: crates/coldplate-proto/src/leakshield.rs
