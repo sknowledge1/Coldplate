@@ -28,8 +28,8 @@ export global Theme {
 
     out property <color> window: root.scheme ? root.k-window : root.dark ? #0b1016 : #eef1f4;
     out property <color> nav: root.scheme ? root.k-window.mix(root.k-text, 0.96) : root.dark ? #141b23 : #e3e8ed;
-    out property <color> nav-header: root.scheme ? root.k-button : root.dark ? #1c2631 : #d5dde4;
-    out property <color> nav-header-hover: root.scheme ? root.k-button.mix(root.k-focus, 0.85) : root.dark ? #24313f : #c9d3dc;
+    out property <color> nav-header: root.scheme ? root.nav.mix(root.k-text, 0.9) : root.dark ? #1c2631 : #d5dde4;
+    out property <color> nav-header-hover: root.scheme ? root.nav-header.mix(root.k-focus, 0.85) : root.dark ? #24313f : #c9d3dc;
     out property <color> nav-selected: root.scheme ? root.k-selection.mix(root.k-window, 0.35) : root.dark ? #1f3038 : #c5e3de;
     out property <color> nav-hover: root.scheme ? root.k-window.mix(root.k-text, 0.92) : root.dark ? #19232d : #dbe2e8;
     out property <color> nav-line: root.high-contrast ? root.text : (root.scheme ? root.k-window.mix(root.k-text, 0.85) : root.dark ? #25303b : #c2cbd4);
