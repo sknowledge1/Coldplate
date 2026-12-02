@@ -26,6 +26,9 @@ distrobox enter "$name" -- bash -c '
         rustup-init -y --no-modify-path --profile default
     fi
     source "$HOME/.cargo/env"
+    if ! command -v cargo-deny >/dev/null; then
+        cargo install cargo-deny --version 0.22.1 --locked
+    fi
     rustc --version
     cargo --version
 '
