@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use coldplate_ipc::i18n::tr;
 use slint::winit_030::winit::event::{ElementState, KeyEvent, MouseScrollDelta, WindowEvent};
-use slint::winit_030::winit::keyboard::{Key, ModifiersState, NamedKey};
+use slint::winit_030::winit::keyboard::{Key, KeyLocation, ModifiersState, NamedKey};
 use slint::winit_030::winit::platform::modifier_supplement::KeyEventExtModifierSupplement as _;
 use slint::winit_030::{EventResult, WinitWindowAccessor as _};
 
@@ -209,7 +209,13 @@ pub fn set_scale(scale: f32) {
 }
 
 fn pressed(event: &KeyEvent, modifiers: ModifiersState) -> Option<Binding> {
-    let key = match event.key_without_modifiers() {
+    // The numpad's first level ignores NumLock: 0 would be Insert.
+    let key = if event.location == KeyLocation::Numpad {
+        event.logical_key.clone()
+    } else {
+        event.key_without_modifiers()
+    };
+    let key = match key {
         Key::Character(text) => text.to_lowercase(),
         Key::Named(named) => {
             let number = [
