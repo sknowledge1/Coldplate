@@ -32,7 +32,7 @@ first takes the least effort.
    at 31.4 °C, fan 2 at 900 rpm), write them in the issue. A few known
    values are often enough to find where they sit.
 
-3. **Write the code.** [`docs/adding-a-device.md`](docs/adding-a-device.md)
+3. **Write the code.** [`docs/devices/adding-a-device.md`](docs/devices/adding-a-device.md)
    shows where everything goes. You don't need to own the device if
    another project's working code shows how it works; it stays 🧪 until an
    owner tests it.
@@ -131,7 +131,7 @@ Rules, for every step:
      https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml
 
 8. If I said I want to write the code: read CONTRIBUTING.md and
-   docs/adding-a-device.md in the repository, then help me make a pull
+   docs/devices/adding-a-device.md in the repository, then help me make a pull
    request instead of, or after, the issue. The pull request follows
    .github/pull_request_template.md, says that an AI assistant helped, and
    never contains recordings, dumps, screenshots or serial numbers.
@@ -211,6 +211,10 @@ python3 tools/extract-texts.py --check
   service.
 - **In the pull request**, say what you tested on real hardware and what
   you couldn't, and whether a tool such as an AI model wrote part of it.
+- **Leave `CHANGELOG.md` alone.** It is written when a release is
+  prepared, following [Common Changelog](https://common-changelog.org):
+  one short line per change, in the imperative, with its pull request or
+  commit. `python3 tools/lint-changelog.py` checks it.
 
 ## Looks, words and keys
 

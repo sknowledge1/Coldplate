@@ -1,0 +1,29 @@
+# Checks CHANGELOG.md against Common Changelog and keeps it short (tools/lint-changelog.py).
+name: Changelog
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - CHANGELOG.md
+      - tools/lint-changelog.py
+      - .github/workflows/changelog.yml
+  pull_request:
+    paths:
+      - CHANGELOG.md
+      - tools/lint-changelog.py
+      - .github/workflows/changelog.yml
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Changelog
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 tools/lint-changelog.py
