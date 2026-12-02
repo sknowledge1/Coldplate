@@ -11,6 +11,10 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: crates/coldplate-ui/src/controller/design.rs
+msgid "\"Follow the system\" does what the desktop prefers for applications, and changes over when that changes: on KDE Plasma it takes the colours of the colour scheme, elsewhere the light or dark design with the desktop's accent colour; a desktop with no preference gets the light design, unless its GTK theme is a dark one. The design applies at once."
+msgstr ""
+
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "0 is a straight line. Above 0 the curve rises late and steeply, below 0 early."
 msgstr ""
@@ -694,19 +698,13 @@ msgstr ""
 msgid "Auto"
 msgstr ""
 
-#. a choice of the window's design: light or dark as the desktop prefers
 #. how the connection to a mail server is protected: as the port and the server allow
-#: crates/coldplate-ui/src/controller/design.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Automatic"
 msgstr ""
 
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Automatic Setup"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/design.rs
-msgid "Automatic follows what the desktop prefers for applications, and changes over when that changes: on KDE Plasma it takes the colours of the colour scheme, elsewhere the light or dark design with the desktop's accent colour; a desktop with no preference gets the light design, unless its GTK theme is a dark one. The design applies at once."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -2411,6 +2409,12 @@ msgid "Follow"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/language.rs
+msgid "Follow the system"
+msgstr ""
+
+#. a choice of the window's design: light or dark, or the colour scheme, as the desktop prefers
+#: crates/coldplate-ui/src/controller/design.rs
+msgctxt "design"
 msgid "Follow the system"
 msgstr ""
 

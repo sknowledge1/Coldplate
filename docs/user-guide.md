@@ -86,8 +86,8 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
   application menu keeps the copper icon. A copy an older Flatpak put into
   `~/.local/share/icons/hicolor/scalable/apps` stays until removed by hand.
 - °C or °F; l/h, l/min or gal/h; navigation order; event logs.
-- Light, dark, or Automatic, the desktop's design. On KDE Plasma,
-  Automatic takes the colours of the colour scheme; elsewhere it is the
+- Light, dark, or "Follow the system", the desktop's design. On KDE
+  Plasma, "Follow the system" takes the colours of the colour scheme; elsewhere it is the
   light or dark design with the desktop's accent colour. With no
   preference from the desktop, the window is light unless the GTK theme is
   a dark one. High contrast and reduced motion from the desktop apply in

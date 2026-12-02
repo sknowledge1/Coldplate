@@ -4,9 +4,13 @@
 
 - Zooming keeps the window's size. It goes only as far as everything
   still fits in the window; a larger window zooms in further.
-- With Automatic and a dark Plasma colour scheme such as Breeze Dark, the
-  headings in the navigation (Overview Pages, Quick View, Data Log and the
-  rest) stand out from the column again.
+- The design's Automatic is now called "Follow the system".
+- With "Follow the system" and a dark Plasma colour scheme such as Breeze
+  Dark, the headings in the navigation (Overview Pages, Quick View, Data
+  Log and the rest) stand out from the column again.
+- Ctrl with 0, + and - on the numeric keypad zooms too.
+- The zoom level shows at the bottom left, and the notice is wide enough
+  for its heading.
 - The copper tray icon is in colour again and shows the active profile's
   dot, as black and white do.
 - In charts the line follows the edge of the coloured area again. It was

@@ -13,6 +13,10 @@ msgstr ""
 "X-Language-Name: Deutsch\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: crates/coldplate-ui/src/controller/design.rs
+msgid "\"Follow the system\" does what the desktop prefers for applications, and changes over when that changes: on KDE Plasma it takes the colours of the colour scheme, elsewhere the light or dark design with the desktop's accent colour; a desktop with no preference gets the light design, unless its GTK theme is a dark one. The design applies at once."
+msgstr "„Dem System folgen“ übernimmt, was die Arbeitsumgebung für Anwendungen bevorzugt, und wechselt mit, wenn sich das ändert: Unter KDE Plasma gelten die Farben des Farbschemas, anderswo das helle oder dunkle Design mit der Akzentfarbe der Arbeitsumgebung; bevorzugt die Arbeitsumgebung keines, gilt das helle Design, außer ihr GTK-Theme ist ein dunkles. Das Design gilt sofort."
+
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "0 is a straight line. Above 0 the curve rises late and steeply, below 0 early."
 msgstr "0 ist eine Gerade. Über 0 steigt die Kurve spät und steil an, unter 0 früh."
@@ -704,9 +708,7 @@ msgstr "August"
 msgid "Auto"
 msgstr "Auto"
 
-#. a choice of the window's design: light or dark as the desktop prefers
 #. how the connection to a mail server is protected: as the port and the server allow
-#: crates/coldplate-ui/src/controller/design.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Automatic"
 msgstr "Automatisch"
@@ -714,10 +716,6 @@ msgstr "Automatisch"
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Automatic Setup"
 msgstr "Automatische Einrichtung"
-
-#: crates/coldplate-ui/src/controller/design.rs
-msgid "Automatic follows what the desktop prefers for applications, and changes over when that changes: on KDE Plasma it takes the colours of the colour scheme, elsewhere the light or dark design with the desktop's accent colour; a desktop with no preference gets the light design, unless its GTK theme is a dark one. The design applies at once."
-msgstr "„Automatisch“ folgt dem, was die Arbeitsumgebung für Anwendungen bevorzugt, und wechselt mit, wenn sich das ändert: Unter KDE Plasma übernimmt es die Farben des Farbschemas, anderswo das helle oder dunkle Design mit der Akzentfarbe der Arbeitsumgebung; bevorzugt die Arbeitsumgebung keines, gilt das helle Design, außer ihr GTK-Theme ist ein dunkles. Das Design gilt sofort."
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Automatic maintenance mode"
@@ -2425,6 +2423,12 @@ msgstr "Folgen"
 #: crates/coldplate-ui/src/controller/language.rs
 msgid "Follow the system"
 msgstr "Systemsprache"
+
+#. a choice of the window's design: light or dark, or the colour scheme, as the desktop prefers
+#: crates/coldplate-ui/src/controller/design.rs
+msgctxt "design"
+msgid "Follow the system"
+msgstr "Dem System folgen"
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Follows the input above 0 once it has been there for the set number of seconds, counting the second it rose."
