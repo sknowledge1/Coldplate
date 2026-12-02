@@ -1,21 +1,18 @@
 # QUADRO USB protocol
 
-What Coldplate knows about how the QUADRO fan controller talks over USB, and
-how well each fact is established. USB ID `0c70:f00d`. Nothing here has been
-seen on a QUADRO by Coldplate: every fact comes from
-[open-aqua](https://github.com/lamba92/open-aqua) (commit `ac7ca99`), its
-code, its notes (`docs/devices/SPECIFICATIONS.md`) and its issues, or is
-carried over from the OCTO (`docs/devices/octo-protocol.md`). "The Windows software"
-below is the manufacturer's own program for the device.
+How the QUADRO fan controller talks over USB, and how well each fact is
+established. USB ID `0c70:f00d`. Coldplate has not yet seen a QUADRO. Every
+fact comes from [open-aqua](https://github.com/lamba92/open-aqua) (commit
+`ac7ca99`): its code, its notes (`docs/devices/SPECIFICATIONS.md`) and its
+issues. Or it is carried over from the OCTO
+([octo-protocol.md](octo-protocol.md)). "The Windows software" is the
+manufacturer's own program for the device.
 
-Evidence levels:
-
-- **reported**: from open-aqua's code or notes; not yet seen on Coldplate's
-  hardware.
-- **assumed**: not reported either, but worked out from the OCTO, whose
-  layout the reported parts follow byte for byte; the words after it say
-  what it rests on.
-- **open**: not known.
+| Evidence | Meaning |
+|---|---|
+| **reported** | from open-aqua's code or notes; not yet seen on Coldplate's hardware |
+| **assumed** | not reported either, but worked out from the OCTO, whose layout the reported parts follow byte for byte; the words after it say what it rests on |
+| **open** | not known |
 
 All multi-byte numbers are big-endian. Offsets count from the report ID
 byte.
@@ -23,36 +20,30 @@ byte.
 ## What users of open-aqua confirmed
 
 open-aqua calls its QUADRO support "full protocol and limits support". What
-its users have said about it:
+its users said:
 
-- **Readings: confirmed** by one user (open-aqua issue #8, firmware 1033):
-  speed, power, voltage and current of all four fans, the temperature
-  sensors and the flow matched the Windows software.
-- **Reading the settings** crashed on that device: fan 1 held mode 4.
-  open-aqua then took modes 3 to 6 as "use the settings of fan 1 to 4", as
-  on the OCTO (commit `1925e8b`). The user had guessed a mode bound to a
-  temperature sensor; which it is was never checked on the device.
-- **Writing: claimed, not confirmed.** Two users, both with firmware 1034,
-  could not change a fan to a fixed 100 %: issue #2 (Windows), put down to
-  the Windows build losing quotes on the engine's command line (commit
-  `5b7ed66`), and issue #17 (Linux), put down to reading the settings
-  report one byte too long (commit `183316a`). Both were closed without the
-  reporters saying the fix worked. The Linux user said open-aqua 1.0.1 had
-  worked. That version read 962 bytes and wrote all 962 back, but put the
-  checksum at offset 959, where it belongs in a 961-byte report; the later
-  versions put it in the last two of the 962 bytes, and those writes
-  failed. Since `183316a` open-aqua reads and writes 961 bytes.
+| Topic | What happened | Source |
+|---|---|---|
+| Readings | **confirmed** by one user: speed, power, voltage and current of all four fans, the temperature sensors and the flow matched the Windows software | issue #8, firmware 1033 |
+| Reading the settings | crashed: fan 1 held mode 4. open-aqua then took modes 3 to 6 as "use the settings of fan 1 to 4", as on the OCTO. The user had guessed a mode bound to a temperature sensor; which it is was never checked on the device | issue #8; commit `1925e8b` |
+| Writing | **claimed, not confirmed**. A fan could not be set to a fixed 100 %. Put down to the Windows build losing quotes on the engine's command line | issue #2 (Windows, firmware 1034); commit `5b7ed66` |
+| Writing | **claimed, not confirmed**. The same failure, put down to reading the settings report one byte too long | issue #17 (Linux, firmware 1034); commit `183316a` |
 
-## Interfaces
+Both issues were closed without the reporters saying the fix worked. The
+Linux user said open-aqua 1.0.1 had worked. That version read 962 bytes and
+wrote all 962 back, with the checksum at offset 959. That is its place in a
+961-byte report. Later versions put it in the last two of the 962 bytes, and
+those writes failed. Since `183316a` open-aqua reads and writes 961 bytes.
 
-As on the OCTO (**reported**): interface 0 vendor specific with bulk OUT
-`0x02`, for software sensor values; interface 1 HID, for status, settings
-and the save command.
+## Interfaces and checksum
 
-## Checksum
+As on the [OCTO](octo-protocol.md#interfaces) (**reported**):
 
-CRC-16/USB over everything between the first byte and the last two, which
-hold it, as on the OCTO (**reported**).
+| Item | Use |
+|---|---|
+| interface 0 | vendor specific, bulk OUT `0x02`: software sensor values |
+| interface 1 | HID: status, settings and the save command |
+| checksum | CRC-16/USB over everything between the first byte and the last two, which hold it |
 
 ## Status report `0x01`
 
@@ -61,7 +52,9 @@ the user of issue #8 except where marked).
 
 | Offset | Size | Meaning |
 |---|---|---|
+| `0x03` | | serial number, as on the OCTO: **open** |
 | `0x0D` | 2 | firmware version (1033 and 1034 seen by open-aqua's users) |
+| `0x14` .. `0x1F` | | counters, as on the OCTO: **open** |
 | `0x34` + 2n | 2 | temperature sensor n (0..3), 0.01 °C, signed; `0x7FFF` = not connected |
 | `0x3C` + 2n | 2 | software sensor n (0..15), same encoding (not confirmed) |
 | `0x5C` + n | 1 | unit of software sensor n (not confirmed) |
@@ -69,14 +62,11 @@ the user of issue #8 except where marked).
 | `0x70` + 13n | 2 each | fan n (0..3): output power 0.01 %, voltage 0.01 V, current mA, electrical power 0.01 W, speed rpm, at +0, 2, 4, 6, 8 |
 | `0x70` + 13n + 12 | 1 | flags; `0x0C` read by open-aqua as a stopped or missing fan (not confirmed) |
 
-The serial number at `0x03` and the counters at `0x14` to `0x1F`, as on the
-OCTO, are **open**.
-
 ## Settings report `0x03`
 
 HID feature report, 961 bytes (`0x3C1`), read with GET_REPORT and written
 whole with SET_REPORT (**reported**). What `0x01` holds (the OCTO's
-structure version) is **open**, so Coldplate checks only the length, the
+structure version) is **open**. So Coldplate checks only the length, the
 report ID and the checksum.
 
 ### Head
@@ -86,6 +76,7 @@ report ID and the checksum.
 | `0x06` | 2 | flow sensor pulses per litre | reported |
 | `0x08` | 2 | flow correction factor, 0.01 %, signed | assumed: the OCTO's place, between two reported fields that sit where the OCTO has them |
 | `0x0A` + 2n | 2 | offset of temperature sensor n (0..3), 0.01 °C, signed; open-aqua writes at most ±15 °C | reported |
+| `0x18B` .. | | the rest: RGBpx settings (the QUADRO has one RGBpx port), alarms and the profile | open |
 
 ### Per-fan setup
 
@@ -117,20 +108,17 @@ Four 85-byte blocks at `0x37 0x8C 0xE1 0x136`, the mode byte before each
 | +0x34 + 2i | 2 | curve point i (0..15) controller output, 0.01 % |
 
 open-aqua writes temperatures from -50 to 150 °C and percentages from 0 to
-100 %. It writes `0xFFFF` as the source when a fan is set to follow another;
-Coldplate leaves the source as it is, as it does on the OCTO.
-
-The rest of the report, from `0x18B`, is **open**: the RGBpx settings (the
-QUADRO has one RGBpx port), alarms and the profile.
+100 %. It writes `0xFFFF` as the source when a fan follows another.
+Coldplate leaves the source as it is, as on the OCTO.
 
 ### Saving
 
-The same 11 bytes as on the OCTO, `02 00 00 00 02 00 00 00 00 34 C6`, which
-open-aqua sends as feature report `0x02` with SET_REPORT straight after the
-settings (**reported**). The OCTO's Windows software sends them as an output
-report instead. Whether a QUADRO keeps saved settings through a power loss
-is **open**: the user of issue #17 said 1.0.1 worked, but not that a change
-survived one.
+The same 11 bytes as on the OCTO: `02 00 00 00 02 00 00 00 00 34 C6`.
+open-aqua sends them as feature report `0x02` with SET_REPORT straight
+after the settings (**reported**). The OCTO's Windows software sends them
+as an output report. Whether a QUADRO keeps saved settings through a power
+loss is **open**. The user of issue #17 said 1.0.1 worked, but not that a
+change survived one.
 
 ## Names report
 
@@ -138,19 +126,25 @@ survived one.
 
 ## Software sensor packet `0x04`
 
-67 bytes on bulk OUT `0x02`, unlike the OCTO's 51: `0x04`, sixteen values
-(0.01 °C), sixteen unit bytes (3 for a temperature), sixteen bytes `0x64`,
-then the checksum over bytes 1 to 64 (**reported**). Coldplate does not send
-it yet.
+67 bytes on bulk OUT `0x02`, unlike the OCTO's 51 (**reported**). Coldplate
+does not send it yet.
+
+| Bytes | Meaning |
+|---|---|
+| 0 | `0x04` |
+| 1 .. 32 | sixteen values, 0.01 °C |
+| 33 .. 48 | sixteen unit bytes, 3 for a temperature |
+| 49 .. 64 | sixteen bytes `0x64` |
+| 65 .. 66 | checksum over bytes 1 to 64 |
 
 ## What Coldplate does with it
 
-`coldplatectl quadro` has `status`, `get`, `set`, `dump` and `restore`. Every
-change reads the settings from the device first, changes only the bytes of
-the settings asked for, sets the checksum, writes the report, reads it back
-and compares it byte for byte, and then, unless `--no-save` is given, waits
-3.8 s and sends the save. Before writing it says that its QUADRO support is
-not yet tested on real hardware.
+`coldplatectl quadro` has `status`, `get`, `set`, `dump` and `restore`. It
+warns that its QUADRO support is not yet tested on real hardware. Every
+change reads the settings from the device first. It changes only the bytes
+asked for, sets the checksum, writes the report, reads it back and compares
+it byte for byte. Then, unless `--no-save` is given, it waits 3.8 s and
+sends the save.
 
 A QUADRO may drive a pump from any of its four outputs, and Coldplate cannot
 tell which. So `set` and `restore --apply` refuse, unless `--force` is

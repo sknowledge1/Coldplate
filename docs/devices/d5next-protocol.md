@@ -1,43 +1,43 @@
 # D5 NEXT USB protocol
 
-What Coldplate knows about how the D5 NEXT pump talks over USB, and how well
-each fact is established. USB ID `0c70:f00e`. Coldplate has never been
-connected to a D5 NEXT; every fact here comes from
-[open-aqua](https://github.com/lamba92/open-aqua) (commit `ac7ca99`): its
-device table (`DeviceRegistry.kt`), the code that reads the reports
-(`StatusReportParser.kt`, `ConfigParser.kt`) and its notes
-(`docs/devices/SPECIFICATIONS.md`). open-aqua lists the D5 NEXT as
-"experimental".
+How the D5 NEXT pump (USB ID `0c70:f00e`) talks over USB. Coldplate has
+never been connected to a D5 NEXT. Every fact comes from
+[open-aqua](https://github.com/lamba92/open-aqua) (commit `ac7ca99`), which
+lists the D5 NEXT as "experimental":
+
+| open-aqua file | What it is |
+|---|---|
+| `DeviceRegistry.kt` | device table |
+| `StatusReportParser.kt`, `ConfigParser.kt` | code that reads the reports |
+| `docs/devices/SPECIFICATIONS.md` | notes |
 
 Evidence levels, as in `docs/devices/octo-protocol.md`, with one more:
 
-- **reported**: from open-aqua's code or notes; not yet seen on Coldplate's
-  hardware.
-- **assumed**: not shown itself, but worked out from the pattern of what
-  was; the words after it say what it rests on.
-- **open**: not yet looked at.
+| Level | Meaning |
+|---|---|
+| **reported** | from open-aqua's code or notes; not yet seen on Coldplate's hardware |
+| **assumed** | not shown itself, but worked out from the pattern of what was; the words after it say what it rests on |
+| **open** | not yet looked at |
 
 All multi-byte numbers are big-endian. Offsets count from the report ID byte.
 
 ## What Coldplate does with it
 
 `coldplatectl d5next status`, `get` and `dump` only read. Coldplate writes
-nothing to a D5 NEXT, and its service and window do not use it. Writing is
-left out on purpose:
+nothing to a D5 NEXT; its service and window do not use it. Writing is left
+out on purpose:
 
 - The D5 NEXT is a pump. A wrong write can stop the coolant.
-- open-aqua first had the pump's and the fan's offsets wrong (its issue #1,
-  fixed in commit `94bb613`), and no owner has confirmed the fixed ones since.
-- The fixed offsets are in open-aqua's code, but the table in its notes
-  (section 7.1, "Fan Control Base") still gives the old ones, `0x36` and
-  `0x8B`. Coldplate follows the code.
+- open-aqua first had the pump's and fan's offsets wrong (its issue #1,
+  fixed in commit `94bb613`). No owner has confirmed the fixed ones since.
+- Its notes (section 7.1, "Fan Control Base") still give the old offsets,
+  `0x36` and `0x8B`. Coldplate follows the code.
 
 ## Checksum
 
-The settings report ends in the same CRC-16/USB as the OCTO's: over
-everything between the first byte and the last two, which hold it
-(`docs/devices/octo-protocol.md`, "Checksum"). **reported**. Coldplate checks it
-when it reads the settings.
+The settings report ends in the OCTO's CRC-16/USB, over everything between
+the first byte and the last two, which hold it (`docs/devices/octo-protocol.md`,
+"Checksum"). **reported**. Coldplate checks it when reading the settings.
 
 ## Status report `0x01`
 
@@ -61,9 +61,9 @@ Pump and fan, from their offset:
 | +6 | 2 | electrical power, 0.01 W |
 | +8 | 2 | speed, rpm |
 
-On the OCTO each fan's block goes on to +12, with flags at +12
-(`docs/devices/octo-protocol.md`). The fan's block here may do the same; the pump's
-cannot, because the report ends at its speed. Coldplate reads +0 to +8 only.
+The OCTO's fan blocks go on to flags at +12
+(`docs/devices/octo-protocol.md`). The fan's block here may too; the pump's
+cannot, as the report ends at its speed. Coldplate reads +0 to +8 only.
 **assumed** from the report length.
 
 ## Settings report `0x03`
@@ -78,10 +78,10 @@ HID feature report, 809 bytes. **reported**
 | `0x41` | 85 | fan controller, see below |
 | `0x96` | 85 | pump controller |
 
-Note that the fan comes before the pump in the settings, and the other way
-round in open-aqua's channel numbers (pump 0, fan 1).
+The fan comes before the pump here, but open-aqua numbers its channels
+pump 0, fan 1.
 
-Setup, the same shape as the OCTO's per-fan setup:
+Setup, shaped like the OCTO's per-fan setup:
 
 | Offset | Size | Meaning |
 |---|---|---|
@@ -91,8 +91,8 @@ Setup, the same shape as the OCTO's per-fan setup:
 | +5 | 2 | fallback power, 0.01 % |
 | +7 | 2 | maximum speed for the bar graph, rpm |
 
-Controller. open-aqua's offsets count from the mode byte; on the OCTO,
-Coldplate counts from the byte after it, so +1 here is +0x00 there.
+Controller. open-aqua counts from the mode byte; on the OCTO Coldplate
+counts from the byte after it, so +1 here is +0x00 there.
 
 | Offset | Size | Meaning |
 |---|---|---|
@@ -109,12 +109,12 @@ Coldplate counts from the byte after it, so +1 here is +0x00 there.
 
 open-aqua saves the D5 NEXT's settings with the OCTO's 11-byte output
 report `0x02` (`02 00 00 00 02 00 00 00 00 34 C6`). **reported**. Coldplate
-does not send it.
+does not.
 
 ## Not known
 
-- A names report, as the OCTO has (`0x08`): open-aqua does not describe one
-  for the D5 NEXT. **open**
-- The serial number, and what the rest of both reports holds. **open**
-- The software sensors packet (bulk `0x04`): open-aqua's notes give 51 bytes
-  for the D5 NEXT, its code 67. Coldplate does not send it. **open**
+| What | Status |
+|---|---|
+| A names report, as the OCTO has (`0x08`): open-aqua describes none for the D5 NEXT | **open** |
+| The serial number, and what the rest of both reports holds | **open** |
+| The software sensors packet (bulk `0x04`): open-aqua's notes give 51 bytes for the D5 NEXT, its code 67; Coldplate does not send it | **open** |

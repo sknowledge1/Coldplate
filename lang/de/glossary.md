@@ -1,106 +1,96 @@
 # German glossary and style
 
 Every recurring term of Coldplate has one German rendering here. Whoever
-translates `coldplate-ui.po` into German uses these words and no others, so
-that the same thing has the same name on every page, in every message and
-in the event log. A word that is not listed is translated freely, in the
-spirit of the list.
+translates `coldplate-ui.po` into German uses these words and no others. So
+the same thing has the same name on every page, in every message and in the
+event log. A word not listed is translated freely, in the spirit of the
+list.
 
-The terms are the ones a German speaker who knows water cooling and
-control technology expects. Where the English uses one word for two
-things, the table says which German word goes where; read the entry's
-notes (`#.` lines) to know which one is meant.
-
-The few translations already in the catalogue are held to the same rules
-and changed where they differ.
+The terms are the ones a German speaker who knows water cooling and control
+technology expects. Where one English word means two things, the table says
+which German word goes where. The entry's notes (`#.` lines) tell which one
+is meant. Translations already in the catalogue follow the same rules and
+are changed where they differ.
 
 ## Style
 
 ### How the user is addressed
 
-- **Buttons, menu entries, check boxes, list choices, headings and labels**
-  do not address anyone. An action is an infinitive, the object first:
-  „Speichern“, „Löschen“, „Profil hinzufügen“, „Beim Anmelden starten“. A
-  thing is a noun: „Einstellungen“, „Drehzahl“.
-- **Sentences that tell the reader to do something** use the polite form
-  with „Sie“ in the imperative: „Drücken Sie +, um eine Aufzeichnung
-  anzulegen.“ „Wählen Sie oben einen Wert, um seine letzten zehn Minuten
-  zu sehen.“ „Sie“, „Ihr“, „Ihnen“ are always capitalised. Never „du“.
-- **Statements** say what happens and need no address where German allows
-  it: „Das Passwort wird einmal an den Dienst geschickt …“. Where the
-  English says “you” and the sentence reads badly without it, use „Sie“.
-- **“I” in a check box** („Start Coldplate when I log in“) is not kept:
-  „Coldplate beim Anmelden starten“.
+| Text | Address | Example |
+|---|---|---|
+| Buttons, menu entries, check boxes, list choices, headings and labels | nobody. An action is an infinitive, the object first; a thing is a noun | „Speichern“, „Löschen“, „Profil hinzufügen“, „Beim Anmelden starten“; „Einstellungen“, „Drehzahl“ |
+| Sentences that tell the reader to do something | the polite imperative with „Sie“. „Sie“, „Ihr“, „Ihnen“ are always capitalised. Never „du“ | „Drücken Sie +, um eine Aufzeichnung anzulegen.“ „Wählen Sie oben einen Wert, um seine letzten zehn Minuten zu sehen.“ |
+| Statements | none where German allows it. Where the English says “you” and the sentence reads badly without it, „Sie“ | „Das Passwort wird einmal an den Dienst geschickt …“ |
+| “I” in a check box | dropped | „Start Coldplate when I log in“ → „Coldplate beim Anmelden starten“ |
 
 ### Writing
 
-- **Capitals as German writes them.** Nouns are capitalised everywhere; a
-  heading, label or button starts with a capital like any sentence, and
-  otherwise only nouns and „Sie“ are capitalised: „Profil beim Start
+- **Capitals as German writes them.** Nouns are capitalised everywhere. A
+  heading, label or button starts with a capital like any sentence.
+  Otherwise only nouns and „Sie“ are capitalised: „Profil beim Start
   laden“, not „Profil Beim Start Laden“.
-- **A fragment stays a fragment.** Texts that are put after a colon by
-  another text (most error reasons, the notes say so) start with a small
-  letter unless the first word is a noun, and end without a full stop,
-  exactly as the English does: „der Desktop hat nicht geantwortet“.
+- **A fragment stays a fragment.** Some texts are put after a colon by
+  another text: most error reasons, as the notes say. They start with a
+  small letter unless the first word is a noun. They end without a full
+  stop, as the English does: „der Desktop hat nicht geantwortet“.
 - **Punctuation at the end** follows the English: a full stop where it has
   one, none where it has none, „…“ where it has `…`.
-- **No English is left**, except names and units (below) and the words this
-  glossary keeps on purpose (Firmware, Offset, Report, MQTT
-  topic).
+- **No English is left**, except names, units and the words this glossary
+  keeps on purpose (Firmware, Offset, Report, MQTT topic).
 - **Names stay as they are:** Coldplate, OCTO, Aqua Computer, product and
-  company names, names of programs and of the desktop's parts that a text
-  names (GNOME, AppIndicator, systemd, Flatpak, Slint, Noto Sans), file
-  formats (CSV, XML, JSON), protocols (USB, MQTT, TLS, STARTTLS), the
-  licence names. Compound words with a name take a hyphen:
-  „Coldplate-Dienst“, „USB-ID“, „MQTT-Konto“, „E-Mail-Konto“.
+  company names. So do names of programs and desktop parts (GNOME,
+  AppIndicator, systemd, Flatpak, Slint, Noto Sans). Likewise file formats
+  (CSV, XML, JSON), protocols (USB, MQTT, TLS, STARTTLS) and licence names.
+  Compounds with a name take a hyphen: „Coldplate-Dienst“, „USB-ID“,
+  „MQTT-Konto“, „E-Mail-Konto“.
 - **Units stay as they are**: `rpm`, `°C`, `K`, `%`, `l/h`, `W`, `A`, `V`,
-  `s`, `px`, `°`. One exception: `m` for minutes (in `{3} m`) becomes
-  `min`, because `m` is metres in German. The space between a number and
-  its unit, `%` included, is kept as in the English („5 %“).
+  `s`, `px`, `°`. The one exception: `m` for minutes (in `{3} m`) becomes
+  `min`, as `m` is metres in German. The space between a number and its
+  unit, `%` included, is kept as in the English („5 %“).
 - **The decimal point stays a point**, in sentences too: „2.5 ergibt 2“.
   Coldplate writes and reads numbers with a point in every language.
-- **Quotation marks** are „…“, and ‚…‘ inside them. English “…” and "…" in
-  a text become „…“. In a text that the Rust code writes with `\"` around
-  a name, the German has „…“ in the same place.
+- **Quotation marks** are „…“, and ‚…‘ inside them. English “…” and "…"
+  become „…“. Where the Rust code writes `\"` around a name, the German has
+  „…“ in the same place.
 - **Places are kept exactly:** `{0}`, `{1}`, `{2}` … , `{}` and `{n}`, each
-  as often as in the English. `{0}`, `{1}` … may be put in another order;
-  `{}` takes the values in turn and cannot be reordered. In a plural entry
+  as often as in the English. Numbered places (`{0}`, `{1}` …) may be
+  reordered; `{}` takes the values in turn and cannot be. In a plural entry
   both forms keep `{n}`.
 - **A doubled brace stays doubled** (`{{`, `}}`). Words in braces that the
-  user types into a text (`{value}`, `{name}`) are written exactly as in
-  the English.
+  user types into a text (`{value}`, `{name}`) stay exactly as in the
+  English.
 - **Line breaks (`\n`) and leading or trailing spaces are kept**, double
   spaces too (`%  to`, `min {0}   max {1}`): they lay the text out.
 - **Length.** German is longer than English. On buttons, column heads,
-  block heads and short labels choose the shorter of two equal words;
-  abbreviate only where a picture of the page shows that the text does
-  not fit, and then with a full stop („Temp.“).
-- **Plural entries:** `msgstr[0]` is the form for one, `msgstr[1]` the
-  form for every other count, as in English.
+  block heads and short labels, choose the shorter of two equal words.
+  Abbreviate only where a picture of the page shows the text does not fit,
+  then with a full stop („Temp.“).
+- **Plural entries:** `msgstr[0]` is the form for one, `msgstr[1]` for
+  every other count, as in English.
 - **Spelling** is today's standard German: „ß“ after a long vowel
   („Größe“), „Durchfluss“, „Schlüssel“.
-- **Quoted page names** in a text are written the way the page is called
-  in German, even where the English quotes it a little differently: the
-  “Analyze data” page is „Analyse“, the “Input Values” page is
-  „Eingabewerte“, the element offered as “Log data chart” is the
-  „Aufzeichnungsdiagramm“, and `Coldplate -> Accounts` is
-  `Coldplate -> Konten`.
+- **Quoted page names** are written as the page is called in German, even
+  where the English quotes it a little differently:
+
+| English | German |
+|---|---|
+| the “Analyze data” page | „Analyse“ |
+| the “Input Values” page | „Eingabewerte“ |
+| the element offered as “Log data chart” | „Aufzeichnungsdiagramm“ |
+| `Coldplate -> Accounts` | `Coldplate -> Konten` |
 
 ### Dates and times
 
-- Day names: Montag, Dienstag, Mittwoch, Donnerstag, Freitag, Samstag,
-  Sonntag. Shortened (the hotkey and rule days): Mo, Di, Mi, Do, Fr, Sa,
-  So, without a full stop.
-- Months: Januar … Dezember. Shortened (context “month, shortened”): Jan,
-  Feb, Mär, Apr, Mai, Jun, Jul, Aug, Sep, Okt, Nov, Dez, without a full
-  stop.
-- A date with its time uses the clock of twenty-four hours, `{5}`:
-  `{0}, {1} {2}, {3} {4}` → `{0}, {2}. {1} {3}, {5}` („Mittwoch,
-  25. November 2026, 15:04“). Where room is short, `{0} {1} {2}` →
-  `{1}. {0} {2}` („25. Nov 15:04“).
-- `{0} AM` → `{0} vorm.`, `{0} PM` → `{0} nachm.` (not shown when the date
-  texts above use `{5}`, but translated all the same).
-- A stretch of time keeps its dash: `{0} – {1}`.
+| What | German |
+|---|---|
+| Day names | Montag, Dienstag, Mittwoch, Donnerstag, Freitag, Samstag, Sonntag |
+| Shortened (the hotkey and rule days), without a full stop | Mo, Di, Mi, Do, Fr, Sa, So |
+| Months | Januar … Dezember |
+| Shortened (context “month, shortened”), without a full stop | Jan, Feb, Mär, Apr, Mai, Jun, Jul, Aug, Sep, Okt, Nov, Dez |
+| A date with its time, on the 24-hour clock `{5}`: `{0}, {1} {2}, {3} {4}` | `{0}, {2}. {1} {3}, {5}` („Mittwoch, 25. November 2026, 15:04“) |
+| Where room is short: `{0} {1} {2}` | `{1}. {0} {2}` („25. Nov 15:04“) |
+| `{0} AM`, `{0} PM` (not shown when the date texts above use `{5}`, but translated all the same) | `{0} vorm.`, `{0} nachm.` |
+| A stretch of time | keeps its dash: `{0} – {1}` |
 
 ## The device and its parts
 
@@ -239,10 +229,12 @@ Kinds of output action:
 | Category: Information, Success, Warning, Error (of an output action, and the level of a line in a log) | Kategorie: Information, Erfolg, Warnung, Fehler |
 | Display time | Anzeigedauer |
 
-Kinds of condition: Compare → Vergleich, Program runs → Programm läuft,
-Time of day → Uhrzeit, Interval → Intervall. The times of an interval:
-Total time → Gesamtdauer, Starts after → Beginnt nach, Holds for → Trifft
-zu für; one round of it → die Runde.
+Kinds of condition, and the times of an interval:
+
+| English | German |
+|---|---|
+| Compare, Program runs, Time of day, Interval | Vergleich, Programm läuft, Uhrzeit, Intervall |
+| Total time, Starts after, Holds for; one round of it | Gesamtdauer, Beginnt nach, Trifft zu für; die Runde |
 
 ## Data
 
@@ -284,7 +276,7 @@ zu für; one round of it → die Runde.
 | task bar; application menu | die Kontrollleiste; das Anwendungsmenü | |
 | desktop (the desktop environment that takes hotkeys and shows icons) | die Arbeitsumgebung | „Die Arbeitsumgebung hat die Tastenkürzel übernommen.“ |
 | desktop (the screen a page is put on); desktop page | der Desktop; die Desktopseite | „Coldplate-Desktopseite“ |
-| design (the window light or dark); Automatic, Light, Dark; what the desktop prefers | das Design; Automatisch, Hell, Dunkel; was die Arbeitsumgebung bevorzugt | „bevorzugt die Arbeitsumgebung keines, gilt das dunkle Design“ |
+| design (the window light or dark); Follow the system (context design), Light, Dark; what the desktop prefers | das Design; Dem System folgen, Hell, Dunkel; was die Arbeitsumgebung bevorzugt | „bevorzugt die Arbeitsumgebung keines, gilt das helle Design“ |
 | shortcut settings (of the desktop) | die Kurzbefehl-Einstellungen | |
 | settings | die Einstellungen | |
 | service; the Coldplate service | der Dienst; der Coldplate-Dienst | page „Dienst“, „Dienstverwaltung“ |
@@ -422,8 +414,13 @@ Decided while translating; they hold like the tables above.
 | Up One Layer, Down One Layer | Eine Ebene nach vorn, Eine Ebene nach hinten | beside „Ganz nach vorn“, „Ganz nach hinten“ |
 | Take It off the Desktop | Vom Desktop nehmen | |
 
-Shortened because a picture of the page showed the text cut off: „Bei
-Neustart behalten“ (Keep the value across restarts), „Profilwechsel per Regel“ (Let the rules
-switch profiles), „Wartungsmodus nach dreimaligem Herunterfahren durch eine
-Ausgabeaktion“, „Aufzeichnungen und Profile in“ (Log and profiles are kept
-in), „Verzögerung, s“ (Wait before running, s), „Beim Start öffnen“ (Open this page at start).
+Shortened because a picture of the page showed the text cut off:
+
+| English | German |
+|---|---|
+| Keep the value across restarts | Bei Neustart behalten |
+| Let the rules switch profiles | Profilwechsel per Regel |
+| Automatic maintenance mode | Automatischer Wartungsmodus |
+| Log and profiles are kept in | Aufzeichnungen und Profile in |
+| Wait before running, s | Verzögerung, s |
+| Open this page at start | Beim Start öffnen |

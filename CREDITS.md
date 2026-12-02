@@ -1,18 +1,15 @@
 # Credits
 
-Code, pictures and texts that Coldplate took from other projects. Each
-keeps its own licence and copyright notice; `CONTRIBUTING.md` says which
-licences can be taken.
-
-Crates that Coldplate is built with are not listed here: they are in
-`THIRD-PARTY-NOTICES.md`, which is written by a tool.
+Code, pictures and texts Coldplate took from other projects. Each keeps
+its own licence and copyright notice; `CONTRIBUTING.md` says which
+licences can be taken. The crates Coldplate is built with are in
+`THIRD-PARTY-NOTICES.md`, written by a tool.
 
 ## Thank you
 
-Coldplate's support for devices other than the OCTO, and several things it
-knows about the OCTO, come from three other projects that work out the same
-hardware on Linux. Thank you to their authors for sharing their work under
-free licences:
+Support for devices other than the OCTO, and some OCTO details, come from
+three projects that work out the same hardware on Linux. Thank you to
+their authors for sharing their work under free licences:
 
 - [aqdctl](https://github.com/detrophy/aqdctl) by detrophy: careful notes
   and recordings of the OCTO and the high flow NEXT.
@@ -23,13 +20,16 @@ free licences:
   Schiavone: the farbwerk 360's lighting and the aquaero's PWM and DC
   switch.
 
-Ideas taken from them without their code: aqdctl's protected channels
-(`coldplatectl` asks for `--force` before changing a pump), aquacontrol's
-handling of sleep and its alarm delay after waking, and open-aqua's one-click
-udev rule install.
+Ideas taken without their code:
 
-What came from them is marked 🧪 in [TESTED.md](TESTED.md) until it has
-been tested with Coldplate on real hardware.
+| Idea | From |
+|---|---|
+| Protected channels: `coldplatectl` asks for `--force` before changing a pump | aqdctl |
+| Sleep handling, and the alarm delay after waking | aquacontrol |
+| One-click udev rule install | open-aqua |
+
+What came from these projects is 🧪 in [TESTED.md](TESTED.md) until
+tested with Coldplate on real hardware.
 
 ## What was taken
 

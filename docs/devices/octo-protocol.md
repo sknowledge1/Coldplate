@@ -2,44 +2,42 @@
 
 What Coldplate knows about how the OCTO fan controller talks over USB, and how
 well each fact is established. Firmware 1021, USB ID `0c70:f011`. What
-Coldplate itself does with these facts is in `docs/architecture.md`.
-"The Windows software" below is the manufacturer's own program for the
-device.
+Coldplate does with these facts is in `docs/architecture.md`. "The Windows
+software" is the manufacturer's own program for the device.
 
-Evidence levels:
+| Evidence | Meaning |
+|---|---|
+| **seen** | in recorded USB traffic of the Windows software changing exactly that setting, or read from the device |
+| **decoded** | the bytes sit where the layout predicts and hold plausible values, but the setting was not changed in a recording |
+| **open** | not yet looked at |
+| **assumed** | not shown itself, but worked out from the pattern of what was; the words after it say what it rests on |
+| **reported** | from another project's notes, code or captures, named after it; not yet seen on Coldplate's own OCTO |
 
-- **seen**: in recorded USB traffic of the Windows software changing exactly that
-  setting, or read from the device.
-- **decoded**: the bytes sit where the layout predicts and hold plausible
-  values, but the setting was not changed in a recording.
-- **open**: not yet looked at.
-- **assumed**: not shown itself, but worked out from the pattern of what
-  was; the words after it say what it rests on.
-- **reported**: from another project's notes, code or captures, named after
-  it; not yet seen on Coldplate's own OCTO. The projects are
-  [aqdctl](https://github.com/detrophy/aqdctl) (an OCTO with firmware 1020),
-  [open-aqua](https://github.com/lamba92/open-aqua) and
-  [aquacontrol](https://github.com/raffaele-90/aquacontrol) (a farbwerk 360).
+| Project | Device |
+|---|---|
+| [aqdctl](https://github.com/detrophy/aqdctl) | an OCTO with firmware 1020 |
+| [open-aqua](https://github.com/lamba92/open-aqua) | |
+| [aquacontrol](https://github.com/raffaele-90/aquacontrol) | a farbwerk 360 |
 
 All multi-byte numbers are big-endian. Offsets count from the report ID byte.
 
 ## Interfaces
 
-| Interface | Class | Endpoints | Use |
-|---|---|---|---|
-| 0 | vendor specific | bulk OUT `0x02`, bulk IN `0x81` | values pushed by the host (software sensors, overrides, sound) and the device query `C8 64` |
-| 1 | HID | interrupt IN `0x83` | status, settings, names, save command |
-
-Linux binds `usbhid` and the hwmon driver `aquacomputer_d5next` to interface
-1; interface 0 has no kernel driver, so it can be claimed through usbfs while
-the kernel keeps interface 1.
+| Interface | Class | Endpoints | Use | Linux driver |
+|---|---|---|---|---|
+| 0 | vendor specific | bulk OUT `0x02`, bulk IN `0x81` | values pushed by the host (software sensors, overrides, sound) and the device query `C8 64` | none, so it can be claimed through usbfs while the kernel keeps interface 1 |
+| 1 | HID | interrupt IN `0x83` | status, settings, names, save command | `usbhid` and the hwmon driver `aquacomputer_d5next` |
 
 ## Checksum
 
-CRC-16/USB (reflected polynomial `0xA001`, initial value `0xFFFF`, final XOR
-`0xFFFF`) over everything between the first byte and the last two, which hold
-it. Used by reports `0x03`, `0x08`, `0x02` and the bulk packets `0x04`, `0x0A`
-and `0x0C`; not by the device query `C8 64` or its 12-byte answer. **seen**
+**seen**
+
+| Property | Value |
+|---|---|
+| Algorithm | CRC-16/USB: reflected polynomial `0xA001`, initial value `0xFFFF`, final XOR `0xFFFF` |
+| Covers | everything between the first byte and the last two, which hold it |
+| Used by | reports `0x03`, `0x08`, `0x02`; bulk packets `0x04`, `0x0A`, `0x0C` |
+| Not used by | the device query `C8 64` or its 12-byte answer |
 
 ## Status report `0x01`
 
@@ -60,19 +58,14 @@ Interrupt IN, 327 bytes, about once a second, no checksum. **seen**
 | `0x77` | 2 | current of all fans, mA (**seen**: the sum of the fans' currents in 87 % of recorded reports, 1 to 4 mA off in the rest) |
 | `0x79` | 2 | electrical power of all fans, 0.01 W (**seen**: the sum of the fans' powers in 86 %, 1 to 4 off in the rest) |
 | `0x7B` | 2 | flow (**assumed**: the one word left before the first fan, 0 in every report while the Windows software showed 0.0 l/h). The unit 0.1 l/h is not confirmed here: no flow sensor is fitted, so only 0 was read; open-aqua reads it so (**reported**) |
+| fan base | 13 each | fans 1 to 8 at `0x7D 0x8A 0x97 0xA4 0xB1 0xBE 0xCB 0xD8` |
 | fan base + 0, 2, 4, 6, 8 | 2 each | output power 0.01 %, voltage 0.01 V, current mA, electrical power 0.01 W, speed rpm |
 | fan base + 10 | 2 | torque, 0.01 Ncm: electrical power over angular speed, worked out by the device (**seen**: the Windows software's chart showed 0.330 Ncm for 33; power / (rpm x 2π / 60) matched 154,285 of 155,904 recorded readings) |
 | fan base + 12 | 1 | flags: bit 2 (`0x04`) while the start boost gives full power; bit 3 (`0x08`) while the fan has output but no speed signal, set 5 s after the output rises without speed, cleared in the first report with output 0 (**seen**: `0x0C` with the boost switched on and the fan standing still) |
 
-Fan bases: `0x7D 0x8A 0x97 0xA4 0xB1 0xBE 0xCB 0xD8`.
-
-From `0xE5`, eight bytes per fan: the override the host laid over the fan's
-controller (see "Overrides") and what the controller asks for with it
-(**seen**: written by bulk packet, read back here). Strips 1 and 2 follow at
-`0x125` and `0x12D` in the same shape: the scale laid over their brightness
-and, last, the brightness they are lit with, 0.01 % (**assumed** from the
-fans' shape and the Windows software's text for the row), seen only as 1000 and 10000
-("Output scale factor 1.000 x", "LED output 100.0 %").
+From `0xE5`, eight bytes per fan: the host's override of the fan's
+controller (see "Overrides") and what the controller asks for with it.
+**seen**: written by bulk packet, read back here.
 
 | Offset | Size | Meaning |
 |---|---|---|
@@ -80,6 +73,7 @@ fans' shape and the Windows software's text for the row), seen only as 1000 and 
 | `0xE5` + 8n + 2 | 2 | output offset, 0.01 %; signed is **assumed**, as for the input offset |
 | `0xE5` + 8n + 4 | 2 | output scale factor x 1000 |
 | `0xE5` + 8n + 6 | 2 | controller output, 0.01 %, override included, before it is fitted between the fan's minimum and maximum power (30.19 % gave 32.28 % output power with minimum 3 % and maximum 100 %) |
+| `0x125`, `0x12D` | 8 each | strips 1 and 2 in the same shape: the scale laid over their brightness and, last, the brightness they are lit with, 0.01 % (**assumed** from the fans' shape and the Windows software's text for the row). Seen only as 1000 and 10000 ("Output scale factor 1.000 x", "LED output 100.0 %") |
 
 Alarms (**seen**: raised on purpose, see `docs/devices/octo-behaviour.md`):
 
@@ -95,26 +89,21 @@ SET_REPORT. A write takes effect at once. **seen**
 
 ### Saving
 
-About 3.8 s after the last settings write (3.73 to 3.99 s, 582 times in the
-recordings), and once when its window closes, the Windows software sends HID output
-report `0x02`, 11 bytes: `02 00 00 00 02 00 00 00 00 34 C6`, the only output
-report seen. **seen**
+The save is HID output report `0x02`, 11 bytes:
+`02 00 00 00 02 00 00 00 00 34 C6`, the only output report seen. The
+Windows software sends it once when its window closes. It also sends it
+about 3.8 s after the last settings write: 3.73 to 3.99 s, 582 times in the
+recordings. **seen**
 
-The save makes the device keep settings through a power loss, but not
-always. **seen**: after a suspend to memory that cut its power, the saved
-settings came back and unsaved writes were gone. Yet twice it came up with
-settings older than the last saved: at its start of 2026-11-26 18:12, after
-a restart of the computer, and at its start of 2026-11-28 09:28, after the
-computer had been off for about a day. The first time it held, byte for
-byte, its settings from before Coldplate first wrote to it (checksum
-`0x32E3`); the second time the same pump curve and profile, but no copy was
-kept. Why is not known; see `docs/devices/octo-behaviour.md`.
+The save keeps settings through a power loss, but not always. Why is not
+known; see `docs/devices/octo-behaviour.md`.
 
-An earlier check on 2026-11-14, ten minutes without power, found settings
-written and saved by Coldplate back byte for byte, but cannot tell whether
-the save was kept: they were those same early settings (`0x32E3`), and just
-before the test the status report gave `0x19CF`, not `0x32E3`, as its saved
-checksum.
+| Power loss | Settings found afterwards | Evidence |
+|---|---|---|
+| suspend to memory that cut its power | the saved settings; unsaved writes gone | seen |
+| start of 2026-11-26 18:12, after a restart of the computer | older than the last saved: byte for byte those from before Coldplate first wrote to it (checksum `0x32E3`) | seen |
+| start of 2026-11-28 09:28, after the computer had been off for about a day | older than the last saved: the same pump curve and profile as above; no copy was kept | seen |
+| 2026-11-14, ten minutes without power | written and saved by Coldplate, back byte for byte. Whether the save was kept cannot be told: they were those same early settings (`0x32E3`), and just before the test the status report gave `0x19CF` as its saved checksum | seen |
 
 ### Head
 
@@ -129,7 +118,7 @@ checksum.
 ### Per-fan setup
 
 Eight 9-byte records, fan n (0..7) at `0x12 + 9n`. **seen** on fan 8, and on
-fan 1 written from Coldplate (the fan did as set); fans 2 to 7 **assumed**
+fan 1 written from Coldplate (the fan did as set). Fans 2 to 7 **assumed**
 from the 9-byte step, every record reading plausibly.
 
 | Offset | Size | Meaning |
@@ -143,10 +132,14 @@ from the 9-byte step, every record reading plausibly.
 ### Per-channel controller
 
 Eight 85-byte blocks at `0x5B 0xB0 0x105 0x15A 0x1AF 0x204 0x259 0x2AE`.
-**seen** on channel 8 and in parts on 7 (mode), 3 (two curve points) and 1
-(written from Coldplate, the fan following); **decoded** on 2, 4, 5 and 6,
-whose mode reads 5, "use the settings of fan 3", as the Windows software shows; the rest
-of those blocks rests on the 85-byte step.
+
+| Channel | Evidence |
+|---|---|
+| 8 | **seen** |
+| 7 | **seen** for the mode |
+| 3 | **seen** for two curve points |
+| 1 | **seen**: written from Coldplate, the fan following |
+| 2, 4, 5, 6 | **decoded**: the mode reads 5, "use the settings of fan 3", as the Windows software shows; the rest of those blocks rests on the 85-byte step |
 
 | Offset | Size | Meaning |
 |---|---|---|
@@ -164,27 +157,25 @@ of those blocks rests on the 85-byte step.
 | +0x14 + 2i | 2 | curve point i (0..15) temperature, 0.01 °C, signed |
 | +0x34 + 2i | 2 | curve point i (0..15) controller output, 0.01 % |
 
-The Windows software offers a software sensor as a controller source only when its unit
-is a temperature, also after its source was removed.
+The Windows software offers a software sensor as a controller source only
+when its unit is a temperature, also after its source was removed.
 
-Source 4 is the flow sensor (**reported**: open-aqua wrote 4 meaning the
+Source 4 is the flow sensor. **reported**: open-aqua wrote 4 meaning the
 first software sensor; with no flow meter fitted, the fan ran at its
-fallback power). The LED controllers number their data sources the same way
-and take 4 as the flow (**seen**). In which unit the controller then reads
-the flow nobody has said. Coldplate **assumes** it reads the number as it
-is, in 0.1 l/h, against its temperatures in 0.01 °C, as it reads a software
-sensor (see the software sensors packet): a target of 1 °C, or a curve
-point at 1 °C, would stand for 10 l/h. Coldplate offers the flow as a source
-and says so beside it.
+fallback power. The LED controllers also take 4 as the flow (**seen**).
+Nobody has said in which unit the controller reads the flow. Coldplate
+**assumes** it reads the number as it is, 0.1 l/h against 0.01 °C, as for a
+software sensor. A target or curve point at 1 °C would then stand for
+10 l/h. Coldplate offers the flow as a source and says so beside it.
 
-A channel's temperatures are signed: the Windows software writes -0.1 °C as `0xFFF6`
-and -1 °C as `0xFF9C`, and the firmware reads them so (**seen**: with points
-at -5 and 5 °C, startup -2 °C and target -5 °C, the output followed a
-software sensor fed from -40 to 3 °C as signed numbers predict; see
-`docs/devices/octo-behaviour.md`).
+A channel's temperatures are signed: the Windows software writes -0.1 °C as
+`0xFFF6` and -1 °C as `0xFF9C`, and the firmware reads them so. **seen**
+with points at -5 and 5 °C, startup -2 °C and target -5 °C. The output
+followed a software sensor fed from -40 to 3 °C as signed numbers predict
+(see `docs/devices/octo-behaviour.md`).
 
-The Windows software's "Controller speed" list only fills in P, I, D, reset time and
-hysteresis; the entry chosen is not stored. **seen**
+The Windows software's "Controller speed" list only fills in P, I, D, reset
+time and hysteresis; the entry chosen is not stored. **seen**
 
 | Preset | P | I | D | Reset time | Hysteresis |
 |---|---|---|---|---|---|
@@ -202,40 +193,41 @@ hysteresis; the entry chosen is not stored. **seen**
 | `0x305` | 2 | flags; `0x0002` = strips switched off | seen; two bytes is **assumed**: `0x305` was 0 in all 697 recorded settings reports and no control writes it (the page's Strips switch changes `0x306` alone) |
 | `0x307` + 70n | 70 | LED controller n (0..11): records 0 to 5 light strip 1, 6 to 11 strip 2 | seen |
 
-An LED controller record. Every field was seen changing with its control in
-the Windows software, except the strip (+0), never changed; the number of LEDs (+2),
-changed only by removing or adding a controller (dragging the bar's ends
-moves the first LED); and parameters 9 to 11 (see +22).
+An LED controller record. **seen** means seen changing with its control in
+the Windows software.
 
-| Offset | Size | Meaning |
-|---|---|---|
-| +0 | 1 | strip, 0 or 1; follows from the record's place |
-| +1 | 1 | first LED, counted from 0 |
-| +2 | 1 | number of LEDs; 15 in every record read (the factory state is **assumed**: it was never read). A strip has room for 90 |
-| +3 | 1 | effect, see below; 0 = no controller |
-| +4 | 2 | flags, their meaning per effect; `0x4000` makes the speed (in some effects the rotation or the brightness) follow the data source, `0x8000` the brightness |
-| +6 | 2 | data source: `0xFFFF` none, 0..3 temperature sensors, 4 flow, 5..20 software sensors 1..16, 19 + 2n the speed of fan n (1..8), 20 + 2n its power, `0x25` the sound the computer plays. Seen for sensors 1 and 2, flow, software sensors 1 to 3, fan 1's speed, fan 1's and 8's power and the sound; the others **assumed**, counted on from those. aqdctl's dumps (firmware 1020) hold a sound bars controller with source 43 (`0x2B`) instead (**reported**); what 43 means there is **open** |
-| +8, +9 | 1 + 1 | how slowly a rising and a falling source value is followed, 1..100 (10 and 15 when an effect is chosen; Sound bars sets 1 and 1) |
-| +10, +12 | 2 + 2 | speed curve: the source values where it starts and ends, signed, whole units of the source; the Windows software takes -10000..10000 and rounds what is typed (25.5 is 26) |
-| +14, +15 | 1 + 1 | speed curve: the speed at either end, 0..100 %. Dragging a point below 0 wrote 1; 0 was seen only in the defaults the Windows software writes |
-| +16, +18 | 2 + 2 | brightness curve: where it starts and ends, as the speed curve (**assumed**: the range and the rounding were tried on the speed curve only) |
-| +20, +21 | 1 + 1 | brightness curve: the brightness at either end, 0..255 |
-| +22 + 2i | 2 | parameter i (0..11), in the order of the effect's settings; 9 to 11 unused (**seen**: every control of every effect at its end wrote at most parameter 8, the sound slider's colour rotation). Twelve, counting the six bytes from +40 as three more, is **assumed** from the 2-byte steps up to the colours at +46 |
-| +46 + 4c | 4 | colour c (0..5): hue (2 bytes), saturation 0..255, value 0..255 (the brightest of red, green and blue). The hue is the angle in degrees × 1535 / 360, rounded down, taken before red, green and blue are rounded to bytes (**seen**: `00FFFF` gave 767, not 768; blue 0.7 % with red 100 % gave 1533 where its hex `FF0002` gives 1532). The angle stays below 360°, so the Windows software writes 0..1534 (blue 0.1 %, 359.94°, gave 1534); whether the device would take 1535 is **assumed** (six steps of 256 would end there), as nothing writes it. The hue 256 occurs only as a default the Windows software writes (colour change, colour shift), shown as `FFFF00`; typing `FFFF00` gives 255 |
+| Offset | Size | Meaning | Evidence |
+|---|---|---|---|
+| +0 | 1 | strip, 0 or 1; follows from the record's place | never changed |
+| +1 | 1 | first LED, counted from 0 | seen |
+| +2 | 1 | number of LEDs; 15 in every record read (the factory state is **assumed**: it was never read). A strip has room for 90 | changed only by removing or adding a controller (dragging the bar's ends moves the first LED) |
+| +3 | 1 | effect, see below; 0 = no controller | seen |
+| +4 | 2 | flags, their meaning per effect; `0x4000` makes the speed (in some effects the rotation or the brightness) follow the data source, `0x8000` the brightness | seen |
+| +6 | 2 | data source: `0xFFFF` none, 0..3 temperature sensors, 4 flow, 5..20 software sensors 1..16, 19 + 2n the speed of fan n (1..8), 20 + 2n its power, `0x25` the sound the computer plays | seen for sensors 1 and 2, flow, software sensors 1 to 3, fan 1's speed, fan 1's and 8's power and the sound; the others **assumed**, counted on from those. aqdctl's dumps (firmware 1020) hold a sound bars controller with source 43 (`0x2B`) instead (**reported**); what 43 means there is **open** |
+| +8, +9 | 1 + 1 | how slowly a rising and a falling source value is followed, 1..100 (10 and 15 when an effect is chosen; Sound bars sets 1 and 1) | seen |
+| +10, +12 | 2 + 2 | speed curve: the source values where it starts and ends, signed, whole units of the source; the Windows software takes -10000..10000 and rounds what is typed (25.5 is 26) | seen |
+| +14, +15 | 1 + 1 | speed curve: the speed at either end, 0..100 %. Dragging a point below 0 wrote 1; 0 was seen only in the defaults the Windows software writes | seen |
+| +16, +18 | 2 + 2 | brightness curve: where it starts and ends, as the speed curve | seen; the range and the rounding **assumed**: tried on the speed curve only |
+| +20, +21 | 1 + 1 | brightness curve: the brightness at either end, 0..255 | seen |
+| +22 + 2i | 2 | parameter i (0..11), in the order of the effect's settings; 9 to 11 unused | seen: every control of every effect at its end wrote at most parameter 8, the sound slider's colour rotation. Twelve, counting the six bytes from +40 as three more, is **assumed** from the 2-byte steps up to the colours at +46 |
+| +46 + 4c | 4 | colour c (0..5): hue (2 bytes), saturation 0..255, value 0..255 (the brightest of red, green and blue). The hue is the angle in degrees × 1535 / 360, rounded down, taken before red, green and blue are rounded to bytes. The angle stays below 360°, so the Windows software writes 0..1534. The hue 256 occurs only as a default the Windows software writes (colour change, colour shift), shown as `FFFF00`; typing `FFFF00` gives 255 | seen: `00FFFF` gave 767, not 768; blue 0.7 % with red 100 % gave 1533 where its hex `FF0002` gives 1532; blue 0.1 %, 359.94°, gave 1534. That the device would take 1535 is **assumed** (six steps of 256 would end there), as nothing writes it |
 
 Choosing a data source sets the curves' source values by its unit:
-temperature 20 to 70, flow 0 to 300, percentage 0 to 100, speed 0 to 2500, a
-software sensor nothing feeds 0 to 1000. Taking it away clears `0x4000` and
-`0x8000`, sets source `0xFFFF` and source values 0 and 1000, and keeps the
-values at either end.
 
-Choosing an effect writes the whole record anew, with the defaults in
-`crates/coldplate-proto/src/octo/rgbpx.rs` (each checked against a recorded
-record). A removed controller is left as strip, first LED 0, one LED, effect
-0, source `0xFFFF`, attenuation 10 and 15, curves 0 to 100. An added one
-takes a free record of its strip (the first free one **assumed**: only one
-was free when tried), rotating rainbow on LEDs 1 to 15; its name goes to
-names slots 8 to 19.
+| Data source | Curves' source values |
+|---|---|
+| temperature | 20 to 70 |
+| flow | 0 to 300 |
+| percentage | 0 to 100 |
+| speed | 0 to 2500 |
+| a software sensor nothing feeds | 0 to 1000 |
+| taken away | 0 and 1000; also clears `0x4000` and `0x8000` and sets source `0xFFFF`; the values at either end are kept |
+
+| Action | Record written |
+|---|---|
+| choosing an effect | the whole record anew, with the defaults in `crates/coldplate-proto/src/octo/rgbpx.rs` (each checked against a recorded record) |
+| removing a controller | strip kept, first LED 0, one LED, effect 0, source `0xFFFF`, attenuation 10 and 15, curves 0 to 100 |
+| adding a controller | a free record of its strip (the first free one **assumed**: only one was free when tried), rotating rainbow on LEDs 1 to 15; its name goes to names slots 8 to 19 |
 
 | Effect | Code | Parameters (range, default when chosen) | Flags |
 |---|---|---|---|
@@ -257,50 +249,41 @@ names slots 8 to 19.
 | Sound flash, bars, slider, shift | `0x14`..`0x17` | follow the sound the computer plays | |
 | AMBIENTpx | `0x18` | follows the computer's screen; its settings stay on the computer | |
 | Colour gradient | `0x21` | lowest value (0), highest value (1000) (these two fixed: **reported**, see below), rotation 0..100, number of limits (3), limits (250, 500, 750) | `0x08` reverse, `0x10` reverse rotation |
+| none known | `0x06`, `0x19` to `0x20` | stored and read back unchanged, the LEDs dark (**reported**: aqdctl wrote them to its OCTO; `0x06` never seen here). Coldplate does not offer them; it shows a record holding one as an effect it does not know, kept as it is | |
 
-Effect `0x06` was never seen here. aqdctl wrote `0x06` and `0x19` to `0x20`
-to its OCTO: the device stores each, reads it back unchanged, and the LEDs
-stay dark (**reported**). Coldplate does not offer them, and shows a record
-holding one as an effect it does not know, kept as it is.
+The extra settings of some effects are **reported**: aqdctl names them,
+taken from the farbwerk 360. The aquacontrol project found them in its
+captures of the Windows software driving a farbwerk 360. Coldplate's
+recordings never show them, and aqdctl's 40 dumps hold 0 in each. The
+aquacontrol controls take 0 to 100, unit unknown; Coldplate offers that
+range.
 
-The extra settings of some effects (**reported**: aqdctl names them, taken
-from the farbwerk 360, and aquacontrol found them in its captures of the
-Windows software driving a farbwerk 360). Coldplate's recordings never show
-them, and aqdctl's 40 dumps hold 0 in each. Scanner and laser: start delay
-in parameter 3, shortest interval in 4, longest in 5, as both projects say.
-Rain, snowfall and stardust: run time in 4, shortest interval in 5, longest
-in 6, as both say. Wave, from aquacontrol alone: start delay in 5, which the
-control for the shortest interval writes too, and the longest interval in 7;
-no control moved 4 and 6 there. aquacontrol's controls take 0 to 100; the
-unit is not known. Coldplate offers them with that range.
+| Effects | Parameter | Setting | Source |
+|---|---|---|---|
+| Scanner, laser | 3, 4, 5 | start delay, shortest interval, longest interval | both projects |
+| Rain, snowfall, stardust | 4, 5, 6 | run time, shortest interval, longest interval | both projects |
+| Wave | 5, 7 | start delay (the control for the shortest interval writes it too), longest interval; no control moved 4 and 6 | aquacontrol alone |
 
-The colour gradient (**reported** by aqdctl, from its dumps and its captures
-of the Windows software on a high flow NEXT, which keeps its LED controllers
-in the same 70-byte records): the lowest and highest values are 0 and 1000
-in every gradient, and the Windows software has no control for them, so
-Coldplate does not offer them. Colours 0 and 1 hold `000000` and `050505`
-in every gradient, and the Windows software has no control for them either,
-aqdctl says; Coldplate's page offers them, as colour and background. The
-parts' colours start at colour 2, one more than there are limits. Unused
-limits and colours repeat the last one. Adding a limit puts it halfway
-between the lowest value and the first limit, the half rounded up (775 gave
-388, then 194), and gives the new part the colour of the first part; taking
-one away takes the first limit away. Coldplate writes it so. The bar graph and colour switch were
-recorded here with a red first part, so whether they too copy the first
-part's colour cannot be told.
+The colour gradient is **reported** by aqdctl, from its dumps and its
+captures of the Windows software on a high flow NEXT. That device keeps its
+LED controllers in the same 70-byte records. Colour lists and limits:
 
-An added colour is red and raises the count; a
-list holds at most six colours (a background counted among them **assumed**:
-only colour change, which has none, was filled). Adding a limit puts one
-halfway between the lowest value and the first limit, in front of the
-others, with a red part above it; colours after the last part stay.
+| Field or action | Colour gradient (aqdctl) | Other effects |
+|---|---|---|
+| lowest and highest value | 0 and 1000 in every gradient; the Windows software has no control for them, so Coldplate does not offer them | |
+| colours 0 and 1 | `000000` and `050505` in every gradient, no control for them either; Coldplate's page offers them, as colour and background | |
+| parts' colours | from colour 2, one more than there are limits | |
+| unused limits and colours | repeat the last one | |
+| adding a colour | | red, raising the count; at most six colours in a list (a background counted among them **assumed**: only colour change, which has none, was filled) |
+| adding a limit | halfway between the lowest value and the first limit, the half rounded up (775 gave 388, then 194); the new part gets the first part's colour. Coldplate writes it so | halfway between the lowest value and the first limit, in front of the others, with a red part above it; colours after the last part stay. The bar graph and colour switch were recorded with a red first part, so whether they copy its colour cannot be told |
+| taking a limit away | takes the first limit away | |
 
-Choosing a sound source writes no report but starts bulk packets `0x0A` of
-51 bytes (selector, 48 bytes, CRC), 30.7 a second over 106 s, until the
-controller gets an effect without sound; a sound effect without a source
+Choosing a sound source writes no report. It starts bulk packets `0x0A` of
+51 bytes: selector, 48 bytes, CRC. They come 30.7 a second over 106 s,
+until the controller gets an effect without sound. A sound effect without a source
 sent none. That the sound effects need them is **assumed** from when they
-are sent. The recording VM had no sound and every data byte was 0, so what
-the 48 bytes hold is **open**.
+are sent. What the 48 bytes hold is **open**: the recording VM had no sound
+and every data byte was 0.
 
 ### Alarms and profile
 
@@ -313,31 +296,13 @@ the 48 bytes hold is **open**.
 | `0x65C` | 1 | active profile, 1..4 | seen for 1, 2, 3; 4 **assumed**: the Windows software offers four profiles |
 | `0x65D` | 2 | checksum | seen |
 
-What the device does when an alarm is raised is in `docs/devices/octo-behaviour.md`.
+What the device does when an alarm is raised is in
+`docs/devices/octo-behaviour.md`.
 
 ## Names report `0x08`
 
 HID feature report, 1013 bytes: 42 text slots of 24 bytes from `0x003`, zero
 padded, then the checksum at `0x3F3`. Written whole. **seen**
-
-### Names and power loss
-
-The Windows software saves not right after a names write but at the next settings
-change or when its window closes.
-
-A device whose last names write had no save after it came back from a power
-cut with intact settings but other names: `Fan 5 `, `Fan 6 `, `Fan 7 `,
-`Fan 8 ` with a trailing space, `Sensor 1`, a single space in slot 25
-(**seen**). That these are the factory names is **assumed**: the device fell
-back to them, and its factory state was never read. The lost names were ones
-earlier saves should have covered; that a names write makes the stored names
-invalid until the next save is **assumed** from the order of writes and
-saves before the cut, not tested. A save straight after the names write is
-enough: names so saved survived a second power cut byte for byte (**seen**).
-
-Connected to a device in that state, the Windows software showed the factory names and
-wrote nothing (so it keeps no copy to put back, **assumed**). Its next names
-write strips trailing spaces from every slot.
 
 | Slots | Names |
 |---|---|
@@ -348,12 +313,25 @@ write strips trailing spaces from every slot.
 | 25 | unknown; a single space from the factory, emptied by the Windows software |
 | 26..41 | software sensors 1..16 |
 
+### Names and power loss
+
+The Windows software saves not right after a names write but at the next
+settings change or when its window closes.
+
+| Case | Result | Evidence |
+|---|---|---|
+| power cut, the last names write not followed by a save | settings intact, but other names: `Fan 5 `, `Fan 6 `, `Fan 7 `, `Fan 8 ` with a trailing space, `Sensor 1`, a single space in slot 25 | seen; that these are the factory names is **assumed**: the device fell back to them, and its factory state was never read |
+| the same cut | names earlier saves should have covered were lost too, so a names write makes the stored names invalid until the next save | **assumed** from the order of writes and saves before the cut, not tested |
+| a save straight after the names write | enough: names so saved survived a second power cut byte for byte | seen |
+| the Windows software connected to a device in that state | showed the factory names and wrote nothing, so it keeps no copy to put back (**assumed**). Its next names write strips trailing spaces from every slot | seen |
+
 ## Bulk packets (interface 0, endpoint `0x02`)
 
 ### Software sensors: selector `0x04`
 
 51 bytes, sent once a second while at least one software sensor has a data
-source. **seen**: mostly 1.00 to 1.02 s apart, 0.91 to 1.36 s at the extremes.
+source. **seen**: mostly 1.00 to 1.02 s apart, 0.91 to 1.36 s at the
+extremes.
 
 | Offset | Size | Meaning |
 |---|---|---|
@@ -362,8 +340,9 @@ source. **seen**: mostly 1.00 to 1.02 s apart, 0.91 to 1.36 s at the extremes.
 | 33 + n | 1 | unit of software sensor n |
 | 49 | 2 | checksum |
 
-The unit byte also sets the places the value is sent in. **seen**: the Windows software
-fed from sources holding 12.34 (or the value given), scale 1, offset 0:
+The unit byte also sets the places the value is sent in. **seen**: the
+Windows software fed from sources holding 12.34 (or the value given), scale
+1, offset 0:
 
 | Unit | Kind, sent in | Examples |
 |---|---|---|
@@ -377,72 +356,78 @@ fed from sources holding 12.34 (or the value given), scale 1, offset 0:
 | 7 | power, whole W | 12 |
 | 8 | conductivity, 0.1 µS/cm | 123 |
 
-The Windows software offers a software sensor only sources whose unit has a byte here:
-its unit-less "integer" (unit 0), rpm, percent, °C, °F, the four flow units,
-W and µS/cm. Its other units (K, V, mV, A, mA, kW, mW, Hz to GHz, ms to
-days, mbar, bar, MB, GB, fps, ohms, lengths and more) and its unit-less
-"rational number" never reach the packet; of a hardware monitor, loads,
-temperatures and powers are offered, voltages, clocks and memory sizes not.
-Units 1 and 2 belong to unit-less kinds that neither its virtual sensors nor
-its inputs list.
+The Windows software offers a software sensor only sources whose unit has a
+byte here. Units 1 and 2 belong to unit-less kinds that neither its virtual
+sensors nor its inputs list.
+
+| Offered | Not offered |
+|---|---|
+| unit-less "integer" (unit 0), rpm, percent, °C, °F, the four flow units, W, µS/cm | K, V, mV, A, mA, kW, mW, Hz to GHz, ms to days, mbar, bar, MB, GB, fps, ohms, lengths and more; the unit-less "rational number" |
+| of a hardware monitor: loads, temperatures, powers | of a hardware monitor: voltages, clocks, memory sizes |
 
 The Windows software fills a value so (**seen**, except where marked):
 
-- converted to the byte's unit (°F to °C, l/min and gallons to l/h), times
-  the scale, plus the offset unscaled, in the places of the table: 25 °C
-  with scale 0.5 and offset 3 sent 1550. Conversion was recorded only with
-  scale 1 and offset 0, so whether scale and offset come before it is
-  **open**.
-- below the last place cut off, negative values toward zero: 25 °C with
-  offset -50.006 sent -2500;
-- beyond either end sent as the end, `0x7FFE` or `0x8002` (±327.66 for a
-  temperature), never as "no value": a Unix time stamp of 1795881469 sent
-  `0x7FFE`;
-- `0x7FFF` at once when a sensor's source is removed; with no source left
-  the packets stop.
+| Step | Rule | Example |
+|---|---|---|
+| conversion | to the byte's unit: °F to °C, l/min and gallons to l/h | |
+| scale and offset | times the scale, plus the offset unscaled, in the places of the table above | 25 °C with scale 0.5 and offset 3 sent 1550 |
+| order | whether scale and offset come before the conversion is **open**: conversion was recorded only with scale 1 and offset 0 | |
+| below the last place | cut off, negative values toward zero | 25 °C with offset -50.006 sent -2500 |
+| beyond either end | sent as the end, `0x7FFE` or `0x8002` (±327.66 for a temperature), never as "no value" | a Unix time stamp of 1795881469 sent `0x7FFE` |
+| source removed | `0x7FFF` at once; with no source left the packets stop | |
 
-A fan controller reads every software sensor as 0.01 °C (**assumed**: the
-status report holds the number as sent whatever its unit, and controllers
-were only ever fed temperatures), so 45 W would act as 0.45 °C.
+A fan controller reads every software sensor as 0.01 °C, so 45 W would act
+as 0.45 °C. That is **assumed**: the status report holds the number as sent
+whatever its unit, and controllers were only ever fed temperatures.
 
-A supplied value shows from the next status report. Each sensor keeps its
-last value 15.0 to 15.1 s after it was last given one, then reports no
-value, and a controller fed by it stops until a value comes (see
-`docs/devices/octo-behaviour.md`). The 15 s run per sensor: `0x7FFF` neither clears
-nor renews the value, so a sensor sent "no value" keeps showing its last
-one until its own 15 s are over. `0x8000` (-327.68) and `0x7FFE` (327.66)
-are taken as values, so the host cannot make a value go at once
-(**assumed**: from `0x7FFF` with units 0 and 3, `0x8000` and `0x7FFE`, the
-values tried). **seen**: sent from Coldplate, watched in the status report.
+How the device keeps the values (**seen**: sent from Coldplate, watched in
+the status report, except where marked):
+
+| Case | Result |
+|---|---|
+| a value supplied | shows from the next status report |
+| no value given for 15.0 to 15.1 s | the sensor reports no value, and a controller fed by it stops until a value comes (see `docs/devices/octo-behaviour.md`) |
+| `0x7FFF` sent | neither clears nor renews the value: the 15 s run per sensor, so it keeps showing its last one until its own 15 s are over |
+| `0x8000` (-327.68) or `0x7FFE` (327.66) sent | taken as values, so the host cannot make a value go at once (**assumed**: from `0x7FFF` with units 0 and 3, `0x8000` and `0x7FFE`, the values tried) |
 
 ### Overrides: selector `0x0C`
 
-63 bytes: `0x0C`, ten 16-bit input offsets (0.01 K), ten output offsets
-(0.01 %), ten output scale factors (x 1000), CRC as for the software
-sensors. Channels 0 to 7 are the fans, 8 and 9 the brightness of strips 1
-and 2, which take only the scale (offsets always 0). **seen**: fan 8 set to
-input 1, output 1.0 %, scale 2.00 put 100, 100, 2000 in the eighth word of
-each block; strip 1's scale 1.2345 put 1235 in the ninth scale word.
-The Windows software's field takes 0 to 10 with three decimals. Fans 1 to 7 on
-channels 0 to 6 **assumed**: only fan 8 was overridden; strip 2 on channel 9
-**assumed** too, never set.
+63 bytes, ten 16-bit words per block, CRC as for the software sensors.
 
-The Windows software sends the packet at its start and whenever a value changes; the
-device keeps the values until told otherwise. Not stored in the settings
-or the names report (**reported**: aqdctl read both reports with overrides
-set on five fans, in its dump 22; the only change from the dump before was a
-fan mode it had changed itself; here, no settings write went with these
-packets, but the settings were not read back during an override). Lost at
-power loss **assumed**: the device never lost power during an override.
+| Offset | Size | Meaning |
+|---|---|---|
+| 0 | 1 | `0x0C` |
+| 1 + 2n | 2 | input offset of channel n (0..9), 0.01 K |
+| 21 + 2n | 2 | output offset, 0.01 % |
+| 41 + 2n | 2 | output scale factor x 1000; the Windows software's field takes 0 to 10 with three decimals |
+| 61 | 2 | checksum |
+
+| Channel | Output | Evidence |
+|---|---|---|
+| 0..6 | fans 1 to 7 | **assumed**: only fan 8 was overridden |
+| 7 | fan 8 | **seen**: input 1, output 1.0 %, scale 2.00 put 100, 100, 2000 in the eighth word of each block |
+| 8 | brightness of strip 1, scale only (offsets always 0) | **seen**: scale 1.2345 put 1235 in the ninth scale word |
+| 9 | brightness of strip 2, scale only | **assumed**, never set |
+
+The Windows software sends the packet at its start and whenever a value
+changes; the device keeps the values until told otherwise. They are not
+stored in the settings or the names report. **reported**: aqdctl read both
+reports with overrides set on five fans, in its dump 22. The only change
+from the dump before was a fan mode it had changed itself. Here no settings
+write went with these packets, but the settings were not read back during
+an override. Lost at power loss is **assumed**: the device never lost power
+during an override.
 
 Releasing interface 0 straight after a bulk packet made the hidraw feature
-report requests that followed fail with `EPROTO` (**reported** by
-open-aqua, which keeps the interface claimed for as long as it runs). The
-service does the same. Some one-off commands of `coldplatectl` do release it
-straight after a packet: `info` after the device query and its answer,
-`override` after its last packet, which puts the overrides back to neutral;
-`feed` reads a status report after its last packet. No such failure was seen
-here.
+report requests that followed fail with `EPROTO`. That is **reported** by
+open-aqua, which keeps the interface claimed while it runs; the service
+does the same. Some one-off commands of `coldplatectl` release it straight
+after a packet, with no such failure seen here:
+
+- `info`, after the device query and its answer;
+- `override`, after its last packet, which puts the overrides back to
+  neutral;
+- `feed`, which reads a status report after its last packet.
 
 ### Device query: `C8 64`
 
@@ -461,16 +446,18 @@ Coldplate.
 
 ## Profiles
 
-The Windows software keeps the four profiles on the PC as full copies of the settings,
-each with its number at `0x65C`, all filled from the device when first met
-(**assumed**: profiles 3 and 4 still hold its earlier settings, first saved
-0.33 ms apart; 1 and 2 were saved over since).
+The Windows software keeps the four profiles on the PC as full copies of
+the settings, each with its number at `0x65C`. All were filled from the
+device when first met. That is **assumed**: profiles 3 and 4 still hold its
+earlier settings, first saved 0.33 ms apart; 1 and 2 were saved over since.
 
-Switching sends the device query, reads the names report, then writes the
-stored settings with the new number at `0x65C` and the save command.
-**seen** Choosing the profile the device reports as active sends the query
-and reads the names but writes nothing, even when the device's settings
-differ from the stored ones. **seen**
+Switching sends the device query and reads the names report. It then writes
+the stored settings with the new number at `0x65C`, and the save command.
+**seen**
+
+Choosing the profile the device reports as active sends the query and reads
+the names. It writes nothing, even when the device's settings differ from
+the stored ones. **seen**
 
 ## Backup files
 
@@ -494,51 +481,44 @@ differ from the stored ones. **seen**
 </DeviceBackup>
 ```
 
-`settings` is base64 of the 1631-byte settings report, first byte zeroed
-(export of 2026-11-14) or left as the report ID `0x03` (export of
-2026-11-27). `flash` is base64 of the names report padded with zeros to 1631
-bytes. `Title` and `Comment` are the name (offered as "Backup") and
-description asked for before the file is chosen; the file name offered is
-`octo_profile_` and the date and time, `octo_profile_2026-11-14_19-24-09`.
+| Part | Content |
+|---|---|
+| `settings` | base64 of the 1631-byte settings report, first byte zeroed (export of 2026-11-14) or left as the report ID `0x03` (export of 2026-11-27) |
+| `flash` | base64 of the names report padded with zeros to 1631 bytes |
+| `Title`, `Comment` | the name (offered as "Backup") and description asked for before the file is chosen |
+| file name offered | `octo_profile_` and the date and time, `octo_profile_2026-11-14_19-24-09` |
+| `Hash` | not SHA-512, SHA3-512 or BLAKE2b of the settings, the names, both in either order, or their base64 text (checked on both exports). Not a hash of the data with the obvious fields either is **assumed**: no record says which combinations were tried. How it is computed is **open** |
 
-`Hash` is not SHA-512, SHA3-512 or BLAKE2b of the settings, the names, both
-in either order, or their base64 text (checked on both exports). Not a hash
-of the data with the obvious fields either is **assumed**: no record says
-which combinations were tried. How it is computed is **open**, so no file
-the Windows software would accept can be written yet (**assumed**: it refuses a damaged
-hash, but was never offered a file from Coldplate).
+So no file the Windows software would accept can be written yet. That is
+**assumed**: it refuses a damaged hash, but was never offered a file from
+Coldplate.
 
-Import (**seen**): the Windows software shows title, comment, time made (as local time,
-**assumed**: its VM seems to run on UTC, so the two could not be told
-apart), serial number, firmware and the creating program, and once that is
-confirmed writes the names report (even unchanged), 0.9 s later the settings
-with the file's profile number as it is, 3.85 s later the save. A file with
-another serial number is shown with it and imported alike. A file with a
-damaged hash, cut off, or with its settings changed under the old hash is
-refused, nothing written; one with `Title` and `Time` changed is accepted,
-so the hash covers the data (**assumed**).
+Import (**seen**, except where marked):
+
+| Case | What the Windows software does |
+|---|---|
+| a file is opened | shows title, comment, time made (as local time, **assumed**: its VM seems to run on UTC, so the two could not be told apart), serial number, firmware and the creating program |
+| the import is confirmed | writes the names report (even unchanged), 0.9 s later the settings with the file's profile number as it is, 3.85 s later the save |
+| another serial number | shows it and imports alike |
+| a damaged hash, a cut-off file, or settings changed under the old hash | refuses it, writes nothing |
+| `Title` and `Time` changed | accepts it, so the hash covers the data (**assumed**) |
 
 ## Kept on the computer, not by the device
 
-No USB transfer happens when these change: the device description on the
-System page, and the four profiles' contents ("Save device settings into
-this profile") and names (see Profiles).
+The device stores none of these.
 
-The device does not store these either, but changing them does reach it:
+| Setting | What reaches the device |
+|---|---|
+| the device description on the System page | no USB transfer |
+| the four profiles' contents ("Save device settings into this profile") and names | no USB transfer (see Profiles) |
+| which host value feeds a software sensor, with scale and offset | only values: the `0x04` packets start, stop or change. The sensor is also renamed after its source (a names report write) |
+| flow sensor type, coolant and fittings | only the resulting pulses per litre. The Windows software rewrites those of its stored choice with every flow write (a device holding 169 was given 167 with the first change of the correction factor) |
 
-- which host value feeds a software sensor, with scale and offset: the
-  device gets only values, so the `0x04` packets start, stop or change; the
-  sensor is also renamed after its source (a names report write)
-- flow sensor type, coolant and fittings: only the resulting pulses per
-  litre are written, and the Windows software rewrites those of its stored choice with
-  every flow write (a device holding 169 was given 167 with the first change
-  of the correction factor)
-
-Pulses per litre per choice (**seen** for the 16 choices that can be made,
-each written at once with only `0x06..0x07` changed, the save 3.83 s later;
-the lists never touch the correction factor). The Windows software hides the fittings
-row for the Digmesa sensors, so their "≤ 7 mm" cells cannot be chosen; they
-repeat the "> 7 mm" values:
+Pulses per litre per choice, **seen** for the 16 choices that can be made.
+Each was written at once with only `0x06..0x07` changed, the save 3.83 s
+later; the lists never touch the correction factor. The Windows software
+hides the fittings row for the Digmesa sensors. So their "≤ 7 mm" cells
+cannot be chosen; they repeat the "> 7 mm" values.
 
 | Sensor type | Water, > 7 mm | Water, ≤ 7 mm | DP Ultra, > 7 mm | DP Ultra, ≤ 7 mm |
 |---|---|---|---|---|
@@ -551,9 +531,9 @@ repeat the "> 7 mm" values:
 ## What the Windows software does that is worth knowing
 
 - It converts the whole settings report to floating point and back on every
-  write (**assumed**: only the one-unit changes are seen): values that do not
-  survive the round trip drop by one unit, as two curve points of another
-  channel did by 0.01 % in the very first write.
+  write (**assumed**: only the one-unit changes are seen). Values that do
+  not survive the round trip drop by one unit. Two curve points of another
+  channel did so, by 0.01 %, in the very first write.
 - Choosing "Follow" for a fan also resets that fan's flags, minimum
   power, maximum power and chart speed to their defaults. aqdctl reports
   otherwise, see below.
@@ -562,22 +542,11 @@ repeat the "> 7 mm" values:
 
 Stated as each project states it; neither has been checked here yet.
 
-- **Choosing "use the settings of fan N".** Above: the Windows software
-  resets the follower's flags, minimum power, maximum power and chart speed
-  to their defaults. aqdctl says it copies the followed fan's power window
-  (flags, minimum, maximum) onto the follower; in its dump 21, fan 6 set to
-  follow fan 3, fan 6's flags, minimum and maximum came out as fan 3's,
-  while its fallback power stayed its own and the chart speeds were equal
-  already. That write also changed other fans, so it was not one setting
-  alone. Both claims are about what the Windows software writes into the
-  follower's own fields. What the device does with them is a separate
-  matter, and there they agree: `docs/devices/octo-behaviour.md` measured that a
-  follower gets the followed fan's output, worked out with that fan's
-  minimum and maximum, and that its own are ignored.
-- **The power preset.** `docs/devices/octo-behaviour.md` measured that the fan gets
-  the preset exactly, minimum and maximum playing no part. open-aqua says
-  the preset is applied as it is but kept between the fan's minimum and
-  maximum.
+| Question | Here | Other project |
+|---|---|---|
+| What choosing "use the settings of fan N" writes into the follower's own fields | the Windows software resets the follower's flags, minimum power, maximum power and chart speed to their defaults | aqdctl: it copies the followed fan's power window (flags, minimum, maximum) onto the follower. In its dump 21, fan 6 set to follow fan 3 got fan 3's flags, minimum and maximum; its fallback power stayed its own, and the chart speeds were equal already. That write also changed other fans, so it was not one setting alone |
+| What the device does with a follower | `docs/devices/octo-behaviour.md` measured that it gets the followed fan's output, worked out with that fan's minimum and maximum; its own are ignored | aqdctl agrees |
+| The power preset | `docs/devices/octo-behaviour.md` measured that the fan gets the preset exactly, minimum and maximum playing no part | open-aqua: the preset is applied as it is but kept between the fan's minimum and maximum |
 
 ## Not captured yet
 

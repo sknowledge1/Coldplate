@@ -25,36 +25,33 @@
 </div>
 
 > [!IMPORTANT]
-> **Coldplate is an independent, community-made project.** It isn't made,
-> endorsed or supported by Aqua Computer GmbH & Co. KG. See
-> [Independent](#independent).
+> **[Independent](#independent) and community-made:** not made or
+> supported by Aqua Computer GmbH & Co. KG.
 
 ## What it does
 
-- 🌀 **Fans and pumps:** power presets, target temperatures, or curves you
-  drag into shape.
-- 🌡️ **Your loop at a glance:** temperatures, flow, fan speeds and alarms,
-  live and as history.
+- 🌀 **Fans and pumps:** power presets, target temperatures or dragged
+  curves.
+- 🌡️ **Your loop:** temperatures, flow, fan speeds and alarms, live and as
+  history.
 - 🖥️ **Fans that follow your PC:** processor and graphics card temperatures
-  feed the device's curves (tested with AMD and NVIDIA; Intel should work the
-  same way).
-- 📊 **Overview pages** with gauges, charts and bars, also on your desktop.
+  feed the curves. Tested with AMD and NVIDIA; Intel should work.
+- 📊 **Overview pages** with gauges, charts and bars, also on the desktop.
 - 🧩 **Automation:** virtual sensors, alerts by notification, e-mail or MQTT,
-  and profiles that switch by rule or hotkey.
-- 💡 **RGBpx lighting**, data logs, a tray icon, light and dark designs,
-  English or German.
+  profiles switched by rule or hotkey.
+- 💡 **RGBpx lighting**, data logs, tray icon, light and dark designs,
+  English and German.
 
-No telemetry, no account, no cloud. The only thing Coldplate asks the
-internet is whether GitHub has a new version, and you can switch that off.
-The [user guide](docs/user-guide.md) lists everything.
+No telemetry, account or cloud; the update check can be switched off.
+Everything else: the [user guide](docs/user-guide.md).
 
 > [!WARNING]
 > **Coldplate controls cooling hardware.** A wrong setting can stop a fan or
-> a pump; use it at your own risk, without any warranty. Give your pump a
-> safe minimum power *and* a safe fallback power, and switch on *Never go
-> below the minimum* (it does not cover the fallback power). After a power
-> cut the OCTO has been seen to start with older settings: let Coldplate's
-> service start at login, and it puts your profile back.
+> pump; use it at your own risk, without any warranty. Give your pump a
+> safe minimum *and* fallback power, and switch on *Never go below the
+> minimum* (it does not cover the fallback power). After a power cut the
+> OCTO has started with older settings: let the service start at login to
+> put your profile back.
 
 ## Supported devices
 
@@ -66,14 +63,8 @@ The [user guide](docs/user-guide.md) lists everything.
 | aquaero | 🧪 PWM or DC per output from the command line. Sensors the kernel reads can be shown and logged. |
 | LEAKSHIELD and others | 🟡 Recognised. Sensors the Linux kernel reads can be shown and logged. |
 
-What has been tested on real hardware, and what hasn't yet:
-[TESTED.md](TESTED.md).
-
-**Not there yet:** settings pages for devices other than the OCTO, RGBpx
-effects that follow sound or the screen, firmware updates and factory reset,
-writing device backup files (reading them works), languages beyond English
-and German, and keeping desktop-mode pages behind other windows on desktops
-other than KDE Plasma.
+Tested on real hardware: [TESTED.md](TESTED.md). Not built yet:
+[the user guide](docs/user-guide.md#not-there-yet).
 
 ## Screenshots
 
@@ -104,9 +95,7 @@ Allow access to the device once (asks for your password):
 <details>
 <summary>Using the Flatpak instead?</summary>
 
-Open Coldplate and press **Allow Access** on the device's page (a Flatpak
-not allowed to run programs outside its sandbox shows the commands
-instead), or run:
+Press **Allow Access** on the device's page, or run:
 
 ```sh
 sudo tee /etc/udev/rules.d/70-coldplate.rules >/dev/null <<'EOF'
@@ -117,15 +106,11 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 </details>
 
-Then open Coldplate from your application menu. Your device appears on the
-left, with a starter page of your loop's readings.
+Then open Coldplate from the application menu: your device appears on the
+left, with a starter page.
 
-**Updates:** the AppImage updates itself. When a new version is out, a button
-shows up in the navigation (and under Settings → Updates). Click it to
-download the new version; Coldplate checks it against the release's
-checksums, then asks before it restarts into it. AppImageUpdate works too.
-The Flatpak only tells you a new version is out; install the new
-`Coldplate.flatpak` the same way as the first one.
+**Updates:** the AppImage updates itself after a click; the Flatpak only
+says a new version is out. See [Updates](docs/user-guide.md#updates).
 
 ## How it works
 
@@ -143,30 +128,24 @@ flowchart LR
     service <-- "local socket" --> window
 ```
 
-The **device** runs the fan curves itself, so they keep working when
-Coldplate is closed. The **background service** is the only program that
-talks to it: once a second it reads the device and your PC's sensors, feeds
-temperatures to the device, runs your automations and writes the logs. The
+The **device** runs the fan curves, even with Coldplate closed. Only the
+**background service** talks to it: each second it reads the device and PC
+sensors, feeds in temperatures, runs automations and writes logs. The
 **window** shows it all and never touches USB.
 
-Coldplate is native Rust, drawn on the GPU with [Slint](https://slint.dev).
-In its built-in benchmark on a 240 Hz 4K display it drew a frame for every
-refresh; when nothing changes, nothing is drawn. More in
-[docs/architecture.md](docs/architecture.md).
+Native Rust, drawn on the GPU with [Slint](https://slint.dev): a frame per
+refresh at 240 Hz and 4K, none when nothing changes
+([architecture](docs/architecture.md)).
 
 ## Help out
 
-Coldplate has been tested on one OCTO and one desktop, so testing and help of
-any kind are very welcome.
-
-- 🧪 **Try it** and tell us what works and what doesn't. No device? Start it
-  with `--demo`.
-- 🔌 **Own another Aqua Computer device?** Run `coldplatectl probe` (it only
-  reads) and paste the output into a
+- 🧪 **Try it** on your hardware and say what works. No device? Start it with `--demo`.
+- 🔌 **Own another Aqua Computer device?** Paste the output of
+  `coldplatectl probe` (it only reads) into a
   [device support issue](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
 - 🐛 **Report a bug** in the
   [issues](https://github.com/sknowledge1/Coldplate/issues).
-- 🛠️ **Send a pull request.** See [CONTRIBUTING.md](CONTRIBUTING.md).
+- 🛠️ **Send a pull request:** [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Build from source
 
@@ -183,45 +162,36 @@ tools/build-appimage.sh            # or tools/build-flatpak.sh
 
 ## Independent
 
-Coldplate is not made, endorsed, sponsored or supported by Aqua Computer GmbH
-& Co. KG. Please don't contact their support about it;
-[open an issue here](https://github.com/sknowledge1/Coldplate/issues)
-instead.
+Coldplate is not made, endorsed, sponsored or supported by Aqua Computer
+GmbH & Co. KG. Ask [here](https://github.com/sknowledge1/Coldplate/issues),
+not their support. If you hold rights in something that shouldn't be here,
+open an issue too; it will be dealt with promptly.
 
-- **Its own code and look.** Coldplate ships no code, files, artwork or
-  sounds from Aqua Computer's software, and needs none of it to run. Code
-  it takes from other open-source projects is listed in
+- **Its own code and look:** it ships and needs no code, files, artwork or
+  sounds from Aqua Computer's software. Code from other projects:
   [CREDITS.md](CREDITS.md).
-- **Made for interoperability,** so that owners can use hardware they bought
-  on the operating system they choose. The protocol notes in
-  [docs/devices/octo-protocol.md](docs/devices/octo-protocol.md) distinguish what was
-  observed on supported hardware from what is inferred or still open.
-- **Trademarks only name things.** Aqua Computer, OCTO and the other product
-  names are trademarks of Aqua Computer GmbH & Co. KG, used here only to say
-  which hardware Coldplate works with.
-
-If you hold rights in something you believe shouldn't be here, please
-[open an issue](https://github.com/sknowledge1/Coldplate/issues) and it will
-be dealt with promptly.
+- **Made for interoperability:** owners use their hardware on the system
+  they choose. The [protocol notes](docs/devices/octo-protocol.md) separate
+  the observed from the inferred or open.
+- **Trademarks only name things.** Aqua Computer, OCTO and the other
+  product names are trademarks of Aqua Computer GmbH & Co. KG, used only
+  to name the hardware.
 
 ## How it was made
 
-Coldplate was built with [T3 Code](https://github.com/pingdotgg/t3code): its
-code was written using a variety of AI coding agents, directed by the
-maintainer and reviewed by real people, and checked against a real device.
-Thank you to T3 Code's maintainers and contributors.
+Built with [T3 Code](https://github.com/pingdotgg/t3code). AI coding
+agents wrote the code, directed by the maintainer, reviewed by real people
+and checked against a real device. Thanks to T3 Code's contributors.
 
 ## Licence
 
-Copyright © 2026 sknowledge1. Coldplate is free software under the GNU
-General Public License, version 3 or later, and comes without any warranty.
-See [LICENSE](LICENSE).
+Copyright © 2026 sknowledge1. Free software under the GNU General Public
+License, version 3 or later, without any warranty. See [LICENSE](LICENSE).
 
-- The window is built with [Slint](https://slint.dev), used under the GPL
-  version 3 only, so the packages are distributed under version 3.
-- The typeface is Noto Sans, KDE Plasma's own, under the SIL Open Font
-  License 1.1 (`crates/coldplate-ui/ui/fonts/LICENSE-NotoSans.txt`).
-- The icons and sounds were made for this project and are under the same
-  licence as the code.
-- [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists every crate the
-  packages are built from, with its licence.
+- [Slint](https://slint.dev) is under the GPL version 3 only, so the
+  packages are too.
+- Noto Sans: SIL Open Font License 1.1
+  (`crates/coldplate-ui/ui/fonts/LICENSE-NotoSans.txt`).
+- Icons and sounds: made for this project, under the code's licence.
+- [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md): every crate in the
+  packages, with its licence.

@@ -8,4 +8,4 @@
 
 ## Anything a reviewer should know
 
-Say here if a tool, such as an AI model, wrote part of this, and whether the change writes to a device in a new way. If you took code, pictures or texts from another project, say where from (a link and the commit) and under which licence.
+Say if a tool, such as an AI model, wrote part of this. Say whether the change writes to a device in a new way. If you took code, pictures or texts from another project, give a link, the commit and the licence.

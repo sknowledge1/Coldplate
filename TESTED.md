@@ -1,8 +1,8 @@
 # What has been tested
 
 What Coldplate has done on real hardware, and what still waits for a test.
-Everything was tested on one OCTO (firmware 1021) and one desktop, unless a
-row says otherwise.
+Tests ran on one OCTO (firmware 1021) and one desktop, unless a row says
+otherwise.
 
 | Mark | Meaning |
 |---|---|
@@ -10,7 +10,7 @@ row says otherwise.
 | 🧪 | **To test.** Built, but not yet checked on real hardware. It may come from another project that says it works. |
 | 🚧 | **Not built yet.** Planned or wanted. |
 
-Tested something? See [Updating this file](#updating-this-file) at the end.
+Tested something? See [Updating this file](#updating-this-file).
 
 ## OCTO: readings
 
@@ -48,8 +48,7 @@ Tested something? See [Updating this file](#updating-this-file) at the end.
 
 Built from other projects' work, for the command line only
 (`coldplatectl quadro`, `highflow`, `farbwerk360`, `d5next`, `aquaero`).
-The window shows these devices' kernel readings, but has no settings pages
-for them yet.
+The window shows their kernel readings, but no settings pages yet.
 
 | Feature | Status | Notes | From |
 |---|---|---|---|
@@ -81,16 +80,16 @@ for them yet.
 | Exporting a log to a file from the Flatpak | 🧪 | |
 | Flatpak: start at login through the desktop's portal (service, window, both, wait, refusal) | 🧪 | |
 | Flatpak: black or white icon in the task bar (KDE Plasma) | 🧪 | KWin accepted it in a demo run; not checked on screen |
-| Flatpak without permission to run programs outside it: "Allow Access" shows the commands, Copy works, actions and rules say why they don't run | 🧪 | Try with `flatpak override --user --no-talk-name=org.freedesktop.Flatpak io.github.sknowledge1.Coldplate` |
+| Flatpak without permission to run programs outside it: "Allow Access" shows the commands, Copy works, actions and rules say why they fail | 🧪 | Try with `flatpak override --user --no-talk-name=org.freedesktop.Flatpak io.github.sknowledge1.Coldplate` |
 | Flatpak built without the GitHub mark: no update check, Updates points to the software centre | 🧪 | |
 | Flatpak: screenshots in Coldplate's own folder, or a folder chosen in Settings | 🧪 | |
 | Flatpak: automatic exports in Coldplate's own folder, or a folder chosen through the file dialog, still written after a reboot | 🧪 | |
 | Flatpak: drive space of the home drive | 🧪 | |
-| The tray icon from the service: menu, "Open Coldplate" with the click's activation token, "Quit Coldplate" | 🧪 | Its D-Bus calls answered as meant in a test without the device on KDE Plasma; not tried from the packages |
+| The tray icon from the service: menu, "Open Coldplate" with the click's activation token, "Quit Coldplate" | 🧪 | D-Bus calls answered as meant on KDE Plasma, without the device; not tried from the packages |
 | Flatpak: the stop button of KDE Plasma's and GNOME's background apps stops the service cleanly; one tray icon on KDE Plasma; the status line | 🧪 | |
 | GNOME without tray icons: the note in Settings and the notice | 🧪 | |
 | Tray icon asks for attention during a device alarm | 🧪 | |
-| Colours of the Plasma colour scheme in Automatic, followed when the scheme changes | ✅ | Breeze Dark, in a demo run |
+| Plasma colour scheme in "Follow the system", followed when it changes | ✅ | Breeze Dark, in a demo run |
 | High contrast and reduced motion from the desktop | 🧪 | |
 | The desktop's font size, and the zoom as a scale on top of it | ✅ | Plasma with Noto Sans 11 pt; zoom by `--zoom` in a demo run |
 | Keyboard shortcuts, zoom by keys and by Ctrl with the mouse wheel, changing shortcuts in Settings | 🧪 | |
@@ -106,9 +105,8 @@ for them yet.
 
 Found in [aqdctl](https://github.com/detrophy/aqdctl),
 [open-aqua](https://github.com/lamba92/open-aqua) and
-[aquacontrol](https://github.com/raffaele-90/aquacontrol). Each says the
-idea works on its own hardware. Built ones are 🧪 until they have been
-tested here.
+[aquacontrol](https://github.com/raffaele-90/aquacontrol), which say it
+works on their hardware. Built ones are 🧪 until tested here.
 
 | Idea | Status | From |
 |---|---|---|
@@ -117,18 +115,18 @@ tested here.
 | OCTO RGBpx effects `0x06` and `0x19` to `0x20` stay dark, so they are not offered | 🧪 | aqdctl |
 | OCTO colour gradient `0x21`: fixed ends, and adding a limit as recorded | 🧪 | aqdctl |
 | More RGBpx effect settings: start delay, interval, run time | 🧪 | aqdctl, aquacontrol |
-| What the Windows software writes when a fan is set to follow another: aqdctl says it copies the other fan's limits, Coldplate's notes say it resets them | 🚧 | aqdctl |
+| What the Windows software writes when a fan follows another: aqdctl says it copies the other fan's limits, Coldplate's notes say it resets them | 🚧 | aqdctl |
 | `coldplatectl` asks for `--force` before changing a fan marked as a pump, or a fan the pump follows | 🧪 | aqdctl |
-| Before the computer sleeps, settings not yet saved are saved; after it wakes, the usual check puts them back if the device lost them | 🧪 | aquacontrol |
+| Unsaved settings are saved before the computer sleeps; after it wakes, the usual check puts back what the device lost | 🧪 | aquacontrol |
 | Alert actions wait a moment after the computer wakes (15 s, set on the Service page) | 🧪 | aquacontrol |
 | "Allow Access" button installs the udev rule with one password prompt, also from the Flatpak | 🧪 | open-aqua |
 
 ## Updating this file
 
-- **You tested something:** change its mark to ✅. If you used other
-  hardware or firmware, say which in Notes.
-- **It failed:** keep 🧪 and say what went wrong in Notes, or open an
-  issue and link it.
+- **You tested something:** change its mark to ✅. Name any other
+  hardware or firmware in Notes.
+- **It failed:** keep 🧪 and say what went wrong in Notes, or link an
+  issue.
 - **You built something:** add a row marked 🧪, or change 🚧 to 🧪.
 - **You took it from another project:** name the project, as in the last
   section, and add it to `CREDITS.md`.

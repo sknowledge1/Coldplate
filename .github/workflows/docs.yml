@@ -1,25 +1,28 @@
-# Checks CHANGELOG.md against Common Changelog and keeps it short (tools/lint-changelog.py).
-name: Changelog
+# Keeps the Markdown short and the changelog in Common Changelog form
+# (tools/lint-docs.py, tools/lint-changelog.py).
+name: Docs
 
 on:
   push:
     branches: [main]
     paths:
-      - CHANGELOG.md
+      - "**.md"
+      - tools/lint-docs.py
       - tools/lint-changelog.py
-      - .github/workflows/changelog.yml
+      - .github/workflows/docs.yml
   pull_request:
     paths:
-      - CHANGELOG.md
+      - "**.md"
+      - tools/lint-docs.py
       - tools/lint-changelog.py
-      - .github/workflows/changelog.yml
+      - .github/workflows/docs.yml
 
 permissions:
   contents: read
 
 jobs:
   lint:
-    name: Changelog
+    name: Docs
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -27,3 +30,4 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 tools/lint-changelog.py
+      - run: python3 tools/lint-docs.py
