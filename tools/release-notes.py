@@ -15,15 +15,6 @@ INTRO = (
     "Independent Linux fan and pump control for compatible Aqua Computer hardware. "
     "A beta, tested with the OCTO, firmware 1021."
 )
-WARNING = (
-    "> [!WARNING]\n"
-    "> Coldplate controls cooling hardware. On the pump's page, set a safe minimum and fallback "
-    "power and switch on *Never go below the minimum*. No warranty."
-)
-FOOTER = (
-    "Not made, endorsed or supported by Aqua Computer GmbH & Co. KG. "
-    "Aqua Computer and OCTO are their trademarks."
-)
 
 
 def entry(version):
@@ -58,9 +49,8 @@ def main():
     version = sys.argv[1].lstrip("v")
     body = entry(version)
     print(
-        f"{INTRO}\n\n{WARNING}\n\n{body}\n\n### Downloads\n\n{downloads(version)}\n\n"
-        f"[Changelog]({REPO}/blob/main/CHANGELOG.md) · [Tested on real hardware]({REPO}/blob/main/TESTED.md)\n\n"
-        f"{FOOTER}"
+        f"{INTRO}\n\n{body}\n\n### Downloads\n\n{downloads(version)}\n\n"
+        f"[Changelog]({REPO}/blob/main/CHANGELOG.md) · [Tested on real hardware]({REPO}/blob/main/TESTED.md)"
     )
 
 
