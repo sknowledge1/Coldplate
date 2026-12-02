@@ -20,7 +20,7 @@ distrobox enter "$name" -- bash -c '
         mesa-libGL-devel mesa-libEGL-devel mesa-libgbm-devel libglvnd-devel \
         vulkan-loader-devel vulkan-headers systemd-devel \
         usbutils wireshark-cli rustup desktop-file-utils appstream squashfs-tools patchelf file \
-        python3-aiohttp python3-tomlkit
+        python3-aiohttp python3-tomlkit minisign
     if [ ! -x "$HOME/.cargo/bin/cargo" ]; then
         rustup-init -y --no-modify-path --profile default
     fi

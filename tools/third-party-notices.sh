@@ -3,7 +3,7 @@
 # with the text of its licence. Run it after dependencies change.
 #
 # Needs cargo-about in the development container, once:
-#   tools/dev cargo install --locked cargo-about --features cli
+#   tools/dev cargo install --locked --version 0.9.3 cargo-about --features cli
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
