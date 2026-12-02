@@ -385,7 +385,6 @@ fn value_look(item: Xml) -> ValueLook {
         }
     }
     let line = colour(item, "chartLineColor").unwrap_or(defaults.line);
-    // Page files give the axis numbers the axis colour, not the font colour.
     let axis = colour(item, "ChartAxisColor").unwrap_or(defaults.axis);
     let background_shown = number(item, "backgroundOpacity").unwrap_or(0.0) > 0.0
         || text(item, "backgroundMode") == Some("User");
@@ -471,6 +470,7 @@ fn value_look(item: Xml) -> ValueLook {
         axis_size: axis_font
             .as_ref()
             .map_or(defaults.axis_size, |font| font.size),
+        // Page files give the axis numbers the axis colour, not the font colour.
         axis_text: Some(axis),
         grid: colour(item, "ChartValueGridColor").unwrap_or(defaults.grid),
         upright: text(item, "BarOrientation") == Some("Vertical"),

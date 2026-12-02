@@ -633,9 +633,9 @@ impl Worker {
             if let Some(marker) = &self.marker {
                 let _ = fs::remove_file(marker);
             }
-            // i18n: {0} is a file, {1} what the system said went wrong
             self.fail(
                 Stage::Install,
+                // i18n: {0} is a file, {1} what the system said went wrong
                 trf("Cannot replace {0}: {1}", &[&image.display(), &error]),
             );
             return;

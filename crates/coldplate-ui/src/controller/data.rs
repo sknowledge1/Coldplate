@@ -1520,7 +1520,7 @@ impl Controller {
                 // i18n: what a line of a chart does where its value was not logged
                 &tr("Data gaps"),
                 &[
-                    // i18n: choices for "Data gaps": draw the line across a gap, or break it there
+                    // i18n: a choice for "Data gaps"
                     tr("Draw the line across gaps").as_str(),
                     tr("Break the line at gaps").as_str(),
                 ],

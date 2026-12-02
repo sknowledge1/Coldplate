@@ -34,7 +34,6 @@ jobs:
           sudo apt-get install --yes --no-install-recommends appstream desktop-file-utils shellcheck
       - run: appstreamcli validate --no-net packaging/io.github.sknowledge1.Coldplate.metainfo.xml
       - run: desktop-file-validate packaging/io.github.sknowledge1.Coldplate.desktop
-      # Every tracked file that starts with a sh or bash shebang.
       - name: shellcheck
         run: |
           git ls-files -z | while IFS= read -r -d '' file; do

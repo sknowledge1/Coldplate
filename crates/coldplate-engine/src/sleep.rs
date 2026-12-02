@@ -9,7 +9,6 @@ const LOGIN_PATH: &str = "/org/freedesktop/login1";
 const MANAGER: &str = "org.freedesktop.login1.Manager";
 
 pub enum Sleep {
-    // Closing the lock lets the computer go to sleep.
     Going(Option<OwnedFd>),
     Woke,
 }

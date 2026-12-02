@@ -228,7 +228,6 @@ impl Hidraw {
                 format!("feature report size must be between 1 and {MAX_REPORT_LEN} bytes"),
             ));
         }
-        // Resending a refused write is safe: the device gets the same whole report again.
         let sent = self.pacing.run(write_refused, || {
             // SAFETY: the request encodes `report.len()` as the buffer size, and
             // `report` is valid for reads of exactly that many bytes. The kernel

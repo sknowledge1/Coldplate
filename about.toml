@@ -13,9 +13,7 @@ accepted = [
     "CC0-1.0",
     "Unicode-3.0",
     "CDLA-Permissive-2.0",
-    # Copyleft licences compatible with the GPL version 3, also allowed for
-    # code taken from elsewhere (CONTRIBUTING.md). Last, so a crate that
-    # offers a choice is still taken under one of the licences above.
+    # These stay last: of the licences a crate offers, cargo-about takes the first listed here.
     "MPL-2.0",
     "LGPL-2.1-only",
     "LGPL-2.1-or-later",

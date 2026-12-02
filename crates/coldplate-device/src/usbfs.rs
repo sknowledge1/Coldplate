@@ -117,8 +117,7 @@ impl Interface {
 
 impl Drop for Interface {
     fn drop(&mut self) {
-        // SAFETY: as in `claim`. Closing the file would release the claim
-        // anyway; doing it explicitly keeps the order obvious.
+        // SAFETY: as in `claim`.
         unsafe { libc::ioctl(self.file.as_raw_fd(), RELEASE_INTERFACE, &mut self.number) };
     }
 }

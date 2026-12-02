@@ -11,37 +11,20 @@ finish-args:
   - --socket=fallback-x11
   - --share=ipc
   - --device=dri
-  # Devices are reached through /dev/hidraw*. Flatpak has no narrower
-  # permission that covers hidraw nodes.
+  # Devices are reached through /dev/hidraw*, which no narrower Flatpak permission covers.
   - --device=all
 
-  # Screenshots and automatic exports need no permission: they go to
-  # Coldplate's own data folder, or to a folder the user chooses through the
-  # file chooser portal. Drive space is read only for the drive the sandbox
-  # sees, the one that holds the home folder.
-
-  # Output actions that send e-mail or publish to an MQTT server.
+  # Output actions that send e-mail or publish to an MQTT server; looking for a new version.
   - --share=network
-  # Output actions that play a sound.
+  # Output actions that play a sound; audio analysis records what is played.
   - --socket=pulseaudio
-  # Output actions that show a notification.
   - --talk-name=org.freedesktop.Notifications
-  # Output actions that shut the computer down, restart or suspend it.
+  # Output actions that shut the computer down, restart or suspend it; the lock that delays sleep.
   - --system-talk-name=org.freedesktop.login1
-  # The icon in the system tray.
   - --talk-name=org.kde.StatusNotifierWatcher
-  # Desktop mode on KDE Plasma: the compositor is handed a script that
-  # keeps the page behind other windows.
+  # Desktop mode on KDE Plasma hands the compositor a script that keeps the page behind windows.
   - --talk-name=org.kde.KWin
-  # Through flatpak-spawn --host: "Run a command" runs it outside the
-  # sandbox, as the user would; "Start a systemd unit" calls the user's
-  # systemctl; "System log" hands its line to logger where the journal's
-  # socket is missing; rules for a running program see the user's programs; "Allow
-  # Access" installs the udev rule through the host's pkexec, which asks for
-  # an administrator password. This lets the application run commands on
-  # the host. Coldplate works without it: each of these then says so where
-  # it is set up, and "Allow Access" shows the commands to run instead.
-  # Folders and event logs open through the OpenURI portal.
+  # flatpak-spawn --host: commands, systemctl, logger, ps, pkexec. Coldplate runs without it.
   - --talk-name=org.freedesktop.Flatpak
 
 build-options:
@@ -49,11 +32,7 @@ build-options:
   env:
     CARGO_HOME: /run/build/coldplate/cargo
     CARGO_NET_OFFLINE: 'true'
-    # Marks this build as the bundle for GitHub releases: only a program
-    # compiled with it looks on GitHub for new versions and points to the
-    # release page. A Flatpak built without it leaves updates to the
-    # software centre it came from. It is read when the program is compiled,
-    # so no permission, override or environment at run time can change it.
+    # Read at compile time: without it the program leaves updates to the software centre.
     COLDPLATE_GITHUB_BUNDLE: '1'
 
 modules:
@@ -70,18 +49,14 @@ modules:
         ${FLATPAK_DEST}/share/metainfo/io.github.sknowledge1.Coldplate.metainfo.xml
       - install -Dm644 assets/icons/flow-window/copper/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg
         ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg
-      # The black and white finishes, by name for the window's icon in the
-      # task bar.
+      # The black and white finishes, by name for the window's icon in the task bar.
       - install -Dm644 assets/icons/flow-window/black/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg
         ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.sknowledge1.Coldplate-black.svg
       - install -Dm644 assets/icons/flow-window/white/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg
         ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.sknowledge1.Coldplate-white.svg
-      # One colour, for desktops that show applications that way.
       - install -Dm644 assets/icons/flow-window/symbolic/hicolor/symbolic/apps/io.github.sknowledge1.Coldplate-symbolic.svg
         ${FLATPAK_DEST}/share/icons/hicolor/symbolic/apps/io.github.sknowledge1.Coldplate-symbolic.svg
       - install -Dm644 packaging/udev/70-coldplate.rules ${FLATPAK_DEST}/share/coldplate/udev/70-coldplate.rules
-      # The licences of the program, of its typeface and of everything it
-      # is built from.
       - install -Dm644 LICENSE ${FLATPAK_DEST}/share/licenses/${FLATPAK_ID}/LICENSE
       - install -Dm644 THIRD-PARTY-NOTICES.md ${FLATPAK_DEST}/share/licenses/${FLATPAK_ID}/THIRD-PARTY-NOTICES.md
       - install -Dm644 crates/coldplate-ui/ui/fonts/LICENSE-NotoSans.txt

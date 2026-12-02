@@ -26,7 +26,7 @@ const GRID: f32 = 5.0;
 
 const MOST_CONTROLS: usize = 16;
 const SOUNDS: [&str; 13] = [
-    // i18n: the first choice of the sound played with a message
+    // i18n: the first choice of the sound an output action plays
     tr_later("No sound"),
     // i18n: the name of a sound: the usual one
     tr_later("Default"),

@@ -213,7 +213,6 @@ impl Group {
             Self::Functions => tr_static("Functions"),
             Self::Filters => tr_static("Filters"),
             Self::Logic => tr_static("Logic"),
-            // i18n: the heading the output block of a graph is listed under
             Self::Output => trc_static("graph", "Output"),
         }
     }

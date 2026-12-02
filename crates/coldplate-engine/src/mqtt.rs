@@ -102,8 +102,8 @@ pub fn talk(
         0 => {}
         // i18n: what went wrong with publishing an MQTT message
         4 | 5 => return Err(tr("the server refused the user name or password")),
-        // i18n: what went wrong with publishing an MQTT message; {0} is the number the server gave
         code => {
+            // i18n: what went wrong with publishing an MQTT message; {0} is the number the server gave
             return Err(trf(
                 "the server refused the connection (code {0})",
                 &[&code],

@@ -1,12 +1,10 @@
 #!/bin/sh
 # Entry point of the Coldplate AppImage.
 #
-#   Coldplate.AppImage                  start the application
-#   Coldplate.AppImage coldplatectl ...    run the command-line tool
-#   Coldplate.AppImage coldplated ...      run the background service
-#   Coldplate.AppImage --install-udev-rule
-#                                    grant the desktop user access to the
-#                                    devices (asks for administrator rights)
+#   Coldplate-x86_64.AppImage                       start the application
+#   Coldplate-x86_64.AppImage coldplatectl ...      run the command-line tool
+#   Coldplate-x86_64.AppImage coldplated ...        run the background service
+#   Coldplate-x86_64.AppImage --install-udev-rule   let the desktop user reach the devices
 here="$(dirname "$(readlink -f "$0")")"
 
 case "${1:-}" in
@@ -16,8 +14,7 @@ case "${1:-}" in
         exec "$here/usr/bin/$tool" "$@"
         ;;
     --install-udev-rule)
-        # Root cannot read inside the AppImage mount, which belongs to the
-        # user who started it, so the two files are copied out first.
+        # Root cannot read inside the AppImage mount, which belongs to the user who started it.
         staging="$(mktemp -d)" || exit 1
         trap 'rm -rf "$staging"' EXIT
         cp "$here/usr/share/coldplate/udev/70-coldplate.rules" \
@@ -31,9 +28,7 @@ case "${1:-}" in
         ;;
 esac
 
-# The window needs libraries that not every system has. The AppImage brings
-# them in usr/lib/fallback, one folder each, and uses only those the system
-# lacks: the system's own copies are newer and match its keyboard settings.
+# Only libraries the system lacks are added: its own are newer and match its keyboard settings.
 known="$( (ldconfig -p || /sbin/ldconfig -p || /usr/sbin/ldconfig -p) 2>/dev/null )"
 for folder in "$here"/usr/lib/fallback/*; do
     [ -d "$folder" ] || continue

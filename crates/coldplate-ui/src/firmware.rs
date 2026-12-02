@@ -57,7 +57,6 @@ impl TargetController {
     }
 
     fn worked_out(&self, error: i32, gains: Gains) -> i32 {
-        // Wraps in 32 bits as the firmware does; a wrong output here is the device's own.
         let pd = 16_i32
             .wrapping_mul(gains.p)
             .wrapping_mul(error)

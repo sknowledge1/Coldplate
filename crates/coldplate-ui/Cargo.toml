@@ -16,8 +16,7 @@ name = "coldplate"
 path = "src/main.rs"
 
 [features]
-# Every renderer Slint offers, so that `tools/bench-renderers.sh` can compare
-# them. Not for release builds: it pulls in Skia and a second version of wgpu.
+# Only for tools/bench-renderers.sh, not for release builds: pulls in Skia and a second wgpu.
 all-renderers = [
     "slint/renderer-skia",
     "slint/renderer-skia-opengl",
@@ -27,18 +26,14 @@ all-renderers = [
 ]
 
 [dependencies]
-# The made-up device of the demo runs on the service's own logic.
 coldplate-engine.workspace = true
 coldplate-ipc.workspace = true
 coldplate-proto.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4.6", features = ["derive"] }
-# Checks that SHA256SUMS is signed with the release key, packaging/release-key.pub.
 minisign-verify = "0.3"
 png = "0.18"
 rfd = "0.18"
-# Checks the AppImage's download against SHA256SUMS. Already brought along
-# by the TLS library.
 ring = "0.17"
 roxmltree = "0.21"
 semver = "1"
@@ -51,21 +46,12 @@ slint = { version = "1.18", default-features = false, features = [
     "backend-winit",
     "renderer-vello",
     "renderer-femtovg",
-    # Lets the frame-time test see each redraw of the window.
     "unstable-winit-030",
 ] }
-# Looks for new versions on GitHub. The same TLS library and certificate
-# list the service sends mail and MQTT with.
 ureq = { version = "3", default-features = false, features = ["rustls"] }
-# Give the window another icon in the task bar inside the Flatpak, over the
-# Wayland connection the window toolkit has open anyway. Both are already
-# brought along by it. libc also reads where a folder chosen through the
-# Flatpak's document portal is on the computer.
 libc = "0.2"
 wayland-client = { version = "0.31", features = ["system"] }
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
-# Asks the desktop's settings portal whether it prefers light or dark
-# applications. The same version the service talks to the portal with.
 zbus = "5"
 
 [build-dependencies]

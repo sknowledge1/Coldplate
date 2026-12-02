@@ -8,7 +8,6 @@
 # lingering service or switched users, install with
 # install-udev-rule.sh --group NAME, which adds GROUP="NAME", MODE="0660".
 
-# HID interface: settings and telemetry reports.
 KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c70", TAG+="uaccess"
 
 # Raw USB device node: the vendor bulk interface.

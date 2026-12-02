@@ -431,9 +431,9 @@ fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>,
         }
     }
     if after == *before {
-        // i18n: printed by coldplatectl
         print(&format!(
             "{}\n",
+            // i18n: printed by coldplatectl
             tr("The device already holds these names. Nothing written.")
         ))?;
         return Ok(None);

@@ -546,9 +546,9 @@ fn memory_sensors() -> Vec<HostSensor> {
         (true, virtual_memory, "virtual-memory"),
     ] {
         let parts = [
-            // i18n: a sensor of the computer: the share of its memory in use
             (
                 "",
+                // i18n: also the name of a sensor of the computer: the share of its memory in use
                 trc("hardware monitor", "Memory"),
                 Unit::Percent,
                 MemoryPart::Percent { swap },
@@ -588,16 +588,16 @@ fn time_sensors() -> Vec<HostSensor> {
     let local = vec![group_folder(Group::Time)];
     let utc = vec![group_folder(Group::Time), "UTC".to_string()];
     let mut parts = vec![
-        // i18n: a sensor of the computer: the hour of the time of day
         (
             "hour".to_string(),
+            // i18n: a sensor of the computer: the hour of the time of day
             tr_static("Hour"),
             ClockPart::Hour,
             &local,
         ),
-        // i18n: a sensor of the computer: the minute of the time of day
         (
             "minute".to_string(),
+            // i18n: a sensor of the computer: the minute of the time of day
             tr_static("Minute"),
             ClockPart::Minute,
             &local,
@@ -620,9 +620,9 @@ fn time_sensors() -> Vec<HostSensor> {
     ];
     for (utc_part, prefix, folder) in [(false, "", &local), (true, "utc/", &utc)] {
         let named = [
-            // i18n: a sensor of the computer: the second of the time of day
             (
                 "second",
+                // i18n: a sensor of the computer: the second of the time of day
                 tr_static("Second"),
                 ClockPart::Second { utc: utc_part },
             ),
@@ -650,9 +650,9 @@ fn time_sensors() -> Vec<HostSensor> {
                 tr_static("Day of Year"),
                 ClockPart::DayOfYear { utc: utc_part },
             ),
-            // i18n: a sensor of the computer: 1 for January to 12 for December
             (
                 "month",
+                // i18n: a sensor of the computer: 1 for January to 12 for December
                 tr_static("Month"),
                 ClockPart::Month { utc: utc_part },
             ),
@@ -862,23 +862,23 @@ fn drive_space(block_root: &Path, mounts: &str) -> Vec<HostSensor> {
         let model = text_of(&block_root.join(&drive).join("device/model")).unwrap_or(drive.clone());
         let folder = vec![group_folder(Group::Drives), model];
         let parts = [
-            // i18n: a sensor of the computer: the share of a drive that is in use
             (
                 "used-space",
+                // i18n: a sensor of the computer: the share of a drive that is in use
                 tr("Used Space"),
                 Unit::Percent,
                 SpacePart::UsedPercent,
             ),
-            // i18n: a sensor of the computer: what is free on a drive, in gigabytes
             (
                 "free-space",
+                // i18n: a sensor of the computer: what is free on a drive, in gigabytes
                 tr("Free Space"),
                 Unit::Gigabyte,
                 SpacePart::Free,
             ),
-            // i18n: a sensor of the computer: how much a drive holds, in gigabytes
             (
                 "total-space",
+                // i18n: a sensor of the computer: how much a drive holds, in gigabytes
                 tr("Total Space"),
                 Unit::Gigabyte,
                 SpacePart::Total,

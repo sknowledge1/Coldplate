@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
 # Writes dist/SHA256SUMS for the packages and signs it into
 # dist/SHA256SUMS.minisig, then checks the signature with
-# packaging/release-key.pub. Run it after tools/build-appimage.sh and
-# tools/build-flatpak.sh, on the host or as tools/dev tools/sign-release.sh.
+# packaging/release-key.pub. Run it on the host or as tools/dev tools/sign-release.sh.
 #
 # The trusted comment is "Coldplate <version>", with the version from
 # Cargo.toml; the updater accepts nothing else for that release. The key is
 # $COLDPLATE_SIGNING_KEY, or else private/release/minisign.key in the main
-# checkout. minisign asks for its password.
+# checkout.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

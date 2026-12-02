@@ -134,7 +134,7 @@ fn status() -> CommandResult {
             format!("{} ml", status.reservoir_volume_millilitres),
         ),
         (
-            // i18n: how much coolant the LEAKSHIELD's reservoir holds
+            // i18n: how much coolant is in the LEAKSHIELD's reservoir now
             tr("Reservoir filled"),
             format!("{} ml", status.reservoir_filled_millilitres),
         ),

@@ -16,9 +16,6 @@ cd "$root"
 
 mkdir -p "$generated" dist
 
-# 1. Every crate in Cargo.lock as a flatpak-builder source, so that the build
-#    itself can run without network access.
-#    The generator is pinned: change the commit together with its SHA-256.
 generator="$generated/flatpak-cargo-generator.py"
 generator_commit=41c20aa10819cdb2a4f3ca171758a96d1955c018
 generator_sha256=0a2db6be87d75910facef28ab46d4d6460802e8419ab850d0caa6a364d26b380
@@ -29,7 +26,6 @@ if ! echo "$generator_sha256  $generator" | sha256sum --check --status 2>/dev/nu
 fi
 tools/dev python3 -I "$generator" Cargo.lock -o "$generated/cargo-sources.json"
 
-# 2. Build, export to a local repository and bundle into one file.
 flatpak-builder --user --force-clean --disable-rofiles-fuse \
     --state-dir="$flatpak_dir/.flatpak-builder" \
     --repo="$flatpak_dir/repo" \

@@ -993,7 +993,7 @@ impl Controller {
                         } else {
                             rules.push(number_row(
                                 &key("than"),
-                                // i18n: the label of the number a value is compared with, under "Condition: greater"
+                                // i18n: the label of the number a value is compared with, under "Condition: >"
                                 &inner(&tr("than")),
                                 *than,
                                 100,
@@ -1590,7 +1590,7 @@ impl Controller {
             }));
             rows.push(text_row(&key("name"), &tr("Name"), &hotkey.name));
             let modifiers = [
-                // i18n: this and the next three are keys held with another key, as a keyboard names them
+                // i18n: a key held with another key, as a keyboard names it
                 tr_static("Super (Windows key)"),
                 // i18n: a key held with another key, as a keyboard names it
                 tr_static("Alt"),
@@ -1979,7 +1979,7 @@ impl Controller {
             ),
             number_row(
                 "start-delay",
-                // i18n: how long Coldplate waits after the user logged in before it starts
+                // i18n: how long Coldplate's window waits after the user logged in before it opens
                 &tr("Wait after logging in (seconds)"),
                 f64::from(ui.start_delay),
                 1,
@@ -2747,9 +2747,9 @@ impl Controller {
             }
             rows.push(text_row(&key("user"), &tr("User name"), &account.user));
             rows.push(text_row(&key("password"), &tr("New password"), ""));
-            // i18n: the name e-mails are sent under, beside the sender address
             rows.push(text_row(
                 &key("sender-name"),
+                // i18n: the name e-mails are sent under, beside the sender address
                 &tr("Sender name"),
                 account.name_shown(),
             ));

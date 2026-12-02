@@ -18,7 +18,8 @@ rules add to it.
 ## Code
 
 - Comments only for translators (`// i18n:`), `// SAFETY:` notes, and one
-  line where the code would mislead. No doc comments.
+  line where the code would mislead. No doc comments but a command's help.
+  `tools/lint-comments.py` checks them.
 - Tests only for what is written to the device, recorded protocol bytes,
   and the pump and restart safety rules.
 - Mark every new text the window shows for translation, and add its German

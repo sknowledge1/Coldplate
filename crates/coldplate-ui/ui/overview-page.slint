@@ -123,7 +123,6 @@ export component OverviewPage inherits Rectangle {
     }
 
     Rectangle {
-        // Without its own x it would stand centred, half under the panel.
         x: 0px;
         width: parent.width - root.panel-width;
         background: root.shown-on-desktop ? Theme.window : Card.ground;
@@ -1018,7 +1017,7 @@ export component OverviewPage inherits Rectangle {
                 }
 
                 pick-value := Button {
-                    // i18n: two buttons: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
+                    // i18n: one button: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
                     text: Pages.picking ? @tr("Keep It") : @tr("Change…");
                     clicked => {
                         Pages.picking = !Pages.picking;

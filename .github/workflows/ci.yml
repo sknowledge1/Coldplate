@@ -1,5 +1,4 @@
-# Checks every push and pull request: formatting, lints, tests, the oldest supported Rust,
-# and the dependencies' licences, sources and advisories.
+# Checks pushes to main and pull requests: the Rust code, its texts and its dependencies.
 # Each check has its own runner so they run side by side; the slowest one sets the wait.
 name: CI
 
@@ -23,7 +22,6 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request stops the run for the push before it. Runs on main always finish.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -31,7 +29,6 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  # Without debug info the test binaries link faster and the cache is smaller.
   CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
@@ -72,8 +69,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # Runs in the background while the toolchain and cache are set up; the step before cargo waits for it.
-      # Only the package indexes are fetched, and the man page database is not rebuilt.
       - name: Start installing what the window needs to build
         run: |
           sudo rm -f /var/lib/man-db/auto-update
@@ -92,10 +87,10 @@ jobs:
           toolchain: ${{ matrix.toolchain || 'stable' }}
           components: ${{ matrix.components }}
 
-      # Only pushes to main save the cache, so pull requests restore main's and never evict each other's.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.name }}
+          # Only pushes to main save the cache: pull requests restore main's and never evict it.
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Finish installing what the window needs to build
@@ -116,7 +111,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Every text is marked, in the template and the catalogues, and has its German.
       - run: python3 tools/extract-texts.py --check --complete de
 
   deny:

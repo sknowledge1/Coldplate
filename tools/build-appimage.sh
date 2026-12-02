@@ -1,19 +1,15 @@
 #!/usr/bin/env bash
 # Builds the Coldplate AppImage and writes dist/Coldplate-x86_64.AppImage,
-# with dist/Coldplate-x86_64.AppImage.zsync beside it. Upload both to the
-# release: the update information in the AppImage points AppImageUpdate and
-# similar tools at the .zsync file of the newest release, beta or not.
-# Last, tools/smoke-test-package.sh starts the result in demo mode.
+# with dist/Coldplate-x86_64.AppImage.zsync beside it: upload both to the
+# release. Last, tools/smoke-test-package.sh starts the result in demo mode.
 #
-# Run on the host. Needs podman. The build happens in an Ubuntu 22.04
-# container so the result runs on older distributions too.
+# Run on the host. Needs podman.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 app_id=io.github.sknowledge1.Coldplate
 image=localhost/coldplate-appimage-build:22.04
-# The newest glibc the AppImage may need: Ubuntu 22.04's. Raise it only on
-# purpose, with the container, since it drops the distributions in between.
+# Ubuntu 22.04's glibc. Raising it, with the container, drops the distributions in between.
 glibc_ceiling=2.35
 cd "$root"
 
@@ -21,8 +17,7 @@ podman build --tag "$image" --file packaging/appimage/Containerfile packaging/ap
 
 mkdir -p dist packaging/appimage/build
 
-# The container gets its own target folder: objects built against another
-# glibc must not be mixed with the development build.
+# The container has its own target folder: objects built against another glibc must not mix in.
 podman run --rm --userns=keep-id --security-opt label=disable \
     --volume "$root:/src" --workdir /src \
     --env CARGO_TARGET_DIR=/src/packaging/appimage/build/target \
@@ -48,11 +43,7 @@ podman run --rm --userns=keep-id --security-opt label=disable \
         install -Dm644 crates/coldplate-ui/ui/fonts/LICENSE-NotoSans.txt "$appdir/usr/share/licenses/$APP_ID/LICENSE-NotoSans.txt"
         install -Dm755 packaging/appimage/AppRun "$appdir/AppRun"
 
-        # Libraries the window loads at run time that not every system has,
-        # with what they need in turn. Libraries every system has (glibc,
-        # libX11, libxcb, libGL, libEGL, libwayland-client, fontconfig,
-        # freetype) stay out, following the AppImage excludelist. Each gets
-        # its own folder: AppRun uses only those the system lacks.
+        # Libraries on the AppImage excludelist (glibc, libGL, fontconfig and the like) stay out.
         for library in \
             libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1 \
             libXcursor.so.1 libXrender.so.1 libXfixes.so.3 libXi.so.6 libXext.so.6 \
@@ -82,7 +73,6 @@ podman run --rm --userns=keep-id --security-opt label=disable \
         ARCH=x86_64 appimagetool --no-appstream --runtime-file /opt/appimage-runtime-x86_64 \
             --updateinformation "gh-releases-zsync|sknowledge1|Coldplate|latest-all|Coldplate-x86_64.AppImage.zsync" \
             "$appdir" dist/Coldplate-x86_64.AppImage
-        # appimagetool writes the .zsync file into the current folder.
         mv Coldplate-x86_64.AppImage.zsync dist/
     '
 

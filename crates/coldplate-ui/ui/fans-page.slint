@@ -897,7 +897,7 @@ export component FansPage inherits Rectangle {
                     }
                 }
             }
-            // 3650: above this P the device's 32-bit P x error overflows within a real source-to-target gap.
+            // 3650: above this P a source at 327.67 °C and a target of -40 °C overflow the device's 32 bits.
             if root.fan.mode == 1 && root.fan.p > 3650: overflow-warning := Notice {
                 warning: true;
                 // i18n: {0} is a temperature difference in kelvin; above it the device's own arithmetic overflows

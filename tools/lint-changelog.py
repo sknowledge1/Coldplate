@@ -12,7 +12,6 @@ from pathlib import Path
 
 REPO = "https://github.com/sknowledge1/Coldplate"
 GROUPS = ["Changed", "Added", "Removed", "Fixed"]
-# Short: the change itself, without its references, fits on one line.
 LONGEST_CHANGE = 90
 MOST_CHANGES = 25
 
@@ -24,7 +23,6 @@ COMMIT = re.compile(rf"^\[`([0-9a-f]{{7,40}})`\]\({re.escape(REPO)}/commit/([0-9
 TICKET = re.compile(rf"^\[#(\d+)\]\({re.escape(REPO)}/(issues|pull)/(\d+)\)$")
 PREFIX = re.compile(r"^\*\*(Breaking|[A-Z][\w ]*(?: \(breaking\))?):\*\* ")
 COMMIT_STYLE = re.compile(r"^[a-z]+(\([^)]*\))?!?: ")
-# Words ending in -s or -ed that are still the imperative.
 IMPERATIVE_EXCEPTIONS = {"Access", "Bias", "Bring", "Focus", "Pass", "Press", "Process", "Embed", "Feed", "Need", "Seed", "Speed", "Shed"}
 
 
@@ -38,7 +36,6 @@ def version_key(text):
 
 
 def split_references(item):
-    """Splits '<change> (<refs>)' into the change and its references, or returns None."""
     if not item.endswith(")"):
         return None
     depth = 0

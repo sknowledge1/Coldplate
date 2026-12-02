@@ -866,8 +866,8 @@ impl Service {
             if let Some(problem) =
                 problem.filter(|problem| self.audio_problem.as_ref() != Some(problem))
             {
-                // i18n: a line of the event log; {0} says what went wrong
                 self.session
+                    // i18n: a line of the event log; {0} says what went wrong
                     .note(&trf("The audio analysis cannot listen: {0}", &[&problem]));
                 self.audio_problem = Some(problem);
             }

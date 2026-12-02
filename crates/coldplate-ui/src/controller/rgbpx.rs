@@ -218,7 +218,6 @@ fn controls(effect: Effect) -> Vec<Control> {
 
 fn label(text: &str) -> String {
     if text == SPEED {
-        // i18n: how fast an LED effect runs
         trc("LED effect", "Speed")
     } else {
         tr(text)

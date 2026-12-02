@@ -15,7 +15,6 @@ const UNIT_WATT: u8 = 7;
 
 pub const SOFTWARE_SENSOR_LIMIT: i16 = NO_VALUE - 1;
 
-// Recorded: temperatures and percentages go in hundredths, watts and numbers as whole numbers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SoftwareSensorValue {
     Temperature(Temperature),

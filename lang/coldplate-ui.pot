@@ -1023,6 +1023,7 @@ msgstr ""
 msgid "Cannot read the profile: {0}"
 msgstr ""
 
+#. {0} is a file, {1} what the system said went wrong
 #: crates/coldplate-ui/src/update.rs
 msgid "Cannot replace {0}: {1}"
 msgstr ""
@@ -1065,6 +1066,7 @@ msgstr ""
 msgid "Cannot take the picture: {0}."
 msgstr ""
 
+#. a line of the event log; {0} says what went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "Cannot write to the OCTO: {0}"
 msgstr ""
@@ -1109,7 +1111,7 @@ msgstr ""
 msgid "Change {}"
 msgstr ""
 
-#. two buttons: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
+#. one button: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/props.slint
 msgid "Change…"
@@ -1981,7 +1983,7 @@ msgstr ""
 msgid "Drag to move them together, or use the arrow keys. Settings are shown for one element at a time."
 msgstr ""
 
-#. choices for "Data gaps": draw the line across a gap, or break it there
+#. a choice for "Data gaps"
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Draw the line across gaps"
 msgstr ""
@@ -2493,6 +2495,7 @@ msgstr ""
 msgid "For the test time, the block gives the test value instead of its real value. Start the test here or by clicking the block's symbol. It keeps running when the window is closed."
 msgstr ""
 
+#. a sensor of the computer: what is free on a drive, in gigabytes
 #: crates/coldplate-engine/src/host.rs
 msgid "Free Space"
 msgstr ""
@@ -2784,6 +2787,7 @@ msgstr ""
 msgid "Hotkeys"
 msgstr ""
 
+#. a sensor of the computer: the hour of the time of day
 #: crates/coldplate-engine/src/host.rs
 msgid "Hour"
 msgstr ""
@@ -3064,7 +3068,7 @@ msgid "Keep"
 msgstr ""
 
 #. a button: choose nothing, keep the value that is followed now
-#. two buttons: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
+#. one button: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
 #. button: closes the list of values without choosing another one
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/overview-page.slint
@@ -3514,6 +3518,7 @@ msgid "Memory"
 msgstr ""
 
 #. the computer's working memory (RAM), one of the parts the hardware monitor reads
+#. also the name of a sensor of the computer: the share of its memory in use
 #: crates/coldplate-engine/src/host.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgctxt "hardware monitor"
@@ -3593,6 +3598,7 @@ msgstr ""
 msgid "Minimum temperature"
 msgstr ""
 
+#. a sensor of the computer: the minute of the time of day
 #: crates/coldplate-engine/src/host.rs
 msgid "Minute"
 msgstr ""
@@ -3622,6 +3628,7 @@ msgstr ""
 msgid "Monday"
 msgstr ""
 
+#. a sensor of the computer: 1 for January to 12 for December
 #: crates/coldplate-engine/src/host.rs
 msgid "Month"
 msgstr ""
@@ -3797,7 +3804,7 @@ msgstr ""
 msgid "No output action has shut the computer down or restarted it yet."
 msgstr ""
 
-#. the first choice of the sound played with a message
+#. the first choice of the sound an output action plays
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "No sound"
 msgstr ""
@@ -4143,7 +4150,6 @@ msgstr ""
 msgid "Output"
 msgstr ""
 
-#. the heading the output block of a graph is listed under
 #. a kind of block: the one that takes the result of a graph
 #: crates/coldplate-ipc/src/graph.rs
 msgctxt "graph"
@@ -4514,7 +4520,7 @@ msgstr ""
 msgid "Profile {0}"
 msgstr ""
 
-#. a line of the event log; {0} is the number of a device profile
+#. a line of the event log and a notification; {0} is the number of a device profile
 #: crates/coldplate-engine/src/session.rs
 msgid "Profile {0} could not be put back on the OCTO."
 msgstr ""
@@ -4524,6 +4530,7 @@ msgstr ""
 msgid "Profile {0} was put back on the OCTO."
 msgstr ""
 
+#. shown with the icon in the tray: {0} is the name of the active profile
 #: crates/coldplate-engine/src/tray.rs
 msgid "Profile: {0}"
 msgstr ""
@@ -4787,7 +4794,7 @@ msgstr ""
 msgid "Rename the Profile"
 msgstr ""
 
-#. how much coolant the LEAKSHIELD's reservoir holds
+#. how much coolant is in the LEAKSHIELD's reservoir now
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Reservoir filled"
 msgstr ""
@@ -4893,7 +4900,6 @@ msgstr ""
 msgid "Round"
 msgstr ""
 
-#. the ends of a ring
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgctxt "ring end"
 msgid "Round"
@@ -5001,6 +5007,7 @@ msgstr ""
 msgid "Search"
 msgstr ""
 
+#. a sensor of the computer: the second of the time of day
 #: crates/coldplate-engine/src/host.rs
 msgid "Second"
 msgstr ""
@@ -5040,6 +5047,7 @@ msgstr ""
 msgid "Sender address"
 msgstr ""
 
+#. the name e-mails are sent under, beside the sender address
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Sender name"
 msgstr ""
@@ -5404,7 +5412,6 @@ msgstr ""
 msgid "Speed"
 msgstr ""
 
-#. how fast an LED effect runs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgctxt "LED effect"
 msgid "Speed"
@@ -5581,7 +5588,7 @@ msgstr ""
 msgid "Sunday"
 msgstr ""
 
-#. this and the next three are keys held with another key, as a keyboard names them
+#. a key held with another key, as a keyboard names it
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Super (Windows key)"
 msgstr ""
@@ -5897,6 +5904,7 @@ msgstr ""
 msgid "The accounts are not set up sensibly."
 msgstr ""
 
+#. a line of the event log; {0} says what went wrong
 #: crates/coldplate-engine/src/server.rs
 msgid "The audio analysis cannot listen: {0}"
 msgstr ""
@@ -5996,6 +6004,7 @@ msgstr ""
 msgid "The desktop took the hotkeys: {0}"
 msgstr ""
 
+#. printed by coldplatectl
 #: crates/coldplatectl/src/highflow.rs
 #: crates/coldplatectl/src/main.rs
 #: crates/coldplatectl/src/quadro.rs
@@ -6716,6 +6725,7 @@ msgstr ""
 msgid "Total Memory"
 msgstr ""
 
+#. a sensor of the computer: how much a drive holds, in gigabytes
 #: crates/coldplate-engine/src/host.rs
 msgid "Total Space"
 msgstr ""
@@ -6881,6 +6891,7 @@ msgstr ""
 msgid "Use This {0} Instead"
 msgstr ""
 
+#. a sensor of the computer: the share of a drive that is in use
 #: crates/coldplate-engine/src/host.rs
 msgid "Used Space"
 msgstr ""
@@ -6990,7 +7001,7 @@ msgstr ""
 msgid "Volume change"
 msgstr ""
 
-#. how long Coldplate waits after the user logged in before it starts
+#. how long Coldplate's window waits after the user logged in before it opens
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Wait after logging in (seconds)"
 msgstr ""
@@ -7590,7 +7601,7 @@ msgstr ""
 msgid "switched off · {0}"
 msgstr ""
 
-#. the label of the number a value is compared with, under "Condition: greater"
+#. the label of the number a value is compared with, under "Condition: >"
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "than"
 msgstr ""
@@ -7738,6 +7749,7 @@ msgstr ""
 msgid "the server offers no protection; choose Not protected to send the password in the clear"
 msgstr ""
 
+#. what went wrong with publishing an MQTT message; {0} is the number the server gave
 #: crates/coldplate-engine/src/mqtt.rs
 msgid "the server refused the connection (code {0})"
 msgstr ""
@@ -7772,7 +7784,7 @@ msgstr ""
 msgid "the settings use structure version {0}, but only version {1} is understood"
 msgstr ""
 
-#. why the audio analysis cannot listen; {0} is the name of a source typed on the Audio page
+#. why the audio analysis cannot listen; {0} is the name of a source typed on the Audio and Video page
 #: crates/coldplate-engine/src/audio.rs
 msgid "the sound server has no source named “{0}”"
 msgstr ""
@@ -7925,7 +7937,7 @@ msgstr ""
 msgid "{0} AM"
 msgstr ""
 
-#. what a notification adds after saying how the device's settings differ from its profile
+#. a notification; {0} is whole sentences on how the device's settings differ from its profile, {1} the profile's number
 #: crates/coldplate-engine/src/session.rs
 msgid "{0} Open Coldplate to put profile {1} back or keep them."
 msgstr ""

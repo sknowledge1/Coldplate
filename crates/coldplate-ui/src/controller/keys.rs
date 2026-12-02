@@ -30,7 +30,6 @@ impl Controller {
         self.play.ui.zoom = zoom;
     }
 
-    // Zooming keeps the window's size, so it goes only as far as the window holds the layout.
     fn zoom_room(&self) -> u32 {
         let Some(window) = self.window.upgrade() else {
             return MOST_ZOOM;
@@ -159,7 +158,6 @@ impl Controller {
                 &[&tr("Zoom Out"), &tr("Actual Size"), &tr("Zoom In")],
             ),
             note_row(&trf(
-                // i18n: {0} is a number
                 "Everything in the window is drawn at {0} % of the size the desktop asks for. Ctrl and \
                  the mouse wheel zoom as well. The window keeps its size: the zoom \
                  goes only as far as everything still fits in it, so make the window larger to zoom in further.",

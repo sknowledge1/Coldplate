@@ -171,6 +171,7 @@ tools/dev cargo fmt --all
 tools/dev cargo clippy --workspace --all-targets -- -D warnings
 tools/dev cargo test --workspace
 python3 tools/extract-texts.py --check --complete de
+python3 tools/lint-comments.py
 python3 tools/lint-docs.py          # if you changed a .md file
 ```
 
@@ -179,7 +180,9 @@ python3 tools/lint-docs.py          # if you changed a .md file
   Tests use a stand-in device, not hardware.
 - **Comments** only for translators (`// i18n:`), `// SAFETY:` notes,
   notices of code taken from elsewhere, and one line where the code would
-  mislead without it.
+  mislead without it. A script may open with a short header.
+  `tools/lint-comments.py` checks this and budgets the one-line comments per
+  file.
 - **Trying the window:** `target/release/coldplate --demo` uses a made-up
   device; `--snapshot file.png --page fans --zoom 150 --design light`
   saves a page as a picture and exits. Run the real window only from an

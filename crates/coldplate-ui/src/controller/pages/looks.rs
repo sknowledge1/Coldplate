@@ -21,7 +21,6 @@ const BLENDS: [&str; 3] = [
 ];
 fn cap_names() -> [&'static str; 3] {
     [
-        // i18n: the ends of a ring
         trc_static("ring end", "Round"),
         // i18n: the ends of a ring
         tr_static("Flat"),

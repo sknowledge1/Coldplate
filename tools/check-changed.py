@@ -1,17 +1,12 @@
 #!/usr/bin/env python3
 """Runs the checks for what changed, and only those.
 
-    tools/check-changed.py           against the merge base with origin/main
-    tools/check-changed.py REF       against the merge base with REF
-    tools/check-changed.py --list    print the commands and run nothing
+    tools/check-changed.py [REF] [--list]
 
 Uncommitted and untracked files count. A changed crate brings the lints and
 tests of every crate that uses it; lang/ counts as coldplate-i18n, and
 Cargo.toml or Cargo.lock bring every crate. Cargo runs in the coldplate-dev
-container (tools/dev). Before a push or a package build, run the full suite
-(CONTRIBUTING.md).
-
-Needs Python 3.11 and git.
+container (tools/dev). Needs Python 3.11 and git.
 """
 
 import argparse
@@ -41,7 +36,6 @@ def changed_files(ref):
 
 
 def crates():
-    """Each crate's folder, by package name, and the crates each one uses."""
     folders, uses = {}, {}
     for manifest in sorted(ROOT.glob("crates/*/Cargo.toml")):
         data = tomllib.loads(manifest.read_text("utf-8"))
@@ -99,6 +93,11 @@ def plan(files):
         for file in files
     ) or "tools/extract-texts.py" in files:
         commands.append(["python3", "tools/extract-texts.py", "--check", "--complete", "de"])
+
+    if "tools/lint-comments.py" in files:
+        commands.append(["python3", "tools/lint-comments.py", "--self-test"])
+    if files:
+        commands.append(["python3", "tools/lint-comments.py"])
 
     if "tools/lint-docs.py" in files:
         commands.append(["python3", "tools/lint-docs.py"])

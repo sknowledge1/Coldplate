@@ -101,9 +101,9 @@ Three text files in the service's data folder, each with its own switch
 
 The window's switch is in `ui.json`, the service's two in `engine.toml`.
 Settings shows a log, newest at the bottom, updated with every sample. It
-opens the file with `xdg-open`: in the Flatpak through
-`flatpak-spawn --host`, else the sandbox's `xdg-open` through a portal. A
-log with no file yet is neither shown nor opened. "Empty All Three Logs"
+opens the file with `xdg-open`; in the Flatpak that is the runtime's,
+which asks the OpenURI portal. A log with no file yet is neither shown nor
+opened. "Empty All Three Logs"
 deletes the files.
 
 Bug reports ask for the service's lines, so its log names a device by the

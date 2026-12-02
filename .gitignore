@@ -1,11 +1,8 @@
 /target/
 /dist/
 
-# Device dumps, USB captures and other files kept on this machine only.
-# None of this may enter the repository or a release.
 /private/
 
-# Flatpak and AppImage build scratch
 /.flatpak-builder/
 /packaging/flatpak/build/
 /packaging/flatpak/repo/
@@ -14,8 +11,6 @@
 /packaging/appimage/build/
 __pycache__/
 
-# Scratch checkouts of the tools that work on this repository
 /.claude/
 
-# Customer-workflow test scripts and their results; kept on this machine only
 /customer_uses/

@@ -1035,6 +1035,7 @@ msgstr "Die Daten der Aufzeichnung können nicht gelesen werden: {0}"
 msgid "Cannot read the profile: {0}"
 msgstr "Das Profil kann nicht gelesen werden: {0}"
 
+#. {0} is a file, {1} what the system said went wrong
 #: crates/coldplate-ui/src/update.rs
 msgid "Cannot replace {0}: {1}"
 msgstr "{0} kann nicht ersetzt werden: {1}"
@@ -1077,6 +1078,7 @@ msgstr "Es kann kein Bildschirmfoto aufgenommen werden: {0}"
 msgid "Cannot take the picture: {0}."
 msgstr "Das Bild kann nicht erstellt werden: {0}."
 
+#. a line of the event log; {0} says what went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "Cannot write to the OCTO: {0}"
 msgstr "Auf den OCTO kann nicht geschrieben werden: {0}"
@@ -1121,7 +1123,7 @@ msgstr "Farbe wechseln"
 msgid "Change {}"
 msgstr "{} ändern"
 
-#. two buttons: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
+#. one button: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/props.slint
 msgid "Change…"
@@ -1993,7 +1995,7 @@ msgstr "Wird heruntergeladen …"
 msgid "Drag to move them together, or use the arrow keys. Settings are shown for one element at a time."
 msgstr "Ziehen Sie, um sie gemeinsam zu verschieben, oder nehmen Sie die Pfeiltasten. Einstellungen werden für jeweils ein Element angezeigt."
 
-#. choices for "Data gaps": draw the line across a gap, or break it there
+#. a choice for "Data gaps"
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Draw the line across gaps"
 msgstr "Linie über Lücken ziehen"
@@ -2505,6 +2507,7 @@ msgstr "Schriftstärke"
 msgid "For the test time, the block gives the test value instead of its real value. Start the test here or by clicking the block's symbol. It keeps running when the window is closed."
 msgstr "Für die Testzeit gibt der Block den Testwert statt seines echten Werts aus. Starten Sie den Test hier oder mit einem Klick auf das Kurzzeichen des Blocks. Er läuft weiter, wenn das Fenster geschlossen wird."
 
+#. a sensor of the computer: what is free on a drive, in gigabytes
 #: crates/coldplate-engine/src/host.rs
 msgid "Free Space"
 msgstr "Freier Speicherplatz"
@@ -2796,6 +2799,7 @@ msgstr "Tastenkürzel {0}"
 msgid "Hotkeys"
 msgstr "Tastenkürzel"
 
+#. a sensor of the computer: the hour of the time of day
 #: crates/coldplate-engine/src/host.rs
 msgid "Hour"
 msgstr "Stunde"
@@ -3076,7 +3080,7 @@ msgid "Keep"
 msgstr "Beibehalten"
 
 #. a button: choose nothing, keep the value that is followed now
-#. two buttons: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
+#. one button: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
 #. button: closes the list of values without choosing another one
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/overview-page.slint
@@ -3526,6 +3530,7 @@ msgid "Memory"
 msgstr "Speicher"
 
 #. the computer's working memory (RAM), one of the parts the hardware monitor reads
+#. also the name of a sensor of the computer: the share of its memory in use
 #: crates/coldplate-engine/src/host.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgctxt "hardware monitor"
@@ -3605,6 +3610,7 @@ msgstr "Mindestdruck"
 msgid "Minimum temperature"
 msgstr "Mindesttemperatur"
 
+#. a sensor of the computer: the minute of the time of day
 #: crates/coldplate-engine/src/host.rs
 msgid "Minute"
 msgstr "Minute"
@@ -3634,6 +3640,7 @@ msgstr "Mo"
 msgid "Monday"
 msgstr "Montag"
 
+#. a sensor of the computer: 1 for January to 12 for December
 #: crates/coldplate-engine/src/host.rs
 msgid "Month"
 msgstr "Monat"
@@ -3809,7 +3816,7 @@ msgstr "Es ist kein Gerät verbunden."
 msgid "No output action has shut the computer down or restarted it yet."
 msgstr "Noch hat keine Ausgabeaktion den Computer heruntergefahren oder neu gestartet."
 
-#. the first choice of the sound played with a message
+#. the first choice of the sound an output action plays
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "No sound"
 msgstr "Kein Ton"
@@ -4157,7 +4164,6 @@ msgstr "Konturstärke"
 msgid "Output"
 msgstr "Leistung"
 
-#. the heading the output block of a graph is listed under
 #. a kind of block: the one that takes the result of a graph
 #: crates/coldplate-ipc/src/graph.rs
 msgctxt "graph"
@@ -4528,7 +4534,7 @@ msgstr "Profileinstellungen"
 msgid "Profile {0}"
 msgstr "Profil {0}"
 
-#. a line of the event log; {0} is the number of a device profile
+#. a line of the event log and a notification; {0} is the number of a device profile
 #: crates/coldplate-engine/src/session.rs
 msgid "Profile {0} could not be put back on the OCTO."
 msgstr "Profil {0} konnte nicht wieder auf den OCTO geschrieben werden."
@@ -4538,6 +4544,7 @@ msgstr "Profil {0} konnte nicht wieder auf den OCTO geschrieben werden."
 msgid "Profile {0} was put back on the OCTO."
 msgstr "Profil {0} wurde wieder auf den OCTO geschrieben."
 
+#. shown with the icon in the tray: {0} is the name of the active profile
 #: crates/coldplate-engine/src/tray.rs
 msgid "Profile: {0}"
 msgstr "Profil: {0}"
@@ -4801,7 +4808,7 @@ msgstr "Umbenennen"
 msgid "Rename the Profile"
 msgstr "Profil umbenennen"
 
-#. how much coolant the LEAKSHIELD's reservoir holds
+#. how much coolant is in the LEAKSHIELD's reservoir now
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Reservoir filled"
 msgstr "Füllmenge des Ausgleichsbehälters"
@@ -4907,7 +4914,6 @@ msgstr "Drehzahl und Strom im Zeitverlauf, jetzt {0} rpm und {1} A"
 msgid "Round"
 msgstr "Runden"
 
-#. the ends of a ring
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgctxt "ring end"
 msgid "Round"
@@ -5015,6 +5021,7 @@ msgstr "Bildschirmfotos in"
 msgid "Search"
 msgstr "Suche"
 
+#. a sensor of the computer: the second of the time of day
 #: crates/coldplate-engine/src/host.rs
 msgid "Second"
 msgstr "Sekunde"
@@ -5054,6 +5061,7 @@ msgstr "In den Hintergrund"
 msgid "Sender address"
 msgstr "Absenderadresse"
 
+#. the name e-mails are sent under, beside the sender address
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Sender name"
 msgstr "Absendername"
@@ -5418,7 +5426,6 @@ msgstr "Spektrum"
 msgid "Speed"
 msgstr "Drehzahl"
 
-#. how fast an LED effect runs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgctxt "LED effect"
 msgid "Speed"
@@ -5595,7 +5602,7 @@ msgstr "So"
 msgid "Sunday"
 msgstr "Sonntag"
 
-#. this and the next three are keys held with another key, as a keyboard names them
+#. a key held with another key, as a keyboard names it
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Super (Windows key)"
 msgstr "Super (Windows-Taste)"
@@ -5913,6 +5920,7 @@ msgstr "Der OCTO bekam immer wieder andere Einstellungen; Coldplate fragt, statt
 msgid "The accounts are not set up sensibly."
 msgstr "Die Konten sind nicht sinnvoll eingerichtet."
 
+#. a line of the event log; {0} says what went wrong
 #: crates/coldplate-engine/src/server.rs
 msgid "The audio analysis cannot listen: {0}"
 msgstr "Die Audioanalyse kann nicht mithören: {0}"
@@ -6012,6 +6020,7 @@ msgstr "Die Arbeitsumgebung hat diese Tastenkürzel übernommen. Fragen Sie nach
 msgid "The desktop took the hotkeys: {0}"
 msgstr "Die Arbeitsumgebung hat die Tastenkürzel übernommen: {0}"
 
+#. printed by coldplatectl
 #: crates/coldplatectl/src/highflow.rs
 #: crates/coldplatectl/src/main.rs
 #: crates/coldplatectl/src/quadro.rs
@@ -6732,6 +6741,7 @@ msgstr "Drehmoment"
 msgid "Total Memory"
 msgstr "Physischer Speicher"
 
+#. a sensor of the computer: how much a drive holds, in gigabytes
 #: crates/coldplate-engine/src/host.rs
 msgid "Total Space"
 msgstr "Gesamter Speicherplatz"
@@ -6897,6 +6907,7 @@ msgstr "Oberer Grenzwert"
 msgid "Use This {0} Instead"
 msgstr "Stattdessen dieses {0} verwenden"
 
+#. a sensor of the computer: the share of a drive that is in use
 #: crates/coldplate-engine/src/host.rs
 msgid "Used Space"
 msgstr "Belegter Speicherplatz"
@@ -7006,7 +7017,7 @@ msgstr "Spannung #{0}"
 msgid "Volume change"
 msgstr "Volumenänderung"
 
-#. how long Coldplate waits after the user logged in before it starts
+#. how long Coldplate's window waits after the user logged in before it opens
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Wait after logging in (seconds)"
 msgstr "Wartezeit nach dem Anmelden (Sekunden)"
@@ -7608,7 +7619,7 @@ msgstr "ausgeschaltet"
 msgid "switched off · {0}"
 msgstr "ausgeschaltet · {0}"
 
-#. the label of the number a value is compared with, under "Condition: greater"
+#. the label of the number a value is compared with, under "Condition: >"
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "than"
 msgstr "als"
@@ -7756,6 +7767,7 @@ msgstr "der Server hat die Verbindung beendet"
 msgid "the server offers no protection; choose Not protected to send the password in the clear"
 msgstr "der Server bietet keine Verschlüsselung an; wählen Sie „Unverschlüsselt“, um das Passwort unverschlüsselt zu senden"
 
+#. what went wrong with publishing an MQTT message; {0} is the number the server gave
 #: crates/coldplate-engine/src/mqtt.rs
 msgid "the server refused the connection (code {0})"
 msgstr "der Server hat die Verbindung abgelehnt (Code {0})"
@@ -7790,7 +7802,7 @@ msgstr "der Einstellungs-Report hat eine falsche Prüfsumme"
 msgid "the settings use structure version {0}, but only version {1} is understood"
 msgstr "die Einstellungen haben Strukturversion {0}, verstanden wird aber nur Version {1}"
 
-#. why the audio analysis cannot listen; {0} is the name of a source typed on the Audio page
+#. why the audio analysis cannot listen; {0} is the name of a source typed on the Audio and Video page
 #: crates/coldplate-engine/src/audio.rs
 msgid "the sound server has no source named “{0}”"
 msgstr "der Soundserver hat keine Quelle namens „{0}“"
@@ -7943,7 +7955,7 @@ msgstr "{0} (fehlt gerade)"
 msgid "{0} AM"
 msgstr "{0} vorm."
 
-#. what a notification adds after saying how the device's settings differ from its profile
+#. a notification; {0} is whole sentences on how the device's settings differ from its profile, {1} the profile's number
 #: crates/coldplate-engine/src/session.rs
 msgid "{0} Open Coldplate to put profile {1} back or keep them."
 msgstr "{0} Öffnen Sie Coldplate, um Profil {1} zurückzuschreiben oder sie beizubehalten."

@@ -209,7 +209,7 @@ fn software_sensor_value(
         unit,
     );
     let shifted = value * 10f64.powi(i32::from(values::places_sent(unit)));
-    // Recorded: cut toward zero, not rounded; the 1e-6 stops 12.34 losing a unit to binary.
+    // Recorded: cut toward zero, not rounded; the 1e-6 stops 0.29 losing a unit to binary.
     let cut = (shifted + shifted.signum() * 1e-6).trunc();
     let limit = f64::from(SOFTWARE_SENSOR_LIMIT);
     let raw = cut.clamp(-limit, limit) as i16;
@@ -2655,7 +2655,7 @@ impl Session {
                 let mut events = self.put_profile_back(profile, port, now);
                 let line = if events.is_empty() {
                     events = self.ask_about(notice, &said, now);
-                    // i18n: a line of the event log; {0} is the number of a device profile
+                    // i18n: a line of the event log and a notification; {0} is the number of a device profile
                     trf(
                         "Profile {0} could not be put back on the OCTO.",
                         &[&profile],
@@ -2712,7 +2712,7 @@ impl Session {
         self.doer.notify(&Note {
             source: "device-settings",
             title: &tr("The OCTO had other settings"),
-            // i18n: what a notification adds after saying how the device's settings differ from its profile
+            // i18n: a notification; {0} is whole sentences on how the device's settings differ from its profile, {1} the profile's number
             text: &trf(
                 "{0} Open Coldplate to put profile {1} back or keep them.",
                 &[&said, &notice.profile],
@@ -2728,7 +2728,6 @@ impl Session {
         let Some(device) = self.device.as_mut() else {
             return Vec::new();
         };
-        // Written whole even when the device already names this profile as active.
         match Self::load_profile(device, port, profile) {
             Ok(mut events) => {
                 self.save_at = Some(now + SAVE_DELAY);
@@ -2736,8 +2735,8 @@ impl Session {
                 events
             }
             Err(message) => {
-                // i18n: a line of the event log; {0} says what went wrong
                 self.events
+                    // i18n: a line of the event log; {0} says what went wrong
                     .note(&trf("Cannot write to the OCTO: {0}", &[&message]));
                 Vec::new()
             }
@@ -3195,7 +3194,7 @@ impl Session {
     }
 
     fn look_before_switching(port: &mut dyn Port, names: bool) {
-        // Measured: the device is asked these before a switch; the answers are not used.
+        // Recorded: the Windows software asks these before a switch; the answers are not used.
         if let Err(error) = port.query() {
             eprintln!("the device query before a profile switch failed: {error}");
         }

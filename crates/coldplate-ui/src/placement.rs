@@ -22,7 +22,6 @@ fn file() -> Option<PathBuf> {
     )
 }
 
-// Wayland gives no window its position.
 fn has_position() -> bool {
     std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_some()
 }

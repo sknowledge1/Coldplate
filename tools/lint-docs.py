@@ -48,7 +48,6 @@ SENTENCE_END = re.compile(r"(?<=[.!?])[\"'”)]*\s+(?=[A-Z0-9\"'„“(`*_\[])")
 
 
 def prose(text):
-    """Yields (line number, paragraph) for the prose: no code blocks, tables, headings or HTML."""
     in_code = False
     paragraph, start = [], 0
     for number, line in enumerate(text.split("\n"), start=1):

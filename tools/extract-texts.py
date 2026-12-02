@@ -1,25 +1,13 @@
 #!/usr/bin/env python3
 """Collects the texts Coldplate shows and keeps the catalogues in step.
 
-    tools/extract-texts.py                    write lang/coldplate-ui.pot and bring
-                                              every catalogue up to date
-    tools/extract-texts.py --check            change nothing; fail if that would
-                                              change a file
-    tools/extract-texts.py --new fr Français  start a catalogue for a language
-    tools/extract-texts.py --check --complete de
-                                              also fail if a text has no
-                                              German translation
+    tools/extract-texts.py [--check] [--complete CODE] [--new CODE NAME] [--self-test]
 
-Read are every @tr(...) in crates/coldplate-ui/ui/*.slint and every call of
+Reads every @tr(...) in crates/coldplate-ui/ui/*.slint and every call of
 tr, trf, trn, trc, tr_static, trc_static and tr_later with the text
 written out as its first argument in crates/*/src/**/*.rs. Tests are left out.
-
-The template lists every text once, sorted, with the files that use it. A
-catalogue (lang/<code>/LC_MESSAGES/coldplate-ui.po) gets the texts that are
-new, with an empty translation, loses the ones no longer used and keeps
-every translation it has. docs/translating.md says how texts are marked.
-
-Needs Python 3 and nothing else.
+A catalogue gets the new texts, loses the ones no longer used and keeps its
+translations. docs/translating.md says how texts are marked. Needs Python 3.
 """
 
 import argparse
@@ -32,27 +20,20 @@ LANG = ROOT / "lang"
 DOMAIN = "coldplate-ui"
 TEMPLATE = LANG / f"{DOMAIN}.pot"
 
-# The functions that take a text, and how many texts each takes.
 PLAIN = {"tr", "trf", "tr_static", "tr_later"}
 COUNTED = "trn"
 WITH_CONTEXT = {"trc", "trc_static"}
 
-# A comment that starts like this, on the lines right above a text, is
-# passed on to the translators.
 NOTE = "i18n:"
 
 TWO_FORMS = "nplurals=2; plural=(n != 1);"
 
 
 class Problem(Exception):
-    """Something in the sources or in a catalogue this tool cannot work with."""
-
-
-# ------------------------------------------------------------------ sources
+    pass
 
 
 def rust_string(source, start, where):
-    """Reads the string that opens at source[start]; returns it and its end."""
     text = []
     at = start + 1
     while True:
@@ -68,8 +49,6 @@ def rust_string(source, start, where):
         escape = source[at + 1]
         at += 2
         if escape in "\r\n":
-            # A backslash at the end of a line: the text goes on at the
-            # next thing written.
             while at < len(source) and source[at] in " \t\r\n":
                 at += 1
         elif escape == "x":
@@ -85,10 +64,6 @@ def rust_string(source, start, where):
 
 
 def rust_tokens(source, where):
-    """The words, signs, strings and notes of a Rust file, each with its line.
-
-    Yields (kind, value, line); kind is "word", "sign", "text" or "note".
-    """
     at = 0
     line = 1
     length = len(source)
@@ -131,7 +106,6 @@ def rust_tokens(source, where):
             elif source.startswith("'", at + 2):
                 at += 3
             else:
-                # The name of a lifetime.
                 at += 1
         elif char.isalpha() or char == "_":
             end = at + 1
@@ -140,7 +114,6 @@ def rust_tokens(source, where):
             word = source[at:end]
             raw = re.match(r'(#*)"', source[end:]) if word in ("r", "br", "cr") else None
             if raw:
-                # A raw string: what is written is what is meant.
                 closing = '"' + raw.group(1)
                 begin = end + len(raw.group(0))
                 finish = source.find(closing, begin)
@@ -150,7 +123,6 @@ def rust_tokens(source, where):
                 line += source.count("\n", at, finish)
                 at = finish + len(closing)
             elif word in ("b", "c") and source.startswith('"', end):
-                # Bytes, or a string for C: never a text to translate.
                 _, finish = rust_string(source, end, f"{where}:{line}")
                 yield "sign", "…", line
                 line += source.count("\n", at, finish)
@@ -164,9 +136,6 @@ def rust_tokens(source, where):
 
 
 def without_tests(tokens):
-    """Drops the modules that are only built for tests, `#[cfg(test)] mod ...`;
-    returns the rest, and the names of such modules that are kept in files
-    of their own."""
     kept = []
     modules = []
     marker = [("sign", "#"), ("sign", "["), ("word", "cfg"), ("sign", "("),
@@ -183,7 +152,6 @@ def without_tests(tokens):
         if tokens[after + 1][:2] == ("sign", ";"):
             modules.append(name)
             continue
-        # The module is written out here: it goes, up to where it closes.
         depth = 1
         while at < len(tokens) and depth:
             if tokens[at][:2] == ("sign", "{"):
@@ -195,7 +163,6 @@ def without_tests(tokens):
 
 
 def notes_above(notes, line):
-    """The notes on the lines right above `line`, in the order written."""
     found = []
     line -= 1
     while line in notes:
@@ -205,8 +172,6 @@ def notes_above(notes, line):
 
 
 class Texts:
-    """Every text found, by its context and its English wording."""
-
     def __init__(self):
         self.found = {}
 
@@ -248,7 +213,7 @@ def read_rust(where, tokens, texts):
             continue
         first = text_at(index + 2)
         if first is None:
-            # A text that is worked out: its wordings are marked elsewhere.
+            # Not an error: the wordings of a text worked out at run time are marked with tr_later.
             continue
         place = f"{where}:{line}"
         above = notes_above(notes, line)
@@ -267,8 +232,6 @@ def read_rust(where, tokens, texts):
 
 
 def slint_tokens(source, where):
-    """The same for a .slint file. A string with something worked out inside
-    it (`\\{...}`) comes as kind "made"."""
     at = 0
     line = 1
     length = len(source)
@@ -308,8 +271,6 @@ def slint_tokens(source, where):
                 escape = source[end + 1]
                 end += 2
                 if escape == "{":
-                    # Something worked out inside the string, which may
-                    # hold braces and strings of its own.
                     made = True
                     depth = 1
                     while depth and end < length:
@@ -381,8 +342,6 @@ def collect():
     texts = Texts()
     for path in sorted((ROOT / "crates/coldplate-ui/ui").glob("*.slint")):
         read_slint(path.relative_to(ROOT).as_posix(), path.read_text("utf-8"), texts)
-    # A module of tests in a file of its own is marked as one where it is
-    # declared, so every file is looked through before any text is taken.
     read = {}
     tests = set()
     for path in sorted((ROOT / "crates").glob("*/src/**/*.rs")):
@@ -395,9 +354,6 @@ def collect():
         if path not in tests:
             read_rust(path.relative_to(ROOT).as_posix(), tokens, texts)
     return texts.found
-
-
-# --------------------------------------------------------------- catalogues
 
 
 def quote(text):
@@ -437,7 +393,6 @@ def unquote(quoted, where):
 
 
 def write_text(lines, keyword, text):
-    """One text of an entry; a text of several lines is written line by line."""
     parts = text.split("\n")
     pieces = [part + "\n" for part in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
     if len(pieces) <= 1:
@@ -448,11 +403,7 @@ def write_text(lines, keyword, text):
 
 
 class Catalogue:
-    """What a .po file holds that the next version of it keeps."""
-
     def __init__(self):
-        # Comment lines above the header, the header's fields in their
-        # order, and for each text its translations and what was noted.
         self.preamble = []
         self.header = []
         self.entries = {}
@@ -482,8 +433,6 @@ class Catalogue:
             line = line.strip()
             place = f"{where}:{number}"
             if not line:
-                # Comments with an empty line after them belong to the
-                # entry that follows.
                 if entry is not None and entry["id"] is not None:
                     keep(entry)
                     entry = None
@@ -497,10 +446,7 @@ class Catalogue:
                 if line.startswith("#,"):
                     entry["flags"] += [flag.strip() for flag in line[2:].split(",") if flag.strip()]
                 elif line == "#" or line.startswith("# "):
-                    # What a translator wrote down for the next one.
                     entry["said"].append(line)
-                # References, notes from the source and entries no longer
-                # used are written anew or dropped.
                 continue
             if line.startswith('"'):
                 if entry is None or part is None:
@@ -545,13 +491,11 @@ class Catalogue:
             self.header.append((name, value))
 
     def forms(self):
-        """How many forms a text that depends on a count has in this language."""
         match = re.search(r"nplurals\s*=\s*(\d+)", self.field("Plural-Forms") or "")
         return max(1, int(match.group(1))) if match else 2
 
 
 def render(found, catalogue, template):
-    """The file for a catalogue holding the texts found, or the template."""
     lines = list(catalogue.preamble)
     lines.append('msgid ""')
     lines.append('msgstr ""')
@@ -559,8 +503,6 @@ def render(found, catalogue, template):
     count = catalogue.forms()
     for (context, text), source in sorted(found.items(), key=lambda item: (item[0][1], item[0][0])):
         old = catalogue.entries.get((context, text))
-        # A translation made for a text without a count says nothing about
-        # the same text with one, and the other way round.
         if old is not None and (old["many"] is None) != (source["many"] is None):
             old = None
         lines.append("")
@@ -729,7 +671,6 @@ msgstr[1] "wenige"
 
 
 def self_test():
-    """Tries the readers on samples that hold what they must cope with."""
     texts = Texts()
     tokens, modules = without_tests(list(rust_tokens(RUST_SAMPLE, "sample.rs")))
     read_rust("sample.rs", tokens, texts)
@@ -759,8 +700,6 @@ def self_test():
         ("", 'Line\nbreak "quoted"'): (None, []),
     }, found
 
-    # A catalogue keeps its translations, gains the new texts and loses
-    # the ones no longer used; written twice it stays the same.
     catalogue = Catalogue.read("sample.po", PO_SAMPLE)
     assert catalogue.forms() == 3
     assert catalogue.entries[("fan", "Off")]["forms"][0] == 'Steht "still"\nund ändert nichts'

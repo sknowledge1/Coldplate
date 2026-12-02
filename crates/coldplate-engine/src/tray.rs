@@ -424,8 +424,8 @@ impl ksni::Tray for Icon {
             .and_then(|index| self.shown.profiles.get(index));
         ksni::ToolTip {
             title: "Coldplate".to_string(),
-            // i18n: shown with the icon in the tray: {0} is the name of the active profile
             description: profile
+                // i18n: shown with the icon in the tray: {0} is the name of the active profile
                 .map_or_else(String::new, |(name, _, _)| trf("Profile: {0}", &[name])),
             ..ksni::ToolTip::default()
         }

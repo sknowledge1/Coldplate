@@ -516,7 +516,7 @@ fn choose(device: &str, server: Option<&mut dyn Server>) -> Result<Target, Strin
         return Ok(Target::Default { sink });
     }
     match server.map(|server| server.has_source(device)) {
-        // i18n: why the audio analysis cannot listen; {0} is the name of a source typed on the Audio page
+        // i18n: why the audio analysis cannot listen; {0} is the name of a source typed on the Audio and Video page
         Some(Ok(false)) => Err(trf(
             "the sound server has no source named \u{201c}{0}\u{201d}",
             &[&device],
