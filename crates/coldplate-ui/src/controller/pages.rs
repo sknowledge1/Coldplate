@@ -4,6 +4,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use coldplate_engine::config::Config;
 use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc_static, trf};
 use coldplate_ipc::values::{FanValue, Source, ValueInfo};
 use coldplate_ipc::{ControlKind, InputControl};
@@ -63,6 +64,7 @@ pub(super) struct PagesState {
     read_at: Option<std::time::SystemTime>,
     pages: Vec<PageDef>,
     starter_pending: bool,
+    newer_notice: Option<String>,
     starter_blocks: usize,
     unsaved: bool,
     selection: Vec<usize>,
@@ -172,13 +174,23 @@ fn palette() -> Vec<Swatch> {
 
 impl PagesState {
     pub(super) fn install(pages: &Pages, path: Option<PathBuf>) -> Self {
-        let stored = path
-            .as_ref()
-            .and_then(|path| fs::read_to_string(path).ok())
-            .and_then(|text| PagesFile::parse(&text).ok())
+        let text = path.as_ref().and_then(|path| fs::read_to_string(path).ok());
+        let parsed = text.as_deref().map(PagesFile::parse);
+        let newer_notice = path
+            .as_deref()
+            .filter(|_| text.as_deref().is_some_and(PagesFile::is_newer))
+            .map(|path| match Config::keep_newer_file(path) {
+                Ok(folder) => coldplate_ipc::newer_settings_text(&folder),
+                Err(error) => {
+                    coldplate_ipc::newer_settings_uncopied_text(&Config::newer_copy(path), &error)
+                }
+            });
+        let unreadable = matches!(parsed, Some(Err(_)));
+        let stored = parsed
+            .and_then(Result::ok)
             .map(|file| file.pages)
             .filter(|pages| !pages.is_empty());
-        let starter_pending = stored.is_none();
+        let starter_pending = !unreadable && stored.is_none();
         let read_at = path
             .as_ref()
             .and_then(|path| fs::metadata(path).and_then(|file| file.modified()).ok());
@@ -188,6 +200,7 @@ impl PagesState {
             // i18n: the name the first overview page starts out with
             pages: stored.unwrap_or_else(|| vec![PageDef::new(&tr("Page"), Vec::new())]),
             starter_pending,
+            newer_notice,
             starter_blocks: 1,
             unsaved: false,
             selection: Vec::new(),
@@ -219,6 +232,9 @@ impl PagesState {
         };
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder)?;
+        }
+        if fs::read_to_string(path).is_ok_and(|text| PagesFile::is_newer(&text)) {
+            Config::keep_newer_file(path)?;
         }
         let file = PagesFile::new(self.pages.clone());
         let temporary = path.with_extension("json.tmp");
@@ -1450,6 +1466,12 @@ impl Controller {
     fn save_pages(&mut self) {
         if let Err(error) = self.pages.save() {
             self.problem(&trf("Cannot save the overview pages: {0}", &[&error]));
+        }
+    }
+
+    pub(super) fn tell_newer_pages(&mut self) {
+        if let Some(notice) = self.pages.newer_notice.take() {
+            self.problem(&notice);
         }
     }
 
