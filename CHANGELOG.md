@@ -9,6 +9,10 @@
   rest) stand out from the column again.
 - The copper tray icon is in colour again and shows the active profile's
   dot, as black and white do.
+- In charts the line follows the edge of the coloured area again. It was
+  squeezed slightly towards the left and the middle, most visibly at quick
+  changes near the right-hand end. The wires between blocks under
+  Automation meet their connection points exactly as well.
 
 ## 0.2.0 (beta, 2026-12-02)
 

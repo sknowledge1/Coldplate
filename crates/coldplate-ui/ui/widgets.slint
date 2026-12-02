@@ -1451,6 +1451,21 @@ export component PageScroll inherits Rectangle {
     }
 }
 
+// Slint draws a stroked path inside a box shrunk by the stroke's width; this view box undoes that.
+export component PlotPath inherits Path {
+    in property <float> made-width: 100;
+    in property <float> made-height: 100;
+    in property <float> pan;
+    property <float> wide: Math.max(1px, root.width) / 1px;
+    property <float> tall: Math.max(1px, root.height) / 1px;
+    property <float> half: root.stroke-width / 2px;
+    fit: fill;
+    viewbox-x: root.pan + root.half / root.wide * root.made-width;
+    viewbox-y: root.half / root.tall * root.made-height;
+    viewbox-width: root.made-width * (root.wide - 2 * root.half) / root.wide;
+    viewbox-height: root.made-height * (root.tall - 2 * root.half) / root.tall;
+}
+
 export component AreaChart inherits Rectangle {
     in property <string> area;
     in property <string> line;
@@ -1467,44 +1482,41 @@ export component AreaChart inherits Rectangle {
     accessible-role: image;
     accessible-label: root.label;
 
-    Path {
+    PlotPath {
         width: 100%;
         height: 100%;
         commands: root.area;
         fill: root.area-colour;
         stroke-width: 0px;
-        viewbox-x: root.pan;
-        viewbox-y: 0;
-        viewbox-width: root.made-width;
-        viewbox-height: root.made-height;
+        made-width: root.made-width;
+        made-height: root.made-height;
+        pan: root.pan;
         clip: true;
     }
 
-    Path {
+    PlotPath {
         width: 100%;
         height: 100%;
         commands: root.line;
         fill: transparent;
         stroke: root.line-colour;
         stroke-width: root.line-width;
-        viewbox-x: root.pan;
-        viewbox-y: 0;
-        viewbox-width: root.made-width;
-        viewbox-height: root.made-height;
+        made-width: root.made-width;
+        made-height: root.made-height;
+        pan: root.pan;
         clip: true;
     }
 
-    if root.line2 != "": Path {
+    if root.line2 != "": PlotPath {
         width: 100%;
         height: 100%;
         commands: root.line2;
         fill: transparent;
         stroke: root.line2-colour;
         stroke-width: 1px;
-        viewbox-x: root.pan;
-        viewbox-y: 0;
-        viewbox-width: root.made-width;
-        viewbox-height: root.made-height;
+        made-width: root.made-width;
+        made-height: root.made-height;
+        pan: root.pan;
         clip: true;
     }
 }

@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon } from "icons.slint";
-import { Button, KeyFocus, Slider, TextField } from "widgets.slint";
+import { Button, KeyFocus, PlotPath, Slider, TextField } from "widgets.slint";
 import { PropList } from "props.slint";
 import { Play, BlockRow, ItemRow } from "state.slint";
 import { ValueTree } from "value-tree.slint";
@@ -526,25 +526,25 @@ component BlockEditor inherits Rectangle {
                 }
             }
 
-            for wire in Play.wires: Path {
+            for wire in Play.wires: PlotPath {
                 x: 0px;
                 y: 0px;
                 width: canvas.content-width;
                 height: canvas.content-height;
-                viewbox-width: canvas.content-width / 1px;
-                viewbox-height: canvas.content-height / 1px;
+                made-width: canvas.content-width / 1px;
+                made-height: canvas.content-height / 1px;
                 commands: wire.commands;
                 stroke: Theme.wire;
                 stroke-width: 2px;
                 fill: transparent;
             }
-            if root.wiring: Path {
+            if root.wiring: PlotPath {
                 x: 0px;
                 y: 0px;
                 width: canvas.content-width;
                 height: canvas.content-height;
-                viewbox-width: canvas.content-width / 1px;
-                viewbox-height: canvas.content-height / 1px;
+                made-width: canvas.content-width / 1px;
+                made-height: canvas.content-height / 1px;
                 stroke: Theme.bright;
                 stroke-width: 2px;
                 fill: transparent;
