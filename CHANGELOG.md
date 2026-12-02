@@ -1,5 +1,15 @@
 # Changes
 
+## Unreleased
+
+- Zooming keeps the window's size. It goes only as far as everything
+  still fits in the window; a larger window zooms in further.
+- With Automatic and a dark Plasma colour scheme such as Breeze Dark, the
+  headings in the navigation (Overview Pages, Quick View, Data Log and the
+  rest) stand out from the column again.
+- The copper tray icon is in colour again and shows the active profile's
+  dot, as black and white do.
+
 ## 0.2.0 (beta, 2026-12-02)
 
 The support for more devices comes from three other projects, aqdctl,

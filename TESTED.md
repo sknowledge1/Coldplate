@@ -89,7 +89,7 @@ for them yet.
 | The tray icon from the service: menu, "Open Coldplate" with the click's activation token, "Quit Coldplate" | 🧪 | Its D-Bus calls answered as meant in a test without the device on KDE Plasma; not tried from the packages |
 | Flatpak: the stop button of KDE Plasma's and GNOME's background apps stops the service cleanly; one tray icon on KDE Plasma; the status line | 🧪 | |
 | GNOME without tray icons: the note in Settings and the notice | 🧪 | |
-| Tray icon by name with the profile's dot as an overlay; asking for attention during a device alarm | 🧪 | |
+| Tray icon asks for attention during a device alarm | 🧪 | |
 | Colours of the Plasma colour scheme in Automatic, followed when the scheme changes | ✅ | Breeze Dark, in a demo run |
 | High contrast and reduced motion from the desktop | 🧪 | |
 | The desktop's font size, and the zoom as a scale on top of it | ✅ | Plasma with Noto Sans 11 pt; zoom by `--zoom` in a demo run |

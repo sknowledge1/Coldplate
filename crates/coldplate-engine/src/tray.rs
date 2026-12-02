@@ -167,64 +167,6 @@ struct Icon {
     ask: Ask,
 }
 
-fn installed_icon() -> bool {
-    static FOUND: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *FOUND.get_or_init(|| {
-        if std::env::var_os("FLATPAK_ID").is_some() {
-            return true;
-        }
-        let home = std::env::var_os("XDG_DATA_HOME")
-            .map(std::path::PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .or_else(|| {
-                Some(std::path::PathBuf::from(std::env::var_os("HOME")?).join(".local/share"))
-            });
-        let shared = std::env::var("XDG_DATA_DIRS")
-            .ok()
-            .filter(|dirs| !dirs.is_empty())
-            .unwrap_or_else(|| "/usr/local/share:/usr/share".to_string());
-        home.into_iter()
-            .chain(shared.split(':').map(std::path::PathBuf::from))
-            .any(|folder| {
-                folder
-                    .join("icons/hicolor/scalable/apps")
-                    .join(format!("{APP_ID}.svg"))
-                    .exists()
-            })
-    })
-}
-
-fn disc_argb(colour: u32) -> Vec<u8> {
-    let [_, red, green, blue] = colour.to_be_bytes();
-    let side = SIDE as f32;
-    let radius = side * 0.2;
-    let ring = side * 0.04;
-    let centre = side - radius - ring - 0.5;
-    let mut pixels = Vec::with_capacity((SIDE * SIDE * 4) as usize);
-    for y in 0..SIDE {
-        for x in 0..SIDE {
-            let away = (x as f32 - centre).hypot(y as f32 - centre);
-            let inside = (radius + 0.5 - away).clamp(0.0, 1.0);
-            let outside = (radius + ring + 0.5 - away).clamp(0.0, 1.0);
-            let mix = |own: u8| (255.0 * (1.0 - inside) + f32::from(own) * inside).round() as u8;
-            pixels.extend([
-                (outside * 255.0).round() as u8,
-                mix(red),
-                mix(green),
-                mix(blue),
-            ]);
-        }
-    }
-    pixels
-}
-
-// A named icon is the desktop's to draw: only the installed copper one has the app's name.
-impl Icon {
-    fn named(&self) -> bool {
-        self.shown.finish == Finish::Copper && installed_icon()
-    }
-}
-
 fn picture(finish: Finish, dot: Option<u32>) -> Vec<ksni::Icon> {
     let Some((width, height, mut pixels)) = crate::icons::pixels(finish) else {
         return Vec::new();
@@ -472,32 +414,8 @@ impl ksni::Tray for Icon {
         }
     }
 
-    fn icon_name(&self) -> String {
-        if self.named() {
-            APP_ID.to_string()
-        } else {
-            String::new()
-        }
-    }
-
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
-        let dot = if self.named() {
-            None
-        } else {
-            self.active_colour()
-        };
-        picture(self.shown.finish, dot)
-    }
-
-    fn overlay_icon_pixmap(&self) -> Vec<ksni::Icon> {
-        match self.active_colour().filter(|_| self.named()) {
-            Some(colour) => vec![ksni::Icon {
-                width: SIDE as i32,
-                height: SIDE as i32,
-                data: disc_argb(colour),
-            }],
-            None => Vec::new(),
-        }
+        picture(self.shown.finish, self.active_colour())
     }
 
     fn tool_tip(&self) -> ksni::ToolTip {
