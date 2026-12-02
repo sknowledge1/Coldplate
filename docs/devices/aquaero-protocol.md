@@ -15,7 +15,9 @@ these projects, named in the "Source" columns below:
 
 Evidence levels as in `docs/devices/d5next-protocol.md`: **reported** means
 from those projects, not yet seen on Coldplate's hardware. Everything here
-is **reported**. Numbers are big-endian; offsets count from the report ID.
+is **reported**, except what
+the aquaero 6 PRO (firmware 2009) in issue #13 showed: **seen**, read from
+that device. Numbers are big-endian; offsets count from the report ID.
 
 ## Interfaces
 
@@ -40,10 +42,13 @@ An input report the aquaero sends by itself.
 | `0x05` | structure version: 1200 on firmware 2007 to 2104 | pyquaero, hwmon captures |
 | `0x0B` | firmware version | kernel, pyquaero |
 | `0x0F` | hardware version: 5600 aquaero 5, 6000 aquaero 6 | hwmon, pyquaero |
+| `0xBD` to `0xC3` | the four fan amplifiers' temperatures, 0.01 °C | issue #13 (**seen**) |
+| `0xF9` | flow sensor 1, dL/h | kernel; issue #13 (**seen**) |
+| `0xFB` | flow sensor 2. A flow sensor on a poweradjust, over aquabus, is not here | kernel; issue #13 (**seen**) |
 
 | Firmware | Length | Source |
 |---|---|---|
-| 2007 to 2099 | 871 bytes | pyquaero |
+| 2007 to 2099 | 871 bytes | pyquaero; 2009 in issue #13 (**seen**) |
 | 2100 and later | 903 bytes | pyquaero, hwmon captures |
 
 | Older firmware | Source |
@@ -155,3 +160,4 @@ An aquaero 5 LT on firmware 2104, changed from Linux:
 | Flow sensor calibration: pyquaero has it big-endian at `0x19F`, aerotools at `0x1A0` (structure 1013), aquacontrol little-endian at 416 and 422 | sources disagree; not built |
 | aquaero 4 (`0c70:f0b0`): one interface, 552-byte status report | another device; not built here |
 | Whether report `0x06` with `02` is a save | **open** |
+| Where a poweradjust's flow sensor shows in the status report | **open** |

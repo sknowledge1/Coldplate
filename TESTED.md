@@ -78,6 +78,7 @@ The window shows their kernel readings, but no settings pages yet.
 | D5 NEXT +12 V, +5 V and flow; status reports of 118 bytes or more | 🧪 | 158 bytes at firmware 1019 | kernel driver, LibreHardwareMonitor, liquidctl |
 | D5 NEXT `get` shows hold minimum and start boost for the fan only; the pump block has no flags | 🧪 | | kernel driver repository |
 | aquaero 6 LT: PWM or DC per output | 🧪 | Firmware 2104 | aquacontrol |
+| aquaero `get` reads PWM or DC per output | ✅ | aquaero 6 PRO, firmware 2009 (issue #13): fans on DC, D5 pumps on PWM | aquacontrol |
 | aquaero model, firmware and structure version from status report `0x01` | 🧪 | | pyquaero, kernel driver repository |
 | aquaero `set` writes the whole 2707-byte settings report, then feature report `06 00 02 00 00 00 00` as the kernel driver does, and reads back even if that report is refused | 🧪 | Whether that report saves through a power cut is open | kernel driver, pyquaero |
 | aquaero PWM switch changes only bit 1 of the mode byte; refused on outputs 1–3 of an aquaero 5, and for a structure other than 1200 or unknown hardware | 🧪 | | pyquaero, kernel driver repository |
