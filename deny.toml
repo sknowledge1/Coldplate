@@ -1,7 +1,8 @@
-# Which licences the crates Coldplate is built from may have. Coldplate is
-# GPL-3.0-or-later; everything listed here can be combined with it.
+# Which licences the crates Coldplate is built from may have, where they may
+# come from, and which advisories are known. Coldplate is GPL-3.0-or-later;
+# every licence listed here can be combined with it.
 #
-#   tools/dev cargo deny check advisories licenses
+#   tools/dev cargo deny check advisories bans licenses sources
 
 [graph]
 # The packages are built for Linux on x86-64 and aarch64.
@@ -45,3 +46,17 @@ ignore = [
     # on it as well.
     "RUSTSEC-2026-0543",
 ]
+
+[bans]
+# Slint and its renderers bring several versions of some crates; this shows
+# them without failing the check.
+multiple-versions = "warn"
+wildcards = "deny"
+# The workspace's own crates use path dependencies without a version.
+allow-wildcard-paths = true
+
+[sources]
+# Only crates from crates.io, nothing from another registry or a Git
+# repository.
+unknown-registry = "deny"
+unknown-git = "deny"

@@ -1,0 +1,25 @@
+# Security policy
+
+## Reporting a problem
+
+Please report security problems privately, not in a public issue. Use
+GitHub's private vulnerability reporting:
+<https://github.com/sknowledge1/Coldplate/security/advisories/new>.
+
+Say what is affected, how to reproduce it, and which version you used.
+Leave out serial numbers and other personal details.
+
+## Supported versions
+
+Only the latest release gets fixes.
+
+## In scope
+
+- Writes to a device, and the rules that keep a pump running.
+- The service's socket, and who may send it commands.
+- `pkexec` and the host commands the Flatpak runs.
+- Stored passwords for mail and MQTT.
+- The updater, and the signature it checks on each release.
+
+Problems in a dependency belong to that project. Tell us too if Coldplate
+uses it in an unsafe way.

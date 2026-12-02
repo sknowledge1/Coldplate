@@ -10,6 +10,7 @@ if ! distrobox list | grep -qw "$name"; then
     distrobox create --name "$name" --image "$image" --no-entry --yes
 fi
 
+# shellcheck disable=SC2016 # expanded by the shell inside the container
 distrobox enter "$name" -- bash -c '
     set -euo pipefail
     sudo dnf install -y --setopt=install_weak_deps=False \
@@ -20,7 +21,7 @@ distrobox enter "$name" -- bash -c '
         mesa-libGL-devel mesa-libEGL-devel mesa-libgbm-devel libglvnd-devel \
         vulkan-loader-devel vulkan-headers systemd-devel \
         usbutils wireshark-cli rustup desktop-file-utils appstream squashfs-tools patchelf file \
-        python3-aiohttp python3-tomlkit minisign
+        python3-aiohttp python3-tomlkit minisign ShellCheck
     if [ ! -x "$HOME/.cargo/bin/cargo" ]; then
         rustup-init -y --no-modify-path --profile default
     fi

@@ -12,5 +12,6 @@ if [ "$#" -eq 0 ]; then
     exit 2
 fi
 
+# shellcheck disable=SC2016 # expanded by the shell inside the container
 exec distrobox enter coldplate-dev -- bash -c \
     'source "$HOME/.cargo/env" && cd "$1" && shift && exec "$@"' _ "$root" "$@"
