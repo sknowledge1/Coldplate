@@ -1,0 +1,215 @@
+use std::error::Error;
+use std::fmt::Write as _;
+use std::io;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use clap::Subcommand;
+use coldplate_device::leakshield::{LeakShield, LeakShieldFeed};
+use coldplate_i18n::{tr, trf};
+use coldplate_proto::leakshield::{FEED_NONE, Status, feed_packet};
+
+use crate::{CommandResult, STATUS_TIMEOUT, print};
+
+const FEED_INTERVAL: Duration = Duration::from_secs(10);
+const SETTLE: Duration = Duration::from_millis(1500);
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// Print the current readings of the connected LEAKSHIELD. Only reads
+    Status,
+    /// Tell the LEAKSHIELD the pump speed and flow, which it uses to judge
+    /// the pressure. It keeps a value for about 5 minutes
+    Feed {
+        /// Pump speed in rpm
+        #[arg(long)]
+        rpm: Option<u16>,
+        /// Flow in l/h, for example 150.5
+        #[arg(long)]
+        flow: Option<f64>,
+        /// Keep sending every 10 s for this long, instead of once
+        #[arg(long, default_value_t = 0)]
+        seconds: u32,
+    },
+}
+
+pub fn run(command: Command) -> CommandResult {
+    match command {
+        Command::Status => status(),
+        Command::Feed { rpm, flow, seconds } => feed(rpm, flow, seconds),
+    }
+}
+
+fn open() -> Result<LeakShield, Box<dyn Error>> {
+    let nodes = LeakShield::find()?;
+    let Some(node) = nodes.first() else {
+        // i18n: error printed by coldplatectl
+        return Err(tr("no LEAKSHIELD is connected").into());
+    };
+    LeakShield::open_read_only(node).map_err(|error| {
+        if error.kind() == io::ErrorKind::PermissionDenied {
+            // i18n: {0} is a device file such as /dev/hidraw3
+            trf(
+                "no permission to open {0}. Install the Coldplate udev rule (packaging/udev/install-udev-rule.sh) and try again",
+                &[&node.display()],
+            )
+            .into()
+        } else {
+            // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason
+            trf("cannot open {0}: {1}", &[&node.display(), &error]).into()
+        }
+    })
+}
+
+fn decimal(raw: i32, places: u32) -> String {
+    let scale = 10u32.pow(places);
+    let sign = if raw < 0 { "-" } else { "" };
+    let magnitude = raw.unsigned_abs();
+    format!(
+        "{sign}{}.{:0width$}",
+        magnitude / scale,
+        magnitude % scale,
+        width = places as usize
+    )
+}
+
+fn given(value: Option<String>) -> String {
+    // i18n: shown in place of a reading the LEAKSHIELD has not been given
+    value.unwrap_or_else(|| tr("no value"))
+}
+
+fn pump_text(status: &Status) -> String {
+    given(status.pump_rpm.map(|rpm| format!("{rpm} rpm")))
+}
+
+fn flow_text(status: &Status) -> String {
+    given(
+        status
+            .flow_decilitres_per_hour
+            .map(|flow| format!("{} l/h", decimal(i32::from(flow), 1))),
+    )
+}
+
+fn status() -> CommandResult {
+    let mut device = open()?;
+    let status = device.read_status(STATUS_TIMEOUT)?;
+    let mbar = |raw: i16| format!("{} mbar", decimal(i32::from(raw), 1));
+    let mut rows = vec![
+        // i18n: the coolant pressure the LEAKSHIELD measures, corrected for the air pressure
+        (tr("Pressure"), mbar(status.pressure_decimillibar)),
+        (
+            tr("Minimum pressure"),
+            mbar(status.pressure_min_decimillibar),
+        ),
+        (
+            tr("Target pressure"),
+            mbar(status.pressure_target_decimillibar),
+        ),
+        (
+            tr("Maximum pressure"),
+            mbar(status.pressure_max_decimillibar),
+        ),
+        (
+            tr("Pressure change"),
+            format!(
+                "{} mbar/min",
+                decimal(i32::from(status.pressure_change_decimillibar_per_minute), 1)
+            ),
+        ),
+    ];
+    for (index, temperature) in status.temperatures_centidegrees.iter().enumerate() {
+        rows.push((
+            // i18n: {0} is the number of one of the LEAKSHIELD's two temperature sensors
+            trf("Temperature {0}", &[&(index + 1)]),
+            given(temperature.map(|raw| format!("{} °C", decimal(i32::from(raw), 2)))),
+        ));
+    }
+    rows.extend([
+        // i18n: the pump speed the computer last sent to the LEAKSHIELD
+        (tr("Pump speed received"), pump_text(&status)),
+        // i18n: the flow the computer last sent to the LEAKSHIELD
+        (tr("Flow received"), flow_text(&status)),
+        (
+            tr("Reservoir volume"),
+            format!("{} ml", status.reservoir_volume_millilitres),
+        ),
+        (
+            // i18n: how much coolant the LEAKSHIELD's reservoir holds
+            tr("Reservoir filled"),
+            format!("{} ml", status.reservoir_filled_millilitres),
+        ),
+        (
+            tr("Volume change"),
+            format!("{} ml/h", status.volume_change_millilitres_per_hour),
+        ),
+    ]);
+
+    let width = rows
+        .iter()
+        .map(|(label, _)| label.chars().count())
+        .max()
+        .unwrap_or(0);
+    // i18n: printed by coldplatectl; {0} is a device node such as /dev/hidraw3
+    let mut text = trf("LEAKSHIELD on {0}", &[&device.path().display()]);
+    text.push('\n');
+    for (label, value) in rows {
+        let pad = width - label.chars().count();
+        writeln!(text, "{label}: {}{value}", " ".repeat(pad))?;
+    }
+    print(&text)
+}
+
+fn feed(rpm: Option<u16>, flow_lph: Option<f64>, seconds: u32) -> CommandResult {
+    if rpm.is_none() && flow_lph.is_none() {
+        // i18n: error printed by coldplatectl; --rpm and --flow are options and stay as they are
+        return Err(tr("give --rpm, --flow or both").into());
+    }
+    let flow = match flow_lph {
+        None => None,
+        Some(lph) => {
+            let decilitres = (lph * 10.0).round();
+            if !(0.0..f64::from(FEED_NONE)).contains(&decilitres) {
+                // i18n: error printed by coldplatectl; {0} is the flow given, {1} the highest flow that can be sent
+                return Err(trf(
+                    "--flow {0} is out of range: 0 to {1} l/h",
+                    &[&lph, &decimal(i32::from(FEED_NONE - 1), 1)],
+                )
+                .into());
+            }
+            Some(decilitres as u16)
+        }
+    };
+    let packet = feed_packet(rpm, flow).map_err(|error| format!("--rpm {error}"))?;
+
+    let mut device = open()?;
+    let sender = LeakShieldFeed::open(device.path()).map_err(|error| match error.kind() {
+        // i18n: error printed by coldplatectl; {0} is the reason
+        io::ErrorKind::ResourceBusy => trf(
+            "cannot use the LEAKSHIELD's bulk endpoint: {0}. Another program, or a kernel driver, holds its interface",
+            &[&error],
+        ),
+        // i18n: error printed by coldplatectl; {0} is the reason
+        _ => trf("cannot use the LEAKSHIELD's bulk endpoint: {0}", &[&error]),
+    })?;
+    let until = Instant::now() + Duration::from_secs(u64::from(seconds));
+    loop {
+        sender.send(&packet)?;
+        let settled = Instant::now() + SETTLE;
+        let mut status = device.read_status(STATUS_TIMEOUT)?;
+        while Instant::now() < settled {
+            status = device.read_status(STATUS_TIMEOUT)?;
+        }
+        print(&format!(
+            "{}\n",
+            // i18n: printed by coldplatectl after sending values; {0} is a pump speed such as "2400 rpm", {1} a flow such as "150.5 l/h", each or both "no value"
+            trf(
+                "Sent. The LEAKSHIELD now has: pump {0}, flow {1}",
+                &[&pump_text(&status), &flow_text(&status)]
+            )
+        ))?;
+        if Instant::now() + FEED_INTERVAL > until {
+            return Ok(());
+        }
+        thread::sleep(FEED_INTERVAL);
+    }
+}

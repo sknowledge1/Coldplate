@@ -39,12 +39,14 @@ All **reported**.
 
 Interrupt IN, 182 bytes (`0xB6`), **reported** by open-aqua. The ID `0x01`
 and about once a second are **assumed**: the OCTO's, and open-aqua's offsets
-count from the ID byte as for the OCTO.
+count from the ID byte as for the OCTO. Coldplate takes any report of at
+least 90 bytes (`0x5A`), which ends with the last software sensor. The
+kernel's `aquacomputer_d5next` driver asks for the same.
 
 | Offset | Size | Meaning |
 |---|---|---|
 | `0x03` | 4 | serial number, two 16-bit halves, as on the OCTO |
-| `0x0D` | 2 | firmware version |
+| `0x0D` | 2 | firmware version, as the kernel driver reads it. [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (commit `9e2d677`, `Farbwerk360.cs`) reads bytes 21 and 22 instead. In the example report of the kernel driver's out-of-tree notes those hold 9, and `0x0D` holds 1022, so Coldplate keeps `0x0D` |
 | `0x32` + 2n | 2 | temperature sensor n (0..3), 0.01 °C, signed; `0x7FFF` = not connected. The OCTO's are at `0x3D` |
 | `0x3A` + 2n | 2 | software sensor n (0..15), same encoding. The OCTO's are at `0x45` |
 

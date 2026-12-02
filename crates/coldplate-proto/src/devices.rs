@@ -25,7 +25,7 @@ const fn known(product_id: u16, name: &'static str, kind: &'static str) -> Known
     }
 }
 
-pub const KNOWN: [Known; 12] = [
+pub const KNOWN: [Known; 14] = [
     // i18n: a kind of device
     known(0xf001, "aquaero", tr_later("fan controller")),
     // i18n: a kind of device
@@ -34,6 +34,8 @@ pub const KNOWN: [Known; 12] = [
     known(0xf00a, "farbwerk", tr_later("RGB controller")),
     // i18n: a kind of device
     known(0xf00b, "aquastream ULTIMATE", tr_later("pump")),
+    // i18n: a kind of device: a small screen that shows temperatures and other readings
+    known(0xf00c, "VISION", tr_later("display")),
     known(0xf00d, "QUADRO", tr_later("fan controller")),
     known(0xf00e, "D5 NEXT", tr_later("pump")),
     known(0xf010, "farbwerk 360", tr_later("RGB controller")),
@@ -46,6 +48,7 @@ pub const KNOWN: [Known; 12] = [
     known(0xf012, "high flow NEXT", tr_later("flow sensor")),
     // i18n: a kind of device
     known(0xf014, "LEAKSHIELD", tr_later("leak protection")),
+    known(0xf0b0, "aquaero 4", tr_later("fan controller")),
     known(0xf0b6, "aquastream XT", tr_later("pump")),
     known(0xf0bd, "poweradjust 3", tr_later("fan controller")),
 ];

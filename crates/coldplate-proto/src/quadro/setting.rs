@@ -144,7 +144,12 @@ impl Setting {
         }
 
         match self {
-            Self::FlowPulsesPerLitre => unsigned(0, "pulses/l"),
+            Self::FlowPulsesPerLitre => Kind::Number {
+                decimals: 0,
+                unit: "pulses/l",
+                min: 10,
+                max: 1_000,
+            },
             Self::FlowCorrection => Kind::Number {
                 decimals: 2,
                 unit: "%",

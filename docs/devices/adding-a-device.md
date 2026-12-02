@@ -9,7 +9,7 @@ Read `docs/architecture.md` first.
 |---|---|
 | Known devices by USB product ID, with their kind and support. An unlisted device is shown by the name it carries | `crates/coldplate-proto/src/devices.rs` |
 | The service checks the plugged-in devices every few seconds. The window lists each by name; one without pages gets a page saying so and how to help | `seen_devices` in `crates/coldplate-engine/src/server.rs` |
-| Each device's IDs, HID report descriptor and the input reports it sends by itself, with the serial number's bytes set to zero unless `--with-serial` is given | `coldplatectl probe` |
+| Each device's IDs, HID report descriptor and the input reports it sends by itself, with the serial number's bytes set to zero unless `--with-serial` is given. Also: the one feature report of each device below that only answers when asked; the kernel driver, in-tree or out-of-tree, and its hwmon chips; fan control programs running and programs holding a device node; a warning when a QUADRO and an aquaero are both present | `coldplatectl probe` |
 | The logged-in user can reach every device of the vendor ID; nothing needs adding there | the udev rule, `packaging/udev/70-coldplate.rules` |
 | Devices the kernel's `aquacomputer_d5next` driver reads are already among the computer's sensors: they can be shown, logged and used in the automation | |
 
@@ -68,6 +68,23 @@ too.
 Once its pages work, set the device's entry in `devices.rs` to
 `Support::Full`. Say in the README what was tested on which firmware. Add
 what you built to `TESTED.md`: ✅ if tried on the device, 🧪 if not.
+
+## Devices without support yet
+
+| Device | Report | Layout | Source |
+|---|---|---|---|
+| the devices below | send no input reports: the computer asks for a feature report | values little-endian; sizes and offsets count the report ID byte | kernel driver |
+| high flow USB, also sold as MPS (`f003`) | feature `0x02`, 118 bytes | firmware `0x03`; serial number `0x09`; flow `0x23`, 0.1 l/h; temperatures `0x2B`, `0x2D`, 0.01 °C | kernel driver; LibreHardwareMonitor `MPS.cs` (MPL-2.0) |
+| aquastream XT (`f0b6`) | feature `0x04`, 66 bytes | fan voltage `0x07`; pump voltage `0x09`, current `0x0B`; temperatures from `0x0D`; pump speed `0x13`, rpm = 45 000 000 / raw; fan speed `0x1B`, rpm = 5 646 000 / raw; fan status `0x1D`; firmware `0x32`; serial number `0x3A` | kernel driver |
+| aquastream XT settings | feature `0x06`, 52 bytes, no checksum; then `02 05 00 00` | the pump must stay between 3000 and 6000 rpm | openstreamcontrol (GPL-3.0) |
+| poweradjust 3 (`f0bd`) | feature `0x03`, 50 bytes | temperatures `0x01`, `0x03`, 0.01 °C; fan current `0x05`; fan voltage `0x07`; flow `0x09`; fan speed `0x0B`, rpm; firmware `0x21`; serial number `0x27` | kernel driver (`0x03`); its own repository (the rest) |
+
+| Device | What is known | Source |
+|---|---|---|
+| VISION (`f00c`) | input report `0x01`; five temperatures from `0x34`, 0.01 °C; byte order unclear | visioncli (no licence, facts only) |
+| aquaero 4 (`f0b0`) | one interface; 552-byte status on interrupt endpoint `0x81`; 376-byte output report, byte 0 selects RAM (103) or a profile (107) | aerotools (GPL-3.0), descriptors from a real device |
+| aquastream ULTIMATE (`f00b`) | status report `0x01`, big-endian: temperatures from `0x2D`; flow `0x37`; pump voltage `0x3D`; fan block at `0x41` (current +0, voltage +2, power +4, speed +6); pump speed `0x51`, current `0x53`, power `0x55`; pressure `0x57` | kernel driver |
+| LEAKSHIELD (`f014`) | `docs/devices/leakshield-protocol.md` | |
 
 ## Safety
 

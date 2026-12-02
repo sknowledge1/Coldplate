@@ -4,16 +4,19 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use coldplate_i18n::trf;
 use coldplate_proto::quadro::{
-    ParseError, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings,
-    SettingsError, Status, USB_PRODUCT_ID, USB_VENDOR_ID,
+    NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, NamesError, ParseError, SAVE_REPORT,
+    SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings, SettingsError, Status,
+    USB_PRODUCT_ID, USB_VENDOR_ID,
 };
 
 use crate::hidraw::{self, Hidraw};
 
 pub use crate::octo::SAVE_DELAY;
 
-const READ_BACK_DELAY: Duration = Duration::from_millis(150);
+const READ_BACK_DELAY: Duration = Duration::from_millis(500);
+const PAUSE_AFTER_REFUSAL: Duration = Duration::from_secs(1);
 
 #[derive(Debug)]
 pub enum Error {
@@ -21,7 +24,9 @@ pub enum Error {
     NoStatus,
     Status(ParseError),
     Settings(SettingsError),
+    Names(NamesError),
     NotStored { differing_bytes: usize },
+    NamesNotStored { differing_bytes: usize },
 }
 
 impl fmt::Display for Error {
@@ -31,11 +36,16 @@ impl fmt::Display for Error {
             Self::NoStatus => f.write_str("the QUADRO sent no status report in time"),
             Self::Status(error) => write!(f, "{error}"),
             Self::Settings(error) => write!(f, "{error}"),
+            Self::Names(error) => write!(f, "{error}"),
             Self::NotStored { differing_bytes } => write!(
                 f,
                 "the QUADRO did not take the settings as sent: {differing_bytes} bytes read back \
                  differently"
             ),
+            Self::NamesNotStored { differing_bytes } => f.write_str(&trf(
+                "the device did not take the names as sent: {0} bytes read back differently",
+                &[differing_bytes],
+            )),
         }
     }
 }
@@ -59,14 +69,14 @@ impl Quadro {
 
     pub fn open_read_only(path: impl Into<PathBuf>) -> io::Result<Self> {
         Ok(Self {
-            hid: Hidraw::open_read_only(path)?,
+            hid: Hidraw::open_read_only(path)?.with_pause_after_refusal(PAUSE_AFTER_REFUSAL),
         })
     }
 
     pub fn open_read_write(path: impl Into<PathBuf>) -> io::Result<Self> {
-        Ok(Self {
-            hid: Hidraw::open_read_write(path)?,
-        })
+        let hid = Hidraw::open_read_write(path)?.with_pause_after_refusal(PAUSE_AFTER_REFUSAL);
+        hid.hold()?;
+        Ok(Self { hid })
     }
 
     pub fn path(&self) -> &Path {
@@ -89,11 +99,13 @@ impl Quadro {
         Status::parse(&self.read_status_report(timeout)?).map_err(Error::Status)
     }
 
+    pub fn read_settings_report(&self) -> io::Result<Vec<u8>> {
+        self.hid
+            .get_feature_report(SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)
+    }
+
     pub fn read_settings(&self) -> Result<Settings, Error> {
-        let report = self
-            .hid
-            .get_feature_report(SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)?;
-        Settings::from_report(&report).map_err(Error::Settings)
+        Settings::from_report(&self.read_settings_report()?).map_err(Error::Settings)
     }
 
     pub fn write_settings(&self, settings: &Settings) -> Result<(), Error> {
@@ -103,9 +115,30 @@ impl Quadro {
         check_stored(settings.as_report(), stored.as_report())
     }
 
-    // open-aqua sends the save as a feature report; the OCTO's own software uses an output report.
+    // A feature report, as open-aqua and stefanriegel/aquacontrol send it; an output report works too.
     pub fn save(&self) -> Result<(), Error> {
         Ok(self.hid.set_feature_report(&SAVE_REPORT)?)
+    }
+
+    pub fn read_names_report(&self) -> io::Result<Vec<u8>> {
+        self.hid
+            .get_feature_report(NAMES_REPORT_ID, NAMES_REPORT_LEN)
+    }
+
+    pub fn read_names(&self) -> Result<Names, Error> {
+        Names::from_report(&self.read_names_report()?).map_err(Error::Names)
+    }
+
+    pub fn write_names(&self, names: &Names) -> Result<(), Error> {
+        self.hid.set_feature_report(names.as_report())?;
+        thread::sleep(READ_BACK_DELAY);
+        let stored = self.read_names()?;
+        match check_stored(names.as_report(), stored.as_report()) {
+            Err(Error::NotStored { differing_bytes }) => {
+                Err(Error::NamesNotStored { differing_bytes })
+            }
+            result => result,
+        }
     }
 }
 

@@ -4,20 +4,27 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use clap::Subcommand;
+use coldplate_device::hidraw;
 use coldplate_device::quadro::{Quadro, SAVE_DELAY};
-use coldplate_proto::quadro::{Difference, PumpRisk, Setting, Settings, pump_risk};
+use coldplate_i18n::{tr, trf};
+use coldplate_proto::quadro::{
+    Difference, Fan, NameSlot, Names, PumpRisk, Setting, Settings, Status, pump_risk,
+};
+use coldplate_proto::{aquaero, devices};
 
 use crate::{Access, CommandResult, STATUS_TIMEOUT, print, save_file};
 
 const UNTESTED: &str = "Note: Coldplate's QUADRO support is not yet tested on real hardware.\n";
+const FOLLOW_CHECK_TIME: Duration = Duration::from_secs(4);
 
 #[derive(Subcommand)]
 pub enum Command {
     /// Print the current readings of the connected QUADRO
     Status,
-    /// Print the settings stored on the QUADRO
+    /// Print the settings and names stored on the QUADRO
     Get {
         /// Only print entries whose name contains this text
         filter: Option<String>,
@@ -33,7 +40,13 @@ pub enum Command {
         #[arg(long)]
         force: bool,
     },
-    /// Save the raw status and settings reports to a folder
+    /// Change stored names, for example: fan1="Rear fan". Names are always
+    /// saved
+    Name {
+        #[arg(required = true, value_name = "SLOT=TEXT")]
+        names: Vec<String>,
+    },
+    /// Save the raw status, settings and names reports to a folder
     Dump {
         /// Folder to write the reports into; created if missing
         dir: PathBuf,
@@ -63,6 +76,7 @@ pub fn run(command: Command) -> CommandResult {
             no_save,
             force,
         } => set(&changes, !no_save, force),
+        Command::Name { names } => name(&names),
         Command::Dump { dir } => dump(&dir),
         Command::Restore {
             file,
@@ -132,8 +146,17 @@ fn status() -> CommandResult {
         "Flow:              {:6.1} l/h",
         f64::from(status.flow_decilitres_per_hour) / 10.0
     )?;
+    // i18n: coldplatectl quadro status; {0} is the voltage of the 12 V supply, such as " 12.05". Keep the spaces: they line the values up
+    let supply = trf(
+        "Supply:            {0} V",
+        &[&format!(
+            "{:6.2}",
+            f64::from(status.supply_centivolts) / 100.0
+        )],
+    );
+    writeln!(text, "{supply}")?;
     for (index, fan) in status.fans.iter().enumerate() {
-        writeln!(
+        write!(
             text,
             "Fan {}: {:5} rpm  {:6.2} %  {:5.2} V  {:5.3} A  {:5.2} W",
             index + 1,
@@ -143,6 +166,19 @@ fn status() -> CommandResult {
             f64::from(fan.current_milliamps) / 1000.0,
             f64::from(fan.power_centiwatts) / 100.0
         )?;
+        if let Some(output) = fan.controller_centipercent {
+            // i18n: coldplatectl quadro status, after a fan's readings; {0} is what its controller asks for, in %, before the minimum and maximum power apply
+            let controller = trf(
+                "  controller {0} %",
+                &[&format!("{:6.2}", f64::from(output) / 100.0)],
+            );
+            text.push_str(&controller);
+        }
+        text.push('\n');
+    }
+    if let Some(profile) = status.profile {
+        // i18n: coldplatectl quadro status; {0} is the number of the profile the device uses
+        writeln!(text, "{}", trf("Active profile:    {0}", &[&profile]))?;
     }
     print(&text)
 }
@@ -155,12 +191,28 @@ fn shown(setting: Setting, raw: i32) -> String {
 }
 
 fn get(filter: Option<&str>) -> CommandResult {
-    let settings = open(Access::ReadOnly)?.read_settings()?;
+    let device = open(Access::ReadOnly)?;
+    let settings = device.read_settings()?;
+    let wanted = |key: &str| filter.is_none_or(|filter| key.contains(filter));
     let mut text = String::new();
     for setting in Setting::all() {
         let key = setting.to_string();
-        if filter.is_none_or(|filter| key.contains(filter)) {
+        if wanted(&key) {
             writeln!(text, "{key} = {}", shown(setting, settings.get(setting)))?;
+        }
+    }
+    match device.read_names() {
+        Ok(names) => {
+            for slot in NameSlot::all() {
+                let key = format!("name.{slot}");
+                if wanted(&key) {
+                    writeln!(text, "{key} = {:?}", names.get(slot))?;
+                }
+            }
+        }
+        Err(error) => {
+            // i18n: coldplatectl quadro get, after the settings; {0} is the reason
+            writeln!(text, "{}", trf("The names cannot be read: {0}", &[&error]))?;
         }
     }
     print(&text)
@@ -199,6 +251,84 @@ fn refuse_pump_risks(
     }
     text.push_str("Nothing written. If no pump is on these outputs, add --force.");
     Err(text.into())
+}
+
+fn aquaero_present() -> bool {
+    hidraw::nodes(devices::USB_VENDOR_ID).is_ok_and(|found| {
+        found
+            .iter()
+            .any(|device| device.product_id == aquaero::USB_PRODUCT_ID)
+    })
+}
+
+fn warn_if_aquaero_present() -> CommandResult {
+    if !aquaero_present() {
+        return Ok(());
+    }
+    // i18n: coldplatectl quadro set and restore, before writing; aquabus is the name of a connection between devices
+    let text = tr(
+        "Warning: an aquaero is connected too. A QUADRO connected to an aquaero by aquabus stores \
+         what is written, but does not act on it.",
+    );
+    print(&format!("{text}\n"))
+}
+
+fn fans_to_watch(before: &Settings, after: &Settings) -> Vec<Fan> {
+    Fan::all()
+        .filter(|&fan| {
+            after.get(Setting::Mode(fan)) == 0
+                && (before.get(Setting::Mode(fan)) != 0
+                    || before.get(Setting::PowerPreset(fan))
+                        != after.get(Setting::PowerPreset(fan)))
+        })
+        .collect()
+}
+
+fn check_followed(
+    device: &mut Quadro,
+    baseline: &Status,
+    fans: &[Fan],
+    save: bool,
+) -> CommandResult {
+    let power = |status: &Status, fan: Fan| status.fans[fan.index()].power_centipercent;
+    let mut unchanged = fans.to_vec();
+    let mut heard = 0;
+    let until = Instant::now() + FOLLOW_CHECK_TIME;
+    while !unchanged.is_empty() {
+        let Some(left) = until.checked_duration_since(Instant::now()) else {
+            break;
+        };
+        let Ok(status) = device.read_status(left) else {
+            break;
+        };
+        heard += 1;
+        unchanged.retain(|&fan| power(&status, fan) == power(baseline, fan));
+    }
+    if unchanged.is_empty() || heard < 2 {
+        return Ok(());
+    }
+    let mut text = String::new();
+    for &fan in &unchanged {
+        let percent = format!("{:.2}", f64::from(power(baseline, fan)) / 100.0);
+        // i18n: coldplatectl quadro set, a few seconds after a fan's power was changed; {0} is the fan's number, {1} its power in %
+        let line = trf(
+            "Warning: fan {0} still runs at {1} %, as before the change.",
+            &[&fan.number(), &percent],
+        );
+        writeln!(text, "{line}")?;
+    }
+    // i18n: coldplatectl quadro set; follows "Warning: fan … still runs at … %"; aquabus is the name of a connection between devices
+    let reasons = tr(
+        "The minimum or maximum power may hold it there, start boost may keep a fan without a \
+         speed signal at 100 %, or an aquaero connected by aquabus may be in control.",
+    );
+    writeln!(text, "{reasons}")?;
+    if !save {
+        // i18n: coldplatectl quadro set, when --no-save was given and a fan did not follow the change
+        let unsaved = tr("Without the save, the QUADRO may not act on a change at all.");
+        writeln!(text, "{unsaved}")?;
+    }
+    print(&text)
 }
 
 fn finish_write(device: &Quadro, save: bool) -> CommandResult {
@@ -242,7 +372,7 @@ fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
     let wanted = parse_changes(changes)?;
     refuse_pump_risks(wanted.iter().copied(), force)?;
 
-    let device = open(Access::ReadWrite)?;
+    let mut device = open(Access::ReadWrite)?;
     let before = device.read_settings()?;
     let after = changed(&before, &wanted)?;
     let differences = before.differences(&after);
@@ -251,8 +381,65 @@ fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
     }
     print(&list_differences(&differences))?;
     print(UNTESTED)?;
+    warn_if_aquaero_present()?;
+    let watched = fans_to_watch(&before, &after);
+    let baseline = if watched.is_empty() {
+        None
+    } else {
+        device.read_status(STATUS_TIMEOUT).ok()
+    };
     device.write_settings(&after)?;
-    finish_write(&device, save)
+    finish_write(&device, save)?;
+    match baseline {
+        Some(baseline) => check_followed(&mut device, &baseline, &watched, save),
+        None => Ok(()),
+    }
+}
+
+fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>, Box<dyn Error>> {
+    let mut after = before.clone();
+    let mut text = String::new();
+    for &(slot, new_name) in wanted {
+        let old_name = before.get(slot);
+        after.set(slot, new_name).map_err(|error| {
+            // i18n: error printed by coldplatectl; {0} is a name slot such as fan1, {1} the name asked for in quotes, {2} the reason
+            trf(
+                "{0} cannot be named {1}: {2}",
+                &[&slot, &format!("{new_name:?}"), &error],
+            )
+        })?;
+        if old_name != new_name {
+            writeln!(text, "name.{slot}: {old_name:?} -> {new_name:?}")?;
+        }
+    }
+    if after == *before {
+        // i18n: printed by coldplatectl
+        print(&format!(
+            "{}\n",
+            tr("The device already holds these names. Nothing written.")
+        ))?;
+        return Ok(None);
+    }
+    print(&text)?;
+    print(UNTESTED)?;
+    Ok(Some(after))
+}
+
+fn name(names: &[String]) -> CommandResult {
+    let mut wanted = Vec::new();
+    for entry in names {
+        let (key, text) = entry.split_once('=').ok_or_else(|| {
+            // i18n: error printed by coldplatectl; {0} is what was typed, in quotes. SLOT=TEXT stays as it is
+            trf("{0} is not of the form SLOT=TEXT", &[&format!("{entry:?}")])
+        })?;
+        wanted.push((key.parse::<NameSlot>()?, text));
+    }
+    let device = open(Access::ReadWrite)?;
+    let Some(after) = renamed(&device.read_names()?, &wanted)? else {
+        return Ok(());
+    };
+    device.write_names(&after)?;
+    finish_write(&device, true)
 }
 
 fn dump(dir: &Path) -> CommandResult {
@@ -262,8 +449,16 @@ fn dump(dir: &Path) -> CommandResult {
     let mut summary = String::new();
     let status = device.read_status_report(STATUS_TIMEOUT)?;
     save_file(dir, "input-01.bin", &status, &mut summary)?;
-    let settings = device.read_settings()?;
-    save_file(dir, "feature-03.bin", settings.as_report(), &mut summary)?;
+    let settings = device.read_settings_report()?;
+    save_file(dir, "feature-03.bin", &settings, &mut summary)?;
+    match device.read_names_report() {
+        Ok(names) => save_file(dir, "feature-08.bin", &names, &mut summary)?,
+        Err(error) => writeln!(
+            summary,
+            "{}",
+            trf("The names cannot be read: {0}", &[&error])
+        )?,
+    }
     print(&summary)
 }
 
@@ -311,6 +506,7 @@ fn restore(file: &Path, apply: bool, save: bool, force: bool) -> CommandResult {
         force,
     )?;
     print(UNTESTED)?;
+    warn_if_aquaero_present()?;
     device.write_settings(&wanted)?;
     finish_write(&device, save)
 }

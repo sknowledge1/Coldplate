@@ -1,92 +1,157 @@
-# aquaero USB protocol: PWM or DC
+# aquaero USB protocol
 
-Coldplate changes one thing on an aquaero (USB ID `0c70:f001`): whether
-each of its four outputs drives its fan or pump with PWM or DC. Coldplate
-has never been connected to an aquaero. Every fact here comes from
-[aquacontrol](https://github.com/raffaele-90/aquacontrol) (commit
-`2299824`: `engine.py`, `PROTOCOL.md`, `README.md`). Its author tested it on
-an aquaero 6 LT with firmware 2104 and says other firmware may differ. The
-kernel's `aquacomputer_d5next` driver, which aquacontrol reads the sensors
-through, cannot make this change.
+How an aquaero 5 or 6 (USB ID `0c70:f001`) takes settings over USB.
+Coldplate has never been connected to an aquaero. The facts come from
+these projects, named in the "Source" columns below:
+
+| Source | Project | What it covers |
+|---|---|---|
+| kernel | Linux driver `aquacomputer_d5next` | sensors, fan power, the write sequence |
+| hwmon | its out-of-tree version, `aquacomputer_d5next-hwmon` | PWM/DC switch; settings and status reports of an aquaero 5 and 6, firmware 2104 |
+| pyquaero | pyquaero (Richard Körber) | report layouts by structure version |
+| aerotools | aerotools-ng | aquaero 5, firmware 1027 to 1030 |
+| pyaquaero | pyaquaero (Eli Skeggs) | direct speed command, used on an aquaero 6 XT |
+| aquacontrol | [aquacontrol](https://github.com/raffaele-90/aquacontrol), commit `2299824`, and its issue #3 | PWM/DC switch, used on an aquaero 6 LT and 5 LT, firmware 2104 |
 
 Evidence levels as in `docs/devices/d5next-protocol.md`: **reported** means
-from aquacontrol's code or notes, not yet seen on Coldplate's hardware.
+from those projects, not yet seen on Coldplate's hardware. Everything here
+is **reported**. Numbers are big-endian; offsets count from the report ID.
 
-## Report `0x0B`
+## Interfaces
 
-aquacontrol reads HID feature report `0x0B` as 1025 bytes, the report ID
-included. It changes one byte and writes all 1025 bytes back as the same
-feature report. **reported**
+The aquaero shows three HID interfaces under one product ID. Only USB
+interface 2, "aquaero Device", carries the reports below. The other two
+are a keyboard/mouse and a system control.
 
-| Offset | Output |
+| Fact | Source |
 |---|---|
-| 539 (`0x21B`) | 1 |
-| 559 (`0x22F`) | 2 |
-| 579 (`0x243`) | 3 |
-| 599 (`0x257`) | 4 |
+| Reports go to interface 2 | pyquaero (`usb.py`), pyaquaero |
+| The kernel tells it from the other two by its HID collections | kernel |
 
-Each holds `0x00` for DC ("power controlled") or `0x02` for PWM.
-**reported**
+Coldplate takes the hidraw node whose USB interface number is 2. It
+refuses when there is none.
 
-It computes no checksum and sends no save command. Its README says it
-never saves the settings to the device's memory. Whether such a change
-lasts after a power loss is **open**.
+## Status report `0x01`
 
-## The length disagreement
+An input report the aquaero sends by itself.
 
-| Source | Report `0x0B` | Notes |
+| Offset | Field | Source |
 |---|---|---|
-| aquacontrol | 1025 bytes | for reading and writing |
-| open-aqua (commit `ac7ca99`), device table | 2707 bytes (`0xA93`) | its code has no PWM/DC switch; it would read and write all 2707 bytes, put the OCTO's CRC-16/USB in the last two, and send no save command; not said to be tried on an aquaero |
-| open-aqua's notes, section 9.1 | 1025 bytes | the same four offsets and values as aquacontrol |
-| aquaero 6 PRO, firmware 2009 (issue #13) | 2707 bytes, report ID included | a feature report in its HID report descriptor; **read from the device** |
+| `0x05` | structure version: 1200 on firmware 2007 to 2104 | pyquaero, hwmon captures |
+| `0x0B` | firmware version | kernel, pyquaero |
+| `0x0F` | hardware version: 5600 aquaero 5, 6000 aquaero 6 | hwmon, pyquaero |
 
-At 2707 bytes, aquacontrol handles only the first 1025, with no checksum
-among them. That 2009 descriptor gives these reports:
-
-| Report | Kind | Bytes |
+| Firmware | Length | Source |
 |---|---|---|
-| `0x01` | input | 871 |
-| `0x03` | input | 8 |
-| `0x04` | output | 2114 |
-| `0x06` | output | 7 |
-| `0x07` | output | 17 |
-| `0x08` | feature | 2113 |
-| `0x09` | output | 1038 |
-| `0x0A` | output | 28 |
-| `0x0B` | feature | 2707 |
-| `0x0C` | input | 1038 |
+| 2007 to 2099 | 871 bytes | pyquaero |
+| 2100 and later | 903 bytes | pyquaero, hwmon captures |
 
-Asked for 1025 bytes, such a device would most likely send the first 1025.
-A write of 1025 bytes would be shorter than the report it expects. What the
-aquaero does with a short write is **open**. Whether firmware 2104
-describes the report as 1025 bytes is **open**.
+| Older firmware | Source |
+|---|---|
+| structure version 1013 (firmware 1027 to 1030): fan block one byte later, settings report 2428 bytes | pyquaero, aerotools |
+| an aquaero 5 descriptor giving report `0x0B` as 2247 bytes after the ID | aerotools |
+
+## Settings report `0x0B`
+
+A feature report of 2707 bytes, report ID included, with no checksum
+(kernel, hwmon, pyquaero). The firmware 2009 report descriptor in issue #13
+says the same. aquacontrol reads and writes only the first 1025 bytes.
+That works on firmware 2104 per its author and issue #3. The rest of the
+report is then never written.
+
+Each of the four fans has a 20-byte block from `0x20C`. Its byte at `+0x0F`
+is the output mode:
+
+| Output | Offset |
+|---|---|
+| 1 | 539 (`0x21B`) |
+| 2 | 559 (`0x22F`) |
+| 3 | 579 (`0x243`) |
+| 4 | 599 (`0x257`) |
+
+| Bit | Meaning | Source |
+|---|---|---|
+| 1 (`0x02`) | PWM; clear for DC | aquacontrol, hwmon |
+| 0 (`0x01`) | regulates speed (rpm) instead of power | pyquaero, aerotools |
+| byte before (`0x21A`) | flags: hold minimum power `0x01`, fuse `0x02`, start boost `0x04` | pyquaero, aerotools |
+
+hwmon reads the mode as a number: 0 power, 1 speed, 2 PWM.
+
+| Model | Outputs that take PWM | Source |
+|---|---|---|
+| aquaero 5 | 4 only | hwmon (docs and code) |
+| aquaero 6 | 1 to 4 | hwmon |
+
+## Writing, and the likely save
+
+| Step | Report | Source |
+|---|---|---|
+| 1 | feature report `0x0B`, all 2707 bytes | kernel |
+| 2 | report `0x06`: `06 00 02 00 00 00 00` | kernel |
+
+The kernel says the manufacturer's software sends step 2 after every
+change, so it is most likely the save. Whether the change lasts after a
+power loss is **open**.
+
+| How report `0x06` is sent | Source |
+|---|---|
+| step 2 as a feature report; Coldplate does this | kernel, hwmon |
+| `0x06` given as a 7-byte output report | report descriptor |
+| other `0x06` commands as an output report, 7 bytes | report descriptor, pyquaero, pyaquaero |
+
+## Report `0x06` commands
+
+| Bytes | Does | Source |
+|---|---|---|
+| `06 00 (63+n) 00 00 hi lo` | holds fan *n* (1 to 12) at percent × 100 | pyaquaero |
+| the same with `FF FF` | gives fan *n* back to the aquaero's own control | pyaquaero |
+| `06 90 88` + seconds since 2009-01-01 (32 bits) | sets the clock | pyquaero |
+
+The speed command does not change the stored settings. Whether a held
+speed lasts after a restart or power loss is **open**.
 
 ## What Coldplate does
 
-`coldplatectl aquaero get` prints each output's mode. `coldplatectl aquaero
-set output1=pwm` does what aquacontrol does, and no more:
+| Command | What it does |
+|---|---|
+| `coldplatectl aquaero get` | prints model, firmware, structure version and each output's mode. Only reads |
+| `coldplatectl aquaero set output1=pwm` | writes report `0x0B` and then `0x06` |
+| `coldplatectl aquaero speed 1 60` | sends the speed command for outputs 1 to 4; `auto` gives an output back |
 
-1. Reads report `0x0B` as 1025 bytes, from the first of the aquaero's HID
-   interfaces that answers.
-2. Refuses unless the report descriptor gives report `0x0B` as 1025 bytes,
-   so firmware like 2009 is never sent a short write. Refuses too when the
-   descriptor cannot be read or holds items Coldplate does not follow.
-   `get` says when the descriptor gives another length.
-3. Refuses unless the device sent exactly 1025 bytes, `0x0B` first, and all
-   four outputs hold `0x00` or `0x02`. Anything else suggests other
-   firmware.
-4. Changes only the bytes of the outputs asked for, and writes the 1025
-   bytes back.
-5. Reads the report again and checks those bytes hold what was written.
+| `set` and `speed` refuse when | Why |
+|---|---|
+| the descriptor does not give report `0x0B` as 2707 bytes and `0x06` as 7 | other firmware, such as the 2247-byte one above |
+| the status report does not give structure 1200 and hardware 5600 or 6000 | other layout or model; the speed command is known only from structure 1200 |
 
-It adds no checksum and sends no save command, because aquacontrol does
-neither. Switching an output from PWM to DC needs `--force`: a pump or fan
-that needs a PWM signal can stop in DC mode.
+| `set` also refuses when | Why |
+|---|---|
+| a mode byte holds bits other than `0x01` and `0x02` | unknown meaning |
+| PWM is asked for on outputs 1 to 3 of an aquaero 5 | it has PWM on output 4 only |
+| an output goes from PWM to DC without `--force` | a pump or fan that needs PWM can stop |
+
+It changes only bit 1 of each output asked for and keeps every other byte.
+Then it reads the report back and checks the mode bytes, also when
+report `0x06` is refused.
+
+`speed` needs `--force` below 100 %. Coldplate cannot tell which output
+drives a pump, and a lower value could slow or stop one. 100 % and `auto`
+cannot.
+
+## Seen with aquacontrol (issue #3)
+
+An aquaero 5 LT on firmware 2104, changed from Linux:
+
+| Seen | Status |
+|---|---|
+| The PWM/DC switch works | **reported** |
+| The manufacturer's software then shows the controllers as "Preset Values" | **reported** |
+| The aquaero does not fall back to its earlier settings when aquacontrol quits | **reported** |
+| Virtual sensors are lost after standby power is cut | **reported** |
 
 ## Not known
 
 | What | Status |
 |---|---|
-| Flow sensor calibration in the same report (aquacontrol: 16-bit, little-endian, at 416 and 422) | not built |
-| How the rest of the report is laid out, and whether it changes by itself between a read and a write | **open** |
+| Flow sensor calibration: pyquaero has it big-endian at `0x19F`, aerotools at `0x1A0` (structure 1013), aquacontrol little-endian at 416 and 422 | sources disagree; not built |
+| aquaero 4 (`0c70:f0b0`): one interface, 552-byte status report | another device; not built here |
+| Whether report `0x06` with `02` is a save | **open** |

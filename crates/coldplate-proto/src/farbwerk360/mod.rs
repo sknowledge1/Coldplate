@@ -13,6 +13,7 @@ pub const USB_PRODUCT_ID: u16 = 0xf010;
 
 pub const STATUS_REPORT_ID: u8 = 0x01;
 pub const STATUS_REPORT_LEN: usize = 0xB6;
+pub const STATUS_REPORT_MIN_LEN: usize = 0x5A;
 
 pub const SETTINGS_REPORT_ID: u8 = 0x03;
 pub const SETTINGS_REPORT_LEN: usize = 1666;

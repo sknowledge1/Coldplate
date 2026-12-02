@@ -12,7 +12,7 @@ pub use settings::{
     AlarmRisk, Difference, Problem, Risk, Settings, SettingsError, ValueError,
     alarms_firing_at_once,
 };
-pub use status::{ParseError, Status};
+pub use status::{Alarms, ParseError, Status};
 
 pub const USB_VENDOR_ID: u16 = 0x0c70;
 pub const USB_PRODUCT_ID: u16 = 0xf012;
@@ -21,6 +21,7 @@ pub const FIRMWARE_REPORTED: u16 = 1017;
 
 pub const STATUS_REPORT_ID: u8 = 0x01;
 pub const STATUS_REPORT_LEN: usize = 164;
+pub const STATUS_REPORT_MIN_LEN: usize = 0x75;
 
 pub const SETTINGS_REPORT_ID: u8 = 0x03;
 pub const SETTINGS_REPORT_LEN: usize = 682;

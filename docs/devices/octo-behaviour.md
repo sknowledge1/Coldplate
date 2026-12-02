@@ -144,7 +144,7 @@ boost back.
 | Case | Measured |
 |---|---|
 | A real fan | the boost lasts 2 to 3 seconds |
-| A header without a speed signal | the output stays at 100 % |
+| A header without a speed signal | the output stays at 100 %. [quadroctl](https://github.com/TimSC/quadroctl) (commit `895107e`) reports the same on a QUADRO, for a fan without a speed signal |
 | Fan 1 asked for 3 % (also as a fallback) | full power, then stopped at 3 %; its speed reading held about 3 seconds and the boost came again: a cycle of about 6 seconds for as long as 3 % was asked |
 | Fan 1 from standstill | started only at 10 % and stopped at 5 %; without the boost 8 % left it standing |
 | Fan 1's current | stalled 7 mA, during a boost 72 to 90 mA |
@@ -426,6 +426,7 @@ the page says so.
 | What | Note |
 |---|---|
 | The signal output | nothing connected |
+| Whether an empty header can show a small speed | [streamdeck-aquacomputer](https://github.com/Avarios/streamdeck-aquacomputer) (commit `fd8cbae`) reports about 148 rpm on an unconnected QUADRO output. The empty headers here were marked without speed |
 | The flow alarm with a flow sensor | without one the flow is 0, below any limit |
 | How the RGBpx effects look | no LEDs |
 | Which switch of a single colour and a flame makes the brightness follow the data source | Coldplate offers the one the other effects use |
@@ -433,3 +434,4 @@ the page says so.
 | Whether a fan switched from the target temperature to the curve runs at once when the target controller gave more than 0 %, as after a preset or a fallback | the model assumes so, and waits for the startup temperature after 0 % |
 | Whether the firmware reads negative alarm limits signed | they are written signed; read unsigned, -1 °C would be 654.36 °C |
 | Factor D with errors large enough to overflow | it is multiplied by values that stay far below the limit in practice |
+| Whether the OCTO needs 200 ms between control reports | a read-back 150 ms after a write worked on firmware 1021; Coldplate waits 200 ms, the kernel driver's spacing; see `docs/architecture.md` |

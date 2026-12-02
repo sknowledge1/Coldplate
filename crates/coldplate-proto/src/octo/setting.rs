@@ -205,15 +205,25 @@ impl Setting {
         }
 
         match self {
-            Self::FlowPulsesPerLitre => unsigned(0, "pulses/l"),
+            Self::FlowPulsesPerLitre => Kind::Number {
+                decimals: 0,
+                unit: "pulses/l",
+                min: 10,
+                max: 1000,
+            },
             Self::FlowCorrection => Kind::Number {
                 decimals: 2,
                 unit: "%",
                 min: i16::MIN as i32,
                 max: i16::MAX as i32,
             },
-            Self::TemperatureOffset(_)
-            | Self::TargetTemperature(_)
+            Self::TemperatureOffset(_) => Kind::Number {
+                decimals: 2,
+                unit: "°C",
+                min: -1_500,
+                max: 1_500,
+            },
+            Self::TargetTemperature(_)
             | Self::StartupTemperature(_)
             | Self::CurveTemperature(..)
             | Self::TemperatureAlarmLimit(_) => TEMPERATURE,

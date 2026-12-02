@@ -2,11 +2,15 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::{Mutex, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use coldplate_i18n::{tr, trf};
 
 const MAX_REPORT_LEN: usize = (1 << 14) - 1;
+
+pub const CONTROL_SPACING: Duration = Duration::from_millis(200);
 
 pub fn find(vendor_id: u16, product_id: u16) -> io::Result<Vec<PathBuf>> {
     let wanted = format!("HID_ID=0003:{vendor_id:08X}:{product_id:08X}");
@@ -122,19 +126,34 @@ pub fn list(vendor_id: u16) -> io::Result<Vec<Found>> {
 pub struct Hidraw {
     file: File,
     path: PathBuf,
+    pacing: Pacing,
 }
 
 impl Hidraw {
     pub fn open_read_only(path: impl Into<PathBuf>) -> io::Result<Self> {
         let path = path.into();
         let file = File::open(&path)?;
-        Ok(Self { file, path })
+        Ok(Self {
+            file,
+            path,
+            pacing: Pacing::new(),
+        })
     }
 
     pub fn open_read_write(path: impl Into<PathBuf>) -> io::Result<Self> {
         let path = path.into();
         let file = OpenOptions::new().read(true).write(true).open(&path)?;
-        Ok(Self { file, path })
+        Ok(Self {
+            file,
+            path,
+            pacing: Pacing::new(),
+        })
+    }
+
+    #[must_use]
+    pub fn with_pause_after_refusal(mut self, pause: Duration) -> Self {
+        self.pacing.after_refusal = pause.max(CONTROL_SPACING);
+        self
     }
 
     pub fn path(&self) -> &Path {
@@ -182,22 +201,24 @@ impl Hidraw {
             ));
         }
 
-        let mut report = vec![0u8; max_len];
-        report[0] = report_id;
-        // SAFETY: the request encodes `max_len` as the buffer size, and
-        // `report` is valid for writes of exactly that many bytes.
-        let len = unsafe {
-            libc::ioctl(
-                self.file.as_raw_fd(),
-                hidiocgfeature(max_len),
-                report.as_mut_ptr(),
-            )
-        };
-        if len < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        report.truncate(len as usize);
-        Ok(report)
+        self.pacing.run(read_refused, || {
+            let mut report = vec![0u8; max_len];
+            report[0] = report_id;
+            // SAFETY: the request encodes `max_len` as the buffer size, and
+            // `report` is valid for writes of exactly that many bytes.
+            let len = unsafe {
+                libc::ioctl(
+                    self.file.as_raw_fd(),
+                    hidiocgfeature(max_len),
+                    report.as_mut_ptr(),
+                )
+            };
+            if len < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            report.truncate(len as usize);
+            Ok(report)
+        })
     }
 
     pub fn set_feature_report(&self, report: &[u8]) -> io::Result<()> {
@@ -207,19 +228,23 @@ impl Hidraw {
                 format!("feature report size must be between 1 and {MAX_REPORT_LEN} bytes"),
             ));
         }
-        // SAFETY: the request encodes `report.len()` as the buffer size, and
-        // `report` is valid for reads of exactly that many bytes. The kernel
-        // only reads from the buffer for this request.
-        let sent = unsafe {
-            libc::ioctl(
-                self.file.as_raw_fd(),
-                hidiocsfeature(report.len()),
-                report.as_ptr(),
-            )
-        };
-        if sent < 0 {
-            return Err(io::Error::last_os_error());
-        }
+        // Resending a refused write is safe: the device gets the same whole report again.
+        let sent = self.pacing.run(write_refused, || {
+            // SAFETY: the request encodes `report.len()` as the buffer size, and
+            // `report` is valid for reads of exactly that many bytes. The kernel
+            // only reads from the buffer for this request.
+            let sent = unsafe {
+                libc::ioctl(
+                    self.file.as_raw_fd(),
+                    hidiocsfeature(report.len()),
+                    report.as_ptr(),
+                )
+            };
+            if sent < 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(sent)
+        })?;
         if sent as usize != report.len() {
             return Err(io::Error::new(
                 io::ErrorKind::WriteZero,
@@ -233,7 +258,7 @@ impl Hidraw {
     }
 
     pub fn write_output_report(&mut self, report: &[u8]) -> io::Result<()> {
-        let sent = self.file.write(report)?;
+        let sent = self.pacing.run(|_| false, || (&self.file).write(report))?;
         if sent != report.len() {
             return Err(io::Error::new(
                 io::ErrorKind::WriteZero,
@@ -247,12 +272,62 @@ impl Hidraw {
     }
 }
 
+struct Pacing {
+    next: Mutex<Instant>,
+    after_refusal: Duration,
+}
+
+impl Pacing {
+    fn new() -> Self {
+        Self {
+            next: Mutex::new(Instant::now()),
+            after_refusal: CONTROL_SPACING,
+        }
+    }
+
+    fn run<T>(
+        &self,
+        retry: fn(&io::Error) -> bool,
+        mut operation: impl FnMut() -> io::Result<T>,
+    ) -> io::Result<T> {
+        let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut tried = false;
+        loop {
+            if let Some(wait) = next.checked_duration_since(Instant::now()) {
+                thread::sleep(wait);
+            }
+            let result = operation();
+            let pause = if result.is_ok() {
+                CONTROL_SPACING
+            } else {
+                self.after_refusal
+            };
+            *next = Instant::now() + pause;
+            match result {
+                Err(error) if !tried && retry(&error) => tried = true,
+                result => return result,
+            }
+        }
+    }
+}
+
+fn read_refused(error: &io::Error) -> bool {
+    matches!(
+        error.raw_os_error(),
+        Some(libc::EPIPE | libc::EIO | libc::EAGAIN)
+    )
+}
+
+fn write_refused(error: &io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(libc::EPIPE | libc::EAGAIN))
+}
+
 #[derive(Debug)]
 pub struct HeldByColdplate;
 
 impl std::fmt::Display for HeldByColdplate {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&tr("another Coldplate service is using the device"))
+        f.write_str(&tr("another Coldplate program is using the device"))
     }
 }
 
@@ -291,6 +366,30 @@ fn hid_feature_request(number: u32, len: usize) -> libc::Ioctl {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_write_is_sent_once_more_and_a_second_refusal_stays_an_error() {
+        let pacing = Pacing::new();
+        let mut sent = 0;
+        let result: io::Result<()> = pacing.run(write_refused, || {
+            sent += 1;
+            Err(io::Error::from_raw_os_error(libc::EPIPE))
+        });
+        assert_eq!(sent, 2);
+        assert_eq!(result.unwrap_err().raw_os_error(), Some(libc::EPIPE));
+    }
+
+    #[test]
+    fn a_write_that_timed_out_is_not_sent_again() {
+        let pacing = Pacing::new();
+        let mut sent = 0;
+        let result: io::Result<()> = pacing.run(write_refused, || {
+            sent += 1;
+            Err(io::Error::from_raw_os_error(libc::ETIMEDOUT))
+        });
+        assert_eq!(sent, 1);
+        assert!(result.is_err());
+    }
 
     #[test]
     fn a_second_holder_is_refused_until_the_first_lets_go() {

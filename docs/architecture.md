@@ -238,6 +238,17 @@ once. Without the save the device forgets settings and names at power loss;
 see `docs/devices/octo-protocol.md`. A write changes only the bytes meant,
 so no other value drifts.
 
+**Pacing.** `Hidraw` (`crates/coldplate-device/src/hidraw.rs`) paces the
+control reports of every device:
+
+| What | Coldplate | Source |
+|---|---|---|
+| Two control reports (feature reads, feature writes, saves) on one handle | at least 200 ms apart, one at a time; status reports and software sensor values are not held back | the kernel's `aquacomputer_d5next` (`CTRL_REPORT_DELAY`, for the aquaero, D5 NEXT, OCTO and QUADRO); liquidctl issue 766 (read errors when writes came quickly); aquapx (overlapping reads stalled a device) |
+| Read-back after a write | 200 ms; QUADRO and high flow NEXT 500 ms | acm-quadro (a QUADRO refused a read 2 ms after a write); rgb-studio (a high flow NEXT is busy about 300 ms after one) |
+| A refused read (EPIPE, EIO, EAGAIN) | tried once more after 200 ms, QUADRO 1 s; a read that timed out is not asked again | acm-quadro (one retry after 1 s; a device that did not answer in time is not asked twice) |
+| A refused feature report write (EPIPE, EAGAIN) | the same report sent once more after that pause, then read back as always; output reports and a write that timed out are not sent again | acm-quadro (a write that hung 5 s left a QUADRO refusing everything) |
+| After any refusal | the next control report waits the same pause | acm-quadro |
+
 The service writes on its own account only in three cases the user sets up:
 
 - a global profile that loads a device profile (by hand, rule, hotkey,
@@ -384,6 +395,11 @@ Service page, taking effect at once:
 | Topic | How |
 |---|---|
 | hwmon chips | temperatures, fans, power, energy counters (as power), voltages and currents |
+| IDs of USB chips | `name@usb-VID:PID-sn` and a short hash of the HID serial (`HID_UNIQ`), else `…-port` and the USB port, else the kernel's HID name. That name's counter changes with each plug-in (fan2go issue 273); CoolerControl keys hwmon devices by serial, then path, too |
+| IDs of the older form | in the settings and on overview pages, moved to the new form when exactly one chip of that name and vendor:product is there |
+| Reading | on a thread of its own, chip by chip, checking each chip's `name` first. A sample waits at most 0.1 s for it, so software sensors are sent on time. A chip taking over 0.5 s is left out for 10 s, doubling up to 10 minutes, and the event log says so |
+| Chips coming and going | `/sys/class/hwmon` is compared every 5 s. A change that holds for 5 s, a renamed chip, or waking from sleep finds the chips again |
+| OCTOs | the readings of the OCTO Coldplate has open are left out, matched by its `hidraw` node; another OCTO's show |
 | Wi-Fi utilization | from the bit rate the kernel last sent with (`crates/coldplate-engine/src/wifi.rs`, nl80211, as `iw dev <if> link` shows it). An unplugged cable has no speed and no utilization |
 | Power supplies in a configuration without that group | read with the mainboard's chips |
 | Samples | hundredths of the unit as 64-bit numbers, as Unix time in hundredths does not fit 32 bits. Lists show one decimal; counts, the time and the uptime none |

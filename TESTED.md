@@ -21,6 +21,7 @@ Tested something? See [Updating this file](#updating-this-file).
 | Temperature and fan speed alarms | ✅ | |
 | Flow reading and flow alarm | 🧪 | No flow sensor attached |
 | Temperatures below 0 °C | 🧪 | No sensor has ever been below 0 °C |
+| Status reports longer than 327 bytes read alike; shorter ones refused | 🧪 | |
 
 ## OCTO: settings
 
@@ -43,28 +44,62 @@ Tested something? See [Updating this file](#updating-this-file).
 | RGBpx effects that follow sound or the screen | 🚧 | |
 | Writing backup files for the Windows software | 🚧 | Its checksum is unknown |
 | Firmware updates and factory reset | 🚧 | |
+| Flow pulses per litre limited to 10–1000, temperature sensor offsets to ±15 K | 🧪 | Limits from the kernel driver |
+| A restore that brings new out-of-range pulses or offsets is refused; values the device holds are kept | 🧪 | |
+| Settings Coldplate did not write: the notice names running fan programs and other holders of the device | 🧪 | |
+| Unsaved settings from another program, taken in by the 5 s re-read, are logged at most once a minute | 🧪 | |
 
 ## Other devices
 
 Built from other projects' work, for the command line only
-(`coldplatectl quadro`, `highflow`, `farbwerk360`, `d5next`, `aquaero`).
+(`coldplatectl quadro`, `highflow`, `farbwerk360`, `d5next`, `aquaero`,
+`leakshield`).
 The window shows their kernel readings, but no settings pages yet.
 
 | Feature | Status | Notes | From |
 |---|---|---|---|
 | QUADRO readings | 🧪 | One open-aqua user found they match the Windows software (firmware 1033) | open-aqua |
 | QUADRO fan modes, powers, start boost, hold minimum, sensor offsets, flow pulses | 🧪 | open-aqua's fixes for saving on firmware 1034 were never confirmed | open-aqua |
-| QUADRO controller speeds and flow correction | 🧪 | Places assumed from the OCTO | |
+| QUADRO controller speeds and flow correction | 🧪 | Places reported by leoratte and the kernel repository; the sign of the flow correction is assumed | leoratte, kernel driver |
 | QUADRO asks for `--force` before a pump could go below 20 % | 🧪 | | |
+| QUADRO status reports of 188 and 220 bytes: 12 V supply, controller output, active profile | 🧪 | Layouts from captures at firmware 1028, 1033 and 1034 | aquacontrol (stefanriegel), acm-quadro, quadroctl, kernel driver |
+| QUADRO refuses settings and names reports of a structure version other than 3 | 🧪 | | acm-quadro |
+| QUADRO names: `get` and `dump` read them; `name` writes, reads back and saves | 🧪 | acm-quadro wrote names on firmware 1034 | aquacontrol (stefanriegel), acm-quadro |
+| QUADRO flow pulses per litre limited to 10–1000 | 🧪 | | kernel driver |
+| QUADRO warns when an aquaero is connected, and when a fan's power does not follow a changed power preset | 🧪 | | kernel driver repository, issue 113 |
 | high flow NEXT readings | 🧪 | | aqdctl |
 | high flow NEXT settings, names and volume counter reset | 🧪 | aqdctl checked these writes only against recordings (firmware 1017) | aqdctl |
 | high flow NEXT asks for `--force` for the signal output, high USB current, alarms raised at once | 🧪 | | aqdctl |
+| high flow NEXT alarms raised (status byte `0x74`); status reports of 117 bytes or more | 🧪 | | LibreHardwareMonitor |
 | farbwerk 360 readings | 🧪 | | open-aqua |
 | farbwerk 360 lighting: brightness, effect, colours and place of LED controllers in use | 🧪 | Firmware 1025. Adding or removing LED controllers is not built | aquacontrol |
+| farbwerk 360 status reports of 90 bytes or more | 🧪 | | kernel driver |
 | D5 NEXT readings and settings | 🧪 | Only reads: it drives a pump | open-aqua |
-| aquaero 6 LT: PWM or DC per output | 🧪 | Firmware 2104. Not saved to the device's memory | aquacontrol |
+| D5 NEXT +12 V, +5 V and flow; status reports of 118 bytes or more | 🧪 | 158 bytes at firmware 1019 | kernel driver, LibreHardwareMonitor, liquidctl |
+| D5 NEXT `get` shows hold minimum and start boost for the fan only; the pump block has no flags | 🧪 | | kernel driver repository |
+| aquaero 6 LT: PWM or DC per output | 🧪 | Firmware 2104 | aquacontrol |
+| aquaero model, firmware and structure version from status report `0x01` | 🧪 | | pyquaero, kernel driver repository |
+| aquaero `set` writes the whole 2707-byte settings report, then feature report `06 00 02 00 00 00 00` as the kernel driver does, and reads back even if that report is refused | 🧪 | Whether that report saves through a power cut is open | kernel driver, pyquaero |
+| aquaero PWM switch changes only bit 1 of the mode byte; refused on outputs 1–3 of an aquaero 5, and for a structure other than 1200 or unknown hardware | 🧪 | | pyquaero, kernel driver repository |
+| aquaero reports sent only to USB interface 2 | 🧪 | | pyquaero, pyaquaero |
+| aquaero `speed` sets an output's power directly; `--force` below 100 % | 🧪 | Whether a held speed lasts after a restart is open | pyaquaero |
+| VISION (`0c70:f00c`) and aquaero 4 (`0c70:f0b0`) recognised by USB ID | 🧪 | | visioncli, aerotools |
+| LEAKSHIELD `status`: pressure, its limits and changes, two temperatures, the pump speed and flow sent, the reservoir | 🧪 | | kernel driver, lnleakshield |
+| LEAKSHIELD `feed` sends pump speed and flow to bulk endpoint 2; refused when the device lists none | 🧪 | | kernel driver repository, aquacomputer_leakshield-update |
 | aquaero, LEAKSHIELD and others: the kernel's readings in the window | 🧪 | Never tried with the real device | |
 | Settings pages in the window for these devices | 🚧 | The service handles one OCTO for now | |
+
+## All devices
+
+| Feature | Status | Notes | From |
+|---|---|---|---|
+| Control reports at least 200 ms apart, one at a time per handle | 🧪 | The OCTO took a read-back after 150 ms on firmware 1021 | kernel driver, liquidctl |
+| Read-back 200 ms after a write; QUADRO and high flow NEXT 500 ms | 🧪 | | acm-quadro, rgb-studio |
+| D5 NEXT, high flow NEXT, farbwerk 360, QUADRO, LEAKSHIELD: longer status reports read alike; shorter ones refused | 🧪 | Unit tests with made-up reports | kernel driver |
+| A refused control read is tried once more after 200 ms (QUADRO 1 s); a write refused with EPIPE or EAGAIN is sent once more, then read back | 🧪 | | acm-quadro |
+| `coldplatectl probe` asks high flow USB, aquastream XT and poweradjust 3 once for their feature report | 🧪 | | kernel driver, LibreHardwareMonitor |
+| QUADRO, high flow NEXT, farbwerk 360 and aquaero writes take the device lock the OCTO takes, so two Coldplate programs never write at once | 🧪 | | aquapx |
+| `coldplatectl probe` reports the kernel driver (in-tree or out-of-tree), hwmon chips with `pwmN_enable`, fan programs, other holders of device nodes, and a QUADRO with an aquaero | 🧪 | | kernel driver repository |
 
 ## The computer and the desktop
 
@@ -73,6 +108,11 @@ The window shows their kernel readings, but no settings pages yet.
 | AMD processor and graphics card temperatures | ✅ | |
 | NVIDIA graphics card temperatures | ✅ | |
 | Intel processor and graphics temperatures | 🧪 | |
+| USB sensor chips keep their ID across replug and reboot; saved IDs of the older form are moved | 🧪 | |
+| A sensor chip slower than 0.5 s is left out and tried again later; software sensors are still sent | 🧪 | |
+| Sensor chips found again after waking and when chips come or go | 🧪 | |
+| Only the opened OCTO's kernel readings are hidden; a second OCTO's show | 🧪 | |
+| `install-udev-rule.sh --group NAME` for access without a local seat | 🧪 | Idea from liquidctl |
 | Desktop pages kept behind other windows on KDE Plasma | ✅ | |
 | The same on other desktops | 🚧 | They show as a frameless window |
 | 240 frames a second at 3840×2160 | ✅ | Frame-time test |

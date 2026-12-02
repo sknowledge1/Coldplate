@@ -73,8 +73,11 @@ Rules for every step:
 4. Ask me in one message: the device's name as on it or its box, and its
    firmware version if I know it; what I know of the readings at the probe
    (temperatures, fan and pump speeds, flow, what is on which connector,
-   such as "fan 1: 3 × 120 mm fans, about 900 rpm"); and how far I want to
-   help: run more commands, try builds on my device, or write code.
+   such as "fan 1: 3 × 120 mm fans, about 900 rpm"); whether the device is
+   connected to an aquaero by aquabus; if the probe lists other programs
+   using the device or controlling fans, which of them I use for what; and
+   how far I want to help: run more commands, try builds on my device, or
+   write code.
 
 5. Search for an existing request:
    `gh issue list --repo sknowledge1/Coldplate --state all --search "<device name>"`.

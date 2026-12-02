@@ -11,8 +11,9 @@ use std::time::{Duration, Instant};
 
 use clap::Subcommand;
 use coldplate_device::highflow::{HighFlow, SAVE_DELAY};
+use coldplate_i18n::{tr, trf};
 use coldplate_proto::highflow::{
-    Difference, FIRMWARE_REPORTED, NameSlot, Names, Setting, Settings, Status,
+    Alarms, Difference, FIRMWARE_REPORTED, NameSlot, Names, Setting, Settings, Status,
     alarms_firing_at_once,
 };
 
@@ -170,6 +171,29 @@ fn counters(status: &Status) -> String {
     )
 }
 
+fn raised(alarms: Alarms) -> String {
+    let raised: Vec<String> = [
+        // i18n: an alarm of the high flow NEXT, in the list after "Alarms raised:"
+        (alarms.flow(), tr("flow")),
+        // i18n: an alarm of the high flow NEXT, in the list after "Alarms raised:"
+        (alarms.internal(), tr("internal temperature")),
+        // i18n: an alarm of the high flow NEXT, in the list after "Alarms raised:"
+        (alarms.external(), tr("external temperature")),
+        // i18n: an alarm of the high flow NEXT, in the list after "Alarms raised:"
+        (alarms.water_quality(), tr("water quality")),
+    ]
+    .into_iter()
+    .filter_map(|(on, name)| on.then_some(name))
+    .collect();
+    if raised.is_empty() {
+        // i18n: printed by coldplatectl highflow status
+        tr("Alarms raised: none")
+    } else {
+        // i18n: printed by coldplatectl highflow status; {0} lists alarms, such as "flow, water quality"
+        trf("Alarms raised: {0}", &[&raised.join(", ")])
+    }
+}
+
 fn status() -> CommandResult {
     let mut device = open(Access::ReadOnly)?;
     let status = device.read_status(STATUS_TIMEOUT)?;
@@ -234,6 +258,7 @@ fn status() -> CommandResult {
         reading(status.usb_supply_centivolts.map(hundredths), "V")
     )?;
     writeln!(text, "Volume counter:        {}", counters(&status))?;
+    writeln!(text, "{}", raised(status.alarms))?;
     print(&text)
 }
 
@@ -394,15 +419,23 @@ fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>,
     let mut text = String::new();
     for &(slot, new_name) in wanted {
         let old_name = before.get(slot);
-        after
-            .set(slot, new_name)
-            .map_err(|error| format!("{slot} cannot be named {new_name:?}: {error}"))?;
+        after.set(slot, new_name).map_err(|error| {
+            // i18n: error printed by coldplatectl; {0} is a name slot such as fan1, {1} the name asked for in quotes, {2} the reason
+            trf(
+                "{0} cannot be named {1}: {2}",
+                &[&slot, &format!("{new_name:?}"), &error],
+            )
+        })?;
         if old_name != new_name {
             writeln!(text, "name.{slot}: {old_name:?} -> {new_name:?}")?;
         }
     }
     if after == *before {
-        print("The device already holds these names. Nothing written.\n")?;
+        // i18n: printed by coldplatectl
+        print(&format!(
+            "{}\n",
+            tr("The device already holds these names. Nothing written.")
+        ))?;
         return Ok(None);
     }
     print(UNTESTED)?;
@@ -413,9 +446,10 @@ fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>,
 fn name(names: &[String]) -> CommandResult {
     let mut wanted = Vec::new();
     for entry in names {
-        let (key, text) = entry
-            .split_once('=')
-            .ok_or_else(|| format!("{entry:?} is not of the form SLOT=TEXT"))?;
+        let (key, text) = entry.split_once('=').ok_or_else(|| {
+            // i18n: error printed by coldplatectl; {0} is what was typed, in quotes. SLOT=TEXT stays as it is
+            trf("{0} is not of the form SLOT=TEXT", &[&format!("{entry:?}")])
+        })?;
         wanted.push((key.parse::<NameSlot>()?, text));
     }
     let mut device = open(Access::ReadWrite)?;

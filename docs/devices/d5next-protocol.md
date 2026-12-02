@@ -1,21 +1,20 @@
 # D5 NEXT USB protocol
 
 How the D5 NEXT pump (USB ID `0c70:f00e`) talks over USB. Coldplate has
-never been connected to a D5 NEXT. Every fact comes from
-[open-aqua](https://github.com/lamba92/open-aqua) (commit `ac7ca99`), which
-lists the D5 NEXT as "experimental":
+never been connected to a D5 NEXT. Every fact comes from other projects:
 
-| open-aqua file | What it is |
+| Source | What it gives |
 |---|---|
-| `DeviceRegistry.kt` | device table |
-| `StatusReportParser.kt`, `ConfigParser.kt` | code that reads the reports |
-| `docs/devices/SPECIFICATIONS.md` | notes |
+| [open-aqua](https://github.com/lamba92/open-aqua) (commit `ac7ca99`; lists the D5 NEXT as "experimental"): `DeviceRegistry.kt`, `StatusReportParser.kt`, `ConfigParser.kt`, `docs/devices/SPECIFICATIONS.md` | most offsets |
+| the kernel's `aquacomputer_d5next` driver, and its out-of-tree repository ([aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon), commit `9ae7fd5`, `re-docs/PROTOCOLS.md`) | status length and supply voltages; flow in its commit `264d57c` |
+| [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (commit `9e2d677`, `D5Next.cs`), [liquidctl](https://github.com/liquidctl/liquidctl) (commit `292dc56`, `aquacomputer.py`) | status length, voltages, flow |
+| [aquapx](https://github.com/hirparak/aquapx) (commit `5810f1e`, `re/PROTOCOL.md`; read and written on a device) | lighting |
 
 Evidence levels, as in `docs/devices/octo-protocol.md`, with one more:
 
 | Level | Meaning |
 |---|---|
-| **reported** | from open-aqua's code or notes; not yet seen on Coldplate's hardware |
+| **reported** | from the projects above; not yet seen on Coldplate's hardware |
 | **assumed** | not shown itself, but worked out from the pattern of what was; the words after it say what it rests on |
 | **open** | not yet looked at |
 
@@ -41,15 +40,26 @@ the first byte and the last two, which hold it (`docs/devices/octo-protocol.md`,
 
 ## Status report `0x01`
 
-Interrupt IN, 118 bytes, about once a second. **reported**
+Interrupt IN, about once a second. **reported**
 
-| Offset | Size | Meaning |
-|---|---|---|
-| `0x0D` | 2 | firmware version |
-| `0x3F` + 2n | 2 | software sensor n (0..7), 0.01 °C, signed; `0x7FFF` or `0x8000` = no value |
-| `0x57` | 2 | coolant temperature, 0.01 °C, signed; same "no value" codes |
-| `0x5F` | 10 | fan output, see below |
-| `0x6C` | 10 | pump, see below |
+| Length | Source |
+|---|---|
+| 158 bytes (`0x9E`), firmware 1019 | out-of-tree driver notes, LibreHardwareMonitor, liquidctl |
+| 118 bytes | open-aqua; the kernel driver's least length, ending with the pump's speed |
+
+Coldplate takes any report of at least 118 bytes.
+
+| Offset | Size | Meaning | Source |
+|---|---|---|---|
+| `0x0D` | 2 | firmware version | all |
+| `0x18` | 4 | number of power-ups; Coldplate does not show it | kernel driver |
+| `0x37` | 2 | +12 V supply, 0.01 V | kernel driver, LibreHardwareMonitor, liquidctl |
+| `0x39` | 2 | +5 V supply, 0.01 V | the same |
+| `0x3F` + 2n | 2 | software sensor n (0..7), 0.01 °C, signed; `0x7FFF` or `0x8000` = no value | open-aqua |
+| `0x57` | 2 | coolant temperature, 0.01 °C, signed; same "no value" codes | open-aqua |
+| `0x59` | 2 | flow, 0.1 l/h; `0x7FFF` = none (**assumed**: the other sensors' "no value" code, in no source) | offset: out-of-tree driver, LibreHardwareMonitor ("virtual flow") |
+| `0x5F` | 10 | fan output, see below | open-aqua |
+| `0x6C` | 10 | pump, see below | open-aqua |
 
 Pump and fan, from their offset:
 
@@ -62,9 +72,8 @@ Pump and fan, from their offset:
 | +8 | 2 | speed, rpm |
 
 The OCTO's fan blocks go on to flags at +12
-(`docs/devices/octo-protocol.md`). The fan's block here may too; the pump's
-cannot, as the report ends at its speed. Coldplate reads +0 to +8 only.
-**assumed** from the report length.
+(`docs/devices/octo-protocol.md`). Whether the D5 NEXT's do is **open**;
+Coldplate reads +0 to +8 only.
 
 ## Settings report `0x03`
 
@@ -77,6 +86,9 @@ HID feature report, 809 bytes. **reported**
 | `0x38` | 9 | pump setup |
 | `0x41` | 85 | fan controller, see below |
 | `0x96` | 85 | pump controller |
+| `0xED` | 1 | LED brightness, 0..255 (aquapx) |
+| `0xEE` | 2 | LED flags: `0x02` in `0xEF` = LEDs off (aquapx) |
+| `0xF0` + 70n | 70 | LED records in the OCTO's form. aquapx wrote record 6 (`0x294`): effect at +3, hue at +46 (1536 steps a turn), saturation at +48. Their count is **assumed**: eight fit before the checksum at `0x327` |
 
 The fan comes before the pump here, but open-aqua numbers its channels
 pump 0, fan 1.
@@ -85,7 +97,7 @@ Setup, shaped like the OCTO's per-fan setup:
 
 | Offset | Size | Meaning |
 |---|---|---|
-| +0 | 1 | flags: bit 0 hold minimum power, bit 1 use start boost |
+| +0 | 1 | fan only, flags: bit 0 hold minimum power, bit 1 use start boost. The pump has none: the out-of-tree driver notes mark them unused for it. Coldplate shows them for the fan alone |
 | +1 | 2 | minimum power, 0.01 % |
 | +3 | 2 | maximum power, 0.01 % |
 | +5 | 2 | fallback power, 0.01 % |
@@ -107,9 +119,13 @@ counts from the byte after it, so +1 here is +0x00 there.
 
 ### Saving
 
-open-aqua saves the D5 NEXT's settings with the OCTO's 11-byte output
-report `0x02` (`02 00 00 00 02 00 00 00 00 34 C6`). **reported**. Coldplate
+open-aqua and aquapx save with the OCTO's 11 bytes. **reported**. Coldplate
 does not.
+
+| Bytes | Sent as | Source |
+|---|---|---|
+| `02 00 00 00 02 00 00 00 00 34 C6` | feature report `0x02` | aquapx; open-aqua on Linux |
+| the same | output report `0x02` | open-aqua on Windows |
 
 ## Not known
 

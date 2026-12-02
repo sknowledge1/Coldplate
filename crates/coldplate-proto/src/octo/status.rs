@@ -1,5 +1,7 @@
 use std::fmt;
 
+use coldplate_i18n::trf;
+
 use super::{
     FAN_COUNT, SOFTWARE_SENSOR_COUNT, STATUS_REPORT_ID, STATUS_REPORT_LEN, STRIP_COUNT,
     TEMP_SENSOR_COUNT,
@@ -38,6 +40,7 @@ const SENSOR_ABSENT: i16 = 0x7FFF;
 pub enum ParseError {
     WrongReportId { expected: u8, found: u8 },
     WrongLength { expected: usize, found: usize },
+    TooShort { minimum: usize, found: usize },
 }
 
 impl fmt::Display for ParseError {
@@ -49,6 +52,10 @@ impl fmt::Display for ParseError {
             Self::WrongLength { expected, found } => {
                 write!(f, "expected a report of {expected} bytes, found {found}")
             }
+            Self::TooShort { minimum, found } => f.write_str(&trf(
+                "expected a report of at least {0} bytes, found {1}",
+                &[minimum, found],
+            )),
         }
     }
 }
@@ -161,9 +168,9 @@ pub struct Status {
 
 impl Status {
     pub fn parse(report: &[u8]) -> Result<Self, ParseError> {
-        if report.len() != STATUS_REPORT_LEN {
-            return Err(ParseError::WrongLength {
-                expected: STATUS_REPORT_LEN,
+        if report.len() < STATUS_REPORT_LEN {
+            return Err(ParseError::TooShort {
+                minimum: STATUS_REPORT_LEN,
                 found: report.len(),
             });
         }
@@ -375,6 +382,21 @@ mod tests {
         let made = status.to_report();
         assert_eq!(made[0x0F..0x11], report[0x0F..0x11]);
         assert_eq!(made[0x14..0x20], report[0x14..0x20]);
+    }
+
+    #[test]
+    fn reads_a_longer_status_report_alike_and_refuses_a_shorter_one() {
+        let report = recorded_report();
+        let mut longer = report.clone();
+        longer.extend([0xAB; 16]);
+        assert_eq!(Status::parse(&longer), Status::parse(&report));
+        assert_eq!(
+            Status::parse(&report[..STATUS_REPORT_LEN - 1]),
+            Err(ParseError::TooShort {
+                minimum: STATUS_REPORT_LEN,
+                found: STATUS_REPORT_LEN - 1
+            })
+        );
     }
 
     #[test]

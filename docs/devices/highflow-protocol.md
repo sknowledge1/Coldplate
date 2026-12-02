@@ -1,11 +1,16 @@
 # high flow NEXT USB protocol
 
 How the high flow NEXT flow sensor talks over USB, and how well each fact
-is established. USB ID `0c70:f012`. Every fact here comes from
-[aqdctl](https://github.com/detrophy/aqdctl) (commit `7283d18`), whose
-author worked with one device on firmware 1017. Coldplate has not yet seen
-a high flow NEXT, so all of it is **reported**. "The Windows software" is
-the manufacturer's own program for the device.
+is established. USB ID `0c70:f012`. Coldplate has not yet seen a high flow
+NEXT, so all of it is **reported**. "The Windows software" is the
+manufacturer's own program for the device.
+
+| Source | What it gives |
+|---|---|
+| [aqdctl](https://github.com/detrophy/aqdctl) (commit `7283d18`; one device, firmware 1017) | every fact not marked otherwise |
+| [HighFlowNext](https://github.com/Bergmann89/HighFlowNext) (commit `c50dc59`, MIT; `doc/SPECIFICATION` and four settings reports read from a device, `tests/assets`) | facts marked "HighFlowNext" |
+| [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (commit `9e2d677`, MPL-2.0, `HighFlowNext.cs`) | the alarm byte of the status report |
+| [aquapx](https://github.com/hirparak/aquapx) (commit `5810f1e`, `re/PROTOCOL.md`) | where the LED records lie |
 
 | Evidence | Meaning |
 |---|---|
@@ -47,7 +52,9 @@ carries a valid one.
 
 ## Status report `0x01`
 
-`0x7FFF` marks a reading that is not there. The kernel's
+aqdctl's device sent 164 bytes. Coldplate takes any report of at least 117
+(`0x75`), which ends with the alarm byte. `0x7FFF` marks a reading that is
+not there. The kernel's
 `aquacomputer_d5next` driver reads the same report. The last column names
 its value where aqdctl compared the two over eleven reports in a row
 (**reported**, *read*).
@@ -68,6 +75,7 @@ its value where aqdctl compared the two over eleven reports in a row
 | `0x65` | 4 | volume counter, litres; rose 1 l in 10 s | |
 | `0x69` | 4 | impulse count of the counter, about 666 per litre; 38.2 a second at 206 l/h | |
 | `0x6D` | 4 | seconds since the counter was last reset; rises 1 a second | |
+| `0x74` | 1 | alarms raised now: `0x02` flow, `0x04` internal temperature, `0x08` external temperature, `0x10` water quality. From LibreHardwareMonitor; not compared with a raised alarm | |
 
 The counters match what the owner read in the Windows software, and rise
 as expected (**reported**, *read*).
@@ -141,10 +149,15 @@ off the last one (**assumed** safe).
 | `0x02D` | 2 | external temperature offset, the same | read (-0.80 to -1.30) |
 | `0x02F` | 1 | coolant: 0 DP Ultra, 1 distilled water; other values **open** | read |
 | `0x030` | 1 | connectors: 0 wider than 7 mm, 1 narrower; other values **open** | read |
-| `0x031` + 2i | 2 | flow correction at point i (0..9), × 100, signed. The Windows software takes -50 to +50 (both ends recorded); the unit next to its field was not noted | read, recorded |
+| `0x031` + 2i | 2 | flow correction at point i (0..9), signed, -5000 to +5000. The Windows software takes -50 to +50 (both ends recorded). Whether the unit is 0.01 % (aqdctl; HighFlowNext's code) or 0.1 % (HighFlowNext's SPECIFICATION file only) is **open** | read, recorded |
 | `0x045` + 2i | 2 | flow at point i, 0.1 l/h; 20, 30, 50, 70, 100, 125, 150, 200, 250 and 300 l/h from the factory. The Windows software takes 0 to 750 l/h (read off its window, not recorded) | recorded |
+| `0x290` | 2 | conductivity offset, 0.1 µS/cm, signed, ±50.0 | HighFlowNext: 12.3 in its reports |
 | `0x292` | 2 | conductivity at 100 % water quality, 0.1 µS/cm | read (12.8 to 13.3) |
 | `0x294` | 2 | conductivity at 0 % water quality, 0.1 µS/cm | read (50.0 to 50.5) |
+| `0x297` | 1 | bit 0: automatic power offset compensation in standby | HighFlowNext |
+| `0x298` | 2 | power damping. HighFlowNext's code allows 0 to 10000 (mW, its comment says); its reports hold 0 and 616, aqdctl's 150 | HighFlowNext |
+
+Coldplate shows and writes none of `0x290`, `0x297` and `0x298`.
 
 The flow points rose in every report. Coldplate refuses points that do not
 rise (**assumed**: the device interpolates between them). Whether the table
@@ -155,10 +168,10 @@ quality point below the 0 % point, as the formula needs.
 
 | Offset | Size | Meaning | Evidence |
 |---|---|---|---|
-| `0x059` | 1 | brightness of all LEDs, 0..255. The Windows software's slider moves it by one per step; the percentage it shows covers several bytes ("45 %" wrote 115). No conversion rule is known, so Coldplate takes the byte itself | read, recorded |
+| `0x059` | 1 | brightness of all LEDs, 0..255. The Windows software's slider moves it by one per step and shows a percentage ("45 %" wrote 115). HighFlowNext gives round(255 × percent / 100), which fits. Coldplate takes the byte itself | read, recorded |
 | `0x05A` | 1 | 0, unknown | open |
 | `0x05B` | 1 | `0x02` = LEDs switched off, as on the OCTO | read |
-| `0x05C` + 70n | 70 | LED controller n (0..7), in the OCTO's 70-byte form | decoded |
+| `0x05C` + 70n | 70 | LED controller n (0..7), in the OCTO's 70-byte form. HighFlowNext's notes put the first at `0x05D`, but its own reports hold the effect codes at `0x05C` + 3 + 70n. aquapx agrees with `0x05C` | decoded |
 
 | Controllers | Drive | Strip byte, in every record read (*read*) |
 |---|---|---|
@@ -166,11 +179,24 @@ quality point below the 0 % point, as the formula needs.
 | 7 and 8 | the ten LEDs built into the top | 1 |
 
 The record is the [OCTO's](octo-protocol.md#rgbpx): aqdctl reads it with
-the OCTO's code. Only the colour gradient (`0x21`) was seen on this device.
-It was recorded with its rotation speed, reverse flags and limits. The
-other effects are **assumed** from the OCTO. How the device numbers the
-data sources an effect can follow is **open**: no recording set one.
-Coldplate writes only "no source" (`0xFFFF`).
+the OCTO's code. The colour gradient (`0x21`) was recorded by aqdctl with
+its rotation speed, reverse flags and limits. HighFlowNext's reports hold
+all 24 effects Coldplate knows, stored on a device and read back: `0x01` to
+`0x18` (there is no `0x06`) and `0x21`. Their parameters are **assumed**
+from the OCTO.
+
+Data sources an effect can follow, from HighFlowNext. The OCTO's numbers
+differ (its sound is `0x25`). Coldplate writes only "no source" (`0xFFFF`).
+
+| Value | Source | Evidence |
+|---|---|---|
+| 0 | flow | in a report |
+| 1 | internal temperature | in a report |
+| 2, 3 | external temperature, conductivity | its code |
+| 4 | water quality | in a report |
+| 5 | power dissipation | its code |
+| 6 to 13 | software sensors 1 to 8 | its code |
+| `0x1C` | sound | in a report |
 
 ### System
 
@@ -248,8 +274,8 @@ while the output is in mode 3, 4 or 5.
 | `0x001..0x002` | see above |
 | `0x005`, `0x007..0x008`, `0x00B..0x00E` | |
 | `0x011..0x014` | `02 BC 02 58`: 700 and 600 |
-| `0x026`, `0x05A`, `0x28C`, `0x28E..0x291` | |
-| `0x296..0x299` | `00 00 00 96` |
+| `0x026`, `0x05A`, `0x28C`, `0x28E..0x28F` | |
+| `0x296` | 0 |
 | `0x29C`, `0x2A7` | |
 
 So are the unknown bits above. The alarm screen of aqdctl's
@@ -310,5 +336,5 @@ Coldplate does not use it. **reported**, *read*.
 
 - whether the save command keeps settings and names through a power loss
 - a write of any alarm limit, and of an LED data source
-- the effects other than the colour gradient on this device
+- the alarm byte `0x74` while an alarm is raised
 - the unknown bytes and bits listed above

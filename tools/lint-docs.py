@@ -34,6 +34,7 @@ BUDGETS = {
     "docs/devices/quadro-protocol.md": 550,
     "docs/devices/d5next-protocol.md": 300,
     "docs/devices/aquaero-protocol.md": 400,
+    "docs/devices/leakshield-protocol.md": 300,
     "docs/devices/adding-a-device.md": 350,
 }
 SKIPPED = {"CHANGELOG.md", "THIRD-PARTY-NOTICES.md"}

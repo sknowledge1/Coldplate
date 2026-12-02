@@ -1,0 +1,76 @@
+# LEAKSHIELD USB protocol
+
+How the LEAKSHIELD (USB ID `0c70:f014`) talks over USB. Coldplate has never
+been connected to one. The facts come from other projects:
+
+| Source | Licence | What |
+|---|---|---|
+| the kernel's `aquacomputer_d5next` driver | GPL-2.0-or-later | status report layout, the choice of interface |
+| [aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon), the out-of-tree driver | GPL-2.0-or-later | the feed packet |
+| [lnleakshield](https://github.com/looncraz/lnleakshield) | none, so facts only | report length, pressure and volume change; read from its author's device |
+| [aquacomputer_leakshield-update](https://github.com/alexth4ef9/aquacomputer_leakshield-update) | MIT | how often a feed is sent |
+
+Evidence levels as in `docs/devices/d5next-protocol.md`. Everything here
+is **reported**. Numbers are big-endian; offsets count from the report ID
+byte.
+
+## What Coldplate does with it
+
+| Command | What it does |
+|---|---|
+| `coldplatectl leakshield status` | reads the status report |
+| `coldplatectl leakshield feed --rpm N --flow L` | sends the feed packet, once or every 10 s |
+
+The service and the window do not use it.
+
+## Interfaces
+
+The device shows two HID interfaces. One acts as a keyboard. The kernel
+driver takes the other, whose interface protocol is 0; Coldplate does the
+same.
+
+## Status report `0x01`
+
+Interrupt IN, 820 bytes (lnleakshield). The kernel needs at least 315.
+
+| Offset | Size | Meaning | Source |
+|---|---|---|---|
+| 101 | 2 | pump speed the computer sent, rpm; `0x7FFF` = none | kernel |
+| 111 | 2 | flow the computer sent, 0.1 l/h; `0x7FFF` = none | kernel |
+| 265 | 2 | temperature 1, 0.01 °C | kernel |
+| 285 | 2 | pressure, corrected for air pressure, 0.1 mbar, signed | both |
+| 287 | 2 | temperature 2, 0.01 °C | both |
+| 291, 293, 295 | 2 each | pressure minimum, target, maximum, 0.1 mbar | kernel |
+| 305 | 2 | pressure change, 0.1 mbar/min, signed | lnleakshield |
+| 307 | 2 | volume change, ml/h, signed | lnleakshield |
+| 311 | 2 | reservoir filled, ml | both |
+| 313 | 2 | reservoir volume, ml | both |
+
+The kernel reads minimum, target and maximum unsigned. Coldplate reads them
+signed: the two agree below 3276.7 mbar.
+
+## Feed packet
+
+The LEAKSHIELD judges the pressure better when it knows the pump speed and
+the flow. The computer sends them as USB bulk OUT to endpoint 2, not through
+hidraw. 51 bytes:
+
+| Offset | Size | Meaning |
+|---|---|---|
+| 0 | 1 | `0x04` |
+| 1 | 2 | pump speed, rpm |
+| 3 | 2 | flow, 0.1 l/h |
+| 5 to 32 | 2 each | further values, always `0x7FFF` |
+| 33 | 1 | unit of the pump speed: `0x03` rpm, `0x00` when none is sent |
+| 34 | 1 | unit of the flow: `0x0C` dl/h, `0x00` when none is sent |
+| 35 to 48 | 1 each | `0x00` |
+| 49 | 2 | CRC-16/USB over bytes 0 to 48 |
+
+| Behaviour | Source |
+|---|---|
+| A value sent as `0x7FFF` means none; the device keeps the last real one for 5 minutes | out-of-tree driver |
+| aquacomputer_leakshield-update sends pump speed and flow alternately every 10 s | its script |
+
+The checksum includes byte 0, unlike the OCTO's reports. Neither source
+names the USB interface that holds endpoint 2. Coldplate looks it up in the
+device's descriptors and sends nothing if no bulk OUT endpoint 2 is listed.

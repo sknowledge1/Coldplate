@@ -60,8 +60,9 @@ Everything else: the [user guide](docs/user-guide.md).
 | **OCTO** | ✅ Fan and pump control, tested on firmware 1021 |
 | QUADRO, high flow NEXT, farbwerk 360 | 🧪 Settings from the command line, built from [other projects' work](CREDITS.md) and not yet tested on real hardware. Sensors the Linux kernel reads can be shown and logged. |
 | D5 NEXT | 🧪 Readings and settings from the command line, only read. Sensors the kernel reads can be shown and logged. |
-| aquaero | 🧪 PWM or DC per output from the command line. Sensors the kernel reads can be shown and logged. |
-| LEAKSHIELD and others | 🟡 Recognised. Sensors the Linux kernel reads can be shown and logged. |
+| aquaero | 🧪 PWM or DC per output and a direct speed from the command line. Sensors the kernel reads can be shown and logged. |
+| LEAKSHIELD | 🧪 Readings and a pump speed and flow feed from the command line. Sensors the kernel reads can be shown and logged. |
+| Others | 🟡 Recognised. Sensors the Linux kernel reads can be shown and logged. |
 
 Tested on real hardware: [TESTED.md](TESTED.md). Not built yet:
 [the user guide](docs/user-guide.md#not-there-yet).

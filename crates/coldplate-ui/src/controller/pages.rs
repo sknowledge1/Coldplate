@@ -1423,6 +1423,30 @@ impl Controller {
             .min(self.pages.pages.len().saturating_sub(1))
     }
 
+    pub(super) fn follow_renamed_sensors(&mut self) {
+        let current: Vec<&str> = self
+            .host_sensors
+            .iter()
+            .map(|sensor| sensor.id.as_str())
+            .collect();
+        let rename = |id: &str| {
+            let bare = id.strip_prefix("host/")?;
+            (!current.contains(&bare))
+                .then(|| coldplate_engine::host::renamed(id, &current))
+                .flatten()
+        };
+        let Ok(mut pages) = serde_json::to_value(&self.pages.pages) else {
+            return;
+        };
+        if !coldplate_engine::host::rename_in_json(&mut pages, &rename) {
+            return;
+        }
+        if let Ok(pages) = serde_json::from_value(pages) {
+            self.pages.pages = pages;
+            self.save_pages();
+        }
+    }
+
     fn save_pages(&mut self) {
         if let Err(error) = self.pages.save() {
             self.problem(&trf("Cannot save the overview pages: {0}", &[&error]));

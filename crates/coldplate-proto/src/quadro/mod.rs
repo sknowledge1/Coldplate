@@ -1,18 +1,20 @@
 // Parts of this file are derived from open-aqua (https://github.com/lamba92/open-aqua,
 // commit ac7ca99), Copyright Lamberto Basti, licensed under the Apache License 2.0.
 
+mod names;
 mod setting;
 mod settings;
 mod status;
 
 use std::fmt;
 
+pub use names::{NameSlot, Names, NamesError, ParseNameSlotError};
 pub use setting::{Kind, ParseSettingError, Setting};
-pub use settings::{Difference, Settings, ValueError};
-pub use status::{FanStatus, Status};
+pub use settings::{Difference, Settings, SettingsError, ValueError};
+pub use status::{FanStatus, STATUS_REPORT_MIN_LEN, Status};
 
 pub use crate::octo::{
-    CurvePoint, ParseError, ParseValueError, SAVE_REPORT, SettingsError, SoftwareSensor,
+    CurvePoint, MAX_NAME_LEN, NameError, ParseError, ParseValueError, SAVE_REPORT, SoftwareSensor,
     Temperature, TemperatureSensor,
 };
 
@@ -20,39 +22,48 @@ pub const USB_VENDOR_ID: u16 = 0x0c70;
 pub const USB_PRODUCT_ID: u16 = 0xf00d;
 
 pub const STATUS_REPORT_ID: u8 = 0x01;
-pub const STATUS_REPORT_LEN: usize = 165;
 
 pub const SETTINGS_REPORT_ID: u8 = 0x03;
 pub const SETTINGS_REPORT_LEN: usize = 961;
 
+pub const NAMES_REPORT_ID: u8 = 0x08;
+pub const NAMES_REPORT_LEN: usize = 1013;
+
 pub const PUMP_FLOOR: i32 = 2_000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Fan(u8);
+macro_rules! index_type {
+    ($name:ident, $count:expr) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub struct $name(u8);
 
-impl Fan {
-    pub const COUNT: usize = 4;
+        impl $name {
+            pub const COUNT: usize = $count;
 
-    pub fn new(index: usize) -> Option<Self> {
-        (index < Self::COUNT).then_some(Self(index as u8))
-    }
+            pub fn new(index: usize) -> Option<Self> {
+                (index < Self::COUNT).then_some(Self(index as u8))
+            }
 
-    pub fn from_number(number: usize) -> Option<Self> {
-        number.checked_sub(1).and_then(Self::new)
-    }
+            pub fn from_number(number: usize) -> Option<Self> {
+                number.checked_sub(1).and_then(Self::new)
+            }
 
-    pub fn index(self) -> usize {
-        usize::from(self.0)
-    }
+            pub fn index(self) -> usize {
+                usize::from(self.0)
+            }
 
-    pub fn number(self) -> usize {
-        self.index() + 1
-    }
+            pub fn number(self) -> usize {
+                self.index() + 1
+            }
 
-    pub fn all() -> impl Iterator<Item = Self> {
-        (0..Self::COUNT).map(|index| Self(index as u8))
-    }
+            pub fn all() -> impl Iterator<Item = Self> {
+                (0..Self::COUNT).map(|index| Self(index as u8))
+            }
+        }
+    };
 }
+
+index_type!(Fan, 4);
+index_type!(LedController, 8);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PumpRisk {

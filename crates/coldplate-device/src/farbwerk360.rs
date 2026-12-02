@@ -5,7 +5,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use coldplate_proto::farbwerk360::{
-    SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_LEN,
+    SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN,
     Settings, SettingsError, Status, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
 use coldplate_proto::octo::ParseError;
@@ -14,7 +14,7 @@ use crate::hidraw::{self, Hidraw};
 
 pub const SAVE_DELAY: Duration = crate::octo::SAVE_DELAY;
 
-const READ_BACK_DELAY: Duration = Duration::from_millis(150);
+const READ_BACK_DELAY: Duration = crate::hidraw::CONTROL_SPACING;
 
 #[derive(Debug)]
 pub enum Error {
@@ -65,9 +65,9 @@ impl Farbwerk360 {
     }
 
     pub fn open_read_write(path: impl Into<PathBuf>) -> io::Result<Self> {
-        Ok(Self {
-            hid: Hidraw::open_read_write(path)?,
-        })
+        let hid = Hidraw::open_read_write(path)?;
+        hid.hold()?;
+        Ok(Self { hid })
     }
 
     pub fn path(&self) -> &Path {
@@ -80,7 +80,7 @@ impl Farbwerk360 {
             let Some(report) = self.hid.read_input_report(left)? else {
                 break;
             };
-            if report.first() == Some(&STATUS_REPORT_ID) && report.len() == STATUS_REPORT_LEN {
+            if report.first() == Some(&STATUS_REPORT_ID) && report.len() >= STATUS_REPORT_MIN_LEN {
                 return Ok(report);
             }
         }

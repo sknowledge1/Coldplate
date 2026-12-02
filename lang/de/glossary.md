@@ -114,6 +114,8 @@ are changed where they differ.
 | temperature sensor | der Temperatursensor | |
 | software sensor | der Softwaresensor | a sensor of the device fed by the service with a value from the computer |
 | flow | der Durchfluss | „Durchfluss in“, „Impulse pro Liter“ |
+| pressure (coolant) | der Druck | LEAKSHIELD: „Druck“, „Solldruck“ |
+| reservoir | der Ausgleichsbehälter | „Füllmenge des Ausgleichsbehälters“ |
 | temperature | die Temperatur | |
 | target temperature | die Solltemperatur | the value a target controller holds |
 | startup temperature | die Starttemperatur | where a curve begins; “Start” on the curve: „Start“ |

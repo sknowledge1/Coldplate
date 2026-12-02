@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
 use coldplate_device::d5next::D5Next;
+use coldplate_i18n::trf;
 use coldplate_proto::d5next::{Channel, Settings, Status};
 
 use crate::{CommandResult, STATUS_TIMEOUT, print, save_file};
@@ -76,6 +77,20 @@ fn status() -> CommandResult {
     if let Some(coolant) = status.coolant_centidegrees {
         writeln!(text, "Coolant:           {:>7} °C", centi(coolant))?;
     }
+    if let Some(flow) = status.flow_decilitres_per_hour {
+        // i18n: printed by coldplatectl d5next status; {0} is a flow such as 120.5
+        let line = trf("Flow: {0} l/h", &[&format!("{}.{}", flow / 10, flow % 10)]);
+        writeln!(text, "{line}")?;
+    }
+    // i18n: printed by coldplatectl d5next status; {0} and {1} are voltages such as 12.10 and 5.04
+    let line = trf(
+        "Supply voltage: {0} V (12 V), {1} V (5 V)",
+        &[
+            &centi(status.supply_12v_centivolts),
+            &centi(status.supply_5v_centivolts),
+        ],
+    );
+    writeln!(text, "{line}")?;
     for (index, sensor) in status.software_sensors.iter().enumerate() {
         if let Some(temperature) = sensor {
             writeln!(
@@ -141,12 +156,13 @@ fn entries(settings: &Settings) -> Vec<(String, String)> {
                 ),
             ));
         }
+        if let Some(on) = setup.hold_minimum {
+            entries.push((format!("{key}.hold-minimum-power"), on_off(on)));
+        }
+        if let Some(on) = setup.start_boost {
+            entries.push((format!("{key}.start-boost"), on_off(on)));
+        }
         entries.extend([
-            (
-                format!("{key}.hold-minimum-power"),
-                on_off(setup.hold_minimum),
-            ),
-            (format!("{key}.start-boost"), on_off(setup.start_boost)),
             (
                 format!("{key}.minimum-power"),
                 format!("{} %", centi(setup.minimum_centipercent)),

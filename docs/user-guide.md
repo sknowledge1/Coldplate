@@ -107,6 +107,42 @@ an administrator password through `pkexec`. The AppImage's
 not found after a few seconds, unplug it and plug it in again. For the
 Flatpak, see [The Flatpak](#the-flatpak).
 
+The rule serves only whoever sits at the computer (`uaccess`). A service
+without a desktop session, one that keeps running after logout, or one of
+another user cannot open the device again after it restarts. For these, let
+a group in as well:
+
+```sh
+sudo groupadd coldplate
+sudo usermod -aG coldplate "$USER"          # then log in again
+sudo packaging/udev/install-udev-rule.sh --group coldplate
+```
+
+The script adds `GROUP="coldplate", MODE="0660"` to both lines of the
+rule; without `--group` the rule stays as it is. Without the source tree,
+add the same by hand to both lines of `/etc/udev/rules.d/70-coldplate.rules`.
+Source: the note in liquidctl's `extra/linux/generate-uaccess-udev-rules.py`.
+
+## Running alongside other fan programs
+
+CoolerControl, fan2go, fancontrol and liquidctl set an OCTO fan by writing
+its `pwmN` file. Each time, the kernel driver `aquacomputer_d5next` sends
+the whole settings report and saves it on the device. With
+`--direct-access`, liquidctl writes the report itself, without saving.
+
+| What happens | What Coldplate does |
+|---|---|
+| Another program writes and saves | The status report shows other saved settings within about a second. Coldplate compares them with the active profile, as after a restart. The event log names the fan programs it finds running. |
+| Another program writes without saving | The settings are read again every 5 seconds, so the window shows them. The event log says so, at most once a minute. |
+| The profile is put back | At most three times in ten minutes; then Coldplate asks instead, so two programs do not take turns. Set it on the Service page. |
+| Programs it names | `coolercontrold`, `fan2go`, `fancontrol` and `liquidctl` by process name, and programs of your own user holding the OCTO's `hidraw` node. |
+
+Let one program own each device. A program that sets a fan every second
+through the driver also saves every second. Readings through the driver, as
+`sensors` shows them, keep working beside Coldplate. Source:
+`aqc_send_ctrl_data` in the kernel's `aquacomputer_d5next.c`, and
+`aquacomputer.py` in liquidctl.
+
 ## The service
 
 - The kernel's `aquacomputer_d5next` driver keeps working, so `sensors`
@@ -240,11 +276,12 @@ on real hardware (see [TESTED.md](../TESTED.md)). Each prints a line saying
 so before it writes anything.
 
 ```sh
-coldplatectl quadro status|get|set|dump|restore
+coldplatectl quadro status|get|set|name|dump|restore
 coldplatectl highflow status|get|set|name|dump|restore|reset-volume
 coldplatectl farbwerk360 status|get|set|dump|restore
 coldplatectl d5next status|get|dump          # only reads
-coldplatectl aquaero get|set                 # PWM or DC per output
+coldplatectl aquaero get|set|speed           # PWM or DC per output; speed is not stored
+coldplatectl leakshield status|feed          # feed sends pump speed and flow
 ```
 
 | Device | Safety |
@@ -252,8 +289,9 @@ coldplatectl aquaero get|set                 # PWM or DC per output
 | QUADRO | Any output may drive a pump. So `set` and `restore` refuse a minimum, maximum or fallback power, a power preset or a curve point below 20 %, and switching off "hold minimum power", unless `--force` is given. |
 | high flow NEXT | Changing the signal output, a USB current above 500 mA, or an alarm that would be raised at once needs `--force`. |
 | D5 NEXT | It drives a pump, so Coldplate only reads it for now. |
-| aquaero | Switching an output to DC needs `--force`, since a pump or fan that needs PWM can stop. |
+| aquaero | Switching an output to DC needs `--force`, since a pump or fan that needs PWM can stop. `speed` below 100 % needs `--force`: an output may drive a pump. |
 
 The protocol notes are in `docs/devices/quadro-protocol.md`,
 `docs/devices/highflow-protocol.md`, `docs/devices/farbwerk360-protocol.md`,
-`docs/devices/d5next-protocol.md` and `docs/devices/aquaero-protocol.md`.
+`docs/devices/d5next-protocol.md`, `docs/devices/aquaero-protocol.md` and
+`docs/devices/leakshield-protocol.md`.

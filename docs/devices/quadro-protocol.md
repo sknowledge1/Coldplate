@@ -2,16 +2,24 @@
 
 How the QUADRO fan controller talks over USB, and how well each fact is
 established. USB ID `0c70:f00d`. Coldplate has not yet seen a QUADRO. Every
-fact comes from [open-aqua](https://github.com/lamba92/open-aqua) (commit
-`ac7ca99`): its code, its notes (`docs/devices/SPECIFICATIONS.md`) and its
-issues. Or it is carried over from the OCTO
+fact comes from one of the projects below, or is carried over from the OCTO
 ([octo-protocol.md](octo-protocol.md)). "The Windows software" is the
 manufacturer's own program for the device.
 
+| Source | Licence | Firmware it ran on | What it adds |
+|---|---|---|---|
+| [open-aqua](https://github.com/lamba92/open-aqua), commit `ac7ca99` | Apache-2.0 | 1033, 1034 (its users) | the first layout Coldplate followed; issues |
+| [aquacontrol](https://github.com/stefanriegel/aquacontrol) | MIT | 1033 | tested on a device: writes, save, power cut; names report |
+| [acm-quadro](https://github.com/roadhero/acm-quadro) | MIT | 1034 | tested on a device: writes, save, power cycle, names |
+| [quadroctl](https://github.com/TimSC/quadroctl) | BSD-3-Clause | 1033 | report layout notes |
+| [aquacomputer-quadro-control](https://github.com/leoratte/aquacomputer-quadro-control) | GPL-3.0 | 1028 | settings layout; a factory settings capture |
+| [liquidctl](https://github.com/liquidctl/liquidctl) | GPL-3.0-or-later | not stated | status report length |
+| kernel driver `aquacomputer_d5next` and its [out-of-tree repository](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon) | GPL-2.0-or-later | 1028 | limits; captures of each report |
+
 | Evidence | Meaning |
 |---|---|
-| **reported** | from open-aqua's code or notes; not yet seen on Coldplate's hardware |
-| **assumed** | not reported either, but worked out from the OCTO, whose layout the reported parts follow byte for byte; the words after it say what it rests on |
+| **reported** | from the sources above; not yet seen on Coldplate's hardware |
+| **assumed** | not reported, but worked out from the OCTO, whose layout the reported parts follow byte for byte |
 | **open** | not known |
 
 All multi-byte numbers are big-endian. Offsets count from the report ID
@@ -19,21 +27,12 @@ byte.
 
 ## What users of open-aqua confirmed
 
-open-aqua calls its QUADRO support "full protocol and limits support". What
-its users said:
-
 | Topic | What happened | Source |
 |---|---|---|
-| Readings | **confirmed** by one user: speed, power, voltage and current of all four fans, the temperature sensors and the flow matched the Windows software | issue #8, firmware 1033 |
-| Reading the settings | crashed: fan 1 held mode 4. open-aqua then took modes 3 to 6 as "use the settings of fan 1 to 4", as on the OCTO. The user had guessed a mode bound to a temperature sensor; which it is was never checked on the device | issue #8; commit `1925e8b` |
-| Writing | **claimed, not confirmed**. A fan could not be set to a fixed 100 %. Put down to the Windows build losing quotes on the engine's command line | issue #2 (Windows, firmware 1034); commit `5b7ed66` |
-| Writing | **claimed, not confirmed**. The same failure, put down to reading the settings report one byte too long | issue #17 (Linux, firmware 1034); commit `183316a` |
-
-Both issues were closed without the reporters saying the fix worked. The
-Linux user said open-aqua 1.0.1 had worked. That version read 962 bytes and
-wrote all 962 back, with the checksum at offset 959. That is its place in a
-961-byte report. Later versions put it in the last two of the 962 bytes, and
-those writes failed. Since `183316a` open-aqua reads and writes 961 bytes.
+| Readings | **confirmed** by one user: fans, temperature sensors and flow matched the Windows software | issue #8, firmware 1033 |
+| Reading the settings | crashed: fan 1 held mode 4, which open-aqua did not know | issue #8; commit `1925e8b` |
+| Writing | a fan could not be set to a fixed 100 % | issue #2 (Windows, firmware 1034) |
+| Writing | "Verification failed" for two owners. open-aqua put #17 down to reading 962 bytes and writing the checksum in the wrong place | issues #11 and #17 (Linux, firmware 1034); commit `183316a` |
 
 ## Interfaces and checksum
 
@@ -42,87 +41,148 @@ As on the [OCTO](octo-protocol.md#interfaces) (**reported**):
 | Item | Use |
 |---|---|
 | interface 0 | vendor specific, bulk OUT `0x02`: software sensor values |
-| interface 1 | HID: status, settings and the save command |
+| interface 1 | HID: status, settings, names and the save command |
 | checksum | CRC-16/USB over everything between the first byte and the last two, which hold it |
 
 ## Status report `0x01`
 
-Interrupt IN, 165 bytes, about once a second (**reported**; confirmed by
-the user of issue #8 except where marked).
+Interrupt IN, about once a second (**reported**). Its length depends on the
+firmware:
+
+| Length | Firmware | Source |
+|---|---|---|
+| 165 | not known | open-aqua expects this many |
+| 188 | 1028 | kernel repository capture |
+| 220 | 1033, 1034 | aquacontrol, quadroctl, acm-quadro, liquidctl |
+
+Coldplate takes any report from 161 bytes (`0xA1`) on, the end of fan 4's
+speed. The kernel driver does the same. Fields past the end are left out.
 
 | Offset | Size | Meaning |
 |---|---|---|
-| `0x03` | | serial number, as on the OCTO: **open** |
-| `0x0D` | 2 | firmware version (1033 and 1034 seen by open-aqua's users) |
-| `0x14` .. `0x1F` | | counters, as on the OCTO: **open** |
-| `0x34` + 2n | 2 | temperature sensor n (0..3), 0.01 °C, signed; `0x7FFF` = not connected |
-| `0x3C` + 2n | 2 | software sensor n (0..15), same encoding (not confirmed) |
-| `0x5C` + n | 1 | unit of software sensor n (not confirmed) |
-| `0x6E` | 2 | flow, 0.1 l/h |
-| `0x70` + 13n | 2 each | fan n (0..3): output power 0.01 %, voltage 0.01 V, current mA, electrical power 0.01 W, speed rpm, at +0, 2, 4, 6, 8 |
-| `0x70` + 13n + 12 | 1 | flags; `0x0C` read by open-aqua as a stopped or missing fan (not confirmed) |
+| `0x03` | 4 | serial number |
+| `0x0D` | 2 | firmware version |
+| `0x18` | 4 | power-up count |
+| `0x34` + 2n | 2 | temperature sensor n (0..3), 0.01 °C, signed; `0x7FFF` = not connected (confirmed, issue #8) |
+| `0x3C` + 2n | 2 | software sensor n (0..15), same encoding |
+| `0x5C` + n | 1 | unit of software sensor n |
+| `0x6C` | 2 | 12 V supply, 0.01 V |
+| `0x6E` | 2 | flow, 0.1 l/h (confirmed, issue #8) |
+| `0x70` + 13n | 2 each | fan n (0..3): output power 0.01 %, voltage 0.01 V, current mA, electrical power 0.01 W, speed rpm, at +0, 2, 4, 6, 8 (confirmed, issue #8) |
+| `0x70` + 13n + 12 | 1 | flags |
+| `0xA4` + 8n | 8 | 220 bytes only. Controller n: input offset 0.01 K, output offset 0.01 %, scale ×1000, controller output 0.01 %. The 188-byte report holds something else here: **open** |
+| `0xDB` | 1 | 220 bytes only. Active profile; 1 seen |
+
+The controller output is what the controller asks for. The device maps it
+linearly onto minimum..maximum power (aquacontrol, firmware 1033).
 
 ## Settings report `0x03`
 
 HID feature report, 961 bytes (`0x3C1`), read with GET_REPORT and written
-whole with SET_REPORT (**reported**). What `0x01` holds (the OCTO's
-structure version) is **open**. So Coldplate checks only the length, the
-report ID and the checksum.
+whole with SET_REPORT (**reported**). Coldplate refuses any structure
+version but 3, as it refuses all but 2 on the OCTO.
 
 ### Head
 
-| Offset | Size | Meaning | Evidence |
+| Offset | Size | Meaning | Source |
 |---|---|---|---|
-| `0x06` | 2 | flow sensor pulses per litre | reported |
-| `0x08` | 2 | flow correction factor, 0.01 %, signed | assumed: the OCTO's place, between two reported fields that sit where the OCTO has them |
-| `0x0A` + 2n | 2 | offset of temperature sensor n (0..3), 0.01 °C, signed; open-aqua writes at most ±15 °C | reported |
-| `0x18B` .. | | the rest: RGBpx settings (the QUADRO has one RGBpx port), alarms and the profile | open |
+| `0x01` | 2 | structure version, `00 03` | acm-quadro, kernel repository, leoratte |
+| `0x03` | 1 | aquabus address; Coldplate leaves it alone | kernel repository, leoratte |
+| `0x06` | 2 | flow sensor pulses per litre, 10..1000 | kernel driver limits |
+| `0x08` | 2 | flow correction, 0.01 %; signed is **assumed** | kernel repository, leoratte |
+| `0x0A` + 2n | 2 | offset of temperature sensor n (0..3), 0.01 K, signed, ±15 K | kernel driver limits |
+| `0x18A` | 1 | RGBpx strip brightness | kernel repository, aquacontrol |
+| `0x18B` | 2 | strip flags: `0x0002` = off | aquacontrol, confirmed by eye |
+| `0x18D` + 70n | 70 | LED controller n (0..7) | aquacontrol |
+| `0x3BD` | 1 | profile | kernel repository, aquacontrol |
+| `0x3BF` | 2 | checksum | all |
+
+The Windows software's profile backups hold the settings padded with zeros
+to 1013 bytes (acm-quadro).
 
 ### Per-fan setup
 
 Four 9-byte records, fan n (0..3) at `0x12 + 9n` (**reported**), as on the
 OCTO:
 
-| Offset | Size | Meaning |
-|---|---|---|
-| +0 | 1 | flags: bit 0 hold minimum power, bit 1 use start boost |
-| +1 | 2 | minimum power, 0.01 % |
-| +3 | 2 | maximum power, 0.01 % |
-| +5 | 2 | fallback power, 0.01 % |
-| +7 | 2 | maximum speed for charts, rpm (open-aqua leaves it as it is) |
+| Offset | Size | Meaning | Factory value |
+|---|---|---|---|
+| +0 | 1 | flags: bit 0 hold minimum power, bit 1 start boost | `0x02` |
+| +1 | 2 | minimum power, 0.01 % | 5 % |
+| +3 | 2 | maximum power, 0.01 % | 100 % |
+| +5 | 2 | fallback power, 0.01 % | 100 % |
+| +7 | 2 | maximum speed for charts, rpm | 2000 |
+
+Start boost on a fan without a speed signal can hold it at 100 % whatever
+its controller asks for (quadroctl).
 
 ### Per-channel controller
 
 Four 85-byte blocks at `0x37 0x8C 0xE1 0x136`, the mode byte before each
-(**reported**, except where marked).
+(**reported**).
 
-| Offset | Size | Meaning |
-|---|---|---|
-| base − 1 | 1 | mode: 0 power preset, 1 target temperature, 2 curve, 3..6 use the settings of fan 1..4. Mode 4 was seen on a device (issue #8); its meaning, and 3, 5 and 6, rest on the OCTO's numbering |
-| +0x00 | 2 | power preset, 0.01 % |
-| +0x02 | 2 | controller source: 0..3 temperature sensor 1..4, 4 the flow sensor, 5..20 software sensor 1..16, `0xFFFF` none |
-| +0x04 | 2 | target temperature, 0.01 °C, signed |
-| +0x06 .. +0x11 | 12 | the controller's factors and times. **assumed** as on the OCTO: factor P, I, D, reset time (0.1 s), hysteresis (0.01 K), then a word of unknown use |
-| +0x12 | 2 | curve startup temperature, 0.01 °C, signed |
-| +0x14 + 2i | 2 | curve point i (0..15) temperature, 0.01 °C, signed |
-| +0x34 + 2i | 2 | curve point i (0..15) controller output, 0.01 % |
+| Offset | Size | Meaning | Factory value |
+|---|---|---|---|
+| base − 1 | 1 | mode: 0 power preset, 1 target temperature, 2 curve, 3..6 use the settings of fan 1..4 | 0 |
+| +0x00 | 2 | power preset, 0.01 % | 100 % |
+| +0x02 | 2 | source: 0..3 temperature sensor 1..4, 4 flow, 5..20 software sensor 1..16, `0xFFFF` none | `0xFFFF` |
+| +0x04 | 2 | target temperature, 0.01 °C, signed | 35.00 °C |
+| +0x06 | 2 | factor P | 1400 |
+| +0x08 | 2 | factor I | 1200 |
+| +0x0A | 2 | factor D | 0 |
+| +0x0C | 2 | reset time, 0.1 s (named "D2" by leoratte) | 4.0 s |
+| +0x0E | 2 | hysteresis, 0.01 K | 0.20 K |
+| +0x10 | 2 | **open** | 1 |
+| +0x12 | 2 | curve startup temperature, 0.01 °C, signed | |
+| +0x14 + 2i | 2 | curve point i (0..15) temperature, 0.01 °C, signed | |
+| +0x34 + 2i | 2 | curve point i (0..15) output, 0.01 % | |
 
-open-aqua writes temperatures from -50 to 150 °C and percentages from 0 to
-100 %. It writes `0xFFFF` as the source when a fan follows another.
-Coldplate leaves the source as it is, as on the OCTO.
+| Fact | Source |
+|---|---|
+| order of the controller words | aquacontrol, kernel repository, leoratte |
+| modes 3..6 follow fan 1..4 | leoratte names them so; a backup of the Windows software holds fan 2 in mode 5 (aquacontrol) |
+| factory values; flow pulses 169, strip brightness 255 | leoratte's factory capture, firmware 1028 |
 
 ### Saving
 
 The same 11 bytes as on the OCTO: `02 00 00 00 02 00 00 00 00 34 C6`.
-open-aqua sends them as feature report `0x02` with SET_REPORT straight
-after the settings (**reported**). The OCTO's Windows software sends them
-as an output report. Whether a QUADRO keeps saved settings through a power
-loss is **open**. The user of issue #17 said 1.0.1 worked, but not that a
-change survived one.
+Coldplate sends them as feature report `0x02`, 3.8 s after the settings
+were written and read back.
 
-## Names report
+| Firmware | Save sent as | Kept through a power cut | Source |
+|---|---|---|---|
+| 1028 | output report | not reported | leoratte |
+| 1033 | feature report | yes, power-up count 220 → 221 | aquacontrol |
+| 1034 | output report | yes | acm-quadro |
 
-**open**. open-aqua does not read or write names on any device.
+Without the save a QUADRO may change nothing visible. In aquacontrol's
+test, a written report read back intact. The LEDs kept their colour until
+the save.
+
+### aquabus
+
+A QUADRO connected to an aquaero by aquabus stores what is written, but
+does not act on it. Sources: aquacomputer_d5next-hwmon issue #113,
+CoolerControl issue 607. `coldplatectl quadro set` and `restore --apply`
+warn when an aquaero is connected.
+
+## Names report `0x08`
+
+HID feature report, 1013 bytes: structure version `00 03`, 42 slots of 24
+bytes from byte 3, checksum at 1011 (**reported**: aquacontrol, acm-quadro,
+quadroctl). A name holds at most 23 ASCII characters.
+
+| Slots | Name of |
+|---|---|
+| 0..3 | fan 1..4 |
+| 4..7 | empty |
+| 8..15 | LED controller 1..8 |
+| 16 | flow sensor |
+| 17..20 | temperature sensor 1..4 |
+| 23 | RGBpx strip |
+| 24..39 | software sensor 1..16 |
+
+quadroctl numbers the slots from 1.
 
 ## Software sensor packet `0x04`
 
@@ -139,12 +199,15 @@ does not send it yet.
 
 ## What Coldplate does with it
 
-`coldplatectl quadro` has `status`, `get`, `set`, `dump` and `restore`. It
-warns that its QUADRO support is not yet tested on real hardware. Every
-change reads the settings from the device first. It changes only the bytes
-asked for, sets the checksum, writes the report, reads it back and compares
-it byte for byte. Then, unless `--no-save` is given, it waits 3.8 s and
-sends the save.
+`coldplatectl quadro` has `status`, `get`, `set`, `name`, `dump` and
+`restore`. It warns that its QUADRO support is not yet tested on real
+hardware. Every change reads the report from the device first. It changes
+only the bytes asked for, sets the checksum, writes the report, reads it
+back and compares it byte for byte. Then, unless `--no-save` is given, it
+waits 3.8 s and sends the save. Names are always saved.
+
+After a fan's power preset changes, `set` watches the status for 4 s. It
+warns when the fan's power does not move.
 
 A QUADRO may drive a pump from any of its four outputs, and Coldplate cannot
 tell which. So `set` and `restore --apply` refuse, unless `--force` is

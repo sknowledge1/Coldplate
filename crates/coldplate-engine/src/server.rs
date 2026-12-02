@@ -23,7 +23,7 @@ use coldplate_proto::octo::{
 
 use crate::audio::Capture;
 use crate::desktop::{self, Asked, Desktop};
-use crate::host::HostSensor;
+use crate::host::{HWMON_ROOT, HostSensor, Reader};
 use crate::hotkeys::{Keys, Report};
 use crate::session::{Port, Session};
 use crate::sleep::Sleep;
@@ -221,6 +221,7 @@ impl Hub {
 struct OctoPort {
     octo: Octo,
     bulk: OctoBulk,
+    node: PathBuf,
 }
 
 impl OctoPort {
@@ -246,7 +247,8 @@ impl OctoPort {
             firmware: info.firmware,
             hardware: info.hardware,
         };
-        Ok(Some((Self { octo, bulk }, info)))
+        let node = node.clone();
+        Ok(Some((Self { octo, bulk, node }, info)))
     }
 }
 
@@ -288,6 +290,10 @@ impl Port for OctoPort {
     ) -> Result<(), DeviceError> {
         Ok(self.bulk.send_overrides(overrides)?)
     }
+
+    fn holders(&mut self) -> Vec<String> {
+        crate::host::holders_of(&self.node)
+    }
 }
 
 pub struct Service {
@@ -295,6 +301,11 @@ pub struct Service {
     hub: Hub,
     commands: Receiver<Command>,
     host: Vec<HostSensor>,
+    reader: Reader,
+    octo_node: Option<PathBuf>,
+    hwmon_layout: Vec<(String, PathBuf)>,
+    layout_settling: bool,
+    rediscover_due: bool,
     stop: Arc<AtomicBool>,
     port: Option<OctoPort>,
     waiting_for: Option<String>,
@@ -358,11 +369,18 @@ impl Service {
         stop: Arc<AtomicBool>,
     ) -> Self {
         let now = Instant::now();
+        let mut reader = Reader::default();
+        reader.set(&host);
         Self {
             session,
             hub: Hub::default(),
             commands,
             host,
+            reader,
+            octo_node: None,
+            hwmon_layout: crate::host::hwmon_layout(Path::new(HWMON_ROOT)),
+            layout_settling: false,
+            rediscover_due: false,
             stop,
             port: None,
             waiting_for: None,
@@ -563,6 +581,10 @@ impl Service {
                     "OCTO {0} connected (firmware {1})",
                     &[&end_of(&info.serial), &info.firmware],
                 ));
+                if self.octo_node.as_ref() != Some(&port.node) {
+                    self.octo_node = Some(port.node.clone());
+                    self.rediscover_due = true;
+                }
                 self.port = Some(port);
                 self.waiting_for = None;
                 self.last_status = now;
@@ -615,7 +637,7 @@ impl Service {
         };
         match port.octo.read_status_report(POLL) {
             Ok(report) => {
-                if report.len() == STATUS_REPORT_LEN && report[0] == STATUS_REPORT_ID {
+                if report.len() >= STATUS_REPORT_LEN && report[0] == STATUS_REPORT_ID {
                     self.last_status = Instant::now();
                     self.sample(Some(&report));
                     if self.session.take_reopen() {
@@ -687,11 +709,48 @@ impl Service {
         let time = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
-        let host = self.host.iter().map(|sensor| sensor.read().ok()).collect();
+        let host = self.read_host();
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         match self.session.sample(time, report, host, port) {
             Ok(events) => self.hub.broadcast(&events),
             Err(error) => self.lose_device(&error),
+        }
+    }
+
+    fn read_host(&mut self) -> Vec<Option<i64>> {
+        let readings = self.reader.read(&self.host);
+        for (chip, seconds) in &readings.stalled {
+            // i18n: a line of the event log; {0} is the name of a sensor chip of the computer, such as
+            // i18n: drivetemp, {1} a number of seconds
+            self.session.note(&trf(
+                "The sensor chip {0} took longer than half a second to answer; its values are left out for {1} s.",
+                &[chip, seconds],
+            ));
+        }
+        self.rediscover_due |= readings.moved;
+        readings.values
+    }
+
+    fn rediscover(&mut self, tell: bool) {
+        let before = host_sensor_infos(&self.host);
+        self.host = (self.discover)(self.session.monitor());
+        let own = self
+            .port
+            .as_ref()
+            .map(|port| port.node.clone())
+            .or_else(|| Octo::find().ok()?.into_iter().next());
+        if let Some(node) = own {
+            self.host.retain(|sensor| !sensor.on_hidraw(&node));
+        }
+        if let Some((capture, audio)) = &self.audio {
+            self.host
+                .extend(crate::host::audio_sensors(audio, &capture.levels));
+        }
+        self.reader.set(&self.host);
+        let found = host_sensor_infos(&self.host);
+        if tell || found != before {
+            let events = self.session.set_hardware(found);
+            self.hub.broadcast(&events);
         }
     }
 
@@ -753,7 +812,10 @@ impl Service {
                 }
                 drop(lock);
             }
-            Command::Sleep(Sleep::Woke) => self.session.woke(),
+            Command::Sleep(Sleep::Woke) => {
+                self.session.woke();
+                self.rediscover_due = true;
+            }
             Command::Desktop(asked) => self.asked(asked),
         }
     }
@@ -779,21 +841,21 @@ impl Service {
             self.next_look = now + LOOK_INTERVAL;
             let events = self.session.set_seen(seen_devices());
             self.hub.broadcast(&events);
+            let layout = crate::host::hwmon_layout(Path::new(HWMON_ROOT));
+            if layout != self.hwmon_layout {
+                self.hwmon_layout = layout;
+                self.layout_settling = true;
+            } else if std::mem::take(&mut self.layout_settling) {
+                self.rediscover_due = true;
+            }
         }
         let work_begins = !std::mem::replace(&mut self.work_begun, true);
         if self.session.take_rediscover() || work_begins {
             self.follow_audio();
-            let before = host_sensor_infos(&self.host);
-            self.host = (self.discover)(self.session.monitor());
-            if let Some((capture, audio)) = &self.audio {
-                self.host
-                    .extend(crate::host::audio_sensors(audio, &capture.levels));
-            }
-            let found = host_sensor_infos(&self.host);
-            if !work_begins || found != before {
-                let events = self.session.set_hardware(found);
-                self.hub.broadcast(&events);
-            }
+            self.rediscover_due = false;
+            self.rediscover(!work_begins);
+        } else if std::mem::take(&mut self.rediscover_due) {
+            self.rediscover(false);
         }
         if let Some((capture, _)) = &self.audio {
             let problem = capture

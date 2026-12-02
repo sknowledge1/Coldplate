@@ -3,6 +3,10 @@
 #
 # This file must sort before 73-seat-late.rules, which is where udev applies
 # the "uaccess" tag.
+#
+# "uaccess" covers only the user at the local seat. For a headless machine, a
+# lingering service or switched users, install with
+# install-udev-rule.sh --group NAME, which adds GROUP="NAME", MODE="0660".
 
 # HID interface: settings and telemetry reports.
 KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c70", TAG+="uaccess"

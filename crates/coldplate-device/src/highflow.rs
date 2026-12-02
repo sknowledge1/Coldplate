@@ -15,7 +15,7 @@ use crate::hidraw::{self, Hidraw};
 
 pub const SAVE_DELAY: Duration = Duration::from_millis(3800);
 
-const READ_BACK_DELAY: Duration = Duration::from_millis(200);
+const READ_BACK_DELAY: Duration = Duration::from_millis(500);
 
 #[derive(Debug)]
 pub enum Error {
@@ -84,9 +84,9 @@ impl HighFlow {
     }
 
     pub fn open_read_write(path: impl Into<PathBuf>) -> io::Result<Self> {
-        Ok(Self {
-            hid: Hidraw::open_read_write(path)?,
-        })
+        let hid = Hidraw::open_read_write(path)?;
+        hid.hold()?;
+        Ok(Self { hid })
     }
 
     pub fn path(&self) -> &Path {

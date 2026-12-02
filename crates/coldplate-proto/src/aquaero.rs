@@ -3,19 +3,38 @@
 
 use std::fmt;
 
+use coldplate_i18n::{tr, trf};
+
 use crate::hid_descriptor::{self, ReportKind};
 
 pub const USB_VENDOR_ID: u16 = 0x0c70;
 pub const USB_PRODUCT_ID: u16 = 0xf001;
+pub const USB_INTERFACE: u8 = 2;
 
 pub const SETTINGS_REPORT_ID: u8 = 0x0B;
-pub const SETTINGS_REPORT_LEN: usize = 1025;
+pub const SETTINGS_REPORT_LEN: usize = 2707;
+
+pub const COMMAND_REPORT_ID: u8 = 0x06;
+pub const COMMAND_REPORT_LEN: usize = 7;
+pub const SAVE_REPORT: [u8; COMMAND_REPORT_LEN] = [COMMAND_REPORT_ID, 0x00, 0x02, 0, 0, 0, 0];
+const SPEED_COMMAND_FIRST: u8 = 0x64;
+const SPEED_AUTO: u16 = 0xFFFF;
+
+pub const STATUS_REPORT_ID: u8 = 0x01;
+pub const STATUS_MIN_LEN: usize = 871;
+const STRUCTURE_OFFSET: usize = 0x05;
+const FIRMWARE_OFFSET: usize = 0x0B;
+const HARDWARE_OFFSET: usize = 0x0F;
+pub const STRUCTURE_VERSION: u16 = 1200;
+const HARDWARE_AQUAERO_5: u16 = 5600;
+const HARDWARE_AQUAERO_6: u16 = 6000;
 
 pub const OUTPUT_COUNT: usize = 4;
 
 const OUTPUT_MODE_OFFSETS: [usize; OUTPUT_COUNT] = [539, 559, 579, 599];
-const MODE_DC: u8 = 0x00;
+const MODE_SPEED: u8 = 0x01;
 const MODE_PWM: u8 = 0x02;
+const MODE_KNOWN: u8 = MODE_SPEED | MODE_PWM;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputMode {
@@ -24,18 +43,20 @@ pub enum OutputMode {
 }
 
 impl OutputMode {
-    fn byte(self) -> u8 {
-        match self {
-            Self::Dc => MODE_DC,
-            Self::Pwm => MODE_PWM,
+    fn from_byte(byte: u8) -> Option<Self> {
+        if byte & !MODE_KNOWN != 0 {
+            None
+        } else if byte & MODE_PWM != 0 {
+            Some(Self::Pwm)
+        } else {
+            Some(Self::Dc)
         }
     }
 
-    fn from_byte(byte: u8) -> Option<Self> {
-        match byte {
-            MODE_DC => Some(Self::Dc),
-            MODE_PWM => Some(Self::Pwm),
-            _ => None,
+    fn applied_to(self, byte: u8) -> u8 {
+        match self {
+            Self::Dc => byte & !MODE_PWM,
+            Self::Pwm => byte | MODE_PWM,
         }
     }
 
@@ -56,6 +77,36 @@ impl OutputMode {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Model {
+    Aquaero5,
+    Aquaero6,
+}
+
+impl Model {
+    fn from_hardware(version: u16) -> Option<Self> {
+        match version {
+            HARDWARE_AQUAERO_5 => Some(Self::Aquaero5),
+            HARDWARE_AQUAERO_6 => Some(Self::Aquaero6),
+            _ => None,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Aquaero5 => "aquaero 5",
+            Self::Aquaero6 => "aquaero 6",
+        }
+    }
+
+    pub fn can_pwm(self, index: usize) -> bool {
+        match self {
+            Self::Aquaero5 => index == OUTPUT_COUNT - 1,
+            Self::Aquaero6 => index < OUTPUT_COUNT,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsError {
     WrongLength {
         expected: usize,
@@ -63,6 +114,9 @@ pub enum SettingsError {
     },
     DescribedLength {
         expected: usize,
+        found: Option<usize>,
+    },
+    DescribedCommand {
         found: Option<usize>,
     },
     WrongReportId {
@@ -76,50 +130,96 @@ pub enum SettingsError {
         index: usize,
         found: u8,
     },
+    ShortStatus {
+        found: usize,
+    },
+    Structure {
+        found: u16,
+    },
+    UnknownHardware {
+        found: u16,
+    },
+    NoPwm {
+        index: usize,
+        model: Model,
+    },
 }
 
 impl fmt::Display for SettingsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::WrongLength { expected, found } => write!(
-                f,
-                "the aquaero sent a report 0x0b of {found} bytes, but aquacontrol's \
-                 layout is for {expected} bytes"
+        let hex = |byte: u8| format!("{byte:#04x}");
+        let text = match *self {
+            // i18n: error reason; {0} and {1} are byte counts
+            Self::WrongLength { expected, found } => trf(
+                "the aquaero sent a report 0x0b of {0} bytes, not {1}",
+                &[&found, &expected],
             ),
             Self::DescribedLength {
                 expected,
                 found: Some(found),
-            } => write!(
-                f,
-                "this aquaero describes its report 0x0b as {found} bytes, but aquacontrol \
-                 reads and writes {expected}; a shorter write could change settings in a way \
-                 nobody has tried"
-            ),
+            } => {
+                // i18n: error reason; {0} and {1} are byte counts
+                trf(
+                    "this aquaero describes its report 0x0b as {0} bytes, not {1}: its firmware may lay the settings out differently",
+                    &[&found, &expected],
+                )
+            }
             Self::DescribedLength {
                 expected,
                 found: None,
-            } => write!(
-                f,
-                "the length of this aquaero's report 0x0b could not be read from its report \
-                 descriptor, so it cannot be checked against aquacontrol's {expected} bytes"
-            ),
-            Self::WrongReportId { expected, found } => {
-                write!(f, "expected report ID {expected:#04x}, found {found:#04x}")
-            }
-            Self::NoSuchOutput { index } => {
-                write!(
-                    f,
-                    "there is no output{}: the aquaero has output1 to output{OUTPUT_COUNT}",
-                    index + 1
+            } => {
+                // i18n: error reason; {0} is a byte count
+                trf(
+                    "the length of this aquaero's report 0x0b could not be read from its report descriptor, so it cannot be checked against {0} bytes",
+                    &[&expected],
                 )
             }
-            Self::UnknownMode { index, found } => write!(
-                f,
-                "output{} holds {found:#04x} where aquacontrol's layout has {MODE_DC:#04x} \
-                 (DC) or {MODE_PWM:#04x} (PWM)",
-                index + 1
+            // i18n: error reason; {0} is a byte count
+            Self::DescribedCommand { found: Some(found) } => trf(
+                "this aquaero describes its output report 0x06 as {0} bytes, not 7: its firmware may take other commands",
+                &[&found],
             ),
-        }
+            Self::DescribedCommand { found: None } => {
+                // i18n: error reason
+                tr("this aquaero's report descriptor does not give output report 0x06 as 7 bytes")
+            }
+            // i18n: error reason; {0} and {1} are report IDs such as 0x0b
+            Self::WrongReportId { expected, found } => trf(
+                "expected report ID {0}, found {1}",
+                &[&hex(expected), &hex(found)],
+            ),
+            // i18n: error reason; {0} is a number; output1 and output4 are names typed on the command line
+            Self::NoSuchOutput { index } => trf(
+                "there is no output{0}: the aquaero has output1 to output4",
+                &[&(index + 1)],
+            ),
+            // i18n: error reason; {0} is the output's number, {1} a byte such as 0x05
+            Self::UnknownMode { index, found } => trf(
+                "output{0} holds {1}, which sets bits Coldplate does not know (only 0x01 and 0x02)",
+                &[&(index + 1), &hex(found)],
+            ),
+            // i18n: error reason; {0} is a byte count
+            Self::ShortStatus { found } => trf(
+                "the aquaero sent a status report of {0} bytes, shorter than the 871 Coldplate reads",
+                &[&found],
+            ),
+            // i18n: error reason; {0} is a version number such as 1013
+            Self::Structure { found } => trf(
+                "this aquaero's data has structure version {0}; Coldplate writes only to structure version 1200 (firmware 2007 to 2104)",
+                &[&found],
+            ),
+            // i18n: error reason; {0} is a number such as 5600
+            Self::UnknownHardware { found } => trf(
+                "this aquaero gives hardware version {0}; Coldplate writes only to an aquaero 5 (5600) or aquaero 6 (6000)",
+                &[&found],
+            ),
+            // i18n: error reason; {0} is a model name such as "aquaero 5", {1} an output's number
+            Self::NoPwm { index, model } => trf(
+                "the {0} can drive only output4 with PWM, so output{1} stays DC",
+                &[&model.name(), &(index + 1)],
+            ),
+        };
+        f.write_str(&text)
     }
 }
 
@@ -129,13 +229,64 @@ pub fn described_length(descriptor: &[u8]) -> Option<usize> {
     hid_descriptor::report_len(descriptor, ReportKind::Feature, SETTINGS_REPORT_ID)
 }
 
+pub fn check_commands(descriptor: &[u8]) -> Result<(), SettingsError> {
+    match hid_descriptor::report_len(descriptor, ReportKind::Output, COMMAND_REPORT_ID) {
+        Some(COMMAND_REPORT_LEN) => Ok(()),
+        found => Err(SettingsError::DescribedCommand { found }),
+    }
+}
+
 pub fn check_writable(descriptor: &[u8]) -> Result<(), SettingsError> {
     match described_length(descriptor) {
-        Some(SETTINGS_REPORT_LEN) => Ok(()),
+        Some(SETTINGS_REPORT_LEN) => check_commands(descriptor),
         found => Err(SettingsError::DescribedLength {
             expected: SETTINGS_REPORT_LEN,
             found,
         }),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Status {
+    pub structure: u16,
+    pub firmware: u16,
+    pub hardware: u16,
+}
+
+impl Status {
+    pub fn from_report(report: &[u8]) -> Result<Self, SettingsError> {
+        if report.first() != Some(&STATUS_REPORT_ID) {
+            return Err(SettingsError::WrongReportId {
+                expected: STATUS_REPORT_ID,
+                found: report.first().copied().unwrap_or_default(),
+            });
+        }
+        if report.len() < STATUS_MIN_LEN {
+            return Err(SettingsError::ShortStatus {
+                found: report.len(),
+            });
+        }
+        let word = |offset: usize| u16::from_be_bytes([report[offset], report[offset + 1]]);
+        Ok(Self {
+            structure: word(STRUCTURE_OFFSET),
+            firmware: word(FIRMWARE_OFFSET),
+            hardware: word(HARDWARE_OFFSET),
+        })
+    }
+
+    pub fn model(&self) -> Option<Model> {
+        Model::from_hardware(self.hardware)
+    }
+
+    pub fn writable_model(&self) -> Result<Model, SettingsError> {
+        if self.structure != STRUCTURE_VERSION {
+            return Err(SettingsError::Structure {
+                found: self.structure,
+            });
+        }
+        self.model().ok_or(SettingsError::UnknownHardware {
+            found: self.hardware,
+        })
     }
 }
 
@@ -180,7 +331,11 @@ impl Settings {
         OutputMode::from_byte(found).ok_or(SettingsError::UnknownMode { index, found })
     }
 
-    pub fn with_modes(&self, changes: &[(usize, OutputMode)]) -> Result<Self, SettingsError> {
+    pub fn with_modes(
+        &self,
+        changes: &[(usize, OutputMode)],
+        model: Model,
+    ) -> Result<Self, SettingsError> {
         for index in 0..OUTPUT_COUNT {
             self.mode(index)?;
         }
@@ -189,10 +344,50 @@ impl Settings {
             let offset = *OUTPUT_MODE_OFFSETS
                 .get(index)
                 .ok_or(SettingsError::NoSuchOutput { index })?;
-            after.report[offset] = mode.byte();
+            if mode == OutputMode::Pwm && !model.can_pwm(index) {
+                return Err(SettingsError::NoPwm { index, model });
+            }
+            after.report[offset] = mode.applied_to(after.report[offset]);
         }
         Ok(after)
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FanSpeed {
+    Hundredths(u16),
+    Auto,
+}
+
+impl FanSpeed {
+    pub fn percent(percent: f64) -> Option<Self> {
+        (0.0..=100.0)
+            .contains(&percent)
+            .then(|| Self::Hundredths((percent * 100.0).round() as u16))
+    }
+}
+
+pub fn speed_report(
+    index: usize,
+    speed: FanSpeed,
+) -> Result<[u8; COMMAND_REPORT_LEN], SettingsError> {
+    if index >= OUTPUT_COUNT {
+        return Err(SettingsError::NoSuchOutput { index });
+    }
+    let value = match speed {
+        FanSpeed::Hundredths(value) => value.min(10_000),
+        FanSpeed::Auto => SPEED_AUTO,
+    };
+    let [high, low] = value.to_be_bytes();
+    Ok([
+        COMMAND_REPORT_ID,
+        0x00,
+        SPEED_COMMAND_FIRST + index as u8,
+        0x00,
+        0x00,
+        high,
+        low,
+    ])
 }
 
 #[cfg(test)]
@@ -204,53 +399,133 @@ mod tests {
             .map(|i| (i * 7 % 251) as u8)
             .collect();
         report[0] = SETTINGS_REPORT_ID;
-        for offset in OUTPUT_MODE_OFFSETS {
-            report[offset] = MODE_PWM;
-        }
+        report[OUTPUT_MODE_OFFSETS[0]] = MODE_PWM | MODE_SPEED;
+        report[OUTPUT_MODE_OFFSETS[1]] = MODE_PWM;
+        report[OUTPUT_MODE_OFFSETS[2]] = MODE_SPEED;
+        report[OUTPUT_MODE_OFFSETS[3]] = 0x00;
         report
     }
 
-    #[test]
-    fn a_mode_change_writes_only_that_outputs_byte() {
-        let before = Settings::from_report(&report()).unwrap();
-
-        let after = before
-            .with_modes(&[(1, OutputMode::Dc), (3, OutputMode::Pwm)])
-            .unwrap();
-
-        let changed: Vec<(usize, u8)> = before
+    fn changed(before: &Settings, after: &Settings) -> Vec<(usize, u8)> {
+        before
             .as_report()
             .iter()
             .zip(after.as_report())
             .enumerate()
             .filter(|(_, (a, b))| a != b)
             .map(|(offset, (_, &b))| (offset, b))
-            .collect();
-        assert_eq!(changed, [(559, 0x00)]);
-        assert_eq!(after.as_report().len(), SETTINGS_REPORT_LEN);
+            .collect()
     }
 
     #[test]
-    fn writing_is_refused_unless_the_descriptor_gives_report_0x0b_aquacontrols_length() {
-        let firmware_2009 = descriptor(0x0a92);
-        assert_eq!(described_length(&firmware_2009), Some(2707));
+    fn a_mode_change_writes_all_2707_bytes_and_changes_only_the_pwm_bit() {
+        let before = Settings::from_report(&report()).unwrap();
+
+        let after = before
+            .with_modes(
+                &[
+                    (0, OutputMode::Dc),
+                    (1, OutputMode::Pwm),
+                    (2, OutputMode::Pwm),
+                    (3, OutputMode::Pwm),
+                ],
+                Model::Aquaero6,
+            )
+            .unwrap();
+
+        assert_eq!(after.as_report().len(), 2707);
         assert_eq!(
-            check_writable(&firmware_2009),
+            changed(&before, &after),
+            [(539, 0x01), (579, 0x03), (599, 0x02)]
+        );
+    }
+
+    #[test]
+    fn an_aquaero_5_takes_pwm_only_on_output4() {
+        let before = Settings::from_report(&report()).unwrap();
+
+        let after = before
+            .with_modes(
+                &[(3, OutputMode::Pwm), (1, OutputMode::Dc)],
+                Model::Aquaero5,
+            )
+            .unwrap();
+        assert_eq!(changed(&before, &after), [(559, 0x00), (599, 0x02)]);
+
+        for index in 0..3 {
+            assert_eq!(
+                before.with_modes(&[(index, OutputMode::Pwm)], Model::Aquaero5),
+                Err(SettingsError::NoPwm {
+                    index,
+                    model: Model::Aquaero5
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn writing_is_refused_unless_the_aquaero_is_one_coldplate_knows() {
+        let status = |structure: u16, hardware: u16, len: usize| {
+            let mut report = vec![0u8; len];
+            report[0] = STATUS_REPORT_ID;
+            report[5..7].copy_from_slice(&structure.to_be_bytes());
+            report[0x0B..0x0D].copy_from_slice(&2104u16.to_be_bytes());
+            report[0x0F..0x11].copy_from_slice(&hardware.to_be_bytes());
+            Status::from_report(&report)
+        };
+        assert_eq!(
+            status(1200, 5600, 871).unwrap().writable_model(),
+            Ok(Model::Aquaero5)
+        );
+        assert_eq!(
+            status(1200, 6000, 903).unwrap().writable_model(),
+            Ok(Model::Aquaero6)
+        );
+        assert_eq!(
+            status(1013, 6000, 903).unwrap().writable_model(),
+            Err(SettingsError::Structure { found: 1013 })
+        );
+        assert_eq!(
+            status(1200, 4000, 903).unwrap().writable_model(),
+            Err(SettingsError::UnknownHardware { found: 4000 })
+        );
+        assert_eq!(
+            status(1200, 6000, 709),
+            Err(SettingsError::ShortStatus { found: 709 })
+        );
+    }
+
+    #[test]
+    fn writing_is_refused_unless_the_descriptor_gives_report_0x0b_as_2707_bytes() {
+        let firmware_2009 = descriptor(0x0a92, 0x0006);
+        assert_eq!(described_length(&firmware_2009), Some(2707));
+        assert_eq!(check_writable(&firmware_2009), Ok(()));
+
+        assert_eq!(
+            check_writable(&descriptor(0x0400, 0x0006)),
             Err(SettingsError::DescribedLength {
-                expected: 1025,
-                found: Some(2707)
+                expected: 2707,
+                found: Some(1025)
             })
         );
+        assert_eq!(
+            check_writable(&descriptor(0x08c6, 0x0006)),
+            Err(SettingsError::DescribedLength {
+                expected: 2707,
+                found: Some(2247)
+            })
+        );
+        assert_eq!(
+            check_writable(&descriptor(0x0a92, 0x0004)),
+            Err(SettingsError::DescribedCommand { found: Some(5) })
+        );
 
-        assert_eq!(check_writable(&descriptor(0x0400)), Ok(()));
-
-        let mut long_item = descriptor(0x0400);
+        let mut long_item = descriptor(0x0a92, 0x0006);
         long_item.insert(0, 0xfe);
         assert!(check_writable(&long_item).is_err());
     }
 
-    fn descriptor(settings_count: u16) -> Vec<u8> {
-        let [low, high] = settings_count.to_le_bytes();
+    fn descriptor(settings_count: u16, command_count: u16) -> Vec<u8> {
         let mut bytes = hex(
             "0600ff0901a1018501150026ff007508966603090181028503150026ff007508\
              960700090181028504150026ff007508964108090191028506150026ff007508\
@@ -258,12 +533,12 @@ mod tests {
              01850a150026ff007508961b0009019102850b96920a0900b20201850915002\
              6ff007508960d0409019102850c150026ff007508960d0409018102c0",
         );
-        let at = bytes
-            .windows(3)
-            .position(|w| w == [0x96, 0x92, 0x0a])
-            .unwrap();
-        bytes[at + 1] = low;
-        bytes[at + 2] = high;
+        let mut patch = |pattern: [u8; 3], count: u16| {
+            let at = bytes.windows(3).position(|w| w == pattern).unwrap();
+            bytes[at + 1..at + 3].copy_from_slice(&count.to_le_bytes());
+        };
+        patch([0x96, 0x92, 0x0a], settings_count);
+        patch([0x96, 0x06, 0x00], command_count);
         bytes
     }
 
@@ -276,14 +551,14 @@ mod tests {
     }
 
     #[test]
-    fn a_report_unlike_aquacontrols_is_refused() {
-        let mut longer = report();
-        longer.resize(2707, 0);
+    fn a_report_unlike_structure_1200_is_refused() {
+        let mut short = report();
+        short.truncate(1025);
         assert_eq!(
-            Settings::from_report(&longer),
+            Settings::from_report(&short),
             Err(SettingsError::WrongLength {
-                expected: 1025,
-                found: 2707
+                expected: 2707,
+                found: 1025
             })
         );
 
@@ -298,14 +573,7 @@ mod tests {
         unknown[579] = 0x05;
         let settings = Settings::from_report(&unknown).unwrap();
         assert_eq!(
-            settings.with_modes(&[(0, OutputMode::Dc)]),
-            Err(SettingsError::UnknownMode {
-                index: 2,
-                found: 0x05
-            })
-        );
-        assert_eq!(
-            settings.with_modes(&[(4, OutputMode::Pwm)]),
+            settings.with_modes(&[(0, OutputMode::Dc)], Model::Aquaero6),
             Err(SettingsError::UnknownMode {
                 index: 2,
                 found: 0x05
@@ -313,8 +581,30 @@ mod tests {
         );
         let known = Settings::from_report(&report()).unwrap();
         assert_eq!(
-            known.with_modes(&[(4, OutputMode::Pwm)]),
+            known.with_modes(&[(4, OutputMode::Pwm)], Model::Aquaero6),
             Err(SettingsError::NoSuchOutput { index: 4 })
         );
+    }
+
+    #[test]
+    fn speed_commands_are_output_report_0x06() {
+        assert_eq!(
+            speed_report(0, FanSpeed::percent(85.0).unwrap()),
+            Ok([0x06, 0x00, 0x64, 0x00, 0x00, 0x21, 0x34])
+        );
+        assert_eq!(
+            speed_report(3, FanSpeed::percent(100.0).unwrap()),
+            Ok([0x06, 0x00, 0x67, 0x00, 0x00, 0x27, 0x10])
+        );
+        assert_eq!(
+            speed_report(1, FanSpeed::Auto),
+            Ok([0x06, 0x00, 0x65, 0x00, 0x00, 0xff, 0xff])
+        );
+        assert_eq!(
+            speed_report(4, FanSpeed::Auto),
+            Err(SettingsError::NoSuchOutput { index: 4 })
+        );
+        assert_eq!(FanSpeed::percent(100.5), None);
+        assert_eq!(SAVE_REPORT, [0x06, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00]);
     }
 }

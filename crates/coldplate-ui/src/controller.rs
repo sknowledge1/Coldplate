@@ -872,6 +872,7 @@ impl Controller {
             }
             Event::HostSensors { sensors } => {
                 self.host_sensors = sensors;
+                self.follow_renamed_sensors();
                 self.refresh_static();
             }
             Event::SoftwareSensors {

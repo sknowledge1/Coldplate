@@ -2,7 +2,7 @@ use std::fmt;
 
 use coldplate_i18n::{tr, trf};
 
-use super::index::LedController;
+use super::index::{LedController, TemperatureSensor};
 use super::rgbpx::{LED_RECORD_LEN, LED_RECORDS_OFFSET, LedRecord};
 use super::setting::{Layout, Setting};
 use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
@@ -186,6 +186,21 @@ impl Settings {
             .collect()
     }
 
+    pub fn refused_changes(&self, current: &Self) -> Vec<ValueError> {
+        let mut limited = vec![Setting::FlowPulsesPerLitre];
+        limited.extend(TemperatureSensor::all().map(Setting::TemperatureOffset));
+        limited
+            .into_iter()
+            .map(|setting| ValueError {
+                setting,
+                value: self.get(setting),
+            })
+            .filter(|error| {
+                error.value != current.get(error.setting) && !error.setting.accepts(error.value)
+            })
+            .collect()
+    }
+
     pub fn unexplained_differences(&self, other: &Self) -> Vec<usize> {
         let mut known = vec![false; SETTINGS_REPORT_LEN];
         for setting in Setting::all() {
@@ -207,6 +222,13 @@ mod tests {
         let mut report = vec![0u8; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
         report[STRUCTURE_VERSION_OFFSET + 1] = STRUCTURE_VERSION as u8;
+        seal_report(&mut report);
+        Settings::from_report(&report).unwrap()
+    }
+
+    fn with_bytes(offset: usize, bytes: &[u8]) -> Settings {
+        let mut report = blank().as_report().to_vec();
+        report[offset..offset + bytes.len()].copy_from_slice(bytes);
         seal_report(&mut report);
         Settings::from_report(&report).unwrap()
     }
@@ -339,6 +361,43 @@ mod tests {
         assert_writes(Setting::FlowPulsesPerLitre, 522, 0x06, &[0x02, 0x0A]);
         assert_writes(Setting::FlowCorrection, 500, 0x08, &[0x01, 0xF4]);
         assert_writes(Setting::FlowCorrection, -500, 0x08, &[0xFE, 0x0C]);
+    }
+
+    #[test]
+    fn refuses_pulses_and_offsets_outside_the_kernel_drivers_limits() {
+        for (setting, bad) in [
+            (Setting::FlowPulsesPerLitre, 9),
+            (Setting::FlowPulsesPerLitre, 1001),
+            (Setting::TemperatureOffset(sensor(1)), 1_501),
+            (Setting::TemperatureOffset(sensor(4)), -1_501),
+        ] {
+            assert!(blank().set(setting, bad).is_err(), "{setting} = {bad}");
+        }
+        assert_writes(Setting::FlowPulsesPerLitre, 10, 0x06, &[0x00, 0x0A]);
+        assert_writes(Setting::FlowPulsesPerLitre, 1000, 0x06, &[0x03, 0xE8]);
+        assert_writes(
+            Setting::TemperatureOffset(sensor(1)),
+            -1_500,
+            0x0A,
+            &[0xFA, 0x24],
+        );
+    }
+
+    #[test]
+    fn a_restored_report_may_keep_an_out_of_range_value_but_not_bring_one() {
+        let current = with_bytes(0x06, &[0x00, 0xA9]);
+        let five_pulses = with_bytes(0x06, &[0x00, 0x05]);
+        assert_eq!(
+            five_pulses.refused_changes(&current),
+            [ValueError {
+                setting: Setting::FlowPulsesPerLitre,
+                value: 5
+            }]
+        );
+        assert!(five_pulses.refused_changes(&five_pulses).is_empty());
+        assert!(current.refused_changes(&five_pulses).is_empty());
+        let far_offset = with_bytes(0x0C, &[0x07, 0xD0]);
+        assert_eq!(far_offset.refused_changes(&blank()).len(), 1);
     }
 
     #[test]

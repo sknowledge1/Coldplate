@@ -27,9 +27,37 @@ Ideas taken without their code:
 | Protected channels: `coldplatectl` asks for `--force` before changing a pump | aqdctl |
 | Sleep handling, and the alarm delay after waking | aquacontrol |
 | One-click udev rule install | open-aqua |
+| Group access in the udev rule for computers without a local seat | [liquidctl](https://github.com/liquidctl/liquidctl) |
+| Stable IDs for USB sensor chips from the HID serial; a read deadline that sets a stuck chip aside | [CoolerControl](https://gitlab.com/coolercontrol/coolercontrol) |
+| A pause after any refused control report | [acm-quadro](https://github.com/roadhero/acm-quadro) |
 
 What came from these projects is 🧪 in [TESTED.md](TESTED.md) until
 tested with Coldplate on real hardware.
+
+## Facts taken without code
+
+| Project | Licence | Facts |
+|---|---|---|
+| Linux kernel driver `aquacomputer_d5next` | GPL-2.0-or-later | Least status lengths; 200 ms between control reports; the aquaero settings report and the report sent after it; LEAKSHIELD readings; older devices' feature reports; limits for flow pulses and sensor offsets |
+| [aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon), the kernel driver's own repository | GPL-2.0-or-later | D5 NEXT flow and flags; aquaero hardware versions and PWM outputs; the LEAKSHIELD feed packet; QUADRO captures; QUADRO on aquabus (issue 113); poweradjust 3 places |
+| [aquacontrol](https://github.com/stefanriegel/aquacontrol) by stefanriegel | MIT | QUADRO 220-byte status, 12 V supply, profile, names layout, lighting places, saving through a power cut |
+| [acm-quadro](https://github.com/roadhero/acm-quadro) | MIT | QUADRO structure version, controller blocks, names, saving by output report; refusals right after a write |
+| [quadroctl](https://github.com/TimSC/quadroctl) | BSD-3-Clause | QUADRO 12 V and profile places; start boost holds a fan without a speed signal at 100 % |
+| [aquacomputer-quadro-control](https://github.com/leoratte/aquacomputer-quadro-control) by leoratte | GPL-3.0 | QUADRO controller order, modes 3–6, factory values, saving by output report |
+| [liquidctl](https://github.com/liquidctl/liquidctl) | GPL-3.0-or-later | Report lengths; read errors when control reports come too fast; direct access writes without saving |
+| [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) | MPL-2.0 | D5 NEXT voltages and flow; high flow NEXT alarms; high flow USB report |
+| [HighFlowNext](https://github.com/Bergmann89/HighFlowNext) | MIT | high flow NEXT LED data sources, brightness rule, record start, damping and conductivity places |
+| [aquapx](https://github.com/hirparak/aquapx) | GPL-3.0 | D5 NEXT lighting places; overlapping reads on one handle stall a device |
+| [pyquaero](https://codeberg.org/shred/pyquaero) | LGPL-3.0 | aquaero structure version, status lengths, interface 2, regulation bit |
+| [aerotools](https://github.com/lynix/aerotools) and aerotools-ng | GPL-3.0 | aquaero flags and an older descriptor; aquaero 4 USB ID and reports |
+| [pyaquaero](https://github.com/skeggse/pyaquaero) by Eli Skeggs | MIT | aquaero interface 2 and the direct speed report |
+| [lnleakshield](https://github.com/looncraz/lnleakshield) | none given | LEAKSHIELD report length, pressure and volume change |
+| [aquacomputer_leakshield-update](https://github.com/alexth4ef9/aquacomputer_leakshield-update) | MIT | LEAKSHIELD pump and flow sent every 10 s |
+| [visioncli](https://github.com/doctorbigtime/visioncli) | none given | VISION USB ID |
+| [openstreamcontrol](https://github.com/catpawsniffer/openstreamcontrol) | GPL-3.0 | aquastream XT settings report and pump limits |
+| [streamdeck-aquacomputer](https://github.com/Avarios/streamdeck-aquacomputer) | Apache-2.0 | An unconnected QUADRO output shows about 148 rpm |
+| [rgb-studio](https://github.com/xdzleo/rgb-studio) | MIT | high flow NEXT busy about 300 ms after a write |
+| [fan2go](https://github.com/markusressel/fan2go) | AGPL-3.0 | The HID number in hwmon names changes across reboot and replug (issue 273) |
 
 ## What was taken
 

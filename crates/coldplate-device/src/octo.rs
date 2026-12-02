@@ -18,7 +18,7 @@ use crate::usbfs;
 
 pub const SAVE_DELAY: Duration = Duration::from_millis(3800);
 
-const READ_BACK_DELAY: Duration = Duration::from_millis(150);
+const READ_BACK_DELAY: Duration = crate::hidraw::CONTROL_SPACING;
 
 #[derive(Debug)]
 pub enum Error {

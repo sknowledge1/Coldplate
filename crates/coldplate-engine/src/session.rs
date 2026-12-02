@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 
 pub use coldplate_device::octo::Error as DeviceError;
 use coldplate_device::octo::SAVE_DELAY;
-use coldplate_ipc::i18n::{tr, tr_static, trf};
+use coldplate_ipc::i18n::{tr, tr_static, trf, trn};
 use coldplate_ipc::logfile::{self, LogFile};
 use coldplate_ipc::play::{MQTT_TEST_TOPIC, is_id};
 use coldplate_ipc::values::{self, STATE_PREFIX, Source};
@@ -48,6 +48,7 @@ const SLEEP_GAP: u64 = 5;
 const PUT_BACK_LIMIT: usize = 3;
 const WRITTEN_KEPT: usize = 64;
 const PUT_BACK_SPAN: Duration = Duration::from_secs(600);
+const FOREIGN_NOTE_GAP: Duration = Duration::from_secs(60);
 const VIRTUAL_LIMIT: f64 = 9.0e15;
 const SOFTWARE_SOURCE_FIRST: i32 = 5;
 
@@ -66,6 +67,9 @@ pub trait Port {
         &mut self,
         overrides: &[Override; OVERRIDE_CHANNELS],
     ) -> Result<(), DeviceError>;
+    fn holders(&mut self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 struct SaveOwed {
@@ -147,6 +151,7 @@ pub struct Session {
     fresh: bool,
     reopen: bool,
     put_backs: VecDeque<Instant>,
+    foreign_noted: Option<Instant>,
     exporting: Vec<(std::path::PathBuf, std::thread::JoinHandle<io::Result<()>>)>,
     reads: LogReads,
 }
@@ -232,6 +237,50 @@ fn followed_software_sensors(settings: &Settings) -> [bool; SoftwareSensor::COUN
     followed
 }
 
+fn renamed_sensors(config: &Config, hardware: &[HostSensorInfo]) -> Option<(Config, bool)> {
+    let current: Vec<&str> = hardware.iter().map(|sensor| sensor.id.as_str()).collect();
+    let rename = |id: &str| {
+        let bare = id.strip_prefix("host/").unwrap_or(id);
+        (!current.contains(&bare))
+            .then(|| crate::host::renamed(id, &current))
+            .flatten()
+    };
+    let mut changed = config.clone();
+    let mut any = false;
+    let ids = changed
+        .software_sensors
+        .iter_mut()
+        .flatten()
+        .chain(
+            changed
+                .logs
+                .iter_mut()
+                .flat_map(|log| log.values.iter_mut()),
+        )
+        .chain(
+            changed
+                .exports
+                .iter_mut()
+                .flat_map(|export| export.values.iter_mut()),
+        );
+    for id in ids {
+        if let Some(new) = rename(id) {
+            *id = new;
+            any = true;
+        }
+    }
+    let mut play = serde_json::to_value(&changed.play).unwrap_or_default();
+    let play_changed = crate::host::rename_in_json(&mut play, &rename)
+        && match serde_json::from_value(play) {
+            Ok(play) => {
+                changed.play = play;
+                true
+            }
+            Err(_) => false,
+        };
+    (any || play_changed).then_some((changed, play_changed))
+}
+
 fn plain_number(value: f64) -> String {
     let text = format!("{value:.2}");
     text.trim_end_matches('0').trim_end_matches('.').to_string()
@@ -294,6 +343,18 @@ impl Session {
                 && let Err(error) = config.save(path)
             {
                 // i18n: {0} is a file, {1} what the system said went wrong
+                events.note(&trf("Cannot save {0}: {1}", &[&path.display(), &error]));
+            }
+        }
+        if let Some((renamed, _)) = renamed_sensors(&config, &hardware) {
+            config = renamed;
+            // i18n: a line of the event log
+            events.note(&tr(
+                "Values of USB sensor chips now go by IDs that stay the same across restarts; the settings were brought up to date.",
+            ));
+            if let Some(path) = &config_path
+                && let Err(error) = config.save(path)
+            {
                 events.note(&trf("Cannot save {0}: {1}", &[&path.display(), &error]));
             }
         }
@@ -368,6 +429,7 @@ impl Session {
             fresh: false,
             reopen: false,
             put_backs: VecDeque::new(),
+            foreign_noted: None,
             exporting: Vec::new(),
             reads: LogReads::default(),
         };
@@ -505,7 +567,33 @@ impl Session {
 
     pub fn set_hardware(&mut self, hardware: Vec<HostSensorInfo>) -> Vec<Event> {
         self.hardware = hardware;
-        self.sensors_changed()
+        let mut events = Vec::new();
+        if let Some((renamed, play_changed)) = renamed_sensors(&self.config, &self.hardware) {
+            match self.commit(renamed) {
+                Ok(_) => {
+                    self.events.note(&tr(
+                        "Values of USB sensor chips now go by IDs that stay the same across restarts; the settings were brought up to date.",
+                    ));
+                    if play_changed {
+                        self.runtime.restart_sensors(&self.config.play);
+                        self.runtime.restart_actions(&self.config.play);
+                    }
+                    events.extend([
+                        self.software_sensors_event(),
+                        self.logs_event(),
+                        self.exports_event(),
+                        self.virtual_sensors_event(),
+                        self.actions_event(),
+                        self.global_profiles_event(),
+                        self.overrides_event(),
+                    ]);
+                }
+                Err(message) => self.events.note(&message),
+            }
+        }
+        let mut changed = self.sensors_changed();
+        changed.extend(events);
+        changed
     }
 
     pub fn set_seen(&mut self, seen: Vec<SeenDevice>) -> Vec<Event> {
@@ -2248,7 +2336,9 @@ impl Session {
         }
         let mut events = Vec::new();
         let settings = port.read_settings()?;
+        let mut differences = 0;
         if settings != device.settings {
+            differences = settings.differences(&device.settings).len().max(1);
             device.settings = settings;
             events.push(Event::Settings {
                 report: hex::encode(device.settings.as_report()),
@@ -2261,6 +2351,24 @@ impl Session {
             events.push(Event::Names {
                 report: hex::encode(device.names.as_report()),
             });
+        }
+        let quiet = self
+            .foreign_noted
+            .is_some_and(|noted| noted.elapsed() < FOREIGN_NOTE_GAP);
+        if differences > 0 && !quiet {
+            self.foreign_noted = Some(Instant::now());
+            // i18n: a line of the event log; {n} is a number of settings
+            let mut said = trn(
+                "The OCTO holds {n} setting Coldplate did not write; the window shows it now.",
+                "The OCTO holds {n} settings Coldplate did not write; the window shows them now.",
+                differences,
+                &[],
+            );
+            if let Some(programs) = self.other_writers(port) {
+                said = format!("{said} {programs}");
+            }
+            self.events
+                .note_as(coldplate_ipc::Category::Warning.name(), &said);
         }
         Ok(events)
     }
@@ -2515,7 +2623,10 @@ impl Session {
                 .map(|fan| names.get(NameSlot::Fan(fan)))
                 .unwrap_or_default()
         };
-        let said = notice.text(&name);
+        let mut said = notice.text(&name);
+        if let Some(programs) = self.other_writers(port) {
+            said = format!("{said} {programs}");
+        }
         self.events
             .note_as(coldplate_ipc::Category::Warning.name(), &said);
         let too_often = self.put_back_too_often(now);
@@ -2558,6 +2669,21 @@ impl Session {
             }
             RestartChoice::Ask => self.ask_about(notice, &said, now),
         }
+    }
+
+    fn other_writers(&mut self, port: &mut dyn Port) -> Option<String> {
+        let mut programs = crate::host::fan_programs(&self.doer.processes());
+        programs.extend(port.holders());
+        programs.sort();
+        programs.dedup();
+        (!programs.is_empty()).then(|| {
+            // i18n: added to what the event log and a notification say when the device has settings
+            // i18n: Coldplate did not write; {0} is a list of program names, such as "fan2go, liquidctl"
+            trf(
+                "Programs running now that can change them: {0}.",
+                &[&programs.join(", ")],
+            )
+        })
     }
 
     fn put_back_too_often(&mut self, now: Instant) -> bool {
@@ -3011,6 +3137,14 @@ impl Session {
                 let bytes = hex::decode(&report)
                     .ok_or_else(|| tr("The settings are not valid hex text."))?;
                 let settings = Settings::from_report(&bytes).map_err(|error| error.to_string())?;
+                let refused = settings.refused_changes(&device.settings);
+                if !refused.is_empty() {
+                    return Err(refused
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join("; "));
+                }
                 Self::write_settings(device, port, settings)
             }
             Request::SetName { slot, name } => {

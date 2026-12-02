@@ -14,6 +14,7 @@ mod aquaero;
 mod d5next;
 mod farbwerk360;
 mod highflow;
+mod leakshield;
 mod quadro;
 
 use clap::{Parser, Subcommand};
@@ -174,6 +175,11 @@ enum Command {
         #[command(subcommand)]
         command: aquaero::Command,
     },
+    /// Commands for the LEAKSHIELD (not yet tested on real hardware)
+    Leakshield {
+        #[command(subcommand)]
+        command: leakshield::Command,
+    },
 }
 
 #[derive(Debug)]
@@ -238,6 +244,7 @@ fn main() -> ExitCode {
         Command::Highflow { command } => highflow::run(command),
         Command::Farbwerk360 { command } => farbwerk360::run(command),
         Command::Aquaero { command } => aquaero::run(command),
+        Command::Leakshield { command } => leakshield::run(command),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -258,7 +265,9 @@ fn writes(command: &Command) -> bool {
         | Command::Restore { apply: true, .. } => true,
         Command::Quadro { command } => matches!(
             command,
-            quadro::Command::Set { .. } | quadro::Command::Restore { apply: true, .. }
+            quadro::Command::Set { .. }
+                | quadro::Command::Name { .. }
+                | quadro::Command::Restore { apply: true, .. }
         ),
         Command::Highflow { command } => matches!(
             command,
@@ -271,7 +280,13 @@ fn writes(command: &Command) -> bool {
             command,
             farbwerk360::Command::Set { .. } | farbwerk360::Command::Restore { apply: true, .. }
         ),
-        Command::Aquaero { command } => matches!(command, aquaero::Command::Set { .. }),
+        Command::Aquaero { command } => {
+            matches!(
+                command,
+                aquaero::Command::Set { .. } | aquaero::Command::Speed { .. }
+            )
+        }
+        Command::Leakshield { command } => matches!(command, leakshield::Command::Feed { .. }),
         _ => false,
     }
 }
@@ -661,9 +676,10 @@ fn set_through<R: BufRead, W: io::Write>(
 fn name(names: &[String], save: bool) -> CommandResult {
     let mut wanted = Vec::new();
     for entry in names {
-        let (key, text) = entry
-            .split_once('=')
-            .ok_or_else(|| format!("{entry:?} is not of the form SLOT=TEXT"))?;
+        let (key, text) = entry.split_once('=').ok_or_else(|| {
+            // i18n: error printed by coldplatectl; {0} is what was typed, in quotes. SLOT=TEXT stays as it is
+            trf("{0} is not of the form SLOT=TEXT", &[&format!("{entry:?}")])
+        })?;
         wanted.push((key.parse::<NameSlot>()?, text));
     }
 
@@ -693,15 +709,23 @@ fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>,
     let mut text = String::new();
     for &(slot, new_name) in wanted {
         let old_name = before.get(slot);
-        after
-            .set(slot, new_name)
-            .map_err(|error| format!("{slot} cannot be named {new_name:?}: {error}"))?;
+        after.set(slot, new_name).map_err(|error| {
+            // i18n: error printed by coldplatectl; {0} is a name slot such as fan1, {1} the name asked for in quotes, {2} the reason
+            trf(
+                "{0} cannot be named {1}: {2}",
+                &[&slot, &format!("{new_name:?}"), &error],
+            )
+        })?;
         if old_name != new_name {
             writeln!(text, "name.{slot}: {old_name:?} -> {new_name:?}")?;
         }
     }
     if after == *before {
-        print("The device already holds these names. Nothing written.\n")?;
+        // i18n: printed by coldplatectl
+        print(&format!(
+            "{}\n",
+            tr("The device already holds these names. Nothing written.")
+        ))?;
         return Ok(None);
     }
     print(&text)?;
@@ -926,6 +950,7 @@ fn restore(file: &Path, apply: bool, save: bool, force: bool) -> CommandResult {
             return print("The device already matches this file. Nothing written.\n");
         }
         print(&text)?;
+        check_limits(&wanted, &current)?;
         if let Some(names) = names {
             pumps.check(&serial, &current, &names, &touched(&current, &wanted))?;
         }
@@ -951,9 +976,23 @@ fn restore(file: &Path, apply: bool, save: bool, force: bool) -> CommandResult {
             "Nothing written. Add --apply to write these {count} differences.\n"
         ));
     }
+    check_limits(&wanted, &current)?;
     pumps.check_on(&mut device, &current, &touched(&current, &wanted))?;
     device.write_settings(&wanted)?;
     finish_write(&mut device, save)
+}
+
+fn check_limits(wanted: &Settings, current: &Settings) -> CommandResult {
+    let refused = wanted.refused_changes(current);
+    if refused.is_empty() {
+        return Ok(());
+    }
+    Err(refused
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("; ")
+        .into())
 }
 
 fn info() -> CommandResult {
@@ -1008,11 +1047,49 @@ fn without_serial(report: &mut [u8], octo: bool, serial: Option<[u8; 4]>) {
 
 type Heard = Vec<(Vec<u8>, usize)>;
 
+struct Legacy {
+    product_id: u16,
+    report_id: u8,
+    len: usize,
+    serial_at: usize,
+}
+
+const LEGACY: [Legacy; 3] = [
+    Legacy {
+        product_id: 0xf003,
+        report_id: 0x02,
+        len: 119,
+        serial_at: 0x09,
+    },
+    Legacy {
+        product_id: 0xf0b6,
+        report_id: 0x04,
+        len: 67,
+        serial_at: 0x3A,
+    },
+    Legacy {
+        product_id: 0xf0bd,
+        report_id: 0x03,
+        len: 51,
+        serial_at: 0x27,
+    },
+];
+
+const QUADRO: u16 = 0xf00d;
+const AQUAERO_4: u16 = 0xf0b0;
+const FAN_PROGRAMS: [&str; 4] = ["coolercontrold", "fan2go", "fancontrol", "liquidctl"];
+
+struct Asked {
+    report_id: u8,
+    answer: io::Result<Vec<u8>>,
+}
+
 fn describe_device(
     report: &mut String,
     node: &Found,
     descriptor: io::Result<Vec<u8>>,
     heard: io::Result<Heard>,
+    asked: Option<Asked>,
     seconds: u64,
     with_serial: bool,
 ) {
@@ -1064,6 +1141,9 @@ fn describe_device(
             |node| node.display().to_string()
         ),
     );
+    for line in hwmon_lines(&node.hid) {
+        let _ = writeln!(report, "Kernel sensors: {line}");
+    }
     match descriptor {
         Ok(descriptor) => {
             let _ = writeln!(report, "Report descriptor, {} bytes:", descriptor.len());
@@ -1075,6 +1155,33 @@ fn describe_device(
     }
     if node.node.is_none() {
         return;
+    }
+    if let Some(Asked { report_id, answer }) = asked {
+        match answer {
+            Ok(mut answer) => {
+                if !with_serial {
+                    without_serial(&mut answer, false, bytes);
+                    if let Some(legacy) = LEGACY.iter().find(|l| l.product_id == node.product_id) {
+                        let end = answer.len().min(legacy.serial_at + 4);
+                        if let Some(serial) = answer.get_mut(legacy.serial_at..end) {
+                            serial.fill(0);
+                        }
+                    }
+                }
+                let _ = writeln!(
+                    report,
+                    "Feature report 0x{report_id:02x}, asked for once, {} bytes:",
+                    answer.len()
+                );
+                report.push_str(&hex_lines(&answer));
+            }
+            Err(error) => {
+                let _ = writeln!(
+                    report,
+                    "Feature report 0x{report_id:02x}: cannot be read ({error})"
+                );
+            }
+        }
     }
     match heard {
         Ok(kinds) if kinds.is_empty() => {
@@ -1164,6 +1271,7 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
              reports below are 00. --with-serial leaves them in."
         }
     );
+    report.push_str(&kernel_driver());
     if nodes.is_empty() {
         report.push_str("\nNo Aqua Computer device was found.\n");
     }
@@ -1174,6 +1282,7 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
                 node,
                 hidraw::report_descriptor(node),
                 Ok(Vec::new()),
+                None,
                 seconds,
                 with_serial,
             );
@@ -1196,17 +1305,178 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
             }
             Ok(kinds)
         });
+        let asked = LEGACY
+            .iter()
+            .find(|legacy| legacy.product_id == node.product_id)
+            .map(|legacy| Asked {
+                report_id: legacy.report_id,
+                answer: Hidraw::open_read_only(path)
+                    .and_then(|device| device.get_feature_report(legacy.report_id, legacy.len)),
+            });
         describe_device(
             &mut report,
             node,
             hidraw::report_descriptor(node),
             heard,
+            asked,
             seconds,
             with_serial,
         );
     }
     explain_unreachable(&mut report, &nodes);
+    warn_aquabus(&mut report, &nodes);
+    report.push_str(&other_programs(&nodes));
     print(&report)
+}
+
+fn kernel_driver() -> String {
+    let module = Path::new("/sys/module/aquacomputer_d5next");
+    if !module.exists() {
+        return "Kernel driver aquacomputer_d5next: not loaded\n".to_string();
+    }
+    let taint = fs::read_to_string(module.join("taint")).unwrap_or_default();
+    let version = fs::read_to_string(module.join("version"))
+        .map(|version| format!(", version {}", version.trim()))
+        .unwrap_or_default();
+    format!(
+        "Kernel driver aquacomputer_d5next: loaded, {}{version}\n",
+        if taint.contains('O') {
+            "out-of-tree"
+        } else {
+            "in-tree"
+        }
+    )
+}
+
+fn hwmon_lines(hid: &Path) -> Vec<String> {
+    let Ok(hid) = fs::canonicalize(hid) else {
+        return Vec::new();
+    };
+    let Ok(entries) = fs::read_dir("/sys/class/hwmon") else {
+        return Vec::new();
+    };
+    let mut lines = Vec::new();
+    for entry in entries.filter_map(Result::ok) {
+        let chip = entry.path();
+        if fs::canonicalize(chip.join("device")).ok().as_ref() != Some(&hid) {
+            continue;
+        }
+        let name = fs::read_to_string(chip.join("name")).unwrap_or_default();
+        let files: Vec<String> = fs::read_dir(&chip)
+            .map(|files| {
+                files
+                    .filter_map(Result::ok)
+                    .map(|file| file.file_name().to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let is_pwm = |file: &&String| {
+            file.strip_prefix("pwm")
+                .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
+        };
+        let pwm = files.iter().filter(is_pwm).count();
+        let enable = files
+            .iter()
+            .any(|file| file.starts_with("pwm") && file.ends_with("_enable"));
+        lines.push(format!(
+            "{}, name \"{}\", {pwm} pwm outputs, pwmN_enable {}",
+            entry.file_name().to_string_lossy(),
+            name.trim(),
+            if enable {
+                "present (the out-of-tree driver)"
+            } else {
+                "absent"
+            }
+        ));
+    }
+    lines.sort();
+    lines
+}
+
+fn warn_aquabus(report: &mut String, found: &[Found]) {
+    let present = |id: u16| found.iter().any(|device| device.product_id == id);
+    if present(QUADRO) && (present(AQUAERO) || present(AQUAERO_4)) {
+        report.push_str(
+            "\n== A QUADRO and an aquaero ==\nIf the QUADRO is connected to the aquaero by \
+             aquabus, the aquaero controls it. The QUADRO then keeps settings written over USB \
+             but does not act on them (issue 113 of the out-of-tree kernel driver).\n",
+        );
+    }
+}
+
+fn other_programs(found: &[Found]) -> String {
+    let mut watched: Vec<PathBuf> = found.iter().filter_map(|f| f.node.clone()).collect();
+    watched.extend(
+        found
+            .iter()
+            .filter_map(|f| coldplate_device::usbfs::node_of_hidraw(f.node.as_ref()?).ok()),
+    );
+    let own = std::process::id().to_string();
+    let mut running = Vec::new();
+    let mut holding = Vec::new();
+    let mut unreadable = 0;
+    let Ok(entries) = fs::read_dir("/proc") else {
+        return "\n== Other programs ==\n/proc cannot be read\n".to_string();
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let pid = entry.file_name().to_string_lossy().into_owned();
+        if !pid.bytes().all(|b| b.is_ascii_digit()) || pid == own {
+            continue;
+        }
+        let process = entry.path();
+        let Ok(comm) = fs::read_to_string(process.join("comm")) else {
+            continue;
+        };
+        let comm = comm.trim().to_string();
+        let arguments = fs::read(process.join("cmdline")).unwrap_or_default();
+        let program = arguments
+            .split(|&b| b == 0)
+            .take(2)
+            .filter_map(|argument| Path::new(std::str::from_utf8(argument).ok()?).file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .chain([comm.clone()])
+            .find(|name| FAN_PROGRAMS.contains(&name.as_str()));
+        if let Some(program) = program {
+            running.push(format!("{program} (pid {pid})"));
+        }
+        let Ok(fds) = fs::read_dir(process.join("fd")) else {
+            unreadable += 1;
+            continue;
+        };
+        for fd in fds.filter_map(Result::ok) {
+            if let Ok(target) = fs::read_link(fd.path())
+                && watched.contains(&target)
+            {
+                holding.push(format!("{comm} (pid {pid}) holds {}", target.display()));
+            }
+        }
+    }
+    running.sort();
+    holding.sort();
+    holding.dedup();
+    let mut text = String::from("\n== Other programs ==\n");
+    let _ = writeln!(
+        text,
+        "Fan control programs running: {}",
+        if running.is_empty() {
+            "none".to_string()
+        } else {
+            running.join(", ")
+        }
+    );
+    if holding.is_empty() {
+        text.push_str("No other program holds an Aqua Computer device node.\n");
+    }
+    for line in holding {
+        let _ = writeln!(text, "{line}");
+    }
+    if unreadable > 0 {
+        let _ = writeln!(
+            text,
+            "The open files of {unreadable} processes of other users cannot be read without root."
+        );
+    }
+    text
 }
 
 fn parse_feed_value(text: &str) -> Option<SoftwareSensorValue> {
@@ -1527,11 +1797,29 @@ mod tests {
             (device(0xF00D, "12345-00042"), elsewhere),
         ] {
             let heard = Ok(vec![(heard, 1)]);
-            describe_device(&mut report, &node, Ok(Vec::new()), heard, 3, false);
+            describe_device(&mut report, &node, Ok(Vec::new()), heard, None, 3, false);
         }
+        let mut legacy = vec![0u8; 118];
+        legacy[0] = 0x02;
+        legacy[0x09..0x0D].copy_from_slice(&[0x39, 0x30, 0x2A, 0x00]);
+        let asked = Asked {
+            report_id: 0x02,
+            answer: Ok(legacy),
+        };
+        describe_device(
+            &mut report,
+            &device(0xF003, ""),
+            Ok(Vec::new()),
+            Ok(Vec::new()),
+            Some(asked),
+            3,
+            false,
+        );
 
         assert!(!report.contains("12345-00042"), "{report}");
         assert!(!report.contains("3039002a"), "{report}");
+        assert!(!report.contains("39302a00"), "{report}");
+        assert!(report.contains("Feature report 0x02"), "{report}");
         assert!(report.contains("Serial number: #####-#####"), "{report}");
     }
 }

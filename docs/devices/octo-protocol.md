@@ -43,6 +43,9 @@ All multi-byte numbers are big-endian. Offsets count from the report ID byte.
 
 Interrupt IN, 327 bytes, about once a second, no checksum. **seen**
 
+Coldplate reads a longer report alike, as the kernel driver does, and
+refuses a shorter one.
+
 | Offset | Size | Meaning |
 |---|---|---|
 | `0x03` | 4 | serial number, two 16-bit halves printed `AAAAA-BBBBB` (**seen**: as the Windows software's System page shows it) |
@@ -111,9 +114,9 @@ known; see `docs/devices/octo-behaviour.md`.
 |---|---|---|---|
 | `0x01` | 2 | `0x0002` on this device | seen; a structure version is **assumed**: the only value ever read |
 | `0x03` | 1 | `0x28`, unknown | open |
-| `0x06` | 2 | flow sensor pulses per litre | seen |
+| `0x06` | 2 | flow sensor pulses per litre. Coldplate takes 10 to 1000, the kernel driver's limits | seen; the limits **reported** |
 | `0x08` | 2 | flow correction factor, 0.01 %, signed | seen |
-| `0x0A` + 2n | 2 | offset of temperature sensor n (0..3), 0.01 °C, signed | seen for n = 0, 1, written signed; n = 2, 3 **assumed** from the position; read signed by the firmware **assumed**: never read with a negative offset in force |
+| `0x0A` + 2n | 2 | offset of temperature sensor n (0..3), 0.01 °C, signed. Coldplate takes ±15.00 °C, the kernel driver's limits | seen for n = 0, 1, written signed; n = 2, 3 **assumed** from the position; read signed by the firmware **assumed**: never read with a negative offset in force |
 
 ### Per-fan setup
 
@@ -545,6 +548,7 @@ Stated as each project states it; neither has been checked here yet.
 | Question | Here | Other project |
 |---|---|---|
 | What choosing "use the settings of fan N" writes into the follower's own fields | the Windows software resets the follower's flags, minimum power, maximum power and chart speed to their defaults | aqdctl: it copies the followed fan's power window (flags, minimum, maximum) onto the follower. In its dump 21, fan 6 set to follow fan 3 got fan 3's flags, minimum and maximum; its fallback power stayed its own, and the chart speeds were equal already. That write also changed other fans, so it was not one setting alone |
+| The same, in another program | the Windows software resets them | [acm-quadro](https://github.com/roadhero/acm-quadro) (commit `f0c4bca`, QUADRO): it copies the followed fan's flags, minimum, maximum and chart speed onto the follower; the follower's fallback power stays its own. aqdctl does likewise, above |
 | What the device does with a follower | `docs/devices/octo-behaviour.md` measured that it gets the followed fan's output, worked out with that fan's minimum and maximum; its own are ignored | aqdctl agrees |
 | The power preset | `docs/devices/octo-behaviour.md` measured that the fan gets the preset exactly, minimum and maximum playing no part | open-aqua: the preset is applied as it is but kept between the fan's minimum and maximum |
 

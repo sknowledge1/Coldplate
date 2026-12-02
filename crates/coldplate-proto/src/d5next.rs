@@ -3,13 +3,15 @@
 
 use std::fmt;
 
+use coldplate_i18n::trf;
+
 use crate::checksum::report_checksum_is_valid;
 
 pub const USB_VENDOR_ID: u16 = 0x0c70;
 pub const USB_PRODUCT_ID: u16 = 0xf00e;
 
 pub const STATUS_REPORT_ID: u8 = 0x01;
-pub const STATUS_REPORT_LEN: usize = 118;
+pub const STATUS_REPORT_MIN_LEN: usize = 118;
 
 pub const SETTINGS_REPORT_ID: u8 = 0x03;
 pub const SETTINGS_REPORT_LEN: usize = 809;
@@ -18,8 +20,12 @@ pub const SOFTWARE_SENSOR_COUNT: usize = 8;
 pub const CURVE_POINTS: usize = 16;
 
 const FIRMWARE_OFFSET: usize = 0x0D;
+const SUPPLY_12V_OFFSET: usize = 0x37;
+const SUPPLY_5V_OFFSET: usize = 0x39;
 const SOFTWARE_SENSORS_OFFSET: usize = 0x3F;
 const COOLANT_OFFSET: usize = 0x57;
+const FLOW_OFFSET: usize = 0x59;
+const FLOW_ABSENT: u16 = 0x7FFF;
 const SENSOR_ABSENT: [i16; 2] = [0x7FFF, i16::MIN];
 
 const CHANNEL_POWER: usize = 0;
@@ -82,12 +88,17 @@ impl Channel {
             Self::Fan => 0x41,
         }
     }
+
+    pub fn has_flags(self) -> bool {
+        self == Self::Fan
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReportError {
     WrongReportId { expected: u8, found: u8 },
     WrongLength { expected: usize, found: usize },
+    TooShort { minimum: usize, found: usize },
     WrongChecksum,
 }
 
@@ -100,6 +111,10 @@ impl fmt::Display for ReportError {
             Self::WrongLength { expected, found } => {
                 write!(f, "expected a report of {expected} bytes, found {found}")
             }
+            Self::TooShort { minimum, found } => f.write_str(&trf(
+                "expected a report of at least {0} bytes, found {1}",
+                &[minimum, found],
+            )),
             Self::WrongChecksum => f.write_str("the settings report has a wrong checksum"),
         }
     }
@@ -114,6 +129,20 @@ fn check_report(report: &[u8], id: u8, len: usize) -> Result<(), ReportError> {
             found: report.len(),
         });
     }
+    check_id(report, id)
+}
+
+fn check_status(report: &[u8]) -> Result<(), ReportError> {
+    if report.len() < STATUS_REPORT_MIN_LEN {
+        return Err(ReportError::TooShort {
+            minimum: STATUS_REPORT_MIN_LEN,
+            found: report.len(),
+        });
+    }
+    check_id(report, STATUS_REPORT_ID)
+}
+
+fn check_id(report: &[u8], id: u8) -> Result<(), ReportError> {
     if report[0] != id {
         return Err(ReportError::WrongReportId {
             expected: id,
@@ -176,7 +205,10 @@ impl ChannelStatus {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Status {
     pub firmware: u16,
+    pub supply_12v_centivolts: u16,
+    pub supply_5v_centivolts: u16,
     pub coolant_centidegrees: Option<i16>,
+    pub flow_decilitres_per_hour: Option<u16>,
     pub software_sensors: [Option<i16>; SOFTWARE_SENSOR_COUNT],
     pub pump: ChannelStatus,
     pub fan: ChannelStatus,
@@ -184,10 +216,14 @@ pub struct Status {
 
 impl Status {
     pub fn parse(report: &[u8]) -> Result<Self, ReportError> {
-        check_report(report, STATUS_REPORT_ID, STATUS_REPORT_LEN)?;
+        check_status(report)?;
         Ok(Self {
             firmware: u16_at(report, FIRMWARE_OFFSET),
+            supply_12v_centivolts: u16_at(report, SUPPLY_12V_OFFSET),
+            supply_5v_centivolts: u16_at(report, SUPPLY_5V_OFFSET),
             coolant_centidegrees: temperature_at(report, COOLANT_OFFSET),
+            flow_decilitres_per_hour: Some(u16_at(report, FLOW_OFFSET))
+                .filter(|&raw| raw != FLOW_ABSENT),
             software_sensors: std::array::from_fn(|n| {
                 temperature_at(report, SOFTWARE_SENSORS_OFFSET + 2 * n)
             }),
@@ -206,8 +242,8 @@ impl Status {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Setup {
-    pub hold_minimum: bool,
-    pub start_boost: bool,
+    pub hold_minimum: Option<bool>,
+    pub start_boost: Option<bool>,
     pub minimum_centipercent: u16,
     pub maximum_centipercent: u16,
     pub fallback_centipercent: u16,
@@ -300,10 +336,12 @@ impl Settings {
 
     pub fn setup(&self, channel: Channel) -> Setup {
         let base = channel.setup_offset();
-        let flags = self.report[base + SETUP_FLAGS];
+        let flags = channel
+            .has_flags()
+            .then_some(self.report[base + SETUP_FLAGS]);
         Setup {
-            hold_minimum: flags & FLAG_HOLD_MINIMUM != 0,
-            start_boost: flags & FLAG_START_BOOST != 0,
+            hold_minimum: flags.map(|flags| flags & FLAG_HOLD_MINIMUM != 0),
+            start_boost: flags.map(|flags| flags & FLAG_START_BOOST != 0),
             minimum_centipercent: u16_at(&self.report, base + SETUP_MINIMUM),
             maximum_centipercent: u16_at(&self.report, base + SETUP_MAXIMUM),
             fallback_centipercent: u16_at(&self.report, base + SETUP_FALLBACK),
@@ -325,5 +363,62 @@ impl Settings {
                 centipercent: u16_at(report, base + CONTROL_CURVE_POWERS + 2 * i),
             }),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put(report: &mut [u8], offset: usize, value: u16) {
+        report[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
+    }
+
+    fn report(len: usize) -> Vec<u8> {
+        let mut report = vec![0; len];
+        report[0] = STATUS_REPORT_ID;
+        put(&mut report, 0x37, 1212);
+        put(&mut report, 0x39, 503);
+        put(&mut report, 0x57, 2875);
+        put(&mut report, 0x59, 1505);
+        put(&mut report, 0x5F + 8, 850);
+        if len >= 118 {
+            put(&mut report, 0x6C + 8, 2400);
+        }
+        report
+    }
+
+    #[test]
+    fn a_158_byte_report_reads_like_the_shortest_one() {
+        let status = Status::parse(&report(158)).unwrap();
+        assert_eq!(
+            (status.supply_12v_centivolts, status.supply_5v_centivolts),
+            (1212, 503)
+        );
+        assert_eq!(status.coolant_centidegrees, Some(2875));
+        assert_eq!(status.flow_decilitres_per_hour, Some(1505));
+        assert_eq!((status.pump.rpm, status.fan.rpm), (2400, 850));
+        assert_eq!(Status::parse(&report(158)), Status::parse(&report(118)));
+    }
+
+    #[test]
+    fn a_flow_of_7fff_reads_as_no_flow() {
+        let mut report = report(158);
+        put(&mut report, 0x59, 0x7FFF);
+        assert_eq!(
+            Status::parse(&report).unwrap().flow_decilitres_per_hour,
+            None
+        );
+    }
+
+    #[test]
+    fn a_report_shorter_than_118_bytes_is_refused() {
+        assert_eq!(
+            Status::parse(&report(117)),
+            Err(ReportError::TooShort {
+                minimum: 118,
+                found: 117
+            })
+        );
     }
 }
