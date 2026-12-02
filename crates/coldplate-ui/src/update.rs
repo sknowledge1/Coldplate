@@ -10,12 +10,15 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::{tr, trf};
+use minisign_verify::{PublicKey, Signature};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
 const RELEASES: &str = "https://api.github.com/repos/sknowledge1/Coldplate/releases?per_page=20";
 const IMAGE_ASSET: &str = "Coldplate-x86_64.AppImage";
 const SUMS_ASSET: &str = "SHA256SUMS";
+const SIGNATURE_ASSET: &str = "SHA256SUMS.minisig";
+const RELEASE_KEY: &str = include_str!("../../../packaging/release-key.pub");
 const FIRST_CHECK: Duration = Duration::from_secs(15);
 const CHECK_EVERY: Duration = Duration::from_secs(4 * 60 * 60);
 const MARKER: &str = "update-installed.json";
@@ -220,6 +223,7 @@ struct Found {
     page: String,
     image: Option<(String, u64)>,
     sums: Option<String>,
+    signature: Option<String>,
 }
 
 fn newest(releases: Vec<Release>, own: &Version, needs_image: bool) -> Option<Found> {
@@ -232,6 +236,7 @@ fn newest(releases: Vec<Release>, own: &Version, needs_image: bool) -> Option<Fo
             let image =
                 asset(IMAGE_ASSET).map(|asset| (asset.browser_download_url.clone(), asset.size));
             let sums = asset(SUMS_ASSET).map(|asset| asset.browser_download_url.clone());
+            let signature = asset(SIGNATURE_ASSET).map(|asset| asset.browser_download_url.clone());
             if needs_image && (image.is_none() || sums.is_none()) {
                 return None;
             }
@@ -240,6 +245,7 @@ fn newest(releases: Vec<Release>, own: &Version, needs_image: bool) -> Option<Fo
                 page: release.html_url,
                 image,
                 sums,
+                signature,
             })
         })
         .filter(|found| found.version > *own)
@@ -251,6 +257,31 @@ fn expected_sum(sums: &str) -> Option<String> {
         let (sum, name) = line.split_once(char::is_whitespace)?;
         (name.trim().trim_start_matches('*') == IMAGE_ASSET).then(|| sum.to_ascii_lowercase())
     })
+}
+
+fn release_comment(version: &Version) -> String {
+    format!("Coldplate {version}")
+}
+
+fn signed_for(sums: &[u8], signature: &str, version: &Version) -> Result<(), String> {
+    let refused = || {
+        // i18n: {0} is a file name
+        trf(
+            "{0} is not signed with Coldplate's release key. The update was refused.",
+            &[&SUMS_ASSET],
+        )
+    };
+    let key = PublicKey::decode(RELEASE_KEY).map_err(|_| refused())?;
+    let signature = Signature::decode(signature).map_err(|_| refused())?;
+    key.verify(sums, &signature, false).map_err(|_| refused())?;
+    if signature.trusted_comment() != release_comment(version) {
+        // i18n: {0} is a file name, {1} a version number
+        return Err(trf(
+            "{0} is signed for another version than {1}. The update was refused.",
+            &[&SUMS_ASSET, version],
+        ));
+    }
+    Ok(())
 }
 
 fn problem_of(error: &ureq::Error) -> String {
@@ -448,7 +479,25 @@ impl Worker {
             status.version = version.clone();
             status.percent = 0;
         });
-        match self.fetch(&image_url, size, &sums_url, &part) {
+        let Some(signature_url) = found.signature.clone() else {
+            self.fail(
+                Stage::Download,
+                // i18n: {0} is a file name
+                trf(
+                    "The release has no signature, {0}. The update was refused.",
+                    &[&SIGNATURE_ASSET],
+                ),
+            );
+            return;
+        };
+        match self.fetch(
+            &found.version,
+            &image_url,
+            size,
+            &sums_url,
+            &signature_url,
+            &part,
+        ) {
             Ok(()) => match fs::rename(&part, &new) {
                 Ok(()) => {
                     self.ready = Some((found.version, new));
@@ -466,14 +515,29 @@ impl Worker {
         }
     }
 
-    fn fetch(&self, image_url: &str, size: u64, sums_url: &str, part: &Path) -> Result<(), String> {
+    fn fetch(
+        &self,
+        version: &Version,
+        image_url: &str,
+        size: u64,
+        sums_url: &str,
+        signature_url: &str,
+        part: &Path,
+    ) -> Result<(), String> {
         let sums = self
             .api
             .get(sums_url)
             .call()
+            .and_then(|mut response| response.body_mut().read_to_vec())
+            .map_err(|error| problem_of(&error))?;
+        let signature = self
+            .api
+            .get(signature_url)
+            .call()
             .and_then(|mut response| response.body_mut().read_to_string())
             .map_err(|error| problem_of(&error))?;
-        let expected = expected_sum(&sums).ok_or_else(|| {
+        signed_for(&sums, &signature, version)?;
+        let expected = expected_sum(&String::from_utf8_lossy(&sums)).ok_or_else(|| {
             // i18n: {0} and {1} are file names
             trf("{0} does not list {1}.", &[&SUMS_ASSET, &IMAGE_ASSET])
         })?;

@@ -6,7 +6,7 @@ the texts follow the list. This file is written by
 
 ## Crates by licence
 
-- MIT License (MIT): 365
+- MIT License (MIT): 366
 - Unicode License v3 (Unicode-3.0): 26
 - ISC License (ISC): 25
 - Apache License 2.0 (Apache-2.0): 20
@@ -2027,13 +2027,13 @@ The GNU General Public License does not permit incorporating your program into p
 
 Used by:
 
-- coldplate-device 0.1.2, https://github.com/sknowledge1/Coldplate
-- coldplate-engine 0.1.2, https://github.com/sknowledge1/Coldplate
-- coldplate-i18n 0.1.2, https://github.com/sknowledge1/Coldplate
-- coldplate-ipc 0.1.2, https://github.com/sknowledge1/Coldplate
-- coldplate-proto 0.1.2, https://github.com/sknowledge1/Coldplate
-- coldplate-ui 0.1.2, https://github.com/sknowledge1/Coldplate
-- coldplatectl 0.1.2, https://github.com/sknowledge1/Coldplate
+- coldplate-device 0.2.0, https://github.com/sknowledge1/Coldplate
+- coldplate-engine 0.2.0, https://github.com/sknowledge1/Coldplate
+- coldplate-i18n 0.2.0, https://github.com/sknowledge1/Coldplate
+- coldplate-ipc 0.2.0, https://github.com/sknowledge1/Coldplate
+- coldplate-proto 0.2.0, https://github.com/sknowledge1/Coldplate
+- coldplate-ui 0.2.0, https://github.com/sknowledge1/Coldplate
+- coldplatectl 0.2.0, https://github.com/sknowledge1/Coldplate
 
 ```text
 GNU GENERAL PUBLIC LICENSE
@@ -7212,6 +7212,7 @@ Used by:
 - lyon_extra 1.1.0, https://github.com/nical/lyon
 - lyon_geom 1.0.20, https://github.com/nical/lyon
 - lyon_path 1.0.19, https://github.com/nical/lyon
+- minisign-verify 0.3.0, https://github.com/jedisct1/rust-minisign-verify
 - profiling 1.0.18, https://github.com/aclysma/profiling
 - rspolib 0.1.2, https://github.com/mondeja/rspolib
 - svg_fmt 0.4.5, https://github.com/nical/rust_debug

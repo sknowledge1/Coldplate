@@ -6223,6 +6223,11 @@ msgstr "Die Messwerte konnten nicht in {0} geschrieben werden: {1}"
 msgid "The readings of {0} from {1} to {2} are deleted for good; the other values of the log stay. Delete them?"
 msgstr "Die Messwerte von {0} von {1} bis {2} werden endgültig gelöscht; die anderen Werte der Aufzeichnung bleiben. Löschen?"
 
+#. {0} is a file name
+#: crates/coldplate-ui/src/update.rs
+msgid "The release has no signature, {0}. The update was refused."
+msgstr "Das Release hat keine Signatur, {0}. Die Aktualisierung wurde abgelehnt."
+
 #: crates/coldplate-ui/ui/props.slint
 msgid "The rule is met now."
 msgstr "Die Regel trifft jetzt zu."
@@ -8015,10 +8020,20 @@ msgstr "{0} hat nicht die Form outputN=pwm oder outputN=dc"
 msgid "{0} is not set up sensibly."
 msgstr "{0} ist nicht sinnvoll eingerichtet."
 
+#. {0} is a file name
+#: crates/coldplate-ui/src/update.rs
+msgid "{0} is not signed with Coldplate's release key. The update was refused."
+msgstr "{0} ist nicht mit dem Release-Schlüssel von Coldplate signiert. Die Aktualisierung wurde abgelehnt."
+
 #. error reason; {0} is the value given, {1} the highest value that can be sent
 #: crates/coldplate-proto/src/leakshield.rs
 msgid "{0} is out of range: at most {1} can be sent"
 msgstr "{0} liegt außerhalb des Bereichs: höchstens {1} kann gesendet werden"
+
+#. {0} is a file name, {1} a version number
+#: crates/coldplate-ui/src/update.rs
+msgid "{0} is signed for another version than {1}. The update was refused."
+msgstr "{0} ist für eine andere Version als {1} signiert. Die Aktualisierung wurde abgelehnt."
 
 #. how long the statistics look back; m is short for minutes
 #: crates/coldplate-ui/src/pages/render.rs
