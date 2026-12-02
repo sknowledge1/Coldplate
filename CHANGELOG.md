@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.1] - 2026-12-02
+
+### Added
+
+- Add `coldplatectl aquaero dump`: both reports as hex, serial number zeroed ([`076cc4b`](https://github.com/sknowledge1/Coldplate/commit/076cc4b), [#13](https://github.com/sknowledge1/Coldplate/issues/13))
+
+### Fixed
+
+- Say in the event log which hotkey was pressed, and word the power actions plainly ([`3dceea2`](https://github.com/sknowledge1/Coldplate/commit/3dceea2))
+- Translate the sound names "Success" and "Warning" apart from the alert categories ([`3dceea2`](https://github.com/sknowledge1/Coldplate/commit/3dceea2))
+
 ## [0.3.0] - 2026-12-02
 
 ### Changed
@@ -90,6 +101,7 @@
 
 _First release._
 
+[0.3.1]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.3.1
 [0.3.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.3.0
 [0.2.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.2.0
 [0.1.2]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.1.2

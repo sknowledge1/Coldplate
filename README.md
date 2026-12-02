@@ -11,8 +11,8 @@
 ![Status: beta](https://img.shields.io/badge/status-beta-orange)
 ![Tested on: OCTO](https://img.shields.io/badge/tested%20on-OCTO-success)
 
-[![Download the AppImage](https://img.shields.io/badge/Download-AppImage-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.3.0/Coldplate-x86_64.AppImage)
-[![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.3.0/Coldplate.flatpak)
+[![Download the AppImage](https://img.shields.io/badge/Download-AppImage-2ea44f?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.3.1/Coldplate-x86_64.AppImage)
+[![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.3.1/Coldplate.flatpak)
 
 [Install](#install) ·
 [Devices](#supported-devices) ·
@@ -78,7 +78,7 @@ Taken in demo mode (`coldplate --demo`), with a made-up OCTO.
 
 ## Install
 
-0.3.0 is a beta. Download it above or from the
+0.3.1 is a beta. Download it above or from the
 [Releases page](https://github.com/sknowledge1/Coldplate/releases).
 
 ```sh

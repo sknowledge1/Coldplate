@@ -108,6 +108,12 @@
   </supports>
   <translation type="gettext">coldplate-ui</translation>
   <releases>
+    <release version="0.3.1" date="2026-12-02" type="development">
+      <description>
+        <p>The command line prints an aquaero's reports for a support request, with its serial number removed.</p>
+        <p>The event log names the hotkey that was pressed and words the power actions plainly.</p>
+      </description>
+    </release>
     <release version="0.3.0" date="2026-12-02" type="development">
       <description>
         <p>The AppImage checks the signature of an update before it installs it. Settings saved by a newer Coldplate are copied before an older one saves over them.</p>
