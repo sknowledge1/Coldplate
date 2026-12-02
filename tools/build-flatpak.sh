@@ -18,10 +18,14 @@ mkdir -p "$generated" dist
 
 # 1. Every crate in Cargo.lock as a flatpak-builder source, so that the build
 #    itself can run without network access.
+#    The generator is pinned: change the commit together with its SHA-256.
 generator="$generated/flatpak-cargo-generator.py"
-if [ ! -f "$generator" ]; then
-    curl --fail --silent --show-error --location --output "$generator" \
-        https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/cargo/flatpak-cargo-generator.py
+generator_commit=41c20aa10819cdb2a4f3ca171758a96d1955c018
+generator_sha256=0a2db6be87d75910facef28ab46d4d6460802e8419ab850d0caa6a364d26b380
+if ! echo "$generator_sha256  $generator" | sha256sum --check --status 2>/dev/null; then
+    curl --proto '=https' --fail --silent --show-error --location --output "$generator" \
+        "https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/$generator_commit/cargo/flatpak-cargo-generator.py"
+    echo "$generator_sha256  $generator" | sha256sum --check --strict
 fi
 tools/dev python3 -I "$generator" Cargo.lock -o "$generated/cargo-sources.json"
 
