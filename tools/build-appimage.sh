@@ -3,6 +3,7 @@
 # with dist/Coldplate-x86_64.AppImage.zsync beside it. Upload both to the
 # release: the update information in the AppImage points AppImageUpdate and
 # similar tools at the .zsync file of the newest release, beta or not.
+# Last, tools/smoke-test-package.sh starts the result in demo mode.
 #
 # Run on the host. Needs podman. The build happens in an Ubuntu 22.04
 # container so the result runs on older distributions too.
@@ -11,6 +12,9 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 app_id=io.github.sknowledge1.Coldplate
 image=localhost/coldplate-appimage-build:22.04
+# The newest glibc the AppImage may need: Ubuntu 22.04's. Raise it only on
+# purpose, with the container, since it drops the distributions in between.
+glibc_ceiling=2.35
 cd "$root"
 
 podman build --tag "$image" --file packaging/appimage/Containerfile packaging/appimage
@@ -23,6 +27,7 @@ podman run --rm --userns=keep-id --security-opt label=disable \
     --volume "$root:/src" --workdir /src \
     --env CARGO_TARGET_DIR=/src/packaging/appimage/build/target \
     --env APP_ID="$app_id" \
+    --env GLIBC_CEILING="$glibc_ceiling" \
     "$image" bash -euo pipefail -c '
         cargo build --release --locked -p coldplate-ui -p coldplatectl -p coldplate-engine
 
@@ -59,6 +64,17 @@ podman run --rm --userns=keep-id --security-opt label=disable \
             install -Dm644 "/usr/share/doc/$package/copyright" \
                 "$appdir/usr/share/licenses/$APP_ID/libraries/$package.copyright"
         done
+        for file in "$appdir"/usr/bin/* "$appdir"/usr/lib/fallback/*/*; do
+            needed="$(readelf --version-info --wide "$file" \
+                | grep -oE "GLIBC_[0-9]+(\.[0-9]+)+" | sed s/GLIBC_// | sort -V | tail -n 1)"
+            newest="$(printf "%s\n%s\n" "${needed:-0}" "$GLIBC_CEILING" | sort -V | tail -n 1)"
+            if [ "$newest" != "$GLIBC_CEILING" ]; then
+                echo "${file#"$appdir"/} needs glibc $needed, newer than $GLIBC_CEILING" >&2
+                exit 1
+            fi
+        done
+        echo "Every binary runs with glibc $GLIBC_CEILING."
+
         ln -s "usr/share/applications/$APP_ID.desktop" "$appdir/$APP_ID.desktop"
         ln -s "usr/share/icons/hicolor/scalable/apps/$APP_ID.svg" "$appdir/$APP_ID.svg"
         ln -s "$APP_ID.svg" "$appdir/.DirIcon"
@@ -71,3 +87,5 @@ podman run --rm --userns=keep-id --security-opt label=disable \
     '
 
 ls -lh dist/Coldplate-x86_64.AppImage dist/Coldplate-x86_64.AppImage.zsync
+
+"$root/tools/smoke-test-package.sh" appimage

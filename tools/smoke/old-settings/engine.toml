@@ -1,0 +1,32 @@
+# Settings as Coldplate wrote them before the automation moved into
+# automation.json. Made up; the service reads it and brings it up to date.
+
+[[log]]
+id = "cooling"
+name = "Cooling"
+values = ["octo/sensor1", "octo/fan7/speed"]
+
+[[virtual]]
+id = "warmest"
+name = "Warmest water"
+function = "maximum"
+inputs = ["octo/sensor1", "octo/sensor2"]
+
+[[virtual]]
+id = "room"
+name = "Room"
+function = "constant"
+offset = 22.0
+
+[[rule]]
+name = "Warm water"
+enabled = true
+value = "octo/sensor1"
+above = true
+threshold = 40.0
+seconds = 10
+
+[rule.action]
+type = "popup"
+title = "Coldplate"
+text = "The water is warmer than 40 °C."

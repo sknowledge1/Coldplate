@@ -56,14 +56,14 @@ impl Backend for Demo {
     }
 }
 
-pub fn start(deliver: Deliver, live: bool) -> Demo {
+pub fn start(deliver: Deliver, live: bool, seed: Option<Config>) -> Demo {
     let (requests, queue) = mpsc::channel();
-    thread::spawn(move || run(&queue, &deliver, live));
+    thread::spawn(move || run(&queue, &deliver, live, seed));
     Demo { requests }
 }
 
-fn run(queue: &Receiver<Asked>, deliver: &Deliver, live: bool) {
-    let mut device = Device::new();
+fn run(queue: &Receiver<Asked>, deliver: &Deliver, live: bool, seed: Option<Config>) {
+    let mut device = Device::new(seed);
     let connect = |device: &mut Device| {
         deliver(Incoming::Connected);
         for event in device.snapshot() {
@@ -550,14 +550,19 @@ fn automation() -> Automation {
 }
 
 impl Device {
-    pub fn new() -> Self {
+    pub fn new(seed: Option<Config>) -> Self {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let folder = std::env::temp_dir().join(format!(
             "coldplate-demo-{}-{}",
             std::process::id(),
             COUNT.fetch_add(1, Ordering::Relaxed)
         ));
-        let config = Config {
+        // Exports would write to the paths a loaded file names.
+        let config = seed.map(|seed| Config {
+            exports: Vec::new(),
+            ..seed
+        });
+        let config = config.unwrap_or_else(|| Config {
             logs: vec![LogSet {
                 id: "cooling".into(),
                 name: "Cooling".into(),
@@ -567,7 +572,7 @@ impl Device {
             play: automation(),
             accounts: accounts(),
             ..Config::default()
-        };
+        });
         let mut hardware = hardware();
         let mut session = Session::new(
             config,

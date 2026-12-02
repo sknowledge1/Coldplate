@@ -6,6 +6,9 @@
     tools/extract-texts.py --check            change nothing; fail if that would
                                               change a file
     tools/extract-texts.py --new fr Français  start a catalogue for a language
+    tools/extract-texts.py --check --complete de
+                                              also fail if a text has no
+                                              German translation
 
 Read are every @tr(...) in crates/coldplate-ui/ui/*.slint and every call of
 tr, trf, trn, trc, tr_static, trc_static and tr_later with the text
@@ -788,6 +791,13 @@ def main():
         help="change nothing; exit with 1 if the template or a catalogue is out of date",
     )
     parser.add_argument(
+        "--complete",
+        action="append",
+        default=[],
+        metavar="CODE",
+        help="exit with 1 if this language has a text without a translation; may be given more than once",
+    )
+    parser.add_argument(
         "--new",
         nargs=2,
         metavar=("CODE", "NAME"),
@@ -809,6 +819,8 @@ def main():
         found = collect()
         wanted = {TEMPLATE: render(found, template_catalogue(), True)}
         report = []
+        missing = []
+        codes = set()
         for path in catalogue_files():
             catalogue = Catalogue.read(path.relative_to(ROOT).as_posix(), path.read_text("utf-8"))
             code = path.parent.parent.name
@@ -816,7 +828,13 @@ def main():
             catalogue.set_default("Language", code)
             catalogue.set_default("X-Language-Name", code)
             wanted[path] = render(found, catalogue, False)
-            report.append(f"{code}: {translated(found, catalogue)} of {len(found)} texts translated")
+            done = translated(found, catalogue)
+            report.append(f"{code}: {done} of {len(found)} texts translated")
+            codes.add(code)
+            left = len(found) - done
+            if code in arguments.complete and left:
+                missing.append(f"{code}: {left} {'text' if left == 1 else 'texts'} without a translation")
+        missing += [f"{code}: there is no catalogue" for code in arguments.complete if code not in codes]
     except Problem as problem:
         print(f"extract-texts: {problem}", file=sys.stderr)
         return 2
@@ -825,12 +843,14 @@ def main():
         for path, text in wanted.items()
         if not path.exists() or path.read_text("utf-8") != text
     ]
+    for line in missing:
+        print(line, file=sys.stderr)
     if arguments.check:
         for path in stale:
             print(f"out of date: {path.relative_to(ROOT)}", file=sys.stderr)
         if stale:
             print("run tools/extract-texts.py and commit what it changes", file=sys.stderr)
-        return 1 if stale else 0
+        return 1 if stale or missing else 0
     for path in stale:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(wanted[path], "utf-8")
@@ -838,7 +858,7 @@ def main():
     print(f"{len(found)} texts")
     for line in report:
         print(line)
-    return 0
+    return 1 if missing else 0
 
 
 if __name__ == "__main__":

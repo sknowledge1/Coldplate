@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds the Coldplate Flatpak and writes dist/Coldplate.flatpak.
+# Builds the Coldplate Flatpak and writes dist/Coldplate.flatpak. Last,
+# tools/smoke-test-package.sh starts the result in demo mode.
 #
 # Run on the host. Needs flatpak-builder, the coldplate-dev container (for the
 # crate list generator) and, once, the SDK:
@@ -32,3 +33,5 @@ flatpak-builder --user --force-clean --disable-rofiles-fuse \
 
 flatpak build-bundle "$flatpak_dir/repo" "dist/Coldplate.flatpak" "$app_id"
 ls -lh dist/Coldplate.flatpak
+
+"$root/tools/smoke-test-package.sh" flatpak

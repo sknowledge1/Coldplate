@@ -163,10 +163,11 @@ Coldplate controls cooling hardware, and a wrong setting can stop a pump.
 
 ```sh
 tools/setup-dev-container.sh        # once
+tools/check-changed.py              # while working: only what changed
 tools/dev cargo fmt --all
 tools/dev cargo clippy --workspace --all-targets -- -D warnings
 tools/dev cargo test --workspace
-python3 tools/extract-texts.py --check
+python3 tools/extract-texts.py --check --complete de
 python3 tools/lint-docs.py          # if you changed a .md file
 ```
 

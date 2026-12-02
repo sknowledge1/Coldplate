@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "profiles": {
+    "automatic": true,
+    "default-profile": 0,
+    "profiles": [
+      { "name": "Day" },
+      { "name": "Night" }
+    ],
+    "rules": [
+      {
+        "profile": 2,
+        "conditions": [{ "when": "time", "from": 1320, "to": 420, "days": 127 }]
+      }
+    ]
+  }
+}

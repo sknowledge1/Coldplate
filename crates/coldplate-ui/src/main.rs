@@ -141,6 +141,14 @@ struct Cli {
         help = "With --demo: show this backup file as \"Import settings from file\" does before anything is written, for a look at it"
     )]
     import_backup: Option<PathBuf>,
+    #[arg(
+        long,
+        value_name = "FILE",
+        requires = "demo",
+        hide = true,
+        help = "With --demo: start from this engine.toml, with the automation.json and accounts.json beside it, brought up to date as the service does; exports are left out"
+    )]
+    demo_config: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -515,7 +523,14 @@ fn main() -> Result<(), slint::PlatformError> {
     let _choice = if demo {
         controller.borrow_mut().set_starter_blocks(cli.dashboards);
         window.global::<App>().set_demo(true);
-        let backend: Box<dyn Backend> = Box::new(demo::start(deliverer(), cli.bench.is_none()));
+        let seed = cli.demo_config.as_deref().map(|path| {
+            coldplate_engine::config::Config::load(path).unwrap_or_else(|error| {
+                eprintln!("coldplate: cannot read {}: {error}", path.display());
+                std::process::exit(2);
+            })
+        });
+        let backend: Box<dyn Backend> =
+            Box::new(demo::start(deliverer(), cli.bench.is_none(), seed));
         controller.borrow_mut().set_backend(backend);
         None
     } else if attended {

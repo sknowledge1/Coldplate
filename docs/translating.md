@@ -203,6 +203,7 @@ let said = trf("{0} · {1}", &[&name, &count]);
 ```sh
 tools/extract-texts.py            # after adding, changing or removing a text
 tools/extract-texts.py --check    # changes nothing; fails if the above would
+tools/extract-texts.py --check --complete de   # also fails on a text without German, as CI does
 ```
 
 The tool reads every `@tr(...)` in `crates/coldplate-ui/ui/*.slint`. It
