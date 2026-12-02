@@ -114,6 +114,7 @@ impl Outcome {
 pub struct Session {
     config: Config,
     config_path: Option<PathBuf>,
+    newer_settings: Option<PathBuf>,
     data_dir: PathBuf,
     hardware: Vec<HostSensorInfo>,
     host_sensors: Vec<HostSensorInfo>,
@@ -398,6 +399,7 @@ impl Session {
             device_problem: None,
             config,
             config_path,
+            newer_settings: None,
             data_dir,
             device: None,
             history: VecDeque::new(),
@@ -620,6 +622,11 @@ impl Session {
 
     pub fn note(&self, text: &str) {
         self.events.note(text);
+    }
+
+    pub fn kept_newer(&mut self, folder: PathBuf) {
+        self.note(&coldplate_ipc::newer_settings_text(&folder));
+        self.newer_settings = Some(folder);
     }
 
     fn sensors_changed(&mut self) -> Vec<Event> {
@@ -2377,6 +2384,7 @@ impl Session {
         let mut events = vec![
             Event::Hello {
                 version: env!("CARGO_PKG_VERSION").to_string(),
+                newer_settings: self.newer_settings.clone(),
             },
             Event::HostSensors {
                 sensors: self.host_sensors.clone(),

@@ -6273,6 +6273,16 @@ msgstr ""
 msgid "The settings are not valid hex text."
 msgstr ""
 
+#. a line of the event log; {0} is a folder, {1} what the system said went wrong
+#: crates/coldplate-engine/src/main.rs
+msgid "The settings come from a newer Coldplate, and no copy of them can be kept in {0}: {1}. They are not saved until one can be."
+msgstr ""
+
+#. {0} is a folder
+#: crates/coldplate-ipc/src/lib.rs
+msgid "The settings come from a newer Coldplate. This version keeps only what it knows; the newer settings are kept unchanged in {0}."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "The sine of A; A is an angle in radians."
 msgstr ""
