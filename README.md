@@ -147,6 +147,7 @@ refresh at 240 Hz and 4K, none when nothing changes
 - 🐛 **Report a bug** in the
   [issues](https://github.com/sknowledge1/Coldplate/issues).
 - 🛠️ **Send a pull request:** [CONTRIBUTING.md](CONTRIBUTING.md).
+- 🔒 **Security problem?** Report it privately: [SECURITY.md](SECURITY.md).
 
 ## Build from source
 

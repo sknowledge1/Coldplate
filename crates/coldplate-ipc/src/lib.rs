@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 pub mod graph;
 pub mod i18n;
 pub mod logfile;

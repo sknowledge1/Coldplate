@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 fn main() {
     let config = slint_build::CompilerConfiguration::new()
         .with_bundled_translations("../../lang")

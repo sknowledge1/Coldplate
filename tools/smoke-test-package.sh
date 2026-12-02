@@ -8,6 +8,7 @@
 #   tools/smoke-test-package.sh flatpak    the build folder of tools/build-flatpak.sh
 #
 # Run on the host, in a desktop session: the window needs a display.
+# shellcheck disable=SC2317,SC2329 # the functions are called through check
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
