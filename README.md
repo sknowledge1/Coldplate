@@ -194,7 +194,7 @@ instead.
   [CREDITS.md](CREDITS.md).
 - **Made for interoperability,** so that owners can use hardware they bought
   on the operating system they choose. The protocol notes in
-  [docs/octo-protocol.md](docs/octo-protocol.md) distinguish what was
+  [docs/devices/octo-protocol.md](docs/devices/octo-protocol.md) distinguish what was
   observed on supported hardware from what is inferred or still open.
 - **Trademarks only name things.** Aqua Computer, OCTO and the other product
   names are trademarks of Aqua Computer GmbH & Co. KG, used here only to say

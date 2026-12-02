@@ -47,7 +47,7 @@ any recording (**reported**, *recorded*).
 ## Checksum
 
 CRC-16/USB over everything between the first byte and the last two, which
-hold it, as on the OCTO (see `docs/octo-protocol.md`). Used by reports
+hold it, as on the OCTO (see `docs/devices/octo-protocol.md`). Used by reports
 `0x02`, `0x03` and `0x08`. **reported**, *recorded*; every settings and names
 report aqdctl read carries a valid one.
 
@@ -124,7 +124,7 @@ That the command makes the device keep its settings through a power loss is
 **assumed**: it changes nothing at once, and nobody has cut the power to
 check. Coldplate saves 3.8 s after a settings write, unless told not to, and
 also after every names write: on the OCTO, names written without a save were
-lost at a power cut (see `docs/octo-protocol.md`). Whether the high flow NEXT
+lost at a power cut (see `docs/devices/octo-protocol.md`). Whether the high flow NEXT
 needs that is **open**.
 
 ### Display
@@ -192,7 +192,7 @@ other values is **open**, so Coldplate writes only these eight.
 - Controllers 1 to 6 drive the header for external LEDs (strip byte 0, up to
   90 LEDs); 7 and 8 drive the ten LEDs built into the top (strip byte 1).
   Every record read carries its strip's byte. **reported**, *read*.
-- The record is the OCTO's (see `docs/octo-protocol.md`): aqdctl reads it
+- The record is the OCTO's (see `docs/devices/octo-protocol.md`): aqdctl reads it
   with the OCTO's code. Only the colour gradient (`0x21`) was seen on this
   device, recorded with its rotation speed, reverse flags and limits; the
   other effects are **assumed** from the OCTO.

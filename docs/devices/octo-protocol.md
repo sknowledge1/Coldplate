@@ -81,7 +81,7 @@ fans' shape and the Windows software's text for the row), seen only as 1000 and 
 | `0xE5` + 8n + 4 | 2 | output scale factor x 1000 |
 | `0xE5` + 8n + 6 | 2 | controller output, 0.01 %, override included, before it is fitted between the fan's minimum and maximum power (30.19 % gave 32.28 % output power with minimum 3 % and maximum 100 %) |
 
-Alarms (**seen**: raised on purpose, see `docs/octo-behaviour.md`):
+Alarms (**seen**: raised on purpose, see `docs/devices/octo-behaviour.md`):
 
 | Offset | Size | Meaning |
 |---|---|---|
@@ -108,7 +108,7 @@ a restart of the computer, and at its start of 2026-11-28 09:28, after the
 computer had been off for about a day. The first time it held, byte for
 byte, its settings from before Coldplate first wrote to it (checksum
 `0x32E3`); the second time the same pump curve and profile, but no copy was
-kept. Why is not known; see `docs/octo-behaviour.md`.
+kept. Why is not known; see `docs/devices/octo-behaviour.md`.
 
 An earlier check on 2026-11-14, ten minutes without power, found settings
 written and saved by Coldplate back byte for byte, but cannot tell whether
@@ -181,7 +181,7 @@ A channel's temperatures are signed: the Windows software writes -0.1 °C as `0x
 and -1 °C as `0xFF9C`, and the firmware reads them so (**seen**: with points
 at -5 and 5 °C, startup -2 °C and target -5 °C, the output followed a
 software sensor fed from -40 to 3 °C as signed numbers predict; see
-`docs/octo-behaviour.md`).
+`docs/devices/octo-behaviour.md`).
 
 The Windows software's "Controller speed" list only fills in P, I, D, reset time and
 hysteresis; the entry chosen is not stored. **seen**
@@ -313,7 +313,7 @@ the 48 bytes hold is **open**.
 | `0x65C` | 1 | active profile, 1..4 | seen for 1, 2, 3; 4 **assumed**: the Windows software offers four profiles |
 | `0x65D` | 2 | checksum | seen |
 
-What the device does when an alarm is raised is in `docs/octo-behaviour.md`.
+What the device does when an alarm is raised is in `docs/devices/octo-behaviour.md`.
 
 ## Names report `0x08`
 
@@ -408,7 +408,7 @@ were only ever fed temperatures), so 45 W would act as 0.45 °C.
 A supplied value shows from the next status report. Each sensor keeps its
 last value 15.0 to 15.1 s after it was last given one, then reports no
 value, and a controller fed by it stops until a value comes (see
-`docs/octo-behaviour.md`). The 15 s run per sensor: `0x7FFF` neither clears
+`docs/devices/octo-behaviour.md`). The 15 s run per sensor: `0x7FFF` neither clears
 nor renews the value, so a sensor sent "no value" keeps showing its last
 one until its own 15 s are over. `0x8000` (-327.68) and `0x7FFE` (327.66)
 are taken as values, so the host cannot make a value go at once
@@ -571,10 +571,10 @@ Stated as each project states it; neither has been checked here yet.
   already. That write also changed other fans, so it was not one setting
   alone. Both claims are about what the Windows software writes into the
   follower's own fields. What the device does with them is a separate
-  matter, and there they agree: `docs/octo-behaviour.md` measured that a
+  matter, and there they agree: `docs/devices/octo-behaviour.md` measured that a
   follower gets the followed fan's output, worked out with that fan's
   minimum and maximum, and that its own are ignored.
-- **The power preset.** `docs/octo-behaviour.md` measured that the fan gets
+- **The power preset.** `docs/devices/octo-behaviour.md` measured that the fan gets
   the preset exactly, minimum and maximum playing no part. open-aqua says
   the preset is applied as it is but kept between the fan's minimum and
   maximum.

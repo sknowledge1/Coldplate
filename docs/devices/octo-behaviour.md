@@ -1,6 +1,6 @@
 # What the OCTO's settings do
 
-`docs/octo-protocol.md` says where a setting is stored; this file says what
+`docs/devices/octo-protocol.md` says where a setting is stored; this file says what
 the device does with it, measured on an OCTO with firmware 1021 one setting
 at a time, with a software sensor as a temperature set at will. "Controller
 output" is the status report's term; "output" is the power the fan gets.
@@ -12,7 +12,7 @@ made-up device of `coldplate --demo` runs on it.
 **Power preset.** The fan gets the preset exactly; minimum, maximum and
 "hold minimum power" play no part (limits 20 % and 60 %: a preset of 1 %
 gives 1 %, 100 % gives 100 %). open-aqua says otherwise; see "Where other
-projects disagree" in `docs/octo-protocol.md`.
+projects disagree" in `docs/devices/octo-protocol.md`.
 
 **Curve controller.** The controller output is read off the curve by
 straight lines between the points, held at the first point's power below it
@@ -114,7 +114,7 @@ nothing else, and on choosing the mode sets the follower's flags, minimum
 (3 %), maximum (100 %) and chart speed (2000 rpm) back, since the device
 ignores a follower's limits and its start boost would act unseen. What the
 Windows software writes there is disputed; see "Where other projects
-disagree" in `docs/octo-protocol.md`.
+disagree" in `docs/devices/octo-protocol.md`.
 
 ## What applies in every mode
 
@@ -178,7 +178,7 @@ that day a shutdown had hung and the device had been without power for
 about half an hour); the second on 2026-11-28, after the computer had been
 off for about a day. Why is not known. The status report counts the starts
 and gives the checksum of a saved copy of the settings
-(`docs/octo-protocol.md`), which is how Coldplate notices such a start; see
+(`docs/devices/octo-protocol.md`), which is how Coldplate notices such a start; see
 `docs/architecture.md`.
 
 ## Alarms

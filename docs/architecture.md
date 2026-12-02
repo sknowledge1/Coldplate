@@ -240,7 +240,7 @@ ending safe mode only removes the note.
 Every write is read back, and 3.8 seconds after the last write, or at once
 when the service stops, the device is told to keep it; a names write is
 followed by the save at once. Without that it forgets settings and names at
-power loss; see `docs/octo-protocol.md`. A write changes only the bytes meant,
+power loss; see `docs/devices/octo-protocol.md`. A write changes only the bytes meant,
 so no other value drifts.
 
 The service writes on its own account only in three cases the user sets up:
@@ -304,7 +304,7 @@ compares, `Session::watch_device` acts).
 
 ## How Coldplate handles the OCTO's features
 
-The device facts behind these are in `docs/octo-protocol.md`.
+The device facts behind these are in `docs/devices/octo-protocol.md`.
 
 **Software sensors.** The packet is filled by the unit table for
 temperatures, percentages, rpm, flow and watts, with scale and offset applied

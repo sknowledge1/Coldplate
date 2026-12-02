@@ -37,4 +37,4 @@ body:
       options:
         - label: I can run commands and report what they print
         - label: I can try out builds on my device
-        - label: I would like to write the code (see docs/adding-a-device.md)
+        - label: I would like to write the code (see docs/devices/adding-a-device.md)

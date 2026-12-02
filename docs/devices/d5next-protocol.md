@@ -9,7 +9,7 @@ device table (`DeviceRegistry.kt`), the code that reads the reports
 (`docs/devices/SPECIFICATIONS.md`). open-aqua lists the D5 NEXT as
 "experimental".
 
-Evidence levels, as in `docs/octo-protocol.md`, with one more:
+Evidence levels, as in `docs/devices/octo-protocol.md`, with one more:
 
 - **reported**: from open-aqua's code or notes; not yet seen on Coldplate's
   hardware.
@@ -36,7 +36,7 @@ left out on purpose:
 
 The settings report ends in the same CRC-16/USB as the OCTO's: over
 everything between the first byte and the last two, which hold it
-(`docs/octo-protocol.md`, "Checksum"). **reported**. Coldplate checks it
+(`docs/devices/octo-protocol.md`, "Checksum"). **reported**. Coldplate checks it
 when it reads the settings.
 
 ## Status report `0x01`
@@ -62,7 +62,7 @@ Pump and fan, from their offset:
 | +8 | 2 | speed, rpm |
 
 On the OCTO each fan's block goes on to +12, with flags at +12
-(`docs/octo-protocol.md`). The fan's block here may do the same; the pump's
+(`docs/devices/octo-protocol.md`). The fan's block here may do the same; the pump's
 cannot, because the report ends at its speed. Coldplate reads +0 to +8 only.
 **assumed** from the report length.
 

@@ -5,7 +5,7 @@ how well each fact is established. USB ID `0c70:f00d`. Nothing here has been
 seen on a QUADRO by Coldplate: every fact comes from
 [open-aqua](https://github.com/lamba92/open-aqua) (commit `ac7ca99`), its
 code, its notes (`docs/devices/SPECIFICATIONS.md`) and its issues, or is
-carried over from the OCTO (`docs/octo-protocol.md`). "The Windows software"
+carried over from the OCTO (`docs/devices/octo-protocol.md`). "The Windows software"
 below is the manufacturer's own program for the device.
 
 Evidence levels:

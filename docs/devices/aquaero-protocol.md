@@ -9,7 +9,7 @@ tested it on an aquaero 6 LT with firmware 2104 and says other firmware may
 differ. The kernel's `aquacomputer_d5next` driver cannot make this change;
 aquacontrol reads the aquaero's sensors through that driver.
 
-Evidence levels as in `docs/d5next-protocol.md`: **reported** means from
+Evidence levels as in `docs/devices/d5next-protocol.md`: **reported** means from
 aquacontrol's code or notes, not yet seen on Coldplate's hardware.
 
 ## Report `0x0B`

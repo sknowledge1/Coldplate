@@ -32,7 +32,7 @@ a feature report. Learn the layout from the device:
 - Compare the settings report before and after changing one setting.
 - Record your device's USB traffic while its own software changes one setting.
 
-Note how well each fact is established, as `docs/octo-protocol.md` does: seen
+Note how well each fact is established, as `docs/devices/octo-protocol.md` does: seen
 in a recording or read from the device, or only decoded from byte positions.
 
 ### 2. Layouts: `crates/coldplate-proto`

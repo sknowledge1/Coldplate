@@ -24,7 +24,7 @@ For the OCTO:
   with effect, colours and data source; a brightness per strip.
 - Export and import of all settings; device backup files are read.
 
-What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
+What each setting does is measured in [octo-behaviour.md](devices/octo-behaviour.md).
 
 **The computer**
 
@@ -302,6 +302,6 @@ coldplatectl aquaero get|set                 # PWM or DC per output
 - **aquaero:** switching an output to DC needs `--force`, since a pump or
   fan that needs PWM can stop.
 
-The protocol notes are in `docs/quadro-protocol.md`,
-`docs/highflow-protocol.md`, `docs/farbwerk360-protocol.md`,
-`docs/d5next-protocol.md` and `docs/aquaero-protocol.md`.
+The protocol notes are in `docs/devices/quadro-protocol.md`,
+`docs/devices/highflow-protocol.md`, `docs/devices/farbwerk360-protocol.md`,
+`docs/devices/d5next-protocol.md` and `docs/devices/aquaero-protocol.md`.

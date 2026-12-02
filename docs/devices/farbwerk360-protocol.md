@@ -13,7 +13,7 @@ manufacturer's own program for the device.
 
 The farbwerk 360 is much like the OCTO's lighting part; where a fact is the
 same as or differs from the OCTO, this says so. The OCTO's own facts are in
-`docs/octo-protocol.md`.
+`docs/devices/octo-protocol.md`.
 
 Evidence levels:
 
