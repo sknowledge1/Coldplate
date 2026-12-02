@@ -5171,6 +5171,11 @@ msgstr ""
 msgid "Settings are kept on the device in its own format, so the device works with other software as before."
 msgstr ""
 
+#. printed by coldplatectl; {0} is a number of bytes
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Settings report 0x0b, {0} bytes:"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Several programs are separated by commas."
 msgstr ""
@@ -5507,6 +5512,16 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Status"
+msgstr ""
+
+#. printed by coldplatectl; {0} is a number of bytes
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Status report 0x01, {0} bytes:"
+msgstr ""
+
+#. printed by coldplatectl; {0} is the reason
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Status report 0x01: cannot be read ({0})"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -7272,6 +7287,11 @@ msgstr ""
 #: crates/coldplatectl/src/aquaero.rs
 #: crates/coldplatectl/src/leakshield.rs
 msgid "cannot open {0}: {1}"
+msgstr ""
+
+#. error of coldplatectl aquaero dump
+#: crates/coldplatectl/src/aquaero.rs
+msgid "cannot tell the aquaero's serial number, so its reports are not printed"
 msgstr ""
 
 #. error printed by coldplatectl; {0} is the reason

@@ -83,6 +83,7 @@ The window shows their kernel readings, but no settings pages yet.
 | aquaero `set` writes the whole 2707-byte settings report, then feature report `06 00 02 00 00 00 00` as the kernel driver does, and reads back even if that report is refused | 🧪 | Whether that report saves through a power cut is open | kernel driver, pyquaero |
 | aquaero PWM switch changes only bit 1 of the mode byte; refused on outputs 1–3 of an aquaero 5, and for a structure other than 1200 or unknown hardware | 🧪 | | pyquaero, kernel driver repository |
 | aquaero reports sent only to USB interface 2 | 🧪 | | pyquaero, pyaquaero |
+| aquaero `dump` prints the status and settings reports, serial number set to zero | 🧪 | | |
 | aquaero `speed` sets an output's power directly; `--force` below 100 % | 🧪 | Whether a held speed lasts after a restart is open | pyaquaero |
 | VISION (`0c70:f00c`) and aquaero 4 (`0c70:f0b0`) recognised by USB ID | 🧪 | | visioncli, aerotools |
 | LEAKSHIELD `status`: pressure, its limits and changes, two temperatures, the pump speed and flow sent, the reservoir | 🧪 | | kernel driver, lnleakshield |

@@ -1022,14 +1022,14 @@ fn hex_lines(bytes: &[u8]) -> String {
     text
 }
 
-fn serial_bytes(text: &str) -> Option<[u8; 4]> {
+pub(crate) fn serial_bytes(text: &str) -> Option<[u8; 4]> {
     let (first, second) = text.trim().split_once('-')?;
     let [a, b] = first.parse::<u16>().ok()?.to_be_bytes();
     let [c, d] = second.parse::<u16>().ok()?.to_be_bytes();
     Some([a, b, c, d])
 }
 
-fn without_serial(report: &mut [u8], octo: bool, serial: Option<[u8; 4]>) {
+pub(crate) fn without_serial(report: &mut [u8], octo: bool, serial: Option<[u8; 4]>) {
     if octo && report.first() == Some(&STATUS_REPORT_ID) {
         blank_serial(report);
     }

@@ -105,6 +105,11 @@ impl Aquaero {
     }
 
     pub fn read_status(&mut self, timeout: Duration) -> Result<Status, Error> {
+        let report = self.read_status_report(timeout)?;
+        Ok(Status::from_report(&report)?)
+    }
+
+    pub fn read_status_report(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
         let deadline = Instant::now() + timeout;
         loop {
             let left = deadline.saturating_duration_since(Instant::now());
@@ -112,9 +117,7 @@ impl Aquaero {
                 return Err(Error::NoStatus);
             }
             match self.hid.read_input_report(left)? {
-                Some(report) if report.first() == Some(&STATUS_REPORT_ID) => {
-                    return Ok(Status::from_report(&report)?);
-                }
+                Some(report) if report.first() == Some(&STATUS_REPORT_ID) => return Ok(report),
                 Some(_) => {}
                 None => return Err(Error::NoStatus),
             }

@@ -18,6 +18,10 @@ pub enum Command {
     /// Print the model, firmware and whether each output of the connected
     /// aquaero is in PWM or DC mode. Only reads
     Get,
+    /// Print the status and settings reports of the connected aquaero as
+    /// hex, each line with its offset, and the serial number set to zero.
+    /// Only reads
+    Dump,
     /// Switch outputs between PWM and DC, for example: output1=pwm
     /// output2=dc. The aquaero 5 can drive only output4 with PWM
     Set {
@@ -46,6 +50,7 @@ pub enum Command {
 pub fn run(command: Command) -> CommandResult {
     match command {
         Command::Get => get(),
+        Command::Dump => dump(),
         Command::Set { changes, force } => set(&changes, force),
         Command::Speed {
             output,
@@ -184,6 +189,54 @@ fn get() -> CommandResult {
         writeln!(text, "{line}")?;
     }
     print(&text)
+}
+
+fn dump() -> CommandResult {
+    let (mut device, mut settings) = open(Access::ReadOnly)?;
+    let serial = hidraw::nodes(USB_VENDOR_ID)?
+        .into_iter()
+        .find(|found| found.node.as_deref() == Some(device.path()))
+        .and_then(|found| crate::serial_bytes(&found.serial))
+        .ok_or_else(|| {
+            // i18n: error of coldplatectl aquaero dump
+            tr("cannot tell the aquaero's serial number, so its reports are not printed")
+        })?;
+
+    // i18n: printed by coldplatectl; {0} is a device file such as /dev/hidraw3
+    let mut text = trf("aquaero on {0}", &[&device.path().display()]);
+    text.push('\n');
+    match device.read_status_report(STATUS_TIMEOUT) {
+        Ok(mut status) => {
+            crate::without_serial(&mut status, false, Some(serial));
+            // i18n: printed by coldplatectl; {0} is a number of bytes
+            let line = trf("Status report 0x01, {0} bytes:", &[&status.len()]);
+            writeln!(text, "{line}")?;
+            text.push_str(&numbered_hex(&status));
+        }
+        Err(error) => {
+            // i18n: printed by coldplatectl; {0} is the reason
+            let line = trf("Status report 0x01: cannot be read ({0})", &[&error]);
+            writeln!(text, "{line}")?;
+        }
+    }
+    crate::without_serial(&mut settings, false, Some(serial));
+    // i18n: printed by coldplatectl; {0} is a number of bytes
+    let line = trf("Settings report 0x0b, {0} bytes:", &[&settings.len()]);
+    writeln!(text, "{line}")?;
+    text.push_str(&numbered_hex(&settings));
+    print(&text)
+}
+
+fn numbered_hex(bytes: &[u8]) -> String {
+    let mut text = String::new();
+    for (line, chunk) in bytes.chunks(16).enumerate() {
+        let _ = write!(text, "{:04x} ", line * 16);
+        for byte in chunk {
+            let _ = write!(text, " {byte:02x}");
+        }
+        text.push('\n');
+    }
+    text
 }
 
 fn parse_changes(changes: &[String]) -> Result<Vec<(usize, OutputMode)>, Box<dyn Error>> {
