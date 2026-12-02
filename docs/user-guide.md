@@ -96,8 +96,8 @@ What each setting does is measured in [octo-behaviour.md](octo-behaviour.md).
   everything in the window grows with it, so Plasma's default of 10 pt
   draws the window 11 % larger than 12 px text would.
 - Zoom: Ctrl++, Ctrl+- and Ctrl with the mouse wheel make everything in
-  the window larger or smaller in steps of 10 %, as far as the window still
-  fits on the screen; Ctrl+0 goes back to 100 %. Settings → Zoom has the
+  the window larger or smaller in steps of 10 %. The window keeps its
+  size, so the zoom goes only as far as everything still fits in it; Ctrl+0 goes back to 100 %. Settings → Zoom has the
   same, and the level is kept.
 - Keys: Ctrl+Q quits the window, Ctrl+W closes it, F1 opens Help and
   Ctrl+Shift+, opens Settings. Settings → Keyboard Shortcuts changes them.

@@ -2096,7 +2096,7 @@ msgid "Every LED in one colour."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/keys.rs
-msgid "Everything in the window is drawn at {0} % of the size the desktop asks for. Ctrl and the mouse wheel zoom as well. The zoom goes only as far as the window still fits on the screen."
+msgid "Everything in the window is drawn at {0} % of the size the desktop asks for. Ctrl and the mouse wheel zoom as well. The window keeps its size: the zoom goes only as far as everything still fits in it, so make the window larger to zoom in further."
 msgstr ""
 
 #. the name of a sound of the desktop's sound theme
