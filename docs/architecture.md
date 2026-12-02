@@ -546,8 +546,9 @@ choice keeps a second service away.
 | What | Where |
 |---|---|
 | Service configuration | `~/.config/coldplate/engine.toml` |
-| Automation (inputs, graphs, global profiles, hotkeys), with the version of its rules; older files are updated when read | `~/.config/coldplate/automation.json` |
+| Automation (inputs, graphs, global profiles, hotkeys), with the settings version | `~/.config/coldplate/automation.json` |
 | E-mail and MQTT accounts, readable by the user only | `~/.config/coldplate/accounts.json` |
+| An untouched copy of settings from a newer Coldplate | `~/.config/coldplate/newer-settings/` |
 | Overview pages, saved charts, the window's settings | `~/.config/coldplate/pages.json`, `charts.json`, `ui.json` |
 | Profiles, a folder per device serial number: a settings report, and a name file beside a named one | `~/.local/share/coldplate/profiles/` |
 | Data logs, a folder of CSV per log | `~/.local/share/coldplate/log/` |
@@ -558,6 +559,11 @@ choice keeps a second service away.
 | An update being downloaded, beside the AppImage | `.Coldplate-x86_64.AppImage.download`, then `.new` |
 | Which installation is chosen, and what the AppImage and the Flatpak last noted about themselves, for both | `~/.var/app/io.github.sknowledge1.Coldplate/config/coldplate/package.toml` |
 | Screenshots, `coldplate_<version>_<date>_<time>.png` | `Coldplate` in the pictures folder from `user-dirs.dirs`, else `~/Pictures/Coldplate` |
+
+The settings version covers all three files, which are saved together. A
+newer version's files (`config.rs`) are copied unchanged to
+`newer-settings` once, before any save; a save that cannot copy fails.
+Unknown `engine.toml` keys are skipped. The event log and the window say so.
 
 In the Flatpak the files are under
 `~/.var/app/io.github.sknowledge1.Coldplate/`. The sockets are in

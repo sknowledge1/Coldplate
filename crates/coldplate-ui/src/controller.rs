@@ -810,11 +810,17 @@ impl Controller {
                 self.refresh_live();
                 self.follow_event_log();
             }
-            Event::Hello { version } => {
+            Event::Hello {
+                version,
+                newer_settings,
+            } => {
                 if let Some(window) = self.window.upgrade() {
                     window
                         .global::<Play>()
                         .set_service_version(version.as_str().into());
+                }
+                if let Some(folder) = newer_settings {
+                    self.problem(&coldplate_ipc::newer_settings_text(&folder));
                 }
                 let own = env!("CARGO_PKG_VERSION");
                 match version_numbers(&version).cmp(&version_numbers(own)) {

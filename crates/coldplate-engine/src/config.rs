@@ -104,7 +104,22 @@ struct File {
     old_rules: Vec<OldRule>,
 }
 
-const AUTOMATION_VERSION: u32 = 3;
+const SETTINGS_VERSION: u32 = 3;
+
+const NEWER_COPY: &str = "newer-settings";
+
+impl File {
+    const KEYS: [&str; 8] = [
+        "software_sensors",
+        "device_descriptions",
+        "pump_outputs",
+        "log",
+        "export",
+        "service",
+        "virtual",
+        "rule",
+    ];
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -144,6 +159,10 @@ pub enum ConfigError {
         error: serde_json::Error,
     },
     UnknownSoftwareSensor(String),
+    Newer {
+        version: u32,
+        error: Box<ConfigError>,
+    },
 }
 
 impl fmt::Display for ConfigError {
@@ -156,6 +175,11 @@ impl fmt::Display for ConfigError {
                 f,
                 "{key:?} is not a software sensor; use soft1 to soft{}",
                 SoftwareSensor::COUNT
+            ),
+            Self::Newer { version, error } => write!(
+                f,
+                "{error}; these settings come from a newer Coldplate \
+                 (settings version {version}, this one knows up to {SETTINGS_VERSION})"
             ),
         }
     }
@@ -237,7 +261,7 @@ fn old_graph(function: &str, inputs: &[String], scale: f64, offset: f64) -> Grap
 impl Default for Automation {
     fn default() -> Self {
         Self {
-            version: AUTOMATION_VERSION,
+            version: SETTINGS_VERSION,
             inputs: Vec::new(),
             sensors: Vec::new(),
             actions: Vec::new(),
@@ -314,7 +338,7 @@ impl Automation {
                 }
             }
         }
-        self.version = AUTOMATION_VERSION;
+        self.version = SETTINGS_VERSION;
     }
 
     fn take_old(&mut self, sensors: Vec<OldVirtual>, rules: Vec<OldRule>) {
@@ -398,9 +422,9 @@ fn read_json<T: Default + for<'de> Deserialize<'de>>(path: &Path) -> Result<T, C
     }
 }
 
-fn write_whole(path: &Path, text: &str, private: bool) -> io::Result<()> {
+fn write_whole(path: &Path, text: &[u8], private: bool) -> io::Result<()> {
     use std::os::unix::fs::OpenOptionsExt as _;
-    if fs::read_to_string(path).is_ok_and(|kept| kept == text) {
+    if fs::read(path).is_ok_and(|kept| kept == text) {
         return Ok(());
     }
     let mut temporary = path.as_os_str().to_owned();
@@ -412,15 +436,26 @@ fn write_whole(path: &Path, text: &str, private: bool) -> io::Result<()> {
         options.mode(0o600);
     }
     let mut file = options.open(&temporary)?;
-    file.write_all(text.as_bytes())?;
+    file.write_all(text)?;
     file.sync_all()?;
     drop(file);
     fs::rename(temporary, path)
 }
 
 impl Config {
-    fn from_text(text: &str) -> Result<(Self, Vec<OldVirtual>, Vec<OldRule>), ConfigError> {
-        let file: File = toml::from_str(text).map_err(ConfigError::Syntax)?;
+    fn from_text(
+        text: &str,
+        newer: bool,
+    ) -> Result<(Self, Vec<OldVirtual>, Vec<OldRule>), ConfigError> {
+        let file: File = if newer {
+            let mut table: toml::Table = toml::from_str(text).map_err(ConfigError::Syntax)?;
+            table.retain(|key, _| File::KEYS.contains(&key));
+            toml::Value::Table(table)
+                .try_into()
+                .map_err(ConfigError::Syntax)?
+        } else {
+            toml::from_str(text).map_err(ConfigError::Syntax)?
+        };
         let mut config = Self {
             logs: file.log,
             exports: file
@@ -467,7 +502,7 @@ impl Config {
     }
 
     pub fn parse(text: &str) -> Result<Self, ConfigError> {
-        let (mut config, sensors, rules) = Self::from_text(text)?;
+        let (mut config, sensors, rules) = Self::from_text(text, false)?;
         config.play.take_old(sensors, rules);
         config.play.bring_up_to_date();
         Ok(config)
@@ -489,8 +524,30 @@ impl Config {
         Self::load_from(path, &text)
     }
 
+    fn newer_version(path: &Path) -> Option<u32> {
+        #[derive(Deserialize)]
+        struct Stamp {
+            #[serde(default)]
+            version: u32,
+        }
+        let text = fs::read_to_string(Self::automation_path(path)).ok()?;
+        let stamp: Stamp = serde_json::from_str(&text).ok()?;
+        (stamp.version > SETTINGS_VERSION).then_some(stamp.version)
+    }
+
     fn load_from(path: &Path, text: &str) -> Result<Self, ConfigError> {
-        let (mut config, sensors, rules) = Self::from_text(text)?;
+        let newer = Self::newer_version(path);
+        Self::read_all(path, text, newer.is_some()).map_err(|error| match newer {
+            Some(version) => ConfigError::Newer {
+                version,
+                error: Box::new(error),
+            },
+            None => error,
+        })
+    }
+
+    fn read_all(path: &Path, text: &str, newer: bool) -> Result<Self, ConfigError> {
+        let (mut config, sensors, rules) = Self::from_text(text, newer)?;
         config.play = read_json(&Self::automation_path(path))?;
         config.play.take_old(sensors, rules);
         config.play.bring_up_to_date();
@@ -563,15 +620,48 @@ impl Config {
         toml::to_string(&file).expect("the configuration is plain data")
     }
 
+    pub fn newer_copy(path: &Path) -> PathBuf {
+        path.with_file_name(NEWER_COPY)
+    }
+
+    pub fn keep_newer(path: &Path) -> io::Result<Option<PathBuf>> {
+        if Self::newer_version(path).is_none() {
+            return Ok(None);
+        }
+        let folder = Self::newer_copy(path);
+        let files = [
+            (path.to_path_buf(), false),
+            (Self::accounts_path(path), true),
+            (Self::automation_path(path), false),
+        ];
+        let copy = |file: &Path| file.file_name().map(|name| folder.join(name));
+        if copy(&Self::automation_path(path)).is_some_and(|kept| kept.exists()) {
+            return Ok(Some(folder));
+        }
+        fs::create_dir_all(&folder)?;
+        for (file, private) in files {
+            let Some(kept) = copy(&file) else {
+                continue;
+            };
+            match fs::read(&file) {
+                Ok(bytes) => write_whole(&kept, &bytes, private)?,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(Some(folder))
+    }
+
     pub fn save(&self, path: &Path) -> io::Result<()> {
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder)?;
         }
-        write_whole(path, &self.to_toml(), false)?;
+        Self::keep_newer(path)?;
+        write_whole(path, self.to_toml().as_bytes(), false)?;
         let automation = serde_json::to_string_pretty(&self.play)?;
-        write_whole(&Self::automation_path(path), &automation, false)?;
+        write_whole(&Self::automation_path(path), automation.as_bytes(), false)?;
         let accounts = serde_json::to_string_pretty(&self.accounts)?;
-        write_whole(&Self::accounts_path(path), &accounts, true)
+        write_whole(&Self::accounts_path(path), accounts.as_bytes(), true)
     }
 
     pub fn data_dir() -> Option<PathBuf> {
@@ -588,5 +678,51 @@ impl Config {
             .filter(|path| path.is_absolute())
             .or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".config")))?;
         Some(base.join("coldplate").join("engine.toml"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_from_a_newer_coldplate_and_their_pump_marks_are_never_lost() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("engine.toml");
+        let engine = "later = 1\n\n[pump_outputs.TEST0001]\nfan1 = true\n";
+        let newer = r#"{"version": 99, "later": [40]}"#;
+        fs::write(&path, engine).unwrap();
+        fs::write(Config::automation_path(&path), newer).unwrap();
+        let config = Config::load_or_default(&path).unwrap();
+        assert_eq!(config.pump_marks["TEST0001"].get(&1), Some(&true));
+
+        let kept = Config::newer_copy(&path);
+        fs::write(&kept, "").unwrap();
+        assert!(config.save(&path).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), engine);
+        assert_eq!(
+            fs::read_to_string(Config::automation_path(&path)).unwrap(),
+            newer
+        );
+
+        fs::remove_file(&kept).unwrap();
+        config.save(&path).unwrap();
+        assert_eq!(
+            fs::read_to_string(kept.join("engine.toml")).unwrap(),
+            engine
+        );
+        assert_eq!(
+            fs::read_to_string(kept.join("automation.json")).unwrap(),
+            newer
+        );
+        let saved = Config::load_or_default(&path).unwrap();
+        assert_eq!(saved.pump_marks, config.pump_marks);
+
+        fs::write(Config::automation_path(&path), r#"{"version": 100}"#).unwrap();
+        config.save(&path).unwrap();
+        assert_eq!(
+            fs::read_to_string(kept.join("automation.json")).unwrap(),
+            newer
+        );
     }
 }

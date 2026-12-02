@@ -96,6 +96,11 @@ updates come through the software centre, and Settings → Updates says so.
 The automatic check can be switched off in Settings.
 `COLDPLATE_DISABLE_AUTO_UPDATE=1` turns off looking for updates altogether.
 
+An older version can read the settings of a newer one. It keeps only what
+it knows, so it first copies the newer settings unchanged to
+`newer-settings` beside them, once. The window and the event log say so.
+To go back to them, quit Coldplate and copy the files back.
+
 ## Access to the device
 
 The device can only be opened once Coldplate's udev rule is installed.

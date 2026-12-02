@@ -116,6 +116,8 @@ fn run(
         return Ok(());
     }
     let mut config = Config::load_or_default(&config_path)?;
+    let kept =
+        Config::keep_newer(&config_path).map_err(|error| (Config::newer_copy(&config_path), error));
     if safe_mode {
         config.service = config.service.clone().in_safe_mode();
         config.save(&config_path)?;
@@ -152,7 +154,7 @@ fn run(
     server::accept_clients(listener, sender.clone());
 
     let finish = chosen_finish(&config_path);
-    let session = Session::new(
+    let mut session = Session::new(
         config,
         Some(config_path),
         data_dir,
@@ -164,6 +166,18 @@ fn run(
         session.note(&i18n::tr(
             "Started in safe mode: the hardware monitor, the automation and the audio analysis are switched off.",
         ));
+    }
+    match kept {
+        Ok(Some(folder)) => session.kept_newer(folder),
+        Ok(None) => {}
+        Err((folder, error)) => {
+            // i18n: a line of the event log; {0} is a folder, {1} what the system said went wrong
+            session.note(&i18n::trf(
+                "The settings come from a newer Coldplate, and no copy of them can be kept in {0}: {1}. \
+                 They are not saved until one can be.",
+                &[&folder.display(), &error],
+            ));
+        }
     }
     let keys = Keys::start({
         let sender = sender.clone();

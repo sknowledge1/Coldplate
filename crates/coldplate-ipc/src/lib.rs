@@ -210,6 +210,8 @@ pub struct SettingChange {
 pub enum Event {
     Hello {
         version: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        newer_settings: Option<PathBuf>,
     },
     Device {
         device: Option<DeviceInfo>,
@@ -762,6 +764,15 @@ fn octo() -> String {
 
 pub fn is_pump(mark: Option<bool>, name: &str) -> bool {
     mark.unwrap_or_else(|| name.to_lowercase().contains("pump"))
+}
+
+pub fn newer_settings_text(folder: &std::path::Path) -> String {
+    // i18n: {0} is a folder
+    trf(
+        "The settings come from a newer Coldplate. This version keeps only what it knows; \
+         the newer settings are kept unchanged in {0}.",
+        &[&folder.display()],
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
