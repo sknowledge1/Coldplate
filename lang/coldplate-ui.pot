@@ -1052,6 +1052,7 @@ msgstr ""
 msgid "Cannot save {0}: {1}"
 msgstr ""
 
+#. a line of the event log; the profile is a global profile, {0} says what went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "Cannot switch profile: {0}"
 msgstr ""
@@ -2774,11 +2775,14 @@ msgstr ""
 msgid "Holds when"
 msgstr ""
 
-#. a line of the event log: the hotkey of this name was pressed
-#. the name a new hotkey starts with
-#: crates/coldplate-engine/src/session.rs
+#. the name a new hotkey starts with; {0} is a number
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Hotkey {0}"
+msgstr ""
+
+#. a line of the event log; {0} is the name of the hotkey
+#: crates/coldplate-engine/src/session.rs
+msgid "Hotkey {0} was pressed"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -4164,22 +4168,22 @@ msgstr ""
 
 #. a line of the event log; {0} is the name of the action
 #: crates/coldplate-engine/src/session.rs
-msgid "Output action {0} asks the computer to Hibernate"
+msgid "Output action {0} asks the computer to hibernate"
 msgstr ""
 
 #. a line of the event log; {0} is the name of the action
 #: crates/coldplate-engine/src/session.rs
-msgid "Output action {0} asks the computer to Restart"
+msgid "Output action {0} asks the computer to restart"
 msgstr ""
 
 #. a line of the event log; {0} is the name of the action
 #: crates/coldplate-engine/src/session.rs
-msgid "Output action {0} asks the computer to ShutDown"
+msgid "Output action {0} asks the computer to shut down"
 msgstr ""
 
 #. a line of the event log; {0} is the name of the action
 #: crates/coldplate-engine/src/session.rs
-msgid "Output action {0} asks the computer to Suspend"
+msgid "Output action {0} asks the computer to suspend"
 msgstr ""
 
 #. a line of the event log; {0} is the name of an output action, {1} what went wrong
@@ -5574,7 +5578,12 @@ msgstr ""
 
 #. the category of an output action, and the level of a line in the logs
 #: crates/coldplate-ipc/src/play.rs
+msgid "Success"
+msgstr ""
+
+#. the name of a sound
 #: crates/coldplate-ui/src/controller/play.rs
+msgctxt "sound"
 msgid "Success"
 msgstr ""
 
@@ -7026,7 +7035,12 @@ msgstr ""
 
 #. the category of an output action, and the level of a line in the logs
 #: crates/coldplate-ipc/src/play.rs
+msgid "Warning"
+msgstr ""
+
+#. the name of a sound
 #: crates/coldplate-ui/src/controller/play.rs
+msgctxt "sound"
 msgid "Warning"
 msgstr ""
 
@@ -7947,7 +7961,7 @@ msgstr ""
 msgid "{0} PM"
 msgstr ""
 
-#. error printed by coldplatectl; {0} is a name slot such as fan1, {1} the name asked for in quotes, {2} the reason
+#. error printed by coldplatectl; {0} is a name slot such as flow or led1, {1} the name asked for in quotes, {2} the reason
 #: crates/coldplatectl/src/highflow.rs
 #: crates/coldplatectl/src/main.rs
 #: crates/coldplatectl/src/quadro.rs

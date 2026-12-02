@@ -171,7 +171,8 @@ process does. At `/io/github/sknowledge1/Coldplate` it serves:
 | Method | Does |
 |---|---|
 | `Activate`, `Open` | open the window as the tray does |
-| `ActivateAction` | takes `quit` (what KDE Plasma calls, in small letters), `activate` and `open-window` |
+| `ActivateAction` | takes `quit`, `activate` and `open-window` |
+| `quit` | quits; KDE Plasma calls this method, named in small letters |
 
 A quit, like "Quit Coldplate" in the tray menu, notes in the event log who
 asked. It sends `stopping` to the windows, which close. The service's loop

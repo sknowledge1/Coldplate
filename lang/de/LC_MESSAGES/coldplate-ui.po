@@ -1064,6 +1064,7 @@ msgstr "Das Bildschirmfoto kann nicht gespeichert werden: {0}"
 msgid "Cannot save {0}: {1}"
 msgstr "{0} kann nicht gespeichert werden: {1}"
 
+#. a line of the event log; the profile is a global profile, {0} says what went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "Cannot switch profile: {0}"
 msgstr "Das Profil kann nicht gewechselt werden: {0}"
@@ -2786,12 +2787,15 @@ msgstr "Trifft zu für"
 msgid "Holds when"
 msgstr "Trifft zu, wenn"
 
-#. a line of the event log: the hotkey of this name was pressed
-#. the name a new hotkey starts with
-#: crates/coldplate-engine/src/session.rs
+#. the name a new hotkey starts with; {0} is a number
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Hotkey {0}"
 msgstr "Tastenkürzel {0}"
+
+#. a line of the event log; {0} is the name of the hotkey
+#: crates/coldplate-engine/src/session.rs
+msgid "Hotkey {0} was pressed"
+msgstr "Tastenkürzel {0} wurde gedrückt"
 
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app.slint
@@ -4178,22 +4182,22 @@ msgstr "Ausgabeaktionen"
 
 #. a line of the event log; {0} is the name of the action
 #: crates/coldplate-engine/src/session.rs
-msgid "Output action {0} asks the computer to Hibernate"
+msgid "Output action {0} asks the computer to hibernate"
 msgstr "Ausgabeaktion {0} fordert den Ruhezustand des Computers an"
 
 #. a line of the event log; {0} is the name of the action
 #: crates/coldplate-engine/src/session.rs
-msgid "Output action {0} asks the computer to Restart"
+msgid "Output action {0} asks the computer to restart"
 msgstr "Ausgabeaktion {0} fordert einen Neustart des Computers an"
 
 #. a line of the event log; {0} is the name of the action
 #: crates/coldplate-engine/src/session.rs
-msgid "Output action {0} asks the computer to ShutDown"
+msgid "Output action {0} asks the computer to shut down"
 msgstr "Ausgabeaktion {0} fordert das Herunterfahren des Computers an"
 
 #. a line of the event log; {0} is the name of the action
 #: crates/coldplate-engine/src/session.rs
-msgid "Output action {0} asks the computer to Suspend"
+msgid "Output action {0} asks the computer to suspend"
 msgstr "Ausgabeaktion {0} fordert die Bereitschaft des Computers an"
 
 #. a line of the event log; {0} is the name of an output action, {1} what went wrong
@@ -5588,7 +5592,12 @@ msgstr "Subtraktion"
 
 #. the category of an output action, and the level of a line in the logs
 #: crates/coldplate-ipc/src/play.rs
+msgid "Success"
+msgstr "Erfolg"
+
+#. the name of a sound
 #: crates/coldplate-ui/src/controller/play.rs
+msgctxt "sound"
 msgid "Success"
 msgstr "Erfolg"
 
@@ -7042,7 +7051,12 @@ msgstr "Warten auf das Passwort…"
 
 #. the category of an output action, and the level of a line in the logs
 #: crates/coldplate-ipc/src/play.rs
+msgid "Warning"
+msgstr "Warnung"
+
+#. the name of a sound
 #: crates/coldplate-ui/src/controller/play.rs
+msgctxt "sound"
 msgid "Warning"
 msgstr "Warnung"
 
@@ -7965,7 +7979,7 @@ msgstr "{0} Öffnen Sie Coldplate, um Profil {1} zurückzuschreiben oder sie bei
 msgid "{0} PM"
 msgstr "{0} nachm."
 
-#. error printed by coldplatectl; {0} is a name slot such as fan1, {1} the name asked for in quotes, {2} the reason
+#. error printed by coldplatectl; {0} is a name slot such as flow or led1, {1} the name asked for in quotes, {2} the reason
 #: crates/coldplatectl/src/highflow.rs
 #: crates/coldplatectl/src/main.rs
 #: crates/coldplatectl/src/quadro.rs

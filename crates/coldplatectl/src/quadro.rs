@@ -402,7 +402,7 @@ fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>,
     for &(slot, new_name) in wanted {
         let old_name = before.get(slot);
         after.set(slot, new_name).map_err(|error| {
-            // i18n: error printed by coldplatectl; {0} is a name slot such as fan1, {1} the name asked for in quotes, {2} the reason
+            // i18n: error printed by coldplatectl; {0} is a name slot such as flow or led1, {1} the name asked for in quotes, {2} the reason
             trf(
                 "{0} cannot be named {1}: {2}",
                 &[&slot, &format!("{new_name:?}"), &error],

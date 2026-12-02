@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use coldplate_ipc::graph::{Block, Graph, Group, Input, Kind, Rounding};
-use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf};
+use coldplate_ipc::i18n::{tr, tr_static, trc, trc_static, trf};
 use coldplate_ipc::{
     AccountKind, Accounts, Action, Category, ControlKind, GlobalProfiles, Hotkey, InputControl,
     InputValue, OutputAction, Payload, Power, Press, Request, ServiceSettings, Unit, VirtualSensor,
@@ -25,32 +25,37 @@ const FOOT: f32 = 6.0;
 const GRID: f32 = 5.0;
 
 const MOST_CONTROLS: usize = 16;
-const SOUNDS: [&str; 13] = [
-    // i18n: the first choice of the sound an output action plays
-    tr_later("No sound"),
-    // i18n: the name of a sound: the usual one
-    tr_later("Default"),
-    // i18n: the name of a sound of the desktop's sound theme
-    tr_later("Beep (system)"),
-    // i18n: the name of a sound of the desktop's sound theme
-    tr_later("Exclamation (system)"),
-    // i18n: the name of a sound of the desktop's sound theme
-    tr_later("Question (system)"),
-    // i18n: the name of a sound of the desktop's sound theme
-    tr_later("Asterisk (system)"),
-    // i18n: the name of a sound of the desktop's sound theme
-    tr_later("Information (system)"),
-    tr_later("Success"),
-    tr_later("Warning"),
-    // i18n: the name of a sound
-    tr_later("Alarm"),
-    // i18n: the name of a sound
-    tr_later("Notification 1"),
-    // i18n: the name of a sound
-    tr_later("Notification 2"),
-    // i18n: the name of a sound
-    tr_later("Notification 3"),
-];
+
+fn sound_names() -> [&'static str; 13] {
+    [
+        // i18n: the first choice of the sound an output action plays
+        tr_static("No sound"),
+        // i18n: the name of a sound: the usual one
+        tr_static("Default"),
+        // i18n: the name of a sound of the desktop's sound theme
+        tr_static("Beep (system)"),
+        // i18n: the name of a sound of the desktop's sound theme
+        tr_static("Exclamation (system)"),
+        // i18n: the name of a sound of the desktop's sound theme
+        tr_static("Question (system)"),
+        // i18n: the name of a sound of the desktop's sound theme
+        tr_static("Asterisk (system)"),
+        // i18n: the name of a sound of the desktop's sound theme
+        tr_static("Information (system)"),
+        // i18n: the name of a sound
+        trc_static("sound", "Success"),
+        // i18n: the name of a sound
+        trc_static("sound", "Warning"),
+        // i18n: the name of a sound
+        tr_static("Alarm"),
+        // i18n: the name of a sound
+        tr_static("Notification 1"),
+        // i18n: the name of a sound
+        tr_static("Notification 2"),
+        // i18n: the name of a sound
+        tr_static("Notification 3"),
+    ]
+}
 
 fn sound_place(sound: &str) -> usize {
     coldplate_engine::sounds::NAMES
@@ -1692,7 +1697,7 @@ impl Controller {
             rows.push(picker_row(
                 key,
                 &tr("Sound"),
-                &SOUNDS.map(tr_static),
+                &sound_names(),
                 sound_place(sound),
             ));
             // i18n: a button that plays the sound chosen above

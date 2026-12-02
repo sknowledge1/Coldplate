@@ -1677,7 +1677,7 @@ impl Controller {
             let number = hotkeys.len() + 1;
             hotkeys.push(Hotkey {
                 id,
-                // i18n: the name a new hotkey starts with
+                // i18n: the name a new hotkey starts with; {0} is a number
                 name: trf("Hotkey {0}", &[&number]),
                 keys: format!("CTRL+ALT+{}", number % 10),
                 actions: Vec::new(),

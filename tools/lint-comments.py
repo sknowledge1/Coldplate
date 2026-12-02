@@ -77,6 +77,7 @@ TESTS = re.compile(r"#\[cfg\(test\)\]\s*mod\s+\w+\s*\{")
 CLAP = re.compile(r"\b(?:Parser|Subcommand|Args|ValueEnum)\b")
 DERIVE = re.compile(r"\bderive\(([^)]*)\)")
 ATTRIBUTE = re.compile(r"#!?\[")
+ATTRIBUTE_ROW = re.compile(r"\s*#!?\[.*\]\s*")
 DIRECTIVES = {
     "hashes": re.compile(r"shellcheck\s+[\w-]+=\S+(\s+#\s.{1,%d})?|(syntax|escape|check)=\S+" % LONGEST),
     "python": re.compile(
@@ -325,12 +326,14 @@ def check_slashes(name, source, suffix):
                 return True
         return False
 
+    unsafe_rows = {index for index, row in enumerate(rows) if rust and "unsafe" in re.findall(r"\w+", row)}
+
     def above_unsafe(last):
+        while last < len(rows) and last not in unsafe_rows and ATTRIBUTE_ROW.fullmatch(rows[last]):
+            last += 1
         first = rows[last] if last < len(rows) else ""
-        if "unsafe" in re.findall(r"\w+", first):
-            return True
-        carries = first.strip() and not first.rstrip().endswith((";", "{", "}"))
-        return bool(carries) and last + 1 < len(rows) and "unsafe" in re.findall(r"\w+", rows[last + 1])
+        carries = first.strip() and not first.rstrip().endswith((";", "{", "}", ","))
+        return last in unsafe_rows or (bool(carries) and last + 1 in unsafe_rows)
 
     for block in blocks_of(own_lines):
         if not block or is_notice(block):
@@ -353,16 +356,21 @@ def check_slashes(name, source, suffix):
             else:
                 while end < len(block) and not block[end][1].startswith((NOTE, SAFETY)):
                     end += 1
-                if text.startswith(SAFETY) and end == len(block) and above_unsafe(last):
+                if not text.startswith(SAFETY):
+                    problems.extend(check_plain(name, block[at:end]))
+                    plain.append(line)
+                elif end < len(block) or not above_unsafe(last):
+                    problems.append(
+                        f"{name}:{line}: a SAFETY note not right above `unsafe`; it belongs on the line above "
+                        "the code with `unsafe`, and no other comment takes the label"
+                    )
+                else:
                     if end - at > SAFETY_LINES:
                         problems.append(
                             f"{name}:{line}: a SAFETY note of {end - at} lines; at most {SAFETY_LINES}"
                         )
                     if text == SAFETY and end - at == 1:
                         problems.append(f"{name}:{line}: an empty SAFETY note")
-                else:
-                    problems.extend(check_plain(name, block[at:end]))
-                    plain.append(line)
             at = end
     return problems, plain
 
@@ -562,6 +570,20 @@ struct Cli {
     #[arg(long)]
     quiet: bool,
 }
+// SAFETY: the type holds nothing that two threads could share.
+unsafe impl Send for Cli {}
+// SAFETY: the library declares the function so.
+#[allow(dead_code)]
+#[link(name = "x")]
+unsafe extern "C" {
+    fn read(pointer: *const u8) -> u8;
+}
+// SAFETY: callers hand in a pointer that is valid.
+#[inline]
+unsafe fn peek(pointer: *const u8) -> u8 {
+    // SAFETY: valid, as this function asks of its callers.
+    unsafe { *pointer }
+}
 fn main() {
     let url = "https://example.org/a // not a comment";
     let raw = r#"// neither "is" this"#;
@@ -576,17 +598,21 @@ fn main() {
     // SAFETY: the pointer is valid for the call, and
     // nothing else holds it.
     let value = unsafe { read(pointer) };
+    // SAFETY: the keyword may stand on the line that carries on.
+    let other =
+        unsafe { read(pointer) };
     // Measured: the device needs this twice.
     send();
 }
 """),
-    (".rs", "slashes", 7, [
+    (".rs", "slashes", 5, [
         "1: a doc comment", "2: a doc comment", "4: a block comment", "5: a comment after code",
         "6: a translator note no text takes", "9: a translator note no text takes",
-        "12: a SAFETY note of 4 lines", "17: 2 comment lines in a row", "20: work to do",
+        "12: a SAFETY note of 4 lines", "17: a SAFETY note not right above `unsafe`", "20: work to do",
         "22: this reads as code", "24: a comment without words",
         "26: an empty translator note", "28: a comment of 101 characters", '30: "used to"',
-        "32: a doc comment", "41: a translator note no text takes",
+        "32: a doc comment", "34: a SAFETY note not right above `unsafe`", "37: a SAFETY note not right above `unsafe`",
+        "44: a translator note no text takes",
     ], """
 //! About the crate
 /// About the function
@@ -604,8 +630,8 @@ fn main() {
     // three,
     // four.
     let c = unsafe { read() };
-    // SAFETY: not above the keyword, so it counts as the file's own
-    // and may not take two lines.
+    // SAFETY: nothing below is unsafe, so the label
+    // is not this comment's to take.
     let d = 2;
     // TODO: tidy this
     step();
@@ -624,6 +650,9 @@ fn other() {
     // SAFETY: a line between does not count.
     let g = 1;
     unsafe { read() };
+    // SAFETY: an attribute between, and still nothing unsafe below it.
+    #[allow(unused)]
+    let h = 1;
 }
 #[cfg(test)]
 mod tests {

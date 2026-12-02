@@ -670,7 +670,7 @@ impl Config {
             fs::create_dir_all(folder)?;
         }
         Self::keep_newer(path)?;
-        // SAFETY: the version goes first, so files still marked newer were all written by a newer build.
+        // The version is written first, so files still marked newer were all written by a newer build.
         let automation = serde_json::to_string_pretty(&self.play)?;
         write_whole(&Self::automation_path(path), automation.as_bytes(), false)?;
         write_whole(path, self.to_toml().as_bytes(), false)?;

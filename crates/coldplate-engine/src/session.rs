@@ -1461,8 +1461,8 @@ impl Session {
         }
         let pressed = self.config.play.hotkeys[position].clone();
         self.events
-            // i18n: a line of the event log: the hotkey of this name was pressed
-            .note(&trf("Hotkey {0}", &[&in_quotes(&pressed.name)]));
+            // i18n: a line of the event log; {0} is the name of the hotkey
+            .note(&trf("Hotkey {0} was pressed", &[&in_quotes(&pressed.name)]));
         Ok(self.do_deeds(&pressed.actions, &pressed.name, port, now))
     }
 
@@ -1845,6 +1845,7 @@ impl Session {
                     Ok(changed) => events = changed,
                     Err(message) => self
                         .outputs
+                        // i18n: a line of the event log; the profile is a global profile, {0} says what went wrong
                         .note(&trf("Cannot switch profile: {0}", &[&message])),
                 }
             }
@@ -1889,19 +1890,19 @@ impl Session {
                 self.outputs.note(&match what {
                     Power::ShutDown => {
                         // i18n: a line of the event log; {0} is the name of the action
-                        trf("Output action {0} asks the computer to ShutDown", &[&name])
+                        trf("Output action {0} asks the computer to shut down", &[&name])
                     }
                     Power::Restart => {
                         // i18n: a line of the event log; {0} is the name of the action
-                        trf("Output action {0} asks the computer to Restart", &[&name])
+                        trf("Output action {0} asks the computer to restart", &[&name])
                     }
                     Power::Suspend => {
                         // i18n: a line of the event log; {0} is the name of the action
-                        trf("Output action {0} asks the computer to Suspend", &[&name])
+                        trf("Output action {0} asks the computer to suspend", &[&name])
                     }
                     Power::Hibernate => {
                         // i18n: a line of the event log; {0} is the name of the action
-                        trf("Output action {0} asks the computer to Hibernate", &[&name])
+                        trf("Output action {0} asks the computer to hibernate", &[&name])
                     }
                 });
                 if let Err(error) = self.state.save() {
@@ -3499,6 +3500,7 @@ impl Session {
                 }
                 Err(message) => self
                     .events
+                    // i18n: a line of the event log; the profile is a global profile, {0} says what went wrong
                     .note(&trf("Cannot switch profile: {0}", &[&message])),
             }
         }
@@ -3557,6 +3559,7 @@ impl Session {
                     }
                     Err(message) => self
                         .events
+                        // i18n: a line of the event log; the profile is a global profile, {0} says what went wrong
                         .note(&trf("Cannot switch profile: {0}", &[&message])),
                 }
             }

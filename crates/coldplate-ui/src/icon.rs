@@ -81,16 +81,8 @@ pub fn announce() {
             &["4", "0"],
         ),
     ];
-    let sandboxed = std::env::var_os("FLATPAK_ID").is_some();
     for (path, signal, values) in signals {
-        let mut command = if sandboxed {
-            let mut command = Command::new("flatpak-spawn");
-            command.args(["--host", "gdbus"]);
-            command
-        } else {
-            Command::new("gdbus")
-        };
-        let _ = command
+        let _ = Command::new("gdbus")
             .args([
                 "emit",
                 "--session",

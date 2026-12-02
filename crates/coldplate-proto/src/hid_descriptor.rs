@@ -13,7 +13,7 @@ pub fn report_len(descriptor: &[u8], kind: ReportKind, report_id: u8) -> Option<
     let mut at = 0;
     while at < descriptor.len() {
         let prefix = descriptor[at];
-        // SAFETY: a long item, push or pop is not followed; giving no length makes callers refuse to write.
+        // A long item, push or pop is not followed; giving no length makes callers refuse to write.
         if prefix == 0xfe || prefix & 0xfc == 0xa4 || prefix & 0xfc == 0xb4 {
             return None;
         }

@@ -39,13 +39,13 @@ case "${1:-}" in
         ;;
     flatpak)
         package="$flatpak_dir/build"
-        # The build sandbox passes neither the display nor its variables on.
+        # flatpak build drops WAYLAND_DISPLAY; for X11 it sets DISPLAY and XAUTHORITY itself.
         if [ -n "${WAYLAND_DISPLAY:-}" ]; then
             socket=--socket=wayland
             shown=("WAYLAND_DISPLAY=$WAYLAND_DISPLAY")
         else
             socket=--socket=x11
-            shown=("DISPLAY=$DISPLAY" "XAUTHORITY=${XAUTHORITY:-}")
+            shown=()
         fi
         run() {
             timeout 60 flatpak-builder --run --state-dir="$flatpak_dir/.flatpak-builder" \
