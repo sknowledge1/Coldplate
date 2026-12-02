@@ -108,6 +108,13 @@
   </supports>
   <translation type="gettext">coldplate-ui</translation>
   <releases>
+    <release version="0.3.0" date="2026-12-02" type="development">
+      <description>
+        <p>The AppImage checks the signature of an update before it installs it. Settings saved by a newer Coldplate are copied before an older one saves over them.</p>
+        <p>New icons in one style. Zooming keeps the window's size, and chart lines follow the edge of their area.</p>
+        <p>The command line knows more of the aquaero, QUADRO, D5 NEXT, high flow NEXT and LEAKSHIELD, not yet tested on real hardware.</p>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-02" type="development">
       <description>
         <p>Coldplate follows the KDE guidelines: title case for buttons and headings, Noto Sans at the desktop's font size, zoom with Ctrl and plus or minus, KDE's keyboard shortcuts, colours from the Plasma colour scheme, and every control by keyboard and for screen readers.</p>

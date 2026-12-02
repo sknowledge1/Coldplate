@@ -2027,13 +2027,13 @@ The GNU General Public License does not permit incorporating your program into p
 
 Used by:
 
-- coldplate-device 0.2.0, https://github.com/sknowledge1/Coldplate
-- coldplate-engine 0.2.0, https://github.com/sknowledge1/Coldplate
-- coldplate-i18n 0.2.0, https://github.com/sknowledge1/Coldplate
-- coldplate-ipc 0.2.0, https://github.com/sknowledge1/Coldplate
-- coldplate-proto 0.2.0, https://github.com/sknowledge1/Coldplate
-- coldplate-ui 0.2.0, https://github.com/sknowledge1/Coldplate
-- coldplatectl 0.2.0, https://github.com/sknowledge1/Coldplate
+- coldplate-device 0.3.0, https://github.com/sknowledge1/Coldplate
+- coldplate-engine 0.3.0, https://github.com/sknowledge1/Coldplate
+- coldplate-i18n 0.3.0, https://github.com/sknowledge1/Coldplate
+- coldplate-ipc 0.3.0, https://github.com/sknowledge1/Coldplate
+- coldplate-proto 0.3.0, https://github.com/sknowledge1/Coldplate
+- coldplate-ui 0.3.0, https://github.com/sknowledge1/Coldplate
+- coldplatectl 0.3.0, https://github.com/sknowledge1/Coldplate
 
 ```text
 GNU GENERAL PUBLIC LICENSE
@@ -7599,7 +7599,7 @@ Used by:
 - parking 2.2.1, https://github.com/smol-rs/parking
 - pastey 0.2.3, https://github.com/as1100k/pastey
 - pin-project-internal 1.1.13, https://github.com/taiki-e/pin-project
-- pin-project-lite 0.2.17, https://github.com/taiki-e/pin-project-lite
+- pin-project-lite 0.2.19, https://github.com/taiki-e/pin-project-lite
 - pin-project 1.1.13, https://github.com/taiki-e/pin-project
 - piper 0.2.5, https://github.com/smol-rs/piper
 - polling 3.11.0, https://github.com/smol-rs/polling

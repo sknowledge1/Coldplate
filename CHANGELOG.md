@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.3.0] - 2026-12-02
+
+### Changed
+
+- Redraw the window, overview, Automation and tray icons in one style ([`495c166`](https://github.com/sknowledge1/Coldplate/commit/495c166))
+- Rename the design's "Automatic" to "Follow the system" ([`8edaae4`](https://github.com/sknowledge1/Coldplate/commit/8edaae4))
+- Show the zoom level at the bottom left ([`375917a`](https://github.com/sknowledge1/Coldplate/commit/375917a), [`cf36d08`](https://github.com/sknowledge1/Coldplate/commit/cf36d08))
+- Write the aquaero's whole 2707-byte settings report, then save it ([`e6fea61`](https://github.com/sknowledge1/Coldplate/commit/e6fea61), [#13](https://github.com/sknowledge1/Coldplate/issues/13))
+- Wait 200 ms between control reports, and retry once after a refusal ([`e6fea61`](https://github.com/sknowledge1/Coldplate/commit/e6fea61))
+
+### Added
+
+- Check an update's signature before the AppImage installs it ([#14](https://github.com/sknowledge1/Coldplate/pull/14))
+- Keep a copy of settings from a newer Coldplate before saving over them ([#14](https://github.com/sknowledge1/Coldplate/pull/14))
+- Add `coldplatectl aquaero speed` to hold an output at a set power ([`e6fea61`](https://github.com/sknowledge1/Coldplate/commit/e6fea61))
+- Read more of the QUADRO, D5 NEXT, high flow NEXT and LEAKSHIELD, untested ([`e6fea61`](https://github.com/sknowledge1/Coldplate/commit/e6fea61))
+- Recognise the VISION and the aquaero 4 ([`e6fea61`](https://github.com/sknowledge1/Coldplate/commit/e6fea61))
+- List other fan control programs in `coldplatectl probe` ([`e6fea61`](https://github.com/sknowledge1/Coldplate/commit/e6fea61))
+- Add an opt-in udev rule that gives a group access to the devices ([`e6fea61`](https://github.com/sknowledge1/Coldplate/commit/e6fea61))
+- Add a security policy for reporting vulnerabilities privately ([#14](https://github.com/sknowledge1/Coldplate/pull/14))
+
+### Fixed
+
+- Keep the window's size when zooming ([`e6b4df6`](https://github.com/sknowledge1/Coldplate/commit/e6b4df6))
+- Let Ctrl with the keypad's 0, + and - zoom too ([`1ff189b`](https://github.com/sknowledge1/Coldplate/commit/1ff189b))
+- Make the navigation headings stand out in dark Plasma colour schemes ([`47b0983`](https://github.com/sknowledge1/Coldplate/commit/47b0983))
+- Show the copper tray icon in colour again, with the active profile's dot ([`f33628b`](https://github.com/sknowledge1/Coldplate/commit/f33628b))
+- Draw chart lines and Automation wires exactly along their areas ([`f871c80`](https://github.com/sknowledge1/Coldplate/commit/f871c80))
+- Accept QUADRO and D5 NEXT status reports longer than expected ([`e6fea61`](https://github.com/sknowledge1/Coldplate/commit/e6fea61))
+- Find USB sensor chips again after wake and hot-plug ([`e6fea61`](https://github.com/sknowledge1/Coldplate/commit/e6fea61))
+
 ## [0.2.0] - 2026-12-02
 
 ### Changed
@@ -59,6 +90,7 @@
 
 _First release._
 
+[0.3.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.3.0
 [0.2.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.2.0
 [0.1.2]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.1.2
 [0.1.1]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.1.1
