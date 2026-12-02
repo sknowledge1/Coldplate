@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
 import { NumberField, TextField, Slider, PageScroll, KeyFocus, ListKeys } from "widgets.slint";
 import { Octo, SensorInfo } from "state.slint";
 import { Picker } from "props.slint";
@@ -115,14 +116,13 @@ component HostPicker inherits Rectangle {
         accessible-role: none;
     }
 
-    Path {
-        x: parent.width - 18px;
-        y: 10px;
-        width: 10px;
-        height: 6px;
-        commands: "M0 0 L10 0 L5 7 Z";
-        fill: Theme.text;
-        stroke-width: 0px;
+    Icon {
+        x: parent.width - 20px;
+        y: 6px;
+        width: 14px;
+        height: 14px;
+        icon: Icons.chevron-down;
+        colour: Theme.text;
     }
 
     touch := TouchArea {

@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Icon } from "icons.slint";
+import { Icon, Icons } from "icons.slint";
 import { Button, KeyFocus, PlotPath, Slider, TextField } from "widgets.slint";
 import { PropList } from "props.slint";
 import { Play, BlockRow, ItemRow } from "state.slint";
@@ -582,7 +582,7 @@ component BlockEditor inherits Rectangle {
             width: 24px;
             height: 24px;
             border-radius: 12px;
-            glyph: "+";
+            glyph: Icons.plus;
             glyph-size: 17px;
             // i18n: a screen reader's name for the round + above the blocks, which shows the kinds of blocks to add
             label: @tr("Add a Block");
@@ -598,7 +598,7 @@ component BlockEditor inherits Rectangle {
             width: 24px;
             height: 24px;
             border-radius: 12px;
-            glyph: "×";
+            glyph: Icons.close;
             danger: true;
             // i18n: a screen reader's name for the round × above the blocks, which deletes the selected block
             label: @tr("Delete the Block");

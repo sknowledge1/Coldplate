@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Icon } from "icons.slint";
+import { Icon, Icons } from "icons.slint";
 import { Button, DialogKeys, FocusRing, KeyFocus, ListKeys, TextField } from "widgets.slint";
 import { PropList } from "props.slint";
 import { Data, ItemRow, LogLine } from "state.slint";
@@ -23,13 +23,13 @@ export component GlyphButton inherits Rectangle {
     accessible-action-default => {
         root.clicked();
     }
-    Text {
-        text: root.glyph;
-        font-size: root.glyph-size;
-        color: touch.has-hover && !root.danger ? Theme.selection-text : Theme.text;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        accessible-role: none;
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.glyph-size;
+        height: root.glyph-size;
+        icon: root.glyph;
+        colour: touch.has-hover && !root.danger ? Theme.selection-text : Theme.text;
     }
 
     touch := TouchArea {
@@ -82,7 +82,7 @@ export component ItemList inherits Rectangle {
             y: 4px;
             width: 22px;
             height: 22px;
-            glyph: "+";
+            glyph: Icons.plus;
             label: root.add-label;
             clicked => {
                 root.add();
@@ -94,7 +94,7 @@ export component ItemList inherits Rectangle {
             y: 4px;
             width: 22px;
             height: 22px;
-            glyph: "×";
+            glyph: Icons.close;
             glyph-size: 15px;
             danger: true;
             label: root.delete-label;
@@ -402,7 +402,7 @@ component PickList inherits Rectangle {
                 y: 7px;
                 width: 22px;
                 height: 22px;
-                glyph: "×";
+                glyph: Icons.close;
                 glyph-size: 15px;
                 danger: true;
                 idle: transparent;

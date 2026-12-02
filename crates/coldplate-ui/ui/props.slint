@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Icon } from "icons.slint";
+import { Icon, Icons } from "icons.slint";
 import { Button, FocusRing, KeyFocus, ListKeys, NumberField, Slider, TextField, Toggle } from "widgets.slint";
 import { PropRow, Pages } from "state.slint";
 
@@ -139,14 +139,13 @@ export component Picker inherits Rectangle {
         accessible-role: none;
     }
 
-    Path {
-        x: parent.width - 16px;
-        y: 9px;
-        width: 9px;
-        height: 6px;
-        commands: "M0 0 L10 0 L5 7 Z";
-        fill: Theme.text-dim;
-        stroke-width: 0px;
+    Icon {
+        x: parent.width - 19px;
+        y: 5px;
+        width: 14px;
+        height: 14px;
+        icon: Icons.chevron-down;
+        colour: Theme.text-dim;
     }
 
     touch := TouchArea {

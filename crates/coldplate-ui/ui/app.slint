@@ -137,13 +137,13 @@ component CloseButton inherits Rectangle {
     accessible-action-default => {
         root.clicked();
     }
-    Text {
-        text: "×";
-        font-size: root.size;
-        color: root.colour;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        accessible-role: none;
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.size;
+        height: root.size;
+        icon: Icons.close;
+        colour: root.colour;
     }
 
     TouchArea {
@@ -619,7 +619,7 @@ export component AppWindow inherits Window {
 
                                 NavItem {
                                     text: @tr("Help");
-                                    icon: Icons.check-circle;
+                                    icon: Icons.help;
                                     selected: root.page == Page.help;
                                     clicked => {
                                         root.page = Page.help;

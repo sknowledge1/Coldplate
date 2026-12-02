@@ -1289,6 +1289,7 @@ export component FansPage inherits Rectangle {
                             height: 25px;
                             point-back := Button {
                                 text: "<";
+                                icon: Icons.chevron-left;
                                 // i18n: a screen reader's name for the button "<" that shows the curve point before
                                 accessible-label: @tr("Previous Point");
                                 enabled: Octo.curve-selected > 0;
@@ -1306,6 +1307,7 @@ export component FansPage inherits Rectangle {
 
                             point-forward := Button {
                                 text: ">";
+                                icon: Icons.chevron-right;
                                 // i18n: a screen reader's name for the button ">" that shows the next curve point
                                 accessible-label: @tr("Next Point");
                                 enabled: Octo.curve-selected < Octo.curve-temperatures.length - 1;

@@ -777,12 +777,13 @@ export component ModeTile inherits Rectangle {
 
 export component Button inherits Rectangle {
     in property <string> text;
+    in property <string> icon;
     in property <bool> enabled: true;
     in property <bool> takes-focus;
     callback clicked;
 
     height: 23px;
-    width: label.preferred-width + 28px;
+    width: root.icon != "" ? 30px : label.preferred-width + 28px;
     border-radius: 3px;
     border-width: 1px;
     border-color: root.enabled ? Theme.field-border : Theme.border-disabled;
@@ -798,12 +799,21 @@ export component Button inherits Rectangle {
     }
 
     label := Text {
-        text: root.text;
+        text: root.icon != "" ? "" : root.text;
         font-size: 11px;
         color: !root.enabled ? Theme.text-disabled : touch.pressed ? Theme.selection-text : Theme.text;
         horizontal-alignment: center;
         vertical-alignment: center;
         accessible-role: none;
+    }
+
+    if root.icon != "": Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 14px;
+        height: 14px;
+        icon: root.icon;
+        colour: label.color;
     }
 
     touch := TouchArea {

@@ -1,9 +1,10 @@
 import { Theme } from "theme.slint";
+import { Icon, Icons } from "icons.slint";
 import { FocusRing, ListKeys, TextField } from "widgets.slint";
 import { Data, Octo, Pages, Play } from "state.slint";
 
 component MiniButton inherits Rectangle {
-    in property <string> text;
+    in property <string> icon;
     in property <string> label;
     callback clicked;
     width: 20px;
@@ -15,13 +16,13 @@ component MiniButton inherits Rectangle {
     accessible-action-default => {
         root.clicked();
     }
-    Text {
-        text: root.text;
-        font-size: 10px;
-        color: touch.has-hover ? Theme.selection-text : Theme.text;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        accessible-role: none;
+    Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 14px;
+        height: 14px;
+        icon: root.icon;
+        colour: touch.has-hover ? Theme.selection-text : Theme.text;
     }
 
     touch := TouchArea {
@@ -94,12 +95,15 @@ export component ValueTree inherits Rectangle {
         HorizontalLayout {
             height: 25px;
             spacing: 6px;
-            Text {
-                text: "⌕";
-                font-size: 17px;
-                color: Theme.text-dim;
-                vertical-alignment: center;
-                accessible-role: none;
+            Rectangle {
+                width: 16px;
+                Icon {
+                    y: (parent.height - self.height) / 2;
+                    width: 16px;
+                    height: 16px;
+                    icon: Icons.search;
+                    colour: Theme.text-dim;
+                }
             }
 
             search-field := TextField {
@@ -216,7 +220,7 @@ export component ValueTree inherits Rectangle {
                     if !row.folder && root.mode == 3: add-value := MiniButton {
                         x: parent.width - 26px;
                         y: 2px;
-                        text: "+";
+                        icon: Icons.plus;
                         // i18n: a screen reader's name for the + beside a value in the editor of an overview page; {} is the value
                         label: @tr("Add {} to the Page", row.name);
                         clicked => {

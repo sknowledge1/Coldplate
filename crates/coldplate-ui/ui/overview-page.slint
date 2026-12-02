@@ -455,13 +455,13 @@ export component OverviewPage inherits Rectangle {
             accessible-action-default => {
                 Pages.dismiss-notice();
             }
-            Text {
-                text: "×";
-                font-size: 16px;
-                color: Theme.text;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                accessible-role: none;
+            Icon {
+                x: 3px;
+                y: 3px;
+                width: 16px;
+                height: 16px;
+                icon: Icons.close;
+                colour: Theme.text;
             }
 
             KeyFocus {
