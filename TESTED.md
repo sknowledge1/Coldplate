@@ -22,7 +22,12 @@ Tested something? See [Updating this file](#updating-this-file).
 | Temperature and fan speed alarms | ✅ | |
 | Flow reading and flow alarm | 🧪 | No flow sensor attached |
 | Temperatures below 0 °C | 🧪 | No sensor has ever been below 0 °C |
-| Status reports longer than 327 bytes read alike; shorter ones refused | 🧪 | |
+| Status reports longer than 327 bytes read alike; shorter ones named in the window, and nothing sent | 🧪 | |
+| The service only listens until a status report shows firmware 1000 or more; three odd reports in a row let the device go | 🧪 | Not tried on a device that reports another number |
+| `coldplatectl` listens before a change and refuses a device that sends no status report, a short one, or firmware below 1000, for every device; the LEAKSHIELD's row is below | 🧪 | |
+| No override packets below firmware 1017; the window and `override` refuse one | 🧪 | |
+| A firmware change is named in the event log | 🧪 | |
+| A device of the vendor without a HID interface is named in the window and by `probe` | 🧪 | |
 
 ## OCTO: settings
 
@@ -82,13 +87,14 @@ The window shows their kernel readings, but no settings pages yet.
 | aquaero `get` reads PWM or DC per output | ✅ | aquaero 6 PRO, firmware 2009 (issue #13): fans on DC, D5 pumps on PWM | aquacontrol |
 | aquaero model, firmware and structure version from status report `0x01` | 🧪 | | pyquaero, kernel driver repository |
 | aquaero `set` writes the whole 2707-byte settings report, then feature report `06 00 02 00 00 00 00` as the kernel driver does, and reads back even if that report is refused | 🧪 | Whether that report saves through a power cut is open | kernel driver, pyquaero |
-| aquaero PWM switch changes only bit 1 of the mode byte; refused on outputs 1–3 of an aquaero 5, and for a structure other than 1200 or unknown hardware | 🧪 | | pyquaero, kernel driver repository |
+| aquaero PWM switch writes mode byte `0x02` or `0x00`, and leaves `0x01` under DC; PWM refused on an output that regulates speed (`0x01`); refused on a mode byte other than `0x00` to `0x02`, on outputs 1–3 of an aquaero 5, and for a structure other than 1200 or unknown hardware | 🧪 | | pyquaero, kernel driver repository, aquacontrol |
 | aquaero reports sent only to USB interface 2 | 🧪 | | pyquaero, pyaquaero |
 | aquaero `dump` prints the status and settings reports, serial number set to zero | 🧪 | | |
-| aquaero `speed` sets an output's power directly; `--force` below 100 % | 🧪 | Whether a held speed lasts after a restart is open | pyaquaero |
+| aquaero `speed` sets an output's power directly; `--unrecorded` for every value, `--force` below 100 % | 🧪 | Whether a held speed lasts after a restart is open | pyaquaero |
 | VISION (`0c70:f00c`) and aquaero 4 (`0c70:f0b0`) recognised by USB ID | 🧪 | | visioncli, aerotools |
-| LEAKSHIELD `status`: pressure, its limits and changes, two temperatures, the pump speed and flow sent, the reservoir | 🧪 | | kernel driver, lnleakshield |
+| LEAKSHIELD `status`: firmware version, pressure, its limits and changes, two temperatures, the pump speed and flow sent, the reservoir | 🧪 | Firmware offset taken from the kernel driver | kernel driver, lnleakshield |
 | LEAKSHIELD `feed` sends pump speed and flow to bulk endpoint 2; refused when the device lists none | 🧪 | | kernel driver repository, aquacomputer_leakshield-update |
+| LEAKSHIELD `feed` listens first: refused on firmware version 1, no status report or a short one; another number below 1000 only warns | 🧪 | | kernel driver |
 | aquaero, LEAKSHIELD and others: the kernel's readings in the window | 🧪 | Never tried with the real device | |
 | Settings pages in the window for these devices | 🚧 | The service handles one OCTO for now | |
 

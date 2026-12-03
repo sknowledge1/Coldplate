@@ -28,6 +28,7 @@ pub struct DeviceSeen {
     pub starts: u32,
     pub uptime: u32,
     pub checksum: u16,
+    pub firmware: u16,
     pub notice: Option<ChangedNotice>,
 }
 

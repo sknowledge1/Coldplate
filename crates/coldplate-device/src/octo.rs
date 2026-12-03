@@ -11,7 +11,8 @@ use coldplate_proto::octo::{
     USB_VENDOR_ID, override_packet, software_sensor_packet,
 };
 
-use coldplate_i18n::{tr, trn};
+use coldplate_i18n::{tr, trf, trn};
+use coldplate_proto::versions::{FIRST_RUNNING, NotRunning};
 
 use crate::hidraw::{self, Hidraw};
 use crate::usbfs;
@@ -31,6 +32,7 @@ pub enum Error {
         report: Written,
         differing_bytes: usize,
     },
+    NotRunning(NotRunning),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +67,46 @@ impl fmt::Display for Error {
                 *differing_bytes,
                 &[],
             )),
+            Self::NotRunning(not) => f.write_str(&not_running(*not)),
+        }
+    }
+}
+
+pub fn not_running(not: NotRunning) -> String {
+    match not {
+        // i18n: why Coldplate sends nothing to the OCTO; {0} is a version number such as 1000
+        NotRunning::UpdateMode => trf(
+            "it reports firmware version 1, and Coldplate sends nothing to a device below firmware {0}",
+            &[&FIRST_RUNNING],
+        ),
+        // i18n: why Coldplate sends nothing to the OCTO; {0} is the number the device reports, {1} a version number such as 1000
+        NotRunning::NotAVersion(firmware) => trf(
+            "it reports firmware version {0}, and Coldplate sends nothing to a device below firmware {1}",
+            &[&firmware, &FIRST_RUNNING],
+        ),
+        NotRunning::Short {
+            len,
+            firmware: Some(firmware),
+        } => {
+            // i18n: why Coldplate sends nothing to the OCTO; {0} is a number of bytes, {1} the firmware version the report holds
+            trf(
+                "its status report has {0} bytes (firmware {1}); Coldplate reads the 327-byte report of firmware 1020 and 1021",
+                &[&len, &firmware],
+            )
+        }
+        NotRunning::Short {
+            len,
+            firmware: None,
+        } => {
+            // i18n: why Coldplate sends nothing to the OCTO; {0} is a number of bytes
+            trf(
+                "its status report has {0} bytes; Coldplate reads the 327-byte report of firmware 1020 and 1021",
+                &[&len],
+            )
+        }
+        NotRunning::Silent => {
+            // i18n: why Coldplate sends nothing to the OCTO
+            tr("it sends no status reports, and Coldplate sends it nothing until it does")
         }
     }
 }

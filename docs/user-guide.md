@@ -282,6 +282,13 @@ stopped, `name` also keeps "pump" in the name of a pump you did not mark,
 unless given `--force`. The marks are read from `engine.toml`, the
 Flatpak's too.
 
+Before a change, `coldplatectl` listens for one status report. It sends
+nothing to a device that sends none, reports a firmware version below
+1000, or sends a shorter report than Coldplate reads. For another
+version below 1000, the LEAKSHIELD's `feed` only warns. The reads `get`,
+`info`, `dump`, `diff` and `restore` without `--apply` stop on version 1
+alone. `override` refuses an OCTO below firmware 1017.
+
 The `probe` report can be posted as it is: it leaves out serial numbers
 unless `--with-serial` is given.
 
@@ -305,7 +312,7 @@ coldplatectl leakshield status|feed          # feed sends pump speed and flow
 | QUADRO | Any output may drive a pump. So `set` and `restore` refuse a minimum, maximum or fallback power, a power preset or a curve point below 20 %, and switching off "hold minimum power", unless `--force` is given. The 20 % is a power, not a pump speed. |
 | high flow NEXT | Changing the signal output, a USB current above 500 mA, or an alarm that would be raised at once needs `--force`. |
 | D5 NEXT | It drives a pump, so Coldplate only reads it for now. |
-| aquaero | Switching an output to DC needs `--force`, since a pump or fan that needs PWM can stop. `speed` below 100 % needs `--force`: an output may drive a pump. |
+| aquaero | Switching an output to DC needs `--force`, since a pump or fan that needs PWM can stop. `speed` needs `--unrecorded`, since Coldplate has no recording of the command. Below 100 % it also needs `--force`: an output may drive a pump. |
 | LEAKSHIELD | Coldplate cannot check `feed` against the pump. Give the pump's real speed. |
 
 Settings these commands do not cover are set in the manufacturer's

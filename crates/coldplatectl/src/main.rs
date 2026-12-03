@@ -19,6 +19,7 @@ mod d5next;
 mod farbwerk360;
 mod highflow;
 mod leakshield;
+mod listen;
 mod quadro;
 
 use clap::{Parser, Subcommand};
@@ -29,9 +30,11 @@ use coldplate_ipc::{
     Event, Request, SettingChange, hex, is_pump, package, read_message, write_message,
 };
 use coldplate_proto::octo::{
-    Difference, Fan, NameSlot, Names, OVERRIDE_CHANNELS, Override, STATUS_REPORT_ID, Setting,
-    Settings, SoftwareSensor, SoftwareSensorValue, Temperature, USB_PRODUCT_ID, blank_serial,
+    Difference, Fan, NameSlot, Names, OVERRIDE_CHANNELS, Override, STATUS_FIRMWARE_OFFSET,
+    STATUS_REPORT_ID, STATUS_REPORT_LEN, Setting, Settings, SoftwareSensor, SoftwareSensorValue,
+    Status, Temperature, USB_PRODUCT_ID, blank_serial,
 };
+use coldplate_proto::versions::{self, Look, OCTO_OVERRIDE_FROM};
 use serde::Deserialize;
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
@@ -215,6 +218,25 @@ fn main() -> ExitCode {
         eprintln!("coldplatectl: {}", only_reads(&look));
         return ExitCode::FAILURE;
     }
+    if let Some((heard, writing)) = heard_for(&cli.command) {
+        let checked = listen::listen(&heard)
+            .map_err(|error| error.to_string())
+            .and_then(|listened| match listened {
+                listen::Listened::NoDevice => Ok(None),
+                listen::Listened::Heard(look) if writing => {
+                    listen::refuse_before_change(&heard, look)
+                }
+                listen::Listened::Heard(look) => listen::refuse_firmware_1(&heard, look),
+            });
+        match checked {
+            Ok(None) => {}
+            Ok(Some(warning)) => eprintln!("coldplatectl: {warning}"),
+            Err(refused) => {
+                eprintln!("coldplatectl: {refused}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
     let result = match cli.command {
         Command::Status => status(),
         Command::Get { filter } => get(filter.as_deref()),
@@ -303,6 +325,109 @@ fn writes(command: &Command) -> bool {
         Command::Leakshield { command } => matches!(command, leakshield::Command::Feed { .. }),
         _ => false,
     }
+}
+
+fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
+    use coldplate_device::{
+        aquaero::Aquaero, d5next::D5Next, farbwerk360::Farbwerk360, highflow::HighFlow,
+        quadro::Quadro,
+    };
+    use coldplate_proto::{
+        aquaero as aq, d5next as d5, farbwerk360 as fw, highflow as hf, quadro as qd,
+    };
+
+    let family = |name: &'static str,
+                  find: fn() -> io::Result<Vec<PathBuf>>,
+                  report_id: u8,
+                  known_len: usize| listen::Heard {
+        name,
+        find,
+        report_id,
+        firmware_offset: STATUS_FIRMWARE_OFFSET,
+        known_len,
+        firmware_offset_confirmed: true,
+    };
+    let octo = family("OCTO", Octo::find, STATUS_REPORT_ID, STATUS_REPORT_LEN);
+    let quadro = family(
+        "QUADRO",
+        Quadro::find,
+        qd::STATUS_REPORT_ID,
+        qd::STATUS_REPORT_MIN_LEN,
+    );
+    let d5next = family(
+        "D5 NEXT",
+        D5Next::find,
+        d5::STATUS_REPORT_ID,
+        d5::STATUS_REPORT_MIN_LEN,
+    );
+    let highflow = family(
+        "high flow NEXT",
+        HighFlow::find,
+        hf::STATUS_REPORT_ID,
+        hf::STATUS_REPORT_MIN_LEN,
+    );
+    let farbwerk = family(
+        "farbwerk 360",
+        Farbwerk360::find,
+        fw::STATUS_REPORT_ID,
+        fw::STATUS_REPORT_MIN_LEN,
+    );
+    let aquaero = listen::Heard {
+        firmware_offset: aq::FIRMWARE_OFFSET,
+        ..family(
+            "aquaero",
+            Aquaero::find,
+            aq::STATUS_REPORT_ID,
+            aq::STATUS_MIN_LEN,
+        )
+    };
+    let writing = writes(command);
+    let heard = match command {
+        Command::Info
+        | Command::Get { .. }
+        | Command::Dump { .. }
+        | Command::Diff { other: None, .. }
+        | Command::Restore { apply: false, .. } => octo,
+        Command::Set { .. }
+        | Command::Name { .. }
+        | Command::Feed { .. }
+        | Command::Override { .. }
+        | Command::Restore { apply: true, .. } => octo,
+        Command::Quadro { command } => match command {
+            quadro::Command::Get { .. }
+            | quadro::Command::Dump { .. }
+            | quadro::Command::Restore { apply: false, .. } => quadro,
+            _ if writing => quadro,
+            _ => return None,
+        },
+        Command::D5Next {
+            command: d5next::Command::Get { .. } | d5next::Command::Dump { .. },
+        } => d5next,
+        Command::Highflow { command } => match command {
+            highflow::Command::Get { .. }
+            | highflow::Command::Dump { .. }
+            | highflow::Command::Restore { apply: false, .. } => highflow,
+            _ if writing => highflow,
+            _ => return None,
+        },
+        Command::Farbwerk360 { command } => match command {
+            farbwerk360::Command::Get { .. }
+            | farbwerk360::Command::Dump { .. }
+            | farbwerk360::Command::Restore { apply: false, .. } => farbwerk,
+            _ if writing => farbwerk,
+            _ => return None,
+        },
+        Command::Aquaero { command } => match command {
+            aquaero::Command::Get | aquaero::Command::Dump => aquaero,
+            _ if writing => aquaero,
+            _ => return None,
+        },
+        Command::Leakshield {
+            command: leakshield::Command::Feed { .. },
+        } => leakshield::HEARD,
+        _ => return None,
+    };
+    Some((heard, writing))
 }
 
 fn only_reads(look: &package::Look) -> String {
@@ -517,7 +642,28 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
 
 fn status() -> CommandResult {
     let mut device = open_octo(Access::ReadOnly)?;
-    let status = device.read_status(STATUS_TIMEOUT)?;
+    let report = device.read_status_report(STATUS_TIMEOUT)?;
+    let look = versions::look(
+        &report,
+        STATUS_REPORT_ID,
+        STATUS_FIRMWARE_OFFSET,
+        STATUS_REPORT_LEN,
+    );
+    if report.len() < STATUS_REPORT_LEN
+        && let Look::Not(not) = look
+    {
+        if let Some(firmware) = report
+            .get(STATUS_FIRMWARE_OFFSET..STATUS_FIRMWARE_OFFSET + 2)
+            .map(|bytes| u16::from_be_bytes([bytes[0], bytes[1]]))
+        {
+            print(&format!(
+                "OCTO on {}, firmware {firmware}\n",
+                device.path().display()
+            ))?;
+        }
+        return Err(coldplate_device::octo::not_running(not).into());
+    }
+    let status = Status::parse(&report)?;
 
     let mut text = String::new();
     writeln!(
@@ -526,6 +672,14 @@ fn status() -> CommandResult {
         device.path().display(),
         status.firmware
     )?;
+    if let Look::Not(not) = look {
+        // i18n: printed by coldplatectl status; {0} says why Coldplate sends the device nothing
+        let line = trf(
+            "Coldplate sends nothing to this OCTO: {0}.",
+            &[&coldplate_device::octo::not_running(not)],
+        );
+        writeln!(text, "{line}")?;
+    }
     for (index, sensor) in status.temperatures.iter().enumerate() {
         if let Some(temperature) = sensor {
             writeln!(
@@ -1231,6 +1385,7 @@ fn describe_device(
         Ok(descriptor) => {
             let _ = writeln!(report, "Report descriptor, {} bytes:", descriptor.len());
             report.push_str(&hex_lines(&descriptor));
+            described_lengths(report, &descriptor);
         }
         Err(error) => {
             let _ = writeln!(report, "Report descriptor: cannot be read ({error})");
@@ -1290,6 +1445,75 @@ fn describe_device(
                 "Input reports: the node cannot be opened ({error}). \
                  Is the udev rule installed?"
             );
+        }
+    }
+}
+
+fn described_lengths(report: &mut String, descriptor: &[u8]) {
+    use coldplate_proto::hid_descriptor::{ReportKind, report_len};
+
+    for (kind, word) in [
+        (ReportKind::Input, "Input"),
+        (ReportKind::Output, "Output"),
+        (ReportKind::Feature, "Feature"),
+    ] {
+        for id in 0..=u8::MAX {
+            if let Some(len) = report_len(descriptor, kind, id) {
+                let _ = writeln!(report, "{word} report 0x{id:02x}: {len} bytes as described");
+            }
+        }
+    }
+}
+
+fn usb_devices(report: &mut String) {
+    use coldplate_device::usbfs;
+    use coldplate_proto::devices;
+
+    report.push_str("\n== USB devices of the vendor ==\n");
+    let found = match usbfs::usb_devices(devices::USB_VENDOR_ID) {
+        Ok(found) => found,
+        Err(error) => {
+            let _ = writeln!(report, "/sys/bus/usb/devices cannot be read ({error})");
+            return;
+        }
+    };
+    if found.is_empty() {
+        report.push_str("none\n");
+    }
+    for device in found {
+        let classes: Vec<String> = device
+            .interface_classes
+            .iter()
+            .map(|class| format!("{class:02x}"))
+            .collect();
+        let _ = writeln!(
+            report,
+            "USB ID {:04x}:{:04x} at port {}: product \"{}\", bcdDevice {}, {} interfaces, classes {}",
+            devices::USB_VENDOR_ID,
+            device.product_id,
+            device.port,
+            device.product,
+            device
+                .bcd_device
+                .map_or_else(|| "not known".to_string(), |bcd| format!("{bcd:04x}")),
+            device
+                .interface_count
+                .map_or_else(|| "?".to_string(), |count| count.to_string()),
+            if classes.is_empty() {
+                "none".to_string()
+            } else {
+                classes.join(" ")
+            },
+        );
+        let usb_id = format!("{:04x}:{:04x}", devices::USB_VENDOR_ID, device.product_id);
+        match device.has_hid() {
+            Some(true) => {}
+            Some(false) => {
+                let _ = writeln!(report, "  {usb_id} shows no HID interface");
+            }
+            None => {
+                let _ = writeln!(report, "  the interfaces of {usb_id} cannot be read");
+            }
         }
     }
 }
@@ -1406,6 +1630,7 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
             with_serial,
         );
     }
+    usb_devices(&mut report);
     explain_unreachable(&mut report, &nodes);
     warn_aquabus(&mut report, &nodes);
     report.push_str(&other_programs(&nodes));
@@ -1662,6 +1887,7 @@ fn override_fans(
 
     let pumps = Pumps::read(force, &engine_files())?;
     let mut device = open_octo(Access::ReadOnly)?;
+    override_allowed(device.read_status(STATUS_TIMEOUT)?.firmware)?;
     if let Some(pumps) = &pumps {
         let overridden: Vec<Fan> = Fan::all()
             .filter(|fan| overrides[fan.index()] != Override::NONE)
@@ -1697,6 +1923,18 @@ fn override_fans(
         &mut |packet| Ok(bulk.send_overrides(packet)?),
         &mut watch,
     )
+}
+
+fn override_allowed(firmware: u16) -> CommandResult {
+    if firmware >= OCTO_OVERRIDE_FROM {
+        return Ok(());
+    }
+    // i18n: printed by coldplatectl; {0} is the firmware version the OCTO reports, {1} a version number such as 1017
+    Err(trf(
+        "the OCTO reports firmware {0}; Coldplate sends override packets only from firmware {1} on, so nothing was sent",
+        &[&firmware, &OCTO_OVERRIDE_FROM],
+    )
+    .into())
 }
 
 fn hold_overrides(
@@ -2170,5 +2408,41 @@ mod tests {
             writer: Vec::new(),
         };
         assert!(service.device().is_err());
+    }
+
+    #[test]
+    fn every_command_that_writes_listens_first_with_the_write_rule() {
+        for line in [
+            "set fan1.mode=pwm",
+            "name fan1=Front",
+            "feed soft1=30",
+            "override fan1.power=50",
+            "restore settings.bin --apply",
+            "quadro set fan1.mode=pwm",
+            "quadro name fan1=Front",
+            "quadro restore settings.bin --apply",
+            "highflow set alarm.flow=50",
+            "highflow name flow=Loop",
+            "highflow reset-volume --yes",
+            "highflow restore settings.bin --apply",
+            "farbwerk360 set led1=on",
+            "farbwerk360 restore settings.bin --apply",
+            "aquaero set output1=pwm",
+            "aquaero speed 1 50",
+            "leakshield feed --rpm 1000",
+        ] {
+            let cli = Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))
+                .unwrap();
+            assert!(writes(&cli.command), "{line}");
+            assert!(matches!(heard_for(&cli.command), Some((_, true))), "{line}");
+        }
+    }
+
+    #[test]
+    fn override_packets_go_only_to_firmware_1017_and_later() {
+        assert!(override_allowed(1016).is_err());
+        assert!(override_allowed(1).is_err());
+        assert!(override_allowed(1017).is_ok());
+        assert!(override_allowed(1021).is_ok());
     }
 }

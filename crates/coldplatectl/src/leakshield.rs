@@ -7,9 +7,21 @@ use std::time::{Duration, Instant};
 use clap::Subcommand;
 use coldplate_device::leakshield::{LeakShield, LeakShieldFeed};
 use coldplate_i18n::{tr, trf};
-use coldplate_proto::leakshield::{FEED_NONE, Status, feed_packet};
+use coldplate_proto::leakshield::{
+    FEED_NONE, FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN, Status, feed_packet,
+};
 
+use crate::listen::Heard;
 use crate::{CommandResult, STATUS_TIMEOUT, print};
+
+pub const HEARD: Heard = Heard {
+    name: "LEAKSHIELD",
+    find: LeakShield::find,
+    report_id: STATUS_REPORT_ID,
+    firmware_offset: FIRMWARE_OFFSET,
+    known_len: STATUS_REPORT_MIN_LEN,
+    firmware_offset_confirmed: false,
+};
 
 const FEED_INTERVAL: Duration = Duration::from_secs(10);
 const SETTLE: Duration = Duration::from_millis(1500);
@@ -95,6 +107,12 @@ fn status() -> CommandResult {
     let status = device.read_status(STATUS_TIMEOUT)?;
     let mbar = |raw: i16| format!("{} mbar", decimal(i32::from(raw), 1));
     let mut rows = vec![
+        (
+            // i18n: label of the LEAKSHIELD's firmware version
+            tr("Firmware"),
+            // i18n: {0} is the firmware version, read where the kernel driver reads it; that place has not been checked on a real LEAKSHIELD
+            trf("{0} (not confirmed on a device)", &[&status.firmware]),
+        ),
         // i18n: the coolant pressure the LEAKSHIELD measures, corrected for the air pressure
         (tr("Pressure"), mbar(status.pressure_decimillibar)),
         (
@@ -180,6 +198,10 @@ fn feed(rpm: Option<u16>, flow_lph: Option<f64>, seconds: u32) -> CommandResult 
         }
     };
     let packet = feed_packet(rpm, flow).map_err(|error| format!("--rpm {error}"))?;
+    // i18n: printed by coldplatectl before it writes; aquacomputer_d5next is the name of a Linux driver
+    print(&tr(
+        "Not yet tested on real hardware: this sends the feed packet of the out-of-tree aquacomputer_d5next driver.\n",
+    ))?;
 
     let mut device = open()?;
     let sender = LeakShieldFeed::open(device.path()).map_err(|error| match error.kind() {
@@ -208,8 +230,52 @@ fn feed(rpm: Option<u16>, flow_lph: Option<f64>, seconds: u32) -> CommandResult 
             )
         ))?;
         if Instant::now() + FEED_INTERVAL > until {
-            return Ok(());
+            // i18n: printed by coldplatectl after the last packet of a feed
+            return print(&tr("The LEAKSHIELD keeps a value for about 5 minutes.\n"));
         }
         thread::sleep(FEED_INTERVAL);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use coldplate_proto::versions;
+
+    use super::*;
+    use crate::listen::refuse_before_change;
+
+    fn with_firmware(firmware: u16) -> Vec<u8> {
+        let mut report = vec![0; 820];
+        report[0] = STATUS_REPORT_ID;
+        report[FIRMWARE_OFFSET..FIRMWARE_OFFSET + 2].copy_from_slice(&firmware.to_be_bytes());
+        report
+    }
+
+    fn heard(report: &[u8]) -> versions::Look {
+        versions::look(
+            report,
+            HEARD.report_id,
+            HEARD.firmware_offset,
+            HEARD.known_len,
+        )
+    }
+
+    #[test]
+    fn a_feed_is_refused_on_firmware_1_and_goes_out_on_0_and_1022() {
+        assert!(refuse_before_change(&HEARD, Some(heard(&with_firmware(1)))).is_err());
+        assert!(matches!(
+            refuse_before_change(&HEARD, Some(heard(&with_firmware(0)))),
+            Ok(Some(_))
+        ));
+        assert_eq!(
+            refuse_before_change(&HEARD, Some(heard(&with_firmware(1022)))),
+            Ok(None)
+        );
+    }
+
+    #[test]
+    fn a_feed_is_refused_without_a_status_report_or_on_a_short_one() {
+        assert!(refuse_before_change(&HEARD, None).is_err());
+        assert!(refuse_before_change(&HEARD, Some(heard(&with_firmware(1022)[..314]))).is_err());
     }
 }

@@ -23,7 +23,7 @@ const SPEED_AUTO: u16 = 0xFFFF;
 pub const STATUS_REPORT_ID: u8 = 0x01;
 pub const STATUS_MIN_LEN: usize = 871;
 const STRUCTURE_OFFSET: usize = 0x05;
-const FIRMWARE_OFFSET: usize = 0x0B;
+pub const FIRMWARE_OFFSET: usize = 0x0B;
 const HARDWARE_OFFSET: usize = 0x0F;
 pub const STRUCTURE_VERSION: u16 = 1200;
 const HARDWARE_AQUAERO_5: u16 = 5600;
@@ -32,9 +32,9 @@ const HARDWARE_AQUAERO_6: u16 = 6000;
 pub const OUTPUT_COUNT: usize = 4;
 
 const OUTPUT_MODE_OFFSETS: [usize; OUTPUT_COUNT] = [539, 559, 579, 599];
+const MODE_POWER: u8 = 0x00;
 const MODE_SPEED: u8 = 0x01;
 const MODE_PWM: u8 = 0x02;
-const MODE_KNOWN: u8 = MODE_SPEED | MODE_PWM;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputMode {
@@ -44,19 +44,19 @@ pub enum OutputMode {
 
 impl OutputMode {
     fn from_byte(byte: u8) -> Option<Self> {
-        if byte & !MODE_KNOWN != 0 {
-            None
-        } else if byte & MODE_PWM != 0 {
-            Some(Self::Pwm)
-        } else {
-            Some(Self::Dc)
+        match byte {
+            MODE_POWER | MODE_SPEED => Some(Self::Dc),
+            MODE_PWM => Some(Self::Pwm),
+            _ => None,
         }
     }
 
-    fn applied_to(self, byte: u8) -> u8 {
-        match self {
-            Self::Dc => byte & !MODE_PWM,
-            Self::Pwm => byte | MODE_PWM,
+    fn applied_to(self, byte: u8) -> Option<u8> {
+        match (self, byte) {
+            (Self::Dc, MODE_PWM) => Some(MODE_POWER),
+            (Self::Dc, MODE_POWER | MODE_SPEED) => Some(byte),
+            (Self::Pwm, MODE_POWER | MODE_PWM) => Some(MODE_PWM),
+            _ => None,
         }
     }
 
@@ -129,6 +129,9 @@ pub enum SettingsError {
     UnknownMode {
         index: usize,
         found: u8,
+    },
+    SpeedRegulated {
+        index: usize,
     },
     ShortStatus {
         found: usize,
@@ -203,8 +206,13 @@ impl fmt::Display for SettingsError {
             ),
             // i18n: error reason; {0} is the output's number, {1} a byte such as 0x05
             Self::UnknownMode { index, found } => trf(
-                "output{0} holds {1}, which sets bits Coldplate does not know (only 0x01 and 0x02)",
+                "output{0} holds mode byte {1}, which Coldplate does not know (it knows 0x00, 0x01 and 0x02)",
                 &[&(index + 1), &hex(found)],
+            ),
+            // i18n: error reason; {0} is the output's number
+            Self::SpeedRegulated { index } => trf(
+                "output{0} regulates speed (mode byte 0x01), and Coldplate knows no mode byte for PWM with speed regulation. Choose power control for it on the aquaero first",
+                &[&(index + 1)],
             ),
             // i18n: error reason
             Self::ShortStatus { found } => trn(
@@ -357,7 +365,12 @@ impl Settings {
             if mode == OutputMode::Pwm && !model.can_pwm(index) {
                 return Err(SettingsError::NoPwm { index, model });
             }
-            after.report[offset] = mode.applied_to(after.report[offset]);
+            let found = after.report[offset];
+            after.report[offset] = mode.applied_to(found).ok_or(if found == MODE_SPEED {
+                SettingsError::SpeedRegulated { index }
+            } else {
+                SettingsError::UnknownMode { index, found }
+            })?;
         }
         Ok(after)
     }
@@ -409,10 +422,10 @@ mod tests {
             .map(|i| (i * 7 % 251) as u8)
             .collect();
         report[0] = SETTINGS_REPORT_ID;
-        report[OUTPUT_MODE_OFFSETS[0]] = MODE_PWM | MODE_SPEED;
+        report[OUTPUT_MODE_OFFSETS[0]] = MODE_SPEED;
         report[OUTPUT_MODE_OFFSETS[1]] = MODE_PWM;
-        report[OUTPUT_MODE_OFFSETS[2]] = MODE_SPEED;
-        report[OUTPUT_MODE_OFFSETS[3]] = 0x00;
+        report[OUTPUT_MODE_OFFSETS[2]] = MODE_POWER;
+        report[OUTPUT_MODE_OFFSETS[3]] = MODE_POWER;
         report
     }
 
@@ -428,26 +441,78 @@ mod tests {
     }
 
     #[test]
-    fn a_mode_change_writes_all_2707_bytes_and_changes_only_the_pwm_bit() {
+    fn a_mode_change_writes_all_2707_bytes_and_changes_only_the_mode_bytes_asked_for() {
         let before = Settings::from_report(&report()).unwrap();
 
         let after = before
             .with_modes(
                 &[
                     (0, OutputMode::Dc),
-                    (1, OutputMode::Pwm),
+                    (1, OutputMode::Dc),
                     (2, OutputMode::Pwm),
-                    (3, OutputMode::Pwm),
                 ],
                 Model::Aquaero6,
             )
             .unwrap();
 
         assert_eq!(after.as_report().len(), 2707);
+        assert_eq!(changed(&before, &after), [(559, 0x00), (579, 0x02)]);
+    }
+
+    #[test]
+    fn a_mode_byte_is_written_only_as_0x00_0x01_or_0x02() {
+        let expected = [
+            (MODE_POWER, OutputMode::Dc, Ok(0x00)),
+            (MODE_POWER, OutputMode::Pwm, Ok(0x02)),
+            (MODE_SPEED, OutputMode::Dc, Ok(0x01)),
+            (
+                MODE_SPEED,
+                OutputMode::Pwm,
+                Err(SettingsError::SpeedRegulated { index: 2 }),
+            ),
+            (MODE_PWM, OutputMode::Dc, Ok(0x00)),
+            (MODE_PWM, OutputMode::Pwm, Ok(0x02)),
+        ];
+        for (start, mode, written) in expected {
+            let mut report = report();
+            report[579] = start;
+            let before = Settings::from_report(&report).unwrap();
+            let after = before.with_modes(&[(2, mode)], Model::Aquaero6);
+            assert_eq!(
+                after.as_ref().map(|after| after.as_report()[579]),
+                written.as_ref().copied(),
+                "{start:#04x} to {mode:?}"
+            );
+            if let Ok(after) = after {
+                assert!(changed(&before, &after).iter().all(|&(at, _)| at == 579));
+            }
+        }
+    }
+
+    #[test]
+    fn a_report_holding_mode_byte_0x03_is_refused() {
+        let mut report = report();
+        report[599] = 0x03;
+        let settings = Settings::from_report(&report).unwrap();
+
         assert_eq!(
-            changed(&before, &after),
-            [(539, 0x01), (579, 0x03), (599, 0x02)]
+            settings.mode(3),
+            Err(SettingsError::UnknownMode {
+                index: 3,
+                found: 0x03
+            })
         );
+        for mode in [OutputMode::Dc, OutputMode::Pwm] {
+            for index in 0..OUTPUT_COUNT {
+                assert_eq!(
+                    settings.with_modes(&[(index, mode)], Model::Aquaero6),
+                    Err(SettingsError::UnknownMode {
+                        index: 3,
+                        found: 0x03
+                    })
+                );
+            }
+        }
     }
 
     #[test]

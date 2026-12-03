@@ -9,6 +9,7 @@ pub const USB_PRODUCT_ID: u16 = 0xf014;
 
 pub const STATUS_REPORT_ID: u8 = 0x01;
 pub const STATUS_REPORT_MIN_LEN: usize = RESERVOIR_VOLUME_OFFSET + 2;
+pub const FIRMWARE_OFFSET: usize = 0x0D;
 
 pub const FEED_ENDPOINT: u8 = 0x02;
 pub const FEED_LEN: usize = FEED_BODY_LEN + 2;
@@ -66,6 +67,7 @@ impl std::error::Error for ParseError {}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Status {
+    pub firmware: u16,
     pub pressure_decimillibar: i16,
     pub pressure_min_decimillibar: i16,
     pub pressure_target_decimillibar: i16,
@@ -97,6 +99,7 @@ impl Status {
         let i16_at = |offset: usize| u16_at(offset) as i16;
         let given = |offset: usize| Some(u16_at(offset)).filter(|&raw| raw != NO_VALUE);
         Ok(Self {
+            firmware: u16_at(FIRMWARE_OFFSET),
             pressure_decimillibar: i16_at(PRESSURE_OFFSET),
             pressure_min_decimillibar: i16_at(PRESSURE_MIN_OFFSET),
             pressure_target_decimillibar: i16_at(PRESSURE_TARGET_OFFSET),
@@ -196,6 +199,7 @@ mod tests {
     #[test]
     fn an_820_byte_status_report_reads_like_the_shortest_one() {
         let expected = Status {
+            firmware: 0,
             pressure_decimillibar: 412,
             pressure_min_decimillibar: 300,
             pressure_target_decimillibar: 450,

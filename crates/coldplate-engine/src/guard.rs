@@ -7,6 +7,7 @@ use crate::state::DeviceSeen;
 pub struct Seen {
     pub restarted: bool,
     pub other_settings: bool,
+    pub firmware_changed: Option<(u16, u16)>,
 }
 
 pub fn look(
@@ -19,21 +20,27 @@ pub fn look(
         Some(last) => {
             let restarted = status.starts != last.starts || status.uptime_deciseconds < last.uptime;
             let other_settings = checksum != last.checksum && (restarted || !written(checksum));
+            let firmware_changed = (last.firmware != 0 && last.firmware != status.firmware)
+                .then_some((last.firmware, status.firmware));
             Seen {
                 restarted,
                 other_settings,
+                firmware_changed,
             }
         }
         None => Seen::default(),
     };
-    let worth_keeping = last
-        .as_ref()
-        .is_none_or(|last| last.starts != status.starts || last.checksum != checksum);
+    let worth_keeping = last.as_ref().is_none_or(|last| {
+        last.starts != status.starts
+            || last.checksum != checksum
+            || last.firmware != status.firmware
+    });
     let notice = last.take().and_then(|last| last.notice);
     *last = Some(DeviceSeen {
         starts: status.starts,
         uptime: status.uptime_deciseconds,
         checksum,
+        firmware: status.firmware,
         notice,
     });
     (seen, worth_keeping)
@@ -257,6 +264,38 @@ mod tests {
         }
     }
 
+    fn on_firmware(firmware: u16, starts: u32, uptime: u32) -> Status {
+        Status {
+            firmware,
+            ..status(starts, uptime, 0x1111)
+        }
+    }
+
+    #[test]
+    fn a_changed_firmware_number_is_reported_and_kept_but_is_no_restart_by_itself() {
+        let ours = |_: u16| false;
+        let mut last = None;
+        look(&mut last, &on_firmware(0, 4188, 10), &ours);
+        let (seen, keep) = look(&mut last, &on_firmware(1020, 4188, 20), &ours);
+        assert_eq!((seen, keep), (Seen::default(), true));
+        assert_eq!(last.as_ref().unwrap().firmware, 1020);
+        let (seen, keep) = look(&mut last, &on_firmware(1020, 4188, 30), &ours);
+        assert_eq!((seen, keep), (Seen::default(), false));
+        let (seen, keep) = look(&mut last, &on_firmware(1021, 4188, 40), &ours);
+        assert_eq!(
+            (seen, keep),
+            (
+                Seen {
+                    firmware_changed: Some((1020, 1021)),
+                    ..Seen::default()
+                },
+                true
+            )
+        );
+        let (seen, _) = look(&mut last, &on_firmware(1021, 4189, 5), &ours);
+        assert!(seen.restarted && seen.firmware_changed.is_none());
+    }
+
     #[test]
     fn a_restart_and_settings_from_elsewhere_are_told_apart_from_coldplates_own_writes() {
         let ours = |checksum: u16| checksum == 0x1111;
@@ -287,6 +326,7 @@ mod tests {
             profile: 1,
             differences: 3,
             pumps: Vec::new(),
+            firmware: None,
         });
         look(&mut last, &status(4194, 15, 0x1111), &ours);
         assert!(last.unwrap().notice.is_some());

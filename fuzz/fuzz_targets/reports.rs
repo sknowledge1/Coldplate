@@ -2,7 +2,7 @@
 
 use coldplate_proto::checksum::{report_checksum_is_valid, seal_report};
 use coldplate_proto::hid_descriptor::{self, ReportKind};
-use coldplate_proto::{aquaero, d5next, farbwerk360, highflow, leakshield, octo, quadro};
+use coldplate_proto::{aquaero, d5next, farbwerk360, highflow, leakshield, octo, quadro, versions};
 use libfuzzer_sys::fuzz_target;
 
 fn framed(body: &[u8], id: u8, len: usize) -> Vec<u8> {
@@ -232,6 +232,15 @@ fuzz_target!(|data: &[u8]| {
         return;
     };
     let _ = report_checksum_is_valid(body);
+    let mut listening = versions::Listening::default();
+    for at in [0, 0x0B, 0x0D, usize::from(which)] {
+        let _ = listening.hear(versions::look(
+            body,
+            octo::STATUS_REPORT_ID,
+            at,
+            usize::from(which),
+        ));
+    }
     match which % 8 {
         0 => octo(body),
         1 => quadro(body),

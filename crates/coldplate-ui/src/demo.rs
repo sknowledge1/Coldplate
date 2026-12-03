@@ -13,8 +13,8 @@ use coldplate_ipc::graph::{Block, Graph, Input, Kind};
 use coldplate_ipc::i18n::tr;
 use coldplate_ipc::{
     Accounts, Action, Category, ControlKind, DeviceInfo, Event, HostSensorInfo, InputControl,
-    InputValue, LogSet, MailAccount, MqttAccount, OutputAction, Power, Press, Request, Unit,
-    VirtualSensor,
+    InputValue, LogSet, MailAccount, MqttAccount, OutputAction, Power, Press, ProblemKind, Request,
+    Unit, VirtualSensor,
 };
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::octo::{
@@ -56,18 +56,36 @@ impl Backend for Demo {
     }
 }
 
-pub fn start(deliver: Deliver, live: bool, seed: Option<Config>) -> Demo {
+pub fn start(
+    deliver: Deliver,
+    live: bool,
+    seed: Option<Config>,
+    problem: Option<ProblemKind>,
+) -> Demo {
     let (requests, queue) = mpsc::channel();
-    thread::spawn(move || run(&queue, &deliver, live, seed));
+    thread::spawn(move || run(&queue, &deliver, live && problem.is_none(), seed, problem));
     Demo { requests }
 }
 
-fn run(queue: &Receiver<Asked>, deliver: &Deliver, live: bool, seed: Option<Config>) {
+fn run(
+    queue: &Receiver<Asked>,
+    deliver: &Deliver,
+    live: bool,
+    seed: Option<Config>,
+    problem: Option<ProblemKind>,
+) {
     let mut device = Device::new(seed);
     let connect = |device: &mut Device| {
         deliver(Incoming::Connected);
         for event in device.snapshot() {
             deliver(Incoming::Event(event));
+        }
+        if let Some(kind) = problem {
+            deliver(Incoming::Event(Event::Device { device: None }));
+            deliver(Incoming::Event(Event::DeviceProblem {
+                message: String::new(),
+                kind,
+            }));
         }
     };
     connect(&mut device);

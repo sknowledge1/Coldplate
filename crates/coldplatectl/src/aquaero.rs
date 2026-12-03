@@ -44,6 +44,10 @@ pub enum Command {
         /// low value can slow or stop
         #[arg(long)]
         force: bool,
+        /// Send the command, which Coldplate knows only from pyaquaero and
+        /// has no recording of. Needed for every value, auto included
+        #[arg(long)]
+        unrecorded: bool,
     },
 }
 
@@ -56,7 +60,8 @@ pub fn run(command: Command) -> CommandResult {
             output,
             value,
             force,
-        } => speed(output, &value, force),
+            unrecorded,
+        } => speed(output, &value, force, unrecorded),
     }
 }
 
@@ -308,9 +313,9 @@ fn dc_allowed(to_dc: &[usize], force: bool) -> CommandResult {
 
 fn set(changes: &[String], force: bool) -> CommandResult {
     let wanted = parse_changes(changes)?;
-    // i18n: printed by coldplatectl before it writes; aquacomputer_d5next is the name of a Linux driver
+    // i18n: printed by coldplatectl before it writes; aquacontrol is the name of a program
     print(&tr(
-        "Not yet tested on real hardware: this changes only the PWM bit of an output's mode byte, the setting the out-of-tree aquacomputer_d5next driver changes.\n",
+        "Not yet tested on real hardware: this writes an output's mode byte as 0x02 for PWM, or 0x00 for DC from PWM, as aquacontrol does. The save then goes out on report 0x06, with the bytes the kernel driver sends.\n",
     ))?;
 
     let (mut device, report) = open(Access::ReadWrite)?;
@@ -370,7 +375,14 @@ fn parse_speed(value: &str) -> Option<FanSpeed> {
     FanSpeed::percent(value.trim_end_matches('%').trim().parse().ok()?)
 }
 
-fn speed_allowed(output: u8, speed: FanSpeed, force: bool) -> CommandResult {
+fn speed_allowed(output: u8, speed: FanSpeed, force: bool, unrecorded: bool) -> CommandResult {
+    if !unrecorded {
+        // i18n: error; pyaquaero is the name of a program; --unrecorded is an option and stays as it is
+        return Err(tr(
+            "Coldplate knows the speed command only from pyaquaero and has no recording of it from an aquaero. Nothing was sent. To send it anyway, repeat with --unrecorded",
+        )
+        .into());
+    }
     match speed {
         FanSpeed::Hundredths(value) if value < 10_000 && !force => {
             // i18n: error; {0} is an output's number
@@ -384,7 +396,7 @@ fn speed_allowed(output: u8, speed: FanSpeed, force: bool) -> CommandResult {
     }
 }
 
-fn speed(output: u8, value: &str, force: bool) -> CommandResult {
+fn speed(output: u8, value: &str, force: bool, unrecorded: bool) -> CommandResult {
     let index = usize::from(output.saturating_sub(1));
     let speed = parse_speed(value).ok_or_else(|| {
         // i18n: error; {0} is what was typed; auto is typed as written
@@ -393,11 +405,11 @@ fn speed(output: u8, value: &str, force: bool) -> CommandResult {
             &[&value],
         )
     })?;
-    speed_allowed(output, speed, force)?;
+    speed_allowed(output, speed, force, unrecorded)?;
     may_write()?;
     // i18n: printed by coldplatectl before it writes; pyaquaero is the name of a program
     print(&tr(
-        "Not yet tested on real hardware: this sends the command pyaquaero sends, which its author used on an aquaero 6 XT.\n",
+        "Not yet tested on real hardware: this sends the command pyaquaero sends, which its author used on an aquaero 6 XT. It goes out on report 0x06.\n",
     ))?;
 
     let (mut device, _) = open(Access::ReadWrite)?;
@@ -452,11 +464,21 @@ mod tests {
     #[test]
     fn a_speed_below_100_percent_needs_force() {
         let below = parse_speed("99.9").unwrap();
-        assert!(speed_allowed(1, below, false).is_err());
-        assert!(speed_allowed(1, parse_speed("0").unwrap(), false).is_err());
-        assert!(speed_allowed(1, below, true).is_ok());
-        assert!(speed_allowed(1, parse_speed("100").unwrap(), false).is_ok());
-        assert!(speed_allowed(1, parse_speed("auto").unwrap(), false).is_ok());
+        assert!(speed_allowed(1, below, false, true).is_err());
+        assert!(speed_allowed(1, parse_speed("0").unwrap(), false, true).is_err());
+        assert!(speed_allowed(1, below, true, true).is_ok());
+        assert!(speed_allowed(1, parse_speed("100").unwrap(), false, true).is_ok());
+        assert!(speed_allowed(1, parse_speed("auto").unwrap(), false, true).is_ok());
         assert_eq!(parse_speed("101"), None);
+    }
+
+    #[test]
+    fn every_speed_needs_unrecorded() {
+        for value in ["0", "50", "99.9", "100", "auto"] {
+            let speed = parse_speed(value).unwrap();
+            for force in [false, true] {
+                assert!(speed_allowed(1, speed, force, false).is_err(), "{value}");
+            }
+        }
     }
 }

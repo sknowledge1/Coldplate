@@ -34,6 +34,7 @@ pub const USB_PRODUCT_ID: u16 = 0xf011;
 
 pub const STATUS_REPORT_ID: u8 = 0x01;
 pub const STATUS_REPORT_LEN: usize = 327;
+pub const STATUS_FIRMWARE_OFFSET: usize = 0x0D;
 
 pub const SETTINGS_REPORT_ID: u8 = 0x03;
 pub const SETTINGS_REPORT_LEN: usize = 1631;

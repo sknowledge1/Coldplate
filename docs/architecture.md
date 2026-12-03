@@ -22,6 +22,17 @@ one value per sensor of the computer. It keeps fifteen minutes of samples
 for clients that connect later. Each sample feeds the device's software
 sensors, runs the automation, and goes to the data logs and exports.
 
+| The device shows | The service |
+|---|---|
+| a hidraw node | opens it read-only and only listens. It claims the bulk interface, sends the query and reads settings and names after a status report with firmware 1000 or more |
+| firmware 1, another number below 1000, or a status report shorter than 327 bytes, three times in a row | sends nothing and goes on listening. The window names the state; the event log and a desktop notification say it once per node |
+| no status report for 2.5 s | the same, as "sends no status reports". The event log and the notification wait for 7.5 s of silence |
+| firmware 1000 or more in the status report, but not in the query's answer | sends nothing more and goes on listening. It opens again when the node comes back after going away, when the status report shows another firmware number, or after 1 minute. Each refusal in a row doubles that wait, up to 15 minutes |
+| one or two such reports while open | nothing is sent until a report shows firmware 1000 or more: no sample, save or settings read, and the window's changes are refused. The third lets the device go |
+| no hidraw node, but a device of the vendor without a HID interface | the window names its USB ID |
+| firmware below 1017 | no override packets; the event log says so once per connect |
+| another firmware number than the one kept for its serial number | an event log line; a settings notice from the same start names it. The choice on the Service page holds as set |
+
 ## Data logs and exports
 
 The service writes these (`crates/coldplate-engine/src/datalog.rs`), so

@@ -204,6 +204,29 @@ pub struct SettingChange {
     pub value: i32,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(
+    tag = "what",
+    rename_all = "kebab-case",
+    rename_all_fields = "kebab-case"
+)]
+pub enum ProblemKind {
+    #[default]
+    Other,
+    UpdateMode,
+    NotAVersion {
+        firmware: u16,
+    },
+    Silent,
+    ShortStatus {
+        len: u32,
+        firmware: Option<u16>,
+    },
+    NoHidInterface {
+        product: u16,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(
     tag = "type",
@@ -224,6 +247,8 @@ pub enum Event {
     },
     DeviceProblem {
         message: String,
+        #[serde(default)]
+        kind: ProblemKind,
     },
     Settings {
         report: String,
@@ -805,6 +830,8 @@ pub struct ChangedNotice {
     pub differences: u32,
     #[serde(default)]
     pub pumps: Vec<PumpFloor>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub firmware: Option<(u16, u16)>,
 }
 
 impl ChangedNotice {
@@ -827,6 +854,11 @@ impl ChangedNotice {
                 &[&self.profile],
             )
         };
+        if let Some((from, to)) = self.firmware {
+            text.push(' ');
+            // i18n: {0} and {1} are firmware version numbers
+            text.push_str(&trf("Its firmware changed from {0} to {1}.", &[&from, &to]));
+        }
         for pump in &self.pumps {
             text.push(' ');
             // i18n: {0} is the name of a pump output, {1} and {2} powers in percent, {3} the number of a device profile

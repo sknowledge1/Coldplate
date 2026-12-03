@@ -80,7 +80,9 @@ is the output mode:
 | 0 (`0x01`) | regulates speed (rpm) instead of power | pyquaero, aerotools |
 | byte before (`0x21A`) | flags: hold minimum power `0x01`, fuse `0x02`, start boost `0x04` | pyquaero, aerotools |
 
-hwmon reads the mode as a number: 0 power, 1 speed, 2 PWM.
+The sources read the byte two ways. pyquaero and aerotools read bit 0
+alone. hwmon reads a number: 0 power, 1 speed, 2 PWM. Both agree on 0, 1
+and 2. aquacontrol writes the whole byte: `0x02` for PWM, `0x00` for DC.
 
 | Model | Outputs that take PWM | Source |
 |---|---|---|
@@ -122,7 +124,7 @@ speed lasts after a restart or power loss is **open**.
 | `coldplatectl aquaero get` | prints model, firmware, structure version and each output's mode. Only reads |
 | `coldplatectl aquaero dump` | prints reports `0x01` and `0x0B` as hex, each line with its offset, the serial number set to zero. Only reads |
 | `coldplatectl aquaero set output1=pwm` | writes report `0x0B` and then `0x06` |
-| `coldplatectl aquaero speed 1 60` | sends the speed command for outputs 1 to 4; `auto` gives an output back |
+| `coldplatectl aquaero speed --unrecorded 1 60` | sends the speed command for outputs 1 to 4; `auto` gives an output back |
 
 | `set` and `speed` refuse when | Why |
 |---|---|
@@ -131,17 +133,19 @@ speed lasts after a restart or power loss is **open**.
 
 | `set` also refuses when | Why |
 |---|---|
-| a mode byte holds bits other than `0x01` and `0x02` | unknown meaning |
+| a mode byte is not `0x00`, `0x01` or `0x02`, such as `0x03` | unknown meaning |
+| PWM is asked for on an output that regulates speed (`0x01`) | Coldplate knows no byte for PWM with speed regulation |
 | PWM is asked for on outputs 1 to 3 of an aquaero 5 | it has PWM on output 4 only |
 | an output goes from PWM to DC without `--force` | a pump or fan that needs PWM can stop |
 
-It changes only bit 1 of each output asked for and keeps every other byte.
-Then it reads the report back and checks the mode bytes, also when
-report `0x06` is refused.
+It writes `0x02` for PWM and `0x00` for DC, and keeps every other byte.
+DC leaves `0x01` as it is. Then it reads the report back and checks the
+mode bytes, also when report `0x06` is refused.
 
-`speed` needs `--force` below 100 %. Coldplate cannot tell which output
-drives a pump, and a lower value could slow or stop one. 100 % and `auto`
-cannot.
+| `speed` also refuses when | Why |
+|---|---|
+| `--unrecorded` is not given, for any value | Coldplate knows the command only from pyaquaero; no recording backs it |
+| a value is below 100 % without `--force` | Coldplate cannot tell which output drives a pump; a lower value could slow or stop one |
 
 ## Seen with aquacontrol (issue #3)
 
@@ -161,6 +165,7 @@ An aquaero 5 LT on firmware 2104, changed from Linux:
 | Flow sensor calibration: pyquaero has it big-endian at `0x19F`, aerotools at `0x1A0` (structure 1013), aquacontrol little-endian at 416 and 422 | sources disagree; not built |
 | aquaero 4 (`0c70:f0b0`): one interface, 552-byte status report | another device; not built here |
 | Whether report `0x06` with `02` is a save | **open** |
+| Whether mode byte `0x03` exists, and what it does | **open**: no source shows it |
 | Where a poweradjust's flow sensor shows in the status report | **open** |
 | Where the settings report keeps flow sensor 2's input: off or fan 1's connector | **open** |
 | Whether flow sensor 2 can count pulses from the aquabus's low pin; the manual says so, issue #13 saw nothing | **open** |

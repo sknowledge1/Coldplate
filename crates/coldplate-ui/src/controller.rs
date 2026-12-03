@@ -21,8 +21,8 @@ use coldplate_engine::events::{Category, EventLog};
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf, trn};
 use coldplate_ipc::values::{self, ValueInfo};
 use coldplate_ipc::{
-    ChangedNotice, DeviceInfo, Event, FanOverride, HostSensorInfo, Request, SensorScaling,
-    SettingChange, Unit, hex, is_pump,
+    ChangedNotice, DeviceInfo, Event, FanOverride, HostSensorInfo, ProblemKind, Request,
+    SensorScaling, SettingChange, Unit, hex, is_pump,
 };
 use coldplate_proto::octo::{
     Coolant, CurvePoint, Fan, FanMode, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN, NameSlot,
@@ -199,7 +199,7 @@ pub struct Controller {
     rgbpx: rgbpx::Rgbpx,
     desktop: Option<Box<dyn Fn(Option<String>)>>,
     seen: Vec<coldplate_ipc::SeenDevice>,
-    device_problem: Option<String>,
+    device_problem: Option<(String, ProblemKind)>,
     changes_desktop: bool,
     tray_missing: bool,
     language: language::LanguageState,
@@ -784,8 +784,8 @@ impl Controller {
                 self.seen = devices;
                 self.refresh_device_names();
             }
-            Event::DeviceProblem { message } => {
-                self.device_problem = Some(message);
+            Event::DeviceProblem { message, kind } => {
+                self.device_problem = Some((message, kind));
                 self.refresh_device_problem();
             }
             Event::Settings { report } => {
@@ -1483,9 +1483,10 @@ impl Controller {
     }
 
     fn refresh_device_problem(&self) {
-        if let (Some(reason), Some(window)) = (&self.device_problem, self.window.upgrade()) {
+        if let (Some((reason, kind)), Some(window)) = (&self.device_problem, self.window.upgrade())
+        {
             let octo = window.global::<Octo>();
-            octo.set_problem(device_problem_text(reason).into());
+            octo.set_problem(device_problem_text(reason, *kind).into());
             octo.set_access_denied(access_denied(reason));
             octo.set_access_commands(if coldplate_ipc::sandbox::host_closed() {
                 crate::access::commands().into()
@@ -2015,7 +2016,61 @@ fn access_denied(reason: &str) -> bool {
     reason.contains("ermission denied")
 }
 
-fn device_problem_text(reason: &str) -> String {
+fn device_problem_text(reason: &str, kind: ProblemKind) -> String {
+    match kind {
+        ProblemKind::UpdateMode => {
+            return tr("This OCTO reports firmware version 1.\n\
+                 Coldplate sends nothing to a device below firmware 1000. It only listens to this one and \
+                 does not control its fans or pump: check that they run. Coldplate does not update firmware.");
+        }
+        ProblemKind::NotAVersion { firmware } => {
+            // i18n: {0} is the number the device reports as its firmware version
+            return trf(
+                "This OCTO reports firmware version {0}.\n\
+                 Coldplate sends nothing to a device below firmware 1000. It only listens to this one until \
+                 that changes, and does not control its fans or pump: check that they run.",
+                &[&firmware],
+            );
+        }
+        ProblemKind::Silent => {
+            return tr(
+                "An OCTO is plugged in but sends no status reports. Coldplate sends it nothing until it does.",
+            );
+        }
+        ProblemKind::ShortStatus {
+            len,
+            firmware: Some(firmware),
+        } => {
+            // i18n: {0} is a number of bytes, {1} the firmware version the device reports; coldplatectl probe is a command, keep it as it is
+            return trf(
+                "This OCTO's status report has {0} bytes (firmware {1}). Coldplate reads the 327-byte report \
+                 of firmware 1020 and 1021, so it sends this OCTO nothing.\n\
+                 coldplatectl probe shows what it sends.",
+                &[&len, &firmware],
+            );
+        }
+        ProblemKind::ShortStatus {
+            len,
+            firmware: None,
+        } => {
+            // i18n: {0} is a number of bytes; coldplatectl probe is a command, keep it as it is
+            return trf(
+                "This OCTO's status report has {0} bytes. Coldplate reads the 327-byte report of firmware \
+                 1020 and 1021, so it sends this OCTO nothing.\n\
+                 coldplatectl probe shows what it sends.",
+                &[&len],
+            );
+        }
+        ProblemKind::NoHidInterface { product } => {
+            // i18n: {0} is a USB ID such as 0c70:f011; coldplatectl probe is a command, keep it as it is
+            return trf(
+                "A device from Aqua Computer is plugged in (USB ID {0}) but shows no HID interface, so \
+                 Coldplate cannot talk to it. coldplatectl probe says more.",
+                &[&format!("0c70:{product:04x}")],
+            );
+        }
+        ProblemKind::Other => {}
+    }
     if access_denied(reason) && coldplate_ipc::sandbox::host_closed() {
         tr(
             "An OCTO is plugged in, but this user is not allowed to open it.\n\

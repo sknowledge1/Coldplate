@@ -13,14 +13,16 @@ use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
     AccountKind, Accounts, Action, ChangedNotice, Deed, DeviceInfo, Event, ExportFormat, ExportSet,
     FanOverride, GlobalProfiles, HostSensorInfo, Hotkey, InputControl, InputValue, LOG_INTERVAL,
-    LOG_KEEP, LogSet, LogState, OutputAction, Payload, Power, Request, RestartChoice, Sample,
-    SeenDevice, SensorScaling, ServiceSettings, Unit, VirtualSensor, hex, i18n,
+    LOG_KEEP, LogSet, LogState, OutputAction, Payload, Power, ProblemKind, Request, RestartChoice,
+    Sample, SeenDevice, SensorScaling, ServiceSettings, Unit, VirtualSensor, hex, i18n,
 };
 use coldplate_proto::octo::{
     FIRST_STRIP_CHANNEL, Fan, MAX_NAME_LEN, NameSlot, Names, OVERRIDE_CHANNELS, Override,
-    SOFTWARE_SENSOR_LIMIT, STRIP_COUNT, Setting, Settings, SoftwareSensor, SoftwareSensorValue,
-    Status, Temperature,
+    SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET, STATUS_REPORT_ID,
+    STATUS_REPORT_LEN, STRIP_COUNT, Setting, Settings, SoftwareSensor, SoftwareSensorValue, Status,
+    Temperature,
 };
+use coldplate_proto::versions::{self, Listening, Look, NotRunning, OCTO_OVERRIDE_FROM};
 
 use crate::config::Config;
 use crate::datalog::{DataLog, LogFiles};
@@ -121,7 +123,10 @@ pub struct Session {
     hardware: Vec<HostSensorInfo>,
     host_sensors: Vec<HostSensorInfo>,
     device: Option<Device>,
-    device_problem: Option<String>,
+    device_problem: Option<(String, ProblemKind)>,
+    problems_noted: HashSet<(PathBuf, std::mem::Discriminant<ProblemKind>)>,
+    listening: Listening,
+    overrides_held_noted: bool,
     history: VecDeque<Sample>,
     save_at: Option<Instant>,
     save_owed: Option<SaveOwed>,
@@ -165,6 +170,25 @@ enum Chosen {
     Again,
     Rule,
     Start,
+}
+
+pub fn upper_first(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(chars).collect()
+    })
+}
+
+pub fn problem_kind(not: NotRunning) -> ProblemKind {
+    match not {
+        NotRunning::UpdateMode => ProblemKind::UpdateMode,
+        NotRunning::NotAVersion(firmware) => ProblemKind::NotAVersion { firmware },
+        NotRunning::Short { len, firmware } => ProblemKind::ShortStatus {
+            len: u32::try_from(len).unwrap_or(u32::MAX),
+            firmware,
+        },
+        NotRunning::Silent => ProblemKind::Silent,
+    }
 }
 
 fn lend<'a>(port: &'a mut Option<&mut dyn Port>) -> Option<&'a mut dyn Port> {
@@ -399,6 +423,9 @@ impl Session {
             reading: (None, Vec::new()),
             hardware,
             device_problem: None,
+            problems_noted: HashSet::new(),
+            listening: Listening::default(),
+            overrides_held_noted: false,
             config,
             config_path,
             newer_settings: None,
@@ -2084,10 +2111,26 @@ impl Session {
         Event::Overrides { overrides }
     }
 
+    fn overrides_refused(&self) -> Option<Outcome> {
+        let firmware = self.device.as_ref()?.info.firmware;
+        (firmware < OCTO_OVERRIDE_FROM).then(|| {
+            // i18n: {0} is the firmware version the OCTO reports, {1} a version number such as 1017
+            Outcome::failed(trf(
+                "This OCTO reports firmware {0}. Coldplate sends override packets only from firmware {1} on.",
+                &[&firmware, &OCTO_OVERRIDE_FROM],
+            ))
+        })
+    }
+
     fn set_override(&mut self, fan: u8, settings: FanOverride) -> Outcome {
         let Some(fan) = Fan::from_number(usize::from(fan)) else {
             return Outcome::failed(trf("There is no fan {0}.", &[&fan]));
         };
+        if !settings.is_none()
+            && let Some(refused) = self.overrides_refused()
+        {
+            return refused;
+        }
         let numbers_ok = settings.input_offset.abs() <= 100.0
             && settings.output_offset.abs() <= 100.0
             && (0.0..=10.0).contains(&settings.output_scale);
@@ -2117,6 +2160,11 @@ impl Session {
         }
         if !(0.0..=10.0).contains(&settings.output_scale) || !Self::override_ids_ok(&settings) {
             return Outcome::failed(tr("An output scale is between 0 and 10."));
+        }
+        if !settings.is_none()
+            && let Some(refused) = self.overrides_refused()
+        {
+            return refused;
         }
         let settings = FanOverride {
             input_offset: 0.0,
@@ -2156,6 +2204,11 @@ impl Session {
         let Some(fan) = Fan::from_number(usize::from(fan)) else {
             return Outcome::failed(trf("There is no fan {0}.", &[&fan]));
         };
+        if parts.contains(&true)
+            && let Some(refused) = self.overrides_refused()
+        {
+            return refused;
+        }
         let fan_name = self
             .device
             .as_ref()
@@ -2255,6 +2308,9 @@ impl Session {
         if !(1..=STRIP_COUNT).contains(&number) {
             return Outcome::failed(trf("There is no strip {0}.", &[&strip]));
         }
+        if let Some(refused) = self.overrides_refused() {
+            return refused;
+        }
         let id = format!("strip{number}-output-scale");
         let mut inputs = self.config.play.inputs.clone();
         if !inputs.iter().any(|input| input.id == id) {
@@ -2298,14 +2354,56 @@ impl Session {
         outcome
     }
 
-    pub fn waiting(&mut self, reason: &str) -> Vec<Event> {
-        if self.device_problem.as_deref() == Some(reason) {
+    pub fn waiting(&mut self, reason: &str, kind: ProblemKind) -> Vec<Event> {
+        let problem = (reason.to_string(), kind);
+        if self.device_problem.as_ref() == Some(&problem) {
             return Vec::new();
         }
-        self.device_problem = Some(reason.to_string());
+        self.device_problem = Some(problem);
         vec![Event::DeviceProblem {
             message: reason.to_string(),
+            kind,
         }]
+    }
+
+    pub fn note_device_problem(&mut self, not: NotRunning, node: &std::path::Path) {
+        let kind = problem_kind(not);
+        let noted = (node.to_path_buf(), std::mem::discriminant(&kind));
+        if !self.problems_noted.insert(noted) {
+            return;
+        }
+        let reason = coldplate_device::octo::not_running(not);
+        // i18n: a line of the event log; {0} is a device node such as /dev/hidraw3, {1} says why Coldplate sends the device nothing
+        let line = trf(
+            "Coldplate only listens to the OCTO at {0}: {1}.",
+            &[&node.display(), &reason],
+        );
+        self.events
+            .note_as(coldplate_ipc::Category::Warning.name(), &line);
+        let title = match not {
+            // i18n: the title of a notification
+            NotRunning::UpdateMode => tr("The OCTO reports firmware version 1"),
+            NotRunning::NotAVersion(firmware) => {
+                // i18n: the title of a notification; {0} is the number the device reports as its firmware version
+                trf("The OCTO reports firmware version {0}", &[&firmware])
+            }
+            // i18n: the title of a notification
+            NotRunning::Short { .. } => tr("The OCTO's status report cannot be read"),
+            // i18n: the title of a notification
+            NotRunning::Silent => tr("The OCTO sends no status reports"),
+        };
+        self.doer.notify(&Note {
+            source: "device-state",
+            title: &title,
+            // i18n: a notification; {0} says why Coldplate sends the device nothing, as a sentence
+            text: &trf(
+                "{0}. Coldplate does not control the OCTO's fans or pump: check that they run.",
+                &[&upper_first(&reason)],
+            ),
+            category: coldplate_ipc::Category::Warning,
+            marked: false,
+            shown: Shown::Stays,
+        });
     }
 
     pub fn take_reopen(&mut self) -> bool {
@@ -2325,6 +2423,9 @@ impl Session {
         port: &mut dyn Port,
         info: DeviceInfo,
     ) -> Result<Vec<Event>, DeviceError> {
+        if let Look::Not(not) = versions::of_firmware(info.firmware) {
+            return Err(DeviceError::NotRunning(not));
+        }
         let settings = port.read_settings()?;
         let names = port.read_names()?;
         let profiles = ProfileStore::new(&self.data_dir, &info.serial);
@@ -2341,6 +2442,9 @@ impl Session {
             _ => (VecDeque::new(), owed.map(|owed| owed.due)),
         };
         self.device_problem = None;
+        self.problems_noted.clear();
+        self.listening = Listening::default();
+        self.overrides_held_noted = false;
         self.device = Some(Device {
             info,
             settings,
@@ -2372,7 +2476,7 @@ impl Session {
         let Some(device) = self.device.as_mut() else {
             return Ok(Vec::new());
         };
-        if self.save_at.is_some() {
+        if self.save_at.is_some() || self.listening.pending() {
             return Ok(Vec::new());
         }
         let mut events = Vec::new();
@@ -2453,9 +2557,10 @@ impl Session {
     fn device_events(&self) -> Vec<Event> {
         let Some(device) = &self.device else {
             let mut events = vec![Event::Device { device: None }];
-            if let Some(message) = &self.device_problem {
+            if let Some((message, kind)) = &self.device_problem {
                 events.push(Event::DeviceProblem {
                     message: message.clone(),
+                    kind: *kind,
                 });
             }
             return events;
@@ -2619,8 +2724,15 @@ impl Session {
                 &[&status.starts],
             ));
         }
+        if let Some((from, to)) = seen.firmware_changed {
+            // i18n: a line of the event log; {0} and {1} are firmware version numbers
+            self.events.note(&trf(
+                "The OCTO's firmware changed from {0} to {1}.",
+                &[&from, &to],
+            ));
+        }
         if seen.other_settings {
-            events.extend(self.compare_with_profile(seen.restarted, port, now));
+            events.extend(self.compare_with_profile(seen, port, now));
         }
         Ok(events)
     }
@@ -2650,10 +2762,11 @@ impl Session {
 
     fn compare_with_profile(
         &mut self,
-        restarted: bool,
+        seen: guard::Seen,
         port: &mut dyn Port,
         now: Instant,
     ) -> Vec<Event> {
+        let restarted = seen.restarted;
         let Some(device) = &self.device else {
             return Vec::new();
         };
@@ -2690,6 +2803,7 @@ impl Session {
             pumps: guard::pump_floors(&device.settings, &stored, &device.names, &|fan| {
                 marks.and_then(|marks| marks.get(&fan).copied())
             }),
+            firmware: seen.firmware_changed,
         };
         let names = device.names.clone();
         let name = |fan: u8| {
@@ -2914,6 +3028,8 @@ impl Session {
         port: Option<&mut dyn Port>,
         now: Instant,
     ) -> Outcome {
+        let held = port.is_some() && self.listening.pending();
+        let port = port.filter(|_| !held);
         match request {
             Request::Subscribe => Outcome {
                 broadcast: Vec::new(),
@@ -3151,6 +3267,12 @@ impl Session {
                 self.read_log(client, &log, read, replaces)
             }
             request => {
+                if held {
+                    // i18n: why a change to the device is refused for now
+                    return Outcome::failed(tr(
+                        "Not sent: the OCTO's last status report was short or showed firmware below 1000.",
+                    ));
+                }
                 let (Some(port), Some(device)) = (port, self.device.as_mut()) else {
                     return Outcome::failed(tr("No device is connected."));
                 };
@@ -3397,6 +3519,14 @@ impl Session {
     ) -> Result<Vec<Event>, DeviceError> {
         let mut port = port;
         let now = Instant::now();
+        if let Some(raw) = report {
+            let look = versions::look(raw, STATUS_REPORT_ID, FIRMWARE_OFFSET, STATUS_REPORT_LEN);
+            match self.listening.hear(look) {
+                Some(Err(not)) => return Err(DeviceError::NotRunning(not)),
+                None if look != Look::NotAStatus => return Ok(Vec::new()),
+                _ => {}
+            }
+        }
         self.started.get_or_insert(time);
         let status = report.and_then(|report| Status::parse(report).ok());
         self.note_failures();
@@ -3541,7 +3671,19 @@ impl Session {
             for (held, strip) in held[FIRST_STRIP_CHANNEL..].iter_mut().zip(&status.strips) {
                 held.output_scale = strip.output_scale as i16;
             }
-            if wanted != held {
+            let firmware = self
+                .device
+                .as_ref()
+                .map_or(0, |device| device.info.firmware);
+            if wanted != held && firmware < OCTO_OVERRIDE_FROM {
+                if !std::mem::replace(&mut self.overrides_held_noted, true) {
+                    // i18n: a line of the event log; {0} is the firmware version the OCTO reports, {1} a version number such as 1017
+                    self.events.note(&trf(
+                        "The OCTO reports firmware {0}; Coldplate sends override packets only from firmware {1} on, so none is sent.",
+                        &[&firmware, &OCTO_OVERRIDE_FROM],
+                    ));
+                }
+            } else if wanted != held {
                 port.send_overrides(&wanted)?;
             }
         }
@@ -3893,6 +4035,7 @@ impl Session {
         }
         if let (Some(due), Some(port)) = (self.save_at, port)
             && now >= due
+            && !self.listening.pending()
         {
             port.save()?;
             self.save_at = None;
@@ -3922,7 +4065,7 @@ impl Session {
 
     pub fn save_now(&mut self, port: &mut dyn Port) -> Result<(), DeviceError> {
         self.keep_state();
-        if self.save_at.is_some() {
+        if self.save_at.is_some() && !self.listening.pending() {
             port.save()?;
             self.save_at = None;
         }
@@ -4572,6 +4715,7 @@ mod tests {
     fn status_report() -> Vec<u8> {
         let mut report = vec![0u8; STATUS_REPORT_LEN];
         report[0] = STATUS_REPORT_ID;
+        report[FIRMWARE_OFFSET..FIRMWARE_OFFSET + 2].copy_from_slice(&1021u16.to_be_bytes());
         report
     }
 
@@ -5024,6 +5168,122 @@ mod tests {
         assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
     }
 
+    fn wanting_an_override_on_fan_8(firmware: u16) -> Fixture {
+        let mut f = fixture();
+        let settings = FanOverride {
+            input_offset: 1.5,
+            ..FanOverride::default()
+        };
+        handle(&mut f, Request::SetOverride { fan: 8, settings });
+        f.session.device.as_mut().unwrap().info.firmware = firmware;
+        let neutral = status_holding(&[Override::NONE; OVERRIDE_CHANNELS]);
+        for time in 1..=3 {
+            f.session
+                .sample(time, Some(&neutral), vec![None; 4], Some(&mut f.port))
+                .unwrap();
+        }
+        f
+    }
+
+    #[test]
+    fn no_override_packet_goes_to_an_octo_below_firmware_1017() {
+        let f = wanting_an_override_on_fan_8(1016);
+        assert!(f.port.overrides.is_empty());
+        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        assert_eq!(
+            log.matches("override packets only from firmware 1017")
+                .count(),
+            1
+        );
+        let f = wanting_an_override_on_fan_8(1017);
+        assert_eq!(f.port.overrides.len(), 3);
+    }
+
+    fn with_firmware(firmware: u16) -> Vec<u8> {
+        let mut report = before_restart();
+        report[FIRMWARE_OFFSET..FIRMWARE_OFFSET + 2].copy_from_slice(&firmware.to_be_bytes());
+        report
+    }
+
+    fn fed_and_overridden(f: &mut Fixture) {
+        feed(f, 1, "hwmon/cpu/temp1");
+        let settings = FanOverride {
+            input_offset: 1.5,
+            ..FanOverride::default()
+        };
+        handle(f, Request::SetOverride { fan: 8, settings });
+        f.port.log.clear();
+        f.port.sent.clear();
+        f.port.overrides.clear();
+    }
+
+    #[test]
+    fn two_status_reports_without_a_running_firmware_send_nothing_and_a_third_lets_go() {
+        let mut f = fixture();
+        fed_and_overridden(&mut f);
+        for odd in [with_firmware(1), before_restart()[..300].to_vec()] {
+            sample_report(&mut f, 1, &odd);
+            sample_report(&mut f, 2, &with_firmware(0));
+            assert!(f.port.log.is_empty());
+            assert!(f.port.sent.is_empty());
+            assert!(f.port.overrides.is_empty());
+            let third = f
+                .session
+                .sample(3, Some(&odd), Vec::new(), Some(&mut f.port));
+            assert!(matches!(third, Err(DeviceError::NotRunning(_))));
+            assert!(f.port.sent.is_empty() && f.port.overrides.is_empty());
+            sample_report(&mut f, 4, &before_restart());
+            assert!(!f.port.sent.is_empty());
+            f.port.sent.clear();
+            f.port.overrides.clear();
+        }
+    }
+
+    #[test]
+    fn after_one_odd_status_report_no_save_or_setting_goes_out_until_a_running_one() {
+        let mut f = fixture();
+        handle(&mut f, set("fan8.power", 500));
+        f.port.log.clear();
+        sample_report(&mut f, 1, &with_firmware(1));
+        let due = f.start + SAVE_DELAY;
+        f.session.tick(Some(&mut f.port), due).unwrap();
+        let refused = f
+            .session
+            .handle(set("fan8.power", 600), Some(&mut f.port), due);
+        assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
+        f.session.save_now(&mut f.port).unwrap();
+        f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+        assert!(f.port.log.is_empty());
+        assert_eq!(fan8_power(&f.port), 500);
+        sample_report(&mut f, 2, &before_restart());
+        f.session.tick(Some(&mut f.port), due).unwrap();
+        assert_eq!(f.port.log, ["save"]);
+    }
+
+    #[test]
+    fn a_running_firmware_between_odd_reports_starts_the_count_again() {
+        let mut f = fixture();
+        for time in 0..3 {
+            sample_report(&mut f, 3 * time, &with_firmware(1));
+            sample_report(&mut f, 3 * time + 1, &with_firmware(1));
+            sample_report(&mut f, 3 * time + 2, &before_restart());
+        }
+    }
+
+    #[test]
+    fn a_device_whose_query_shows_no_running_firmware_is_not_touched() {
+        let mut f = fixture();
+        for firmware in [1, 0, 999] {
+            let mut port = FakePort::new();
+            let info = DeviceInfo { firmware, ..octo() };
+            let connected = f.session.connected(&mut port, info);
+            assert!(matches!(connected, Err(DeviceError::NotRunning(_))));
+            assert!(port.log.is_empty() && port.looked.is_empty());
+            assert!(port.sent.is_empty() && port.overrides.is_empty());
+        }
+        assert_eq!(f.session.device.as_ref().unwrap().info.firmware, 1021);
+    }
+
     #[test]
     fn a_strip_override_scales_its_brightness_as_recorded() {
         let mut f = fixture();
@@ -5357,6 +5617,28 @@ mod tests {
                 assert!(done.is_empty(), "{done:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_firmware_change_is_named_and_the_profile_still_put_back() {
+        let mut f = fixture();
+        let mut service = f.session.config.service.clone();
+        service.restart = RestartChoice::PutBack;
+        handle(&mut f, Request::SetService { settings: service });
+        let older = pump_kept_in_profile_1(&mut f);
+        sample_report(&mut f, 1, &with_firmware(1020));
+        f.port.settings = older;
+        let writes = f.port.log.len();
+        sample_report(&mut f, 2, &after_restart());
+        assert!(f.port.log.len() > writes);
+        assert_eq!(f.port.log[writes], "write settings");
+        assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
+        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        assert!(log.contains("firmware changed from 1020 to 1021"), "{log}");
+        assert!(
+            log.contains("Its firmware changed from 1020 to 1021."),
+            "{log}"
+        );
     }
 
     fn octo() -> DeviceInfo {

@@ -25,6 +25,73 @@ const BULK: libc::Ioctl = ioctl_request(READ_WRITE, 2, size_of::<BulkTransfer>()
 const CLAIM_INTERFACE: libc::Ioctl = ioctl_request(READ, 15, size_of::<c_uint>());
 const RELEASE_INTERFACE: libc::Ioctl = ioctl_request(READ, 16, size_of::<c_uint>());
 
+const USB_DEVICES: &str = "/sys/bus/usb/devices";
+const HID_CLASS: u8 = 0x03;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsbSeen {
+    pub port: String,
+    pub product_id: u16,
+    pub bcd_device: Option<u16>,
+    pub product: String,
+    pub interface_count: Option<u8>,
+    pub interface_classes: Vec<u8>,
+}
+
+impl UsbSeen {
+    pub fn has_hid(&self) -> Option<bool> {
+        if self.interface_classes.contains(&HID_CLASS) {
+            return Some(true);
+        }
+        let complete = self
+            .interface_count
+            .is_some_and(|count| count > 0 && usize::from(count) == self.interface_classes.len());
+        complete.then_some(false)
+    }
+}
+
+pub fn usb_devices(vendor_id: u16) -> io::Result<Vec<UsbSeen>> {
+    let root = Path::new(USB_DEVICES);
+    let read = |folder: &Path, file: &str| {
+        fs::read_to_string(folder.join(file)).map(|text| text.trim().to_string())
+    };
+    let hex =
+        |text: io::Result<String>| -> Option<u16> { u16::from_str_radix(&text.ok()?, 16).ok() };
+    let mut names: Vec<String> = fs::read_dir(root)?
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .collect();
+    names.sort();
+    let mut seen = Vec::new();
+    for name in names.iter().filter(|name| !name.contains(':')) {
+        let folder = root.join(name);
+        if hex(read(&folder, "idVendor")) != Some(vendor_id) {
+            continue;
+        }
+        let Some(product_id) = hex(read(&folder, "idProduct")) else {
+            continue;
+        };
+        let prefix = format!("{name}:");
+        let interface_classes = names
+            .iter()
+            .filter(|other| other.starts_with(&prefix))
+            .filter_map(|other| {
+                u8::from_str_radix(&read(&root.join(other), "bInterfaceClass").ok()?, 16).ok()
+            })
+            .collect();
+        seen.push(UsbSeen {
+            port: name.clone(),
+            product_id,
+            bcd_device: hex(read(&folder, "bcdDevice")),
+            product: read(&folder, "product").unwrap_or_default(),
+            interface_count: read(&folder, "bNumInterfaces")
+                .ok()
+                .and_then(|text| text.parse().ok()),
+            interface_classes,
+        });
+    }
+    Ok(seen)
+}
+
 pub fn node_of_hidraw(hidraw: &Path) -> io::Result<PathBuf> {
     let name = hidraw
         .file_name()

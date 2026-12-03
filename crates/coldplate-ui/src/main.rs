@@ -149,6 +149,39 @@ struct Cli {
         help = "With --demo: start from this engine.toml, with the automation.json and accounts.json beside it, brought up to date as the service does; exports are left out"
     )]
     demo_config: Option<PathBuf>,
+    #[arg(
+        long,
+        value_name = "KIND",
+        requires = "demo",
+        hide = true,
+        help = "With --demo: show the OCTO as unusable for this reason, for a look at the text"
+    )]
+    demo_problem: Option<DemoProblem>,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum DemoProblem {
+    UpdateMode,
+    NotAVersion,
+    Silent,
+    ShortStatus,
+    NoHidInterface,
+}
+
+impl DemoProblem {
+    fn kind(self) -> coldplate_ipc::ProblemKind {
+        use coldplate_ipc::ProblemKind;
+        match self {
+            Self::UpdateMode => ProblemKind::UpdateMode,
+            Self::NotAVersion => ProblemKind::NotAVersion { firmware: 0 },
+            Self::Silent => ProblemKind::Silent,
+            Self::ShortStatus => ProblemKind::ShortStatus {
+                len: 300,
+                firmware: Some(1016),
+            },
+            Self::NoHidInterface => ProblemKind::NoHidInterface { product: 0xf011 },
+        }
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -530,8 +563,12 @@ fn main() -> Result<(), slint::PlatformError> {
                 std::process::exit(2);
             })
         });
-        let backend: Box<dyn Backend> =
-            Box::new(demo::start(deliverer(), cli.bench.is_none(), seed));
+        let backend: Box<dyn Backend> = Box::new(demo::start(
+            deliverer(),
+            cli.bench.is_none(),
+            seed,
+            cli.demo_problem.map(DemoProblem::kind),
+        ));
         controller.borrow_mut().set_backend(backend);
         None
     } else if attended {

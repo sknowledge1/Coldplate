@@ -184,6 +184,11 @@ msgid_plural "A data log needs a name of at most {n} characters."
 msgstr[0] ""
 msgstr[1] ""
 
+#. {0} is a USB ID such as 0c70:f011; coldplatectl probe is a command, keep it as it is
+#: crates/coldplate-ui/src/controller.rs
+msgid "A device from Aqua Computer is plugged in (USB ID {0}) but shows no HID interface, so Coldplate cannot talk to it. coldplatectl probe says more."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "A divided by B; 0 when B is 0."
 msgstr ""
@@ -551,6 +556,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/src/shortcuts.rs
 msgid "Alt"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller.rs
+msgid "An OCTO is plugged in but sends no status reports. Coldplate sends it nothing until it does."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs
@@ -1354,6 +1363,11 @@ msgstr ""
 msgid "Coldplate is set to use the {0}, so the service of this {1} does not start."
 msgstr ""
 
+#. error; pyaquaero is the name of a program; --unrecorded is an option and stays as it is
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Coldplate knows the speed command only from pyaquaero and has no recording of it from an aquaero. Nothing was sent. To send it anyway, repeat with --unrecorded"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate learns a device from what the device itself sends. The command below reads what this device says about itself, changes nothing on it, and prints a report. Attach that report to an issue on the project's page; the file CONTRIBUTING.md there says what else helps."
 msgstr ""
@@ -1383,8 +1397,18 @@ msgstr ""
 msgid "Coldplate notification, {name}"
 msgstr ""
 
+#. a line of the event log; {0} is a device node such as /dev/hidraw3, {1} says why Coldplate sends the device nothing
+#: crates/coldplate-engine/src/session.rs
+msgid "Coldplate only listens to the OCTO at {0}: {1}."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate recognises this device. Its pages are still to be built."
+msgstr ""
+
+#. printed by coldplatectl status; {0} says why Coldplate sends the device nothing
+#: crates/coldplatectl/src/main.rs
+msgid "Coldplate sends nothing to this OCTO: {0}."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -2437,7 +2461,9 @@ msgstr ""
 msgid "Finish"
 msgstr ""
 
+#. label of the LEAKSHIELD's firmware version
 #: crates/coldplate-ui/ui/system-page.slint
+#: crates/coldplatectl/src/leakshield.rs
 msgid "Firmware"
 msgstr ""
 
@@ -3056,6 +3082,11 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Irons out spikes: of the readings in the stretch of time, the middle third is averaged, so single outliers never get through. Damping, from 0 to 100, then slows the result down further."
+msgstr ""
+
+#. {0} and {1} are firmware version numbers
+#: crates/coldplate-ipc/src/lib.rs
+msgid "Its firmware changed from {0} to {1}."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -3921,6 +3952,11 @@ msgstr ""
 msgid "Not protected"
 msgstr ""
 
+#. why a change to the device is refused for now
+#: crates/coldplate-engine/src/session.rs
+msgid "Not sent: the OCTO's last status report was short or showed firmware below 1000."
+msgstr ""
+
 #. the test of an account did not go out; {0} says why
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Not sent: {0}"
@@ -3931,14 +3967,19 @@ msgstr ""
 msgid "Not writable: {0}. `coldplatectl aquaero set` refuses to write to it."
 msgstr ""
 
-#. printed by coldplatectl before it writes; aquacomputer_d5next is the name of a Linux driver
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Not yet tested on real hardware: this changes only the PWM bit of an output's mode byte, the setting the out-of-tree aquacomputer_d5next driver changes.\n"
-msgstr ""
-
 #. printed by coldplatectl before it writes; pyaquaero is the name of a program
 #: crates/coldplatectl/src/aquaero.rs
-msgid "Not yet tested on real hardware: this sends the command pyaquaero sends, which its author used on an aquaero 6 XT.\n"
+msgid "Not yet tested on real hardware: this sends the command pyaquaero sends, which its author used on an aquaero 6 XT. It goes out on report 0x06.\n"
+msgstr ""
+
+#. printed by coldplatectl before it writes; aquacomputer_d5next is the name of a Linux driver
+#: crates/coldplatectl/src/leakshield.rs
+msgid "Not yet tested on real hardware: this sends the feed packet of the out-of-tree aquacomputer_d5next driver.\n"
+msgstr ""
+
+#. printed by coldplatectl before it writes; aquacontrol is the name of a program
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Not yet tested on real hardware: this writes an output's mode byte as 0x02 for PWM, or 0x00 for DC from PWM, as aquacontrol does. The save then goes out on report 0x06, with the bytes the kernel driver sends.\n"
 msgstr ""
 
 #. the tools of the log chart: zoom into a frame, move what is shown, put a line across or down, put a note, remove a line or note
@@ -5893,6 +5934,11 @@ msgstr ""
 msgid "The Flatpak cannot look outside its sandbox, so it knows of the AppImage only from its last run, on {0} from {1}."
 msgstr ""
 
+#. printed by coldplatectl after the last packet of a feed
+#: crates/coldplatectl/src/leakshield.rs
+msgid "The LEAKSHIELD keeps a value for about 5 minutes.\n"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "The LEDs flash in the colours, over a background."
 msgstr ""
@@ -5935,12 +5981,32 @@ msgstr[1] ""
 msgid "The OCTO keeps the settings it has, at the user's word."
 msgstr ""
 
+#. the title of a notification
+#: crates/coldplate-engine/src/session.rs
+msgid "The OCTO reports firmware version 1"
+msgstr ""
+
+#. the title of a notification; {0} is the number the device reports as its firmware version
+#: crates/coldplate-engine/src/session.rs
+msgid "The OCTO reports firmware version {0}"
+msgstr ""
+
+#. a line of the event log; {0} is the firmware version the OCTO reports, {1} a version number such as 1017
+#: crates/coldplate-engine/src/session.rs
+msgid "The OCTO reports firmware {0}; Coldplate sends override packets only from firmware {1} on, so none is sent."
+msgstr ""
+
 #. {0} is the number of a device profile, {n} how many settings differ from it
 #: crates/coldplate-ipc/src/lib.rs
 msgid "The OCTO restarted and came up with other settings than profile {0}: {n} setting differs."
 msgid_plural "The OCTO restarted and came up with other settings than profile {0}: {n} settings differ."
 msgstr[0] ""
 msgstr[1] ""
+
+#. the title of a notification
+#: crates/coldplate-engine/src/session.rs
+msgid "The OCTO sends no status reports"
+msgstr ""
 
 #. a line of the event log; {0} is how many times the device has started in its life
 #: crates/coldplate-engine/src/session.rs
@@ -5955,6 +6021,16 @@ msgstr ""
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO was given other settings again and again; Coldplate asks instead of putting the profile back."
+msgstr ""
+
+#. a line of the event log; {0} and {1} are firmware version numbers
+#: crates/coldplate-engine/src/session.rs
+msgid "The OCTO's firmware changed from {0} to {1}."
+msgstr ""
+
+#. the title of a notification
+#: crates/coldplate-engine/src/session.rs
+msgid "The OCTO's status report cannot be read"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -6573,6 +6649,38 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
 msgid "This Flatpak may not look outside its sandbox: checks for a running program see only Coldplate's own programs."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller.rs
+msgid ""
+"This OCTO reports firmware version 1.\n"
+"Coldplate sends nothing to a device below firmware 1000. It only listens to this one and does not control its fans or pump: check that they run. Coldplate does not update firmware."
+msgstr ""
+
+#. {0} is the number the device reports as its firmware version
+#: crates/coldplate-ui/src/controller.rs
+msgid ""
+"This OCTO reports firmware version {0}.\n"
+"Coldplate sends nothing to a device below firmware 1000. It only listens to this one until that changes, and does not control its fans or pump: check that they run."
+msgstr ""
+
+#. {0} is the firmware version the OCTO reports, {1} a version number such as 1017
+#: crates/coldplate-engine/src/session.rs
+msgid "This OCTO reports firmware {0}. Coldplate sends override packets only from firmware {1} on."
+msgstr ""
+
+#. {0} is a number of bytes, {1} the firmware version the device reports; coldplatectl probe is a command, keep it as it is
+#: crates/coldplate-ui/src/controller.rs
+msgid ""
+"This OCTO's status report has {0} bytes (firmware {1}). Coldplate reads the 327-byte report of firmware 1020 and 1021, so it sends this OCTO nothing.\n"
+"coldplatectl probe shows what it sends."
+msgstr ""
+
+#. {0} is a number of bytes; coldplatectl probe is a command, keep it as it is
+#: crates/coldplate-ui/src/controller.rs
+msgid ""
+"This OCTO's status report has {0} bytes. Coldplate reads the 327-byte report of firmware 1020 and 1021, so it sends this OCTO nothing.\n"
+"coldplatectl probe shows what it sends."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -7329,6 +7437,11 @@ msgstr ""
 msgid "[{0}] {1}"
 msgstr ""
 
+#. why no device is used; {0} is a USB ID such as 0c70:f011
+#: crates/coldplate-engine/src/server.rs
+msgid "a device from Aqua Computer is plugged in (USB ID {0}) but shows no HID interface"
+msgstr ""
+
 #. what went wrong with publishing an MQTT message; # and + are signs a topic cannot hold
 #: crates/coldplate-engine/src/mqtt.rs
 msgid "a message needs a topic without # or +"
@@ -7382,6 +7495,7 @@ msgstr ""
 #. {0} is a device file such as /dev/hidraw3, {1} the reason
 #: crates/coldplatectl/src/aquaero.rs
 #: crates/coldplatectl/src/leakshield.rs
+#: crates/coldplatectl/src/listen.rs
 msgid "cannot open {0}: {1}"
 msgstr ""
 
@@ -7533,9 +7647,34 @@ msgstr ""
 msgid "it could not be opened again after it started again"
 msgstr ""
 
+#. why Coldplate sends nothing to the OCTO; {0} is a version number such as 1000
+#: crates/coldplate-device/src/octo.rs
+msgid "it reports firmware version 1, and Coldplate sends nothing to a device below firmware {0}"
+msgstr ""
+
+#. why Coldplate sends nothing to the OCTO; {0} is the number the device reports, {1} a version number such as 1000
+#: crates/coldplate-device/src/octo.rs
+msgid "it reports firmware version {0}, and Coldplate sends nothing to a device below firmware {1}"
+msgstr ""
+
+#. why Coldplate sends nothing to the OCTO
+#: crates/coldplate-device/src/octo.rs
+msgid "it sends no status reports, and Coldplate sends it nothing until it does"
+msgstr ""
+
 #. why the device is gone, after "Lost the OCTO:"
 #: crates/coldplate-engine/src/server.rs
 msgid "it stopped sending status reports"
+msgstr ""
+
+#. why Coldplate sends nothing to the OCTO; {0} is a number of bytes, {1} the firmware version the report holds
+#: crates/coldplate-device/src/octo.rs
+msgid "its status report has {0} bytes (firmware {1}); Coldplate reads the 327-byte report of firmware 1020 and 1021"
+msgstr ""
+
+#. why Coldplate sends nothing to the OCTO; {0} is a number of bytes
+#: crates/coldplate-device/src/octo.rs
+msgid "its status report has {0} bytes; Coldplate reads the 327-byte report of firmware 1020 and 1021"
 msgstr ""
 
 #. a kind of device
@@ -7579,6 +7718,7 @@ msgstr ""
 #. {0} is a device file such as /dev/hidraw3
 #: crates/coldplatectl/src/aquaero.rs
 #: crates/coldplatectl/src/leakshield.rs
+#: crates/coldplatectl/src/listen.rs
 msgid "no permission to open {0}. Install the Coldplate udev rule (packaging/udev/install-udev-rule.sh) and try again"
 msgstr ""
 
@@ -7646,7 +7786,12 @@ msgstr ""
 
 #. error reason; {0} is the output's number, {1} a byte such as 0x05
 #: crates/coldplate-proto/src/aquaero.rs
-msgid "output{0} holds {1}, which sets bits Coldplate does not know (only 0x01 and 0x02)"
+msgid "output{0} holds mode byte {1}, which Coldplate does not know (it knows 0x00, 0x01 and 0x02)"
+msgstr ""
+
+#. error reason; {0} is the output's number
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "output{0} regulates speed (mode byte 0x01), and Coldplate knows no mode byte for PWM with speed regulation. Choose power control for it on the aquaero first"
 msgstr ""
 
 #. a kind of device
@@ -7711,6 +7856,11 @@ msgstr ""
 #. error reason; {0} is a USB endpoint number such as 0x02
 #: crates/coldplate-device/src/leakshield.rs
 msgid "the LEAKSHIELD's USB descriptors name no bulk OUT endpoint {0}, so nothing was sent"
+msgstr ""
+
+#. printed by coldplatectl; {0} is the firmware version the OCTO reports, {1} a version number such as 1017
+#: crates/coldplatectl/src/main.rs
+msgid "the OCTO reports firmware {0}; Coldplate sends override packets only from firmware {1} on, so nothing was sent"
 msgstr ""
 
 #. what went wrong with sending an e-mail
@@ -7910,6 +8060,31 @@ msgstr ""
 msgid "the {0} can drive only output4 with PWM, so output{1} stays DC"
 msgstr ""
 
+#. printed by coldplatectl; {0} is the name of a device such as OCTO
+#: crates/coldplatectl/src/listen.rs
+msgid "the {0} reports firmware version 1"
+msgstr ""
+
+#. printed by coldplatectl; {0} is the name of a device such as OCTO, {1} the number it reports, {2} a version number such as 1000
+#: crates/coldplatectl/src/listen.rs
+msgid "the {0} reports firmware version {1}, below {2}"
+msgstr ""
+
+#. printed by coldplatectl; {0} is the name of a device such as OCTO
+#: crates/coldplatectl/src/listen.rs
+msgid "the {0} sent no status report"
+msgstr ""
+
+#. printed by coldplatectl; {0} is the name of a device such as OCTO, {1} and {3} numbers of bytes, {2} the firmware version the report holds
+#: crates/coldplatectl/src/listen.rs
+msgid "the {0}'s status report has {1} bytes (firmware {2}), fewer than the {3} Coldplate reads"
+msgstr ""
+
+#. printed by coldplatectl; {0} is the name of a device such as OCTO, {1} and {2} numbers of bytes
+#: crates/coldplatectl/src/listen.rs
+msgid "the {0}'s status report has {1} bytes, fewer than the {2} Coldplate reads"
+msgstr ""
+
 #. what went wrong with sending an e-mail
 #: crates/coldplate-engine/src/mail.rs
 msgid "there is no address to send to"
@@ -8007,6 +8182,16 @@ msgstr ""
 msgid "unknown hardware version {0}"
 msgstr ""
 
+#. printed by coldplatectl before it reads a device; {0} says what the device showed
+#: crates/coldplatectl/src/listen.rs
+msgid "warning: {0}; reading it all the same"
+msgstr ""
+
+#. printed by coldplatectl before a change; {0} says what the device showed
+#: crates/coldplatectl/src/listen.rs
+msgid "warning: {0}; where Coldplate reads the version is not confirmed on this device, so it sends all the same"
+msgstr ""
+
 #. an alarm of the high flow NEXT, in the list after "Alarms raised:"
 #: crates/coldplatectl/src/highflow.rs
 msgid "water quality"
@@ -8037,9 +8222,19 @@ msgstr ""
 msgid "{0} (No Keys)"
 msgstr ""
 
+#. why the device cannot be used; {0} says what is wrong with a report it sent, {1} the firmware version it reports
+#: crates/coldplate-engine/src/server.rs
+msgid "{0} (firmware {1})"
+msgstr ""
+
 #. {0} says what a hotkey or a profile was set to do
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "{0} (no longer there)"
+msgstr ""
+
+#. {0} is the firmware version, read where the kernel driver reads it; that place has not been checked on a real LEAKSHIELD
+#: crates/coldplatectl/src/leakshield.rs
+msgid "{0} (not confirmed on a device)"
 msgstr ""
 
 #. {0} is the ID of a value that nothing gives right now
@@ -8225,6 +8420,11 @@ msgstr ""
 msgid "{0}, firmware {1}, structure version {2}"
 msgstr ""
 
+#. printed by coldplatectl before a change; {0} says what the device showed
+#: crates/coldplatectl/src/listen.rs
+msgid "{0}, so nothing is sent to it"
+msgstr ""
+
 #. a day with its time of day, as in "Wednesday, November 25, 2026 3:04 PM":
 #. {0} is the day of the week, {1} the month, {2} the day of the month, {3} the year.
 #. {4} is the time of day by the clock of twelve hours ("3:04 PM"). There is a {5} too,
@@ -8239,6 +8439,11 @@ msgid "{0}. A name on the device holds up to {n} plain character without accents
 msgid_plural "{0}. A name on the device holds up to {n} plain characters without accents."
 msgstr[0] ""
 msgstr[1] ""
+
+#. a notification; {0} says why Coldplate sends the device nothing, as a sentence
+#: crates/coldplate-engine/src/session.rs
+msgid "{0}. Coldplate does not control the OCTO's fans or pump: check that they run."
+msgstr ""
 
 #. {0} is the reason, which starts with a small letter
 #: crates/coldplatectl/src/aquaero.rs
