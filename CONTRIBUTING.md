@@ -185,8 +185,8 @@ python3 tools/lint-docs.py          # if you changed a .md file
   file.
 - **Trying the window:** `target/release/coldplate --demo` uses a made-up
   device; `--snapshot file.png --page fans --zoom 150 --design light`
-  saves a page as a picture and exits. Run the real window only from an
-  installed package: from the source tree it starts a second service.
+  saves a page as a picture and exits. Without `--demo` the window uses
+  the real device. Stop a Flatpak service first, or a second one starts.
 - **In the pull request**, say what you tested on real hardware and what
   you couldn't. Name any AI model or other tool that wrote part of it.
 - **Docs:** short sentences; each thing once.

@@ -298,7 +298,7 @@ target/debug/coldplate --demo --language de --page settings \
 `--language <code>` overrides the setting without changing it or the
 service. Without it the demo follows the system:
 `LC_ALL=de_DE.UTF-8 target/debug/coldplate --demo ...` shows "Follow the
-system". Run the window from the source tree only with `--demo`.
+system".
 
 Tests run in English. The language is process-wide and tests run in
 parallel, so a test that needs another language confines it to its thread:

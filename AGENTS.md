@@ -36,8 +36,6 @@ rules add to it.
   read page and backup files stay in the code.
 - Describe Coldplate as "independent Linux fan and pump control for
   compatible Aqua Computer hardware".
-- The part of the window with input values, virtual sensors, output
-  actions, global profiles and hotkeys is called "Automation".
 - Where the KDE and GNOME guidelines disagree, follow KDE. The window need
   not fit a 1024×600 screen.
 - Docs in short sentences, each thing once; `tools/lint-docs.py` checks
