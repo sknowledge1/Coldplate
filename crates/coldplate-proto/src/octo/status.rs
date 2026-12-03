@@ -1,6 +1,6 @@
 use std::fmt;
 
-use coldplate_i18n::trf;
+use coldplate_i18n::trn;
 
 use super::{
     FAN_COUNT, SOFTWARE_SENSOR_COUNT, STATUS_REPORT_ID, STATUS_REPORT_LEN, STRIP_COUNT,
@@ -52,9 +52,11 @@ impl fmt::Display for ParseError {
             Self::WrongLength { expected, found } => {
                 write!(f, "expected a report of {expected} bytes, found {found}")
             }
-            Self::TooShort { minimum, found } => f.write_str(&trf(
-                "expected a report of at least {0} bytes, found {1}",
-                &[minimum, found],
+            Self::TooShort { minimum, found } => f.write_str(&trn(
+                "expected a report of at least {n} byte, found {0}",
+                "expected a report of at least {n} bytes, found {0}",
+                *minimum,
+                &[found],
             )),
         }
     }

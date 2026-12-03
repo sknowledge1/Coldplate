@@ -179,8 +179,10 @@ msgid "A control sets an input value; choose one for it. Input values are made o
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
-msgid "A data log needs a name of at most {0} characters."
-msgstr ""
+msgid "A data log needs a name of at most {n} character."
+msgid_plural "A data log needs a name of at most {n} characters."
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "A divided by B; 0 when B is 0."
@@ -203,8 +205,10 @@ msgid "A hotkey does things from anywhere: it loads a global profile, runs the a
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
-msgid "A log holds at most {0} values."
-msgstr ""
+msgid "A log holds at most {n} value."
+msgid_plural "A log holds at most {n} values."
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-engine/src/session.rs
 msgid "A log keeps its data between 1 hour and 1000 days, or for ever."
@@ -276,8 +280,10 @@ msgid "A virtual sensor is a value worked out from other values by blocks you wi
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
-msgid "A virtual sensor needs a name of at most {0} characters."
-msgstr ""
+msgid "A virtual sensor needs a name of at most {n} character."
+msgid_plural "A virtual sensor needs a name of at most {n} characters."
+msgstr[0] ""
+msgstr[1] ""
 
 #. heading of the Help page; {} is the version
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -565,8 +571,10 @@ msgid "An aquaero output may drive a pump, and Coldplate cannot tell which. Belo
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
-msgid "An export holds at most {0} values."
-msgstr ""
+msgid "An export holds at most {n} value."
+msgid_plural "An export holds at most {n} values."
+msgstr[0] ""
+msgstr[1] ""
 
 #. {0} is the title of a kind of block, such as "Addition"
 #: crates/coldplate-ipc/src/graph.rs
@@ -595,8 +603,10 @@ msgid "An output action has shut the computer down three times in a row. Mainten
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
-msgid "An output action needs a name of at most {0} characters."
-msgstr ""
+msgid "An output action needs a name of at most {n} character."
+msgid_plural "An output action needs a name of at most {n} characters."
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-engine/src/session.rs
 msgid "An output scale is between 0 and 10."
@@ -665,6 +675,11 @@ msgstr ""
 #. but never narrower than a distance that is set
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Around the values, at least"
+msgstr ""
+
+#. read out for the log chart when it has the keyboard focus
+#: crates/coldplate-ui/ui/log-pages.slint
+msgid "Arrow keys move what is shown, plus and minus zoom in and out, Home shows it all again."
 msgstr ""
 
 #. one of three things to do when the device has other settings than its profile
@@ -1484,6 +1499,11 @@ msgstr ""
 msgid "Command line"
 msgstr ""
 
+#. a screen reader's name for the box with the commands that give this user access to the device
+#: crates/coldplate-ui/ui/app.slint
+msgid "Commands to Run in a Terminal"
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Comment"
@@ -1501,6 +1521,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Condition {0}"
+msgstr ""
+
+#. a screen reader's name for the dot of a block's input while a wire is being drawn by keyboard; {} is the input
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Connect the Wire to {}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -1984,6 +2009,11 @@ msgstr ""
 msgid "Drag to move them together, or use the arrow keys. Settings are shown for one element at a time."
 msgstr ""
 
+#. a screen reader's name for the dot at a block's output; after it, the input the wire goes to is pressed
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Draw a Wire from Here"
+msgstr ""
+
 #. a choice for "Data gaps"
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Draw the line across gaps"
@@ -2077,6 +2107,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Effect {0}"
+msgstr ""
+
+#. a screen reader's name for an element of an overview page that has no title; {} is its number
+#: crates/coldplate-ui/ui/overview-page.slint
+msgid "Element {}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
@@ -5183,10 +5218,12 @@ msgstr ""
 msgid "Settings are kept on the device in its own format, so the device works with other software as before."
 msgstr ""
 
-#. printed by coldplatectl; {0} is a number of bytes
+#. printed by coldplatectl
 #: crates/coldplatectl/src/aquaero.rs
-msgid "Settings report 0x0b, {0} bytes:"
-msgstr ""
+msgid "Settings report 0x0b, {n} byte:"
+msgid_plural "Settings report 0x0b, {n} bytes:"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Several programs are separated by commas."
@@ -5525,10 +5562,12 @@ msgstr ""
 msgid "Status"
 msgstr ""
 
-#. printed by coldplatectl; {0} is a number of bytes
+#. printed by coldplatectl
 #: crates/coldplatectl/src/aquaero.rs
-msgid "Status report 0x01, {0} bytes:"
-msgstr ""
+msgid "Status report 0x01, {n} byte:"
+msgid_plural "Status report 0x01, {n} bytes:"
+msgstr[0] ""
+msgstr[1] ""
 
 #. printed by coldplatectl; {0} is the reason
 #: crates/coldplatectl/src/aquaero.rs
@@ -5543,6 +5582,11 @@ msgstr ""
 #: crates/coldplate-ui/ui/app-pages.slint
 msgctxt "service"
 msgid "Stop"
+msgstr ""
+
+#. a screen reader's name for the dot at a block's output; after it, the input the wire goes to is pressed
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Stop Drawing the Wire"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -6416,28 +6460,40 @@ msgid "There are no saved charts yet. Make one on the \"Analyze data\" page and 
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
-msgid "There can be at most {0} blocks."
-msgstr ""
+msgid "There can be at most {n} block."
+msgid_plural "There can be at most {n} blocks."
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-engine/src/session.rs
-msgid "There can be at most {0} data logs."
-msgstr ""
+msgid "There can be at most {n} data log."
+msgid_plural "There can be at most {n} data logs."
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-engine/src/session.rs
-msgid "There can be at most {0} exports."
-msgstr ""
+msgid "There can be at most {n} export."
+msgid_plural "There can be at most {n} exports."
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-engine/src/session.rs
-msgid "There can be at most {0} input values."
-msgstr ""
+msgid "There can be at most {n} input value."
+msgid_plural "There can be at most {n} input values."
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-engine/src/session.rs
-msgid "There can be at most {0} output actions."
-msgstr ""
+msgid "There can be at most {n} output action."
+msgid_plural "There can be at most {n} output actions."
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-engine/src/session.rs
-msgid "There can be at most {0} virtual sensors."
-msgstr ""
+msgid "There can be at most {n} virtual sensor."
+msgid_plural "There can be at most {n} virtual sensors."
+msgstr[0] ""
+msgstr[1] ""
 
 #. {0} is the name of an account
 #: crates/coldplate-engine/src/session.rs
@@ -7400,20 +7456,26 @@ msgstr ""
 
 #: crates/coldplate-proto/src/octo/names.rs
 #: crates/coldplate-proto/src/quadro/names.rs
-msgid "expected a names report of {0} bytes, found {1}"
-msgstr ""
+msgid "expected a names report of {n} byte, found {0}"
+msgid_plural "expected a names report of {n} bytes, found {0}"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-proto/src/d5next.rs
 #: crates/coldplate-proto/src/highflow/status.rs
 #: crates/coldplate-proto/src/leakshield.rs
 #: crates/coldplate-proto/src/octo/status.rs
-msgid "expected a report of at least {0} bytes, found {1}"
-msgstr ""
+msgid "expected a report of at least {n} byte, found {0}"
+msgid_plural "expected a report of at least {n} bytes, found {0}"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-proto/src/octo/settings.rs
 #: crates/coldplate-proto/src/quadro/settings.rs
-msgid "expected a settings report of {0} bytes, found {1}"
-msgstr ""
+msgid "expected a settings report of {n} byte, found {0}"
+msgid_plural "expected a settings report of {n} bytes, found {0}"
+msgstr[0] ""
+msgstr[1] ""
 
 #. error reason; {0} and {1} are report IDs such as 0x0b
 #: crates/coldplate-proto/src/aquaero.rs
@@ -7554,16 +7616,22 @@ msgid "nothing yet"
 msgstr ""
 
 #: crates/coldplate-device/src/hidraw.rs
-msgid "only {0} of {1} bytes of the feature report were sent"
-msgstr ""
+msgid "only {0} of {n} byte of the feature report was sent"
+msgid_plural "only {0} of {n} bytes of the feature report were sent"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-device/src/hidraw.rs
-msgid "only {0} of {1} bytes of the output report were sent"
-msgstr ""
+msgid "only {0} of {n} byte of the output report was sent"
+msgid_plural "only {0} of {n} bytes of the output report were sent"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-device/src/usbfs.rs
-msgid "only {0} of {1} bytes were sent"
-msgstr ""
+msgid "only {0} of {n} byte was sent"
+msgid_plural "only {0} of {n} bytes were sent"
+msgstr[0] ""
+msgstr[1] ""
 
 #. the output of a table's row, right after "Row {0} input"
 #: crates/coldplate-ui/src/controller/play.rs
@@ -7666,15 +7734,19 @@ msgstr ""
 msgid "the aquaero is connected, but its USB interface 2, which carries the settings, has no hidraw node. `coldplatectl probe` lists its interfaces"
 msgstr ""
 
-#. error reason; {0} and {1} are byte counts
+#. error reason; {n} and {0} are byte counts
 #: crates/coldplate-proto/src/aquaero.rs
-msgid "the aquaero sent a report 0x0b of {0} bytes, not {1}"
-msgstr ""
+msgid "the aquaero sent a report 0x0b of {n} byte, not {0}"
+msgid_plural "the aquaero sent a report 0x0b of {n} bytes, not {0}"
+msgstr[0] ""
+msgstr[1] ""
 
-#. error reason; {0} is a byte count
+#. error reason
 #: crates/coldplate-proto/src/aquaero.rs
-msgid "the aquaero sent a status report of {0} bytes, shorter than the 871 Coldplate reads"
-msgstr ""
+msgid "the aquaero sent a status report of {n} byte, shorter than the 871 Coldplate reads"
+msgid_plural "the aquaero sent a status report of {n} bytes, shorter than the 871 Coldplate reads"
+msgstr[0] ""
+msgstr[1] ""
 
 #. error reason
 #: crates/coldplate-device/src/aquaero.rs
@@ -7716,12 +7788,16 @@ msgstr ""
 
 #: crates/coldplate-device/src/octo.rs
 #: crates/coldplate-device/src/quadro.rs
-msgid "the device did not take the names as sent: {0} bytes read back differently"
-msgstr ""
+msgid "the device did not take the names as sent: {n} byte reads back differently"
+msgid_plural "the device did not take the names as sent: {n} bytes read back differently"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-device/src/octo.rs
-msgid "the device did not take the settings as sent: {0} bytes read back differently"
-msgstr ""
+msgid "the device did not take the settings as sent: {n} byte reads back differently"
+msgid_plural "the device did not take the settings as sent: {n} bytes read back differently"
+msgstr[0] ""
+msgstr[1] ""
 
 #. why a file could not be written, said after a sentence that ends in a colon
 #: crates/coldplate-ui/src/icon.rs
@@ -7733,14 +7809,18 @@ msgstr ""
 msgid "the last {0}"
 msgstr ""
 
-#. error reason; {0} is a byte count
+#. error reason
 #: crates/coldplate-proto/src/aquaero.rs
-msgid "the length of this aquaero's report 0x0b could not be read from its report descriptor, so it cannot be checked against {0} bytes"
-msgstr ""
+msgid "the length of this aquaero's report 0x0b could not be read from its report descriptor, so it cannot be checked against {n} byte"
+msgid_plural "the length of this aquaero's report 0x0b could not be read from its report descriptor, so it cannot be checked against {n} bytes"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-proto/src/octo/names.rs
-msgid "the name has {0} characters, but at most {1} fit"
-msgstr ""
+msgid "the name has {n} character, but at most {0} fit"
+msgid_plural "the name has {n} characters, but at most {0} fit"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-proto/src/octo/names.rs
 #: crates/coldplate-proto/src/quadro/names.rs
@@ -7792,10 +7872,12 @@ msgstr ""
 msgid "the server said: {0}"
 msgstr ""
 
-#. why no device is used yet; {0} is a number of seconds
+#. why no device is used yet
 #: crates/coldplate-engine/src/server.rs
-msgid "the service begins its work {0} seconds after it started"
-msgstr ""
+msgid "the service begins its work {n} second after it started"
+msgid_plural "the service begins its work {n} seconds after it started"
+msgstr[0] ""
+msgstr[1] ""
 
 #. after "The desktop cannot be asked for hotkeys:"
 #: crates/coldplate-engine/src/hotkeys.rs
@@ -7862,15 +7944,19 @@ msgstr ""
 msgid "there is nothing called {0} to name"
 msgstr ""
 
-#. error reason; {0} is a byte count
+#. error reason
 #: crates/coldplate-proto/src/aquaero.rs
-msgid "this aquaero describes its output report 0x06 as {0} bytes, not 7: its firmware may take other commands"
-msgstr ""
+msgid "this aquaero describes its output report 0x06 as {n} byte, not 7: its firmware may take other commands"
+msgid_plural "this aquaero describes its output report 0x06 as {n} bytes, not 7: its firmware may take other commands"
+msgstr[0] ""
+msgstr[1] ""
 
-#. error reason; {0} and {1} are byte counts
+#. error reason; {n} and {0} are byte counts
 #: crates/coldplate-proto/src/aquaero.rs
-msgid "this aquaero describes its report 0x0b as {0} bytes, not {1}: its firmware may lay the settings out differently"
-msgstr ""
+msgid "this aquaero describes its report 0x0b as {n} byte, not {0}: its firmware may lay the settings out differently"
+msgid_plural "this aquaero describes its report 0x0b as {n} bytes, not {0}: its firmware may lay the settings out differently"
+msgstr[0] ""
+msgstr[1] ""
 
 #. error reason; {0} is a number such as 5600
 #: crates/coldplate-proto/src/aquaero.rs
@@ -8146,10 +8232,12 @@ msgstr ""
 msgid "{0}, {1} {2}, {3} {4}"
 msgstr ""
 
-#. {0} is what is wrong with the name, {1} a number of characters
+#. {0} is what is wrong with the name, {n} a number of characters
 #: crates/coldplate-ui/src/controller.rs
-msgid "{0}. A name on the device holds up to {1} plain characters without accents."
-msgstr ""
+msgid "{0}. A name on the device holds up to {n} plain character without accents."
+msgid_plural "{0}. A name on the device holds up to {n} plain characters without accents."
+msgstr[0] ""
+msgstr[1] ""
 
 #. {0} is the reason, which starts with a small letter
 #: crates/coldplatectl/src/aquaero.rs
@@ -8257,6 +8345,12 @@ msgid "{n} value"
 msgid_plural "{n} values"
 msgstr[0] ""
 msgstr[1] ""
+
+#. read out for an entry of a list that is switched off; {} is what the entry shows below its name
+#: crates/coldplate-ui/ui/log-pages.slint
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "{}, switched off"
+msgstr ""
 
 #. the average value over the time looked back; ø is the sign for it
 #: crates/coldplate-ui/src/pages/render.rs

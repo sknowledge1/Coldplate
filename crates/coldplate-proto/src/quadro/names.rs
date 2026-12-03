@@ -1,7 +1,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use coldplate_i18n::{tr, trf};
+use coldplate_i18n::{tr, trf, trn};
 
 use super::settings::{STRUCTURE_VERSION, STRUCTURE_VERSION_OFFSET};
 use super::{
@@ -119,9 +119,11 @@ pub enum NamesError {
 impl fmt::Display for NamesError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::WrongLength { expected, found } => f.write_str(&trf(
-                "expected a names report of {0} bytes, found {1}",
-                &[expected, found],
+            Self::WrongLength { expected, found } => f.write_str(&trn(
+                "expected a names report of {n} byte, found {0}",
+                "expected a names report of {n} bytes, found {0}",
+                *expected,
+                &[found],
             )),
             Self::WrongReportId { expected, found } => f.write_str(&trf(
                 "expected report ID {0}, found {1}",

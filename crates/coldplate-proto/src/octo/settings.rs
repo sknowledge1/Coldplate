@@ -1,6 +1,6 @@
 use std::fmt;
 
-use coldplate_i18n::{tr, trf};
+use coldplate_i18n::{tr, trf, trn};
 
 use super::index::{LedController, TemperatureSensor};
 use super::rgbpx::{LED_RECORD_LEN, LED_RECORDS_OFFSET, LedRecord};
@@ -33,9 +33,11 @@ pub enum SettingsError {
 impl fmt::Display for SettingsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::WrongLength { expected, found } => f.write_str(&trf(
-                "expected a settings report of {0} bytes, found {1}",
-                &[expected, found],
+            Self::WrongLength { expected, found } => f.write_str(&trn(
+                "expected a settings report of {n} byte, found {0}",
+                "expected a settings report of {n} bytes, found {0}",
+                *expected,
+                &[found],
             )),
             Self::WrongReportId { expected, found } => f.write_str(&trf(
                 "expected report ID {0}, found {1}",

@@ -5,7 +5,7 @@ use std::io;
 use clap::Subcommand;
 use coldplate_device::aquaero::Aquaero;
 use coldplate_device::hidraw;
-use coldplate_i18n::{tr, trf};
+use coldplate_i18n::{tr, trf, trn};
 use coldplate_ipc::package;
 use coldplate_proto::aquaero::{
     self, FanSpeed, OUTPUT_COUNT, OutputMode, Settings, USB_PRODUCT_ID, USB_VENDOR_ID,
@@ -208,8 +208,13 @@ fn dump() -> CommandResult {
     match device.read_status_report(STATUS_TIMEOUT) {
         Ok(mut status) => {
             crate::without_serial(&mut status, false, Some(serial));
-            // i18n: printed by coldplatectl; {0} is a number of bytes
-            let line = trf("Status report 0x01, {0} bytes:", &[&status.len()]);
+            // i18n: printed by coldplatectl
+            let line = trn(
+                "Status report 0x01, {n} byte:",
+                "Status report 0x01, {n} bytes:",
+                status.len(),
+                &[],
+            );
             writeln!(text, "{line}")?;
             text.push_str(&numbered_hex(&status));
         }
@@ -220,8 +225,13 @@ fn dump() -> CommandResult {
         }
     }
     crate::without_serial(&mut settings, false, Some(serial));
-    // i18n: printed by coldplatectl; {0} is a number of bytes
-    let line = trf("Settings report 0x0b, {0} bytes:", &[&settings.len()]);
+    // i18n: printed by coldplatectl
+    let line = trn(
+        "Settings report 0x0b, {n} byte:",
+        "Settings report 0x0b, {n} bytes:",
+        settings.len(),
+        &[],
+    );
     writeln!(text, "{line}")?;
     text.push_str(&numbered_hex(&settings));
     print(&text)

@@ -36,6 +36,8 @@ pub(in crate::controller) fn connect(controller: &Rc<RefCell<Controller>>, pages
         .resize_edges(index, edges, dx, dy));
     connect!(c, pages, on_nudge_selected, |this, dx, dy| this
         .nudge_selected(dx, dy));
+    connect!(c, pages, on_grow_element, |this, index, dx, dy| this
+        .grow_element(index, dx, dy));
     connect!(c, pages, on_layer_selected, |this, up| this
         .layer_selected(up));
     connect!(c, pages, on_copy_selected, |this| this.copy_selected());
@@ -195,6 +197,20 @@ impl Controller {
         };
         let step = if lead.snap { lead.grid } else { 1.0 };
         self.move_selected(dx as f32 * step, dy as f32 * step);
+        self.edit_finished();
+    }
+
+    pub(super) fn grow_element(&mut self, index: i32, dx: i32, dy: i32) {
+        let current = self.current_page();
+        let Some(element) = usize::try_from(index)
+            .ok()
+            .and_then(|index| self.pages.pages[current].elements.get(index))
+        else {
+            return;
+        };
+        let step = if element.snap { element.grid } else { 1.0 };
+        let (w, h) = (element.w + dx as f32 * step, element.h + dy as f32 * step);
+        self.resize_element(index, w, h);
         self.edit_finished();
     }
 

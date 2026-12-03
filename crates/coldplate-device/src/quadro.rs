@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use coldplate_i18n::trf;
+use coldplate_i18n::trn;
 use coldplate_proto::quadro::{
     NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, NamesError, ParseError, SAVE_REPORT,
     SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings, SettingsError, Status,
@@ -42,9 +42,11 @@ impl fmt::Display for Error {
                 "the QUADRO did not take the settings as sent: {differing_bytes} bytes read back \
                  differently"
             ),
-            Self::NamesNotStored { differing_bytes } => f.write_str(&trf(
-                "the device did not take the names as sent: {0} bytes read back differently",
-                &[differing_bytes],
+            Self::NamesNotStored { differing_bytes } => f.write_str(&trn(
+                "the device did not take the names as sent: {n} byte reads back differently",
+                "the device did not take the names as sent: {n} bytes read back differently",
+                *differing_bytes,
+                &[],
             )),
         }
     }

@@ -24,6 +24,7 @@ export component KeyFocus inherits FocusScope {
     in property <bool> arrows;
     in property <bool> list-order;
     in property <bool> ends;
+    in property <bool> plane;
     in property <bool> ring: true;
     in property <bool> on-card;
     in property <length> ring-radius: 3px;
@@ -31,6 +32,8 @@ export component KeyFocus inherits FocusScope {
     property <bool> by-keys;
     out property <bool> keyboard: self.has-focus && self.by-keys;
     callback activate();
+    callback shift(dx: int, dy: int);
+    callback settled();
     callback step(by: int);
     callback page(by: int);
     callback end(last: bool);
@@ -58,6 +61,11 @@ export component KeyFocus inherits FocusScope {
             root.activate();
             return accept;
         }
+        if root.plane && (event.text == Key.LeftArrow || event.text == Key.RightArrow || event.text == Key.UpArrow || event.text == Key.DownArrow) {
+            self.by-keys = true;
+            root.shift(event.text == Key.LeftArrow ? -1 : event.text == Key.RightArrow ? 1 : 0, event.text == Key.UpArrow ? -1 : event.text == Key.DownArrow ? 1 : 0);
+            return accept;
+        }
         if root.arrows && (event.text == Key.RightArrow || event.text == (root.list-order ? Key.DownArrow : Key.UpArrow)) {
             self.by-keys = true;
             root.step(1);
@@ -81,6 +89,13 @@ export component KeyFocus inherits FocusScope {
         if root.ends && (event.text == Key.Home || event.text == Key.End) {
             self.by-keys = true;
             root.end(event.text == Key.End);
+            return accept;
+        }
+        reject
+    }
+    key-released(event) => {
+        if root.plane && (event.text == Key.LeftArrow || event.text == Key.RightArrow || event.text == Key.UpArrow || event.text == Key.DownArrow) {
+            root.settled();
             return accept;
         }
         reject

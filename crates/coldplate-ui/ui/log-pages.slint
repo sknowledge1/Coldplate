@@ -130,7 +130,9 @@ export component ItemList inherits Rectangle {
                 background: index == root.selected ? Theme.nav-selected : row-touch.has-hover ? Theme.row-hover : transparent;
                 accessible-role: list-item;
                 accessible-label: item.name;
-                accessible-description: item.active ? item.detail : item.detail == "" ? @tr("Switched off") : item.detail + ", " + @tr("Switched off");
+                accessible-description: item.active ? item.detail : item.detail == "" ? @tr("Switched off")
+                    // i18n: read out for an entry of a list that is switched off; {} is what the entry shows below its name
+                    : @tr("{}, switched off", item.detail);
                 accessible-item-selectable: true;
                 accessible-item-selected: index == root.selected;
                 accessible-action-default => {
@@ -465,9 +467,6 @@ export component AnalyzePage inherits Rectangle {
                 y: 0px;
                 width: parent.width;
                 height: parent.height - (chart-panel.two-rows ? 46px + actions-row.height : 40px);
-                accessible-role: image;
-                accessible-label: @tr("Chart");
-                accessible-description: Data.chart-empty;
                 init => {
                     Data.log-resized(self.width, self.height);
                 }
@@ -492,6 +491,45 @@ export component AnalyzePage inherits Rectangle {
                     wrap: word-wrap;
                     horizontal-alignment: center;
                     vertical-alignment: center;
+                }
+
+                chart-keys := FocusScope {
+                    x: Data.plot-x;
+                    y: Data.plot-y;
+                    width: Data.plot-width;
+                    height: Data.plot-height;
+                    focus-on-click: false;
+                    accessible-role: image;
+                    accessible-label: @tr("Chart");
+                    // i18n: read out for the log chart when it has the keyboard focus
+                    accessible-description: Data.chart-empty != "" ? Data.chart-empty : @tr("Arrow keys move what is shown, plus and minus zoom in and out, Home shows it all again.");
+                    key-pressed(event) => {
+                        if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
+                            return reject;
+                        }
+                        if event.text == Key.LeftArrow || event.text == Key.RightArrow {
+                            Data.pan(event.text == Key.LeftArrow ? 0.1 : -0.1, 0);
+                        } else if event.text == Key.UpArrow || event.text == Key.DownArrow {
+                            Data.pan(0, event.text == Key.UpArrow ? 0.1 : -0.1);
+                        } else if event.text == "+" || event.text == "=" {
+                            Data.zoom(0.8, 0.5);
+                        } else if event.text == "-" {
+                            Data.zoom(1.25, 0.5);
+                        } else if event.text == Key.Home {
+                            Data.zoom-reset();
+                        } else {
+                            return reject;
+                        }
+                        accept
+                    }
+                }
+
+                if chart-keys.has-focus: FocusRing {
+                    x: chart-keys.x;
+                    y: chart-keys.y;
+                    width: chart-keys.width;
+                    height: chart-keys.height;
+                    gap: 0px;
                 }
 
                 chart-touch := TouchArea {

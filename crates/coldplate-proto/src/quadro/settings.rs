@@ -1,6 +1,6 @@
 use std::fmt;
 
-use coldplate_i18n::{tr, trf};
+use coldplate_i18n::{tr, trf, trn};
 
 use super::setting::{Layout, Setting};
 use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
@@ -31,9 +31,11 @@ pub enum SettingsError {
 impl fmt::Display for SettingsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::WrongLength { expected, found } => f.write_str(&trf(
-                "expected a settings report of {0} bytes, found {1}",
-                &[expected, found],
+            Self::WrongLength { expected, found } => f.write_str(&trn(
+                "expected a settings report of {n} byte, found {0}",
+                "expected a settings report of {n} bytes, found {0}",
+                *expected,
+                &[found],
             )),
             Self::WrongReportId { expected, found } => f.write_str(&trf(
                 "expected report ID {0}, found {1}",

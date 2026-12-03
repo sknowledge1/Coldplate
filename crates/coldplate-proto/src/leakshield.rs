@@ -1,6 +1,6 @@
 use std::fmt;
 
-use coldplate_i18n::trf;
+use coldplate_i18n::{trf, trn};
 
 use crate::checksum::crc16_usb;
 
@@ -52,9 +52,11 @@ impl fmt::Display for ParseError {
                 "expected report ID {0}, found {1}",
                 &[&format!("{expected:#04x}"), &format!("{found:#04x}")],
             )),
-            Self::TooShort { needed, found } => f.write_str(&trf(
-                "expected a report of at least {0} bytes, found {1}",
-                &[needed, found],
+            Self::TooShort { needed, found } => f.write_str(&trn(
+                "expected a report of at least {n} byte, found {0}",
+                "expected a report of at least {n} bytes, found {0}",
+                *needed,
+                &[found],
             )),
         }
     }

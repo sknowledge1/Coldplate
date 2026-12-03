@@ -1,6 +1,6 @@
 import { Theme, Card } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, KeyFocus, TextField } from "widgets.slint";
+import { Button, FocusRing, KeyFocus, TextField } from "widgets.slint";
 import { PropList } from "props.slint";
 import { PageElement, Pages, Data } from "state.slint";
 import { ValueTree } from "value-tree.slint";
@@ -110,6 +110,7 @@ export component OverviewPage inherits Rectangle {
     property <length> panel-width: root.arranging ? 400px : 0px;
     property <bool> menu-open;
     property <bool> menu-on-element;
+    property <bool> menu-by-keys;
     property <length> menu-x;
     property <length> menu-y;
     property <length> menu-height: (root.menu-on-element ? 10 : 5) * 24px + 8px;
@@ -118,7 +119,8 @@ export component OverviewPage inherits Rectangle {
         root.menu-open = false;
     }
 
-    function open-menu(x: length, y: length, on-element: bool) {
+    function open-menu(x: length, y: length, on-element: bool, by-keys: bool) {
+        root.menu-by-keys = by-keys;
         root.menu-on-element = on-element;
         root.menu-x = Math.min(x, root.width - root.panel-width - 210px);
         root.menu-y = Math.max(0px, Math.min(y, root.height - root.menu-height - 10px));
@@ -131,49 +133,57 @@ export component OverviewPage inherits Rectangle {
         background: root.shown-on-desktop ? Theme.window : Card.ground;
     }
 
+    function arrange-key(event: KeyEvent) -> EventResult {
+        if root.menu-open && event.text == Key.Escape {
+            root.menu-open = false;
+            return accept;
+        }
+        if !root.arranging {
+            return reject;
+        }
+        if event.text == Key.Menu || (event.modifiers.shift && event.text == Key.F10) {
+            root.open-menu(canvas.content-x + 20px, canvas.content-y + 20px, false, true);
+            return accept;
+        }
+        if event.modifiers.control && (event.text == "c" || event.text == "C") {
+            Pages.copy-selected();
+            return accept;
+        }
+        if event.modifiers.control && (event.text == "v" || event.text == "V") {
+            Pages.paste();
+            return accept;
+        }
+        if Pages.selected-count == 0 {
+            return reject;
+        }
+        if event.text == Key.Delete {
+            Pages.delete-selected();
+            return accept;
+        }
+        if event.text == "d" && event.modifiers.control {
+            Pages.duplicate-selected();
+            return accept;
+        }
+        if event.text == Key.LeftArrow {
+            Pages.nudge-selected(-1, 0);
+        } else if event.text == Key.RightArrow {
+            Pages.nudge-selected(1, 0);
+        } else if event.text == Key.UpArrow {
+            Pages.nudge-selected(0, -1);
+        } else if event.text == Key.DownArrow {
+            Pages.nudge-selected(0, 1);
+        } else {
+            return reject;
+        }
+        accept
+    }
+
     keys := FocusScope {
         x: 0px;
         width: parent.width - root.panel-width;
         focus-on-tab-navigation: root.arranging;
         key-pressed(event) => {
-            if root.menu-open && event.text == Key.Escape {
-                root.menu-open = false;
-                return accept;
-            }
-            if !root.arranging {
-                return reject;
-            }
-            if event.modifiers.control && (event.text == "c" || event.text == "C") {
-                Pages.copy-selected();
-                return accept;
-            }
-            if event.modifiers.control && (event.text == "v" || event.text == "V") {
-                Pages.paste();
-                return accept;
-            }
-            if Pages.selected-count == 0 {
-                return reject;
-            }
-            if event.text == Key.Delete {
-                Pages.delete-selected();
-                return accept;
-            }
-            if event.text == "d" && event.modifiers.control {
-                Pages.duplicate-selected();
-                return accept;
-            }
-            if event.text == Key.LeftArrow {
-                Pages.nudge-selected(-1, 0);
-            } else if event.text == Key.RightArrow {
-                Pages.nudge-selected(1, 0);
-            } else if event.text == Key.UpArrow {
-                Pages.nudge-selected(0, -1);
-            } else if event.text == Key.DownArrow {
-                Pages.nudge-selected(0, 1);
-            } else {
-                return reject;
-            }
-            accept
+            root.arrange-key(event)
         }
     }
 
@@ -192,7 +202,7 @@ export component OverviewPage inherits Rectangle {
                 if event.kind == PointerEventKind.down {
                     root.menu-open = false;
                     if root.arranging && event.button == PointerEventButton.right {
-                        root.open-menu(self.mouse-x + canvas.content-x, self.mouse-y + canvas.content-y, false);
+                        root.open-menu(self.mouse-x + canvas.content-x, self.mouse-y + canvas.content-y, false, false);
                     } else if event.button == PointerEventButton.left {
                         if !(root.arranging && (event.modifiers.control || event.modifiers.shift)) {
                             Pages.select(-1, false);
@@ -243,6 +253,47 @@ export component OverviewPage inherits Rectangle {
             if root.arranging: Rectangle {
                 border-width: element.selected ? 2px : 0px;
                 border-color: Card.selection;
+                accessible-role: list-item;
+                // i18n: a screen reader's name for an element of an overview page that has no title; {} is its number
+                accessible-label: element.title != "" ? element.title : @tr("Element {}", index + 1);
+                accessible-item-selectable: true;
+                accessible-item-selected: element.selected;
+                accessible-action-default => {
+                    Pages.select(index, false);
+                }
+
+                element-keys := FocusScope {
+                    focus-on-click: false;
+                    key-pressed(event) => {
+                        if event.text == " " || event.text == Key.Return {
+                            Pages.select(index, event.modifiers.control || event.modifiers.shift);
+                            return accept;
+                        }
+                        if event.text == Key.Menu || (event.modifiers.shift && event.text == Key.F10) {
+                            if !element.selected {
+                                Pages.select(index, false);
+                            }
+                            root.open-menu(element.x + canvas.content-x + 20px, element.y + canvas.content-y + 20px, true, true);
+                            return accept;
+                        }
+                        if event.modifiers.shift && !event.modifiers.control && (event.text == Key.LeftArrow || event.text == Key.RightArrow || event.text == Key.UpArrow || event.text == Key.DownArrow) {
+                            if !element.selected {
+                                Pages.select(index, false);
+                            }
+                            Pages.grow-element(index, event.text == Key.LeftArrow ? -1 : event.text == Key.RightArrow ? 1 : 0, event.text == Key.UpArrow ? -1 : event.text == Key.DownArrow ? 1 : 0);
+                            return accept;
+                        }
+                        if !element.selected && !event.modifiers.control && (event.text == Key.LeftArrow || event.text == Key.RightArrow || event.text == Key.UpArrow || event.text == Key.DownArrow || event.text == Key.Delete) {
+                            Pages.select(index, false);
+                        }
+                        root.arrange-key(event)
+                    }
+                }
+
+                if element-keys.has-focus: FocusRing {
+                    on-card: true;
+                    gap: 1px;
+                }
 
                 move-touch := TouchArea {
                     mouse-cursor: move;
@@ -254,7 +305,7 @@ export component OverviewPage inherits Rectangle {
                                 if !element.selected {
                                     Pages.select(index, false);
                                 }
-                                root.open-menu(element.x + self.mouse-x + canvas.content-x, element.y + self.mouse-y + canvas.content-y, true);
+                                root.open-menu(element.x + self.mouse-x + canvas.content-x, element.y + self.mouse-y + canvas.content-y, true, false);
                             } else if event.modifiers.control || event.modifiers.shift {
                                 Pages.select(index, true);
                             } else if !element.selected {
@@ -500,6 +551,11 @@ export component OverviewPage inherits Rectangle {
                 padding: 4px;
                 menu-copy := MenuEntry {
                     text: @tr("Copy");
+                    init => {
+                        if root.menu-by-keys {
+                            self.focus();
+                        }
+                    }
                     chosen => {
                         root.menu-open = false;
                         Pages.copy-selected();
@@ -584,6 +640,17 @@ export component OverviewPage inherits Rectangle {
                 menu-paste-page := MenuEntry {
                     text: @tr("Paste");
                     enabled: Pages.can-paste;
+                    init => {
+                        if root.menu-by-keys {
+                            if Pages.can-paste {
+                                self.focus();
+                            } else if Pages.elements.length > 0 {
+                                menu-copy-page.focus();
+                            } else {
+                                menu-import-page.focus();
+                            }
+                        }
+                    }
                     chosen => {
                         root.menu-open = false;
                         Pages.paste();

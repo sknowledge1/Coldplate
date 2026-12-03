@@ -517,6 +517,7 @@ export global Pages {
     callback select-area(x: length, y: length, w: length, h: length, extend: bool);
     callback resize-edges(index: int, edges: int, dx: length, dy: length);
     callback nudge-selected(dx: int, dy: int);
+    callback grow-element(index: int, dx: int, dy: int);
     callback layer-selected(up: bool);
     callback copy-selected();
     callback copy-page();
@@ -643,6 +644,7 @@ export global Play {
     callback move-finished();
     callback delete-block();
     callback wire-dropped(from: int, x: length, y: length);
+    callback wire(from: int, id: int, port: int);
     callback unwire(id: int, port: int);
     callback set-port(id: int, port: int, text: string);
     in property <string> block-title;

@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use coldplate_i18n::trf;
+use coldplate_i18n::trn;
 
 use crate::checksum::report_checksum_is_valid;
 
@@ -111,9 +111,11 @@ impl fmt::Display for ReportError {
             Self::WrongLength { expected, found } => {
                 write!(f, "expected a report of {expected} bytes, found {found}")
             }
-            Self::TooShort { minimum, found } => f.write_str(&trf(
-                "expected a report of at least {0} bytes, found {1}",
-                &[minimum, found],
+            Self::TooShort { minimum, found } => f.write_str(&trn(
+                "expected a report of at least {n} byte, found {0}",
+                "expected a report of at least {n} bytes, found {0}",
+                *minimum,
+                &[found],
             )),
             Self::WrongChecksum => f.write_str("the settings report has a wrong checksum"),
         }

@@ -6,7 +6,7 @@ use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use coldplate_i18n::{tr, trf};
+use coldplate_i18n::{tr, trn};
 
 const MAX_REPORT_LEN: usize = (1 << 14) - 1;
 
@@ -247,9 +247,11 @@ impl Hidraw {
         if sent as usize != report.len() {
             return Err(io::Error::new(
                 io::ErrorKind::WriteZero,
-                trf(
-                    "only {0} of {1} bytes of the feature report were sent",
-                    &[&sent, &report.len()],
+                trn(
+                    "only {0} of {n} byte of the feature report was sent",
+                    "only {0} of {n} bytes of the feature report were sent",
+                    report.len(),
+                    &[&sent],
                 ),
             ));
         }
@@ -261,9 +263,11 @@ impl Hidraw {
         if sent != report.len() {
             return Err(io::Error::new(
                 io::ErrorKind::WriteZero,
-                trf(
-                    "only {0} of {1} bytes of the output report were sent",
-                    &[&sent, &report.len()],
+                trn(
+                    "only {0} of {n} byte of the output report was sent",
+                    "only {0} of {n} bytes of the output report were sent",
+                    report.len(),
+                    &[&sent],
                 ),
             ));
         }

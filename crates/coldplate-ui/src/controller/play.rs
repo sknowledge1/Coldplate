@@ -1304,9 +1304,6 @@ impl Controller {
     }
 
     pub(super) fn wire_dropped(&mut self, from: i32, x: f32, y: f32) {
-        let Ok(from) = u32::try_from(from) else {
-            return;
-        };
         let Some(graph) = self.graph_mut() else {
             return;
         };
@@ -1319,15 +1316,35 @@ impl Controller {
                 })
                 .map(|port| (block.id, port))
         });
-        let Some((id, port)) = target else {
+        if let (Ok(from), Some((id, port))) = (u32::try_from(from), target) {
+            self.connect_wire(from, id, port);
+        }
+    }
+
+    pub(super) fn wire(&mut self, from: i32, id: i32, port: i32) {
+        if let (Ok(from), Ok(id), Ok(port)) = (
+            u32::try_from(from),
+            u32::try_from(id),
+            usize::try_from(port),
+        ) {
+            self.connect_wire(from, id, port);
+        }
+    }
+
+    fn connect_wire(&mut self, from: u32, id: u32, port: usize) {
+        let Some(graph) = self.graph_mut() else {
             return;
         };
-        if id == from {
+        if id == from || graph.block(from).is_none() {
             return;
         }
-        if let Some(block) = graph.block_mut(id) {
-            block.set_input(port, Input::From { from });
+        let Some(block) = graph.block_mut(id) else {
+            return;
+        };
+        if port >= block.kind.ports().len() {
+            return;
         }
+        block.set_input(port, Input::From { from });
         self.send_edited();
     }
 

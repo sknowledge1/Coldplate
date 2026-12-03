@@ -1,7 +1,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use coldplate_i18n::{tr, trf};
+use coldplate_i18n::{tr, trf, trn};
 
 use super::index::{Fan, LedController, SoftwareSensor, TemperatureSensor};
 use super::{NAMES_REPORT_ID, NAMES_REPORT_LEN};
@@ -117,9 +117,11 @@ pub enum NamesError {
 impl fmt::Display for NamesError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::WrongLength { expected, found } => f.write_str(&trf(
-                "expected a names report of {0} bytes, found {1}",
-                &[expected, found],
+            Self::WrongLength { expected, found } => f.write_str(&trn(
+                "expected a names report of {n} byte, found {0}",
+                "expected a names report of {n} bytes, found {0}",
+                *expected,
+                &[found],
             )),
             Self::WrongReportId { expected, found } => f.write_str(&trf(
                 "expected report ID {0}, found {1}",
@@ -141,9 +143,11 @@ pub enum NameError {
 impl fmt::Display for NameError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::TooLong { length } => f.write_str(&trf(
-                "the name has {0} characters, but at most {1} fit",
-                &[length, &MAX_NAME_LEN],
+            Self::TooLong { length } => f.write_str(&trn(
+                "the name has {n} character, but at most {0} fit",
+                "the name has {n} characters, but at most {0} fit",
+                *length,
+                &[&MAX_NAME_LEN],
             )),
             // i18n: {0} is a character, in quotes
             Self::UnsupportedCharacter(character) => f.write_str(&trf(

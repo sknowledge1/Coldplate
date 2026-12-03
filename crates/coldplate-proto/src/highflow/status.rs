@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use coldplate_i18n::trf;
+use coldplate_i18n::trn;
 
 use super::{STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN};
 use crate::octo::Temperature;
@@ -38,9 +38,11 @@ impl fmt::Display for ParseError {
             Self::WrongReportId { expected, found } => {
                 write!(f, "expected report ID {expected:#04x}, found {found:#04x}")
             }
-            Self::TooShort { minimum, found } => f.write_str(&trf(
-                "expected a report of at least {0} bytes, found {1}",
-                &[minimum, found],
+            Self::TooShort { minimum, found } => f.write_str(&trn(
+                "expected a report of at least {n} byte, found {0}",
+                "expected a report of at least {n} bytes, found {0}",
+                *minimum,
+                &[found],
             )),
         }
     }

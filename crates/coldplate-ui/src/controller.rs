@@ -18,7 +18,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use coldplate_engine::events::{Category, EventLog};
-use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf};
+use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf, trn};
 use coldplate_ipc::values::{self, ValueInfo};
 use coldplate_ipc::{
     ChangedNotice, DeviceInfo, Event, FanOverride, HostSensorInfo, Request, SensorScaling,
@@ -575,6 +575,8 @@ impl Controller {
         connect!(c, play, on_delete_block, |this| this.delete_block());
         connect!(c, play, on_wire_dropped, |this, from, x, y| this
             .wire_dropped(from, x, y));
+        connect!(c, play, on_wire, |this, from, id, port| this
+            .wire(from, id, port));
         connect!(c, play, on_unwire, |this, id, port| this.unwire(id, port));
         connect!(c, play, on_set_port, |this, id, port, text| this
             .set_port(id, port, &text));
@@ -1100,10 +1102,12 @@ impl Controller {
             return;
         }
         if let Err(error) = names.set(slot, name) {
-            // i18n: {0} is what is wrong with the name, {1} a number of characters
-            self.problem(&trf(
-                "{0}. A name on the device holds up to {1} plain characters without accents.",
-                &[&error, &MAX_NAME_LEN],
+            // i18n: {0} is what is wrong with the name, {n} a number of characters
+            self.problem(&trn(
+                "{0}. A name on the device holds up to {n} plain character without accents.",
+                "{0}. A name on the device holds up to {n} plain characters without accents.",
+                MAX_NAME_LEN,
+                &[&error],
             ));
             return;
         }

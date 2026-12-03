@@ -32,8 +32,13 @@ desktop is never unlocked there.
 | A frame drawn on an empty spot | Every element the frame touches, partly covered ones too |
 | Ctrl or Shift and a frame | Those elements are added |
 | A click on an empty spot | Nothing |
+| Tab | The next element takes the keyboard focus |
+| Space or Return | The focused element |
+| Ctrl or Shift and Space or Return | The focused element is added, or taken out again |
 
-The settings panel shows the element chosen last.
+The settings panel shows the element chosen last. An arrow key, Shift and
+an arrow key, or Delete on a focused element that is not selected first
+selects it alone.
 
 ## Moving, sizing, copying and stacking
 
@@ -42,6 +47,7 @@ The settings panel shows the element chosen last.
 | Drag | All selected elements move; the one under the pointer lands on its grid, the others keep their distance to it. A drag of 53 by 137 pixels on a grid of 5 lands 55 by 135 further |
 | Arrow keys | The selected elements move one grid step, 5 pixels to begin with, or one pixel where an element keeps to no grid |
 | Drag an edge or corner of a selected element | It grows or shrinks on that side, the opposite edge staying; never smaller than it can be drawn, never past the page's top or left |
+| Shift and an arrow key | The focused element is one grid step wider, narrower, taller or shorter, its top left staying |
 | Delete | The selected elements are removed, without a question |
 | Copy, Ctrl+C | The selected elements are copied |
 | Copy Page | Every element of the page is copied |
@@ -57,6 +63,9 @@ page.
 | --- | --- |
 | An empty spot of an unlocked page | Paste, Copy Page, Export Page, Import Page, Import Items |
 | An element | Copy, Paste, Duplicate, Bring to Front, Up One Layer, Down One Layer, Send to Back, Export Selected, Import Items, Delete |
+
+The Menu key or Shift+F10 opens the focused element's menu, or the page's
+when no element has the focus. Tab moves through it; Esc closes it.
 
 ## Adding elements
 

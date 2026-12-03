@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use coldplate_i18n::{tr, trf};
+use coldplate_i18n::{tr, trf, trn};
 
 use crate::hid_descriptor::{self, ReportKind};
 
@@ -149,35 +149,43 @@ impl fmt::Display for SettingsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let hex = |byte: u8| format!("{byte:#04x}");
         let text = match *self {
-            // i18n: error reason; {0} and {1} are byte counts
-            Self::WrongLength { expected, found } => trf(
-                "the aquaero sent a report 0x0b of {0} bytes, not {1}",
-                &[&found, &expected],
+            // i18n: error reason; {n} and {0} are byte counts
+            Self::WrongLength { expected, found } => trn(
+                "the aquaero sent a report 0x0b of {n} byte, not {0}",
+                "the aquaero sent a report 0x0b of {n} bytes, not {0}",
+                found,
+                &[&expected],
             ),
             Self::DescribedLength {
                 expected,
                 found: Some(found),
             } => {
-                // i18n: error reason; {0} and {1} are byte counts
-                trf(
-                    "this aquaero describes its report 0x0b as {0} bytes, not {1}: its firmware may lay the settings out differently",
-                    &[&found, &expected],
+                // i18n: error reason; {n} and {0} are byte counts
+                trn(
+                    "this aquaero describes its report 0x0b as {n} byte, not {0}: its firmware may lay the settings out differently",
+                    "this aquaero describes its report 0x0b as {n} bytes, not {0}: its firmware may lay the settings out differently",
+                    found,
+                    &[&expected],
                 )
             }
             Self::DescribedLength {
                 expected,
                 found: None,
             } => {
-                // i18n: error reason; {0} is a byte count
-                trf(
-                    "the length of this aquaero's report 0x0b could not be read from its report descriptor, so it cannot be checked against {0} bytes",
-                    &[&expected],
+                // i18n: error reason
+                trn(
+                    "the length of this aquaero's report 0x0b could not be read from its report descriptor, so it cannot be checked against {n} byte",
+                    "the length of this aquaero's report 0x0b could not be read from its report descriptor, so it cannot be checked against {n} bytes",
+                    expected,
+                    &[],
                 )
             }
-            // i18n: error reason; {0} is a byte count
-            Self::DescribedCommand { found: Some(found) } => trf(
-                "this aquaero describes its output report 0x06 as {0} bytes, not 7: its firmware may take other commands",
-                &[&found],
+            // i18n: error reason
+            Self::DescribedCommand { found: Some(found) } => trn(
+                "this aquaero describes its output report 0x06 as {n} byte, not 7: its firmware may take other commands",
+                "this aquaero describes its output report 0x06 as {n} bytes, not 7: its firmware may take other commands",
+                found,
+                &[],
             ),
             Self::DescribedCommand { found: None } => {
                 // i18n: error reason
@@ -198,10 +206,12 @@ impl fmt::Display for SettingsError {
                 "output{0} holds {1}, which sets bits Coldplate does not know (only 0x01 and 0x02)",
                 &[&(index + 1), &hex(found)],
             ),
-            // i18n: error reason; {0} is a byte count
-            Self::ShortStatus { found } => trf(
-                "the aquaero sent a status report of {0} bytes, shorter than the 871 Coldplate reads",
-                &[&found],
+            // i18n: error reason
+            Self::ShortStatus { found } => trn(
+                "the aquaero sent a status report of {n} byte, shorter than the 871 Coldplate reads",
+                "the aquaero sent a status report of {n} bytes, shorter than the 871 Coldplate reads",
+                found,
+                &[],
             ),
             // i18n: error reason; {0} is a version number such as 1013
             Self::Structure { found } => trf(

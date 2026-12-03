@@ -11,7 +11,7 @@ use coldplate_proto::octo::{
     USB_VENDOR_ID, override_packet, software_sensor_packet,
 };
 
-use coldplate_i18n::{tr, trf};
+use coldplate_i18n::{tr, trn};
 
 use crate::hidraw::{self, Hidraw};
 use crate::usbfs;
@@ -50,16 +50,20 @@ impl fmt::Display for Error {
             Self::NotStored {
                 report: Written::Settings,
                 differing_bytes,
-            } => f.write_str(&trf(
-                "the device did not take the settings as sent: {0} bytes read back differently",
-                &[differing_bytes],
+            } => f.write_str(&trn(
+                "the device did not take the settings as sent: {n} byte reads back differently",
+                "the device did not take the settings as sent: {n} bytes read back differently",
+                *differing_bytes,
+                &[],
             )),
             Self::NotStored {
                 report: Written::Names,
                 differing_bytes,
-            } => f.write_str(&trf(
-                "the device did not take the names as sent: {0} bytes read back differently",
-                &[differing_bytes],
+            } => f.write_str(&trn(
+                "the device did not take the names as sent: {n} byte reads back differently",
+                "the device did not take the names as sent: {n} bytes read back differently",
+                *differing_bytes,
+                &[],
             )),
         }
     }

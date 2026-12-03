@@ -12,7 +12,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use coldplate_device::hidraw;
 use coldplate_device::octo::{Error as DeviceError, Octo, OctoBulk};
-use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::{Audio, DeviceInfo, Event, HostSensorInfo, Request, SeenDevice, read_message};
 use coldplate_proto::devices::{self, USB_VENDOR_ID};
 use coldplate_proto::octo::USB_PRODUCT_ID;
@@ -447,10 +447,12 @@ impl Service {
         let delay = self.session.start_delay();
         self.work_from = Instant::now() + Duration::from_secs(u64::from(delay));
         if delay > 0 {
-            // i18n: why no device is used yet; {0} is a number of seconds
-            let reason = trf(
-                "the service begins its work {0} seconds after it started",
-                &[&delay],
+            // i18n: why no device is used yet
+            let reason = trn(
+                "the service begins its work {n} second after it started",
+                "the service begins its work {n} seconds after it started",
+                delay as usize,
+                &[],
             );
             let events = self.session.waiting(&reason);
             self.hub.broadcast(&events);

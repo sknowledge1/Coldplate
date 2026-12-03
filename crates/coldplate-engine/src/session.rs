@@ -1005,9 +1005,11 @@ impl Session {
 
     fn set_inputs(&mut self, inputs: Vec<InputValue>) -> Outcome {
         if inputs.len() > MOST_OF_A_KIND {
-            return Outcome::failed(trf(
-                "There can be at most {0} input values.",
-                &[&MOST_OF_A_KIND],
+            return Outcome::failed(trn(
+                "There can be at most {n} input value.",
+                "There can be at most {n} input values.",
+                MOST_OF_A_KIND,
+                &[],
             ));
         }
         for (index, input) in inputs.iter().enumerate() {
@@ -1141,9 +1143,11 @@ impl Session {
 
     fn set_virtual_sensors(&mut self, sensors: Vec<VirtualSensor>) -> Outcome {
         if sensors.len() > MOST_OF_A_KIND {
-            return Outcome::failed(trf(
-                "There can be at most {0} virtual sensors.",
-                &[&MOST_OF_A_KIND],
+            return Outcome::failed(trn(
+                "There can be at most {n} virtual sensor.",
+                "There can be at most {n} virtual sensors.",
+                MOST_OF_A_KIND,
+                &[],
             ));
         }
         for (index, sensor) in sensors.iter().enumerate() {
@@ -1160,9 +1164,11 @@ impl Session {
                 ));
             }
             if !name_ok(&sensor.name) {
-                return Outcome::failed(trf(
-                    "A virtual sensor needs a name of at most {0} characters.",
-                    &[&MOST_NAME_LEN],
+                return Outcome::failed(trn(
+                    "A virtual sensor needs a name of at most {n} character.",
+                    "A virtual sensor needs a name of at most {n} characters.",
+                    MOST_NAME_LEN,
+                    &[],
                 ));
             }
             if let Some(problem) = sensor.graph.problem() {
@@ -1205,16 +1211,20 @@ impl Session {
 
     fn set_actions(&mut self, actions: Vec<OutputAction>) -> Outcome {
         if actions.len() > MOST_OF_A_KIND {
-            return Outcome::failed(trf(
-                "There can be at most {0} output actions.",
-                &[&MOST_OF_A_KIND],
+            return Outcome::failed(trn(
+                "There can be at most {n} output action.",
+                "There can be at most {n} output actions.",
+                MOST_OF_A_KIND,
+                &[],
             ));
         }
         for action in &actions {
             if !name_ok(&action.name) {
-                return Outcome::failed(trf(
-                    "An output action needs a name of at most {0} characters.",
-                    &[&MOST_NAME_LEN],
+                return Outcome::failed(trn(
+                    "An output action needs a name of at most {n} character.",
+                    "An output action needs a name of at most {n} characters.",
+                    MOST_NAME_LEN,
+                    &[],
                 ));
             }
             if let Some(problem) = action.graph.problem() {
@@ -1632,9 +1642,11 @@ impl Session {
 
     fn set_logs(&mut self, logs: Vec<LogSet>) -> Outcome {
         if logs.len() > MOST_OF_A_KIND {
-            return Outcome::failed(trf(
-                "There can be at most {0} data logs.",
-                &[&MOST_OF_A_KIND],
+            return Outcome::failed(trn(
+                "There can be at most {n} data log.",
+                "There can be at most {n} data logs.",
+                MOST_OF_A_KIND,
+                &[],
             ));
         }
         for (index, log) in logs.iter().enumerate() {
@@ -1645,9 +1657,11 @@ impl Session {
                 ));
             }
             if !name_ok(&log.name) {
-                return Outcome::failed(trf(
-                    "A data log needs a name of at most {0} characters.",
-                    &[&MOST_NAME_LEN],
+                return Outcome::failed(trn(
+                    "A data log needs a name of at most {n} character.",
+                    "A data log needs a name of at most {n} characters.",
+                    MOST_NAME_LEN,
+                    &[],
                 ));
             }
             if !(LOG_INTERVAL.0..=LOG_INTERVAL.1).contains(&log.interval) {
@@ -1661,7 +1675,12 @@ impl Session {
                 ));
             }
             if log.values.len() > MOST_VALUES {
-                return Outcome::failed(trf("A log holds at most {0} values.", &[&MOST_VALUES]));
+                return Outcome::failed(trn(
+                    "A log holds at most {n} value.",
+                    "A log holds at most {n} values.",
+                    MOST_VALUES,
+                    &[],
+                ));
             }
         }
         let mut changed = self.config.clone();
@@ -1693,7 +1712,12 @@ impl Session {
 
     fn set_exports(&mut self, exports: Vec<ExportSet>) -> Outcome {
         if exports.len() > MOST_OF_A_KIND {
-            return Outcome::failed(trf("There can be at most {0} exports.", &[&MOST_OF_A_KIND]));
+            return Outcome::failed(trn(
+                "There can be at most {n} export.",
+                "There can be at most {n} exports.",
+                MOST_OF_A_KIND,
+                &[],
+            ));
         }
         for (index, export) in exports.iter().enumerate() {
             if !is_id(&export.id) || exports[..index].iter().any(|other| other.id == export.id) {
@@ -1715,9 +1739,11 @@ impl Session {
                 ));
             }
             if export.values.len() > MOST_VALUES {
-                return Outcome::failed(trf(
-                    "An export holds at most {0} values.",
-                    &[&MOST_VALUES],
+                return Outcome::failed(trn(
+                    "An export holds at most {n} value.",
+                    "An export holds at most {n} values.",
+                    MOST_VALUES,
+                    &[],
                 ));
             }
         }

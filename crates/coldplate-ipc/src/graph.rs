@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 
 use serde::{Deserialize, Serialize};
 
-use crate::i18n::{tr, tr_static, trc_static, trf};
+use crate::i18n::{tr, tr_static, trc_static, trf, trn};
 
 pub const MOST_BLOCKS: usize = 200;
 pub const LONGEST_SPAN: u32 = 3600;
@@ -777,7 +777,12 @@ impl Graph {
 
     pub fn problem(&self) -> Option<String> {
         if self.blocks.len() > MOST_BLOCKS {
-            return Some(trf("There can be at most {0} blocks.", &[&MOST_BLOCKS]));
+            return Some(trn(
+                "There can be at most {n} block.",
+                "There can be at most {n} blocks.",
+                MOST_BLOCKS,
+                &[],
+            ));
         }
         let outs = self
             .blocks

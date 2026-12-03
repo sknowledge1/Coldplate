@@ -33,7 +33,7 @@ For the OCTO. What each setting does on the device is measured in
 | Part | What Coldplate does |
 |---|---|
 | Input values | Numbers set by hand with sliders, dials, numeric inputs, buttons and actions, on overview pages and in the tray menu. Buttons and actions set, step, step round the range, or reset. |
-| Virtual sensors and output actions | Built in a block editor from 47 kinds of block. |
+| Virtual sensors and output actions | Built in a block editor from 47 kinds of block. Arrow keys move the focused block. Space on an output's dot and then on an input's dot draws a wire. |
 | Output actions | Sound, message, notification, event log, system log, load a global profile, set an input value, run a command, start a systemd unit, shut down or suspend, e-mail, MQTT. Each can be delayed, limited and repeated. After three shutdowns in a row, actions rest in a maintenance mode. |
 | Global profiles | Four or more, each with a colour and actions run on load: load a device profile, run an input value's action, put a page on the desktop or take it away, bring a page up. Switched by hand, hotkey, or rules: a running program, time of day, a value against a number. Each rule shows whether it is met. |
 | Hotkeys | A name, a key with Super, Alt, Shift and Ctrl, and actions: load a global profile, run an input value's action, show or hide a desktop page. |
@@ -45,7 +45,7 @@ For the OCTO. What each setting does on the device is measured in
 | Overview pages | Values (headline, text, bar, chart, gauge), saved log charts, input controls, images, texts and shapes. Each element has settings and can be duplicated, restacked, exported and imported. A first start gets a starter page. Page files (`.page`) are imported, layout code included. |
 | Desktop mode | The monitor symbol shows a page on the desktop behind other windows: kept there on KDE Plasma, a frameless window elsewhere. |
 | Quick view | Every value at a glance. |
-| Analysis chart | The data log with zoom, pan, lines and notes, saved by name. Exports CSV, XML or a picture. |
+| Analysis chart | The data log with zoom, pan, lines and notes, saved by name. Exports CSV, XML or a picture. On the focused chart, arrow keys pan, + and - zoom, Home shows it all. |
 | Tray icon | Copper, black or white. It comes with the service, so it stays while the window is closed; closing the window closes only the window. Its menu opens the window, switches global profiles, sets input values and quits Coldplate (service and window). It asks for attention while a device alarm is active. |
 | Task bar icon | The black or white icon also goes to the task bar and the application menu. |
 | Units and order | °C or °F; l/h, l/min or gal/h; navigation order; event logs. |

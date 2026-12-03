@@ -95,8 +95,12 @@ export component InputValuesPage inherits Rectangle {
 
 component Block inherits Rectangle {
     in property <BlockRow> block;
+    in property <int> wire-from: -1;
+    property <bool> wire-target: root.wire-from >= 0 && root.wire-from != block.id;
     callback wire-moved(x: length, y: length);
     callback wire-let-go(x: length, y: length);
+    callback wire-start();
+    callback wire-end(port: int);
     property <int> edited-port: -1;
     property <length> symbol-width: symbol-measure.preferred-width;
 
@@ -107,6 +111,9 @@ component Block inherits Rectangle {
     accessible-role: groupbox;
     accessible-label: block.comment != "" ? block.comment : block.name == "" ? block.symbol : block.symbol + " " + block.name;
     accessible-description: block.has-output ? "\{block.output} = X" : block.output;
+    accessible-action-default => {
+        Play.select-block(block.id);
+    }
 
     symbol-measure := Text {
         visible: false;
@@ -181,10 +188,20 @@ component Block inherits Rectangle {
         }
     }
 
-    KeyFocus {
+    block-keys := KeyFocus {
         ring-radius: 4px;
+        plane: true;
         activate => {
             Play.select-block(block.id);
+        }
+        shift(dx, dy) => {
+            if !block.selected {
+                Play.select-block(block.id);
+            }
+            Play.move-block(block.id, block.x + dx * 5px, block.y + dy * 5px);
+        }
+        settled => {
+            Play.move-finished();
         }
     }
 
@@ -238,17 +255,35 @@ component Block inherits Rectangle {
             height: 14px;
             border-radius: 7px;
             border-width: 2px;
-            border-color: #404448;
+            border-color: root.wire-target ? Theme.bright : #404448;
             background: port.wired ? #6fd0e8 : #c8d4e4;
             TouchArea {
                 clicked => {
-                    if port.wired {
+                    if root.wire-target {
+                        root.wire-end(index);
+                    } else if port.wired {
                         Play.unwire(block.id, index);
                     }
                 }
             }
 
-            if port.wired: Rectangle {
+            if root.wire-target: Rectangle {
+                accessible-role: button;
+                // i18n: a screen reader's name for the dot of a block's input while a wire is being drawn by keyboard; {} is the input
+                accessible-label: @tr("Connect the Wire to {}", port.label);
+                accessible-action-default => {
+                    root.wire-end(index);
+                }
+                KeyFocus {
+                    ring-radius: 7px;
+                    activate => {
+                        root.wire-end(index);
+                        block-keys.show-focus();
+                    }
+                }
+            }
+
+            if port.wired && !root.wire-target: Rectangle {
                 accessible-role: button;
                 // i18n: a screen reader's name for the dot of a wired input of a block, which takes the wire off; {} is the input
                 accessible-label: @tr("Take the Wire off {}", port.label);
@@ -259,6 +294,7 @@ component Block inherits Rectangle {
                     ring-radius: 7px;
                     activate => {
                         Play.unwire(block.id, index);
+                        block-keys.show-focus();
                     }
                 }
             }
@@ -352,7 +388,7 @@ component Block inherits Rectangle {
             border-radius: 7px;
             border-width: 2px;
             border-color: #404448;
-            background: wire-touch.has-hover || wire-touch.pressed ? white : #6fb0c0;
+            background: wire-touch.has-hover || wire-touch.pressed || root.wire-from == block.id ? white : #6fb0c0;
             wire-touch := TouchArea {
                 mouse-cursor: crosshair;
                 moved => {
@@ -363,6 +399,21 @@ component Block inherits Rectangle {
                 pointer-event(event) => {
                     if event.kind == PointerEventKind.up {
                         root.wire-let-go(output-dot.x + self.mouse-x, parent.y + output-dot.y + self.mouse-y);
+                    }
+                }
+            }
+
+            Rectangle {
+                accessible-role: button;
+                // i18n: a screen reader's name for the dot at a block's output; after it, the input the wire goes to is pressed
+                accessible-label: root.wire-from == block.id ? @tr("Stop Drawing the Wire") : @tr("Draw a Wire from Here");
+                accessible-action-default => {
+                    root.wire-start();
+                }
+                KeyFocus {
+                    ring-radius: 7px;
+                    activate => {
+                        root.wire-start();
                     }
                 }
             }
@@ -392,12 +443,16 @@ component BlockEditor inherits Rectangle {
     property <int> side: Play.picking ? 3 : self.adding ? 1 : Play.block-title != "" ? 2 : 0;
     property <bool> adding;
     property <bool> wiring;
+    property <int> wire-from: -1;
     property <length> wire-x1;
     property <length> wire-y1;
     property <length> wire-x2;
     property <length> wire-y2;
     property <length> side-width: self.side == 0 ? 0px : 380px;
     clip: true;
+    changed selected => {
+        root.wire-from = -1;
+    }
 
     init => {
         Play.editing = root.kind;
@@ -437,7 +492,9 @@ component BlockEditor inherits Rectangle {
                 background: tile-touch.has-hover ? Theme.tile-hover : Theme.tile;
                 accessible-role: list-item;
                 accessible-label: item.name;
-                accessible-description: item.active ? item.detail : item.detail + ", " + @tr("Switched off");
+                accessible-description: item.active ? item.detail : item.detail == "" ? @tr("Switched off")
+                    // i18n: read out for an entry of a list that is switched off; {} is what the entry shows below its name
+                    : @tr("{}, switched off", item.detail);
                 accessible-item-selectable: true;
                 accessible-item-selected: index == root.selected;
                 accessible-action-default => {
@@ -524,6 +581,7 @@ component BlockEditor inherits Rectangle {
             TouchArea {
                 clicked => {
                     root.adding = false;
+                    root.wire-from = -1;
                     Play.select-block(-1);
                 }
             }
@@ -562,6 +620,14 @@ component BlockEditor inherits Rectangle {
             }
             for block in Play.blocks: block-box := Block {
                 block: block;
+                wire-from: root.wire-from;
+                wire-start => {
+                    root.wire-from = root.wire-from == block.id ? -1 : block.id;
+                }
+                wire-end(port) => {
+                    Play.wire(root.wire-from, block.id, port);
+                    root.wire-from = -1;
+                }
                 wire-moved(x, y) => {
                     root.wiring = true;
                     root.wire-x1 = block.x + block.w;

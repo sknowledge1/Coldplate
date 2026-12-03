@@ -5,7 +5,7 @@ use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use coldplate_i18n::trf;
+use coldplate_i18n::{trf, trn};
 
 #[repr(C)]
 struct BulkTransfer {
@@ -80,7 +80,12 @@ impl Interface {
         if sent != data.len() {
             return Err(io::Error::new(
                 io::ErrorKind::WriteZero,
-                trf("only {0} of {1} bytes were sent", &[&sent, &data.len()]),
+                trn(
+                    "only {0} of {n} byte was sent",
+                    "only {0} of {n} bytes were sent",
+                    data.len(),
+                    &[&sent],
+                ),
             ));
         }
         Ok(())
