@@ -8,8 +8,11 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
+mkdir -p target
 tools/dev cargo about generate --locked --fail \
     --config about.toml \
-    --output-file THIRD-PARTY-NOTICES.md \
-    packaging/notices/notices.hbs
+    --format json \
+    --output-file target/third-party-notices.json
+python3 tools/third-party-notices.py target/third-party-notices.json > target/THIRD-PARTY-NOTICES.md
+mv target/THIRD-PARTY-NOTICES.md THIRD-PARTY-NOTICES.md
 wc -c THIRD-PARTY-NOTICES.md
