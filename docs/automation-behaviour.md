@@ -133,7 +133,7 @@ service stops.
 
 | Setting | Effect |
 | --- | --- |
-| None | Runs once when its output goes above 0; again only after it has been at 0 or below. 1 to 2 does not run it again; a constant above 0 runs it once at the start |
+| None | Runs once when its output goes above 0; again only after it has been at 0 or below. 1 to 2 does not run it again; a constant above 0 runs it once at the start, an alerting action after the alert delay |
 | Delay | The output has to stay above 0 for the whole delay; the run comes when it has passed |
 | Repeat | Runs again every so many seconds while the output stays above 0, counted from the run before |
 | Limit | A rise less than the limit after the last run is let go, even if the output is still up when the limit ends. A repeat due inside the limit waits and runs when it ends |
@@ -159,7 +159,7 @@ them (`[Warning] Water is warm`).
 | Notification | A desktop notification, display time likewise. New: 15 s; saved before display times existed: 15 s. Can have a sound. |
 | System log | A journal line under `coldplate`, the action's title in the field `COLDPLATE_ACTION`, priority by category. Written to the journal's socket, which a Flatpak reaches too; failing that, through `logger -t coldplate -p <level>` with the title before the line (in a Flatpak that may not reach outside its sandbox, the sandbox's own `logger`). |
 | Start a systemd unit | `systemctl --user start` for a user unit such as `backup.service` or `backup.timer`; from the Flatpak through `flatpak-spawn --host`, as running a command does. A Flatpak that may not reach outside its sandbox starts no unit and says so in the event log; a command then runs inside the sandbox, and the event log notes when it ends with an error. |
-| Shut down or restart | Shuts the computer down or restarts it. One set by an older version to suspend or hibernate still does so. |
+| Shut down or restart | Shuts the computer down or restarts it. One set by an older version to suspend or hibernate still does so. It waits until every value it reads has been read once since the service started, and its delay counts from then; the event log and the action's page say which one it waits for. The check follows the wires, so an unread value on the unused side of a switch holds it back too. A value lost after that gives its fallback, as for any action: see [Choosing a fallback value](#choosing-a-fallback-value). |
 
 A message or notification shown again while the action's last one is still
 up takes its place, its display time counting from then. A service thread
@@ -344,7 +344,7 @@ Measured over ten service starts and two reboots:
 | --- | --- |
 | Service start | The default profile (the first, to begin with), which always exists |
 | "Start with the profile last chosen by hand" on (off by default) | That one instead; the default if it is gone. By hand means the window, the tray, a hotkey, an output action or `coldplate --switch-profile`, not a rule or the start |
-| The rules switch profiles | They decide from the first second, whatever that switch says; the default when no rule holds |
+| The rules switch profiles | They decide from the first second, whatever that switch says; the default when no rule holds. While a value a rule compares cannot be read yet, they wait for it up to 10 s, so no other profile is loaded first (not measured) |
 
 While the rules switch profiles, no profile can be chosen by hand. The
 page's button and the tray's profiles are greyed. A hotkey or output action
@@ -444,7 +444,7 @@ is off:
 
 Switched on again, input values start from their startup or kept value.
 Virtual sensors and output actions start afresh, so an action whose blocks
-give more than 0 runs at once, as after a service start. What input values
+give more than 0 runs at once. What input values
 lay over a fan's controller keeps following them while they are off, so no
 fan is driven below what was set.
 
@@ -469,7 +469,8 @@ after the end, only for a later rise.
 Automatic maintenance mode switches it on at a service start after an output
 action shut down or restarted the computer three times in a row. Each has to
 be within ten minutes of the service starting. The Service page lists the
-last three such times, kept in `state.json`.
+last three such times, kept in `state.json`. A command or a unit that shuts
+the computer down is not counted, and does not wait after a start or waking.
 
 ## After the computer wakes
 
@@ -483,6 +484,10 @@ sleep.
 | --- | --- |
 | A message, notification, sound, log line, system log line, e-mail, MQTT message, and shutting down or restarting | Loading a profile, setting an input value, running a command, starting a unit, overrides and putting a device profile back: they may be what keeps a pump going |
 
+- Alerting actions wait the same alert delay after a service start,
+  counted from the first second the automation is worked out. The event log
+  says so. The wait only puts alerts off: one on a value still unread by
+  then runs on the fallback, except as [Kinds](#kinds) says.
 - The wait is the alert delay on the Service page, kept in `engine.toml` as
   `wake-hold`: 15 s by default, 0 to 600. 15 s outlasts a data source's
   usual fallback time (10 s) and the service's 3 s between tries to open

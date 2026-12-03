@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, HashSet};
 
-use coldplate_ipc::graph::{Kind, Runner, World};
+use coldplate_ipc::graph::{Graph, Kind, Runner, World};
 use coldplate_ipc::{Action, GlobalProfiles, OutputAction, RuleCondition, VirtualSensor};
 
 use crate::config::Automation;
+use crate::session::SLEEP_GAP;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Clock {
@@ -13,12 +14,21 @@ pub struct Clock {
 
 pub type BlockValues = Vec<Vec<Option<f32>>>;
 
-#[derive(Debug, Clone, Copy, Default)]
+const FIRST_READ_WAIT: u64 = 10;
+
+pub struct Due {
+    pub run: Vec<(usize, f64)>,
+    pub unread: Vec<(usize, String)>,
+}
+
+#[derive(Debug, Clone, Default)]
 struct ActionState {
     high_since: Option<u64>,
+    read_since: Option<u64>,
     ran_at: Option<u64>,
     last_run: Option<u64>,
     missed: bool,
+    waiting: Option<String>,
 }
 
 struct Scope<'a> {
@@ -27,6 +37,8 @@ struct Scope<'a> {
     stored: &'a mut BTreeMap<String, f64>,
     changed: &'a mut bool,
     owner: String,
+    read_once: &'a HashSet<String>,
+    unread_sensors: &'a HashSet<String>,
 }
 
 impl World for Scope<'_> {
@@ -50,6 +62,18 @@ impl World for Scope<'_> {
         self.stored.insert(format!("{}/{block}", self.owner), value);
         *self.changed = true;
     }
+
+    fn unread(&self, id: &str) -> bool {
+        self.unread_sensors.contains(id) || !self.read_once.contains(id)
+    }
+}
+
+fn note_read(read_once: &mut HashSet<String>, graph: &Graph, read: &dyn Fn(&str) -> Option<f64>) {
+    for id in graph.sources() {
+        if !read_once.contains(id) && read(id).is_some_and(f64::is_finite) {
+            read_once.insert(id.to_string());
+        }
+    }
 }
 
 fn alerts(action: &Action) -> bool {
@@ -72,7 +96,10 @@ pub struct Runtime {
     action_states: Vec<ActionState>,
     rule_since: Vec<Vec<Option<u64>>>,
     rounds_from: Option<u64>,
+    rules_from: Option<u64>,
     seen: Option<u64>,
+    read_once: HashSet<String>,
+    unread_sensors: HashSet<String>,
 }
 
 impl Runtime {
@@ -96,26 +123,33 @@ impl Runtime {
                 .map(|rule| vec![None; rule.conditions.len()])
                 .collect(),
             rounds_from: None,
+            rules_from: None,
             seen: None,
+            read_once: HashSet::new(),
+            unread_sensors: HashSet::new(),
         }
     }
 
     fn follow_clock(&mut self, time: u64) {
-        let back = self
-            .seen
-            .replace(time)
-            .map_or(0, |seen| seen.saturating_sub(time));
+        let seen = self.seen.replace(time);
+        let ahead = seen.map_or(0, |seen| time.saturating_sub(seen + 1));
+        if ahead >= SLEEP_GAP {
+            self.rules_from = self.rules_from.map(|from| from + ahead);
+        }
+        let back = seen.map_or(0, |seen| seen.saturating_sub(time));
         if back == 0 {
             return;
         }
         let earlier = |at: &mut Option<u64>| *at = at.map(|at| at.saturating_sub(back));
         for state in &mut self.action_states {
             earlier(&mut state.high_since);
+            earlier(&mut state.read_since);
             earlier(&mut state.ran_at);
             earlier(&mut state.last_run);
         }
         self.rule_since.iter_mut().flatten().for_each(earlier);
         earlier(&mut self.rounds_from);
+        earlier(&mut self.rules_from);
     }
 
     pub fn restart_sensors(&mut self, play: &Automation) {
@@ -156,7 +190,7 @@ impl Runtime {
             });
             if same && index < self.actions.len() {
                 std::mem::swap(&mut next.actions[index], &mut self.actions[index]);
-                next.action_states[index] = self.action_states[index];
+                next.action_states[index] = std::mem::take(&mut self.action_states[index]);
             }
         }
         if old.profiles.rules == new.profiles.rules {
@@ -165,7 +199,15 @@ impl Runtime {
         if old.profiles == new.profiles {
             next.rounds_from = self.rounds_from;
         }
+        next.rules_from = self.rules_from;
         next.seen = self.seen;
+        next.read_once = self.read_once;
+        next.unread_sensors = self.unread_sensors;
+        next.unread_sensors.retain(|id| {
+            new.sensors
+                .iter()
+                .any(|sensor| id.strip_prefix("host/") == Some(sensor.host_id().as_str()))
+        });
         next
     }
 
@@ -201,14 +243,24 @@ impl Runtime {
         changed: &mut bool,
     ) -> Option<f64> {
         let runner = self.sensors.get_mut(index)?;
+        note_read(&mut self.read_once, &sensor.graph, read);
         let mut scope = Scope {
             read,
             processes,
             stored,
             changed,
             owner: format!("sensor/{}", sensor.id),
+            read_once: &self.read_once,
+            unread_sensors: &self.unread_sensors,
         };
-        runner.step(&sensor.graph, &mut scope)
+        let value = runner.step(&sensor.graph, &mut scope);
+        let id = format!("host/{}", sensor.host_id());
+        if runner.unread().is_some() {
+            self.unread_sensors.insert(id);
+        } else {
+            self.unread_sensors.remove(&id);
+        }
+        value
     }
 
     #[expect(
@@ -225,9 +277,10 @@ impl Runtime {
         changed: &mut bool,
         held: bool,
         alerts_wait: bool,
-    ) -> Vec<(usize, f64)> {
+    ) -> Due {
         self.follow_clock(time);
         let mut due = Vec::new();
+        let mut unread = Vec::new();
         for (index, action) in actions.iter().enumerate() {
             let (Some(runner), Some(state)) = (
                 self.actions.get_mut(index),
@@ -237,8 +290,10 @@ impl Runtime {
             };
             if !action.active {
                 state.high_since = None;
+                state.read_since = None;
                 state.ran_at = None;
                 state.missed = false;
+                state.waiting = None;
                 continue;
             }
             let mut scope = Scope {
@@ -247,15 +302,32 @@ impl Runtime {
                 stored,
                 changed,
                 owner: format!("action/{index}"),
+                read_once: &self.read_once,
+                unread_sensors: &self.unread_sensors,
             };
             let value = runner.step(&action.graph, &mut scope);
             let Some(value) = value.filter(|value| *value > 0.0) else {
                 state.high_since = None;
+                state.read_since = None;
                 state.ran_at = None;
                 state.missed = false;
+                state.waiting = None;
                 continue;
             };
-            let since = *state.high_since.get_or_insert(time);
+            let mut since = *state.high_since.get_or_insert(time);
+            let power = !held && matches!(action.action, Action::Computer { .. });
+            let unread_id = runner.unread().filter(|_| power).map(str::to_string);
+            if runner.unread().is_some() {
+                state.read_since = None;
+            } else {
+                let read_since = *state.read_since.get_or_insert(time);
+                if power {
+                    since = read_since;
+                }
+            }
+            if unread_id.is_none() {
+                state.waiting = None;
+            }
             if time < since + u64::from(action.delay) || (alerts_wait && alerts(&action.action)) {
                 continue;
             }
@@ -271,6 +343,13 @@ impl Runtime {
                 state.missed = true;
             }
             if again && !too_soon {
+                if let Some(id) = unread_id {
+                    if state.waiting.as_ref() != Some(&id) {
+                        unread.push((index, id.clone()));
+                    }
+                    state.waiting = Some(id);
+                    continue;
+                }
                 state.ran_at = Some(time);
                 if !held {
                     state.last_run = Some(time);
@@ -278,7 +357,29 @@ impl Runtime {
                 }
             }
         }
-        due
+        Due { run: due, unread }
+    }
+
+    pub fn note_reads(&mut self, play: &Automation, read: &dyn Fn(&str) -> Option<f64>) {
+        let actions = play.actions.iter().map(|action| &action.graph);
+        let sensors = play.sensors.iter().map(|sensor| &sensor.graph);
+        for graph in actions.chain(sensors) {
+            note_read(&mut self.read_once, graph, read);
+        }
+    }
+
+    pub fn waiting(&self) -> Vec<Option<String>> {
+        if self
+            .action_states
+            .iter()
+            .all(|state| state.waiting.is_none())
+        {
+            return Vec::new();
+        }
+        self.action_states
+            .iter()
+            .map(|state| state.waiting.clone())
+            .collect()
     }
 
     pub fn fired(&self) -> Vec<Option<u64>> {
@@ -348,12 +449,15 @@ impl Runtime {
         clock: Clock,
         read: &dyn Fn(&str) -> Option<f64>,
         processes: &HashSet<String>,
+        active: bool,
     ) -> (Option<u8>, Vec<Option<bool>>) {
         self.follow_clock(time);
         if !profiles.automatic {
             return (None, vec![None; profiles.rules.len()]);
         }
         let rounds_from = *self.rounds_from.get_or_insert(time);
+        let rules_from = *self.rules_from.get_or_insert(time);
+        let mut unread = false;
         let mut wanted = None;
         let mut states = Vec::with_capacity(profiles.rules.len());
         for (rule, since) in profiles.rules.iter().zip(self.rule_since.iter_mut()) {
@@ -366,10 +470,14 @@ impl Runtime {
                         than,
                         to,
                         delay,
-                    } => (
-                        read(value).is_some_and(|reading| test.holds(reading, *than, *to)),
-                        *delay,
-                    ),
+                    } => {
+                        let reading = read(value);
+                        unread |= reading.is_none() && wanted.is_none();
+                        (
+                            reading.is_some_and(|reading| test.holds(reading, *than, *to)),
+                            *delay,
+                        )
+                    }
                     RuleCondition::Process { name, need } => {
                         (need.holds(name, |name| processes.contains(name)), 0)
                     }
@@ -409,6 +517,9 @@ impl Runtime {
             }
         }
         states.resize(profiles.rules.len(), None);
+        if unread && !active && time < rules_from + FIRST_READ_WAIT {
+            return (None, states);
+        }
         (
             Some(wanted.unwrap_or_else(|| profiles.default_or_first())),
             states,

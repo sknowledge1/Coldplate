@@ -10,15 +10,27 @@ pub struct Seen {
     pub firmware_changed: Option<(u16, u16)>,
 }
 
+const LEAP: u32 = 100;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Held {
+    starts: u32,
+    uptime: u32,
+    restarted: bool,
+    other_settings: bool,
+}
+
 pub fn look(
     last: &mut Option<DeviceSeen>,
+    pending: &mut Option<Held>,
     status: &Status,
     written: &dyn Fn(u16) -> bool,
-) -> (Seen, bool) {
+) -> Option<(Seen, bool)> {
     let checksum = status.settings_checksum;
+    let uptime = status.uptime_deciseconds;
     let seen = match last {
         Some(last) => {
-            let restarted = status.starts != last.starts || status.uptime_deciseconds < last.uptime;
+            let restarted = status.starts != last.starts || uptime < last.uptime;
             let other_settings = checksum != last.checksum && (restarted || !written(checksum));
             let firmware_changed = (last.firmware != 0 && last.firmware != status.firmware)
                 .then_some((last.firmware, status.firmware));
@@ -30,20 +42,52 @@ pub fn look(
         }
         None => Seen::default(),
     };
+    let follows = pending.take().filter(|held| {
+        held.starts == status.starts
+            && (held.uptime..=held.uptime.saturating_add(LEAP)).contains(&uptime)
+    });
+    let held = Held {
+        starts: status.starts,
+        uptime,
+        restarted: seen.restarted,
+        other_settings: seen.other_settings,
+    };
+    let confirmed = follows.is_some_and(|before| {
+        if seen.restarted {
+            before.restarted
+        } else {
+            before.other_settings
+        }
+    });
+    if (seen.restarted || seen.other_settings) && !confirmed {
+        *pending = Some(held);
+        return None;
+    }
+    *pending = Some(Held {
+        restarted: false,
+        other_settings: false,
+        ..held
+    });
     let worth_keeping = last.as_ref().is_none_or(|last| {
         last.starts != status.starts
             || last.checksum != checksum
             || last.firmware != status.firmware
     });
-    let notice = last.take().and_then(|last| last.notice);
+    let before = last.take();
+    let uptime = match (&before, follows) {
+        (None, _) => uptime,
+        (Some(_), Some(follows)) if seen.restarted => follows.uptime,
+        (Some(before), Some(follows)) => before.uptime.max(follows.uptime),
+        (Some(before), None) => before.uptime,
+    };
     *last = Some(DeviceSeen {
         starts: status.starts,
-        uptime: status.uptime_deciseconds,
+        uptime,
         checksum,
         firmware: status.firmware,
-        notice,
+        notice: before.and_then(|before| before.notice),
     });
-    (seen, worth_keeping)
+    Some((seen, worth_keeping))
 }
 
 fn leader(settings: &Settings, fan: Fan) -> Option<(Fan, FanMode)> {
@@ -344,17 +388,97 @@ mod tests {
         }
     }
 
+    fn looked(
+        last: &mut Option<DeviceSeen>,
+        pending: &mut Option<Held>,
+        status: &Status,
+        ours: &dyn Fn(u16) -> bool,
+    ) -> (Seen, bool) {
+        look(last, pending, status, ours)
+            .or_else(|| look(last, pending, status, ours))
+            .unwrap()
+    }
+
+    #[test]
+    fn a_restart_or_other_settings_count_only_when_two_reports_in_a_row_show_them() {
+        let ours = |_: u16| false;
+        let (mut last, mut pending) = (None, None);
+        let mut look_at = |status: &Status| look(&mut last, &mut pending, status, &ours);
+        assert_eq!(
+            look_at(&status(4188, 1586, 0x3FF8)),
+            Some((Seen::default(), true))
+        );
+        assert_eq!(look_at(&status(4189, 1596, 0x3FF8)), None);
+        assert_eq!(
+            look_at(&status(4188, 1606, 0x3FF8)),
+            Some((Seen::default(), false))
+        );
+        assert_eq!(look_at(&status(4188, 1616, 0x2222)), None);
+        assert_eq!(
+            look_at(&status(4188, 1626, 0x3FF8)),
+            Some((Seen::default(), false))
+        );
+        assert_eq!(look_at(&status(4189, 10, 0x3FF8)), None);
+        let (seen, keep) = look_at(&status(4189, 20, 0x3FF8)).unwrap();
+        assert!(seen.restarted && !seen.other_settings && keep);
+
+        assert_eq!(
+            look_at(&status(4189, 999_999, 0x3FF8)),
+            Some((Seen::default(), false))
+        );
+        for uptime in [30, 40, 50] {
+            assert_eq!(
+                look_at(&status(4189, uptime, 0x3FF8)),
+                Some((Seen::default(), false))
+            );
+        }
+        assert_eq!(look_at(&status(4189, 60, 0x2222)), None);
+        let (seen, keep) = look_at(&status(4189, 70, 0x3333)).unwrap();
+        assert!(seen.other_settings && !seen.restarted && keep);
+        assert_eq!(look_at(&status(4189, 80, 0x4444)), None);
+        assert_eq!(
+            look_at(&status(4189, 90, 0x3333)),
+            Some((Seen::default(), false))
+        );
+        assert_eq!(look_at(&status(4190, 5, 0x3333)), None);
+        assert_eq!(look_at(&status(4189, 110, 0x5555)), None);
+        assert_eq!(look_at(&status(4191, 5, 0x3333)), None);
+        assert_eq!(
+            look_at(&status(4189, 120, 0x3333)),
+            Some((Seen::default(), false))
+        );
+
+        assert_eq!(
+            look_at(&status(4189, 36_120, 0x3333)),
+            Some((Seen::default(), false))
+        );
+        assert_eq!(
+            look_at(&status(4189, 36_130, 0x3333)),
+            Some((Seen::default(), false))
+        );
+        assert_eq!(look_at(&status(4189, 36_000, 0x3333)), None);
+        let (seen, _) = look_at(&status(4189, 36_010, 0x3333)).unwrap();
+        assert!(seen.restarted);
+        for uptime in [36_020, 36_070, 36_030, 36_040] {
+            assert_eq!(
+                look_at(&status(4189, uptime, 0x3333)),
+                Some((Seen::default(), false))
+            );
+        }
+        assert_eq!(last.unwrap().starts, 4189);
+    }
+
     #[test]
     fn a_changed_firmware_number_is_reported_and_kept_but_is_no_restart_by_itself() {
         let ours = |_: u16| false;
-        let mut last = None;
-        look(&mut last, &on_firmware(0, 4188, 10), &ours);
-        let (seen, keep) = look(&mut last, &on_firmware(1020, 4188, 20), &ours);
+        let (mut last, mut pending) = (None, None);
+        looked(&mut last, &mut pending, &on_firmware(0, 4188, 10), &ours);
+        let (seen, keep) = looked(&mut last, &mut pending, &on_firmware(1020, 4188, 20), &ours);
         assert_eq!((seen, keep), (Seen::default(), true));
         assert_eq!(last.as_ref().unwrap().firmware, 1020);
-        let (seen, keep) = look(&mut last, &on_firmware(1020, 4188, 30), &ours);
+        let (seen, keep) = looked(&mut last, &mut pending, &on_firmware(1020, 4188, 30), &ours);
         assert_eq!((seen, keep), (Seen::default(), false));
-        let (seen, keep) = look(&mut last, &on_firmware(1021, 4188, 40), &ours);
+        let (seen, keep) = looked(&mut last, &mut pending, &on_firmware(1021, 4188, 40), &ours);
         assert_eq!(
             (seen, keep),
             (
@@ -365,34 +489,34 @@ mod tests {
                 true
             )
         );
-        let (seen, _) = look(&mut last, &on_firmware(1021, 4189, 5), &ours);
+        let (seen, _) = looked(&mut last, &mut pending, &on_firmware(1021, 4189, 5), &ours);
         assert!(seen.restarted && seen.firmware_changed.is_none());
     }
 
     #[test]
     fn a_restart_and_settings_from_elsewhere_are_told_apart_from_coldplates_own_writes() {
         let ours = |checksum: u16| checksum == 0x1111;
-        let mut last = None;
-        let (seen, keep) = look(&mut last, &status(4188, 1586, 0x3FF8), &ours);
+        let (mut last, mut pending) = (None, None);
+        let (seen, keep) = looked(&mut last, &mut pending, &status(4188, 1586, 0x3FF8), &ours);
         assert_eq!((seen, keep), (Seen::default(), true));
-        let (seen, keep) = look(&mut last, &status(4188, 1596, 0x3FF8), &ours);
+        let (seen, keep) = looked(&mut last, &mut pending, &status(4188, 1596, 0x3FF8), &ours);
         assert_eq!((seen, keep), (Seen::default(), false));
-        let (seen, keep) = look(&mut last, &status(4188, 1596, 0x3FF8), &ours);
+        let (seen, keep) = looked(&mut last, &mut pending, &status(4188, 1596, 0x3FF8), &ours);
         assert_eq!((seen, keep), (Seen::default(), false));
-        let (seen, keep) = look(&mut last, &status(4188, 1606, 0x1111), &ours);
+        let (seen, keep) = looked(&mut last, &mut pending, &status(4188, 1606, 0x1111), &ours);
         assert_eq!((seen, keep), (Seen::default(), true));
-        let (seen, _) = look(&mut last, &status(4188, 1616, 0x2222), &ours);
+        let (seen, _) = looked(&mut last, &mut pending, &status(4188, 1616, 0x2222), &ours);
         assert!(seen.other_settings && !seen.restarted);
-        let (seen, _) = look(&mut last, &status(4189, 21, 0x2222), &ours);
+        let (seen, _) = looked(&mut last, &mut pending, &status(4189, 21, 0x2222), &ours);
         assert!(seen.restarted && !seen.other_settings);
-        let (seen, _) = look(&mut last, &status(4192, 2990, 0x32E3), &ours);
+        let (seen, _) = looked(&mut last, &mut pending, &status(4192, 2990, 0x32E3), &ours);
         assert!(seen.restarted && seen.other_settings);
-        look(&mut last, &status(4192, 3000, 0x1111), &ours);
-        let (seen, _) = look(&mut last, &status(4193, 10, 0x2222), &ours);
+        looked(&mut last, &mut pending, &status(4192, 3000, 0x1111), &ours);
+        let (seen, _) = looked(&mut last, &mut pending, &status(4193, 10, 0x2222), &ours);
         assert!(seen.restarted && seen.other_settings);
-        let (seen, _) = look(&mut last, &status(4194, 10, 0x1111), &ours);
+        let (seen, _) = looked(&mut last, &mut pending, &status(4194, 10, 0x1111), &ours);
         assert!(seen.restarted && seen.other_settings);
-        let (seen, _) = look(&mut last, &status(4194, 5, 0x1111), &ours);
+        let (seen, _) = looked(&mut last, &mut pending, &status(4194, 5, 0x1111), &ours);
         assert!(seen.restarted && !seen.other_settings);
         last.as_mut().unwrap().notice = Some(coldplate_ipc::ChangedNotice {
             restarted: true,
@@ -401,7 +525,7 @@ mod tests {
             pumps: Vec::new(),
             firmware: None,
         });
-        look(&mut last, &status(4194, 15, 0x1111), &ours);
+        looked(&mut last, &mut pending, &status(4194, 15, 0x1111), &ours);
         assert!(last.unwrap().notice.is_some());
     }
 }

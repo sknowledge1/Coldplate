@@ -328,8 +328,15 @@ settings. The service keeps these per serial number in its state
   a suspend that cuts the device's power. After waking nothing else is
   needed: a device that lost power has started again. The checks above then
   compare all its settings with the profile, RGBpx included. Alerting
-  output actions wait for a while after waking; see
-  `docs/automation-behaviour.md`.
+  output actions wait for a while after waking and after a service start;
+  see `docs/automation-behaviour.md`.
+
+| What the watch counts | When |
+|---|---|
+| A start or other settings | only when two status reports in a row show it: a start with the same start count, other settings with checksums Coldplate did not write. A real start is handled a second later. A higher uptime is kept only when the next report follows it |
+| Other settings while those in force are Coldplate's own | nothing. The status checksum can show the settings from before a write; see the `0x0F` row in `docs/devices/octo-protocol.md` |
+| Other settings again while the question waits, or with "Do nothing" | the question is updated. The event log says it once, until Coldplate writes, its own settings are back, the question is answered or the device starts again. A pump that could run lower than first said is said again |
+| A failed read of settings and names, every 5 s | the next is tried 5 s later; the third failure in a row loses the device. Neither is taken unless both reads succeed |
 
 ## How Coldplate handles the OCTO's features
 

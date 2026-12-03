@@ -149,6 +149,9 @@ The window shows their kernel readings, but no settings pages yet.
 | Switching between them while both run; only one service drives the device | ✅ | Settings unchanged byte for byte after each switch |
 | The package not chosen starts no service, and its `coldplatectl` refuses writes | ✅ | Start at login not tried |
 | A second service, with the choice file missing, never takes the device and runs no automation | ✅ | |
+| A shutdown or restart action waits until every value it reads has been read once since the service started; the event log and the action's page say so | 🧪 | Unit tests; not tried with the OCTO unplugged |
+| At a start the rules wait up to 10 s for a value they compare that is not read yet, so no other profile is loaded first | 🧪 | Unit tests |
+| Alert actions wait the alert delay (15 s, set on the Service page) after each service start | 🧪 | Unit tests |
 
 ## Ideas from other projects
 

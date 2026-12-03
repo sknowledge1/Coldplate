@@ -13,8 +13,9 @@ use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
     AccountKind, Accounts, Action, ChangedNotice, Deed, DeviceInfo, Event, ExportFormat, ExportSet,
     FanOverride, GlobalProfiles, HostSensorInfo, Hotkey, InputControl, InputValue, LOG_INTERVAL,
-    LOG_KEEP, LogSet, LogState, OutputAction, Payload, Power, ProblemKind, Request, RestartChoice,
-    Sample, SeenDevice, SensorScaling, ServiceSettings, Unit, VirtualSensor, hex, i18n,
+    LOG_KEEP, LogSet, LogState, OutputAction, Payload, Power, ProblemKind, PumpFloor, Request,
+    RestartChoice, Sample, SeenDevice, SensorScaling, ServiceSettings, Unit, VirtualSensor, hex,
+    i18n,
 };
 use coldplate_proto::octo::{
     FIRST_STRIP_CHANNEL, Fan, MAX_NAME_LEN, NameSlot, Names, OVERRIDE_CHANNELS, Override,
@@ -48,11 +49,12 @@ const MOST_DEEDS: usize = 16;
 const SHUTDOWN_GUARD: u64 = 600;
 const SHUTDOWN_STREAK: u32 = 3;
 const MAINTENANCE_HOLD: u64 = 60;
-const SLEEP_GAP: u64 = 5;
+pub(crate) const SLEEP_GAP: u64 = 5;
 const PUT_BACK_LIMIT: usize = 3;
 const WRITTEN_KEPT: usize = 64;
 const PUT_BACK_SPAN: Duration = Duration::from_secs(600);
 const FOREIGN_NOTE_GAP: Duration = Duration::from_secs(60);
+const REFRESH_TRIES: u8 = 3;
 const VIRTUAL_LIMIT: f64 = 9.0e15;
 const SOFTWARE_SOURCE_FIRST: i32 = 5;
 
@@ -89,6 +91,7 @@ struct Device {
     names: Names,
     profiles: ProfileStore,
     written: VecDeque<u16>,
+    told: Option<Vec<PumpFloor>>,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -158,6 +161,8 @@ pub struct Session {
     rediscover: bool,
     fresh: bool,
     reopen: bool,
+    restart_pending: Option<guard::Held>,
+    refresh_failures: u8,
     put_backs: VecDeque<Instant>,
     foreign_noted: Option<Instant>,
     exporting: Vec<(std::path::PathBuf, std::thread::JoinHandle<io::Result<()>>)>,
@@ -459,6 +464,8 @@ impl Session {
             rediscover: false,
             fresh: false,
             reopen: false,
+            restart_pending: None,
+            refresh_failures: 0,
             put_backs: VecDeque::new(),
             foreign_noted: None,
             exporting: Vec::new(),
@@ -1821,6 +1828,46 @@ impl Session {
         Ok(events)
     }
 
+    fn note_unread(&mut self, index: usize, id: &str) {
+        let Some(action) = self.config.play.actions.get(index) else {
+            return;
+        };
+        let Action::Computer { what } = action.action else {
+            return;
+        };
+        let name = in_quotes(&action.name);
+        let value = self
+            .readings_of(&[id.to_string()])
+            .first()
+            .map(|(info, _)| info.title.clone())
+            .filter(|title| !title.is_empty())
+            .unwrap_or_else(|| id.to_string());
+        let value = in_quotes(&value);
+        let line = match what {
+            // i18n: a line of the event log; {0} is the name of the action, {1} the name of the value it reads
+            Power::ShutDown => trf(
+                "Output action {0} would shut the computer down, but {1} has not been read since the service started.",
+                &[&name, &value],
+            ),
+            // i18n: a line of the event log; {0} is the name of the action, {1} the name of the value it reads
+            Power::Restart => trf(
+                "Output action {0} would restart the computer, but {1} has not been read since the service started.",
+                &[&name, &value],
+            ),
+            // i18n: a line of the event log; {0} is the name of the action, {1} the name of the value it reads
+            Power::Suspend => trf(
+                "Output action {0} would suspend the computer, but {1} has not been read since the service started.",
+                &[&name, &value],
+            ),
+            // i18n: a line of the event log; {0} is the name of the action, {1} the name of the value it reads
+            Power::Hibernate => trf(
+                "Output action {0} would hibernate the computer, but {1} has not been read since the service started.",
+                &[&name, &value],
+            ),
+        };
+        self.outputs.note(&line);
+    }
+
     fn run_action(
         &mut self,
         index: usize,
@@ -2451,10 +2498,13 @@ impl Session {
             names,
             profiles,
             written,
+            told: None,
         });
         self.save_at = save_at;
         self.fresh = true;
         self.reopen = false;
+        self.restart_pending = None;
+        self.refresh_failures = 0;
         self.mark_named_pumps();
         Ok(self.device_events())
     }
@@ -2474,14 +2524,34 @@ impl Session {
     }
 
     pub fn refresh(&mut self, port: &mut dyn Port) -> Result<Vec<Event>, DeviceError> {
+        if self.device.is_none() || self.save_at.is_some() || self.listening.pending() {
+            return Ok(Vec::new());
+        }
+        let read = port
+            .read_settings()
+            .and_then(|settings| Ok((settings, port.read_names()?)));
+        let (settings, names) = match read {
+            Ok(both) => both,
+            Err(error) => {
+                self.refresh_failures = self.refresh_failures.saturating_add(1);
+                if self.refresh_failures >= REFRESH_TRIES {
+                    return Err(error);
+                }
+                if self.refresh_failures == 1 {
+                    // i18n: a line of the event log; {0} says what went wrong
+                    self.events.note(&trf(
+                        "Reading the OCTO's settings and names failed: {0}. Coldplate tries again; the third failure in a row loses the device.",
+                        &[&error],
+                    ));
+                }
+                return Ok(Vec::new());
+            }
+        };
+        self.refresh_failures = 0;
         let Some(device) = self.device.as_mut() else {
             return Ok(Vec::new());
         };
-        if self.save_at.is_some() || self.listening.pending() {
-            return Ok(Vec::new());
-        }
         let mut events = Vec::new();
-        let settings = port.read_settings()?;
         let mut differences = 0;
         if settings != device.settings {
             differences = settings.differences(&device.settings).len().max(1);
@@ -2491,7 +2561,6 @@ impl Session {
             });
             events.push(Self::profiles_event(device));
         }
-        let names = port.read_names()?;
         if names != device.names {
             device.names = names;
             events.push(Event::Names {
@@ -2611,9 +2680,12 @@ impl Session {
     }
 
     fn set_changed_notice(&mut self, notice: Option<ChangedNotice>, now: Instant) -> Vec<Event> {
-        let Some(device) = &self.device else {
+        let Some(device) = self.device.as_mut() else {
             return Vec::new();
         };
+        if notice.is_none() {
+            device.told = None;
+        }
         let seen = self
             .state
             .stored
@@ -2693,9 +2765,13 @@ impl Session {
         };
         let serial = device.info.serial.clone();
         let mut last = self.state.stored.devices.get(&serial).cloned();
-        let (seen, keep) = guard::look(&mut last, status, &|checksum| {
-            device.written.contains(&checksum)
-        });
+        let Some((seen, keep)) =
+            guard::look(&mut last, &mut self.restart_pending, status, &|checksum| {
+                device.written.contains(&checksum)
+            })
+        else {
+            return Ok(Vec::new());
+        };
         if let Some(device) = self.device.as_mut()
             && let Some(shown) = device
                 .written
@@ -2705,8 +2781,17 @@ impl Session {
             device.written.drain(..shown);
         }
         let mut events = Vec::new();
+        let mut seen = seen;
         if seen.restarted || seen.other_settings {
             events.extend(self.read_again(port)?);
+        }
+        if let Some(device) = self.device.as_mut()
+            && !seen.restarted
+            && seen.other_settings
+            && device.written.contains(&device.settings.checksum())
+        {
+            seen.other_settings = false;
+            device.told = None;
         }
         if let Some(last) = last {
             self.state.stored.devices.insert(serial, last);
@@ -2813,7 +2898,25 @@ impl Session {
                 .map(|fan| names.get(NameSlot::Fan(fan)))
                 .unwrap_or_default()
         };
+        let waiting = self.changed_notice().is_some();
+        let told_already = device
+            .told
+            .as_ref()
+            .is_some_and(|told| notice.pumps.iter().all(|pump| told.contains(pump)));
+        if !restarted
+            && told_already
+            && (waiting || self.config.service.restart == RestartChoice::Nothing)
+        {
+            return if waiting {
+                self.set_changed_notice(Some(notice), now)
+            } else {
+                Vec::new()
+            };
+        }
         let mut said = notice.text(&name);
+        if let Some(device) = self.device.as_mut() {
+            device.told = Some(notice.pumps.clone());
+        }
         if let Some(programs) = self.other_writers(port) {
             said = format!("{said} {programs}");
         }
@@ -3445,6 +3548,7 @@ impl Session {
                 device.written.pop_front();
             }
             device.settings = settings;
+            device.told = None;
         }
         Ok(Self::settings_events(device))
     }
@@ -3532,7 +3636,18 @@ impl Session {
                 _ => {}
             }
         }
-        self.started.get_or_insert(time);
+        if self.started.is_none() {
+            self.started = Some(time);
+            let hold = self.config.service.wake_hold;
+            self.alerts_from = Some(time + u64::from(hold));
+            if hold > 0 {
+                // i18n: a line of the event log; {0} is a number of seconds
+                self.events.note(&trf(
+                    "Output actions that alert wait {0} s after the service started.",
+                    &[&hold],
+                ));
+            }
+        }
         let status = report.and_then(|report| Status::parse(report).ok());
         self.note_failures();
 
@@ -3553,16 +3668,21 @@ impl Session {
             i64::from(self.active_profile) * 100
         }));
 
-        if std::mem::take(&mut self.hold_from_next) {
-            self.hold_until = Some(time + MAINTENANCE_HOLD);
-        }
-        let slept = self
-            .history
-            .back()
-            .is_some_and(|last| time > last.time + SLEEP_GAP);
+        let last = self.history.back().map(|last| last.time);
+        let slept = last.is_some_and(|last| time > last + SLEEP_GAP);
         if self.asleep && slept {
             self.asleep = false;
             self.woke = true;
+        }
+        if let Some(last) = last
+            && (slept || time <= last)
+        {
+            let follow = |at: u64| (at + time).saturating_sub(last + 1);
+            self.alerts_from = self.alerts_from.map(follow);
+            self.hold_until = self.hold_until.map(follow);
+        }
+        if std::mem::take(&mut self.hold_from_next) {
+            self.hold_until = Some(time + MAINTENANCE_HOLD);
         }
         if std::mem::take(&mut self.woke) {
             self.alerts_from = Some(time + u64::from(self.config.service.wake_hold));
@@ -3717,6 +3837,13 @@ impl Session {
                     .note(&trf("Cannot switch profile: {0}", &[&message])),
             }
         }
+        {
+            let read = |id: &str| {
+                Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                    .and_then(|source| source.read(status.as_ref(), &host))
+            };
+            self.runtime.note_reads(&self.config.play, &read);
+        }
         if running.outputs {
             let held = self.hold_until.is_some_and(|until| time < until);
             let alerts_wait = self.asleep || self.alerts_from.is_some_and(|from| time < from);
@@ -3736,8 +3863,11 @@ impl Session {
                     alerts_wait,
                 )
             };
-            let any_ran = !due.is_empty();
-            for (index, value) in due {
+            for (index, id) in due.unread {
+                self.note_unread(index, &id);
+            }
+            let any_ran = !due.run.is_empty();
+            for (index, value) in due.run {
                 events.extend(self.run_action(index, value, time, lend(&mut port), now));
             }
             if any_ran {
@@ -3756,6 +3886,7 @@ impl Session {
                     self.doer.clock(),
                     &read,
                     &processes,
+                    self.active_profile != 0,
                 )
             };
             if met != self.rules_met {
@@ -3804,7 +3935,18 @@ impl Session {
         events.insert(0, Event::Sample(sample));
         if !self.config.play.sensors.is_empty() || !self.config.play.actions.is_empty() {
             let (sensors, actions) = self.runtime.block_values();
-            events.insert(1, Event::Blocks { sensors, actions });
+            events.insert(
+                1,
+                Event::Blocks {
+                    sensors,
+                    actions,
+                    waiting: if running.outputs {
+                        self.runtime.waiting()
+                    } else {
+                        Vec::new()
+                    },
+                },
+            );
         }
         Ok(events)
     }
@@ -4141,6 +4283,7 @@ mod tests {
     use std::time::Duration;
 
     use coldplate_ipc::SettingChange;
+    use coldplate_ipc::graph::{Block, Graph, Input, Kind};
     use coldplate_ipc::{Category, MailAccount, MqttAccount};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::{
@@ -5087,6 +5230,296 @@ mod tests {
         assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
     }
 
+    fn shutting_down(name: &str, graph: Graph) -> OutputAction {
+        OutputAction {
+            name: name.into(),
+            active: true,
+            graph,
+            action: Action::Computer {
+                what: Power::ShutDown,
+            },
+            category: Category::Information,
+            delay: 0,
+            limit: 0,
+            repeat: 0,
+            log: false,
+        }
+    }
+
+    fn graph_of(blocks: Vec<Block>) -> Graph {
+        let mut graph = Graph::empty();
+        let first = blocks.first().map_or(0, |block| block.id);
+        graph.blocks.extend(blocks);
+        graph.blocks[0].set_input(0, Input::From { from: first });
+        graph
+    }
+
+    fn reading(id: u32, value: &str) -> Block {
+        Block::new(
+            id,
+            Kind::Source {
+                value: value.into(),
+                fallback_seconds: 10,
+                fallback: 100.0,
+                test_value: 100.0,
+                test_seconds: 2,
+            },
+            0.0,
+            0.0,
+        )
+    }
+
+    fn above_60(id: u32, from: u32) -> Block {
+        let mut block = Block::new(id, Kind::Greater, 0.0, 0.0);
+        block.set_input(0, Input::From { from });
+        block.set_input(1, Input::Fixed(60.0));
+        block
+    }
+
+    #[test]
+    fn a_shutdown_action_waits_the_alert_delay_after_the_service_starts() {
+        for resumed in [10_008, 10_008 - 3600, 10_008 + 3600] {
+            let mut f = fixture();
+            let always = graph_of(vec![Block::new(2, Kind::Constant { value: 1.0 }, 0.0, 0.0)]);
+            let outcome = handle(
+                &mut f,
+                Request::SetActions {
+                    actions: vec![shutting_down("Always", always)],
+                },
+            );
+            assert_eq!(outcome.reply, [Event::Done]);
+            let hold = u64::from(f.session.config.service.wake_hold);
+            assert_eq!(hold, 15);
+            for second in 0..8 {
+                sample_report(&mut f, 10_000 + second, &status_report());
+            }
+            let due = resumed + hold - 8;
+            for time in resumed..due {
+                sample_report(&mut f, time, &status_report());
+            }
+            assert!(f.done.borrow().is_empty(), "{:?}", f.done.borrow());
+            sample_report(&mut f, due, &status_report());
+            assert_eq!(*f.done.borrow(), ["power ShutDown"]);
+            let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+            assert!(
+                log.contains("Output actions that alert wait 15 s after the service started."),
+                "{log}"
+            );
+        }
+    }
+
+    #[test]
+    fn after_maintenance_mode_a_shutdown_action_waits_a_minute_whichever_way_the_clock_steps() {
+        let water = |f: &mut Fixture, time: u64, hundredths: i16| {
+            f.session
+                .sample(
+                    time,
+                    Some(&status_with_water(hundredths)),
+                    vec![None; 4],
+                    Some(&mut f.port),
+                )
+                .unwrap();
+        };
+        for resumed in [20_008, 20_008 - 3600, 20_008 + 3600] {
+            for warm_after in [MAINTENANCE_HOLD - 9, MAINTENANCE_HOLD - 8] {
+                let mut f = fixture();
+                let warm = graph_of(vec![above_60(3, 2), reading(2, "octo/sensor1")]);
+                let outcome = handle(
+                    &mut f,
+                    Request::SetActions {
+                        actions: vec![shutting_down("Too warm", warm)],
+                    },
+                );
+                assert_eq!(outcome.reply, [Event::Done]);
+                for time in 19_970..20_000 {
+                    water(&mut f, time, 3400);
+                }
+                let mut service = f.session.config.service.clone();
+                service.maintenance = true;
+                handle(
+                    &mut f,
+                    Request::SetService {
+                        settings: service.clone(),
+                    },
+                );
+                service.maintenance = false;
+                handle(&mut f, Request::SetService { settings: service });
+                for time in 20_000..20_008 {
+                    water(&mut f, time, 3400);
+                }
+                for time in resumed..resumed + warm_after {
+                    water(&mut f, time, 3400);
+                }
+                assert!(f.done.borrow().is_empty(), "{:?}", f.done.borrow());
+                water(&mut f, resumed + warm_after, 6500);
+                let ran = !f.done.borrow().is_empty();
+                assert_eq!(
+                    ran,
+                    warm_after == MAINTENANCE_HOLD - 8,
+                    "{resumed} {warm_after}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_shutdown_action_does_not_run_on_a_value_never_read_since_the_service_started() {
+        for delay in [0, 20] {
+            let mut f = fixture();
+            let sensor = VirtualSensor {
+                id: "water".into(),
+                name: "Water".into(),
+                active: true,
+                unit: Unit::Celsius,
+                keep: false,
+                graph: graph_of(vec![reading(2, "octo/sensor1")]),
+            };
+            let outcome = handle(
+                &mut f,
+                Request::SetVirtualSensors {
+                    sensors: vec![sensor],
+                },
+            );
+            assert_eq!(outcome.reply, [Event::Done]);
+            let direct = graph_of(vec![above_60(3, 2), reading(2, "octo/sensor1")]);
+            let through = graph_of(vec![above_60(3, 2), reading(2, "host/virtual/water")]);
+            let mut actions = vec![
+                shutting_down("Too warm", direct),
+                shutting_down("Too warm by the sensor", through),
+            ];
+            for action in &mut actions {
+                action.delay = delay;
+            }
+            let outcome = handle(&mut f, Request::SetActions { actions });
+            assert_eq!(outcome.reply, [Event::Done]);
+            for second in 0..40 {
+                f.session
+                    .sample(1000 + second, None, vec![None; 4], None)
+                    .unwrap();
+            }
+            assert!(f.done.borrow().is_empty(), "{:?}", f.done.borrow());
+            let log = fs::read_to_string(f.session.data_dir.join("events-outputs.log")).unwrap();
+            let held = |name: &str, value: &str| {
+                format!(
+                    "Output action \"{name}\" would shut the computer down, but \"{value}\" has not been read since the service started."
+                )
+            };
+            assert_eq!(
+                log.matches(&held("Too warm", "octo/sensor1")).count(),
+                1,
+                "{log}"
+            );
+            assert_eq!(
+                log.matches(&held("Too warm by the sensor", "Water"))
+                    .count(),
+                1,
+                "{log}"
+            );
+
+            let water = |f: &mut Fixture, time: u64, hundredths: i16| {
+                f.session
+                    .sample(
+                        time,
+                        Some(&status_with_water(hundredths)),
+                        vec![None; 4],
+                        Some(&mut f.port),
+                    )
+                    .unwrap();
+            };
+            let mut first = 1040;
+            if delay == 0 {
+                water(&mut f, first, 3400);
+                assert!(f.done.borrow().is_empty(), "{:?}", f.done.borrow());
+                first += 1;
+            }
+            let due = first + u64::from(delay);
+            for time in first..due {
+                water(&mut f, time, 6500);
+            }
+            assert!(f.done.borrow().is_empty(), "{delay}: {:?}", f.done.borrow());
+            water(&mut f, due, 6500);
+            assert_eq!(*f.done.borrow(), ["power ShutDown", "power ShutDown"]);
+        }
+    }
+
+    fn rule_on_load(profile: u8) -> coldplate_ipc::AutoRule {
+        coldplate_ipc::AutoRule {
+            profile,
+            conditions: vec![coldplate_ipc::RuleCondition::Compare {
+                value: "host/cpu/load".into(),
+                test: coldplate_ipc::Compare::Greater,
+                than: 50.0,
+                to: 0.0,
+                delay: 0,
+            }],
+        }
+    }
+
+    #[test]
+    fn at_a_start_the_rules_wait_for_a_value_not_yet_read_before_they_load_a_profile() {
+        let start = |f: &mut Fixture| {
+            let mut profiles = GlobalProfiles::default();
+            profiles.profiles[0].actions = vec![device_profile(4)];
+            profiles.profiles[1].actions = vec![device_profile(3)];
+            profiles.automatic = true;
+            profiles.rules = vec![rule_on_load(2)];
+            handle(f, Request::SetGlobalProfiles { profiles });
+            f.port.log.clear();
+        };
+        let load = |percent: Option<i64>| vec![None, None, percent, None];
+
+        let mut f = fixture();
+        start(&mut f);
+        f.session
+            .sample(1000, Some(&status_report()), load(None), Some(&mut f.port))
+            .unwrap();
+        assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+        f.session
+            .sample(
+                1001,
+                Some(&status_report()),
+                load(Some(8000)),
+                Some(&mut f.port),
+            )
+            .unwrap();
+        assert_eq!(f.port.log, ["write settings"]);
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
+        assert_eq!(f.session.active_profile, 2);
+
+        let mut f = fixture();
+        start(&mut f);
+        for second in 0..10 {
+            f.session
+                .sample(
+                    1000 + second,
+                    Some(&status_report()),
+                    load(None),
+                    Some(&mut f.port),
+                )
+                .unwrap();
+        }
+        assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+        f.session
+            .sample(1010, Some(&status_report()), load(None), Some(&mut f.port))
+            .unwrap();
+        assert_eq!(f.port.log, ["write settings"]);
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), 4);
+        assert_eq!(f.session.active_profile, 1);
+
+        let mut f = fixture();
+        start(&mut f);
+        for time in (1000..1004).chain(5000..5006) {
+            f.session
+                .sample(time, Some(&status_report()), load(None), Some(&mut f.port))
+                .unwrap();
+        }
+        assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+        f.session
+            .sample(5006, Some(&status_report()), load(None), Some(&mut f.port))
+            .unwrap();
+        assert_eq!(f.port.log, ["write settings"]);
+    }
+
     fn status_holding(overrides: &[Override; OVERRIDE_CHANNELS]) -> Vec<u8> {
         let mut report = status_with_water(3400);
         for (index, one) in overrides.iter().enumerate() {
@@ -5480,6 +5913,12 @@ mod tests {
             .unwrap()
     }
 
+    fn sample_change(f: &mut Fixture, time: u64, report: &[u8]) -> Vec<Event> {
+        let held = sample_report(f, time, report);
+        assert_eq!(notice_in(&held), None, "one report is not enough");
+        sample_report(f, time, &later(report, 1, None))
+    }
+
     fn pump() -> Fan {
         Fan::from_number(7).unwrap()
     }
@@ -5531,7 +5970,7 @@ mod tests {
 
         f.port.settings = older.clone();
         let writes = f.port.log.len();
-        let events = sample_report(&mut f, 3, &after_restart());
+        let events = sample_change(&mut f, 3, &after_restart());
         assert!(events.contains(&Event::Settings {
             report: hex::encode(older.as_report()),
         }));
@@ -5609,7 +6048,7 @@ mod tests {
         f.port.names.set(NameSlot::Fan(pump()), "Fan 7").unwrap();
         let fan = |number| Fan::from_number(number).unwrap();
         f.port.names.set(NameSlot::Fan(fan(5)), "Pump 2").unwrap();
-        let events = sample_report(&mut f, 2, &after_restart());
+        let events = sample_change(&mut f, 2, &after_restart());
         let notice = notice_in(&events).flatten().expect("the user is asked");
         assert_eq!(
             notice.pumps,
@@ -5657,7 +6096,7 @@ mod tests {
         let older = pump_kept_in_profile_1(&mut f);
         sample_report(&mut f, 1, &before_restart());
         f.port.settings = older.clone();
-        sample_report(&mut f, 2, &after_restart());
+        sample_change(&mut f, 2, &after_restart());
         let writes = f.port.log.len();
         let outcome = handle(&mut f, Request::KeepDeviceSettings);
         assert_eq!(outcome.reply, [Event::Done]);
@@ -5682,7 +6121,7 @@ mod tests {
             let older = pump_kept_in_profile_1(&mut f);
             sample_report(&mut f, 1, &before_restart());
             f.port.settings = older.clone();
-            let events = sample_report(&mut f, 2, &after_restart());
+            let events = sample_change(&mut f, 2, &after_restart());
             let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
             assert!(log.contains("came up with other settings"), "{log}");
             assert_eq!(notice_in(&f.session.snapshot()), Some(None), "{choice:?}");
@@ -5718,7 +6157,7 @@ mod tests {
         sample_report(&mut f, 1, &with_firmware(1020));
         f.port.settings = older;
         let writes = f.port.log.len();
-        sample_report(&mut f, 2, &after_restart());
+        sample_change(&mut f, 2, &after_restart());
         assert!(f.port.log.len() > writes);
         assert_eq!(f.port.log[writes], "write settings");
         assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
@@ -5751,7 +6190,7 @@ mod tests {
             .tick(Some(&mut f.port), Instant::now() + SAVE_DELAY)
             .unwrap();
         f.port.settings = older;
-        sample_report(&mut f, 2, &after_restart());
+        sample_change(&mut f, 2, &after_restart());
         assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
         assert!(f.session.take_reopen());
         let put_back = f.port.settings.checksum();
@@ -5779,9 +6218,10 @@ mod tests {
         sample_report(&mut f, 1, &before_restart());
         f.port.settings = older;
         f.port.fail_reads = true;
+        sample_report(&mut f, 2, &after_restart());
         let failed = f.session.sample(
             2,
-            Some(&after_restart()),
+            Some(&later(&after_restart(), 1, None)),
             vec![Some(4000); 4],
             Some(&mut f.port),
         );
@@ -5789,9 +6229,30 @@ mod tests {
         f.session.disconnected();
         f.port.fail_reads = false;
         f.session.connected(&mut f.port, octo()).unwrap();
-        let events = sample_report(&mut f, 3, &later(&after_restart(), 1, None));
+        let events = sample_change(&mut f, 3, &later(&after_restart(), 2, None));
         let notice = notice_in(&events).flatten().expect("the user is asked");
         assert!(notice.restarted);
+    }
+
+    #[test]
+    fn one_failed_periodic_read_keeps_the_device_and_the_next_second_sends_only_the_values() {
+        let mut f = fixture();
+        feed(&mut f, 1, "hwmon/cpu/temp1");
+        sample_report(&mut f, 1, &before_restart());
+        f.session.save_at = None;
+        f.port.fail_reads = true;
+        assert_eq!(f.session.refresh(&mut f.port).unwrap(), []);
+        f.port.fail_reads = false;
+        let (log, sent, overrides) = (f.port.log.len(), f.port.sent.len(), f.port.overrides.len());
+        sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+        assert_eq!(f.port.log.len(), log);
+        assert_eq!(f.port.overrides.len(), overrides);
+        assert_eq!(f.port.sent.len(), sent + 1);
+        let events = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        assert!(
+            events.contains("Reading the OCTO's settings and names failed"),
+            "{events}"
+        );
     }
 
     #[test]
@@ -5808,10 +6269,10 @@ mod tests {
                 .set(Setting::PowerPreset(pump()), 1000 + 100 * round as i32)
                 .unwrap();
             f.port.settings = theirs.clone();
-            let events = sample_report(
+            let events = sample_change(
                 &mut f,
                 u64::from(round) + 1,
-                &later(&before_restart(), round, Some(theirs.checksum())),
+                &later(&before_restart(), 2 * round, Some(theirs.checksum())),
             );
             if round <= 3 {
                 assert_eq!(
@@ -5838,10 +6299,10 @@ mod tests {
                 .set(Setting::PowerPreset(pump()), 1000 + 100 * round as i32)
                 .unwrap();
             f.port.settings = theirs.clone();
-            let events = sample_report(
+            let events = sample_change(
                 &mut f,
                 u64::from(round) + 1,
-                &later(&before_restart(), round, Some(theirs.checksum())),
+                &later(&before_restart(), 2 * round, Some(theirs.checksum())),
             );
             assert_eq!(f.port.settings, theirs, "round {round}: not written");
             assert!(notice_in(&events).flatten().is_some(), "round {round}");
@@ -5856,11 +6317,11 @@ mod tests {
         let mut f = fixture();
         sample_report(&mut f, 1, &before_restart());
         let same = later(&after_restart(), 0, Some(0x3FF8));
-        let events = sample_report(&mut f, 2, &same);
+        let events = sample_change(&mut f, 2, &same);
         assert_eq!(notice_in(&events), None);
         let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
         assert!(log.contains("The OCTO started again (start 4192)"), "{log}");
-        let events = sample_report(&mut f, 3, &later(&same, 1, Some(0x1234)));
+        let events = sample_change(&mut f, 3, &later(&same, 2, Some(0x1234)));
         assert_eq!(notice_in(&events), None);
         assert!(f.done.borrow().is_empty());
         let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
@@ -5883,7 +6344,7 @@ mod tests {
             VecDeque::from([second])
         );
         f.port.settings = first.clone();
-        let events = sample_report(
+        let events = sample_change(
             &mut f,
             3,
             &later(&before_restart(), 2, Some(first.checksum())),
@@ -5902,7 +6363,7 @@ mod tests {
         let mut theirs = f.port.settings.clone();
         theirs.set(Setting::PowerPreset(pump()), 1000).unwrap();
         f.port.settings = theirs.clone();
-        let events = sample_report(
+        let events = sample_change(
             &mut f,
             3,
             &later(&before_restart(), 2, Some(theirs.checksum())),
@@ -5918,13 +6379,118 @@ mod tests {
         let fan1 = Fan::from_number(1).unwrap();
         theirs.set(Setting::PowerPreset(fan1), 1100).unwrap();
         f.port.settings = theirs.clone();
-        let events = sample_report(
+        let events = sample_change(
             &mut f,
             4,
-            &later(&before_restart(), 3, Some(theirs.checksum())),
+            &later(&before_restart(), 4, Some(theirs.checksum())),
         );
         assert_eq!(notice_in(&events).flatten().unwrap().differences, 3);
         assert_eq!(f.done.borrow().len(), 1);
+    }
+
+    fn written_elsewhere(f: &mut Fixture, time: u32, preset: i32) -> Vec<Event> {
+        let before = f.port.settings.checksum();
+        let mut theirs = f.port.settings.clone();
+        let fan1 = Fan::from_number(1).unwrap();
+        theirs.set(Setting::PowerPreset(fan1), preset).unwrap();
+        f.port.settings = theirs;
+        sample_change(
+            f,
+            u64::from(time),
+            &later(&before_restart(), 2 * time, Some(before)),
+        )
+    }
+
+    fn written_by_coldplate(f: &mut Fixture, time: u32, power: i32) -> Vec<Event> {
+        let before = f.port.settings.checksum();
+        handle(f, set("fan8.power", power));
+        assert_ne!(f.port.settings.checksum(), before);
+        sample_change(
+            f,
+            u64::from(time),
+            &later(&before_restart(), 2 * time, Some(before)),
+        )
+    }
+
+    fn told(f: &Fixture) -> usize {
+        fs::read_to_string(f.session.data_dir.join("events.log"))
+            .unwrap_or_default()
+            .matches("Something other than Coldplate")
+            .count()
+    }
+
+    #[test]
+    fn unsaved_writes_elsewhere_are_told_once_and_never_after_coldplates_own_write() {
+        for choice in [
+            RestartChoice::Ask,
+            RestartChoice::PutBack,
+            RestartChoice::Nothing,
+        ] {
+            let mut f = fixture();
+            let mut service = f.session.config.service.clone();
+            service.restart = choice;
+            handle(&mut f, Request::SetService { settings: service });
+            sample_report(&mut f, 1, &before_restart());
+            let events = written_by_coldplate(&mut f, 2, 4200);
+            assert_eq!(notice_in(&events), None, "{choice:?}");
+            assert_eq!(told(&f), 0, "{choice:?}");
+            let events = written_elsewhere(&mut f, 3, 1100);
+            assert_eq!(notice_in(&events), None, "{choice:?}: shows Coldplate's");
+            let writes = f.port.log.len();
+            let events = written_elsewhere(&mut f, 4, 1200);
+            assert_eq!(told(&f), 1, "{choice:?}");
+            let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+            match choice {
+                RestartChoice::PutBack => {
+                    assert_eq!(f.port.log.len(), writes + 1);
+                    let put_back = f.port.settings.clone();
+                    let theirs = Setting::PowerPreset(Fan::from_number(1).unwrap());
+                    assert_ne!(put_back.get(theirs), 1200);
+                    let events =
+                        sample_change(&mut f, 5, &later(&before_restart(), 10, Some(0x4242)));
+                    assert_eq!(notice_in(&events), None);
+                    assert_eq!(f.port.log.len(), writes + 1, "put back once");
+                    assert_eq!(f.port.settings, put_back);
+                    assert_eq!(f.session.put_backs.len(), 1);
+                    written_elsewhere(&mut f, 6, 1300);
+                    written_elsewhere(&mut f, 7, 1400);
+                    assert_eq!(f.port.settings, put_back, "put back again");
+                    assert_eq!(told(&f), 2);
+                    let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+                    assert_eq!(log.matches("Profile 1 was put back").count(), 2, "{log}");
+                    assert!(!log.contains("they are those of profile"), "{log}");
+                    continue;
+                }
+                RestartChoice::Ask => {
+                    assert!(notice_in(&events).flatten().is_some());
+                    assert_eq!(f.done.borrow().len(), 1);
+                }
+                RestartChoice::Nothing => assert!(f.done.borrow().is_empty()),
+            }
+            assert!(!log.contains("was put back"), "{log}");
+            written_elsewhere(&mut f, 5, 1300);
+            assert_eq!(told(&f), 1, "{choice:?}: told once");
+            assert_eq!(
+                f.session.changed_notice().is_some(),
+                choice == RestartChoice::Ask
+            );
+            let events = written_by_coldplate(&mut f, 6, 4300);
+            assert_eq!(notice_in(&events), None, "{choice:?}");
+            assert_eq!(told(&f), 1, "{choice:?}: not after Coldplate's own write");
+            written_elsewhere(&mut f, 7, 1400);
+            written_elsewhere(&mut f, 8, 1500);
+            assert_eq!(told(&f), 2, "{choice:?}: told after Coldplate wrote");
+            assert_eq!(
+                f.port
+                    .settings
+                    .get(Setting::PowerPreset(Fan::from_number(1).unwrap())),
+                1500
+            );
+            assert_eq!(
+                f.done.borrow().len(),
+                usize::from(choice == RestartChoice::Ask)
+            );
+        }
     }
 
     #[test]
@@ -5948,8 +6514,17 @@ mod tests {
             hardware: 1000,
         };
         session.connected(&mut f.port, info.clone()).unwrap();
-        let events = session
+        let held = session
             .sample(2, Some(&after_restart()), Vec::new(), Some(&mut f.port))
+            .unwrap();
+        assert_eq!(notice_in(&held), None, "one report is not enough");
+        let events = session
+            .sample(
+                2,
+                Some(&later(&after_restart(), 1, None)),
+                Vec::new(),
+                Some(&mut f.port),
+            )
             .unwrap();
         assert!(notice_in(&events).flatten().is_some());
         assert!(!session.take_reopen());
@@ -5981,8 +6556,11 @@ mod tests {
         holding[at..at + 2].copy_from_slice(&1000_i16.to_be_bytes());
         sample_report(&mut f, 1, &holding);
         assert!(!f.session.take_reopen());
+        let restarted = later(&after_restart(), 0, Some(0x3FF8));
+        sample_report(&mut f, 2, &restarted);
+        assert!(!f.session.take_reopen(), "one report is not enough");
         let (overrides, sent) = (f.port.overrides.len(), f.port.sent.len());
-        let events = sample_report(&mut f, 2, &later(&after_restart(), 0, Some(0x3FF8)));
+        let events = sample_report(&mut f, 2, &later(&restarted, 1, None));
         assert_eq!(notice_in(&events), None);
         assert_eq!(f.port.overrides.len(), overrides + 1);
         assert_eq!(f.port.overrides.last(), Some(&held));

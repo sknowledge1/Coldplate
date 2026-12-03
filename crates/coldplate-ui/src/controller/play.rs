@@ -127,6 +127,7 @@ pub(super) struct PlayState {
     pub(super) account_tests: std::collections::HashMap<(AccountKind, String), Tested>,
     confirmed: Confirmed,
     fired: Vec<Option<u64>>,
+    waiting: Vec<Option<String>>,
     block_values: (Vec<Outputs>, Vec<Outputs>),
     selected_block: Option<u32>,
     chose_no_block: bool,
@@ -282,6 +283,7 @@ impl PlayState {
             account_tests: std::collections::HashMap::new(),
             confirmed: Confirmed::default(),
             fired: Vec::new(),
+            waiting: Vec::new(),
             block_values: (Vec::new(), Vec::new()),
             selected_block: None,
             chose_no_block: false,
@@ -440,8 +442,10 @@ impl Controller {
         &mut self,
         sensors: Vec<Vec<Option<f32>>>,
         actions: Vec<Vec<Option<f32>>>,
+        waiting: Vec<Option<String>>,
     ) {
         self.play.block_values = (sensors, actions);
+        self.play.waiting = waiting;
         let watching = self.window.upgrade().is_some_and(|window| {
             matches!(
                 window.get_page(),
@@ -1919,6 +1923,21 @@ impl Controller {
                 let names: Vec<&str> = offered.iter().map(|power| power_name(*power)).collect();
                 let position = offered.iter().position(|power| power == what).unwrap_or(0);
                 rows.push(picker_row("power", &tr("System"), &names, position));
+                let waiting = self
+                    .selected_action()
+                    .and_then(|index| self.play.waiting.get(index).cloned().flatten());
+                if let Some(id) = waiting {
+                    let name = self
+                        .info(&id)
+                        .map(|info| info.title.clone())
+                        .filter(|title| !title.is_empty())
+                        .unwrap_or_else(|| id.clone());
+                    // i18n: on an output action that would shut down, restart, suspend or hibernate the computer; {0} is the name of a value
+                    rows.push(note_row(&trf(
+                        "Held back: \"{0}\" has not been read since the service started. This action runs once every value it reads has been read.",
+                        &[&name],
+                    )));
+                }
             }
             Action::Email {
                 account,

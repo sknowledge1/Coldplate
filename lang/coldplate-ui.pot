@@ -2786,6 +2786,11 @@ msgstr ""
 msgid "Height in px"
 msgstr ""
 
+#. on an output action that would shut down, restart, suspend or hibernate the computer; {0} is the name of a value
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "Held back: \"{0}\" has not been read since the service started. This action runs once every value it reads has been read."
+msgstr ""
+
 #. a keyboard shortcut's action: open the Help page
 #: crates/coldplate-ui/src/shortcuts.rs
 #: crates/coldplate-ui/ui/app.slint
@@ -4287,12 +4292,42 @@ msgstr ""
 msgid "Output action {0} runs ({1}): {2}"
 msgstr ""
 
+#. a line of the event log; {0} is the name of the action, {1} the name of the value it reads
+#: crates/coldplate-engine/src/session.rs
+msgid "Output action {0} would hibernate the computer, but {1} has not been read since the service started."
+msgstr ""
+
+#. a line of the event log; {0} is the name of the action, {1} the name of the value it reads
+#: crates/coldplate-engine/src/session.rs
+msgid "Output action {0} would restart the computer, but {1} has not been read since the service started."
+msgstr ""
+
+#. a line of the event log; {0} is the name of the action, {1} the name of the value it reads
+#: crates/coldplate-engine/src/session.rs
+msgid "Output action {0} would shut the computer down, but {1} has not been read since the service started."
+msgstr ""
+
+#. a line of the event log; {0} is the name of the action, {1} the name of the value it reads
+#: crates/coldplate-engine/src/session.rs
+msgid "Output action {0} would suspend the computer, but {1} has not been read since the service started."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Output actions send e-mails and MQTT messages through the accounts set up here. Passwords stay with the service, in a file only you can read; they are never shown again. Coldplate has no account of its own and talks to no online service."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Output actions that alert (a message, notification, sound, log line, e-mail or MQTT message, shutting down or restarting) wait this long after the computer wakes, so that a pump still speeding up or a sensor not yet read again does not set them off. One still due afterwards runs then. Nothing that sets the device or its fans waits."
+msgstr ""
+
+#. a note under the start delay; the alert delay is set further down the same page
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Output actions that alert then wait the alert delay set below."
+msgstr ""
+
+#. a line of the event log; {0} is a number of seconds
+#: crates/coldplate-engine/src/session.rs
+msgid "Output actions that alert wait {0} s after the service started."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -4758,6 +4793,11 @@ msgstr ""
 #. what stretch of a value is read: the latest data, or between two times
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Read"
+msgstr ""
+
+#. a line of the event log; {0} says what went wrong
+#: crates/coldplate-engine/src/session.rs
+msgid "Reading the OCTO's settings and names failed: {0}. Coldplate tries again; the third failure in a row loses the device."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
@@ -5972,6 +6012,11 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. a line of the event log
+#: crates/coldplate-engine/src/server.rs
+msgid "The OCTO keeps sending status reports with another serial number or firmware; until the service restarts, Coldplate no longer leaves them out."
+msgstr ""
+
+#. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO keeps the settings it has, at the user's word."
 msgstr ""
@@ -6001,6 +6046,11 @@ msgstr[1] ""
 #. the title of a notification
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO sends no status reports"
+msgstr ""
+
+#. a line of the event log
+#: crates/coldplate-engine/src/server.rs
+msgid "The OCTO sent a status report with another serial number or firmware than the first since it was opened; such reports are left out."
 msgstr ""
 
 #. a line of the event log; {0} is how many times the device has started in its life

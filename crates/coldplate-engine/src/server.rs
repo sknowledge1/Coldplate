@@ -20,7 +20,7 @@ use coldplate_proto::devices::{self, USB_VENDOR_ID};
 use coldplate_proto::octo::USB_PRODUCT_ID;
 use coldplate_proto::octo::{
     Names, OVERRIDE_CHANNELS, Override, STATUS_FIRMWARE_OFFSET, STATUS_REPORT_ID,
-    STATUS_REPORT_LEN, Settings, SoftwareSensor, SoftwareSensorValue,
+    STATUS_REPORT_LEN, Settings, SoftwareSensor, SoftwareSensorValue, Status,
 };
 use coldplate_proto::versions::{self, Listening, NotRunning};
 
@@ -36,6 +36,7 @@ use crate::tray::Shown;
 const POLL: Duration = Duration::from_millis(20);
 const RECONNECT_INTERVAL: Duration = Duration::from_secs(3);
 const STATUS_TIMEOUT: Duration = Duration::from_secs(5);
+const IDENTITY_LOSSES: u8 = 2;
 const SILENT_AFTER: Duration = Duration::from_millis(2500);
 const SILENT_NOTED_AFTER: u8 = 3;
 const REFUSED_RETRY_FIRST: Duration = Duration::from_secs(60);
@@ -341,6 +342,10 @@ pub struct Service {
     next_host_sample: Instant,
     next_look: Instant,
     last_status: Instant,
+    status_identity: Option<((u16, u16), u16)>,
+    other_identity_noted: bool,
+    identity_dropping: bool,
+    identity_losses: u8,
     keys: Option<Keys>,
     work_from: Instant,
     audio: Option<(Capture, Audio)>,
@@ -419,6 +424,10 @@ impl Service {
             next_host_sample: now,
             next_look: now,
             last_status: now,
+            status_identity: None,
+            other_identity_noted: false,
+            identity_dropping: false,
+            identity_losses: 0,
             keys: None,
             work_from: now,
             audio: None,
@@ -754,6 +763,9 @@ impl Service {
                 self.port = Some(port);
                 self.waiting_for = None;
                 self.last_status = now;
+                self.status_identity = None;
+                self.other_identity_noted = false;
+                self.identity_dropping = false;
                 self.next_refresh = now + REFRESH_INTERVAL;
                 self.hub.broadcast(&events);
                 return;
@@ -825,7 +837,9 @@ impl Service {
             return;
         };
         match port.octo.read_status_report(POLL) {
-            Ok(report) if report.first() == Some(&STATUS_REPORT_ID) => {
+            Ok(report)
+                if report.first() == Some(&STATUS_REPORT_ID) && self.same_device(&report) =>
+            {
                 self.last_status = Instant::now();
                 self.sample(Some(&report));
                 if self.session.take_reopen() {
@@ -834,11 +848,56 @@ impl Service {
             }
             Ok(_) | Err(DeviceError::NoStatus) => {
                 if self.last_status.elapsed() > STATUS_TIMEOUT {
+                    if self.identity_dropping {
+                        self.identity_losses = self.identity_losses.saturating_add(1);
+                        if self.identity_losses == IDENTITY_LOSSES {
+                            // i18n: a line of the event log
+                            self.session.note(&tr(
+                                "The OCTO keeps sending status reports with another serial number or firmware; until the service restarts, Coldplate no longer leaves them out.",
+                            ));
+                        }
+                    }
                     // i18n: why the device is gone, after "Lost the OCTO:"
                     self.lose_device(&tr("it stopped sending status reports"));
                 }
             }
             Err(error) => self.lose_device(&error),
+        }
+    }
+
+    fn same_device(&mut self, report: &[u8]) -> bool {
+        if self.identity_losses >= IDENTITY_LOSSES {
+            return true;
+        }
+        let Some(identity) = Status::identity(report) else {
+            return true;
+        };
+        if !matches!(
+            versions::of_firmware(identity.1),
+            versions::Look::Running(_)
+        ) {
+            return true;
+        }
+        match self.status_identity {
+            None => {
+                self.status_identity = Some(identity);
+                self.identity_dropping = false;
+                true
+            }
+            Some(known) if known == identity => {
+                self.identity_dropping = false;
+                true
+            }
+            Some(_) => {
+                self.identity_dropping = true;
+                if !std::mem::replace(&mut self.other_identity_noted, true) {
+                    // i18n: a line of the event log
+                    self.session.note(&tr(
+                        "The OCTO sent a status report with another serial number or firmware than the first since it was opened; such reports are left out.",
+                    ));
+                }
+                false
+            }
         }
     }
 

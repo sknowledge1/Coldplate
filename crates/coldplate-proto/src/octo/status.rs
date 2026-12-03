@@ -168,6 +168,19 @@ pub struct Status {
 }
 
 impl Status {
+    pub fn identity(report: &[u8]) -> Option<((u16, u16), u16)> {
+        let end = (SERIAL_OFFSET + 4).max(FIRMWARE_OFFSET + 2);
+        (report.first() == Some(&STATUS_REPORT_ID) && report.len() >= end).then(|| {
+            (
+                (
+                    u16_at(report, SERIAL_OFFSET),
+                    u16_at(report, SERIAL_OFFSET + 2),
+                ),
+                u16_at(report, FIRMWARE_OFFSET),
+            )
+        })
+    }
+
     pub fn parse(report: &[u8]) -> Result<Self, ParseError> {
         if report.len() < STATUS_REPORT_LEN {
             return Err(ParseError::TooShort {
@@ -398,6 +411,25 @@ mod tests {
                 found: STATUS_REPORT_LEN - 1
             })
         );
+    }
+
+    #[test]
+    fn a_recorded_report_gives_its_serial_number_and_firmware_and_a_changed_one_others() {
+        let report = recorded_report();
+        let status = Status::parse(&report).unwrap();
+        assert_eq!(
+            Status::identity(&report),
+            Some((status.serial, status.firmware))
+        );
+        assert_eq!(status.firmware, 1021);
+        let mut other = report.clone();
+        other[FIRMWARE_OFFSET..FIRMWARE_OFFSET + 2].copy_from_slice(&1022u16.to_be_bytes());
+        assert_eq!(Status::identity(&other), Some((status.serial, 1022)));
+        other[SERIAL_OFFSET + 3] ^= 1;
+        assert_ne!(Status::identity(&other).unwrap().0, status.serial);
+        assert_eq!(Status::identity(&report[..FIRMWARE_OFFSET + 1]), None);
+        other[0] = 0x02;
+        assert_eq!(Status::identity(&other), None);
     }
 
     #[test]

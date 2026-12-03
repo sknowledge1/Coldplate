@@ -310,6 +310,8 @@ pub enum Event {
     Blocks {
         sensors: Vec<Vec<Option<f32>>>,
         actions: Vec<Vec<Option<f32>>>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        waiting: Vec<Option<String>>,
     },
     GlobalProfiles {
         profiles: GlobalProfiles,

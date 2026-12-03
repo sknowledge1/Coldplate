@@ -881,6 +881,30 @@ impl Graph {
         })
     }
 
+    fn feeding_out(&self) -> Vec<bool> {
+        let mut feeds = vec![false; self.blocks.len()];
+        let mut next: Vec<usize> = self
+            .blocks
+            .iter()
+            .position(|block| block.kind == Kind::Out)
+            .into_iter()
+            .collect();
+        while let Some(index) = next.pop() {
+            if std::mem::replace(&mut feeds[index], true) {
+                continue;
+            }
+            let block = &self.blocks[index];
+            for port in 0..block.kind.ports().len() {
+                if let Input::From { from } = block.input(port)
+                    && let Some(position) = self.blocks.iter().position(|other| other.id == from)
+                {
+                    next.push(position);
+                }
+            }
+        }
+        feeds
+    }
+
     fn order(&self) -> Vec<usize> {
         let count = self.blocks.len();
         let position = |id: u32| self.blocks.iter().position(|block| block.id == id);
@@ -930,6 +954,9 @@ pub trait World {
     fn runs(&self, process: &str) -> bool;
     fn stored(&self, block: u32) -> Option<f64>;
     fn store(&mut self, block: u32, value: f64);
+    fn unread(&self, _id: &str) -> bool {
+        false
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -947,6 +974,8 @@ struct Memory {
 #[derive(Debug, Clone)]
 pub struct Runner {
     order: Vec<usize>,
+    feeds_out: Vec<bool>,
+    unread: Option<String>,
     memories: Vec<Memory>,
     outputs: Vec<f64>,
     inputs: Vec<Vec<f64>>,
@@ -1065,6 +1094,8 @@ impl Runner {
     pub fn new(graph: &Graph) -> Self {
         Self {
             order: graph.order(),
+            feeds_out: graph.feeding_out(),
+            unread: None,
             memories: graph
                 .blocks
                 .iter()
@@ -1121,8 +1152,13 @@ impl Runner {
         &self.inputs
     }
 
+    pub fn unread(&self) -> Option<&str> {
+        self.unread.as_deref()
+    }
+
     pub fn step(&mut self, graph: &Graph, world: &mut dyn World) -> Option<f64> {
         let mut result = f64::NAN;
+        let mut unread = None;
         for &index in &self.order {
             let Some(block) = graph.blocks.get(index) else {
                 continue;
@@ -1150,6 +1186,14 @@ impl Runner {
                     fallback,
                     ..
                 } => {
+                    if unread.is_none()
+                        && memory.test.is_none()
+                        && self.feeds_out.get(index).copied().unwrap_or(false)
+                        && !value.is_empty()
+                        && world.unread(value)
+                    {
+                        unread = Some(value.clone());
+                    }
                     match world.value(value).filter(|reading| reading.is_finite()) {
                         Some(reading) => {
                             memory.held = Some(reading);
@@ -1332,6 +1376,7 @@ impl Runner {
             self.inputs[index] = taken;
             self.outputs[index] = output;
         }
+        self.unread = unread;
         result.is_finite().then_some(result)
     }
 }

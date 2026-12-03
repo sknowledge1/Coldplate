@@ -44,7 +44,10 @@ All multi-byte numbers are big-endian. Offsets count from the report ID byte.
 Interrupt IN, 327 bytes, about once a second, no checksum. **seen**
 
 Coldplate reads a longer report alike, as the kernel driver does, and
-refuses a shorter one.
+refuses a shorter one. While the device is open, it leaves out a report
+with another serial number or firmware than the first one. After two
+losses of the device that way, it takes every report until the service
+restarts.
 
 | Offset | Size | Meaning |
 |---|---|---|

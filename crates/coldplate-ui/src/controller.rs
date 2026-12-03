@@ -864,7 +864,11 @@ impl Controller {
             Event::Inputs { inputs } => self.inputs_arrived(inputs),
             Event::VirtualSensors { sensors } => self.virtual_sensors_arrived(sensors),
             Event::Actions { actions, fired } => self.actions_arrived(actions, fired),
-            Event::Blocks { sensors, actions } => self.blocks_arrived(sensors, actions),
+            Event::Blocks {
+                sensors,
+                actions,
+                waiting,
+            } => self.blocks_arrived(sensors, actions, waiting),
             Event::GlobalProfiles { profiles, active } => {
                 self.global_profiles_arrived(profiles, active);
             }

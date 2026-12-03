@@ -2580,6 +2580,10 @@ impl Controller {
                 "After each start, however it was started, the service waits this long before it opens the \
                  device, reads this computer's sensors and runs the automation. It answers the window at once.",
             )),
+            // i18n: a note under the start delay; the alert delay is set further down the same page
+            note_row(&tr(
+                "Output actions that alert then wait the alert delay set below.",
+            )),
             // i18n: a heading on the Service page, above the alert delay after sleep
             heading_row(&tr("When the Computer Wakes From Sleep")),
             number_row(

@@ -139,8 +139,8 @@ the whole settings report and saves it on the device. With
 
 | What happens | What Coldplate does |
 |---|---|
-| Another program writes and saves | The status report shows other saved settings within about a second. Coldplate compares them with the active profile, as after a restart. The event log names the fan programs it finds running. |
-| Another program writes without saving | The settings are read again every 5 seconds, so the window shows them. The event log says so, at most once a minute. |
+| Another program writes and saves | Two status reports in a row show other saved settings, within about two seconds. Coldplate compares them with the active profile, as after a restart. The event log names the fan programs it finds running. |
+| Another program writes without saving | The settings are read again every 5 seconds, so the window shows them. The event log says so, at most once a minute. Its next write changes the status report too; Coldplate then compares as above, and says so once until it writes itself or you answer. |
 | The profile is put back | At most three times in ten minutes; then Coldplate asks instead, so two programs do not take turns. Set it on the Service page. |
 | Programs it names | `coolercontrold`, `fan2go`, `fancontrol` and `liquidctl` by process name, and programs of your own user holding the OCTO's `hidraw` node. |
 
@@ -172,8 +172,8 @@ through the driver also saves every second. Readings through the driver, as
 - When the computer goes to sleep, the service tells the device at once to
   keep settings it has just written. After waking it checks the device's
   settings as after any restart. Output actions that alert wait a while
-  (15 s, the alert delay on the Service page); see
-  [automation-behaviour.md](automation-behaviour.md).
+  then and after each service start (15 s, the alert delay on the Service
+  page); see [automation-behaviour.md](automation-behaviour.md).
 
 Files:
 
