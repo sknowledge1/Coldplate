@@ -245,6 +245,9 @@ tools/extract-texts.py --check --sync --lint --complete all
 The translations may be wrong or clumsy in places. Corrections from
 people who speak the language are welcome.
 
+A German speaker checked the whole German catalogue in December 2026.
+Texts a later pass adds stay unchecked until a speaker reads them.
+
 1. Change the `msgstr` in `lang/<code>/LC_MESSAGES/coldplate-ui.po`, in a
    text editor or any gettext editor.
 2. Open a pull request. Building is not needed; CI checks the form.
