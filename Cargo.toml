@@ -12,6 +12,13 @@ publish = false
 
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "warn"
+redundant_clone = "warn"
+needless_collect = "warn"
+map_unwrap_or = "warn"
+fn_params_excessive_bools = "warn"
+unnecessary_wraps = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
 
 [workspace.dependencies]
 coldplate-i18n = { path = "crates/coldplate-i18n" }
@@ -24,3 +31,4 @@ coldplate-engine = { path = "crates/coldplate-engine" }
 lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
+overflow-checks = true

@@ -24,14 +24,14 @@ pub enum NameSlot {
     SoftwareSensor(SoftwareSensor),
 }
 
-const READINGS: [(NameSlot, &str); 7] = [
-    (NameSlot::Internal, "internal"),
-    (NameSlot::External, "external"),
-    (NameSlot::Flow, "flow"),
-    (NameSlot::Conductivity, "conductivity"),
-    (NameSlot::Power, "power"),
-    (NameSlot::Volume, "volume"),
-    (NameSlot::WaterQuality, "water-quality"),
+const READINGS: [NameSlot; 7] = [
+    NameSlot::Internal,
+    NameSlot::External,
+    NameSlot::Flow,
+    NameSlot::Conductivity,
+    NameSlot::Power,
+    NameSlot::Volume,
+    NameSlot::WaterQuality,
 ];
 
 impl NameSlot {
@@ -55,7 +55,7 @@ impl NameSlot {
 
     pub fn all() -> Vec<Self> {
         let mut all: Vec<Self> = LedController::all().map(Self::LedController).collect();
-        all.extend(READINGS.map(|(slot, _)| slot));
+        all.extend(READINGS);
         all.extend(SoftwareSensor::all().map(Self::SoftwareSensor));
         all
     }
@@ -66,10 +66,13 @@ impl fmt::Display for NameSlot {
         match self {
             Self::LedController(controller) => write!(f, "led{}", controller.number()),
             Self::SoftwareSensor(sensor) => write!(f, "soft{}", sensor.number()),
-            slot => {
-                let (_, key) = READINGS.iter().find(|(other, _)| other == slot).unwrap();
-                f.write_str(key)
-            }
+            Self::Internal => f.write_str("internal"),
+            Self::External => f.write_str("external"),
+            Self::Flow => f.write_str("flow"),
+            Self::Conductivity => f.write_str("conductivity"),
+            Self::Power => f.write_str("power"),
+            Self::Volume => f.write_str("volume"),
+            Self::WaterQuality => f.write_str("water-quality"),
         }
     }
 }
@@ -96,7 +99,7 @@ impl FromStr for NameSlot {
             }
             digits.parse().ok()
         };
-        let slot = if let Some(&(slot, _)) = READINGS.iter().find(|(_, key)| *key == text) {
+        let slot = if let Some(slot) = READINGS.into_iter().find(|slot| slot.to_string() == text) {
             Some(slot)
         } else if let Some(number) = numbered("led") {
             LedController::from_number(number).map(Self::LedController)

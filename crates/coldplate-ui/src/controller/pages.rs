@@ -157,14 +157,11 @@ fn shade(hue: f32, strength: f32, light: f32) -> Colour {
 fn palette() -> Vec<Swatch> {
     const HUES: [f32; 8] = [172.0, 200.0, 224.0, 262.0, 322.0, 8.0, 38.0, 112.0];
     const LIGHTS: [f32; 7] = [0.22, 0.32, 0.42, 0.52, 0.62, 0.72, 0.82];
-    let mut colours: Vec<Colour> = LIGHTS
+    LIGHTS
         .iter()
         .flat_map(|light| HUES.iter().map(|hue| shade(*hue, 0.55, *light)))
-        .collect();
-    colours.extend((0..11).map(|step| shade(212.0, 0.18, 0.06 + 0.085 * step as f32)));
-    colours.extend([Colour::WHITE, Colour::rgb(0), Colour::TRANSPARENT]);
-    colours
-        .into_iter()
+        .chain((0..11).map(|step| shade(212.0, 0.18, 0.06 + 0.085 * step as f32)))
+        .chain([Colour::WHITE, Colour::rgb(0), Colour::TRANSPARENT])
         .map(|colour| Swatch {
             colour: color(colour),
             text: colour.to_string().into(),

@@ -211,7 +211,10 @@ impl Runtime {
         runner.step(&sensor.graph, &mut scope)
     }
 
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "borrows disjoint parts of the session at once"
+    )]
     pub fn actions(
         &mut self,
         actions: &[OutputAction],

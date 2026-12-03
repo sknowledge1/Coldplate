@@ -1,3 +1,5 @@
+#![warn(clippy::unwrap_used, clippy::expect_used)]
+
 pub mod aquaero;
 pub mod d5next;
 pub mod farbwerk360;

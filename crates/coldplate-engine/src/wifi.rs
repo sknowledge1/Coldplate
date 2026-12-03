@@ -92,9 +92,11 @@ fn message(
 
 fn messages(mut bytes: &[u8]) -> Vec<(u16, &[u8])> {
     let mut found = Vec::new();
-    while bytes.len() >= HEADER {
-        let length = u32::from_ne_bytes(bytes[0..4].try_into().expect("four bytes")) as usize;
-        let kind = u16::from_ne_bytes([bytes[4], bytes[5]]);
+    while bytes.len() >= HEADER
+        && let &[l0, l1, l2, l3, k0, k1, ..] = bytes
+    {
+        let length = u32::from_ne_bytes([l0, l1, l2, l3]) as usize;
+        let kind = u16::from_ne_bytes([k0, k1]);
         if length < HEADER || length > bytes.len() {
             break;
         }
@@ -173,8 +175,8 @@ impl Socket {
                     NLMSG_DONE => return Ok(()),
                     NLMSG_ERROR => {
                         let code = body
-                            .get(..4)
-                            .map_or(0, |code| i32::from_ne_bytes(code.try_into().expect("four")));
+                            .first_chunk()
+                            .map_or(0, |code| i32::from_ne_bytes(*code));
                         if code == 0 {
                             return Ok(());
                         }

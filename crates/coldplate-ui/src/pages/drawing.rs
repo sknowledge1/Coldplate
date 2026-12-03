@@ -13,7 +13,10 @@ fn one() -> f32 {
     1.0
 }
 
-#[allow(clippy::trivially_copy_pass_by_ref)]
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes a reference"
+)]
 fn is_one(value: &f32) -> bool {
     (*value - 1.0).abs() < f32::EPSILON
 }

@@ -9,7 +9,10 @@ fn one() -> f32 {
     1.0
 }
 
-#[allow(clippy::trivially_copy_pass_by_ref)]
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes a reference"
+)]
 fn is_one(value: &f32) -> bool {
     (*value - 1.0).abs() < f32::EPSILON
 }
@@ -20,7 +23,10 @@ fn grid() -> f32 {
     GRID
 }
 
-#[allow(clippy::trivially_copy_pass_by_ref)]
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes a reference"
+)]
 fn is_grid(value: &f32) -> bool {
     (*value - GRID).abs() < f32::EPSILON
 }
@@ -29,12 +35,18 @@ fn yes() -> bool {
     true
 }
 
-#[allow(clippy::trivially_copy_pass_by_ref)]
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes a reference"
+)]
 fn is_yes(value: &bool) -> bool {
     *value
 }
 
-#[allow(clippy::trivially_copy_pass_by_ref)]
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if passes a reference"
+)]
 fn is_no(value: &bool) -> bool {
     !*value
 }

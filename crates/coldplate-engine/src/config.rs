@@ -219,15 +219,16 @@ fn old_graph(function: &str, inputs: &[String], scale: f64, offset: f64) -> Grap
         "difference" => Kind::Subtract,
         _ => Kind::Add,
     };
-    let mut result = sources.first().copied();
-    for (step, source) in sources.iter().skip(1).enumerate() {
-        let so_far = result.expect("there is a first source");
+    let mut rest = sources.iter().copied();
+    let mut result = rest.next();
+    for (step, source) in rest.enumerate() {
+        let Some(so_far) = result else { break };
         result = Some(add(
             &mut blocks,
             pair.clone(),
             280.0,
             60.0 + 90.0 * step as f32,
-            &[Input::From { from: so_far }, Input::From { from: *source }],
+            &[Input::From { from: so_far }, Input::From { from: source }],
         ));
     }
     let mut column = 500.0;
@@ -590,7 +591,7 @@ impl Config {
         }
     }
 
-    pub fn to_toml(&self) -> String {
+    pub fn to_toml(&self) -> Result<String, toml::ser::Error> {
         let software_sensors = self
             .software_sensors
             .iter()
@@ -636,7 +637,7 @@ impl Config {
             old_virtual: Vec::new(),
             old_rules: Vec::new(),
         };
-        toml::to_string(&file).expect("the configuration is plain data")
+        toml::to_string(&file)
     }
 
     pub fn newer_copy(path: &Path) -> PathBuf {
@@ -670,10 +671,11 @@ impl Config {
             fs::create_dir_all(folder)?;
         }
         Self::keep_newer(path)?;
+        let settings = self.to_toml().map_err(io::Error::other)?;
         // The version is written first, so files still marked newer were all written by a newer build.
         let automation = serde_json::to_string_pretty(&self.play)?;
         write_whole(&Self::automation_path(path), automation.as_bytes(), false)?;
-        write_whole(path, self.to_toml().as_bytes(), false)?;
+        write_whole(path, settings.as_bytes(), false)?;
         let accounts = serde_json::to_string_pretty(&self.accounts)?;
         write_whole(&Self::accounts_path(path), accounts.as_bytes(), true)
     }

@@ -310,8 +310,8 @@ impl Stream {
                     .map_err(|e| e.to_string())?,
             )
         };
-        let name = CString::new("Coldplate").expect("no zero byte");
-        let stream = CString::new("Audio analysis").expect("no zero byte");
+        let name = c"Coldplate";
+        let stream = c"Audio analysis";
         let source =
             CString::new(source).map_err(|_| "a device name with a zero byte".to_string())?;
         let spec = SampleSpec {
@@ -675,7 +675,7 @@ impl Introspect {
             if mainloop.is_null() {
                 return Err("the sound server's main loop did not start".to_string());
             }
-            let name = CString::new("Coldplate").expect("no zero byte");
+            let name = c"Coldplate";
             let context = context_new(mainloop_get_api(mainloop), name.as_ptr());
             if context.is_null() {
                 (functions.mainloop_free)(mainloop);

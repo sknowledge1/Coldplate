@@ -146,7 +146,6 @@ pub fn fan_words(
     prims
 }
 
-#[allow(clippy::too_many_arguments)]
 fn words(
     text: &str,
     area: (f32, f32, f32, f32),

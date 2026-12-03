@@ -174,7 +174,9 @@ impl LogFiles {
                 }
                 let fields: Vec<&str> = fields.collect();
                 for (series, place) in places.iter().enumerate() {
-                    let field = place.and_then(|place| fields.get(place - 1));
+                    let field = place
+                        .and_then(|place| place.checked_sub(1))
+                        .and_then(|place| fields.get(place));
                     if field != Some(&DELETED) {
                         rows[series][bucket] = true;
                     }
@@ -278,14 +280,13 @@ impl DataLog {
             return Ok(());
         }
 
-        let reusable = self
-            .open
-            .as_ref()
-            .is_some_and(|open| open.columns == columns && time < open.started + FILE_SPAN);
-        if !reusable {
-            self.open = Some(self.begin(time, columns)?);
-        }
-        let open = self.open.as_mut().expect("opened above");
+        let open = match self.open.as_mut() {
+            Some(open) if open.columns == columns && time < open.started + FILE_SPAN => open,
+            _ => {
+                let fresh = self.begin(time, columns)?;
+                self.open.insert(fresh)
+            }
+        };
 
         let mut row = time.to_string();
         for value in values {

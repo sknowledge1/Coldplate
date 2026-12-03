@@ -5,8 +5,8 @@
 
 Uncommitted and untracked files count. A changed crate brings the lints and
 tests of every crate that uses it; lang/ counts as coldplate-i18n, and
-Cargo.toml or Cargo.lock bring every crate. Cargo runs in the coldplate-dev
-container (tools/dev). Needs Python 3.11 and git.
+Cargo.toml, Cargo.lock or clippy.toml bring every crate. Cargo runs in the
+coldplate-dev container (tools/dev). Needs Python 3.11 and git.
 """
 
 import argparse
@@ -16,7 +16,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-EVERY_CRATE = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rust-toolchain"}
+EVERY_CRATE = {"Cargo.toml", "Cargo.lock", "clippy.toml", "rust-toolchain.toml", "rust-toolchain"}
 
 
 def git(*arguments):

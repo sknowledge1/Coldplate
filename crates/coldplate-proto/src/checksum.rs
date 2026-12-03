@@ -27,9 +27,11 @@ pub fn report_checksum_is_valid(report: &[u8]) -> bool {
 }
 
 pub fn seal_report(report: &mut [u8]) {
-    let checksum = expected_report_checksum(report).expect("a report has an ID and a checksum");
-    let end = report.len();
-    report[end - 2..].copy_from_slice(&checksum.to_be_bytes());
+    if let Some(checksum) = expected_report_checksum(report)
+        && let Some(end) = report.last_chunk_mut()
+    {
+        *end = checksum.to_be_bytes();
+    }
 }
 
 #[cfg(test)]

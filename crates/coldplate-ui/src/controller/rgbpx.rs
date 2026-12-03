@@ -438,26 +438,28 @@ impl Controller {
     }
 
     fn source_names(&self) -> Vec<String> {
-        let name = |slot: NameSlot| {
-            self.names
-                .as_ref()
-                .map(|names| names.get(slot).trim().to_string())
+        let name = |slot: Option<NameSlot>| {
+            slot.zip(self.names.as_ref())
+                .map(|(slot, names)| names.get(slot).trim().to_string())
                 .unwrap_or_default()
         };
         source_raws()
             .into_iter()
             .map(|raw| match raw {
                 LED_SOURCE_NONE => tr("None"),
-                0..=3 => name(NameSlot::TemperatureSensor(
-                    coldplate_proto::octo::TemperatureSensor::new(raw as usize).unwrap(),
-                )),
-                4 => name(NameSlot::Flow),
-                5..=20 => name(NameSlot::SoftwareSensor(
-                    SoftwareSensor::new(raw as usize - 5).unwrap(),
-                )),
+                0..=3 => name(
+                    coldplate_proto::octo::TemperatureSensor::new(raw as usize)
+                        .map(NameSlot::TemperatureSensor),
+                ),
+                4 => name(Some(NameSlot::Flow)),
+                5..=20 => name(SoftwareSensor::new(raw as usize - 5).map(NameSlot::SoftwareSensor)),
                 _ => {
-                    let fan = coldplate_proto::octo::Fan::new((raw as usize - 21) / 2).unwrap();
-                    let fan = name(NameSlot::Fan(fan));
+                    let fan = name(
+                        usize::try_from(raw - 21)
+                            .ok()
+                            .and_then(|index| coldplate_proto::octo::Fan::new(index / 2))
+                            .map(NameSlot::Fan),
+                    );
                     if (raw - 21) % 2 == 0 {
                         // i18n: a data source of an LED controller: {0} is the name of a fan
                         trf("{0}: speed", &[&fan])
@@ -855,7 +857,7 @@ impl Controller {
         let name = self
             .names
             .as_ref()
-            .map(|names| names.get(NameSlot::LedController(controller)).to_string());
+            .map(|names| names.get(NameSlot::LedController(controller)));
         self.write_record(copy, &record);
         if let Some(name) = name.filter(|name| !name.trim().is_empty()) {
             self.set_name(&NameSlot::LedController(copy).to_string(), &name);

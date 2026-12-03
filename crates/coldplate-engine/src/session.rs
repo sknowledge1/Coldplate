@@ -5202,8 +5202,7 @@ mod tests {
         handle(f, set("fan7.mode", 0));
         handle(f, set("fan7.power", 3000));
         handle(f, Request::SaveProfile { profile: 1 });
-        let profile = f.port.settings.clone();
-        let mut older = profile.clone();
+        let mut older = f.port.settings.clone();
         let fan = pump();
         older.set(Setting::Mode(fan), 2).unwrap();
         older.set(Setting::MinimumPower(fan), 300).unwrap();
@@ -5262,7 +5261,7 @@ mod tests {
             log.contains("[Warning] The OCTO restarted and came up"),
             "{log}"
         );
-        assert_eq!(notice_in(&f.session.snapshot()), Some(Some(notice.clone())));
+        assert_eq!(notice_in(&f.session.snapshot()), Some(Some(notice)));
         let events = sample_report(&mut f, 4, &later(&after_restart(), 1, None));
         assert_eq!(notice_in(&events), None);
         assert_eq!(f.done.borrow().len(), 1);

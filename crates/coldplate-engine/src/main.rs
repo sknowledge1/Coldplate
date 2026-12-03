@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#![warn(clippy::unwrap_used, clippy::expect_used)]
 
 use std::error::Error;
 use std::io::{self, Write as _};
@@ -189,11 +190,8 @@ fn run(
         let sender = sender.clone();
         move |told| sender.send(server::Command::Sleep(told)).is_ok()
     });
-    let ask: Ask = Arc::new({
-        let sender = sender.clone();
-        move |asked| {
-            let _ = sender.send(server::Command::Desktop(asked));
-        }
+    let ask: Ask = Arc::new(move |asked| {
+        let _ = sender.send(server::Command::Desktop(asked));
     });
     let desktop = Desktop::start(&ask, finish);
     Service::new(session, sensors, commands, stop)

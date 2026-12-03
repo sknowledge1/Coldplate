@@ -139,7 +139,9 @@ fn serve_client(client: u64, stream: UnixStream, commands: Sender<Command>) -> i
 }
 
 fn line_of(event: &Event) -> Arc<str> {
-    let mut line = serde_json::to_string(event).expect("events are plain data");
+    let mut line = serde_json::to_string(event).unwrap_or_else(|error| {
+        serde_json::json!({ "type": "failed", "message": error.to_string() }).to_string()
+    });
     line.push('\n');
     line.into()
 }

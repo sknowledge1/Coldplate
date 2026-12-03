@@ -940,17 +940,15 @@ pub fn figure(setup: &Setup, lines: &[Line], marks: &[Mark], ask: &Ask) -> Figur
 
     let span = to - from;
     let step = time_step(span, (pw / 90.0) as f64);
-    let offset = chrono::DateTime::from_timestamp(from as i64, 0)
-        .map(|time| {
-            use chrono::Offset as _;
-            i64::from(
-                time.with_timezone(&chrono::Local)
-                    .offset()
-                    .fix()
-                    .local_minus_utc(),
-            )
-        })
-        .unwrap_or(0);
+    let offset = chrono::DateTime::from_timestamp(from as i64, 0).map_or(0, |time| {
+        use chrono::Offset as _;
+        i64::from(
+            time.with_timezone(&chrono::Local)
+                .offset()
+                .fix()
+                .local_minus_utc(),
+        )
+    });
     let marks_of = |step: u64| -> Vec<f64> {
         let step = step as i64;
         let shift = if step >= DAY as i64 { offset } else { 0 };

@@ -132,7 +132,9 @@ impl LogReads {
                 }
         });
 
-        if self.worker.is_none() {
+        let worker = if let Some(worker) = &self.worker {
+            worker
+        } else {
             let (jobs, queue) = mpsc::channel::<Job>();
             let (answers, finished) = mpsc::channel();
             thread::Builder::new()
@@ -146,9 +148,8 @@ impl LogReads {
                         }
                     }
                 })?;
-            self.worker = Some(Worker { jobs, finished });
-        }
-        let worker = self.worker.as_ref().expect("started above");
+            self.worker.insert(Worker { jobs, finished })
+        };
         let dropped = Arc::new(AtomicBool::new(false));
         self.next += 1;
         let job = Job {
