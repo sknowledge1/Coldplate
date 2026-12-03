@@ -52,7 +52,7 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 libc = "0.2"
 wayland-client = { version = "0.31", features = ["system"] }
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
-zbus = "5"
+zbus = "6"
 
 [build-dependencies]
 slint-build = "1.18"
