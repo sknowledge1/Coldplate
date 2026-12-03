@@ -416,7 +416,7 @@ Service page, taking effect at once:
 | hwmon chips | temperatures, fans, power, energy counters (as power), voltages and currents |
 | IDs of USB chips | `name@usb-VID:PID-sn` and a short hash of the HID serial (`HID_UNIQ`), else `…-port` and the USB port, else the kernel's HID name. That name's counter changes with each plug-in (fan2go issue 273); CoolerControl keys hwmon devices by serial, then path, too |
 | IDs of the older form | in the settings and on overview pages, moved to the new form when exactly one chip of that name and vendor:product is there |
-| Reading | on a thread of its own, chip by chip, checking each chip's `name` first. A sample waits at most 0.1 s for it, so software sensors are sent on time. A chip taking over 0.5 s is left out for 10 s, doubling up to 10 minutes, and the event log says so |
+| Reading | on a thread of its own, chip by chip, checking each chip's `name` first. A sample waits at most 0.1 s for it, so software sensors are sent on time. A chip taking over 0.5 s is left out for 10 s, doubling up to 10 minutes, and the event log says so. A reading older than 10 s counts as missing, and so does a chip still stuck in a read from before the chips were found again. A data source block then gives its fallback after its fallback time |
 | Chips coming and going | `/sys/class/hwmon` is compared every 5 s. A change that holds for 5 s, a renamed chip, or waking from sleep finds the chips again |
 | OCTOs | the readings of the OCTO Coldplate has open are left out, matched by its `hidraw` node; another OCTO's show |
 | Wi-Fi utilization | from the bit rate the kernel last sent with (`crates/coldplate-engine/src/wifi.rs`, nl80211, as `iw dev <if> link` shows it). An unplugged cable has no speed and no utilization |

@@ -1731,6 +1731,7 @@ const READ_DEADLINE: Duration = Duration::from_millis(500);
 const FRESH_WAIT: Duration = Duration::from_millis(100);
 const FIRST_REST: Duration = Duration::from_secs(10);
 const LONGEST_REST: Duration = Duration::from_secs(600);
+const STALE: Duration = Duration::from_secs(10);
 
 struct Rest {
     until: Instant,
@@ -1816,6 +1817,9 @@ fn read_rounds(link: &Link, chips: &[ChipFiles], generation: u64) {
                     continue;
                 }
                 if !shared.busy.insert(chip.dir.clone()) {
+                    for (slot, _) in &chip.files {
+                        shared.texts[*slot] = None;
+                    }
                     continue;
                 }
                 shared.reading = Some((index, now));
@@ -1911,7 +1915,7 @@ impl Reader {
         let generation = {
             let mut shared = lock(&self.link);
             let mut kept = HashMap::new();
-            for chip in old.iter() {
+            for chip in old.iter().filter(|chip| !shared.busy.contains(&chip.dir)) {
                 for (slot, file) in &chip.files {
                     if let Some(Some(text)) = shared.texts.get(*slot) {
                         kept.insert((file.as_path(), &chip.name), text.clone());
@@ -2011,7 +2015,10 @@ impl Reader {
                 let Some(slot) = slot else {
                     return sensor.read().ok();
                 };
-                let Some((text, at)) = &texts[*slot] else {
+                let Some((text, at)) = texts[*slot]
+                    .as_ref()
+                    .filter(|(_, at)| now.saturating_duration_since(*at) <= STALE)
+                else {
                     *last = (None, None);
                     return None;
                 };
