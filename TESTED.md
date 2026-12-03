@@ -159,13 +159,13 @@ works on their hardware. Built ones are 🧪 until tested here.
 
 | Idea | Status | From |
 |---|---|---|
-| OCTO controller source 4 is the flow sensor, offered on the fan page (read as 10 l/h per 1 °C, assumed) | 🧪 | open-aqua |
+| OCTO controller source 4 is the flow sensor, offered with a warning on the fan page only while a fan uses it (read as 10 l/h per 1 °C, assumed) | 🧪 | open-aqua |
 | OCTO overrides are not stored in the settings (docs only) | 🧪 | aqdctl |
 | OCTO RGBpx effects `0x06` and `0x19` to `0x20` stay dark, so they are not offered | 🧪 | aqdctl |
 | OCTO colour gradient `0x21`: fixed ends, and adding a limit as recorded | 🧪 | aqdctl |
 | More RGBpx effect settings: start delay, interval, run time | 🧪 | aqdctl, aquacontrol |
 | What the Windows software writes when a fan follows another: aqdctl says it copies the other fan's limits, Coldplate's notes say it resets them | 🚧 | aqdctl |
-| `coldplatectl` asks for `--force` before changing a fan marked as a pump, or a fan the pump follows | 🧪 | aqdctl |
+| `coldplatectl` asks for `--force` before changing a fan marked or named as a pump, or a fan the pump follows | 🧪 | aqdctl |
 | Unsaved settings are saved before the computer sleeps; after it wakes, the usual check puts back what the device lost | 🧪 | aquacontrol |
 | Alert actions wait a moment after the computer wakes (15 s, set on the Service page) | 🧪 | aquacontrol |
 | "Allow Access" button installs the udev rule with one password prompt, also from the Flatpak | 🧪 | open-aqua |

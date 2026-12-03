@@ -277,10 +277,11 @@ refused. Stop the service to try a change without saving it. `feed`,
 
 `set`, `restore --apply` and `override` leave alone the fans Coldplate
 takes for pumps, as the fan page shows them. The same goes for any fan whose
-settings a pump uses. `--force` lifts this. While the service is
-stopped, `name` also keeps "pump" in the name of a pump you did not mark,
-unless given `--force`. The marks are read from `engine.toml`, the
-Flatpak's too.
+settings a pump uses. `--force` lifts this. The service marks an unmarked
+fan whose name holds "pump" as a pump, so it stays one if the device loses
+its names. While the service is stopped, `name` also keeps "pump" in the
+name of a pump you did not mark, unless given `--force`. The marks are read
+from `engine.toml`, the Flatpak's too.
 
 Before a change, `coldplatectl` listens for one status report. It sends
 nothing to a device that sends none, reports a firmware version below

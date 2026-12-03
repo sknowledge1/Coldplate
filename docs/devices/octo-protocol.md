@@ -169,7 +169,8 @@ fallback power. The LED controllers also take 4 as the flow (**seen**).
 Nobody has said in which unit the controller reads the flow. Coldplate
 **assumes** it reads the number as it is, 0.1 l/h against 0.01 °C, as for a
 software sensor. A target or curve point at 1 °C would then stand for
-10 l/h. Coldplate offers the flow as a source and says so beside it.
+10 l/h. Coldplate offers the flow as a source only while a fan uses it,
+with a warning. `coldplatectl set` warns when it sets one.
 
 A channel's temperatures are signed: the Windows software writes -0.1 °C as
 `0xFFF6` and -1 °C as `0xFF9C`, and the firmware reads them so. **seen**

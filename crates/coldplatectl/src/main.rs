@@ -780,6 +780,13 @@ fn save_after(
     print("Saved.\n")
 }
 
+fn warn_flow_source() {
+    eprintln!(
+        "coldplatectl: a flow source is not confirmed on a device: Coldplate assumes the \
+         controller reads the flow as a temperature, 10 l/h as 1 °C"
+    );
+}
+
 fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
     let mut wanted = Vec::new();
     for change in changes {
@@ -791,6 +798,12 @@ fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
             .parse(value)
             .map_err(|error| format!("{setting} cannot be set to {value:?}: {error}"))?;
         wanted.push((setting, raw));
+    }
+    if wanted
+        .iter()
+        .any(|&(setting, raw)| matches!(setting, Setting::Source(_)) && raw == 4)
+    {
+        warn_flow_source();
     }
 
     let pumps = Pumps::read(force, &engine_files())?;

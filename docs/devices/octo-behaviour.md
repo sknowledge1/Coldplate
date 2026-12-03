@@ -432,6 +432,7 @@ the page says so.
 | Which switch of a single colour and a flame makes the brightness follow the data source | Coldplate offers the one the other effects use |
 | How the device takes a limit away, how long a controller's name may be, and how a bar's ends behave when dragged | |
 | Whether a fan switched from the target temperature to the curve runs at once when the target controller gave more than 0 %, as after a preset or a fallback | the model assumes so, and waits for the startup temperature after 0 % |
+| Whether a curve controller runs after the device starts, when there was no second before | Coldplate's restart notice, import check and fan page warning count it as stopped: 0 %, or the minimum with "hold minimum power" on. The model starts it running |
 | Whether the firmware reads negative alarm limits signed | they are written signed; read unsigned, -1 °C would be 654.36 °C |
 | Factor D with errors large enough to overflow | it is multiplied by values that stay far below the limit in practice |
 | Whether the OCTO needs 200 ms between control reports | a read-back 150 ms after a write worked on firmware 1021; Coldplate waits 200 ms, the kernel driver's spacing; see `docs/architecture.md` |

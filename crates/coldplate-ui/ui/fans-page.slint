@@ -722,12 +722,10 @@ export component FansPage inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                if root.fan.source == 4: Text {
-                    // i18n: beside a fan's controller source when it is the flow sensor: the device compares the flow with the temperatures of the controller, 10 l/h as 1 °C
-                    text: @tr("The flow is read as a temperature: 10 l/h counts as 1 °C");
-                    font-size: 13px;
-                    color: Theme.text-dim;
-                    wrap: word-wrap;
+                if root.fan.source == 4: Notice {
+                    warning: true;
+                    // i18n: beside a fan's controller source when it is the flow sensor; 10 l/h as 1 °C: a flow of 10 l/h compares as a temperature of 1 °C
+                    text: @tr("Not confirmed on a device: Coldplate assumes the flow is read as a temperature, 10 l/h as 1 °C. Coldplate offers the flow as a source only while a fan uses it.");
                 }
 
                 HorizontalLayout {
@@ -937,12 +935,10 @@ export component FansPage inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                if root.fan.source == 4: Text {
-                    // i18n: beside a fan's controller source when it is the flow sensor: the device compares the flow with the temperatures of the controller, 10 l/h as 1 °C
-                    text: @tr("The flow is read as a temperature: 10 l/h counts as 1 °C");
-                    font-size: 13px;
-                    color: Theme.text-dim;
-                    wrap: word-wrap;
+                if root.fan.source == 4: Notice {
+                    warning: true;
+                    // i18n: beside a fan's controller source when it is the flow sensor; 10 l/h as 1 °C: a flow of 10 l/h compares as a temperature of 1 °C
+                    text: @tr("Not confirmed on a device: Coldplate assumes the flow is read as a temperature, 10 l/h as 1 °C. Coldplate offers the flow as a source only while a fan uses it.");
                 }
 
                 Rectangle {
@@ -1651,9 +1647,25 @@ export component FansPage inherits Rectangle {
                 text: @tr("{0} % from the controller gives the fan {1} %, within its range of {2} % to {3} %.", Math.round(root.simulated / 100), Math.round((root.fan.min-power + root.simulated * (root.fan.max-power - root.fan.min-power) / 10000) / 100), Math.round(root.fan.min-power / 100), Math.round(root.fan.max-power / 100));
             }
 
-            if root.controlled && root.fan.min-power < 500: Notice {
+            if root.fan.can-stop: stop-notice := Notice {
                 warning: true;
-                text: @tr("Below about 5 % it depends on the fan what happens.\nSome fans and pumps then run at full power.");
+                text: root.fan.mode == 2 && !root.fan.hold-min
+                    // i18n: on the page of a fan output in curve mode; "Never go below the minimum" is the name of the switch below
+                    ? @tr("This output can get 0 %: Coldplate counts a curve as giving 0 % after the device starts, until its source reaches the startup temperature. At 0 % some fans and pumps stop and others run at full power.\nTo avoid 0 %, set a minimum, switch on \"Never go below the minimum\" and give the fallback power more than 0 %.")
+                    : root.controlled
+                    // i18n: on the page of a fan output in target temperature or curve mode; "Never go below the minimum" is the name of the switch below
+                    ? @tr("This output can get 0 %. At 0 % some fans and pumps stop and others run at full power.\nTo avoid 0 %, set a minimum, switch on \"Never go below the minimum\" and give the fallback power more than 0 %.")
+                    // i18n: on the page of a fan output with a power preset of 0 %, or one that follows a fan that can get 0 %
+                    : @tr("This output can get 0 %. At 0 % some fans and pumps stop and others run at full power.");
+            }
+
+            if root.controlled && !root.fan.can-stop && root.fan.min-power < 2000: low-notice := Notice {
+                warning: root.fan.pump;
+                text: root.fan.pump
+                    // i18n: on the page of a fan output marked as a pump whose minimum is below {0}, the power below which Coldplate shows this note, in whole percent
+                    ? @tr("This minimum is below {0} %. At low powers it depends on the fan or pump what happens: some stop, others run at full power. A power is a PWM duty, not a pump speed.", 20)
+                    // i18n: on the page of a fan output whose minimum is below {0}, the power below which Coldplate shows this note, in whole percent
+                    : @tr("This minimum is below {0} %. At low powers it depends on the fan or pump what happens: some stop, others run at full power.", 20);
             }
 
             if root.controlled: HorizontalLayout {

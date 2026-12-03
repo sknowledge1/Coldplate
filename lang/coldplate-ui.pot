@@ -840,12 +840,6 @@ msgstr ""
 msgid "Below"
 msgstr ""
 
-#: crates/coldplate-ui/ui/fans-page.slint
-msgid ""
-"Below about 5 % it depends on the fan what happens.\n"
-"Some fans and pumps then run at full power."
-msgstr ""
-
 #. where a ring's unit stands
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Below the value"
@@ -3939,6 +3933,11 @@ msgstr ""
 msgid "Not available yet: RGBpx effects that follow sound or the screen. Left out on purpose: firmware updates, resetting a device to factory defaults."
 msgstr ""
 
+#. beside a fan's controller source when it is the flow sensor; 10 l/h as 1 °C: a flow of 10 l/h compares as a temperature of 1 °C
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "Not confirmed on a device: Coldplate assumes the flow is read as a temperature, 10 l/h as 1 °C. Coldplate offers the flow as a source only while a fan uses it."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Not equal"
 msgstr ""
@@ -6221,11 +6220,6 @@ msgstr ""
 msgid "The first rule in the list whose conditions all hold decides which profile is loaded; when none does, the default profile is. A green dot marks a rule that holds now, a red one a rule that does not, and no dot a rule that was not looked at."
 msgstr ""
 
-#. beside a fan's controller source when it is the flow sensor: the device compares the flow with the temperatures of the controller, 10 l/h as 1 °C
-#: crates/coldplate-ui/ui/fans-page.slint
-msgid "The flow is read as a temperature: 10 l/h counts as 1 °C"
-msgstr ""
-
 #: crates/coldplate-engine/src/session.rs
 msgid "The global profiles are not set up sensibly."
 msgstr ""
@@ -6740,6 +6734,35 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
 msgid "This machine has no sensor {0}."
+msgstr ""
+
+#. on the page of a fan output whose minimum is below {0}, the power below which Coldplate shows this note, in whole percent
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "This minimum is below {0} %. At low powers it depends on the fan or pump what happens: some stop, others run at full power."
+msgstr ""
+
+#. on the page of a fan output marked as a pump whose minimum is below {0}, the power below which Coldplate shows this note, in whole percent
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "This minimum is below {0} %. At low powers it depends on the fan or pump what happens: some stop, others run at full power. A power is a PWM duty, not a pump speed."
+msgstr ""
+
+#. on the page of a fan output with a power preset of 0 %, or one that follows a fan that can get 0 %
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "This output can get 0 %. At 0 % some fans and pumps stop and others run at full power."
+msgstr ""
+
+#. on the page of a fan output in target temperature or curve mode; "Never go below the minimum" is the name of the switch below
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid ""
+"This output can get 0 %. At 0 % some fans and pumps stop and others run at full power.\n"
+"To avoid 0 %, set a minimum, switch on \"Never go below the minimum\" and give the fallback power more than 0 %."
+msgstr ""
+
+#. on the page of a fan output in curve mode; "Never go below the minimum" is the name of the switch below
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid ""
+"This output can get 0 %: Coldplate counts a curve as giving 0 % after the device starts, until its source reaches the startup temperature. At 0 % some fans and pumps stop and others run at full power.\n"
+"To avoid 0 %, set a minimum, switch on \"Never go below the minimum\" and give the fallback power more than 0 %."
 msgstr ""
 
 #. {} is the name of a fan

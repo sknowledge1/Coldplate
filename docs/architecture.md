@@ -284,6 +284,12 @@ number. A fan is a pump if either file marks it or leaves it unmarked while
 its name holds "pump". Without a service, `name` keeps "pump" in an
 unmarked pump's name.
 
+| Mark | Set by |
+|---|---|
+| pump | the fan page's switch; or the service, for an unmarked output whose name holds "pump", when it reads the names at opening, after a start, at a change from elsewhere and after a rename. One whose names were lost before the service saw them gets no mark |
+| not a pump | the fan page's switch turned off. The service never changes it |
+| none | a pump while its name holds "pump". The window takes a mark away when its switch agrees with the name; the service then marks a named pump again |
+
 ## The device is watched for restarts
 
 A computer switched off or suspended may cut the device's power, and the
@@ -313,8 +319,8 @@ settings. The service keeps these per serial number in its state
   While it waits, choosing the profile named as active writes it back
   whole. At other times that choice keeps what the device holds.
 - **Pumps.** The notice names every pump output whose lowest possible power
-  under the device's settings is below the profile's minimum. It uses the
-  output's name, or the user's word on the fan page.
+  under the device's settings is below the profile's minimum. It tells
+  pumps by the service's marks and names.
 - **Sleep.** The service follows logind's `PrepareForSleep` signal on the
   system bus (`sleep.rs`), holding a delay lock while the computer is
   awake. When the computer is about to sleep, an owed save is sent at once
@@ -363,7 +369,7 @@ It writes the settings first, then each name that differs.
 | from another device | noted, not refused |
 | not an OCTO backup, or with reports missing or failing their checksums | refused with a message |
 | settings changed and given a fitting checksum | taken, as without the hash it cannot be told |
-| would give a fan less power than now: a lower minimum or fallback power, or a power preset below what the fan gets at least now | a second confirmation naming those fans |
+| would give a fan less power than now: a lower minimum or fallback power, a power preset below what the fan gets at least now, or a curve without "hold minimum power", which Coldplate counts as 0 % after power-on | a second confirmation naming those fans |
 
 **Flow sensor.** No choice of sensor, coolant or fittings is kept. The
 window shows the choice that gives the device's pulses, or "Other" with the

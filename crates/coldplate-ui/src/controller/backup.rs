@@ -1,4 +1,4 @@
-use coldplate_engine::guard::lowest_output;
+use coldplate_engine::guard::lowered;
 use coldplate_ipc::i18n::trf;
 use coldplate_proto::octo::{Backup, Fan, NameSlot, Names, Settings};
 use slint::ComponentHandle;
@@ -10,18 +10,16 @@ pub fn lowered_power(now: &Settings, backup: &Settings, names: &Names) -> Vec<St
     let percent = |raw: i32| format!("{:.0} %", f64::from(raw) / 100.0);
     Fan::all()
         .filter_map(|fan| {
-            let (before, after) = (lowest_output(now, fan), lowest_output(backup, fan));
-            (after < before).then(|| {
-                // i18n: {0} is the name of a fan or the pump; {1} and {2} are powers in percent: the least the backup lets it get, and the least it gets now
-                trf(
-                    "{0}: can go down to {1} (now at least {2})",
-                    &[
-                        &names.get(NameSlot::Fan(fan)),
-                        &percent(after),
-                        &percent(before),
-                    ],
-                )
-            })
+            let (after, before) = lowered(backup, now, fan)?;
+            // i18n: {0} is the name of a fan or the pump; {1} and {2} are powers in percent: the least the backup lets it get, and the least it gets now
+            Some(trf(
+                "{0}: can go down to {1} (now at least {2})",
+                &[
+                    &names.get(NameSlot::Fan(fan)),
+                    &percent(after),
+                    &percent(before),
+                ],
+            ))
         })
         .collect()
 }
@@ -125,7 +123,7 @@ mod tests {
         let lines = lowered_power(&now, &backup, &names);
         assert_eq!(lines.len(), 1, "{lines:?}");
         assert!(
-            lines[0].contains("8 %") && lines[0].contains("30 %"),
+            lines[0].ends_with("can go down to 0 % (now at least 30 %)"),
             "{lines:?}"
         );
     }

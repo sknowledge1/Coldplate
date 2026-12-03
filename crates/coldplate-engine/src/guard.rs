@@ -46,19 +46,48 @@ pub fn look(
     (seen, worth_keeping)
 }
 
-pub fn lowest_output(settings: &Settings, fan: Fan) -> i32 {
+fn leader(settings: &Settings, fan: Fan) -> Option<(Fan, FanMode)> {
     let mut fan = fan;
     for _ in 0..=Fan::COUNT {
         match settings.mode(fan) {
-            FanMode::PowerPreset => return settings.get(Setting::PowerPreset(fan)),
-            mode @ (FanMode::TargetTemperature | FanMode::Curve) => {
-                return lowest_controlled(settings, fan, mode);
-            }
             FanMode::Follows(leader) => fan = leader,
-            FanMode::Unknown(_) => return 0,
+            mode => return Some((fan, mode)),
         }
     }
-    0
+    None
+}
+
+pub fn lowest_output(settings: &Settings, fan: Fan) -> i32 {
+    match leader(settings, fan) {
+        Some((fan, FanMode::PowerPreset)) => settings.get(Setting::PowerPreset(fan)),
+        Some((fan, mode @ (FanMode::TargetTemperature | FanMode::Curve))) => {
+            lowest_controlled(settings, fan, mode)
+        }
+        _ => 0,
+    }
+}
+
+pub fn least_output(settings: &Settings, fan: Fan) -> i32 {
+    let lowest = lowest_output(settings, fan);
+    match leader(settings, fan) {
+        Some((fan, FanMode::Curve)) if settings.get(Setting::HoldMinimumPower(fan)) == 0 => 0,
+        Some((fan, FanMode::Curve)) => lowest.min(settings.get(Setting::MinimumPower(fan))),
+        _ => lowest,
+    }
+}
+
+pub fn can_stop(settings: &Settings, fan: Fan) -> bool {
+    matches!(leader(settings, fan), Some((_, mode)) if !matches!(mode, FanMode::Unknown(_)))
+        && least_output(settings, fan) == 0
+}
+
+pub fn lowered(now: &Settings, kept: &Settings, fan: Fan) -> Option<(i32, i32)> {
+    [
+        (least_output(now, fan), least_output(kept, fan)),
+        (lowest_output(now, fan), lowest_output(kept, fan)),
+    ]
+    .into_iter()
+    .find(|(now, kept)| now < kept)
 }
 
 fn lowest_controlled(settings: &Settings, fan: Fan, mode: FanMode) -> i32 {
@@ -103,8 +132,8 @@ pub fn pump_floors(
             is_pump(marks(number), &names.get(NameSlot::Fan(*fan)))
         })
         .filter_map(|fan| {
-            let (lowest, kept) = (lowest_output(now, fan), lowest_output(profile, fan));
-            (lowest < kept).then_some(PumpFloor {
+            let (lowest, kept) = lowered(now, profile, fan)?;
+            Some(PumpFloor {
                 fan: fan.number() as u8,
                 lowest,
                 kept,
@@ -196,6 +225,49 @@ mod tests {
     }
 
     #[test]
+    fn a_curve_waiting_for_its_startup_temperature_counts_as_0_or_its_held_minimum() {
+        let mut settings = pump_on_old_curve();
+        let fan3 = Fan::from_number(3).unwrap();
+        settings.set_mode(fan3, FanMode::Follows(pump())).unwrap();
+        assert_eq!(lowest_output(&settings, pump()), 785);
+        assert_eq!(least_output(&settings, pump()), 0);
+        assert_eq!(least_output(&settings, fan3), 0);
+        assert!(can_stop(&settings, pump()) && can_stop(&settings, fan3));
+
+        settings.set(Setting::HoldMinimumPower(pump()), 1).unwrap();
+        assert_eq!(least_output(&settings, pump()), 300);
+        assert!(!can_stop(&settings, fan3));
+        settings.set(Setting::MinimumPower(pump()), 0).unwrap();
+        assert!(can_stop(&settings, pump()));
+
+        let mut preset = pump_on_old_curve();
+        preset.set_mode(pump(), FanMode::PowerPreset).unwrap();
+        preset.set(Setting::PowerPreset(pump()), 3000).unwrap();
+        assert!(!can_stop(&preset, pump()));
+        let waiting = pump_on_old_curve();
+        let floors = pump_floors(&waiting, &preset, &names("Pump"), &|_| None);
+        assert_eq!(
+            floors,
+            [PumpFloor {
+                fan: 7,
+                lowest: 0,
+                kept: 3000,
+            }]
+        );
+        let mut held = waiting.clone();
+        held.set(Setting::HoldMinimumPower(pump()), 1).unwrap();
+        assert_eq!(
+            pump_floors(&waiting, &held, &names("Pump"), &|_| None),
+            [PumpFloor {
+                fan: 7,
+                lowest: 0,
+                kept: 300,
+            }]
+        );
+        assert!(pump_floors(&held, &waiting, &names("Pump"), &|_| None).is_empty());
+    }
+
+    #[test]
     fn a_mode_from_a_newer_firmware_gives_no_floor() {
         const PUMP_MODE_BYTE: usize = 0x258;
         let mut report = pump_on_old_curve().as_report().to_vec();
@@ -205,6 +277,7 @@ mod tests {
         let settings = Settings::from_report(&report).unwrap();
         assert_eq!(settings.mode(pump()), FanMode::Unknown(11));
         assert_eq!(lowest_output(&settings, pump()), 0);
+        assert!(!can_stop(&settings, pump()));
     }
 
     #[test]

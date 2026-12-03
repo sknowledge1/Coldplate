@@ -2455,6 +2455,7 @@ impl Session {
         self.save_at = save_at;
         self.fresh = true;
         self.reopen = false;
+        self.mark_named_pumps();
         Ok(self.device_events())
     }
 
@@ -2496,6 +2497,7 @@ impl Session {
             events.push(Event::Names {
                 report: hex::encode(device.names.as_report()),
             });
+            events.extend(self.mark_named_pumps());
         }
         let quiet = self
             .foreign_noted
@@ -2626,27 +2628,25 @@ impl Session {
         vec![Event::DeviceChanged { notice }]
     }
 
-    fn keep_pumps(&mut self, before: &Names) -> Vec<Event> {
+    fn mark_named_pumps(&mut self) -> Vec<Event> {
         let Some(device) = &self.device else {
             return Vec::new();
         };
         let serial = device.info.serial.clone();
         let marks = self.config.pump_marks.get(&serial);
-        let renamed: Vec<u8> = Fan::all()
+        let named: Vec<u8> = Fan::all()
             .filter(|fan| {
-                let slot = NameSlot::Fan(*fan);
                 marks.is_none_or(|marks| !marks.contains_key(&(fan.number() as u8)))
-                    && coldplate_ipc::is_pump(None, &before.get(slot))
-                    && !coldplate_ipc::is_pump(None, &device.names.get(slot))
+                    && coldplate_ipc::is_pump(None, &device.names.get(NameSlot::Fan(*fan)))
             })
             .map(|fan| fan.number() as u8)
             .collect();
-        if renamed.is_empty() {
+        if named.is_empty() {
             return Vec::new();
         }
         let mut changed = self.config.clone();
         let marks = changed.pump_marks.entry(serial).or_default();
-        for fan in renamed {
+        for fan in named {
             marks.insert(fan, true);
         }
         match self.commit(changed) {
@@ -2678,6 +2678,7 @@ impl Session {
         if let Err(message) = self.commit(changed) {
             return Outcome::failed(message);
         }
+        self.mark_named_pumps();
         Outcome::done(vec![self.pump_marks_event()])
     }
 
@@ -2756,6 +2757,7 @@ impl Session {
             events.push(Event::Names {
                 report: hex::encode(device.names.as_report()),
             });
+            events.extend(self.mark_named_pumps());
         }
         Ok(events)
     }
@@ -3296,13 +3298,16 @@ impl Session {
                 };
                 match answer {
                     Ok(mut events) => {
-                        if (&device.settings, &device.names) != (&before.0, &before.1) {
+                        let renamed = device.names != before.1;
+                        if renamed || device.settings != before.0 {
                             self.save_at = Some(now + SAVE_DELAY);
                         }
                         if switches {
                             events.extend(self.set_changed_notice(None, now));
                         }
-                        events.extend(self.keep_pumps(&before.1));
+                        if renamed {
+                            events.extend(self.mark_named_pumps());
+                        }
                         Outcome::done(events)
                     }
                     Err(message) => Outcome::failed(message),
@@ -4673,9 +4678,9 @@ mod tests {
             })
         };
         let outcome = rename(&mut f, "Loop pump");
-        assert_eq!(marked(&outcome), None, "the name alone says it");
-        let outcome = rename(&mut f, "Loop");
         assert_eq!(marked(&outcome), Some(Some(true)));
+        let outcome = rename(&mut f, "Loop");
+        assert_eq!(marked(&outcome), None, "the mark stays as it is");
         let outcome = rename(&mut f, "Rear fans");
         assert_eq!(outcome.reply, [Event::Done]);
         assert_eq!(marked(&outcome), None, "the mark stays as it is");
@@ -5487,6 +5492,10 @@ mod tests {
                 name: "Pump".into(),
             },
         );
+        preset_kept_in_profile_1(f)
+    }
+
+    fn preset_kept_in_profile_1(f: &mut Fixture) -> Settings {
         handle(f, set("fan7.mode", 0));
         handle(f, set("fan7.power", 3000));
         handle(f, Request::SaveProfile { profile: 1 });
@@ -5534,7 +5543,7 @@ mod tests {
             notice.pumps,
             [coldplate_ipc::PumpFloor {
                 fan: 7,
-                lowest: 300 + 500 * 9700 / 10_000,
+                lowest: 0,
                 kept: 3000,
             }]
         );
@@ -5542,7 +5551,7 @@ mod tests {
         assert_eq!(done.len(), 1, "{done:?}");
         assert!(done[0].starts_with("notify Warning stays from device-settings"));
         assert!(done[0].contains("came up with other settings than profile 1"));
-        assert!(done[0].contains("With them Pump can run at 7.85 %, below the 30 %"));
+        assert!(done[0].contains("With them Pump can run at 0 %, below the 30 %"));
         let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
         assert!(log.contains("The OCTO started again (start 4192)"), "{log}");
         assert!(
@@ -5560,6 +5569,86 @@ mod tests {
         assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
         assert_eq!(f.port.settings.mode(pump()), FanMode::PowerPreset);
         assert_eq!(notice_in(&f.session.snapshot()), Some(None));
+    }
+
+    fn connect_again(f: &mut Fixture) -> Vec<Event> {
+        f.session.disconnected();
+        f.session
+            .connected(
+                &mut f.port,
+                DeviceInfo {
+                    name: "OCTO".into(),
+                    serial: "12345-00042".into(),
+                    firmware: 1021,
+                    hardware: 1000,
+                },
+            )
+            .unwrap()
+    }
+
+    fn pump_marks_in(events: &[Event]) -> Option<Vec<Option<bool>>> {
+        events.iter().find_map(|event| match event {
+            Event::PumpMarks { marks } => Some(marks.clone()),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn a_pump_known_by_its_name_stays_one_when_the_device_comes_back_with_other_names() {
+        let mut f = fixture();
+        f.port
+            .names
+            .set(NameSlot::Fan(pump()), "Loop pump")
+            .unwrap();
+        let events = connect_again(&mut f);
+        assert_eq!(pump_marks_in(&events).unwrap()[6], Some(true));
+        let older = preset_kept_in_profile_1(&mut f);
+        sample_report(&mut f, 1, &before_restart());
+
+        f.port.settings = older;
+        f.port.names.set(NameSlot::Fan(pump()), "Fan 7").unwrap();
+        let fan = |number| Fan::from_number(number).unwrap();
+        f.port.names.set(NameSlot::Fan(fan(5)), "Pump 2").unwrap();
+        let events = sample_report(&mut f, 2, &after_restart());
+        let notice = notice_in(&events).flatten().expect("the user is asked");
+        assert_eq!(
+            notice.pumps,
+            [coldplate_ipc::PumpFloor {
+                fan: 7,
+                lowest: 0,
+                kept: 3000,
+            }]
+        );
+        assert_eq!(pump_marks_in(&events).unwrap()[4], Some(true));
+
+        f.session.save_at = None;
+        f.port.names.set(NameSlot::Fan(fan(3)), "Pump 3").unwrap();
+        let events = f.session.refresh(&mut f.port).unwrap();
+        let marks = pump_marks_in(&events).unwrap();
+        assert_eq!(
+            (marks[2], marks[4], marks[6]),
+            (Some(true), Some(true), Some(true))
+        );
+    }
+
+    #[test]
+    fn an_output_switched_off_as_a_pump_stays_off_when_the_device_is_opened_again() {
+        let mut f = fixture();
+        f.port.names.set(NameSlot::Fan(pump()), "Pump").unwrap();
+        connect_again(&mut f);
+        let outcome = handle(
+            &mut f,
+            Request::MarkPump {
+                fan: 7,
+                pump: Some(false),
+            },
+        );
+        assert_eq!(pump_marks_in(&outcome.broadcast).unwrap()[6], Some(false));
+        let events = connect_again(&mut f);
+        assert_eq!(pump_marks_in(&events).unwrap()[6], Some(false));
+
+        let outcome = handle(&mut f, Request::MarkPump { fan: 7, pump: None });
+        assert_eq!(pump_marks_in(&outcome.broadcast).unwrap()[6], Some(true));
     }
 
     #[test]

@@ -368,6 +368,12 @@ fn changed(before: &Settings, wanted: &[(Setting, i32)]) -> Result<Settings, Box
 fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
     let wanted = parse_changes(changes)?;
     refuse_pump_risks(wanted.iter().copied(), force)?;
+    if wanted
+        .iter()
+        .any(|&(setting, raw)| matches!(setting, Setting::Source(_)) && raw == 4)
+    {
+        crate::warn_flow_source();
+    }
 
     let mut device = open(Access::ReadWrite)?;
     let before = device.read_settings()?;

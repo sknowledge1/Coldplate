@@ -18,6 +18,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use coldplate_engine::events::{Category, EventLog};
+use coldplate_engine::guard;
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf, trn};
 use coldplate_ipc::values::{self, ValueInfo};
 use coldplate_ipc::{
@@ -1594,6 +1595,7 @@ impl Controller {
                         self.pump_marks.get(fan.index()).copied().flatten(),
                         &names.get(NameSlot::Fan(fan)),
                     ),
+                    can_stop: guard::can_stop(settings, fan),
                     min_power: get(Setting::MinimumPower(fan)),
                     max_power: get(Setting::MaximumPower(fan)),
                     fallback: get(Setting::FallbackPower(fan)),
@@ -1703,11 +1705,13 @@ impl Controller {
             });
         }
         let flow = status.map_or(0, |status| status.flow_decilitres_per_hour);
-        sources.push(SourceChoice {
-            raw: 4,
-            name: names.get(NameSlot::Flow).into(),
-            value: self.device_flow_text(flow).into(),
-        });
+        if Fan::all().any(|fan| settings.get(Setting::Source(fan)) == 4) {
+            sources.push(SourceChoice {
+                raw: 4,
+                name: names.get(NameSlot::Flow).into(),
+                value: self.device_flow_text(flow).into(),
+            });
+        }
         sensors.push(SensorInfo {
             slot: NameSlot::Flow.to_string().into(),
             kind: 1,
