@@ -40,7 +40,7 @@
 - 🧩 **Automation:** virtual sensors, alerts by notification, e-mail or MQTT,
   profiles switched by rule or hotkey.
 - 💡 **RGBpx lighting**, data logs, tray icon, light and dark designs,
-  English and German.
+  English, German ([corrections welcome](docs/translating.md#correcting-a-translation)).
 
 No telemetry, account or cloud; the update check can be switched off.
 Everything else: the [user guide](docs/user-guide.md).

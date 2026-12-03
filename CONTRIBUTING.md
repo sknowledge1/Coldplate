@@ -170,7 +170,7 @@ tools/check-changed.py              # while working: only what changed
 tools/dev cargo fmt --all
 tools/dev cargo clippy --workspace --all-targets -- -D warnings
 tools/dev cargo test --workspace
-python3 tools/extract-texts.py --check --complete de
+python3 tools/extract-texts.py --check --lint
 python3 tools/lint-comments.py
 python3 tools/lint-docs.py          # if you changed a .md file
 ```
@@ -198,6 +198,8 @@ python3 tools/lint-docs.py          # if you changed a .md file
 ## Releasing
 
 ```sh
+# after the translation pass, docs/translating.md:
+python3 tools/extract-texts.py --check --sync --lint --complete all
 tools/build-appimage.sh
 tools/build-flatpak.sh
 tools/sign-release.sh               # asks for the key's password

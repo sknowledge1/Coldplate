@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """Collects the texts Coldplate shows and keeps the catalogues in step.
 
-    tools/extract-texts.py [--check] [--complete CODE] [--new CODE NAME] [--self-test]
+    tools/extract-texts.py [--check] [--sync] [--lint] [--complete|--long CODE] [--new CODE NAME]
 
 Reads every @tr(...) in crates/coldplate-ui/ui/*.slint and every call of
 tr, trf, trn, trc, tr_static, trc_static and tr_later with the text
 written out as its first argument in crates/*/src/**/*.rs. Tests are left out.
-A catalogue gets the new texts, loses the ones no longer used and keeps its
-translations. docs/translating.md says how texts are marked. Needs Python 3.
+Writes the template; with --sync also the catalogues, where a reworded text
+keeps its old translation as a guess. docs/translating.md says how texts
+are marked and when --sync runs. Needs Python 3.
 """
 
 import argparse
+import difflib
 import re
 import sys
+import unicodedata
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,6 +31,18 @@ WITH_CONTEXT = {"trc", "trc_static"}
 NOTE = "i18n:"
 
 TWO_FORMS = "nplurals=2; plural=(n != 1);"
+PLURAL_FORMS = {
+    "fr": "nplurals=2; plural=(n > 1);",
+    "ja": "nplurals=1; plural=0;",
+    "ko": "nplurals=1; plural=0;",
+    "zh": "nplurals=1; plural=0;",
+}
+
+NEAR_ENOUGH = 0.6
+SHORT_ROOM = 10
+PLACE = re.compile(r"\{\{|\}\}|\{[^{}]*\}")
+ENDS = {".": ".", "\u3002": ".", "\u2026": "\u2026", ":": ":", "\uff1a": ":",
+        "?": "?", "\uff1f": "?", "!": "!", "\uff01": "!"}
 
 
 class Problem(Exception):
@@ -415,7 +431,8 @@ class Catalogue:
         part = None
 
         def new_entry():
-            return {"context": "", "id": None, "many": None, "forms": {}, "flags": [], "said": []}
+            return {"context": "", "id": None, "many": None, "forms": {}, "flags": [],
+                    "said": [], "previous": []}
 
         def keep(entry):
             if entry is None or entry["id"] is None:
@@ -445,6 +462,8 @@ class Catalogue:
                 entry = entry or new_entry()
                 if line.startswith("#,"):
                     entry["flags"] += [flag.strip() for flag in line[2:].split(",") if flag.strip()]
+                elif line.startswith("#|"):
+                    entry["previous"].append(line)
                 elif line == "#" or line.startswith("# "):
                     entry["said"].append(line)
                 continue
@@ -495,16 +514,46 @@ class Catalogue:
         return max(1, int(match.group(1))) if match else 2
 
 
+def guess(text, source, gone):
+    best, near = NEAR_ENOUGH, None
+    for entry in gone:
+        if (entry["many"] is None) != (source["many"] is None):
+            continue
+        matcher = difflib.SequenceMatcher(None, entry["id"], text, autojunk=False)
+        if matcher.real_quick_ratio() <= best or matcher.quick_ratio() <= best:
+            continue
+        score = matcher.ratio()
+        if score > best:
+            best, near = score, entry
+    if near is None:
+        return None
+    was = []
+    if near["context"]:
+        write_text(was, "msgctxt", near["context"])
+    write_text(was, "msgid", near["id"])
+    if near["many"] is not None:
+        write_text(was, "msgid_plural", near["many"])
+    flags = near["flags"] + ([] if "fuzzy" in near["flags"] else ["fuzzy"])
+    return {**near, "flags": flags, "previous": [f"#| {line}" for line in was]}
+
+
 def render(found, catalogue, template):
     lines = list(catalogue.preamble)
     lines.append('msgid ""')
     lines.append('msgstr ""')
     lines.extend(quote(f"{name}: {value}\n") for name, value in catalogue.header)
     count = catalogue.forms()
+    gone = [
+        entry
+        for key, entry in catalogue.entries.items()
+        if key not in found and any(entry["forms"].values())
+    ]
     for (context, text), source in sorted(found.items(), key=lambda item: (item[0][1], item[0][0])):
         old = catalogue.entries.get((context, text))
         if old is not None and (old["many"] is None) != (source["many"] is None):
             old = None
+        if old is None:
+            old = guess(text, source, gone)
         lines.append("")
         if old is not None:
             lines.extend(old["said"])
@@ -512,6 +561,8 @@ def render(found, catalogue, template):
         lines.extend(f"#: {file}" for file in sorted(source["files"]))
         if old is not None and old["flags"]:
             lines.append("#, " + ", ".join(old["flags"]))
+        if old is not None and "fuzzy" in old["flags"]:
+            lines.extend(old["previous"])
         if context:
             write_text(lines, "msgctxt", context)
         write_text(lines, "msgid", text)
@@ -557,6 +608,67 @@ def translated(found, catalogue):
     return done
 
 
+def places(text):
+    return Counter(PLACE.findall(text))
+
+
+def edges(text):
+    return text[: len(text) - len(text.lstrip())], text[len(text.rstrip()):]
+
+
+def end(text):
+    text = text.rstrip()
+    return "\u2026" if text.endswith("...") else ENDS.get(text[-1:], "")
+
+
+def lint(code, catalogue, found):
+    problems = []
+    for (context, text), entry in sorted(catalogue.entries.items()):
+        if "fuzzy" in entry["flags"] or not any(entry["forms"].values()):
+            continue
+        sources = [text] if entry["many"] is None else [text, entry["many"]]
+        notes = " ".join(found.get((context, text), {}).get("notes", []))
+        offered = set(places(notes)) - set(places(text))
+        wrong = set()
+        if entry["many"] is not None and set(entry["forms"]) != set(range(catalogue.forms())):
+            wrong.add("not one translation for each plural form")
+        for said in entry["forms"].values():
+            if not said:
+                wrong.add("a plural form without a translation")
+                continue
+            if offered and set(places(said)) <= set(places(text)) | offered:
+                pass
+            elif all(places(source) != places(said) for source in sources):
+                wrong.add("other places in braces than the English")
+            for name, of in (
+                ("line breaks", lambda text: text.count("\n")),
+                ("spaces at its ends", edges),
+            ):
+                if all(of(source) != of(said) for source in sources):
+                    wrong.add(f"other {name} than the English")
+            if not any(end(said) == end(source) or (end(source), end(said)) == ("", ".") for source in sources):
+                wrong.add("other punctuation at its end than the English")
+        named = f"{text!r} ({context})" if context else repr(text)
+        problems += [f"{code}: {named}: {what}" for what in sorted(wrong)]
+    return problems
+
+
+def width(text):
+    return sum(2 if unicodedata.east_asian_width(char) in "WF" else 1 for char in text)
+
+
+def long_texts(code, catalogue):
+    found = []
+    for (_, text), entry in sorted(catalogue.entries.items()):
+        if "fuzzy" in entry["flags"] or "\n" in text:
+            continue
+        room = max(width(source) for source in (text, entry["many"] or ""))
+        for said in entry["forms"].values():
+            if width(said) > max(room * 1.5, room + SHORT_ROOM):
+                found.append(f"{code}: {text!r}: {said!r}")
+    return found
+
+
 def new_language(code, name):
     if not re.fullmatch(r"[a-z]{2,3}(_[A-Z]{2})?(@[a-z]+)?", code):
         raise Problem(
@@ -569,10 +681,11 @@ def new_language(code, name):
     catalogue.preamble = [
         f"# Coldplate in {name}.",
         "#",
-        "# Translations go into the msgstr lines. tools/extract-texts.py keeps the",
-        "# texts in step with the program; see docs/translating.md.",
+        "# Translations go into the msgstr lines. Corrections are welcome; see",
+        "# docs/translating.md.",
         "#",
     ]
+    forms = PLURAL_FORMS.get(code.split("_")[0].split("@")[0], TWO_FORMS)
     catalogue.header = [
         ("Project-Id-Version", "coldplate"),
         ("MIME-Version", "1.0"),
@@ -580,13 +693,13 @@ def new_language(code, name):
         ("Content-Transfer-Encoding", "8bit"),
         ("Language", code),
         ("X-Language-Name", name),
-        ("Plural-Forms", TWO_FORMS),
+        ("Plural-Forms", forms),
     ]
     path.parent.mkdir(parents=True)
     path.write_text(render(collect(), catalogue, False), "utf-8")
     print(f"wrote {path.relative_to(ROOT)}")
     print(
-        "Plural-Forms in its header is the rule for English and German; "
+        f"Plural-Forms in its header is {forms!r}; "
         "put the rule of this language there if it differs."
     )
 
@@ -660,6 +773,10 @@ msgstr ""
 msgid "No longer used"
 msgstr "Weg"
 
+# Kept: goes with the new wording.
+msgid "Values: {}"
+msgstr "Werte: {}"
+
 msgid "{n} fan"
 msgid_plural "{n} fans"
 msgstr[0] "eins"
@@ -709,7 +826,7 @@ def self_test():
         '# Kept: what a translator noted.\n#. shown when nothing is picked\n#: sample.slint\n#, fuzzy\nmsgid "Pick a value"\nmsgstr "Wert wählen"',
         'msgctxt "fan"\nmsgid "Off"\nmsgstr ""\n"Steht \\"still\\"\\n"\n"und ändert nichts"',
         'msgid_plural "{n} fans"\nmsgstr[0] "eins"\nmsgstr[1] "wenige"\nmsgstr[2] ""',
-        'msgid "Value: {}"\nmsgstr ""',
+        '# Kept: goes with the new wording.\n#: sample.slint\n#, fuzzy\n#| msgid "Values: {}"\nmsgid "Value: {}"\nmsgstr "Werte: {}"',
     ):
         assert kept in written, f"{kept}\n---\n{written}"
     for gone in ("No longer used", "Obsolete", "Dropped", "some/old/place.rs"):
@@ -717,6 +834,16 @@ def self_test():
     again = render(texts.found, Catalogue.read("sample.po", written), False)
     assert again == written, again
     assert translated(texts.found, Catalogue.read("sample.po", written)) == 2
+    changed = written.replace("#, fuzzy\n#| msgid", "#| msgid")
+    changed = changed.replace("eins", "{n}").replace('"Werte: {}"', '"Werte: {}!"')
+    checked = Catalogue.read("sample.po", changed)
+    assert lint("xx", checked, texts.found) == [
+        "xx: 'Value: {}': other punctuation at its end than the English",
+        "xx: '{n} fan': a plural form without a translation",
+        "xx: '{n} fan': other places in braces than the English",
+        "xx: 'Off' (fan): other line breaks than the English",
+    ], lint("xx", checked, texts.found)
+    assert long_texts("xx", checked) == ["xx: 'Off': 'Steht \"still\"\\nund ändert nichts'"]
     print("the readers cope with their samples")
 
 
@@ -727,14 +854,34 @@ def main():
     parser.add_argument(
         "--check",
         action="store_true",
-        help="change nothing; exit with 1 if the template or a catalogue is out of date",
+        help="change nothing; exit with 1 if the template, or with --sync a catalogue, is out of date",
+    )
+    parser.add_argument(
+        "--sync",
+        action="store_true",
+        help="bring every catalogue in step with the template, as the translation pass does",
+    )
+    parser.add_argument(
+        "--lint",
+        action="store_true",
+        help="exit with 1 if a translation differs from its English in places, line breaks, "
+        "spaces at its ends or punctuation at its end",
     )
     parser.add_argument(
         "--complete",
         action="append",
         default=[],
         metavar="CODE",
-        help="exit with 1 if this language has a text without a translation; may be given more than once",
+        help="exit with 1 if this language, or with 'all' any language, has a text without "
+        "a translation; may be given more than once",
+    )
+    parser.add_argument(
+        "--long",
+        action="append",
+        default=[],
+        metavar="CODE",
+        help="list this language's one-line translations more than half as wide again as "
+        "the English, to look at in a picture; 'all' for every language",
     )
     parser.add_argument(
         "--new",
@@ -759,21 +906,34 @@ def main():
         wanted = {TEMPLATE: render(found, template_catalogue(), True)}
         report = []
         missing = []
+        problems = []
+        long = []
         codes = set()
         for path in catalogue_files():
             catalogue = Catalogue.read(path.relative_to(ROOT).as_posix(), path.read_text("utf-8"))
             code = path.parent.parent.name
-            catalogue.set_default("Content-Type", "text/plain; charset=UTF-8")
-            catalogue.set_default("Language", code)
-            catalogue.set_default("X-Language-Name", code)
-            wanted[path] = render(found, catalogue, False)
+            if arguments.sync:
+                catalogue.set_default("Content-Type", "text/plain; charset=UTF-8")
+                catalogue.set_default("Language", code)
+                catalogue.set_default("X-Language-Name", code)
+                wanted[path] = render(found, catalogue, False)
+                catalogue = Catalogue.read(path.relative_to(ROOT).as_posix(), wanted[path])
             done = translated(found, catalogue)
-            report.append(f"{code}: {done} of {len(found)} texts translated")
+            guesses = sum("fuzzy" in entry["flags"] for entry in catalogue.entries.values())
+            report.append(
+                f"{code}: {done} of {len(found)} texts translated"
+                + (f", {guesses} guessed from an older wording" if guesses else "")
+            )
             codes.add(code)
             left = len(found) - done
-            if code in arguments.complete and left:
+            if left and {code, "all"} & set(arguments.complete):
                 missing.append(f"{code}: {left} {'text' if left == 1 else 'texts'} without a translation")
-        missing += [f"{code}: there is no catalogue" for code in arguments.complete if code not in codes]
+            if arguments.lint:
+                problems += lint(code, catalogue, found)
+            if {code, "all"} & set(arguments.long):
+                long += long_texts(code, catalogue)
+        unknown = (set(arguments.complete) | set(arguments.long)) - codes - {"all"}
+        missing += [f"{code}: there is no catalogue" for code in sorted(unknown)]
     except Problem as problem:
         print(f"extract-texts: {problem}", file=sys.stderr)
         return 2
@@ -782,14 +942,17 @@ def main():
         for path, text in wanted.items()
         if not path.exists() or path.read_text("utf-8") != text
     ]
-    for line in missing:
+    for line in long:
+        print(line)
+    for line in problems + missing:
         print(line, file=sys.stderr)
     if arguments.check:
         for path in stale:
             print(f"out of date: {path.relative_to(ROOT)}", file=sys.stderr)
         if stale:
-            print("run tools/extract-texts.py and commit what it changes", file=sys.stderr)
-        return 1 if stale or missing else 0
+            again = "tools/extract-texts.py --sync" if arguments.sync else "tools/extract-texts.py"
+            print(f"run {again} and commit what it changes", file=sys.stderr)
+        return 1 if stale or missing or problems else 0
     for path in stale:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(wanted[path], "utf-8")
@@ -797,7 +960,7 @@ def main():
     print(f"{len(found)} texts")
     for line in report:
         print(line)
-    return 1 if missing else 0
+    return 1 if missing or problems else 0
 
 
 if __name__ == "__main__":

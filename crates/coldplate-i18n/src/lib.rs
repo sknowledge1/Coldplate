@@ -472,7 +472,26 @@ fn language_of_locale(locale: &str) -> &'static str {
                 .iter()
                 .find(|language| same(language.code, alone))
         })
+        .or_else(|| {
+            let wanted = chinese_of(&named)?;
+            languages()
+                .iter()
+                .find(|language| same(language.code, wanted))
+        })
         .map_or("en", |language| language.code)
+}
+
+fn chinese_of(locale: &str) -> Option<&'static str> {
+    let mut parts = locale.split('_');
+    if !parts.next()?.eq_ignore_ascii_case("zh") {
+        return None;
+    }
+    let traditional = parts.any(|part| {
+        ["TW", "HK", "MO", "Hant"]
+            .iter()
+            .any(|written| part.eq_ignore_ascii_case(written))
+    });
+    Some(if traditional { "zh_TW" } else { "zh_CN" })
 }
 
 fn language_of_environment(variable: impl Fn(&str) -> Option<String>) -> &'static str {

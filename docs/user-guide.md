@@ -55,7 +55,7 @@ For the OCTO. What each setting does on the device is measured in
 | Keys | Ctrl+Q quits the window, Ctrl+W closes it, F1 opens Help, Ctrl+Shift+, opens Settings. Settings → Keyboard Shortcuts changes them. |
 | Keyboard and screen reader | Tab reaches every control; Space or Return presses it. Arrow, Page and Home/End keys step values and move through choices and lists. Esc closes pop-ups and dialogs. Screen readers such as Orca hear each control's role, name and value. |
 | Window | Keeps its size between starts, and its place on X11. A second start brings the open window to the front. |
-| Language | English, German, or the system's language. [translating.md](translating.md) adds more. |
+| Language | English, German, or the system's language. Translations are made with an AI assistant; [corrections are welcome](translating.md#correcting-a-translation). [translating.md](translating.md) adds more. |
 | Audio analysis | Off by default: what the computer plays in 24 bands, as values to show, log and use. No sound is kept. |
 | Screenshots | A camera button saves a picture of the window. |
 | Drawing | At the display's refresh rate: 240 frames a second at 3840×2160 in the project's frame-time test. |

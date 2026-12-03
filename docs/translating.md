@@ -1,6 +1,8 @@
 # Translating Coldplate
 
 Coldplate is written in English; every text it shows can be translated.
+A feature brings English texts only. Every other language follows in
+[one pass before a release](#the-translation-pass).
 
 ## How it works
 
@@ -8,7 +10,7 @@ Coldplate is written in English; every text it shows can be translated.
 |---|---|
 | Marking | a text is written in English where it is used, inside a mark: `@tr("...")` in the window's `.slint` files, `tr("...")` and its relatives in Rust |
 | Lookup | by the English text; there are no keys |
-| Catalogues | gettext, one per language: `lang/<code>/LC_MESSAGES/coldplate-ui.po`, with `lang/coldplate-ui.pot` as the template. `tools/extract-texts.py` keeps both in step with the source |
+| Catalogues | gettext, one per language: `lang/<code>/LC_MESSAGES/coldplate-ui.po`, with `lang/coldplate-ui.pot` as the template. `tools/extract-texts.py` keeps the template in step with the source, and before a release the catalogues in step with the template |
 | Build | the catalogues are built into the programs. A text without a translation, or with one marked `fuzzy`, is shown in English |
 | Choosing | under Settings: "Follow the system" or a language under its own name. It applies at once and is kept in `ui.json` |
 | The service | gets the language from the window, keeps it in `engine.toml` and writes its own texts in it |
@@ -184,6 +186,7 @@ before writing anything: `i18n::set_language(i18n::system_language())`.
 | Texts that are kept | a default name for a new thing ("New log") is translated when the thing is made and is the user's from then on. A text read back and compared later is not translated |
 | English stays as it is | with English set, every text is exactly what it was before marking, down to the quotation marks. Tests run in English |
 | The same English text is one entry | if two uses need different translations, give one a context |
+| A text with no room to grow | only English is on screen while a feature is made. Leave a label room for half as much again, as the KDE guidelines ask |
 | Numbers keep their decimal point | in every language, in the window and in Rust alike, and number fields read them that way. A time of day is written in digits (`15:04`) |
 | A date is a text | day and month names are entries of their own. So is the text that assembles a date (`{0}, {1} {2}, {3} {4}`), whose places a translation orders as the language writes dates. It offers the time of day in both the 12-hour and the 24-hour clock; its note says which place is which. The 12-hour time uses `{0} AM` and `{0} PM`. Abbreviated months carry a context, because `May` is both |
 
@@ -198,25 +201,64 @@ for, or what a short word refers to.
 let said = trf("{0} · {1}", &[&name, &count]);
 ```
 
-## Keeping the catalogues in step
+## Keeping the template in step
 
 ```sh
-tools/extract-texts.py            # after adding, changing or removing a text
-tools/extract-texts.py --check    # changes nothing; fails if the above would
-tools/extract-texts.py --check --complete de   # also fails on a text without German, as CI does
+tools/extract-texts.py                  # after adding, changing or removing a text
+tools/extract-texts.py --check          # changes nothing; fails if the above would
+tools/extract-texts.py --check --lint   # also checks the translations' form, as CI does
 ```
 
 The tool reads every `@tr(...)` in `crates/coldplate-ui/ui/*.slint`. It
 also reads every call of `tr`, `trf`, `trn`, `trc`, `tr_static`,
 `trc_static` and `tr_later` in `crates/*/src/**/*.rs`, test modules left
 out. It writes the template, sorted, with the files each text is used in.
-In every catalogue new texts get an empty translation, unused ones are
-removed, and translations are kept. A changed English wording is a new
-text; the old translation goes with the old wording.
 
-The tool always writes `lang/` in the same layout. If two branches changed
-those files, keep both sides' entries and run the tool again. It needs only
-Python 3.
+A feature changes `lang/coldplate-ui.pot` and nothing else under `lang/`.
+Until the next pass a new text shows in English. If two branches changed
+the template, keep both sides' entries and run the tool again. It needs
+only Python 3.
+
+## The translation pass
+
+It is made once before a release, for every language, with an AI
+assistant.
+
+```sh
+tools/extract-texts.py --sync
+tools/extract-texts.py --sync --lint
+tools/extract-texts.py --long all
+tools/extract-texts.py --check --sync --lint --complete all
+```
+
+| Step | What |
+|---|---|
+| `--sync` | every catalogue gets the template's texts: new ones empty, unused ones removed, translations kept. A reworded text keeps its old translation as a guess, marked `fuzzy`, with the old wording in `#\|` lines |
+| Translate | fill in each empty `msgstr`. Check each guess against the new wording, then remove its `#, fuzzy` line. Follow `lang/<code>/glossary.md`. Change no other translation: it may be a speaker's correction |
+| `--lint` | fails where a translation differs from its English in places, line breaks, spaces at its ends or closing punctuation. A full stop closing an abbreviation passes. So does a place the entry's note offers |
+| `--long all` | lists one-line translations over half as wide again as the English, and by more than ten letters. Look at their pages and shorten what is cut off |
+| `--complete all` | fails while a language has a text without a translation |
+| The desktop entry and the listing | `packaging/*.desktop` and `packaging/*.metainfo.xml` carry their own translations; bring them in step by hand |
+
+## Correcting a translation
+
+The translations may be wrong or clumsy in places. Corrections from
+people who speak the language are welcome.
+
+1. Change the `msgstr` in `lang/<code>/LC_MESSAGES/coldplate-ui.po`, in a
+   text editor or any gettext editor.
+2. Open a pull request. Building is not needed; CI checks the form.
+
+A correction stays: the pass fills in only empty and guessed entries. A
+better word for a recurring term goes into the language's glossary too.
+
+| In a translation | Rule |
+|---|---|
+| Places (`{0}`, `{1}`, `{}`, `{n}`) and doubled braces | keep them; their order is free |
+| Units, the name Coldplate, what stands in a place | not translated |
+| An empty `msgstr` | not translated yet; shows the English |
+| `#, fuzzy` above an entry | a guess to be checked: the English shows until the line is removed |
+| Lines starting `# ` | notes for the next translator; the tool keeps them |
 
 ## Adding a language
 
@@ -230,24 +272,20 @@ or `pt_BR` for one country's variant. The name is what the language calls
 itself, as listed in Settings. Both go in the header (`Language`,
 `X-Language-Name`).
 
+| Language | Code |
+|---|---|
+| Chinese, Simplified | `zh_CN`; also given to every Chinese locale not listed below |
+| Chinese, Traditional | `zh_TW`; also given to `zh_HK` and `zh_MO` |
+| Chinese and Japanese | the bundled Noto Sans lacks these scripts, so a font of the system draws them. Its letterforms follow the system locale, not the language chosen in Settings |
+
 Then:
 
-1. Set the header's `Plural-Forms` if the language's count rule is not
-   English's (one form for 1, another for everything else).
-2. Fill in the `msgstr` lines, in a text editor or any gettext editor.
-3. Run `tools/extract-texts.py`, which restores the file's layout, and
-   build. The build finds the file; nothing else changes.
-
-| In a translation | Rule |
-|---|---|
-| Places (`{0}`, `{1}`, `{}`, `{n}`) and doubled braces | keep them; their order is free |
-| Units, the name Coldplate, what stands in a place | not translated |
-| An empty `msgstr` | not translated yet; shows the English |
-| `#, fuzzy` above an entry | a guess to be checked: the English shows until the line is removed |
-| Lines starting `# ` | notes for the next translator; the tool keeps them |
-
-The German glossary and style rules are in
-[`lang/de/glossary.md`](../lang/de/glossary.md).
+1. Check the header's `Plural-Forms`. The tool knows the rule of a few
+   languages and writes English's for the rest.
+2. Write `lang/<code>/glossary.md` on the pattern of
+   [`lang/de/glossary.md`](../lang/de/glossary.md).
+3. Make the [translation pass](#the-translation-pass) for it and build.
+   The build finds the file; nothing else changes.
 
 ## Looking at a language
 

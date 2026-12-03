@@ -22,8 +22,9 @@ rules add to it.
   `tools/lint-comments.py` checks them.
 - Tests only for what is written to the device, recorded protocol bytes,
   and the pump and restart safety rules.
-- Mark every new text the window shows for translation, and add its German
-  ([docs/translating.md](docs/translating.md)).
+- Mark every new text the window shows for translation
+  ([docs/translating.md](docs/translating.md)). Add no translation with a
+  feature: leave `lang/<code>/` alone until the pass before a release.
 - Cargo runs in the dev container: `tools/dev cargo …`.
 - While working, run `tools/check-changed.py`. Before a push or a package
   build, run the full suite from CONTRIBUTING.md.

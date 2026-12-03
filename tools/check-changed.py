@@ -92,7 +92,7 @@ def plan(files):
         file.startswith(("crates/", "lang/")) and file.endswith((".rs", ".slint", ".po", ".pot"))
         for file in files
     ) or "tools/extract-texts.py" in files:
-        commands.append(["python3", "tools/extract-texts.py", "--check", "--complete", "de"])
+        commands.append(["python3", "tools/extract-texts.py", "--check", "--lint"])
 
     if "tools/lint-comments.py" in files:
         commands.append(["python3", "tools/lint-comments.py", "--self-test"])
