@@ -466,6 +466,12 @@ Choosing the profile the device reports as active sends the query and reads
 the names. It writes nothing, even when the device's settings differ from
 the stored ones. **seen**
 
+Its background service once wrote the stored default profile when it
+started with the device present, and saved, without reading the device
+first. **seen** on 2026-12-03, firmware 1021; the device then reported
+profile 2, the default being 1. In three later starts it wrote nothing,
+once with the device on profile 2. When it writes is **open**.
+
 ## Backup files
 
 "Export Settings to File" causes no USB transfer. It writes an XML file:
@@ -541,9 +547,14 @@ cannot be chosen; they repeat the "> 7 mm" values.
   write (**assumed**: only the one-unit changes are seen). Values that do
   not survive the round trip drop by one unit. Two curve points of another
   channel did so, by 0.01 %, in the very first write.
-- Choosing "Follow" for a fan also resets that fan's flags, minimum
-  power, maximum power and chart speed to their defaults. aqdctl reports
-  otherwise, see below.
+- Choosing "use the settings of fan N" copies fan N's flags, minimum
+  power, maximum power and chart speed onto the follower. Its fallback power
+  stays its own. The same write gives these four values to every other fan
+  that follows fan N, and the save follows 3.9 s later. Only fans that
+  follow no one are offered. **seen** on 2026-12-03, firmware 1021: fan 8
+  set to follow fan 3, with its own values different from fan 3's and from
+  the defaults. That write also dropped two of fan 3's curve points by one
+  unit, as above.
 
 ## Where other projects disagree
 
@@ -551,8 +562,6 @@ Stated as each project states it; neither has been checked here yet.
 
 | Question | Here | Other project |
 |---|---|---|
-| What choosing "use the settings of fan N" writes into the follower's own fields | the Windows software resets the follower's flags, minimum power, maximum power and chart speed to their defaults | aqdctl: it copies the followed fan's power window (flags, minimum, maximum) onto the follower. In its dump 21, fan 6 set to follow fan 3 got fan 3's flags, minimum and maximum; its fallback power stayed its own, and the chart speeds were equal already. That write also changed other fans, so it was not one setting alone |
-| The same, in another program | the Windows software resets them | [acm-quadro](https://github.com/roadhero/acm-quadro) (commit `f0c4bca`, QUADRO): it copies the followed fan's flags, minimum, maximum and chart speed onto the follower; the follower's fallback power stays its own. aqdctl does likewise, above |
 | What the device does with a follower | `docs/devices/octo-behaviour.md` measured that it gets the followed fan's output, worked out with that fan's minimum and maximum; its own are ignored | aqdctl agrees |
 | The power preset | `docs/devices/octo-behaviour.md` measured that the fan gets the preset exactly, minimum and maximum playing no part | open-aqua: the preset is applied as it is but kept between the fan's minimum and maximum |
 

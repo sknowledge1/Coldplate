@@ -126,9 +126,8 @@ Chains work; a fan following itself keeps the output it had. Coldplate
 offers only fans with settings of their own and shows only a follower's
 name. Choosing the mode sets back the follower's flags, minimum (3 %),
 maximum (100 %) and chart speed (2000 rpm). The device ignores a follower's
-limits, and its start boost would act unseen. What the Windows software
-writes there is disputed; see "Where other projects disagree" in
-`docs/devices/octo-protocol.md`.
+limits, and its start boost would act unseen. The Windows software
+copies the followed fan's values instead; see `docs/devices/octo-protocol.md`.
 
 ## What applies in every mode
 
