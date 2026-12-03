@@ -16,3 +16,6 @@ updates:
     groups:
       cargo:
         patterns: ["*"]
+    ignore:
+      - dependency-name: zbus
+        update-types: ["version-update:semver-major"]
