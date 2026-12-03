@@ -99,19 +99,11 @@ export component SystemPage inherits Rectangle {
         Panel {
             title: @tr("Device Settings");
             Rectangle {
-                property <bool> second-fits: reset-button.width + 8px + export-button.width <= self.width;
-                property <bool> third-fits: self.second-fits && export-button.x + export-button.width + 8px + import-button.width <= self.width;
-                height: self.third-fits ? 23px : self.second-fits ? 54px : 85px;
-                reset-button := Button {
+                property <bool> both-fit: export-button.width + 8px + import-button.width <= self.width;
+                height: self.both-fit ? 23px : 54px;
+                export-button := Button {
                     x: 0px;
                     y: 0px;
-                    text: @tr("Reset Device to Factory Defaults");
-                    enabled: false;
-                }
-
-                export-button := Button {
-                    x: parent.second-fits ? reset-button.width + 8px : 0px;
-                    y: parent.second-fits ? 0px : 31px;
                     text: @tr("Export Settings to File");
                     clicked => {
                         // i18n: the name a backup of the settings is given unless the user gives another
@@ -122,8 +114,8 @@ export component SystemPage inherits Rectangle {
                 }
 
                 import-button := Button {
-                    x: parent.third-fits ? export-button.x + export-button.width + 8px : 0px;
-                    y: parent.third-fits ? 0px : export-button.y + 31px;
+                    x: parent.both-fit ? export-button.width + 8px : 0px;
+                    y: parent.both-fit ? 0px : 31px;
                     text: @tr("Import Settings From File");
                     clicked => {
                         Octo.import-settings();

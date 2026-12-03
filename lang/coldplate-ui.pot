@@ -4895,10 +4895,6 @@ msgstr ""
 msgid "Reset All Shortcuts"
 msgstr ""
 
-#: crates/coldplate-ui/ui/system-page.slint
-msgid "Reset Device to Factory Defaults"
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Reset the Override"
