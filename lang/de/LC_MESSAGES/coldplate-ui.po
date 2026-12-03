@@ -154,11 +154,11 @@ msgstr "Ein Lichtband läuft hin und her."
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "A bar as long as the data source is high."
-msgstr "Ein Balken, so lang wie die Datenquelle hoch ist."
+msgstr "Je höher der Wert der Datenquelle, desto länger der Balken."
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "A bar as loud as the sound of the computer."
-msgstr "Ein Balken, so lang wie der Ton des Computers laut ist."
+msgstr "Je lauter die Tonausgabe des Computers, desto länger der Balken."
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "A block is nowhere on the canvas."
@@ -491,7 +491,7 @@ msgstr "Alarmzustand"
 
 #: crates/coldplate-ui/ui/alarms-page.slint
 msgid "Alarm when the fan has power but no speed"
-msgstr "Alarm, wenn der Lüfter Leistung, aber keine Drehzahl hat"
+msgstr "Alarm, wenn der Lüfter Leistung erhält, aber kein Drehzahlsignal liefert"
 
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/app.slint
@@ -1082,7 +1082,7 @@ msgstr "Das Bild kann nicht erstellt werden: {0}."
 #. a line of the event log; {0} says what went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "Cannot write to the OCTO: {0}"
-msgstr "Auf den OCTO kann nicht geschrieben werden: {0}"
+msgstr "Auf das OCTO kann nicht geschrieben werden: {0}"
 
 #. a line of the event log; {0} is the line that was to go into the system's log
 #: crates/coldplate-engine/src/session.rs
@@ -1156,7 +1156,7 @@ msgstr "Diagrammtitel"
 
 #: crates/coldplate-ui/src/update.rs
 msgid "Check for Updates"
-msgstr "Nach Updates suchen"
+msgstr "Nach Aktualisierungen suchen"
 
 #: crates/coldplate-ui/src/update.rs
 msgid "Checking…"
@@ -1378,7 +1378,7 @@ msgstr "Coldplate-Benachrichtigung, {name}"
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate recognises this device. Its pages are still to be built."
-msgstr "Coldplate erkennt dieses Gerät. Seine Seiten sind noch in Arbeit."
+msgstr "Coldplate erkennt dieses Gerät. Eigene Seiten für dieses Gerät gibt es noch nicht."
 
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -1402,7 +1402,7 @@ msgstr "Coldplate {0} ist verfügbar."
 #. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate {0} is available. Install the new Coldplate.flatpak from its release page."
-msgstr "Coldplate {0} ist verfügbar. Installieren Sie die neue Coldplate.flatpak von ihrer Release-Seite."
+msgstr "Coldplate {0} ist verfügbar. Installieren Sie die neue Datei Coldplate.flatpak von der Versionsseite."
 
 #. {0} is a version number
 #: crates/coldplate-ui/src/update.rs
@@ -1699,7 +1699,7 @@ msgstr "Kurvenform"
 
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "D reset time"
-msgstr "Nachstellzeit D"
+msgstr "Rückstellzeit D"
 
 #. a memory module, as a folder of values; {0} is its number
 #: crates/coldplate-engine/src/host.rs
@@ -1986,7 +1986,7 @@ msgstr "Coldplate {0} wird heruntergeladen: {1} %"
 #. a button in the navigation; {0} is how much of the update is downloaded, in per cent
 #: crates/coldplate-ui/src/update.rs
 msgid "Downloading {0} %"
-msgstr "Download {0} %"
+msgstr "{0} % heruntergeladen"
 
 #: crates/coldplate-ui/src/update.rs
 msgid "Downloading…"
@@ -2064,7 +2064,7 @@ msgstr "E-Mail-Test."
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Each row turns an input into an output; between rows the output of the row below holds."
-msgstr "Jede Zeile ordnet einem Eingang einen Ausgang zu; zwischen den Zeilen gilt der Ausgang der Zeile darunter."
+msgstr "Jede Zeile ordnet einem Eingangswert einen Ausgangswert zu. Zwischen zwei Eingangswerten gilt der Ausgangswert der Zeile mit dem kleineren Eingangswert."
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Each row turns an input into an output; between rows the value is read off a straight line."
@@ -2136,7 +2136,7 @@ msgstr "Ereignisprotokoll"
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Every LED in one colour."
-msgstr "Jede LED in einer Farbe."
+msgstr "Alle LEDs leuchten in derselben Farbe."
 
 #: crates/coldplate-ui/src/controller/keys.rs
 msgid "Everything in the window is drawn at {0} % of the size the desktop asks for. Ctrl and the mouse wheel zoom as well. The window keeps its size: the zoom goes only as far as everything still fits in it, so make the window larger to zoom in further."
@@ -2276,7 +2276,7 @@ msgstr "Ersatzleistung in %"
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Fallback time in s"
-msgstr "Ersatzwertzeit in s"
+msgstr "Wartezeit bis zum Ersatzwert in s"
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Fallback value"
@@ -2618,7 +2618,7 @@ msgstr "GitHub antwortete mit Status {0}."
 
 #: crates/coldplate-ui/src/update.rs
 msgid "GitHub turns away too many questions in a row right now; try again in an hour."
-msgstr "GitHub weist gerade zu viele Anfragen hintereinander ab; versuchen Sie es in einer Stunde erneut."
+msgstr "Das Anfragelimit von GitHub ist erreicht. Versuchen Sie es in einer Stunde erneut."
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Give This Rule a Higher Priority"
@@ -2780,7 +2780,7 @@ msgstr "Hält sich zurück: Ein anderes Coldplate verwendet das Gerät"
 #. for how long an interval condition holds in each round
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Holds for"
-msgstr "Trifft zu für"
+msgstr "Dauert"
 
 #. the label of how many of the programs have to run: one, all or none
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -2997,7 +2997,7 @@ msgstr "Eingabewert"
 #. the name a new input value starts with; {0} is a number
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Input {0}"
-msgstr "Eingabe {0}"
+msgstr "Eingabewert {0}"
 
 #. {0} is an input value, {1} one of its controls
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -3096,7 +3096,7 @@ msgstr "Beibehalten"
 #. a button; {0} is "AppImage" or "Flatpak"
 #: crates/coldplate-ui/src/choice.rs
 msgid "Keep This {0}"
-msgstr "Dieses {0} behalten"
+msgstr "Dieses {0} beibehalten"
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Keep the value across restarts"
@@ -3105,7 +3105,7 @@ msgstr "Bei Neustart behalten"
 #. a button; {0} is "AppImage" or "Flatpak"
 #: crates/coldplate-ui/src/choice.rs
 msgid "Keep the {0}"
-msgstr "Das {0} behalten"
+msgstr "Das {0} beibehalten"
 
 #. {0} is the file with its folder
 #: crates/coldplate-ui/src/controller/data.rs
@@ -3273,11 +3273,11 @@ msgstr "Linienbreite"
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "List in the tray menu"
-msgstr "Im Systemabschnitt anzeigen"
+msgstr "Im Menü im Systemabschnitt anzeigen"
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "List the profiles in the tray menu"
-msgstr "Profile im Systemabschnitt anzeigen"
+msgstr "Profile im Menü im Systemabschnitt anzeigen"
 
 #. button next to a saved chart: shows that chart again
 #: crates/coldplate-ui/ui/log-pages.slint
@@ -3381,7 +3381,7 @@ msgstr "Die Suche nach neuen Versionen ist durch {0} abgeschaltet."
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Looks the input up in a table of points. Between points it reads off a straight line, or, set to steps, keeps the output of the point below."
-msgstr "Schlägt den Eingang in einer Tabelle von Punkten nach. Zwischen zwei Punkten liest der Block auf einer Geraden ab oder behält, auf Stufen gestellt, den Ausgang des Punkts darunter."
+msgstr "Schlägt den Eingangswert in einer Wertetabelle nach. Zwischen zwei Punkten interpoliert der Block linear. Im Stufenmodus gilt der Ausgangswert des Punkts mit dem kleineren Eingangswert."
 
 #. a line of the event log; {0} says why the device is gone
 #: crates/coldplate-engine/src/server.rs
@@ -3666,12 +3666,12 @@ msgstr "Zum neuen Wert gleiten"
 #. a button in the navigation while its order is changed; {} is the name of an entry
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Move {} Down"
-msgstr "{} nach unten verschieben"
+msgstr "{} nach unten schieben"
 
 #. a button in the navigation while its order is changed; {} is the name of an entry
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Move {} Up"
-msgstr "{} nach oben verschieben"
+msgstr "{} nach oben schieben"
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Multiplication"
@@ -3733,7 +3733,7 @@ msgstr "Navigation"
 #: crates/coldplate-ui/src/controller/play.rs
 msgctxt "rounding"
 msgid "Nearest"
-msgstr "Zur nächsten"
+msgstr "Runden"
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Needle"
@@ -3832,7 +3832,7 @@ msgstr "Keine Quelle"
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "No speed signal although the fan has power"
-msgstr "Kein Drehzahlsignal, obwohl der Lüfter Leistung hat"
+msgstr "Kein Drehzahlsignal, obwohl der Lüfter Leistung erhält"
 
 #. read out for a chart on an overview page whose value is missing
 #: crates/coldplate-ui/ui/elements.slint
@@ -3907,7 +3907,7 @@ msgstr "Nicht beschreibbar: {0}. `coldplatectl aquaero set` schreibt nicht darau
 #. printed by coldplatectl before it writes; aquacomputer_d5next is the name of a Linux driver
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Not yet tested on real hardware: this changes only the PWM bit of an output's mode byte, the setting the out-of-tree aquacomputer_d5next driver changes.\n"
-msgstr "Noch nicht an echter Hardware getestet: Dies ändert nur das PWM-Bit im Modus-Byte eines Ausgangs, die Einstellung, die der Treiber aquacomputer_d5next außerhalb des Kernels ändert.\n"
+msgstr "Noch nicht an echter Hardware getestet: Geändert wird nur das PWM-Bit im Modus-Byte eines Ausgangs. Dieselbe Einstellung ändert auch die außerhalb des Kernel-Quellbaums gepflegte Version des Treibers aquacomputer_d5next.\n"
 
 #. printed by coldplatectl before it writes; pyaquaero is the name of a program
 #: crates/coldplatectl/src/aquaero.rs
@@ -4109,7 +4109,7 @@ msgstr "Ordner der Aufzeichnungen öffnen"
 
 #: crates/coldplate-ui/src/update.rs
 msgid "Open the Release Page"
-msgstr "Release-Seite öffnen"
+msgstr "Versionsseite öffnen"
 
 #. a screen reader's name for the folder button beside the camera at the top right
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -4257,16 +4257,16 @@ msgstr "Ausgangsfaktor"
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Output value"
-msgstr "Ausgabewert"
+msgstr "Ausgangswert"
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Output value of the sensor"
-msgstr "Ausgabewert des Sensors"
+msgstr "Ausgangswert des Sensors"
 
 #. the name a new output action starts with; {0} is a number
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Output {0}"
-msgstr "Ausgabe {0}"
+msgstr "Ausgabeaktion {0}"
 
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app.slint
@@ -4541,12 +4541,12 @@ msgstr "Profil {0}"
 #. a line of the event log and a notification; {0} is the number of a device profile
 #: crates/coldplate-engine/src/session.rs
 msgid "Profile {0} could not be put back on the OCTO."
-msgstr "Profil {0} konnte nicht wieder auf den OCTO geschrieben werden."
+msgstr "Profil {0} konnte nicht auf das OCTO zurückgeschrieben werden."
 
 #. a line of the event log and a notification; {0} is the number of a device profile
 #: crates/coldplate-engine/src/session.rs
 msgid "Profile {0} was put back on the OCTO."
-msgstr "Profil {0} wurde wieder auf den OCTO geschrieben."
+msgstr "Profil {0} wurde auf das OCTO zurückgeschrieben."
 
 #. shown with the icon in the tray: {0} is the name of the active profile
 #: crates/coldplate-engine/src/tray.rs
@@ -5503,7 +5503,7 @@ msgstr "Dienst beim Anmelden starten"
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Start with the profile last chosen by hand"
-msgstr "Zuletzt von Hand gewähltes Profil laden"
+msgstr "Beim Start das zuletzt von Hand gewählte Profil laden"
 
 #. a line of the event log
 #: crates/coldplate-engine/src/main.rs
@@ -5879,55 +5879,55 @@ msgstr "Die LEDs leuchten nacheinander auf, Farbe für Farbe."
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The OCTO can start again with other settings than its active profile, for example after the computer was switched off, or be given other settings by another program. Coldplate notes it in the event log either way."
-msgstr "Der OCTO kann mit anderen Einstellungen als seinem aktiven Profil neu starten, etwa nachdem der Computer ausgeschaltet war, oder von einem anderen Programm andere Einstellungen bekommen. Coldplate vermerkt es in jedem Fall im Ereignisprotokoll."
+msgstr "Das OCTO kann mit Einstellungen neu starten, die vom aktiven Profil abweichen, etwa nachdem der Computer ausgeschaltet war. Auch ein anderes Programm kann die Einstellungen ändern. Coldplate vermerkt beides im Ereignisprotokoll."
 
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO had other settings"
-msgstr "Der OCTO hatte andere Einstellungen"
+msgstr "Das OCTO hatte andere Einstellungen"
 
 #. a line of the event log; {0} is the number the device gives as its active profile
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO has settings Coldplate did not write, with profile {0}, which Coldplate does not keep."
-msgstr "Der OCTO hat Einstellungen, die Coldplate nicht geschrieben hat, mit Profil {0}, das Coldplate nicht verwaltet."
+msgstr "Das OCTO hat Einstellungen, die Coldplate nicht geschrieben hat. Das aktive Profil {0} ist in Coldplate nicht gespeichert."
 
 #. a line of the event log; {0} is the number of a device profile
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO has settings Coldplate did not write; they are those of profile {0}."
-msgstr "Der OCTO hat Einstellungen, die Coldplate nicht geschrieben hat; es sind die von Profil {0}."
+msgstr "Das OCTO hat Einstellungen, die Coldplate nicht geschrieben hat. Sie entsprechen Profil {0}."
 
 #. a line of the event log; {n} is a number of settings
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO holds {n} setting Coldplate did not write; the window shows it now."
 msgid_plural "The OCTO holds {n} settings Coldplate did not write; the window shows them now."
-msgstr[0] "Der OCTO hat {n} Einstellung, die Coldplate nicht geschrieben hat; das Fenster zeigt sie jetzt."
-msgstr[1] "Der OCTO hat {n} Einstellungen, die Coldplate nicht geschrieben hat; das Fenster zeigt sie jetzt."
+msgstr[0] "Das OCTO hat {n} Einstellung, die Coldplate nicht geschrieben hat. Das Fenster zeigt sie jetzt an."
+msgstr[1] "Das OCTO hat {n} Einstellungen, die Coldplate nicht geschrieben hat. Das Fenster zeigt sie jetzt an."
 
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO keeps the settings it has, at the user's word."
-msgstr "Der OCTO behält auf Wunsch des Benutzers die Einstellungen, die er hat."
+msgstr "Das OCTO behält auf Wunsch des Benutzers seine aktuellen Einstellungen."
 
 #. {0} is the number of a device profile, {n} how many settings differ from it
 #: crates/coldplate-ipc/src/lib.rs
 msgid "The OCTO restarted and came up with other settings than profile {0}: {n} setting differs."
 msgid_plural "The OCTO restarted and came up with other settings than profile {0}: {n} settings differ."
-msgstr[0] "Der OCTO ist neu gestartet und hat andere Einstellungen als Profil {0}: {n} Einstellung weicht ab."
-msgstr[1] "Der OCTO ist neu gestartet und hat andere Einstellungen als Profil {0}: {n} Einstellungen weichen ab."
+msgstr[0] "Nach dem Neustart des OCTO weicht {n} Einstellung von Profil {0} ab."
+msgstr[1] "Nach dem Neustart des OCTO weichen {n} Einstellungen von Profil {0} ab."
 
 #. a line of the event log; {0} is how many times the device has started in its life
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO started again (start {0})"
-msgstr "Der OCTO ist neu gestartet (Start {0})"
+msgstr "Das OCTO ist neu gestartet (Start {0})"
 
 #. a line of the event log
 #: crates/coldplate-engine/src/server.rs
 msgid "The OCTO started again while it was open; it is opened afresh."
-msgstr "Der OCTO ist neu gestartet, während er geöffnet war; er wird neu geöffnet."
+msgstr "Das OCTO ist bei bestehender Verbindung neu gestartet. Die Verbindung wird erneut hergestellt."
 
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO was given other settings again and again; Coldplate asks instead of putting the profile back."
-msgstr "Der OCTO bekam immer wieder andere Einstellungen; Coldplate fragt, statt das Profil wieder auf ihn zu schreiben."
+msgstr "Das OCTO hat wiederholt andere Einstellungen erhalten. Coldplate fragt nach, statt das Profil erneut zurückzuschreiben."
 
 #: crates/coldplate-engine/src/session.rs
 msgid "The accounts are not set up sensibly."
@@ -5978,7 +5978,7 @@ msgstr "Der Befehl {0} endete mit einem Fehler. Dieses Flatpak darf keine Befehl
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The computer is going to sleep."
-msgstr "Der Computer geht in den Bereitschaftsmodus."
+msgstr "Der Computer wechselt in einen Energiesparzustand."
 
 #. a line of the event log; {0} is a number of seconds
 #: crates/coldplate-engine/src/session.rs
@@ -5995,7 +5995,7 @@ msgstr "Der Kosinus von A; A ist ein Winkel im Bogenmaß."
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The default profile is loaded when the service starts and, while the rules switch profiles, whenever none of them holds. With the switch above, the start loads the profile last chosen by hand instead; while the rules switch profiles, they choose it from the start."
-msgstr "Das Standardprofil wird beim Start des Dienstes geladen und, solange die Regeln die Profile wechseln, immer dann, wenn keine von ihnen zutrifft. Mit dem Schalter darüber lädt der Start stattdessen das zuletzt von Hand gewählte Profil; solange die Regeln die Profile wechseln, wählen sie es vom Start an."
+msgstr "Beim Start lädt der Dienst das Standardprofil. Ist der Schalter oben eingeschaltet, lädt er stattdessen das zuletzt von Hand gewählte Profil. Ist der Profilwechsel per Regel aktiviert, bestimmen die Regeln bereits beim Start das Profil. Trifft keine Regel zu, gilt das Standardprofil."
 
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "The description is kept on this computer; the device is not told."
@@ -6051,11 +6051,11 @@ msgstr "Das Gerät rechnet mit (Regler(Quelle + Eingangs-Offset) + Ausgangs-Offs
 #. {} is the number of a profile, 1 to 4
 #: crates/coldplate-ui/ui/profiles-page.slint
 msgid "The device's settings differ from what is stored as profile {}. Switching to another profile discards the difference unless it is saved into a profile first."
-msgstr "Die Einstellungen des Geräts weichen von dem ab, was als Profil {} gespeichert ist. Beim Wechsel zu einem anderen Profil geht der Unterschied verloren, sofern er nicht zuvor in einem Profil gespeichert wird."
+msgstr "Die Geräteeinstellungen weichen vom gespeicherten Profil {} ab. Speichern Sie die geänderten Einstellungen vor dem Profilwechsel in einem Profil, sonst gehen sie verloren."
 
 #: crates/coldplate-ui/src/update.rs
 msgid "The download does not match its checksum and was thrown away."
-msgstr "Der Download passt nicht zu seiner Prüfsumme und wurde verworfen."
+msgstr "Die Prüfsumme der heruntergeladenen Datei stimmt nicht. Die Datei wurde verworfen."
 
 #: crates/coldplate-engine/src/session.rs
 msgid "The export interval has to be between 1 second and 1 hour."
@@ -6063,7 +6063,7 @@ msgstr "Das Exportintervall muss zwischen 1 Sekunde und 1 Stunde liegen."
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The fallback value is used while the value cannot be read: at the start, and after it has been missing for the fallback time. At 0 s it is always used."
-msgstr "Der Ersatzwert gilt, solange der Wert nicht gelesen werden kann: beim Start und wenn er die Ersatzwertzeit lang fehlt. Bei 0 s gilt er immer."
+msgstr "Der Ersatzwert gilt, solange der Wert nicht gelesen werden kann: beim Start und sobald er die Wartezeit lang gefehlt hat. Bei 0 s gilt er immer."
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "The fan element shows a fan's speed; choose a fan's speed for it."
@@ -6166,7 +6166,7 @@ msgstr "Die Eingabewerte sind ausgeschaltet."
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "The input with only so many decimal places kept. To the nearest, a number exactly halfway goes to the even neighbour: 2.5 gives 2, 3.5 gives 4."
-msgstr "Der Eingang, gerundet auf die eingestellte Anzahl Nachkommastellen. Beim Runden zur nächsten Zahl wird eine Zahl genau in der Mitte zur geraden Nachbarzahl gerundet: 2.5 ergibt 2, 3.5 ergibt 4."
+msgstr "Der Eingang, gerundet auf die eingestellte Anzahl Nachkommastellen. Im Modus „Runden“ wird eine Zahl genau in der Mitte zur geraden Nachbarzahl gerundet: 2.5 ergibt 2, 3.5 ergibt 4."
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "The input, held between a lower and an upper limit. Should the lower limit be above the upper one, the upper one wins."
@@ -6236,7 +6236,7 @@ msgstr "Die Namen können nicht gelesen werden: {0}"
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The notification is taken away after the display time; with 0 it is left until it is dismissed. An Error is critical for the desktop, the other categories are normal."
-msgstr "Die Benachrichtigung wird nach der Anzeigedauer entfernt; bei 0 bleibt sie, bis sie geschlossen wird. Ein Fehler ist für den Desktop kritisch, die anderen Kategorien sind normal."
+msgstr "Die Benachrichtigung verschwindet nach der Anzeigedauer. Bei 0 bleibt sie sichtbar, bis sie geschlossen wird. Die Arbeitsumgebung stuft Benachrichtigungen der Kategorie „Fehler“ als kritisch ein, alle anderen als normal."
 
 #. a line of the event log
 #: crates/coldplate-engine/src/server.rs
@@ -6400,7 +6400,7 @@ msgstr "Der Systemabschnitt zeigt jetzt das weiße Symbol, aber die Kopie für d
 #. {0} and {1} are version numbers
 #: crates/coldplate-ui/src/update.rs
 msgid "The update to Coldplate {0} did not take effect: this is still {1}."
-msgstr "Das Update auf Coldplate {0} hat nicht gegriffen: Dies ist noch {1}."
+msgstr "Die Aktualisierung auf Coldplate {0} wurde nicht wirksam. Es läuft weiterhin Version {1}."
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "The value halfway between A and B."
@@ -6742,7 +6742,7 @@ msgstr "Oben links, außen"
 
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Top of the speed scale"
-msgstr "Skalenende der Drehzahl"
+msgstr "Endwert der Drehzahlskala"
 
 #. a place of a chart's legend
 #: crates/coldplate-ui/src/logchart.rs
@@ -6904,17 +6904,17 @@ msgstr "Eine Ebene nach vorn"
 #. the heading of a note that a new version of Coldplate is downloaded
 #: crates/coldplate-ui/ui/app.slint
 msgid "Update Downloaded"
-msgstr "Update heruntergeladen"
+msgstr "Aktualisierung heruntergeladen"
 
 #. a button in the navigation; {0} is the version Coldplate can be updated to
 #: crates/coldplate-ui/src/update.rs
 msgid "Update to {0}"
-msgstr "Update auf {0}"
+msgstr "Auf {0} aktualisieren"
 
 #. the heading of the part of the settings about new versions of Coldplate
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Updates"
-msgstr "Updates"
+msgstr "Aktualisierungen"
 
 #. a sensor of the computer: how fast a network connection sends
 #: crates/coldplate-engine/src/host.rs
@@ -7155,11 +7155,11 @@ msgstr "Wenn dieses Profil geladen wird"
 #. a heading on the Service page, above the alert delay after sleep
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "When the Computer Wakes From Sleep"
-msgstr "Wenn der Computer aus der Bereitschaft aufwacht"
+msgstr "Wenn der Computer aus einem Energiesparzustand aufwacht"
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "When the OCTO Has Other Settings"
-msgstr "Wenn der OCTO andere Einstellungen hat"
+msgstr "Wenn das OCTO andere Einstellungen hat"
 
 #. a heading on the Service page, above the start delay
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -7218,7 +7218,7 @@ msgstr "Fenster: Seite {0} anzeigen"
 #. {0} is the name of a pump output, {1} and {2} powers in percent, {3} the number of a device profile
 #: crates/coldplate-ipc/src/lib.rs
 msgid "With them {0} can run at {1} %, below the {2} % that profile {3} keeps it at."
-msgstr "Damit kann {0} mit {1} % laufen, unter den {2} %, die Profil {3} einhält."
+msgstr "Mit diesen Einstellungen kann die Leistung von {0} auf {1} % sinken. In Profil {3} beträgt die Mindestleistung {2} %."
 
 #: crates/coldplate-ui/ui/profiles-page.slint
 msgid "Without a name the profile is called by its number."
@@ -7302,12 +7302,12 @@ msgstr "ein anderes Coldplate-Programm verwendet das Gerät"
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"
 #: crates/coldplate-ipc/src/package.rs
 msgid "another Coldplate service is using the OCTO"
-msgstr "ein anderer Coldplate-Dienst verwendet den OCTO"
+msgstr "ein anderer Coldplate-Dienst verwendet das OCTO"
 
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"
 #: crates/coldplate-ipc/src/package.rs
 msgid "another Coldplate service or another program is using the OCTO"
-msgstr "ein anderer Coldplate-Dienst oder ein anderes Programm verwendet den OCTO"
+msgstr "ein anderer Coldplate-Dienst oder ein anderes Programm verwendet das OCTO"
 
 #. the device whose profile an action loads: whichever OCTO is connected
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -7486,7 +7486,7 @@ msgstr "interne Temperatur"
 #. why the device is gone, after "Lost the OCTO:"
 #: crates/coldplate-engine/src/server.rs
 msgid "it could not be opened again after it started again"
-msgstr "er konnte nach seinem Neustart nicht wieder geöffnet werden"
+msgstr "es konnte nach dem Neustart nicht erneut geöffnet werden"
 
 #. why the device is gone, after "Lost the OCTO:"
 #: crates/coldplate-engine/src/server.rs
@@ -7650,7 +7650,7 @@ msgstr "ausgeschaltet · {0}"
 #. the label of the number a value is compared with, under "Condition: >"
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "than"
-msgstr "als"
+msgstr "Vergleichswert"
 
 #. error reason
 #: crates/coldplate-device/src/leakshield.rs
@@ -7701,11 +7701,11 @@ msgstr "der aquaero hat nicht rechtzeitig einen Statusreport gesendet"
 
 #: crates/coldplate-proto/src/octo/backup.rs
 msgid "the backup's names are missing or damaged"
-msgstr "die Namen der Sicherung fehlen oder sind beschädigt"
+msgstr "die Namen in der Gerätesicherung fehlen oder sind beschädigt"
 
 #: crates/coldplate-proto/src/octo/backup.rs
 msgid "the backup's settings are missing or damaged"
-msgstr "die Einstellungen der Sicherung fehlen oder sind beschädigt"
+msgstr "die Einstellungen in der Gerätesicherung fehlen oder sind beschädigt"
 
 #. {0} is a character, in quotes
 #: crates/coldplate-proto/src/octo/names.rs
@@ -7917,7 +7917,7 @@ msgstr "diese Datei ist keine Textdatei"
 #. {0} is the kind of device the file names, in quotes
 #: crates/coldplate-proto/src/octo/backup.rs
 msgid "this is a backup of a {0}, not of an OCTO"
-msgstr "dies ist eine Sicherung für {0}, nicht für ein OCTO"
+msgstr "diese Gerätesicherung stammt vom Gerätetyp {0} und nicht von einem OCTO"
 
 #: crates/coldplate-device/src/octo.rs
 msgid "unexpected answer to the device query"
@@ -7986,7 +7986,7 @@ msgstr "{0} vorm."
 #. a notification; {0} is whole sentences on how the device's settings differ from its profile, {1} the profile's number
 #: crates/coldplate-engine/src/session.rs
 msgid "{0} Open Coldplate to put profile {1} back or keep them."
-msgstr "{0} Öffnen Sie Coldplate, um Profil {1} zurückzuschreiben oder sie beizubehalten."
+msgstr "{0} Öffnen Sie Coldplate, um Profil {1} zurückzuschreiben oder die aktuellen Geräteeinstellungen beizubehalten."
 
 #. a time of day from noon on by the clock of twelve hours: {0} is the hour and the minutes ("3:04")
 #: crates/coldplate-ui/src/controller.rs
@@ -8172,7 +8172,7 @@ msgstr "{0}. Ein Name auf dem Gerät fasst bis zu {1} einfache Zeichen ohne Akze
 #. {0} is the reason, which starts with a small letter
 #: crates/coldplatectl/src/aquaero.rs
 msgid "{0}. Nothing was written. Please open an issue with the output of `coldplatectl probe`"
-msgstr "{0}. Nichts wurde geschrieben. Bitte eröffnen Sie ein Issue mit der Ausgabe von `coldplatectl probe`"
+msgstr "{0}. Nichts wurde geschrieben. Erstellen Sie bitte eine Meldung (Issue) mit der Ausgabe von `coldplatectl probe`"
 
 #. a line of the event log; {0} says which Coldplate holds the device
 #: crates/coldplate-engine/src/server.rs

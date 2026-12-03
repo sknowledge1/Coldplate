@@ -109,7 +109,7 @@ are changed where they differ.
 | power consumption (W) | die Leistungsaufnahme | „Gesamtleistungsaufnahme“ for “Total power” (it is in W) |
 | current | der Strom | „Gesamtstrom“ |
 | voltage | die Spannung | „Versorgungsspannung“ |
-| speed, rotation speed (of a fan) | die Drehzahl | „Drehzahlsignal“, „Skalenende der Drehzahl“ |
+| speed, rotation speed (of a fan) | die Drehzahl | „Drehzahlsignal“, „Endwert der Drehzahlskala“ |
 | sensor | der Sensor | |
 | temperature sensor | der Temperatursensor | |
 | software sensor | der Softwaresensor | a sensor of the device fed by the service with a value from the computer |
@@ -122,7 +122,7 @@ are changed where they differ.
 | controller (the control loop that sets a fan's power) | der Regler | „Reglerausgang“, „Reglerquelle“, „Reglergeschwindigkeit“ |
 | curve controller | der Kurvenregler | |
 | controller with a target value (PID) | der Sollwertregler | |
-| Factor P, I, D; D reset time | Faktor P, Faktor I, Faktor D; Nachstellzeit D | the letters stay |
+| Factor P, I, D; D reset time | Faktor P, Faktor I, Faktor D; Rückstellzeit D | the letters stay. Never „Nachstellzeit“ or „Vorhaltezeit“: the reset time is neither the I nor the D time of a PID controller |
 | controller speed: slowest (−2), slower (−1), normal speed, faster (+1), fastest (+2), user defined | Reglergeschwindigkeit: am langsamsten (−2), langsamer (−1), normale Geschwindigkeit, schneller (+1), am schnellsten (+2), benutzerdefiniert | |
 | curve | die Kurve | |
 | curve shape (of the automatic setup) | die Kurvenform | |
@@ -133,7 +133,7 @@ are changed where they differ.
 | minimum power | die Mindestleistung | „Mindestleistung nie unterschreiten“ |
 | maximum power | die Maximalleistung | |
 | fallback power | die Ersatzleistung | what an output gets while its source has no value |
-| fallback value, fallback time | der Ersatzwert, die Ersatzwertzeit | the same idea for a data source block |
+| fallback value, fallback time | der Ersatzwert, die Wartezeit bis zum Ersatzwert | the same idea for a data source block. The wait runs while the value is missing |
 | override (offsets and scale on a controller) | die Übersteuerung | „Reglerübersteuerung“, „Übersteuerung zurücksetzen“ |
 | input offset, output offset | der Eingangs-Offset, der Ausgangs-Offset | |
 | output scale, output scale factor | der Ausgangsfaktor | both English wordings |
@@ -203,7 +203,7 @@ Groups and kinds of block:
 | Power (A to the power of B), Square root, Logarithm | Potenz, Quadratwurzel, Logarithmus |
 | Sine, Cosine, Tangent | Sinus, Kosinus, Tangens |
 | Average, Minimum, Maximum, Peak | Mittelwert, Minimum, Maximum, Spitzenwert |
-| Round; rounding Down, Nearest, Up | Runden; Abrunden, Zur nächsten, Aufrunden |
+| Round; rounding Down, Nearest, Up | Runden; Abrunden, Runden, Aufrunden |
 | Limiter, Table, Trend, Low pass filter | Begrenzer, Tabelle, Trend, Tiefpass |
 | And, Or, Not | UND, ODER, NICHT |
 | Equal, Not equal, Greater, Greater or equal, Less, Less or equal | Gleich, Ungleich, Größer, Größer oder gleich, Kleiner, Kleiner oder gleich |
@@ -236,7 +236,7 @@ Kinds of condition, and the times of an interval:
 | English | German |
 |---|---|
 | Compare, Program runs, Time of day, Interval | Vergleich, Programm läuft, Uhrzeit, Intervall |
-| Total time, Starts after, Holds for; one round of it | Gesamtdauer, Beginnt nach, Trifft zu für; die Runde |
+| Total time, Starts after, Holds for; one round of it | Gesamtdauer, Beginnt nach, Dauert; die Runde |
 
 ## Data
 
@@ -338,6 +338,8 @@ Decided while translating; they hold like the tables above.
 | English | German | When |
 |---|---|---|
 | output report (USB) | der Output-Report | like „Feature-Report“ |
+| release page (of a version of Coldplate) | die Versionsseite | never „Release-Seite“ |
+| sleep (the computer suspended or hibernating) | der Energiesparzustand | „Bereitschaft“ and „Ruhezustand“ name the two kinds |
 | CPU frequency, CPU load; processor frequency, load | CPU-Takt, CPU-Auslastung; Takt, Auslastung | |
 | GPU Core, GPU Fan, GPU Power (W), GPU Memory, GPU Core Clock | GPU-Kern, GPU-Lüfter, GPU-Leistungsaufnahme, GPU-Speicher, GPU-Kerntakt | graphics card values |
 | Temperature, Fan, Power (W), Voltage, Current (context “hardware monitor”); Temperature #{0} … | Temperatur, Lüfter, Leistungsaufnahme, Spannung, Strom; Temperatur #{0} … | a value of the hardware monitor in the folder of its hardware |
@@ -390,7 +392,7 @@ Decided while translating; they hold like the tables above.
 | Sound; No sound, Default, Beep, Exclamation, Question, Asterisk, Information (each “(system)”), Success, Warning, Alarm, Notification 1 to 3; Play | Ton; Kein Ton, Standard, Signalton, Ausruf, Frage, Sternchen, Information (je „(System)“), Erfolg, Warnung, Alarm, Benachrichtigung 1 bis 3; Abspielen | |
 | ran `{0}` | ausgeführt am `{0}` | |
 | `{0}` (not there now), `{0}` (no longer there) | `{0}` (fehlt gerade), `{0}` (nicht mehr vorhanden) | |
-| Holds when, On (days), than, Loads | Trifft zu, wenn; An; als; Lädt | |
+| Holds when, On (days), than, Loads | Trifft zu, wenn; An; Vergleichswert; Lädt | “than” also stands under = and ≠ |
 | None (profile) | Keines | |
 | Port (0: the usual one) | Port (0: Standard) | |
 | Menu Order, Edit Menu Order | Menüreihenfolge, Menüreihenfolge bearbeiten | |
