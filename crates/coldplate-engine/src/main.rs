@@ -16,7 +16,7 @@ use coldplate_engine::host;
 use coldplate_engine::hotkeys::Keys;
 use coldplate_engine::notify::Notify;
 use coldplate_engine::server::{self, Service, SocketFile};
-use coldplate_engine::session::{EXPORT_THREAD, Session};
+use coldplate_engine::session::{EXPORT_THREAD, LOG_READ_THREAD, Session};
 use coldplate_ipc::{Finish, i18n, package};
 
 #[derive(Parser)]
@@ -54,8 +54,9 @@ fn main() -> ExitCode {
     let report = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
         report(panic);
-        if std::thread::current().name() != Some(EXPORT_THREAD) {
-            std::process::exit(101);
+        let thread = std::thread::current();
+        if !matches!(thread.name(), Some(EXPORT_THREAD | LOG_READ_THREAD)) {
+            std::process::abort();
         }
     }));
     let result = match Cli::parse().command {

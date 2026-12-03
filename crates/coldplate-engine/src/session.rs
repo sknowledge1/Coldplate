@@ -35,6 +35,7 @@ use crate::profiles::{PROFILE_COUNT, ProfileStore};
 use crate::state::State;
 
 pub const EXPORT_THREAD: &str = "coldplate-export";
+pub const LOG_READ_THREAD: &str = "coldplate-log-read";
 const HISTORY_LEN: usize = 900;
 const PRUNE_INTERVAL: u64 = 180;
 const MOST_VALUES: usize = 256;

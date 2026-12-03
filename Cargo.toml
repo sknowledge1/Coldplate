@@ -32,3 +32,6 @@ lto = "thin"
 codegen-units = 1
 strip = "debuginfo"
 overflow-checks = true
+
+[profile.release.package."*"]
+overflow-checks = false

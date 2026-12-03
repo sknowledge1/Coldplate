@@ -486,6 +486,7 @@ impl Service {
             if self.port.is_some() {
                 self.read_device();
                 while let Ok(command) = self.commands.try_recv() {
+                    self.notify.alive(Instant::now());
                     self.handle(command);
                 }
             } else {

@@ -68,7 +68,10 @@ fn lowest_controlled(settings: &Settings, fan: Fan, mode: FanMode) -> i32 {
             .min()
             .unwrap_or(0)
     };
-    let fitted = |controller: i32| minimum + controller * (maximum - minimum) / 10_000;
+    let fitted = |controller: i32| {
+        let spread = i64::from(controller) * i64::from(maximum - minimum) / 10_000;
+        minimum.saturating_add(i32::try_from(spread).unwrap_or(i32::MAX))
+    };
     let least = if asked > 0 {
         fitted(asked)
     } else if get(Setting::HoldMinimumPower(fan)) != 0 {
@@ -195,6 +198,19 @@ mod tests {
         let settings = Settings::from_report(&report).unwrap();
         assert_eq!(settings.mode(pump()), FanMode::Unknown(11));
         assert_eq!(lowest_output(&settings, pump()), 0);
+    }
+
+    #[test]
+    fn powers_out_of_range_give_a_floor_without_overflow() {
+        const PUMP_MODE_BYTE: usize = 0x258;
+        let mut report = vec![0xFF; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[1..3].copy_from_slice(&[0, 2]);
+        report[PUMP_MODE_BYTE] = 2;
+        seal_report(&mut report);
+        let mut settings = Settings::from_report(&report).unwrap();
+        settings.set(Setting::MinimumPower(pump()), 0).unwrap();
+        assert_eq!(lowest_output(&settings, pump()), 0xFFFF);
     }
 
     fn names(pump_name: &str) -> Names {

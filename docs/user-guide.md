@@ -164,7 +164,8 @@ through the driver also saves every second. Readings through the driver, as
   window when I log in" in Settings starts both at login.
 - If a part of the service fails, the whole service stops. Only the
   systemd unit starts it again, and only there does a 30-second hang
-  count as a failure. Otherwise open the window to start it.
+  count as a failure. After 5 failures in 5 minutes it gives up. Otherwise
+  open the window to start it.
 - When the computer goes to sleep, the service tells the device at once to
   keep settings it has just written. After waking it checks the device's
   settings as after any restart. Output actions that alert wait a while

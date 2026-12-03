@@ -7,6 +7,7 @@ use std::thread;
 use coldplate_ipc::Event;
 
 use crate::datalog::LogFiles;
+use crate::session::LOG_READ_THREAD;
 
 const MOST_WAITING: usize = 256;
 
@@ -138,7 +139,7 @@ impl LogReads {
             let (jobs, queue) = mpsc::channel::<Job>();
             let (answers, finished) = mpsc::channel();
             thread::Builder::new()
-                .name("coldplate-log-read".into())
+                .name(LOG_READ_THREAD.into())
                 .spawn(move || {
                     for job in queue {
                         if let Some(event) = job.read.run(&job.files, &job.dropped)
