@@ -10,7 +10,6 @@ finish-args:
   - --socket=wayland
   - --socket=fallback-x11
   - --share=ipc
-  - --device=dri
   # Devices are reached through /dev/hidraw*, which no narrower Flatpak permission covers.
   - --device=all
 

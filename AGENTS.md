@@ -46,7 +46,8 @@ rules add to it.
 - Commit or push only when asked. Push only `main`, never with `--mirror`.
 - Tags, releases and making the repository public need the owner's word.
 - No real serial numbers or personal details in tracked files.
-- Say in a pull request which AI model wrote part of it. A person writes
-  the Flathub manifest and its pull request; AI help is disclosed there
-  too.
+- Say in a pull request which AI model wrote part of it.
+- Never write, draft or edit the Flathub manifest, its pull request or
+  replies there: Flathub accepts no AI help with them. A person writes
+  them.
 - Subagents run at high reasoning effort.
