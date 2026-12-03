@@ -1437,10 +1437,12 @@ impl Controller {
                     // i18n: in place of the name of the value a data source block reads, while none is chosen
                     .map_or_else(|| tr("nothing yet"), |info| info.title.clone());
                 rows.push(value_row("source", &tr("Data source"), &name));
+                // i18n: "greater than 60" and "less than 30" are example comparisons of the Greater and Less blocks with a limit, not block names
                 rows.push(note_row(&tr(
                     "The fallback value is used while the value cannot be read: at the \
                      start, and after it has been missing for the fallback time. At 0 s it \
-                     is always used.",
+                     is always used. Choose it on purpose: a fallback of 100 makes \
+                     \"greater than 60\" hold and \"less than 30\" fail.",
                 )));
                 rows.push(number_row(
                     "fallback-seconds",

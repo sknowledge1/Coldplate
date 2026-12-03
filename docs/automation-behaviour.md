@@ -94,6 +94,20 @@ fractional power.
 
 Defaults in brackets are those of a new block.
 
+### Choosing a fallback value
+
+The fallback is a number like any other, so choose it on purpose.
+
+| You build | Give the source | Why |
+| --- | --- | --- |
+| A temperature that drives a fan or pump | A high number, such as 100 | They run fast while it is gone |
+| The larger of several sources, not for a fan or pump | 0 or less | A missing one never wins |
+| The larger of several temperatures for a fan or pump | 0 or less, but 100 for one of them | A low one never wins while missing. The high one runs the fan or pump fast when it or all of them are gone |
+| The smaller of several sources | A number above any reading | A missing one never wins |
+| A Greater or Less block that must act when the value is gone | A number on the acting side of the limit | 100 holds "greater than 60" and fails "less than 30" |
+| A Greater or Less block that must stay quiet then | A number on the other side | |
+| A source for the device's alarm state | 0, unless the action must run when the device is gone | Without a device it would read 100, which is above 0 |
+
 ### Testing a data source
 
 A data source block has a test value (100) and a test time (2 s), kept with
@@ -366,7 +380,7 @@ back the way in only. The comparison must hold throughout, and a break
 restarts the count. The rule lets go at once when it stops holding. On a
 40 s square wave high for 20 s, delays of 5 and 15 s switched that long
 after each rise. They switched back at once at each fall; 25 s never
-switched.
+switched. A rule's comparison never holds on a value that cannot be read.
 
 **Time of day:** a start and an end in hours, minutes and seconds, and days
 of the week (`RuleCondition::time_holds` in

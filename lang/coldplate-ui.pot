@@ -6089,8 +6089,9 @@ msgstr ""
 msgid "The export interval has to be between 1 second and 1 hour."
 msgstr ""
 
+#. "greater than 60" and "less than 30" are example comparisons of the Greater and Less blocks with a limit, not block names
 #: crates/coldplate-ui/src/controller/play.rs
-msgid "The fallback value is used while the value cannot be read: at the start, and after it has been missing for the fallback time. At 0 s it is always used."
+msgid "The fallback value is used while the value cannot be read: at the start, and after it has been missing for the fallback time. At 0 s it is always used. Choose it on purpose: a fallback of 100 makes \"greater than 60\" hold and \"less than 30\" fail."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
