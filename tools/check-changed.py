@@ -133,6 +133,8 @@ def plan(files):
             commands.append(["python3", "tools/lint-docs.py", *markdown])
     if "CHANGELOG.md" in files or "tools/lint-changelog.py" in files:
         commands.append(["python3", "tools/lint-changelog.py"])
+    if any(file.startswith(".github/") for file in files) or "tools/zizmor.sh" in files:
+        commands.append(["tools/dev", "tools/zizmor.sh"])
     return touched, affected, commands
 
 

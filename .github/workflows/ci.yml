@@ -40,9 +40,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        with:
-          components: rustfmt
+      - run: rustup toolchain install
       - run: cargo fmt --all --check
 
   build:
@@ -54,16 +52,13 @@ jobs:
       matrix:
         include:
           - name: Clippy
-            components: clippy
-            run: cargo clippy --workspace --all-targets --locked -- -D warnings
+            command: cargo clippy --workspace --all-targets --locked -- -D warnings
           - name: Test
-            components: ""
-            run: cargo test --workspace --locked
-          # The rust-version in Cargo.toml.
+            command: cargo test --workspace --locked
+          # The rust-version in Cargo.toml; the others use rust-toolchain.toml.
           - name: Minimum Rust
             toolchain: "1.92"
-            components: ""
-            run: cargo check --workspace --all-targets --locked
+            command: cargo +1.92 check --workspace --all-targets --locked
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -82,10 +77,12 @@ jobs:
             echo "$?" > "$RUNNER_TEMP/apt-status"
           ) > "$RUNNER_TEMP/apt.log" 2>&1 < /dev/null &
 
-      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        with:
-          toolchain: ${{ matrix.toolchain || 'stable' }}
-          components: ${{ matrix.components }}
+      - name: Install Rust
+        env:
+          OTHER_TOOLCHAIN: ${{ matrix.toolchain }}
+        run: |
+          rustup toolchain install
+          if [ -n "$OTHER_TOOLCHAIN" ]; then rustup toolchain install --profile minimal "$OTHER_TOOLCHAIN"; fi
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -101,7 +98,10 @@ jobs:
           test -s "$RUNNER_TEMP/apt-status" || { echo "::error::apt did not finish in 280s"; exit 1; }
           exit "$(cat "$RUNNER_TEMP/apt-status")"
 
-      - run: ${{ matrix.run }}
+      - name: Run ${{ matrix.name }}
+        env:
+          COMMAND: ${{ matrix.command }}
+        run: $COMMAND
 
   texts:
     name: Texts

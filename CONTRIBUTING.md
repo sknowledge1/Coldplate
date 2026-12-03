@@ -180,12 +180,12 @@ python3 tools/lint-docs.py          # if you changed a .md file
 tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you changed a parser
 ```
 
-- **Tests** only for what is written to the device, the recorded protocol
+- **Tests** only for what is written to the device, recorded protocol
   bytes, and the pump and restart safety rules; changing those needs one.
   Tests use a stand-in device, not hardware.
 - **Comments** only for translators (`// i18n:`), `// SAFETY:` notes,
   notices of code taken from elsewhere, and one line where the code would
-  mislead without it. A script may open with a short header.
+  mislead. A script may open with a short header.
   `tools/lint-comments.py` checks this and budgets the one-line comments per
   file.
 - **Trying the window:** `target/release/coldplate --demo` uses a made-up
@@ -205,17 +205,18 @@ tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you chan
 ```sh
 # after the translation pass, docs/translating.md:
 python3 tools/extract-texts.py --check --sync --lint --complete all
+# commit and tag; the AppImage is built from that commit:
 tools/build-appimage.sh
 tools/build-flatpak.sh
 tools/sign-release.sh               # asks for the key's password
 python3 tools/release-notes.py VERSION > notes.md
 ```
 
-Upload the packages with `dist/SHA256SUMS` and `dist/SHA256SUMS.minisig`.
-From the version after 0.2.0, the updater refuses a release without a
-valid signature. The signature names the version, so it fits only that
-release. The private key stays outside the repository;
-`packaging/release-key.pub` is its public half.
+Upload the packages, the AppImage's SBOM (`.cdx.json`), `dist/SHA256SUMS`
+and `dist/SHA256SUMS.minisig`. From the version after 0.2.0, the updater
+refuses a release without a valid signature. The signature names the
+version, so it fits only that release. The private key stays outside the
+repository; `packaging/release-key.pub` is its public half.
 
 ## Looks, words and keys
 

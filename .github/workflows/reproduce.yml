@@ -1,0 +1,44 @@
+# Builds a release's AppImage again from its tag and fails unless it matches the
+# hash in that release's SHA256SUMS. Runs when a release is published, or from
+# the Actions tab with a tag.
+name: Reproduce
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, such as v0.3.1
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  appimage:
+    name: AppImage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+      - run: tools/build-appimage.sh --no-smoke-test
+      - name: Compare with the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --dir "$RUNNER_TEMP"
+          released="$(awk '$2 == "Coldplate-x86_64.AppImage" { print $1 }' "$RUNNER_TEMP/SHA256SUMS")"
+          rebuilt="$(sha256sum dist/Coldplate-x86_64.AppImage | cut -d ' ' -f 1)"
+          echo "released: ${released:-not in SHA256SUMS}"
+          echo "rebuilt:  $rebuilt"
+          if [ "$released" != "$rebuilt" ]; then
+            echo "::error::the rebuilt AppImage differs from the one in release $TAG"
+            exit 1
+          fi

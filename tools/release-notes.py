@@ -37,6 +37,8 @@ def downloads(version):
     ]
     if numbers >= (0, 1, 2):
         lines.append("- `Coldplate-x86_64.AppImage.zsync`: for AppImageUpdate.")
+    if numbers > (0, 3, 1):
+        lines.append("- `Coldplate-x86_64.AppImage.cdx.json`: what the AppImage is built from, as a CycloneDX SBOM.")
     lines.append("- `SHA256SUMS`: checksums.")
     if numbers > (0, 2, 0):
         lines.append("- `SHA256SUMS.minisig`: their signature, for the key in `packaging/release-key.pub`.")

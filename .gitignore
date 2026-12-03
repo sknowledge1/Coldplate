@@ -9,6 +9,7 @@
 /packaging/flatpak/generated/
 /packaging/flatpak/.flatpak-builder/
 /packaging/appimage/build/
+/crates/*/appimage-sbom.json
 __pycache__/
 
 /.claude/

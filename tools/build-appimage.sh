@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
-# Builds the Coldplate AppImage and writes dist/Coldplate-x86_64.AppImage,
-# with dist/Coldplate-x86_64.AppImage.zsync beside it: upload both to the
-# release. Last, tools/smoke-test-package.sh starts the result in demo mode.
+# Builds the Coldplate AppImage and writes dist/Coldplate-x86_64.AppImage, with
+# its .zsync file and its CycloneDX SBOM (.cdx.json) beside it: upload all three
+# to the release. The same commit gives the same bytes; times come from the
+# commit, or from SOURCE_DATE_EPOCH. A tree with uncommitted or untracked files
+# builds only with SOURCE_DATE_EPOCH set. Last, tools/smoke-test-package.sh
+# starts the result in demo mode, unless --no-smoke-test is given.
 #
-# Run on the host. Needs podman.
+# Run on the host. Needs podman and git.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -12,6 +15,25 @@ image=localhost/coldplate-appimage-build:22.04
 # Ubuntu 22.04's glibc. Raising it, with the container, drops the distributions in between.
 glibc_ceiling=2.35
 cd "$root"
+
+smoke_test=yes
+case "${1:-}" in
+    "") ;;
+    --no-smoke-test) smoke_test=no ;;
+    *) echo "usage: tools/build-appimage.sh [--no-smoke-test]" >&2; exit 2 ;;
+esac
+
+rust="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
+if ! grep -qx "ARG RUST_VERSION=$rust" packaging/appimage/Containerfile; then
+    echo "packaging/appimage/Containerfile pins another Rust than rust-toolchain.toml ($rust)" >&2
+    exit 1
+fi
+if [ -z "${SOURCE_DATE_EPOCH:-}" ] && [ -n "$(git status --porcelain)" ]; then
+    echo "The tree differs from the commit, so the AppImage would not match a build of it." >&2
+    echo "Commit first, or set SOURCE_DATE_EPOCH to build this tree anyway." >&2
+    exit 1
+fi
+epoch="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
 
 podman build --tag "$image" --file packaging/appimage/Containerfile packaging/appimage
 
@@ -23,8 +45,13 @@ podman run --rm --userns=keep-id --security-opt label=disable \
     --env CARGO_TARGET_DIR=/src/packaging/appimage/build/target \
     --env APP_ID="$app_id" \
     --env GLIBC_CEILING="$glibc_ceiling" \
+    --env SOURCE_DATE_EPOCH="$epoch" \
     "$image" bash -euo pipefail -c '
+        umask 022
+        export RUSTFLAGS="--remap-path-prefix=/src=/coldplate --remap-path-prefix=$CARGO_HOME=/cargo --remap-path-prefix=$RUSTUP_HOME=/rustup"
         cargo build --release --locked -p coldplate-ui -p coldplatectl -p coldplate-engine
+        cargo cyclonedx --format json --spec-version 1.6 --target x86_64-unknown-linux-gnu \
+            --override-filename appimage-sbom --quiet
 
         appdir=packaging/appimage/build/AppDir
         rm -rf "$appdir"
@@ -43,6 +70,7 @@ podman run --rm --userns=keep-id --security-opt label=disable \
         install -Dm644 crates/coldplate-ui/ui/fonts/LICENSE-NotoSans.txt "$appdir/usr/share/licenses/$APP_ID/LICENSE-NotoSans.txt"
         install -Dm755 packaging/appimage/AppRun "$appdir/AppRun"
 
+        debs=()
         # Libraries on the AppImage excludelist (glibc, libGL, fontconfig and the like) stay out.
         for library in \
             libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1 \
@@ -54,7 +82,12 @@ podman run --rm --userns=keep-id --security-opt label=disable \
             install -Dm644 "$source" "$appdir/usr/lib/fallback/$library/$library"
             install -Dm644 "/usr/share/doc/$package/copyright" \
                 "$appdir/usr/share/licenses/$APP_ID/libraries/$package.copyright"
+            debs+=(--deb "$package=$(dpkg-query --show --showformat="\${Version}" "$package")")
         done
+        python3 tools/appimage-sbom.py dist/Coldplate-x86_64.AppImage.cdx.json \
+            crates/coldplate-ui/appimage-sbom.json crates/coldplatectl/appimage-sbom.json \
+            crates/coldplate-engine/appimage-sbom.json "${debs[@]}"
+        rm crates/*/appimage-sbom.json
         for file in "$appdir"/usr/bin/* "$appdir"/usr/lib/fallback/*/*; do
             needed="$(readelf --version-info --wide "$file" \
                 | grep -oE "GLIBC_[0-9]+(\.[0-9]+)+" | sed s/GLIBC_// | sort -V | tail -n 1)"
@@ -69,13 +102,21 @@ podman run --rm --userns=keep-id --security-opt label=disable \
         ln -s "usr/share/applications/$APP_ID.desktop" "$appdir/$APP_ID.desktop"
         ln -s "usr/share/icons/hicolor/scalable/apps/$APP_ID.svg" "$appdir/$APP_ID.svg"
         ln -s "$APP_ID.svg" "$appdir/.DirIcon"
+        find "$appdir" -exec touch --no-dereference --date="@$SOURCE_DATE_EPOCH" {} +
 
         ARCH=x86_64 appimagetool --no-appstream --runtime-file /opt/appimage-runtime-x86_64 \
+            --mksquashfs-opt=-no-xattrs \
             --updateinformation "gh-releases-zsync|sknowledge1|Coldplate|latest-all|Coldplate-x86_64.AppImage.zsync" \
             "$appdir" dist/Coldplate-x86_64.AppImage
-        mv Coldplate-x86_64.AppImage.zsync dist/
+        rm Coldplate-x86_64.AppImage.zsync
+        touch --date="@$SOURCE_DATE_EPOCH" dist/Coldplate-x86_64.AppImage
+        cd dist
+        /opt/appimagetool/usr/bin/zsyncmake -u Coldplate-x86_64.AppImage Coldplate-x86_64.AppImage
     '
 
-ls -lh dist/Coldplate-x86_64.AppImage dist/Coldplate-x86_64.AppImage.zsync
+ls -lh dist/Coldplate-x86_64.AppImage dist/Coldplate-x86_64.AppImage.zsync dist/Coldplate-x86_64.AppImage.cdx.json
+sha256sum dist/Coldplate-x86_64.AppImage
 
-"$root/tools/smoke-test-package.sh" appimage
+if [ "$smoke_test" = yes ]; then
+    "$root/tools/smoke-test-package.sh" appimage
+fi

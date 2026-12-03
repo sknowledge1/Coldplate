@@ -19,7 +19,7 @@ if [ -z "$key" ]; then
 fi
 version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
 comment="Coldplate $version"
-files=(Coldplate-x86_64.AppImage Coldplate-x86_64.AppImage.zsync Coldplate.flatpak)
+files=(Coldplate-x86_64.AppImage Coldplate-x86_64.AppImage.zsync Coldplate-x86_64.AppImage.cdx.json Coldplate.flatpak)
 
 if command -v minisign >/dev/null; then
     minisign=(minisign)

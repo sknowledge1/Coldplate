@@ -1,5 +1,6 @@
 # Checks the files the packages are built from, which the CI workflow skips:
-# the AppStream metadata, the desktop entry and the shell scripts.
+# the AppStream metadata, the desktop entry, the shell scripts, and that the
+# AppImage container pins the Rust of rust-toolchain.toml.
 name: Packaging
 
 on:
@@ -8,11 +9,13 @@ on:
     paths:
       - "packaging/**"
       - "tools/**"
+      - rust-toolchain.toml
       - .github/workflows/packaging.yml
   pull_request:
     paths:
       - "packaging/**"
       - "tools/**"
+      - rust-toolchain.toml
       - .github/workflows/packaging.yml
 
 permissions:
@@ -34,6 +37,10 @@ jobs:
           sudo apt-get install --yes --no-install-recommends appstream desktop-file-utils shellcheck
       - run: appstreamcli validate --no-net packaging/io.github.sknowledge1.Coldplate.metainfo.xml
       - run: desktop-file-validate packaging/io.github.sknowledge1.Coldplate.desktop
+      - name: Same Rust for the AppImage
+        run: |
+          rust="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
+          grep -qx "ARG RUST_VERSION=$rust" packaging/appimage/Containerfile
       - name: shellcheck
         run: |
           git ls-files -z | while IFS= read -r -d '' file; do
