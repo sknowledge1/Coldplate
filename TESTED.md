@@ -21,7 +21,7 @@ Tested something? See [Updating this file](#updating-this-file).
 | Software sensors fed from the computer | ✅ | Sent once a second, read back in the status report |
 | Temperature and fan speed alarms | ✅ | |
 | Flow reading and flow alarm | 🧪 | No flow sensor attached |
-| Temperatures below 0 °C | 🧪 | No sensor has ever been below 0 °C |
+| Temperatures below 0 °C | 🧪 | A software sensor at −5 °C reads back as −5 °C; no real sensor has been below 0 °C. The in-tree kernel driver reads that value as 650.36 °C ([driver issue 116](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/116)) |
 | Status reports longer than 327 bytes read alike; shorter ones named in the window, and nothing sent | 🧪 | |
 | The service only listens until a status report shows firmware 1000 or more; three odd reports in a row let the device go | 🧪 | Not tried on a device that reports another number |
 | `coldplatectl` listens before a change and refuses a device that sends no status report, a short one, or firmware below 1000, for every device; the LEAKSHIELD's row is below | 🧪 | |
@@ -44,15 +44,15 @@ Tested something? See [Updating this file](#updating-this-file).
 | Controller override (offsets and scale) | ✅ | |
 | Temperature sensor offsets | ✅ | |
 | Flow calibration | ✅ | |
-| Alarm limits below 0 °C | 🧪 | Written correctly; whether the device reads them correctly is unknown |
+| Alarm limits below 0 °C | ✅ | A limit of −5 °C raised sensor 1's alarm at 35 °C within 3 s; no fan or pump output changed |
 | RGBpx lighting | 🧪 | No LEDs attached: the bytes match recordings, but how it looks is unchecked |
 | Signal output | 🧪 | Nothing attached |
 | RGBpx effects that follow sound or the screen | 🚧 | |
 | Writing backup files for the Windows software | 🚧 | Its checksum is unknown |
 | Firmware updates and factory reset | — | |
-| Flow pulses per litre limited to 10–1000, temperature sensor offsets to ±15 K | 🧪 | Limits from the kernel driver |
-| A restore that brings new out-of-range pulses or offsets is refused; values the device holds are kept | 🧪 | |
-| Settings Coldplate did not write: the notice names running fan programs and other holders of the device | 🧪 | |
+| Flow pulses per litre limited to 10–1000, temperature sensor offsets to ±15 K | ✅ | Limits from the kernel driver. −15.00 K written to sensors 2 and 4 and +15.00 K to sensor 3, and the kernel driver read them back; 9, 1001 and ±15.01 refused. Pulses of 10 and 1000 not written |
+| A restore that brings new out-of-range pulses or offsets is refused; values the device holds are kept | ✅ | Nothing sent for a refused file, even with a valid change in it. A 20 K offset put on sensor 4 by a raw write stayed through a `set` and a restore that changed other offsets; the device reports 20 K back |
+| Settings Coldplate did not write: the notice names running fan programs and other holders of the device | ✅ | A `pwm8` write through the kernel driver; the fan program and the holder were stand-ins, and only the holder had the device open |
 | Unsaved settings from another program, taken in by the 5 s re-read, are logged at most once a minute | 🧪 | |
 
 ## Other devices
@@ -102,13 +102,13 @@ The window shows their kernel readings, but no settings pages yet.
 
 | Feature | Status | Notes | From |
 |---|---|---|---|
-| Control reports at least 200 ms apart, one at a time per handle | 🧪 | The OCTO took a read-back after 150 ms on firmware 1021 | kernel driver, liquidctl |
-| Read-back 200 ms after a write; QUADRO and high flow NEXT 500 ms | 🧪 | | acm-quadro, rgb-studio |
+| Control reports at least 200 ms apart, one at a time per handle | 🧪 | OCTO: feature reads and writes at least 200.0 ms apart on each handle in a trace of 19 `coldplatectl` runs; a second writer was refused before it sent anything. Saves and the service's shared handle not traced. The OCTO took a read-back after 150 ms on firmware 1021 | kernel driver, liquidctl |
+| Read-back 200 ms after a write; QUADRO and high flow NEXT 500 ms | 🧪 | OCTO: 200.1 ms after each of 13 writes | acm-quadro, rgb-studio |
 | D5 NEXT, high flow NEXT, farbwerk 360, QUADRO, LEAKSHIELD: longer status reports read alike; shorter ones refused | 🧪 | Unit tests with made-up reports | kernel driver |
-| A refused control read is tried once more after 200 ms (QUADRO 1 s); a write refused with EPIPE or EAGAIN is sent once more, then read back | 🧪 | | acm-quadro |
+| A refused control read is tried once more after 200 ms (QUADRO 1 s); a write refused with EPIPE or EAGAIN is sent once more, then read back | 🧪 | The OCTO refused none of 112 requests that overlapped the kernel driver's | acm-quadro |
 | `coldplatectl probe` asks high flow USB, aquastream XT and poweradjust 3 once for their feature report | 🧪 | | kernel driver, LibreHardwareMonitor |
 | QUADRO, high flow NEXT, farbwerk 360 and aquaero writes take the device lock the OCTO takes, so two Coldplate programs never write at once | 🧪 | | aquapx |
-| `coldplatectl probe` reports the kernel driver (in-tree or out-of-tree), hwmon chips with `pwmN_enable`, fan programs, other holders of device nodes, and a QUADRO with an aquaero | 🧪 | | kernel driver repository |
+| `coldplatectl probe` reports the kernel driver (in-tree or out-of-tree), hwmon chips with `pwmN_enable`, fan programs, other holders of device nodes, and a QUADRO with an aquaero | 🧪 | In-tree driver, the OCTO's hwmon chip, stand-in fan programs and holders right; out-of-tree driver and a QUADRO with an aquaero not tried | kernel driver repository |
 
 ## The computer and the desktop
 
@@ -119,7 +119,7 @@ The window shows their kernel readings, but no settings pages yet.
 | Intel processor and graphics temperatures | 🧪 | |
 | USB sensor chips keep their ID across replug and reboot; saved IDs of the older form are moved | 🧪 | |
 | A sensor chip slower than 0.5 s is left out and tried again later; software sensors are still sent | 🧪 | |
-| Sensor chips found again after waking and when chips come or go | 🧪 | |
+| Sensor chips found again after waking and when chips come or go | ✅ | Come and go: `spd5118` unloaded and loaded, its chips left and came back with the same IDs. Waking: all 70 host sensors kept their IDs and read again within a second; no chip left during sleep |
 | Only the opened OCTO's kernel readings are hidden; a second OCTO's show | 🧪 | |
 | `install-udev-rule.sh --group NAME` for access without a local seat | 🧪 | Idea from liquidctl |
 | Desktop pages kept behind other windows on KDE Plasma | ✅ | |
@@ -137,7 +137,7 @@ The window shows their kernel readings, but no settings pages yet.
 | The tray icon from the service: menu, "Open Coldplate" with the click's activation token, "Quit Coldplate" | 🧪 | D-Bus calls answered as meant on KDE Plasma, without the device; not tried from the packages |
 | Flatpak: the stop button of KDE Plasma's and GNOME's background apps stops the service cleanly; one tray icon on KDE Plasma; the status line | 🧪 | |
 | GNOME without tray icons: the note in Settings and the notice | 🧪 | |
-| Tray icon asks for attention during a device alarm | 🧪 | |
+| Tray icon asks for attention during a device alarm | ✅ | Its status over D-Bus on KDE Plasma; not looked at on screen |
 | Plasma colour scheme in "Follow the system", followed when it changes | ✅ | Breeze Dark, in a demo run |
 | High contrast and reduced motion from the desktop | 🧪 | |
 | The desktop's font size, and the zoom as a scale on top of it | ✅ | Plasma with Noto Sans 11 pt; zoom by `--zoom` in a demo run |
@@ -160,7 +160,7 @@ works on their hardware. Built ones are 🧪 until tested here.
 | Idea | Status | From |
 |---|---|---|
 | OCTO controller source 4 is the flow sensor, offered with a warning on the fan page only while a fan uses it (read as 10 l/h per 1 °C, assumed) | 🧪 | open-aqua |
-| OCTO overrides are not stored in the settings (docs only) | 🧪 | aqdctl |
+| OCTO overrides are not stored in the settings (docs only) | ✅ | aqdctl |
 | OCTO RGBpx effects `0x06` and `0x19` to `0x20` stay dark, so they are not offered | 🧪 | aqdctl |
 | OCTO colour gradient `0x21`: fixed ends, and adding a limit as recorded | 🧪 | aqdctl |
 | More RGBpx effect settings: start delay, interval, run time | 🧪 | aqdctl, aquacontrol |
