@@ -105,6 +105,69 @@ const SIGNAL_OUTPUT_NAMES: [&str; 4] = [
     "off-during-alarm",
 ];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FanMode {
+    PowerPreset,
+    TargetTemperature,
+    Curve,
+    Follows(Fan),
+    Unknown(u8),
+}
+
+impl FanMode {
+    pub fn leader(self) -> Option<Fan> {
+        match self {
+            Self::Follows(leader) => Some(leader),
+            _ => None,
+        }
+    }
+
+    pub fn controls_itself(self) -> bool {
+        matches!(
+            self,
+            Self::PowerPreset | Self::TargetTemperature | Self::Curve
+        )
+    }
+}
+
+impl From<u8> for FanMode {
+    fn from(raw: u8) -> Self {
+        match raw {
+            0 => Self::PowerPreset,
+            1 => Self::TargetTemperature,
+            2 => Self::Curve,
+            _ => Fan::new(usize::from(raw) - MODE_FIRST_FOLLOW)
+                .map_or(Self::Unknown(raw), Self::Follows),
+        }
+    }
+}
+
+impl TryFrom<i32> for FanMode {
+    type Error = std::num::TryFromIntError;
+
+    fn try_from(raw: i32) -> Result<Self, Self::Error> {
+        u8::try_from(raw).map(Self::from)
+    }
+}
+
+impl From<FanMode> for u8 {
+    fn from(mode: FanMode) -> Self {
+        match mode {
+            FanMode::PowerPreset => 0,
+            FanMode::TargetTemperature => 1,
+            FanMode::Curve => 2,
+            FanMode::Follows(leader) => (MODE_FIRST_FOLLOW + leader.index()) as u8,
+            FanMode::Unknown(raw) => raw,
+        }
+    }
+}
+
+impl From<FanMode> for i32 {
+    fn from(mode: FanMode) -> Self {
+        Self::from(u8::from(mode))
+    }
+}
+
 fn setup(fan: Fan) -> usize {
     FAN_SETUP + FAN_SETUP_LEN * fan.index()
 }

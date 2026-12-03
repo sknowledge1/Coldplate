@@ -91,8 +91,8 @@ impl Controller {
 mod tests {
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::{
-        CurvePoint, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
-        Setting,
+        CurvePoint, FanMode, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID,
+        SETTINGS_REPORT_LEN, Setting,
     };
 
     use super::*;
@@ -115,7 +115,7 @@ mod tests {
             }
         }
         let mut backup = now.clone();
-        backup.set(Setting::Mode(pump), 2).unwrap();
+        backup.set_mode(pump, FanMode::Curve).unwrap();
         let mut names = vec![0u8; NAMES_REPORT_LEN];
         names[0] = NAMES_REPORT_ID;
         seal_report(&mut names);

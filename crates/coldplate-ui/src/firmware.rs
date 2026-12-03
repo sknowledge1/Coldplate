@@ -1,6 +1,6 @@
 use coldplate_proto::octo::{
-    Alarms, CurvePoint, Fan, Override, Setting, Settings, SoftwareSensor, SoftwareSensorValue,
-    TemperatureSensor,
+    Alarms, CurvePoint, Fan, FanMode, Override, Setting, Settings, SoftwareSensor,
+    SoftwareSensorValue, TemperatureSensor,
 };
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -167,7 +167,7 @@ impl Firmware {
     ) -> [Drive; Fan::COUNT] {
         let mut drives = [None; Fan::COUNT];
         for fan in Fan::all() {
-            if settings.get(Setting::Mode(fan)) < 3 {
+            if settings.mode(fan).controls_itself() {
                 drives[fan.index()] = Some(self.own(fan, settings, source, overrides[fan.index()]));
             }
         }
@@ -179,8 +179,7 @@ impl Firmware {
                 if found.is_some() {
                     break;
                 }
-                let next = settings.get(Setting::Mode(leader)) - 3;
-                match usize::try_from(next).ok().and_then(Fan::new) {
+                match settings.mode(leader).leader() {
                     Some(next) => leader = next,
                     None => break,
                 }
@@ -223,8 +222,8 @@ impl Firmware {
                 / 1000.0)
                 .clamp(0.0, 100.0)
         };
-        let mode = settings.get(Setting::Mode(fan));
-        if mode == 0 {
+        let mode = settings.mode(fan);
+        if mode == FanMode::PowerPreset {
             let controller =
                 laid_over(get(Setting::PowerPreset(fan)) + f32::from(over.input_offset) / 100.0);
             memory.running = controller > 0.0;
@@ -245,7 +244,7 @@ impl Firmware {
                 boosting: false,
             };
         };
-        let controller = if mode == 1 {
+        let controller = if mode == FanMode::TargetTemperature {
             let gains = Gains::of(settings, fan);
             let error =
                 (measured * 100.0).round() as i32 - settings.get(Setting::TargetTemperature(fan));

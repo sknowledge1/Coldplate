@@ -2,9 +2,9 @@ use std::fmt;
 
 use coldplate_i18n::{tr, trf, trn};
 
-use super::index::{LedController, TemperatureSensor};
+use super::index::{Fan, LedController, TemperatureSensor};
 use super::rgbpx::{LED_RECORD_LEN, LED_RECORDS_OFFSET, LedRecord};
-use super::setting::{Layout, Setting};
+use super::setting::{FanMode, Layout, Setting};
 use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
 use crate::checksum::{report_checksum_is_valid, seal_report};
 
@@ -134,6 +134,14 @@ impl Settings {
         }
     }
 
+    pub fn mode(&self, fan: Fan) -> FanMode {
+        FanMode::from(self.get(Setting::Mode(fan)) as u8)
+    }
+
+    pub fn set_mode(&mut self, fan: Fan, mode: FanMode) -> Result<(), ValueError> {
+        self.set(Setting::Mode(fan), i32::from(mode))
+    }
+
     pub fn led_record(&self, controller: LedController) -> LedRecord {
         let start = LED_RECORDS_OFFSET + LED_RECORD_LEN * controller.index();
         LedRecord::parse(&self.report[start..start + LED_RECORD_LEN])
@@ -217,7 +225,7 @@ impl Settings {
 
 #[cfg(test)]
 mod tests {
-    use super::super::index::{CurvePoint, Fan, TemperatureSensor};
+    use super::super::index::{CurvePoint, TemperatureSensor};
     use super::*;
 
     fn blank() -> Settings {
@@ -267,6 +275,21 @@ mod tests {
         assert_writes(Setting::Mode(fan(8)), 2, 0x2AD, &[0x02]);
         assert_writes(Setting::Mode(fan(8)), 5, 0x2AD, &[0x05]);
         assert_writes(Setting::Mode(fan(8)), 9, 0x2AD, &[0x09]);
+    }
+
+    #[test]
+    fn a_fan_mode_writes_back_the_byte_it_was_read_from() {
+        for raw in 0..=u8::MAX {
+            assert_eq!(u8::from(FanMode::from(raw)), raw);
+        }
+        let mut settings = with_bytes(0x2AD, &[0x09]);
+        assert_eq!(settings.mode(fan(8)), FanMode::Follows(fan(7)));
+        settings.set_mode(fan(8), FanMode::Curve).unwrap();
+        assert_eq!(settings.as_report()[0x2AD], 0x02);
+        assert_eq!(
+            with_bytes(0x2AD, &[0x0B]).mode(fan(8)),
+            FanMode::Unknown(0x0B)
+        );
     }
 
     #[test]

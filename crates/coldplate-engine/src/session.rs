@@ -3995,7 +3995,7 @@ mod tests {
     use coldplate_ipc::{Category, MailAccount, MqttAccount};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::{
-        NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+        FanMode, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
         STATUS_REPORT_ID, STATUS_REPORT_LEN,
     };
 
@@ -4340,7 +4340,7 @@ mod tests {
         f.session.handle(request, Some(&mut f.port), f.start);
         assert_eq!(f.port.log, ["write settings"]);
         let fan = Fan::from_number(8).unwrap();
-        assert_eq!(f.port.settings.get(Setting::Mode(fan)), 2);
+        assert_eq!(f.port.settings.mode(fan), FanMode::Curve);
     }
 
     #[test]
@@ -5231,7 +5231,7 @@ mod tests {
         handle(f, Request::SaveProfile { profile: 1 });
         let mut older = f.port.settings.clone();
         let fan = pump();
-        older.set(Setting::Mode(fan), 2).unwrap();
+        older.set_mode(fan, FanMode::Curve).unwrap();
         older.set(Setting::MinimumPower(fan), 300).unwrap();
         older.set(Setting::MaximumPower(fan), 10_000).unwrap();
         older.set(Setting::FallbackPower(fan), 10_000).unwrap();
@@ -5297,7 +5297,7 @@ mod tests {
         assert_eq!(outcome.reply, [Event::Done]);
         assert_eq!(notice_in(&outcome.broadcast), Some(None));
         assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
-        assert_eq!(f.port.settings.get(Setting::Mode(pump())), 0);
+        assert_eq!(f.port.settings.mode(pump()), FanMode::PowerPreset);
         assert_eq!(notice_in(&f.session.snapshot()), Some(None));
     }
 

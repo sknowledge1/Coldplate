@@ -271,10 +271,12 @@ writes and saves the changes, so the window shows them and `--no-save` is
 refused. Stop the service to try a change without saving it. `feed`,
 `override` and `info` need the service stopped.
 
-`set`, `restore --apply` and `override` leave alone the fans you marked as
-pumps in Coldplate. The same goes for any fan whose settings a pump uses. `--force`
-lifts this. The marks are read from `engine.toml`, the Flatpak's too.
-Without marks they change any fan.
+`set`, `restore --apply` and `override` leave alone the fans Coldplate
+takes for pumps, as the fan page shows them. The same goes for any fan whose
+settings a pump uses. `--force` lifts this. While the service is
+stopped, `name` also keeps "pump" in the name of a pump you did not mark,
+unless given `--force`. The marks are read from `engine.toml`, the
+Flatpak's too.
 
 The `probe` report can be posted as it is: it leaves out serial numbers
 unless `--with-serial` is given.

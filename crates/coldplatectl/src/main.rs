@@ -25,7 +25,9 @@ use clap::{Parser, Subcommand};
 use coldplate_device::hidraw::Found;
 use coldplate_device::octo::{Octo, OctoBulk, SAVE_DELAY};
 use coldplate_i18n::{tr, trf};
-use coldplate_ipc::{Event, Request, SettingChange, hex, package, read_message, write_message};
+use coldplate_ipc::{
+    Event, Request, SettingChange, hex, is_pump, package, read_message, write_message,
+};
 use coldplate_proto::octo::{
     Difference, Fan, NameSlot, Names, OVERRIDE_CHANNELS, Override, STATUS_REPORT_ID, Setting,
     Settings, SoftwareSensor, SoftwareSensorValue, Temperature, USB_PRODUCT_ID, blank_serial,
@@ -65,7 +67,7 @@ enum Command {
         /// refused while the Coldplate service runs
         #[arg(long)]
         no_save: bool,
-        /// Change fans marked as pumps in Coldplate too
+        /// Change fans that Coldplate takes for pumps too
         #[arg(long)]
         force: bool,
     },
@@ -77,6 +79,10 @@ enum Command {
         /// refused while the Coldplate service runs
         #[arg(long)]
         no_save: bool,
+        /// With the service stopped, let a new name take a fan out of what
+        /// Coldplate takes for pumps
+        #[arg(long)]
+        force: bool,
     },
     /// Show how a saved settings report differs from the OCTO, or from
     /// another saved report
@@ -97,7 +103,7 @@ enum Command {
         /// refused while the Coldplate service runs
         #[arg(long)]
         no_save: bool,
-        /// Change fans marked as pumps in Coldplate too
+        /// Change fans that Coldplate takes for pumps too
         #[arg(long)]
         force: bool,
     },
@@ -132,7 +138,7 @@ enum Command {
         /// Leave the override on the device instead of taking it back
         #[arg(long)]
         keep: bool,
-        /// Override fans marked as pumps in Coldplate too
+        /// Override fans that Coldplate takes for pumps too
         #[arg(long)]
         force: bool,
     },
@@ -217,7 +223,11 @@ fn main() -> ExitCode {
             no_save,
             force,
         } => set(&changes, !no_save, force),
-        Command::Name { names, no_save } => name(&names, !no_save),
+        Command::Name {
+            names,
+            no_save,
+            force,
+        } => name(&names, !no_save, force),
         Command::Diff { file, other } => diff(&file, other.as_deref()),
         Command::Restore {
             file,
@@ -632,14 +642,16 @@ fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
     let pumps = Pumps::read(force)?;
     if let Some(mut service) = service()? {
         saved_by_service(save)?;
-        return set_through(&mut service, &wanted, &pumps);
+        return set_through(&mut service, &wanted, pumps.as_ref());
     }
     let mut device = open_octo(Access::ReadWrite)?;
     let before = device.read_settings()?;
     let Some(after) = changed(&before, &wanted)? else {
         return Ok(());
     };
-    pumps.check_on(&mut device, &before, &touched(&before, &after))?;
+    if let Some(pumps) = &pumps {
+        pumps.check_on(&mut device, &before, &touched(&before, &after))?;
+    }
     device.write_settings(&after)?;
     finish_write(&mut device, save)
 }
@@ -664,18 +676,16 @@ fn changed(
 fn set_through<R: BufRead, W: io::Write>(
     service: &mut Service<R, W>,
     wanted: &[(Setting, i32)],
-    pumps: &Pumps,
+    pumps: Option<&Pumps>,
 ) -> CommandResult {
-    if pumps.is_empty() {
-        if changed(&service.settings()?, wanted)?.is_none() {
-            return Ok(());
-        }
-    } else {
+    if let Some(pumps) = pumps {
         let (serial, before, names) = service.device()?;
         let Some(after) = changed(&before, wanted)? else {
             return Ok(());
         };
         pumps.check(&serial, &before, &names, &touched(&before, &after))?;
+    } else if changed(&service.settings()?, wanted)?.is_none() {
+        return Ok(());
     }
     let changes = wanted
         .iter()
@@ -688,7 +698,7 @@ fn set_through<R: BufRead, W: io::Write>(
     written_by_service()
 }
 
-fn name(names: &[String], save: bool) -> CommandResult {
+fn name(names: &[String], save: bool, force: bool) -> CommandResult {
     let mut wanted = Vec::new();
     for entry in names {
         let (key, text) = entry.split_once('=').ok_or_else(|| {
@@ -711,10 +721,15 @@ fn name(names: &[String], save: bool) -> CommandResult {
         }
         return written_by_service();
     }
+    let pumps = Pumps::read(force)?;
     let mut device = open_octo(Access::ReadWrite)?;
-    let Some(after) = renamed(&device.read_names()?, &wanted)? else {
+    let before = device.read_names()?;
+    let Some(after) = renamed(&before, &wanted)? else {
         return Ok(());
     };
+    if let Some(pumps) = &pumps {
+        pumps.check_names_on(&mut device, &before, &after)?;
+    }
     device.write_names(&after)?;
     finish_write(&mut device, save)
 }
@@ -754,7 +769,19 @@ struct EngineFile {
 }
 
 #[derive(Debug, Default)]
-struct Pumps(BTreeMap<String, Vec<Fan>>);
+struct Pumps(Vec<BTreeMap<String, BTreeMap<Fan, bool>>>);
+
+fn named(fan: Fan, names: &Names) -> String {
+    match names.get(NameSlot::Fan(fan)) {
+        name if name.is_empty() => format!("fan{}", fan.number()),
+        name => format!("fan{} ({name:?})", fan.number()),
+    }
+}
+
+fn loses_pump_name(fan: Fan, mark: Option<bool>, before: &Names, after: &Names) -> bool {
+    let slot = NameSlot::Fan(fan);
+    is_pump(mark, &before.get(slot)) && !is_pump(mark, &after.get(slot))
+}
 
 fn engine_files() -> Vec<PathBuf> {
     let home = env::var_os("HOME").map(PathBuf::from);
@@ -773,10 +800,10 @@ fn engine_files() -> Vec<PathBuf> {
 }
 
 impl Pumps {
-    fn read(skip: bool) -> Result<Self, Box<dyn Error>> {
+    fn read(skip: bool) -> Result<Option<Self>, Box<dyn Error>> {
         let mut pumps = Self::default();
         if skip {
-            return Ok(pumps);
+            return Ok(None);
         }
         for file in engine_files() {
             let text = match fs::read_to_string(&file) {
@@ -799,35 +826,66 @@ impl Pumps {
                 )
             })?;
         }
-        Ok(pumps)
+        Ok(Some(pumps))
     }
 
     fn add(&mut self, text: &str) -> Result<(), toml::de::Error> {
         let file: EngineFile = toml::from_str(text)?;
+        let mut serials = BTreeMap::new();
         for (serial, marks) in file.pump_outputs {
-            let fans = self.0.entry(serial).or_default();
+            let fans: &mut BTreeMap<Fan, bool> = serials.entry(serial).or_default();
             for (key, pump) in marks {
                 let fan = key
                     .strip_prefix("fan")
                     .and_then(|number| number.parse().ok())
                     .and_then(Fan::from_number);
-                if let (Some(fan), true) = (fan, pump)
-                    && !fans.contains(&fan)
-                {
-                    fans.push(fan);
+                if let Some(fan) = fan {
+                    *fans.entry(fan).or_insert(pump) |= pump;
                 }
             }
         }
-        self.0.retain(|_, fans| !fans.is_empty());
+        self.0.push(serials);
         Ok(())
     }
 
-    fn is_empty(&self) -> bool {
-        self.0.is_empty()
+    fn marks(&self, serial: &str, fan: Fan) -> Vec<Option<bool>> {
+        if self.0.is_empty() {
+            return vec![None];
+        }
+        self.0
+            .iter()
+            .map(|file| file.get(serial).and_then(|marks| marks.get(&fan).copied()))
+            .collect()
+    }
+
+    fn check_names_on(&self, device: &mut Octo, before: &Names, after: &Names) -> CommandResult {
+        if !Fan::all().any(|fan| loses_pump_name(fan, None, before, after)) {
+            return Ok(());
+        }
+        let serial = device.read_status(STATUS_TIMEOUT)?.serial_text();
+        self.check_names(&serial, before, after)
+    }
+
+    fn check_names(&self, serial: &str, before: &Names, after: &Names) -> CommandResult {
+        for fan in Fan::all() {
+            let marks = self.marks(serial, fan);
+            if marks
+                .into_iter()
+                .any(|mark| loses_pump_name(fan, mark, before, after))
+            {
+                return Err(format!(
+                    "{} is a pump by its name in Coldplate, and the new name would make it a fan; \
+                     nothing was changed. Add --force to rename it anyway",
+                    named(fan, before)
+                )
+                .into());
+            }
+        }
+        Ok(())
     }
 
     fn check_on(&self, device: &mut Octo, settings: &Settings, touched: &[Fan]) -> CommandResult {
-        if self.is_empty() || touched.is_empty() {
+        if touched.is_empty() {
             return Ok(());
         }
         let serial = device.read_status(STATUS_TIMEOUT)?.serial_text();
@@ -841,16 +899,20 @@ impl Pumps {
         names: &Names,
         touched: &[Fan],
     ) -> CommandResult {
-        let Some(pumps) = self.0.get(serial) else {
-            return Ok(());
-        };
-        let named = |fan: Fan| match names.get(NameSlot::Fan(fan)) {
-            name if name.is_empty() => format!("fan{}", fan.number()),
-            name => format!("fan{} ({name:?})", fan.number()),
-        };
-        for &pump in pumps {
+        let named = |fan: Fan| named(fan, names);
+        let pumps = Fan::all().filter(|&fan| {
+            let name = names.get(NameSlot::Fan(fan));
+            self.marks(serial, fan)
+                .into_iter()
+                .any(|mark| is_pump(mark, &name))
+        });
+        for pump in pumps {
             let mut fan = pump;
-            let mut why = format!("{} is marked as a pump in Coldplate", named(pump));
+            let mut why = if self.marks(serial, pump).contains(&Some(true)) {
+                format!("{} is marked as a pump in Coldplate", named(pump))
+            } else {
+                format!("{} is a pump by its name in Coldplate", named(pump))
+            };
             for _ in 0..Fan::COUNT {
                 if touched.contains(&fan) {
                     return Err(format!(
@@ -858,9 +920,7 @@ impl Pumps {
                     )
                     .into());
                 }
-                let leader = usize::try_from(settings.get(Setting::Mode(fan)) - 3)
-                    .ok()
-                    .and_then(Fan::new);
+                let leader = settings.mode(fan).leader();
                 let Some(leader) = leader.filter(|leader| *leader != pump) else {
                     break;
                 };
@@ -954,11 +1014,11 @@ fn restore(file: &Path, apply: bool, save: bool, force: bool) -> CommandResult {
     let pumps = Pumps::read(force || !apply)?;
     if apply && let Some(mut service) = service()? {
         saved_by_service(save)?;
-        let (serial, current, names) = if pumps.is_empty() {
-            (String::new(), service.settings()?, None)
-        } else {
+        let (serial, current, names) = if pumps.is_some() {
             let (serial, current, names) = service.device()?;
             (serial, current, Some(names))
+        } else {
+            (String::new(), service.settings()?, None)
         };
         let (count, text) = describe_differences(&current, &wanted);
         if count == 0 {
@@ -966,7 +1026,7 @@ fn restore(file: &Path, apply: bool, save: bool, force: bool) -> CommandResult {
         }
         print(&text)?;
         check_limits(&wanted, &current)?;
-        if let Some(names) = names {
+        if let (Some(pumps), Some(names)) = (&pumps, names) {
             pumps.check(&serial, &current, &names, &touched(&current, &wanted))?;
         }
         service.ask(&Request::WriteSettings {
@@ -992,7 +1052,9 @@ fn restore(file: &Path, apply: bool, save: bool, force: bool) -> CommandResult {
         ));
     }
     check_limits(&wanted, &current)?;
-    pumps.check_on(&mut device, &current, &touched(&current, &wanted))?;
+    if let Some(pumps) = &pumps {
+        pumps.check_on(&mut device, &current, &touched(&current, &wanted))?;
+    }
     device.write_settings(&wanted)?;
     finish_write(&mut device, save)
 }
@@ -1594,7 +1656,7 @@ fn override_fans(
 
     let pumps = Pumps::read(force)?;
     let mut device = open_octo(Access::ReadOnly)?;
-    if !pumps.is_empty() {
+    if let Some(pumps) = &pumps {
         let overridden: Vec<Fan> = Fan::all()
             .filter(|fan| overrides[fan.index()] != Override::NONE)
             .collect();
@@ -1686,7 +1748,7 @@ mod tests {
     use coldplate_ipc::DeviceInfo;
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::{
-        NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+        FanMode, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
         STATUS_REPORT_LEN,
     };
 
@@ -1698,6 +1760,9 @@ mod tests {
         settings[0] = SETTINGS_REPORT_ID;
         settings[2] = 2;
         seal_report(&mut settings);
+        let mut names = vec![0u8; NAMES_REPORT_LEN];
+        names[0] = NAMES_REPORT_ID;
+        seal_report(&mut names);
         let mut answers = Vec::new();
         for event in [
             Event::Device {
@@ -1711,6 +1776,9 @@ mod tests {
             Event::Settings {
                 report: hex::encode(&settings),
             },
+            Event::Names {
+                report: hex::encode(&names),
+            },
             Event::Done,
         ] {
             write_message(&mut answers, &event).unwrap();
@@ -1722,7 +1790,7 @@ mod tests {
         let power: Setting = "fan8.power".parse().unwrap();
         let value = power.parse("25").unwrap();
 
-        set_through(&mut service, &[(power, value)], &Pumps::default()).unwrap();
+        set_through(&mut service, &[(power, value)], Some(&Pumps::default())).unwrap();
 
         let mut sent = Cursor::new(service.writer);
         let mut next = || read_message::<Request>(&mut sent).unwrap();
@@ -1747,12 +1815,13 @@ mod tests {
         seal_report(&mut report);
         let mut settings = Settings::from_report(&report).unwrap();
         let fan = |number| Fan::from_number(number).unwrap();
-        settings.set(Setting::Mode(fan(7)), 3 + 2).unwrap();
+        settings.set_mode(fan(7), FanMode::Follows(fan(3))).unwrap();
         let mut names = vec![0u8; NAMES_REPORT_LEN];
         names[0] = NAMES_REPORT_ID;
         seal_report(&mut names);
         let mut names = Names::from_report(&names).unwrap();
         names.set(NameSlot::Fan(fan(7)), "Pump").unwrap();
+        names.set(NameSlot::Fan(fan(2)), "Old pump").unwrap();
         let mut pumps = Pumps::default();
         pumps
             .add(
@@ -1779,10 +1848,13 @@ mod tests {
             "{refused}"
         );
         check(&[1, 2, 8]).unwrap();
+        let unmarked = Pumps::default()
+            .check("12345-00042", &settings, &names, &[fan(7)])
+            .unwrap_err()
+            .to_string();
         assert!(
-            Pumps::default()
-                .check("12345-00042", &settings, &names, &[fan(7)])
-                .is_ok()
+            unmarked.contains("fan7 (\"Pump\") is a pump by its name"),
+            "{unmarked}"
         );
 
         let mut answers = Vec::new();
@@ -1809,13 +1881,100 @@ mod tests {
             writer: Vec::new(),
         };
         let power: Setting = "fan7.power".parse().unwrap();
-        assert!(set_through(&mut service, &[(power, 2500)], &pumps).is_err());
+        assert!(set_through(&mut service, &[(power, 2500)], Some(&pumps)).is_err());
         let mut sent = Cursor::new(service.writer);
         assert_eq!(
             read_message::<Request>(&mut sent).unwrap(),
             Some(Request::Subscribe)
         );
         assert_eq!(read_message::<Request>(&mut sent).unwrap(), None);
+    }
+
+    fn pumps_from(files: &[&str]) -> Pumps {
+        let mut pumps = Pumps::default();
+        for file in files {
+            pumps.add(file).unwrap();
+        }
+        pumps
+    }
+
+    fn blank_names() -> Names {
+        let mut names = vec![0u8; NAMES_REPORT_LEN];
+        names[0] = NAMES_REPORT_ID;
+        seal_report(&mut names);
+        Names::from_report(&names).unwrap()
+    }
+
+    #[test]
+    fn a_fan_is_a_pump_when_either_engine_file_makes_it_one() {
+        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[2] = 2;
+        seal_report(&mut report);
+        let settings = Settings::from_report(&report).unwrap();
+        let fan = |number| Fan::from_number(number).unwrap();
+        let mut names = blank_names();
+        names.set(NameSlot::Fan(fan(2)), "Old pump").unwrap();
+        let freed = "[pump_outputs.\"12345-00042\"]\nfan2 = false\nfan7 = false\n";
+        let marked = "[pump_outputs.\"12345-00042\"]\nfan7 = true\n";
+        let check = |pumps: &Pumps, number| {
+            pumps
+                .check("12345-00042", &settings, &names, &[fan(number)])
+                .map_err(|error| error.to_string())
+        };
+
+        check(&pumps_from(&[freed]), 2).unwrap();
+        check(&pumps_from(&[freed]), 7).unwrap();
+        let both = pumps_from(&[freed, marked]);
+        let refused = check(&both, 2).unwrap_err();
+        assert!(
+            refused.contains("fan2 (\"Old pump\") is a pump by its name"),
+            "{refused}"
+        );
+        let refused = check(&both, 7).unwrap_err();
+        assert!(refused.contains("fan7 is marked as a pump"), "{refused}");
+        let refused = check(&pumps_from(&[marked, freed]), 2).unwrap_err();
+        assert!(refused.contains("--force"), "{refused}");
+        check(&pumps_from(&[freed, freed]), 2).unwrap();
+        check(&Pumps::default(), 2).unwrap_err();
+    }
+
+    #[test]
+    fn a_new_name_takes_no_fan_out_of_the_pumps_without_force() {
+        let fan = |number| Fan::from_number(number).unwrap();
+        let mut before = blank_names();
+        before.set(NameSlot::Fan(fan(3)), "Pump").unwrap();
+        let rename = |text: &str| {
+            let mut after = before.clone();
+            after.set(NameSlot::Fan(fan(3)), text).unwrap();
+            after
+        };
+        let check = |pumps: &Pumps, text: &str| {
+            pumps
+                .check_names("12345-00042", &before, &rename(text))
+                .map_err(|error| error.to_string())
+        };
+        let freed = "[pump_outputs.\"12345-00042\"]\nfan3 = false\n";
+        let marked = "[pump_outputs.\"12345-00042\"]\nfan3 = true\n";
+        let other = "[pump_outputs.\"12345-00043\"]\nfan3 = true\n";
+
+        let refused = check(&Pumps::default(), "Rear fan").unwrap_err();
+        assert!(
+            refused.contains("fan3 (\"Pump\") is a pump by its name"),
+            "{refused}"
+        );
+        assert!(refused.contains("--force"), "{refused}");
+        check(&pumps_from(&[other]), "Rear fan").unwrap_err();
+        check(&pumps_from(&[freed, other]), "Rear fan").unwrap_err();
+        check(&Pumps::default(), "Pump loop").unwrap();
+        check(&pumps_from(&[marked]), "Rear fan").unwrap();
+        check(&pumps_from(&[freed]), "Rear fan").unwrap();
+        check(&pumps_from(&[freed, marked]), "Rear fan").unwrap();
+        let mut renamed_fan = blank_names();
+        renamed_fan.set(NameSlot::Fan(fan(4)), "Rear fan").unwrap();
+        Pumps::default()
+            .check_names("12345-00042", &blank_names(), &renamed_fan)
+            .unwrap();
     }
 
     #[test]

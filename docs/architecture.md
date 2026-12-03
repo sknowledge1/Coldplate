@@ -266,11 +266,12 @@ at the plain socket or the Flatpak's (`coldplate_ipc::socket_paths`):
 |---|---|---|
 | `set`, `name`, `restore --apply` | take the settings or names from the service and send the change as the window's requests (`set-settings`, `set-name`, `write-settings`), so the service's copy and its restart watch know the write. `--no-save` is refused | write and save the report itself |
 
-**Pumps.** Before `set`, `restore --apply` or `override` changes a fan,
-`coldplatectl` reads `pump_outputs` from `engine.toml`, the plain one and
-the Flatpak's. Unless given `--force`, it refuses to touch a fan marked as
-a pump on that serial number. It also refuses a fan whose settings such a
-pump uses.
+**Pumps.** Unless given `--force`, `set`, `restore --apply` and `override`
+leave alone pumps and any fan whose settings a pump uses. Both
+`engine.toml`, plain and Flatpak, mark pumps in `pump_outputs` by serial
+number. A fan is a pump if either file marks it or leaves it unmarked while
+its name holds "pump". Without a service, `name` keeps "pump" in an
+unmarked pump's name.
 
 ## The device is watched for restarts
 

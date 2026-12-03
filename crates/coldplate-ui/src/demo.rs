@@ -18,7 +18,7 @@ use coldplate_ipc::{
 };
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::octo::{
-    CONTROLLERS_PER_STRIP, CurvePoint, FIRST_STRIP_CHANNEL, Fan, FanStatus, LedController,
+    CONTROLLERS_PER_STRIP, CurvePoint, FIRST_STRIP_CHANNEL, Fan, FanMode, FanStatus, LedController,
     LedRecord, NAMES_REPORT_ID, NAMES_REPORT_LEN, NameSlot, Names, OVERRIDE_CHANNELS, Override,
     SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STRIP_COUNT, Setting, Settings, SoftwareSensor,
     SoftwareSensorValue, Status, StripStatus, Temperature, TemperatureSensor, strip_of,
@@ -351,13 +351,14 @@ fn hardware() -> Hardware {
             .set(setting, value)
             .expect("sample values are in range");
     };
+    let leader = Fan::from_number(3).expect("the OCTO has a fan 3");
     for fan in Fan::all() {
         let mode = match fan.number() {
-            3 | 7 => 2,
-            8 => 0,
-            _ => 5,
+            3 | 7 => FanMode::Curve,
+            8 => FanMode::PowerPreset,
+            _ => FanMode::Follows(leader),
         };
-        set(Setting::Mode(fan), mode);
+        set(Setting::Mode(fan), i32::from(mode));
         set(Setting::Source(fan), 0);
         set(Setting::MinimumPower(fan), 300);
         set(Setting::MaximumPower(fan), 10_000);

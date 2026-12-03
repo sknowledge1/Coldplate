@@ -25,8 +25,8 @@ use coldplate_ipc::{
     SettingChange, Unit, hex, is_pump,
 };
 use coldplate_proto::octo::{
-    Coolant, CurvePoint, Fan, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN, NameSlot, Names,
-    Setting, Settings, SoftwareSensor, Status, TemperatureSensor,
+    Coolant, CurvePoint, Fan, FanMode, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN, NameSlot,
+    Names, Setting, Settings, SoftwareSensor, Status, TemperatureSensor,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -1066,14 +1066,18 @@ impl Controller {
 
     fn set_by_name(&mut self, name: &str, value: i32) {
         match name.parse::<Setting>() {
-            Ok(Setting::Mode(fan)) if value >= 3 => self.change_settings(&[
-                (Setting::Mode(fan), value),
-                (Setting::HoldMinimumPower(fan), 0),
-                (Setting::StartBoost(fan), 0),
-                (Setting::MinimumPower(fan), FOLLOWER_MINIMUM),
-                (Setting::MaximumPower(fan), 10_000),
-                (Setting::ChartMaximumSpeed(fan), FOLLOWER_CHART_SPEED),
-            ]),
+            Ok(Setting::Mode(fan))
+                if matches!(FanMode::try_from(value), Ok(FanMode::Follows(_))) =>
+            {
+                self.change_settings(&[
+                    (Setting::Mode(fan), value),
+                    (Setting::HoldMinimumPower(fan), 0),
+                    (Setting::StartBoost(fan), 0),
+                    (Setting::MinimumPower(fan), FOLLOWER_MINIMUM),
+                    (Setting::MaximumPower(fan), 10_000),
+                    (Setting::ChartMaximumSpeed(fan), FOLLOWER_CHART_SPEED),
+                ])
+            }
             Ok(Setting::CurveTemperature(fan, point)) => {
                 let Some(settings) = &self.shown else {
                     return;
@@ -1571,7 +1575,7 @@ impl Controller {
                 let source = get(Setting::Source(fan));
                 FanConfig {
                     name: names.get(NameSlot::Fan(fan)).into(),
-                    mode: get(Setting::Mode(fan)),
+                    mode: i32::from(settings.mode(fan)),
                     power: get(Setting::PowerPreset(fan)),
                     source,
                     source_name: self.source_name(names, source).into(),
@@ -1613,9 +1617,9 @@ impl Controller {
 
         let selected = fan_at(octo.get_selected_fan());
         let follow: Vec<FollowChoice> = Fan::all()
-            .filter(|&fan| Some(fan) != selected && settings.get(Setting::Mode(fan)) < 3)
+            .filter(|&fan| Some(fan) != selected && settings.mode(fan).controls_itself())
             .map(|fan| FollowChoice {
-                mode: 3 + fan.index() as i32,
+                mode: i32::from(FanMode::Follows(fan)),
                 name: names.get(NameSlot::Fan(fan)).into(),
             })
             .collect();

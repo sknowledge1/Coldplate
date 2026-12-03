@@ -1,5 +1,5 @@
 use coldplate_ipc::{PumpFloor, is_pump};
-use coldplate_proto::octo::{CurvePoint, Fan, NameSlot, Names, Setting, Settings, Status};
+use coldplate_proto::octo::{CurvePoint, Fan, FanMode, NameSlot, Names, Setting, Settings, Status};
 
 use crate::state::DeviceSeen;
 
@@ -42,26 +42,25 @@ pub fn look(
 pub fn lowest_output(settings: &Settings, fan: Fan) -> i32 {
     let mut fan = fan;
     for _ in 0..=Fan::COUNT {
-        let mode = settings.get(Setting::Mode(fan));
-        match mode {
-            0 => return settings.get(Setting::PowerPreset(fan)),
-            1 | 2 => return lowest_controlled(settings, fan, mode),
-            _ => match usize::try_from(mode - 3).ok().and_then(Fan::new) {
-                Some(leader) => fan = leader,
-                None => return 0,
-            },
+        match settings.mode(fan) {
+            FanMode::PowerPreset => return settings.get(Setting::PowerPreset(fan)),
+            mode @ (FanMode::TargetTemperature | FanMode::Curve) => {
+                return lowest_controlled(settings, fan, mode);
+            }
+            FanMode::Follows(leader) => fan = leader,
+            FanMode::Unknown(_) => return 0,
         }
     }
     0
 }
 
-fn lowest_controlled(settings: &Settings, fan: Fan, mode: i32) -> i32 {
+fn lowest_controlled(settings: &Settings, fan: Fan, mode: FanMode) -> i32 {
     let get = |setting: Setting| settings.get(setting);
     let (minimum, maximum) = (
         get(Setting::MinimumPower(fan)),
         get(Setting::MaximumPower(fan)),
     );
-    let asked = if mode == 1 {
+    let asked = if mode == FanMode::TargetTemperature {
         0
     } else {
         CurvePoint::all()
@@ -128,8 +127,8 @@ mod tests {
     fn pump_on_old_curve() -> Settings {
         let mut settings = blank();
         let fan = pump();
+        settings.set_mode(fan, FanMode::Curve).unwrap();
         for (setting, value) in [
-            (Setting::Mode(fan), 2),
             (Setting::MinimumPower(fan), 300),
             (Setting::MaximumPower(fan), 10_000),
             (Setting::FallbackPower(fan), 10_000),
@@ -162,13 +161,13 @@ mod tests {
         assert_eq!(lowest_output(&settings, fan), 0);
         settings.set(Setting::HoldMinimumPower(fan), 1).unwrap();
         assert_eq!(lowest_output(&settings, fan), 300);
-        settings.set(Setting::Mode(fan), 1).unwrap();
+        settings.set_mode(fan, FanMode::TargetTemperature).unwrap();
         settings.set(Setting::MinimumPower(fan), 2000).unwrap();
         assert_eq!(lowest_output(&settings, fan), 2000);
-        settings.set(Setting::Mode(fan), 0).unwrap();
+        settings.set_mode(fan, FanMode::PowerPreset).unwrap();
         settings.set(Setting::PowerPreset(fan), 3000).unwrap();
         assert_eq!(lowest_output(&settings, fan), 3000);
-        settings.set(Setting::Mode(fan), 1).unwrap();
+        settings.set_mode(fan, FanMode::TargetTemperature).unwrap();
         settings.set(Setting::MaximumPower(fan), 1000).unwrap();
         assert_eq!(lowest_output(&settings, fan), 1000);
     }
@@ -177,13 +176,25 @@ mod tests {
     fn a_follower_gets_what_its_leader_can_give() {
         let mut settings = pump_on_old_curve();
         let fan3 = Fan::from_number(3).unwrap();
-        settings.set(Setting::Mode(fan3), 3 + 6).unwrap();
+        settings.set_mode(fan3, FanMode::Follows(pump())).unwrap();
         assert_eq!(
             lowest_output(&settings, fan3),
             lowest_output(&settings, pump())
         );
-        settings.set(Setting::Mode(pump()), 3 + 2).unwrap();
+        settings.set_mode(pump(), FanMode::Follows(fan3)).unwrap();
         assert_eq!(lowest_output(&settings, fan3), 0);
+    }
+
+    #[test]
+    fn a_mode_from_a_newer_firmware_gives_no_floor() {
+        const PUMP_MODE_BYTE: usize = 0x258;
+        let mut report = pump_on_old_curve().as_report().to_vec();
+        assert_eq!(report[PUMP_MODE_BYTE], 2);
+        report[PUMP_MODE_BYTE] = 11;
+        seal_report(&mut report);
+        let settings = Settings::from_report(&report).unwrap();
+        assert_eq!(settings.mode(pump()), FanMode::Unknown(11));
+        assert_eq!(lowest_output(&settings, pump()), 0);
     }
 
     fn names(pump_name: &str) -> Names {
