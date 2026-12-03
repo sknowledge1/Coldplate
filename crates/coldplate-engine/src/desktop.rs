@@ -247,7 +247,7 @@ pub fn open_window(token: Option<&str>) {
         command
     } else {
         let mut command = Command::new(window_program());
-        command
+        crate::notify::not_inherited(&mut command)
             .env_remove("XDG_ACTIVATION_TOKEN")
             .env_remove("DESKTOP_STARTUP_ID");
         if let Some(token) = token {

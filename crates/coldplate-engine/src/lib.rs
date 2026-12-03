@@ -14,6 +14,7 @@ mod logread;
 mod mail;
 mod mqtt;
 mod net;
+pub mod notify;
 mod nvidia;
 pub mod play;
 pub mod profiles;

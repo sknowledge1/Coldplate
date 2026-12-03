@@ -25,6 +25,7 @@ use crate::audio::Capture;
 use crate::desktop::{self, Asked, Desktop};
 use crate::host::{HWMON_ROOT, HostSensor, Reader};
 use crate::hotkeys::{Keys, Report};
+use crate::notify::Notify;
 use crate::session::{Port, Session};
 use crate::sleep::Sleep;
 use crate::tray::Shown;
@@ -326,6 +327,7 @@ pub struct Service {
     next_choice_check: Instant,
     desktop: Option<Desktop>,
     next_desktop: Instant,
+    notify: Notify,
 }
 
 fn seen_devices() -> Vec<SeenDevice> {
@@ -401,6 +403,7 @@ impl Service {
             next_choice_check: now,
             desktop: None,
             next_desktop: now,
+            notify: Notify::none(),
         }
     }
 
@@ -431,7 +434,14 @@ impl Service {
         self
     }
 
+    #[must_use]
+    pub fn with_notify(mut self, notify: Notify) -> Self {
+        self.notify = notify;
+        self
+    }
+
     pub fn run(mut self) {
+        self.notify.ready();
         // i18n: a line of the event log
         self.session.note(&tr("The service started"));
         let delay = self.session.start_delay();
@@ -450,6 +460,7 @@ impl Service {
         }
         while !self.stop.load(Ordering::Relaxed) && !self.session.quit_requested() {
             let now = Instant::now();
+            self.notify.alive(now);
             if now >= self.next_choice_check {
                 self.next_choice_check = now + CHOICE_INTERVAL;
                 if let Some(why) = (self.released)() {
@@ -481,6 +492,7 @@ impl Service {
             self.do_what_is_due();
         }
 
+        self.notify.stopping();
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         let exported = self.session.finish(port);
         self.hub.broadcast(&exported);

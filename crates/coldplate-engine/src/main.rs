@@ -14,8 +14,9 @@ use coldplate_engine::config::Config;
 use coldplate_engine::desktop::{Ask, Desktop};
 use coldplate_engine::host;
 use coldplate_engine::hotkeys::Keys;
+use coldplate_engine::notify::Notify;
 use coldplate_engine::server::{self, Service, SocketFile};
-use coldplate_engine::session::Session;
+use coldplate_engine::session::{EXPORT_THREAD, Session};
 use coldplate_ipc::{Finish, i18n, package};
 
 #[derive(Parser)]
@@ -50,6 +51,13 @@ enum Command {
 }
 
 fn main() -> ExitCode {
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |panic| {
+        report(panic);
+        if std::thread::current().name() != Some(EXPORT_THREAD) {
+            std::process::exit(101);
+        }
+    }));
     let result = match Cli::parse().command {
         Command::Run {
             config,
@@ -112,11 +120,15 @@ fn run(
         .ok_or("cannot tell where the configuration file is: HOME is not set")?;
     let config = Config::load_or_default(&config_path)?;
     i18n::set_language(i18n::language_for(&config.service.language));
+    let notify = Notify::from_env();
     let mut watch = package::Watch::new();
     if let Some(look) = package::Look::now()
         && !look.standing().may_drive()
     {
         eprintln!("coldplated: {}", package::not_chosen(&look));
+        // systemd takes an exit before READY=1 for a failure and would restart the service.
+        notify.ready();
+        notify.stopping();
         return Ok(());
     }
     let mut config = Config::load_or_default(&config_path)?;
@@ -197,6 +209,7 @@ fn run(
     Service::new(session, sensors, commands, stop)
         .with_hotkeys(keys)
         .with_desktop(desktop)
+        .with_notify(notify)
         .with_release(move || {
             if !watch.changed() {
                 return None;

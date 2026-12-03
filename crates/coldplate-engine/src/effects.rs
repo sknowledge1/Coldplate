@@ -84,7 +84,7 @@ fn start_then(
     arguments: &[&str],
     ended: impl FnOnce(bool) + Send + 'static,
 ) -> bool {
-    let started = Command::new(program)
+    let started = crate::notify::not_inherited(&mut Command::new(program))
         .args(arguments)
         .stdin(Stdio::null())
         .stdout(Stdio::null())

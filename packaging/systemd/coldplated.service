@@ -5,6 +5,7 @@
 # ExecStart assumes coldplated is on the PATH. For the AppImage or the Flatpak:
 #   ExecStart=/path/to/Coldplate-x86_64.AppImage coldplated run
 #   ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run
+# The Flatpak cannot reach systemd's notify socket: set Type=simple and drop WatchdogSec.
 #
 # The application's Service page offers the same at login. Use one or the other.
 
@@ -13,7 +14,10 @@ Description=Coldplate background service
 Documentation=https://github.com/sknowledge1/Coldplate
 
 [Service]
+Type=notify
+NotifyAccess=all
 ExecStart=coldplated run
+WatchdogSec=30
 Restart=on-failure
 RestartSec=5
 

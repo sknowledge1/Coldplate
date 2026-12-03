@@ -34,6 +34,7 @@ use crate::play::Runtime;
 use crate::profiles::{PROFILE_COUNT, ProfileStore};
 use crate::state::State;
 
+pub const EXPORT_THREAD: &str = "coldplate-export";
 const HISTORY_LEN: usize = 900;
 const PRUNE_INTERVAL: u64 = 180;
 const MOST_VALUES: usize = 256;
@@ -3085,7 +3086,7 @@ impl Session {
                 let files = files.files_to_read();
                 let written = path.clone();
                 let thread = std::thread::Builder::new()
-                    .name("coldplate-export".into())
+                    .name(EXPORT_THREAD.into())
                     .spawn(move || file.write(&files, from, to, &written, format));
                 match thread {
                     Ok(thread) => {

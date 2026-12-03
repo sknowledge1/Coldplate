@@ -31,6 +31,7 @@ BUDGETS = {
     "crates/coldplate-device/src/quadro.rs": 1,
     "crates/coldplate-engine/src/config.rs": 1,
     "crates/coldplate-engine/src/desktop.rs": 1,
+    "crates/coldplate-engine/src/main.rs": 1,
     "crates/coldplate-engine/src/server.rs": 1,
     "crates/coldplate-engine/src/session.rs": 2,
     "crates/coldplate-engine/src/tray.rs": 1,
