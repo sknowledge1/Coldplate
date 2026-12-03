@@ -53,7 +53,7 @@ Tested something? See [Updating this file](#updating-this-file).
 | Flow pulses per litre limited to 10–1000, temperature sensor offsets to ±15 K | ✅ | Limits from the kernel driver. −15.00 K written to sensors 2 and 4 and +15.00 K to sensor 3, and the kernel driver read them back; 9, 1001 and ±15.01 refused. Pulses of 10 and 1000 not written |
 | A restore that brings new out-of-range pulses or offsets is refused; values the device holds are kept | ✅ | Nothing sent for a refused file, even with a valid change in it. A 20 K offset put on sensor 4 by a raw write stayed through a `set` and a restore that changed other offsets; the device reports 20 K back |
 | Settings Coldplate did not write: the notice names running fan programs and other holders of the device | ✅ | A `pwm8` write through the kernel driver; the fan program and the holder were stand-ins, and only the holder had the device open |
-| Unsaved settings from another program, taken in by the 5 s re-read, are logged at most once a minute | 🧪 | |
+| Unsaved settings from another program are told once until Coldplate writes; the 5 s re-read logs them at most once a minute | ✅ | Four unsaved writes 12 s apart gave one notice and one re-read line. A Coldplate write and a restore after them gave none. Two more unsaved writes gave one notice |
 
 ## Other devices
 
