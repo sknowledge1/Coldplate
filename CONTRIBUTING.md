@@ -31,6 +31,8 @@ An AI assistant that runs commands can do the first two steps with this
 prompt. It only reads from the device, and posts only once you agree.
 Without commands it can still guide you, if you paste each output back.
 
+<details><summary>Prompt for your AI assistant</summary>
+
 ````text
 Help me report my Aqua Computer device to the Coldplate project
 (https://github.com/sknowledge1/Coldplate). Work through the steps in
@@ -113,6 +115,8 @@ Rules for every step:
    .github/pull_request_template.md, says that an AI assistant helped, and
    never contains recordings, dumps, screenshots or serial numbers.
 ````
+
+</details>
 
 ## Using other projects' work
 
