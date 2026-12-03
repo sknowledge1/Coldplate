@@ -53,7 +53,7 @@ For the OCTO. What each setting does on the device is measured in
 | Text | Noto Sans, Plasma's typeface, at the desktop's font size. Everything grows with it: Plasma's default of 10 pt draws the window 11 % larger than 12 px text would. |
 | Zoom | Ctrl++, Ctrl+- and Ctrl with the mouse wheel, in steps of 10 %; Ctrl+0 goes back to 100 %. The window keeps its size, so the zoom stops where everything still fits. Settings → Zoom does the same, and the level is kept. |
 | Keys | Ctrl+Q quits the window, Ctrl+W closes it, F1 opens Help, Ctrl+Shift+, opens Settings. Settings → Keyboard Shortcuts changes them. |
-| Keyboard and screen reader | Tab reaches every control; Space or Return presses it. Arrow, Page and Home/End keys step values and move through choices and lists. Esc closes pop-ups and dialogs. Screen readers such as Orca hear each control's role, name and value. |
+| Keyboard | Tab reaches every control; Space or Return presses it. Arrow, Page and Home/End keys step values and move through choices and lists. Esc closes pop-ups and dialogs. Screen readers are not supported; [screen-readers.md](screen-readers.md) says why. |
 | Window | Keeps its size between starts, and its place on X11. A second start brings the open window to the front. |
 | Language | English, German, or the system's language. Translations are made with an AI assistant; [corrections are welcome](translating.md#correcting-a-translation). [translating.md](translating.md) adds more. |
 | Audio analysis | Off by default: what the computer plays in 24 bands, as values to show, log and use. No sound is kept. |
