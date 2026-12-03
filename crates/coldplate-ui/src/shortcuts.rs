@@ -208,6 +208,21 @@ pub fn set_scale(scale: f32) {
     SCALE.with(|slot| slot.set(scale));
 }
 
+pub fn system_scale_before_hiding(window: &slint::Window) {
+    let Some(system) = window.with_winit_window(|winit| winit.scale_factor() as f32) else {
+        return;
+    };
+    let size = window.size();
+    window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged {
+        scale_factor: system,
+    });
+    if size.width > 0 && size.height > 0 {
+        window.dispatch_event(slint::platform::WindowEvent::Resized {
+            size: size.to_logical(system),
+        });
+    }
+}
+
 fn pressed(event: &KeyEvent, modifiers: ModifiersState) -> Option<Binding> {
     // The numpad's first level ignores NumLock: 0 would be Insert.
     let key = if event.location == KeyLocation::Numpad {

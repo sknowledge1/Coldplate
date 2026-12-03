@@ -302,6 +302,7 @@ fn raise_window(token: Option<String>) {
         let result = if !shown {
             window.show()
         } else if activation::on_wayland() {
+            shortcuts::system_scale_before_hiding(window.window());
             window.hide().and_then(|()| window.show())
         } else {
             activation::keep(None);
