@@ -42,7 +42,7 @@ pub fn report_len(descriptor: &[u8], kind: ReportKind, report_id: u8) -> Option<
             _ => None,
         };
         if main == Some(kind) && id == Some(report_id) {
-            bits += size.checked_mul(count)?;
+            bits = bits.checked_add(size.checked_mul(count)?)?;
         }
         at += 1 + len;
     }

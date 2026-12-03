@@ -29,6 +29,10 @@ distrobox enter "$name" -- bash -c '
     if ! command -v cargo-deny >/dev/null; then
         cargo install cargo-deny --version 0.22.1 --locked
     fi
+    rustup toolchain install nightly --profile minimal
+    if ! command -v cargo-fuzz >/dev/null; then
+        cargo install cargo-fuzz --version 0.13.2 --locked
+    fi
     rustc --version
     cargo --version
 '

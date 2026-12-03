@@ -1,0 +1,96 @@
+#![no_main]
+
+use std::io::ErrorKind;
+
+use coldplate_ipc::graph::{Graph, Runner, World};
+use coldplate_ipc::{Event, Request, hex, read_message};
+use coldplate_proto::octo;
+use libfuzzer_sys::fuzz_target;
+
+struct Still;
+
+impl World for Still {
+    fn value(&self, id: &str) -> Option<f64> {
+        Some(id.len() as f64)
+    }
+
+    fn runs(&self, process: &str) -> bool {
+        process.len().is_multiple_of(2)
+    }
+
+    fn stored(&self, block: u32) -> Option<f64> {
+        Some(f64::from(block))
+    }
+
+    fn store(&mut self, _: u32, _: f64) {}
+}
+
+fn run(graph: &Graph) {
+    if graph.problem().is_some() {
+        return;
+    }
+    let _ = graph.sources().count();
+    let mut runner = Runner::new(graph);
+    for block in &graph.blocks {
+        runner.test(graph, block.id);
+    }
+    for _ in 0..4 {
+        let _ = runner.step(graph, &mut Still);
+    }
+}
+
+fn handle(request: Request) {
+    match request {
+        Request::SetSettings { changes } => {
+            for change in changes {
+                if let Ok(setting) = change.name.parse::<octo::Setting>() {
+                    let _ = setting.accepts(change.value);
+                    let _ = setting.format(change.value);
+                }
+            }
+        }
+        Request::WriteSettings { report } => {
+            if let Some(bytes) = hex::decode(&report)
+                && let Ok(settings) = octo::Settings::from_report(&bytes)
+            {
+                let _ = settings.refused_changes(&settings);
+            }
+        }
+        Request::SetName { slot, .. } => {
+            let _ = slot.parse::<octo::NameSlot>();
+        }
+        Request::SetVirtualSensors { sensors } => {
+            for sensor in &sensors {
+                let _ = sensor.host_id();
+                run(&sensor.graph);
+            }
+        }
+        Request::SetActions { actions } => {
+            for action in &actions {
+                run(&action.graph);
+            }
+        }
+        _ => {}
+    }
+}
+
+fuzz_target!(|data: &[u8]| {
+    let mut reader = data;
+    loop {
+        match read_message::<Request>(&mut reader) {
+            Ok(Some(request)) => handle(request),
+            Ok(None) => break,
+            Err(error) if error.kind() == ErrorKind::InvalidData => {}
+            Err(_) => break,
+        }
+    }
+    let mut reader = data;
+    loop {
+        match read_message::<Event>(&mut reader) {
+            Ok(Some(event)) => drop(format!("{event:?}")),
+            Ok(None) => break,
+            Err(error) if error.kind() == ErrorKind::InvalidData => {}
+            Err(_) => break,
+        }
+    }
+});

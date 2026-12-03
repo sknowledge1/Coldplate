@@ -5,7 +5,8 @@
 
 Uncommitted and untracked files count. A changed crate brings the lints and
 tests of every crate that uses it; lang/ counts as coldplate-i18n, and
-Cargo.toml, Cargo.lock or clippy.toml bring every crate. Cargo runs in the
+Cargo.toml, Cargo.lock or clippy.toml bring every crate. fuzz/ and the
+code it reads bring the lints of the fuzz targets. Cargo runs in the
 coldplate-dev container (tools/dev). Needs Python 3.11 and git.
 """
 
@@ -17,6 +18,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EVERY_CRATE = {"Cargo.toml", "Cargo.lock", "clippy.toml", "rust-toolchain.toml", "rust-toolchain"}
+FUZZ = ROOT / "fuzz" / "Cargo.toml"
+FUZZ_ALSO = ("fuzz/", "crates/coldplate-ui/src/pages/")
 
 
 def git(*arguments):
@@ -47,6 +50,18 @@ def crates():
     for name in uses:
         uses[name] &= set(folders)
     return folders, uses
+
+
+def fuzz_reaches(uses):
+    if not FUZZ.exists():
+        return set()
+    reached = set(tomllib.loads(FUZZ.read_text("utf-8")).get("dependencies", {})) & set(uses)
+    grew = True
+    while grew:
+        more = set().union(*(uses[name] for name in reached)) - reached
+        reached |= more
+        grew = bool(more)
+    return reached
 
 
 def with_users(touched, uses):
@@ -85,6 +100,12 @@ def plan(files):
              "--", "-D", "warnings"]
         )
         commands.append(["tools/dev", "cargo", "test", "--locked", *packages])
+    if any(file.startswith(FUZZ_ALSO) for file in files) or touched & fuzz_reaches(uses):
+        fuzz = ["--manifest-path", "fuzz/Cargo.toml"]
+        commands.append(["tools/dev", "cargo", "fmt", "--check", *fuzz])
+        commands.append(
+            ["tools/dev", "cargo", "clippy", "--bins", *fuzz, "--", "-D", "warnings"]
+        )
 
     if "tools/extract-texts.py" in files:
         commands.append(["python3", "tools/extract-texts.py", "--self-test"])

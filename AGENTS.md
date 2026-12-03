@@ -21,7 +21,8 @@ rules add to it.
   line where the code would mislead. No doc comments but a command's help.
   `tools/lint-comments.py` checks them.
 - Tests only for what is written to the device, recorded protocol bytes,
-  and the pump and restart safety rules.
+  and the pump and restart safety rules. Fuzz targets in `fuzz/` may check
+  that a parser never panics; they run by hand with nightly, not in CI.
 - Mark every new text the window shows for translation
   ([docs/translating.md](docs/translating.md)). Add no translation with a
   feature: leave `lang/<code>/` alone until the pass before a release.

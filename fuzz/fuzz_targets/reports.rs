@@ -1,0 +1,247 @@
+#![no_main]
+
+use coldplate_proto::checksum::{report_checksum_is_valid, seal_report};
+use coldplate_proto::hid_descriptor::{self, ReportKind};
+use coldplate_proto::{aquaero, d5next, farbwerk360, highflow, leakshield, octo, quadro};
+use libfuzzer_sys::fuzz_target;
+
+fn framed(body: &[u8], id: u8, len: usize) -> Vec<u8> {
+    let mut report = vec![0; len];
+    report[0] = id;
+    let taken = body.len().min(len - 1);
+    report[1..=taken].copy_from_slice(&body[..taken]);
+    seal_report(&mut report);
+    report
+}
+
+fn with_id(body: &[u8], id: u8) -> Vec<u8> {
+    let mut report = vec![id];
+    report.extend_from_slice(body);
+    report
+}
+
+fn chosen<T: Copy>(all: &[T], body: &[u8]) -> Vec<T> {
+    body.iter()
+        .rev()
+        .take(8)
+        .map(|&byte| all[usize::from(byte) * all.len() / 256])
+        .collect()
+}
+
+fn octo_settings(settings: &octo::Settings, body: &[u8]) {
+    let all = octo::Setting::all();
+    for &setting in &all {
+        let value = settings.get(setting);
+        let _ = setting.format(value);
+        let _ = setting.accepts(value);
+    }
+    let mut changed = settings.clone();
+    for setting in chosen(&all, body) {
+        let _ = changed.set(setting, settings.get(setting).wrapping_add(1));
+    }
+    for controller in octo::LedController::all() {
+        let record = settings.led_record(controller);
+        let _ = record.fields();
+        let _ = record.known_effect();
+        let _ = record.listed_colours();
+        let _ = record.limit_count();
+        let _ = record.to_bytes();
+    }
+    let _ = settings.checksum();
+    let _ = settings.differences(&changed);
+    let _ = settings.refused_changes(&changed);
+    let _ = changed.refused_changes(settings);
+    let _ = settings.unexplained_differences(&changed);
+}
+
+fn octo(body: &[u8]) {
+    if let Ok(status) = octo::Status::parse(&with_id(body, octo::STATUS_REPORT_ID)) {
+        let _ = status.to_report();
+        let _ = status.serial_text();
+    }
+    let report = framed(body, octo::SETTINGS_REPORT_ID, octo::SETTINGS_REPORT_LEN);
+    if let Ok(settings) = octo::Settings::from_report(&report) {
+        octo_settings(&settings, body);
+    }
+    let report = framed(body, octo::NAMES_REPORT_ID, octo::NAMES_REPORT_LEN);
+    if let Ok(names) = octo::Names::from_report(&report) {
+        for slot in octo::NameSlot::all() {
+            let _ = names.get(slot);
+        }
+    }
+    if let Some(record) = octo::LedRecord::parse(body) {
+        let _ = record.fields();
+        let _ = record.known_effect();
+        let _ = record.listed_colours();
+        let _ = record.limit_count();
+        let _ = record.to_bytes();
+    }
+    if let Some(info) = octo::DeviceInfo::parse(body) {
+        let _ = info.serial_text();
+    }
+}
+
+fn quadro(body: &[u8]) {
+    let _ = quadro::Status::parse(&with_id(body, quadro::STATUS_REPORT_ID));
+    let report = framed(
+        body,
+        quadro::SETTINGS_REPORT_ID,
+        quadro::SETTINGS_REPORT_LEN,
+    );
+    if let Ok(settings) = quadro::Settings::from_report(&report) {
+        let all = quadro::Setting::all();
+        for &setting in &all {
+            let value = settings.get(setting);
+            let _ = setting.format(value);
+            let _ = quadro::pump_risk(setting, value);
+        }
+        let mut changed = settings.clone();
+        for setting in chosen(&all, body) {
+            let _ = changed.set(setting, settings.get(setting).wrapping_add(1));
+        }
+        let _ = settings.differences(&changed);
+        let _ = settings.unexplained_differences(&changed);
+    }
+    let report = framed(body, quadro::NAMES_REPORT_ID, quadro::NAMES_REPORT_LEN);
+    if let Ok(names) = quadro::Names::from_report(&report) {
+        for slot in quadro::NameSlot::all() {
+            let _ = names.get(slot);
+        }
+    }
+}
+
+fn highflow(body: &[u8]) {
+    let status = highflow::Status::parse(&with_id(body, highflow::STATUS_REPORT_ID));
+    if let Ok(status) = &status {
+        let _ = status.power();
+    }
+    let report = framed(
+        body,
+        highflow::SETTINGS_REPORT_ID,
+        highflow::SETTINGS_REPORT_LEN,
+    );
+    if let Ok(settings) = highflow::Settings::from_report(&report) {
+        let all = highflow::Setting::all();
+        for &setting in &all {
+            let _ = setting.format(settings.get(setting));
+        }
+        let mut changed = settings.clone();
+        for setting in chosen(&all, body) {
+            let _ = changed.set(setting, settings.get(setting).wrapping_add(1));
+        }
+        let _ = settings.differences(&changed);
+        let _ = settings.unexplained_differences(&changed);
+        let _ = settings.problems();
+        let _ = settings.new_problems(&changed);
+        let _ = settings.risks(&changed);
+        if let Ok(status) = &status {
+            let _ = highflow::alarms_firing_at_once(&settings, &changed, status);
+            let _ = highflow::alarms_firing_at_once(&changed, &settings, status);
+        }
+    }
+    let report = framed(body, highflow::NAMES_REPORT_ID, highflow::NAMES_REPORT_LEN);
+    if let Ok(names) = highflow::Names::from_report(&report) {
+        for slot in highflow::NameSlot::all() {
+            let _ = names.get(slot);
+        }
+    }
+}
+
+fn farbwerk360(body: &[u8]) {
+    let _ = farbwerk360::Status::parse(&with_id(body, farbwerk360::STATUS_REPORT_ID));
+    let report = framed(
+        body,
+        farbwerk360::SETTINGS_REPORT_ID,
+        farbwerk360::SETTINGS_REPORT_LEN,
+    );
+    if let Ok(settings) = farbwerk360::Settings::from_report(&report) {
+        let _ = settings.routes();
+        for controller in farbwerk360::Controller::all() {
+            let _ = settings.in_use(controller);
+        }
+        let all = farbwerk360::Setting::all();
+        for &setting in &all {
+            if let Some(value) = settings.get(setting) {
+                let _ = setting.format(value);
+            }
+        }
+        let mut changed = settings.clone();
+        for setting in chosen(&all, body) {
+            if let Some(value) = settings.get(setting) {
+                let _ = changed.set(setting, value.wrapping_add(1));
+            }
+        }
+        let _ = settings.differences(&changed);
+        let _ = settings.unexplained_differences(&changed);
+    }
+}
+
+fn d5next(body: &[u8]) {
+    let _ = d5next::Status::parse(&with_id(body, d5next::STATUS_REPORT_ID));
+    let report = framed(
+        body,
+        d5next::SETTINGS_REPORT_ID,
+        d5next::SETTINGS_REPORT_LEN,
+    );
+    if let Ok(settings) = d5next::Settings::from_report(&report) {
+        let _ = settings.coolant_correction_centidegrees();
+        for channel in d5next::Channel::ALL {
+            let _ = settings.setup(channel);
+            let _ = settings.control(channel).mode.to_string();
+        }
+    }
+}
+
+fn aquaero(body: &[u8]) {
+    if let Ok(status) = aquaero::Status::from_report(&with_id(body, aquaero::STATUS_REPORT_ID)) {
+        let _ = status.model();
+        let _ = status.writable_model();
+    }
+    let report = framed(
+        body,
+        aquaero::SETTINGS_REPORT_ID,
+        aquaero::SETTINGS_REPORT_LEN,
+    );
+    if let Ok(settings) = aquaero::Settings::from_report(&report) {
+        for index in 0..=aquaero::OUTPUT_COUNT {
+            let _ = settings.mode_byte(index);
+            let _ = settings.mode(index);
+            for model in [aquaero::Model::Aquaero5, aquaero::Model::Aquaero6] {
+                for mode in [aquaero::OutputMode::Dc, aquaero::OutputMode::Pwm] {
+                    let _ = settings.with_modes(&[(index, mode)], model);
+                }
+            }
+        }
+    }
+    let _ = aquaero::described_length(body);
+    let _ = aquaero::check_commands(body);
+    let _ = aquaero::check_writable(body);
+}
+
+fn descriptor(body: &[u8]) {
+    let Some((&id, descriptor)) = body.split_first() else {
+        return;
+    };
+    for kind in [ReportKind::Input, ReportKind::Output, ReportKind::Feature] {
+        let _ = hid_descriptor::report_len(descriptor, kind, id);
+    }
+}
+
+fuzz_target!(|data: &[u8]| {
+    let Some((&which, body)) = data.split_first() else {
+        return;
+    };
+    let _ = report_checksum_is_valid(body);
+    match which % 8 {
+        0 => octo(body),
+        1 => quadro(body),
+        2 => highflow(body),
+        3 => farbwerk360(body),
+        4 => d5next(body),
+        5 => {
+            let _ = leakshield::Status::parse(&with_id(body, leakshield::STATUS_REPORT_ID));
+        }
+        6 => aquaero(body),
+        _ => descriptor(body),
+    }
+});
