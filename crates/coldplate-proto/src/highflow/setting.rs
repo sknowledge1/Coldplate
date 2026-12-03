@@ -129,11 +129,12 @@ impl SignalOutput {
                 "puts out a fan speed signal made from the flow, 1000 rpm per 100 l/h"
             }
             Self::PowerSwitch => {
-                "an alarm presses the computer's power button for 1 s, which switches it off"
+                "an alarm presses the computer's power button for 1 s, which can shut it down or \
+                 suspend it, as its operating system decides"
             }
             Self::OnDuringAlarm => {
-                "an alarm switches the output on, which a shutdown add-on on the power header \
-                 answers by shutting the computer down"
+                "an alarm switches the output on while it lasts; what the computer then does \
+                 depends on what is connected to it"
             }
             Self::OffDuringAlarm => {
                 "the output is on only while there is no alarm, so an add-on that cuts the power \

@@ -162,7 +162,7 @@ impl fmt::Display for Risk {
             Self::AlarmInPowerMode(mode) => write!(
                 f,
                 "The signal output is in {} mode: {}. Changing an alarm setting changes when \
-                 that happens.",
+                 the output acts on the computer's power.",
                 mode.key(),
                 mode.description()
             ),

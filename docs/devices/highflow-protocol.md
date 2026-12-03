@@ -255,8 +255,8 @@ factory):
 | 0 | `speed-signal` | a fan speed signal |
 | 1 | `flow-signal` | the signal of a high flow sensor |
 | 2 | `speed-from-flow` | a fan speed signal from the flow, 1000 rpm per 100 l/h |
-| 3 | `power-switch` | a 1 s pulse at an alarm, which switches the computer off through its power button header |
-| 4 | `on-during-alarm` | on during an alarm: an add-on on the power header shuts the computer down |
+| 3 | `power-switch` | at an alarm, a 1 s pulse on the power button header. It can shut the computer down or suspend it, as its operating system decides |
+| 4 | `on-during-alarm` | on during an alarm. What the computer then does depends on what is connected to it |
 | 5 | `off-during-alarm` | on, and off during an alarm: an add-on that cuts the power when the signal goes cuts it during every alarm |
 
 **Modes 3 to 5 can switch the computer off or cut its power.** Leaving
