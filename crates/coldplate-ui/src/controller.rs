@@ -1,3 +1,4 @@
+mod alarms;
 mod audio;
 mod backup;
 pub(crate) mod curve;
@@ -27,7 +28,7 @@ use coldplate_ipc::{
 };
 use coldplate_proto::octo::{
     Coolant, CurvePoint, Fan, FanMode, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN, NameSlot,
-    Names, Setting, Settings, SoftwareSensor, Status, TemperatureSensor,
+    Names, Setting, Settings, SoftwareSensor, Status, TemperatureSensor, is_alarm_setting,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -164,6 +165,7 @@ pub struct Controller {
     pump_marks: Vec<Option<bool>>,
     changed_notice: Option<ChangedNotice>,
     import_offer: Option<coldplate_proto::octo::Backup>,
+    alarm_wait: Option<alarms::AlarmWait>,
     history: VecDeque<Moment>,
 
     awaiting: VecDeque<Awaiting>,
@@ -300,6 +302,7 @@ impl Controller {
             pump_marks: Vec::new(),
             changed_notice: None,
             import_offer: None,
+            alarm_wait: None,
             history: VecDeque::new(),
             awaiting: VecDeque::new(),
             pending: Vec::new(),
@@ -415,7 +418,12 @@ impl Controller {
             .send(Request::KeepDeviceSettings, Awaiting::Other));
         connect!(c, octo, on_save_profile, |this, profile| this
             .profile_request(profile, false));
-        connect!(c, octo, on_confirm_import, |this| this.confirm_import());
+        connect!(c, octo, on_confirm_import, |this, alarms_shown| this
+            .confirm_import(alarms_shown));
+        connect!(c, octo, on_confirm_alarm_change, |this| this
+            .confirm_alarm_change());
+        connect!(c, octo, on_cancel_alarm_change, |this| this
+            .cancel_alarm_change());
         connect!(c, octo, on_cancel_import, |this| this.cancel_import());
         connect!(c, octo, on_rename_profile, |this, profile, name| {
             if let Ok(profile) = u8::try_from(profile) {
@@ -754,9 +762,12 @@ impl Controller {
         self.changed_notice = None;
         self.refresh_changed_notice();
         self.import_offer = None;
+        self.alarm_wait = None;
+        self.close_alarm_question();
         if let Some(window) = self.window.upgrade() {
             window.global::<Octo>().set_device_description("".into());
             window.global::<Octo>().set_import_offered(false);
+            window.global::<Octo>().set_import_asking(false);
             window
                 .global::<crate::App>()
                 .set_device_description("".into());
@@ -944,6 +955,9 @@ impl Controller {
                 self.changed_notice = notice;
                 self.refresh_changed_notice();
             }
+            Event::ProfileAlarms { profile, risks } => {
+                self.ask_about_alarms(alarms::AlarmWait::Profile(profile), &risks.join("\n"));
+            }
             Event::Done => self.answered(None),
             Event::Failed { message } => self.answered(Some(message)),
         }
@@ -1094,6 +1108,9 @@ impl Controller {
                 self.change_settings(&changes);
                 self.choose_curve_point(at);
             }
+            Ok(setting) if is_alarm_setting(setting) => {
+                self.change_alarm(&[(setting, value)], None)
+            }
             Ok(setting) => self.change_settings(&[(setting, value)]),
             Err(error) => self.problem(&error.to_string()),
         }
@@ -1172,6 +1189,7 @@ impl Controller {
     }
 
     fn set_flow_sensor(&mut self, sensor: i32, coolant: i32, fittings: i32) {
+        let flow_before = (self.flow_small_fittings, self.flow_other);
         self.flow_small_fittings = fittings == 1;
         let sensor = usize::try_from(sensor)
             .ok()
@@ -1191,7 +1209,10 @@ impl Controller {
             coolant,
             small_fittings: self.flow_small_fittings,
         };
-        self.change_settings(&[(Setting::FlowPulsesPerLitre, i32::from(choice.pulses()))]);
+        self.change_alarm(
+            &[(Setting::FlowPulsesPerLitre, i32::from(choice.pulses()))],
+            Some(flow_before),
+        );
         self.refresh_static();
     }
 
@@ -1222,7 +1243,10 @@ impl Controller {
             return;
         };
         let request = if switch {
-            Request::SwitchProfile { profile }
+            Request::SwitchProfile {
+                profile,
+                alarm_now: false,
+            }
         } else {
             Request::SaveProfile { profile }
         };

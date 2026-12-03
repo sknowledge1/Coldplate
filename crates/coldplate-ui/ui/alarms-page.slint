@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Panel, NumberField, Toggle, Radio, PageScroll, Units } from "widgets.slint";
+import { Panel, NumberField, Notice, Toggle, Radio, PageScroll, Units } from "widgets.slint";
 import { Octo, SensorInfo } from "state.slint";
 
 component Label inherits Text {
@@ -135,6 +135,30 @@ export component AlarmsPage inherits Rectangle {
                         raised-radio.choose-by-keys();
                     }
                 }
+            }
+
+            if Octo.signal-output == 0: Notice {
+                // i18n: shown under the signal output modes while the speed signal mode is chosen
+                text: @tr("A mainboard that watches this speed signal may react when an alarm stops it. In this mode, Coldplate does not ask first about alarm changes.");
+            }
+            if Octo.signal-output == 1: Notice {
+                warning: true;
+                // i18n: shown under the signal output modes while the 1 second pulse is chosen
+                text: @tr("On a power-switch header, the pulse is a press of the power button. What the computer then does is its own setting.");
+            }
+            if Octo.signal-output == 2: Notice {
+                warning: true;
+                // i18n: shown under the signal output modes while "on while an alarm is raised" is chosen
+                text: @tr("On a power-switch header, this holds the power button down while an alarm is raised.");
+            }
+            if Octo.signal-output == 3: Notice {
+                warning: true;
+                // i18n: shown under the signal output modes while "on all the time" is chosen
+                text: @tr("On a power-switch header, this holds the power button down while no alarm is raised, from the moment it is chosen.");
+            }
+            if Octo.signal-output >= 1 && Octo.signal-output <= 3: Notice {
+                // i18n: shown under the signal output modes while a mode that can act on the computer is chosen
+                text: @tr("Coldplate asks first when an alarm change, an import or a switch on the Profiles page would make the signal output act at once. A device profile that a global profile loads, or that is put back, is written all the same, and the event log names the alarms. Coldplate goes by the readings of now, not those at the next start. Try a new alarm with the cable off the mainboard first.");
             }
         }
 

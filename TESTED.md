@@ -47,6 +47,7 @@ Tested something? See [Updating this file](#updating-this-file).
 | Alarm limits below 0 °C | ✅ | A limit of −5 °C raised sensor 1's alarm at 35 °C within 3 s; no fan or pump output changed |
 | RGBpx lighting | 🧪 | No LEDs attached: the bytes match recordings, but how it looks is unchecked |
 | Signal output | 🧪 | Nothing attached |
+| Outside the speed signal mode, an alarm change, import or switch on the Profiles page that would act on the signal output at once is asked about first; `coldplatectl` needs `--alarm-now` | 🧪 | |
 | RGBpx effects that follow sound or the screen | 🚧 | |
 | Writing backup files for the Windows software | 🚧 | Its checksum is unknown |
 | Firmware updates and factory reset | — | |

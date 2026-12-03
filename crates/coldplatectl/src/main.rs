@@ -32,7 +32,8 @@ use coldplate_ipc::{
 use coldplate_proto::octo::{
     Difference, Fan, NameSlot, Names, OVERRIDE_CHANNELS, Override, STATUS_FIRMWARE_OFFSET,
     STATUS_REPORT_ID, STATUS_REPORT_LEN, Setting, Settings, SoftwareSensor, SoftwareSensorValue,
-    Status, Temperature, USB_PRODUCT_ID, blank_serial,
+    Status, Temperature, USB_PRODUCT_ID, alarm_settings_differ, alarms_raised_at_once,
+    blank_serial,
 };
 use coldplate_proto::versions::{self, Look, OCTO_OVERRIDE_FROM};
 use serde::Deserialize;
@@ -73,6 +74,9 @@ enum Command {
         /// Change fans that Coldplate takes for pumps too
         #[arg(long)]
         force: bool,
+        /// Write alarm settings that would act on the signal output at once
+        #[arg(long)]
+        alarm_now: bool,
     },
     /// Change stored names, for example: fan8="Rear fan"
     Name {
@@ -109,6 +113,9 @@ enum Command {
         /// Change fans that Coldplate takes for pumps too
         #[arg(long)]
         force: bool,
+        /// Write alarm settings that would act on the signal output at once
+        #[arg(long)]
+        alarm_now: bool,
     },
     /// Print the serial number, versions and active profile of the OCTO
     Info,
@@ -244,7 +251,8 @@ fn main() -> ExitCode {
             changes,
             no_save,
             force,
-        } => set(&changes, !no_save, force),
+            alarm_now,
+        } => set(&changes, !no_save, force, alarm_now),
         Command::Name {
             names,
             no_save,
@@ -256,7 +264,16 @@ fn main() -> ExitCode {
             apply,
             no_save,
             force,
-        } => restore(&file, apply, !no_save, force),
+            alarm_now,
+        } => restore(
+            &file,
+            apply,
+            !no_save,
+            Lifted {
+                pumps: force,
+                alarms: alarm_now,
+            },
+        ),
         Command::Info => info(),
         Command::Override {
             values,
@@ -597,6 +614,15 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
         Ok(Settings::from_report(&report)?)
     }
 
+    fn status(&mut self) -> Result<Status, Box<dyn Error>> {
+        let report = self.held(|event| match event {
+            Event::History { samples } => hex::decode(samples.last()?.report.as_deref()?),
+            Event::Sample(sample) => hex::decode(&sample.report?),
+            _ => None,
+        })?;
+        Ok(Status::parse(&report)?)
+    }
+
     fn device(&mut self) -> Result<(String, Settings, Names), Box<dyn Error>> {
         let (mut serial, mut settings) = (String::new(), None);
         let names = self.held(|event| match event {
@@ -787,7 +813,7 @@ fn warn_flow_source() {
     );
 }
 
-fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
+fn set(changes: &[String], save: bool, force: bool, alarm_now: bool) -> CommandResult {
     let mut wanted = Vec::new();
     for change in changes {
         let (key, value) = change
@@ -809,7 +835,7 @@ fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
     let pumps = Pumps::read(force, &engine_files())?;
     if let Some(mut service) = service()? {
         saved_by_service(save)?;
-        return set_through(&mut service, &wanted, pumps.as_ref());
+        return set_through(&mut service, &wanted, pumps.as_ref(), alarm_now);
     }
     let mut device = open_octo(Access::ReadWrite)?;
     let before = device.read_settings()?;
@@ -819,6 +845,9 @@ fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
     if let Some(pumps) = &pumps {
         pumps.check_on(&mut device, &before, &touched(&before, &after))?;
     }
+    check_alarms(&before, &after, alarm_now, || {
+        Ok(device.read_status(STATUS_TIMEOUT)?)
+    })?;
     device.write_settings(&after)?;
     finish_write(&mut device, save)
 }
@@ -844,16 +873,23 @@ fn set_through<R: BufRead, W: io::Write>(
     service: &mut Service<R, W>,
     wanted: &[(Setting, i32)],
     pumps: Option<&Pumps>,
+    alarm_now: bool,
 ) -> CommandResult {
-    if let Some(pumps) = pumps {
+    let (before, after) = if let Some(pumps) = pumps {
         let (serial, before, names) = service.device()?;
         let Some(after) = changed(&before, wanted)? else {
             return Ok(());
         };
         pumps.check(&serial, &before, &names, &touched(&before, &after))?;
-    } else if changed(&service.settings()?, wanted)?.is_none() {
-        return Ok(());
-    }
+        (before, after)
+    } else {
+        let before = service.settings()?;
+        let Some(after) = changed(&before, wanted)? else {
+            return Ok(());
+        };
+        (before, after)
+    };
+    check_alarms(&before, &after, alarm_now, || service.status())?;
     let changes = wanted
         .iter()
         .map(|&(setting, value)| SettingChange {
@@ -1182,9 +1218,46 @@ fn diff(file: &Path, other: Option<&Path>) -> CommandResult {
     print(&text)
 }
 
-fn restore(file: &Path, apply: bool, save: bool, force: bool) -> CommandResult {
+fn check_alarms(
+    before: &Settings,
+    after: &Settings,
+    alarm_now: bool,
+    status: impl FnOnce() -> Result<Status, Box<dyn Error>>,
+) -> CommandResult {
+    if alarm_now || !alarm_settings_differ(before, after) {
+        return Ok(());
+    }
+    let status = status().map_err(|error| {
+        format!(
+            "cannot read what the alarms would see: {error}. Nothing written. Add --alarm-now \
+             to write it anyway"
+        )
+    })?;
+    let risks = alarms_raised_at_once(before, after, Some(&status));
+    if risks.is_empty() {
+        return Ok(());
+    }
+    let mut text = String::new();
+    for risk in &risks {
+        text.push_str(&highflow::wrapped(&format!("WARNING: {risk}")));
+    }
+    print(&text)?;
+    Err(
+        "this would act on the signal output at once; nothing written. Add --alarm-now to \
+         write it anyway"
+            .into(),
+    )
+}
+
+#[derive(Clone, Copy)]
+struct Lifted {
+    pumps: bool,
+    alarms: bool,
+}
+
+fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted) -> CommandResult {
     let wanted = load_settings(file)?;
-    let pumps = Pumps::read(force || !apply, &engine_files())?;
+    let pumps = Pumps::read(lifted.pumps || !apply, &engine_files())?;
     if apply && let Some(mut service) = service()? {
         saved_by_service(save)?;
         let (serial, current, names) = if pumps.is_some() {
@@ -1202,6 +1275,7 @@ fn restore(file: &Path, apply: bool, save: bool, force: bool) -> CommandResult {
         if let (Some(pumps), Some(names)) = (&pumps, names) {
             pumps.check(&serial, &current, &names, &touched(&current, &wanted))?;
         }
+        check_alarms(&current, &wanted, lifted.alarms, || service.status())?;
         service.ask(&Request::WriteSettings {
             report: hex::encode(wanted.as_report()),
         })?;
@@ -1228,6 +1302,9 @@ fn restore(file: &Path, apply: bool, save: bool, force: bool) -> CommandResult {
     if let Some(pumps) = &pumps {
         pumps.check_on(&mut device, &current, &touched(&current, &wanted))?;
     }
+    check_alarms(&current, &wanted, lifted.alarms, || {
+        Ok(device.read_status(STATUS_TIMEOUT)?)
+    })?;
     device.write_settings(&wanted)?;
     finish_write(&mut device, save)
 }
@@ -2047,7 +2124,13 @@ mod tests {
         let power: Setting = "fan8.power".parse().unwrap();
         let value = power.parse("25").unwrap();
 
-        set_through(&mut service, &[(power, value)], Some(&Pumps::default())).unwrap();
+        set_through(
+            &mut service,
+            &[(power, value)],
+            Some(&Pumps::default()),
+            false,
+        )
+        .unwrap();
 
         let mut sent = Cursor::new(service.writer);
         let mut next = || read_message::<Request>(&mut sent).unwrap();
@@ -2138,13 +2221,124 @@ mod tests {
             writer: Vec::new(),
         };
         let power: Setting = "fan7.power".parse().unwrap();
-        assert!(set_through(&mut service, &[(power, 2500)], Some(&pumps)).is_err());
+        assert!(set_through(&mut service, &[(power, 2500)], Some(&pumps), false).is_err());
         let mut sent = Cursor::new(service.writer);
         assert_eq!(
             read_message::<Request>(&mut sent).unwrap(),
             Some(Request::Subscribe)
         );
         assert_eq!(read_message::<Request>(&mut sent).unwrap(), None);
+    }
+
+    fn service_with(
+        settings: &Settings,
+        names: &Names,
+        last: &[Event],
+    ) -> Service<Cursor<Vec<u8>>, Vec<u8>> {
+        let mut status = vec![0u8; STATUS_REPORT_LEN];
+        status[0] = STATUS_REPORT_ID;
+        status[0x3F..0x41].copy_from_slice(&0x7FFFu16.to_be_bytes());
+        let mut answers = Vec::new();
+        let events = [
+            Event::Device {
+                device: Some(DeviceInfo {
+                    name: "OCTO".into(),
+                    serial: "12345-00042".into(),
+                    firmware: 1021,
+                    hardware: 1000,
+                }),
+            },
+            Event::Settings {
+                report: hex::encode(settings.as_report()),
+            },
+            Event::Names {
+                report: hex::encode(names.as_report()),
+            },
+            Event::History {
+                samples: vec![coldplate_ipc::Sample {
+                    time: 1,
+                    report: Some(hex::encode(&status)),
+                    host: Vec::new(),
+                }],
+            },
+        ];
+        for event in events.iter().chain(last) {
+            write_message(&mut answers, event).unwrap();
+        }
+        Service {
+            reader: Cursor::new(answers),
+            writer: Vec::new(),
+        }
+    }
+
+    fn sent(service: Service<Cursor<Vec<u8>>, Vec<u8>>) -> Vec<Request> {
+        let mut sent = Cursor::new(service.writer);
+        std::iter::from_fn(|| read_message::<Request>(&mut sent).unwrap()).collect()
+    }
+
+    #[test]
+    fn an_alarm_change_that_would_act_at_once_is_sent_only_with_alarm_now() {
+        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[2] = 2;
+        seal_report(&mut report);
+        let settings = Settings::from_report(&report).unwrap();
+        let names = blank_names();
+        let wanted = [
+            (Setting::SignalOutput, 1),
+            ("alarm.sensor2".parse().unwrap(), 1),
+        ];
+
+        let mut service = service_with(&settings, &names, &[]);
+        let refused = set_through(&mut service, &wanted, Some(&Pumps::default()), false)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            refused.contains("act on the signal output at once"),
+            "{refused}"
+        );
+        assert_eq!(sent(service), [Request::Subscribe, Request::Subscribe]);
+
+        let mut service = service_with(&settings, &names, &[]);
+        let refused = set_through(&mut service, &[(Setting::SignalOutput, 3)], None, false)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            refused.contains("act on the signal output at once"),
+            "{refused}"
+        );
+        assert_eq!(sent(service), [Request::Subscribe, Request::Subscribe]);
+
+        let mut service = service_with(&settings, &names, &[Event::Done]);
+        set_through(&mut service, &wanted, Some(&Pumps::default()), true).unwrap();
+        let requests = sent(service);
+        assert_eq!(requests.len(), 2, "{requests:?}");
+        assert!(matches!(&requests[1], Request::SetSettings { changes } if changes.len() == 2));
+    }
+
+    #[test]
+    fn alarm_now_does_not_let_a_change_to_a_pump_through() {
+        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[2] = 2;
+        seal_report(&mut report);
+        let settings = Settings::from_report(&report).unwrap();
+        let mut names = blank_names();
+        names
+            .set(NameSlot::Fan(Fan::from_number(7).unwrap()), "Pump")
+            .unwrap();
+        let pumps = pumps_from(&["[pump_outputs.\"12345-00042\"]\nfan7 = true\n"]);
+        let wanted = [
+            ("fan7.power".parse().unwrap(), 2500),
+            (Setting::SignalOutput, 1),
+        ];
+
+        let mut service = service_with(&settings, &names, &[Event::Done]);
+        let refused = set_through(&mut service, &wanted, Some(&pumps), true)
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("--force"), "{refused}");
+        assert_eq!(sent(service), [Request::Subscribe]);
     }
 
     fn pumps_from(files: &[&str]) -> Pumps {

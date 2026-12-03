@@ -309,7 +309,7 @@ impl Firmware {
                 let bit = 1 << (8 + sensor.index());
                 switched |= bit;
                 let limit = settings.get(Setting::TemperatureAlarmLimit(sensor)) as f32 / 100.0;
-                if temperatures[sensor.index()].is_some_and(|value| value > limit) {
+                if temperatures[sensor.index()].is_none_or(|value| value > limit) {
                     now |= bit;
                 }
             }

@@ -1,3 +1,4 @@
+mod alarm;
 mod backup;
 mod bulk;
 mod flow;
@@ -8,6 +9,7 @@ mod setting;
 mod settings;
 mod status;
 
+pub use alarm::{AlarmRisk, alarm_settings_differ, alarms_raised_at_once, is_alarm_setting};
 pub use backup::{Backup, BackupError, BackupPart};
 pub use bulk::{
     DEVICE_QUERY, DeviceInfo, FIRST_STRIP_CHANNEL, OVERRIDE_CHANNELS, Override,

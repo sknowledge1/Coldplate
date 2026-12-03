@@ -60,6 +60,8 @@ pub enum Request {
     },
     SwitchProfile {
         profile: u8,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        alarm_now: bool,
     },
     RenameProfile {
         profile: u8,
@@ -272,6 +274,10 @@ pub enum Event {
     },
     DeviceDescription {
         description: String,
+    },
+    ProfileAlarms {
+        profile: u8,
+        risks: Vec<String>,
     },
     Profiles {
         saved: Vec<Option<u64>>,

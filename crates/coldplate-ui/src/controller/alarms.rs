@@ -1,0 +1,106 @@
+use coldplate_ipc::Request;
+use coldplate_proto::octo::{AlarmRisk, Setting, Settings, alarms_raised_at_once};
+use slint::ComponentHandle;
+
+use super::{Awaiting, Controller};
+use crate::Octo;
+
+pub enum AlarmWait {
+    Change {
+        changes: Vec<(Setting, i32)>,
+        flow_before: Option<(bool, bool)>,
+    },
+    Profile(u8),
+}
+
+pub fn risk_lines(risks: &[AlarmRisk]) -> String {
+    risks
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+impl Controller {
+    pub(super) fn alarm_risks(&self, before: &Settings, after: &Settings) -> Vec<AlarmRisk> {
+        alarms_raised_at_once(before, after, self.latest())
+    }
+
+    pub(super) fn change_alarm(
+        &mut self,
+        changes: &[(Setting, i32)],
+        flow_before: Option<(bool, bool)>,
+    ) {
+        let Some(shown) = &self.shown else {
+            return;
+        };
+        let before = self.confirmed.as_ref().unwrap_or(shown);
+        let mut after = shown.clone();
+        let risks = if changes
+            .iter()
+            .all(|&(setting, value)| after.set(setting, value).is_ok())
+        {
+            self.alarm_risks(before, &after)
+        } else {
+            Vec::new()
+        };
+        if risks.is_empty() {
+            self.change_settings(changes);
+            return;
+        }
+        let lines = risk_lines(&risks);
+        let wait = AlarmWait::Change {
+            changes: changes.to_vec(),
+            flow_before,
+        };
+        self.ask_about_alarms(wait, &lines);
+        self.refresh_static();
+    }
+
+    pub(super) fn ask_about_alarms(&mut self, wait: AlarmWait, lines: &str) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let octo = window.global::<Octo>();
+        octo.set_alarm_question_switches(matches!(wait, AlarmWait::Profile(_)));
+        octo.set_alarm_question(lines.into());
+        self.alarm_wait = Some(wait);
+    }
+
+    pub(super) fn confirm_alarm_change(&mut self) {
+        self.close_alarm_question();
+        match self.alarm_wait.take() {
+            Some(AlarmWait::Change { changes, .. }) => self.change_settings(&changes),
+            Some(AlarmWait::Profile(profile)) => {
+                self.send_pending();
+                self.send(
+                    Request::SwitchProfile {
+                        profile,
+                        alarm_now: true,
+                    },
+                    Awaiting::Other,
+                );
+            }
+            None => {}
+        }
+    }
+
+    pub(super) fn cancel_alarm_change(&mut self) {
+        if let Some(AlarmWait::Change {
+            flow_before: Some((small_fittings, other)),
+            ..
+        }) = self.alarm_wait.take()
+        {
+            self.flow_small_fittings = small_fittings;
+            self.flow_other = other;
+        }
+        self.close_alarm_question();
+        self.refresh_static();
+    }
+
+    pub(super) fn close_alarm_question(&self) {
+        if let Some(window) = self.window.upgrade() {
+            window.global::<Octo>().set_alarm_question("".into());
+        }
+    }
+}

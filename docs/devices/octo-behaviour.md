@@ -212,6 +212,7 @@ notices such a start; see `docs/architecture.md`.
 | Alarm | Raised for | After |
 |---|---|---|
 | Temperature | a sensor above its upper limit | about 2 seconds |
+| Temperature | a sensor not connected | within 3.5 seconds of its switch going on |
 | Flow | a flow below its lower limit | |
 | Speed | a fan with output but no speed (none at 0 %) | about 5 seconds without speed |
 

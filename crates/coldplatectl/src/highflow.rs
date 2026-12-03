@@ -123,7 +123,7 @@ fn open(access: Access) -> Result<HighFlow, Box<dyn Error>> {
     })
 }
 
-fn wrapped(text: &str) -> String {
+pub(crate) fn wrapped(text: &str) -> String {
     let mut out = String::new();
     let mut line = 0;
     for word in text.split_whitespace() {

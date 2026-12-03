@@ -1047,6 +1047,73 @@ export component AppWindow inherits Window {
                     }
                 }
 
+                if Octo.alarm-question != "": DialogKeys {
+                    cancel => {
+                        Octo.cancel-alarm-change();
+                    }
+                    Rectangle {
+                        background: #00000080;
+                    }
+
+                    TouchArea { }
+                    Rectangle {
+                        width: Math.min(parent.width - 40px, 520px);
+                        height: alarm-layout.preferred-height;
+                        border-radius: Theme.radius;
+                        background: Theme.panel;
+                        accessible-role: groupbox;
+                        accessible-label: alarm-heading.text;
+                        accessible-description: Octo.alarm-question;
+                        alarm-layout := VerticalLayout {
+                            padding: 18px;
+                            spacing: 10px;
+                            alarm-heading := Text {
+                                text: Octo.alarm-question-switches
+                                    // i18n: the heading of a question before a device profile is switched; the reasons follow
+                                    ? @tr("This profile would act on the signal output at once.")
+                                    // i18n: the heading of a question before an alarm setting is changed; the reasons follow
+                                    : @tr("This change would act on the signal output at once.");
+                                font-size: 13px;
+                                font-weight: 600;
+                                color: Theme.text;
+                                wrap: word-wrap;
+                            }
+
+                            Text {
+                                text: Octo.alarm-question;
+                                font-size: 12px;
+                                color: Theme.warning;
+                                wrap: word-wrap;
+                            }
+
+                            HorizontalLayout {
+                                alignment: end;
+                                spacing: 8px;
+                                alarm-cancel := Button {
+                                    text: @tr("Cancel");
+                                    init => {
+                                        self.show-focus();
+                                    }
+                                    clicked => {
+                                        Octo.cancel-alarm-change();
+                                    }
+                                }
+
+                                alarm-anyway := Button {
+                                    text: Octo.alarm-question-switches
+                                        // i18n: a button: switch the device profile although it acts on the device's signal output at once
+                                        ? @tr("Switch Anyway")
+                                        // i18n: a button: write an alarm change although it acts on the device's signal output at once
+                                        : @tr("Change Anyway");
+                                    clicked => {
+                                        Octo.confirm-alarm-change();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if Updates.asking: DialogKeys {
                     cancel => {
                         Updates.asking = false;

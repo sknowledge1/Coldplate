@@ -219,6 +219,11 @@ msgstr[1] ""
 msgid "A log keeps its data between 1 hour and 1000 days, or for ever."
 msgstr ""
 
+#. shown under the signal output modes while the speed signal mode is chosen
+#: crates/coldplate-ui/ui/alarms-page.slint
+msgid "A mainboard that watches this speed signal may react when an alarm stops it. In this mode, Coldplate does not ask first about alarm changes."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "A minus B."
 msgstr ""
@@ -253,6 +258,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "A point of light sweeps along the LEDs over a colour that changes."
+msgstr ""
+
+#. the title of a notification
+#: crates/coldplate-engine/src/session.rs
+msgid "A profile acts on the signal output"
 msgstr ""
 
 #. "Log chart" is the element the editor of an overview page offers for it
@@ -986,6 +996,7 @@ msgid "CSV Log File"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/profiles-page.slint
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Cancel"
@@ -1115,6 +1126,11 @@ msgstr ""
 #. where a text stands in the room it has
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Centre"
+msgstr ""
+
+#. a button: write an alarm change although it acts on the device's signal output at once
+#: crates/coldplate-ui/ui/app.slint
+msgid "Change Anyway"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
@@ -1299,6 +1315,11 @@ msgstr ""
 msgid "Coldplate Is Set to Use the {0}"
 msgstr ""
 
+#. shown under the signal output modes while a mode that can act on the computer is chosen
+#: crates/coldplate-ui/ui/alarms-page.slint
+msgid "Coldplate asks first when an alarm change, an import or a switch on the Profiles page would make the signal output act at once. A device profile that a global profile loads, or that is put back, is written all the same, and the event log names the alarms. Coldplate goes by the readings of now, not those at the next start. Try a new alarm with the cable off the mainboard first."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Coldplate cannot send the sound or the screen this effect follows, so it does not set it up."
 msgstr ""
@@ -1323,6 +1344,10 @@ msgstr ""
 #. the subject of the test e-mail of an account; {0} is the name of the account
 #: crates/coldplate-engine/src/session.rs
 msgid "Coldplate e-mail test, {0}"
+msgstr ""
+
+#: crates/coldplate-proto/src/octo/alarm.rs
+msgid "Coldplate has no reading from the OCTO now, so it counts every alarm that is switched on as raised."
 msgstr ""
 
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is "AppImage" or "Flatpak"
@@ -2359,6 +2384,16 @@ msgstr ""
 msgid "Fan curve: controller output over the temperature of the source"
 msgstr ""
 
+#. {0} is the number of a fan output
+#: crates/coldplate-proto/src/octo/alarm.rs
+msgid "Fan output {0} gets power but shows no speed, so its speed alarm would be raised at once."
+msgstr ""
+
+#. {0} is the number of a fan output
+#: crates/coldplate-proto/src/octo/alarm.rs
+msgid "Fan output {0} has no power and no speed now and its settings would change. If it then gets power but shows no speed, its speed alarm would be raised at once."
+msgstr ""
+
 #. a screen reader's name for the tiles of the fan outputs at the top of the Fans page
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Fan outputs"
@@ -2893,6 +2928,11 @@ msgstr ""
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Image"
+msgstr ""
+
+#. a button: writes the backup although it acts on the device's signal output at once, and may give fans less power
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Import Anyway"
 msgstr ""
 
 #. a button: writes the settings of the backup file shown to the device
@@ -4128,6 +4168,21 @@ msgstr ""
 msgid "On"
 msgstr ""
 
+#. shown under the signal output modes while the 1 second pulse is chosen
+#: crates/coldplate-ui/ui/alarms-page.slint
+msgid "On a power-switch header, the pulse is a press of the power button. What the computer then does is its own setting."
+msgstr ""
+
+#. shown under the signal output modes while "on while an alarm is raised" is chosen
+#: crates/coldplate-ui/ui/alarms-page.slint
+msgid "On a power-switch header, this holds the power button down while an alarm is raised."
+msgstr ""
+
+#. shown under the signal output modes while "on all the time" is chosen
+#: crates/coldplate-ui/ui/alarms-page.slint
+msgid "On a power-switch header, this holds the power button down while no alarm is raised, from the moment it is chosen."
+msgstr ""
+
 #: crates/coldplate-ui/ui/alarms-page.slint
 msgid "On all the time, off while an alarm is raised"
 msgstr ""
@@ -4646,6 +4701,11 @@ msgstr ""
 #. a line of the event log and a notification; {0} is the number of a device profile
 #: crates/coldplate-engine/src/session.rs
 msgid "Profile {0} was put back on the OCTO."
+msgstr ""
+
+#. a line of the event log and a notification; {0} is the number of a device profile, {1} whole sentences on the alarms
+#: crates/coldplate-engine/src/session.rs
+msgid "Profile {0} was written to the OCTO and acts on its signal output at once. {1}"
 msgstr ""
 
 #. shown with the icon in the tray: {0} is the name of the active profile
@@ -5759,6 +5819,11 @@ msgstr ""
 msgid "Switch"
 msgstr ""
 
+#. a button: switch the device profile although it acts on the device's signal output at once
+#: crates/coldplate-ui/ui/app.slint
+msgid "Switch Anyway"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Switch off what gets in the way of other monitoring programs, or what you do not want read."
 msgstr ""
@@ -5877,6 +5942,16 @@ msgstr ""
 #. the caption of a fan curve's temperature axis; {} is °C or °F
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Temperature in {}"
+msgstr ""
+
+#. {0} is the number of a temperature sensor
+#: crates/coldplate-proto/src/octo/alarm.rs
+msgid "Temperature sensor {0} reads nothing, so its alarm would be raised at once."
+msgstr ""
+
+#. {0} is the number of a temperature sensor; {1} and {2} are temperatures in °C
+#: crates/coldplate-proto/src/octo/alarm.rs
+msgid "Temperature sensor {0} would read {1} °C, above its alarm limit of {2} °C, so its alarm would be raised at once."
 msgstr ""
 
 #: crates/coldplate-ipc/src/values.rs
@@ -6095,6 +6170,10 @@ msgstr ""
 msgid "The backup gives these fans less power than they have now:"
 msgstr ""
 
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "The backup would act on the signal output at once:"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "The brightness of the strip is multiplied by the output scale while the service runs. The device forgets it when it loses power."
 msgstr ""
@@ -6264,6 +6343,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The first rule in the list whose conditions all hold decides which profile is loaded; when none does, the default profile is. A green dot marks a rule that holds now, a red one a rule that does not, and no dot a rule that was not looked at."
+msgstr ""
+
+#. {0} and {1} are flow rates in litres per hour
+#: crates/coldplate-proto/src/octo/alarm.rs
+msgid "The flow would read {0} l/h, below its alarm limit of {1} l/h, so the flow alarm would be raised at once."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -6495,6 +6579,28 @@ msgstr ""
 #: crates/coldplate-ipc/src/lib.rs
 msgid "The settings come from a newer Coldplate. This version keeps only what it knows; the newer settings are kept unchanged in {0}."
 msgstr ""
+
+#: crates/coldplate-proto/src/octo/alarm.rs
+msgid "The signal output would pulse at once: {n} alarm is raised now."
+msgid_plural "The signal output would pulse at once: {n} alarms are raised now."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/coldplate-proto/src/octo/alarm.rs
+msgid "The signal output would switch on as soon as no alarm is raised: {n} alarm is raised now."
+msgid_plural "The signal output would switch on as soon as no alarm is raised: {n} alarms are raised now."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/coldplate-proto/src/octo/alarm.rs
+msgid "The signal output would switch on at once and stay on while no alarm is raised."
+msgstr ""
+
+#: crates/coldplate-proto/src/octo/alarm.rs
+msgid "The signal output would switch on at once: {n} alarm is raised now."
+msgid_plural "The signal output would switch on at once: {n} alarms are raised now."
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "The sine of A; A is an angle in radians."
@@ -6732,6 +6838,11 @@ msgstr ""
 msgid "This backup was made from another device, serial number {}."
 msgstr ""
 
+#. the heading of a question before an alarm setting is changed; the reasons follow
+#: crates/coldplate-ui/ui/app.slint
+msgid "This change would act on the signal output at once."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "This chart is no longer saved"
 msgstr ""
@@ -6827,6 +6938,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "This page is shown on the desktop. Take it off the desktop to see and arrange it here."
+msgstr ""
+
+#. the heading of a question before a device profile is switched; the reasons follow
+#: crates/coldplate-ui/ui/app.slint
+msgid "This profile would act on the signal output at once."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs

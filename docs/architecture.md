@@ -362,7 +362,9 @@ the device holds.
 | Switch | Sends |
 |---|---|
 | From the Profiles page | the device query, then reads the names, whether it writes or not |
+| From the Profiles page, to a profile that would act on the signal output at once | nothing. The window asks, and sends the switch again after "Switch Anyway" |
 | A global profile's "load device profile" that writes | the query alone, as measured for a profile loaded by a hotkey |
+| A device profile that a global profile loads, that is put back, or that is switched to with "Switch Anyway", and acts on the signal output at once | the profile all the same; the event log and a notification name the alarms |
 
 Coldplate goes by the settings it holds, not by the query's answer, and
 keeps its names. It switches all the same when the query or the read fails.
@@ -377,6 +379,7 @@ It writes the settings first, then each name that differs.
 | not an OCTO backup, or with reports missing or failing their checksums | refused with a message |
 | settings changed and given a fitting checksum | taken, as without the hash it cannot be told |
 | would give a fan less power than now: a lower minimum or fallback power, a power preset below what the fan gets at least now, or a curve without "hold minimum power", which Coldplate counts as 0 % after power-on | a second confirmation naming those fans |
+| in a signal mode other than the speed signal, would act on the signal output at once: a new alarm the readings of now raise, new settings for a fan at rest whose speed alarm is on, a change to a mode that acts on an alarm raised now, any change to "On all the time, off while an alarm is raised", or, in that mode, clearing the last raised alarm | a second confirmation naming those alarms |
 
 **Flow sensor.** No choice of sensor, coolant or fittings is kept. The
 window shows the choice that gives the device's pulses, or "Other" with the

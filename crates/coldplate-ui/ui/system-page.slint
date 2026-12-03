@@ -12,7 +12,6 @@ export component SystemPage inherits Rectangle {
     property <bool> exporting;
     property <string> export-title;
     property <string> export-comment;
-    property <bool> lowering;
     property <length> label-width: Math.max(150px, firmware-label.preferred-width + 16px, hardware-label.preferred-width + 16px, description-label.preferred-width + 16px);
     property <length> second-label-width: Math.max(150px, serial-label.preferred-width + 16px, supply-label.preferred-width + 16px);
     property <length> inner-width: root.width - 2 * Theme.page-margin - 30px;
@@ -320,7 +319,7 @@ export component SystemPage inherits Rectangle {
                         wrap: word-wrap;
                     }
 
-                    if root.lowering: VerticalLayout {
+                    if Octo.import-asking && Octo.import-offer.lowers != "": VerticalLayout {
                         spacing: 4px;
                         Label {
                             color: Theme.warning;
@@ -335,34 +334,52 @@ export component SystemPage inherits Rectangle {
                         }
                     }
 
+                    if Octo.import-asking && Octo.import-offer.alarms != "": VerticalLayout {
+                        spacing: 4px;
+                        Label {
+                            color: Theme.warning;
+                            text: @tr("The backup would act on the signal output at once:");
+                            wrap: word-wrap;
+                        }
+
+                        Label {
+                            color: Theme.warning;
+                            text: Octo.import-offer.alarms;
+                            wrap: word-wrap;
+                        }
+                    }
+
                     HorizontalLayout {
                         alignment: start;
                         spacing: 8px;
-                        if !root.lowering: import-go := Button {
+                        if !Octo.import-asking: import-go := Button {
                             // i18n: a button: writes the settings of the backup file shown to the device
                             text: @tr("Import Data");
                             clicked => {
-                                if Octo.import-offer.lowers != "" {
-                                    root.lowering = true;
+                                if Octo.import-offer.lowers != "" || Octo.import-offer.alarms != "" {
+                                    Octo.import-asking = true;
                                 } else {
-                                    Octo.confirm-import();
+                                    Octo.confirm-import(false);
                                 }
                             }
                         }
 
-                        if root.lowering: import-anyway := Button {
-                            // i18n: a button: writes the backup although it gives fans less power
-                            text: @tr("Import With Less Power");
+                        if Octo.import-asking: import-anyway := Button {
+                            text: Octo.import-offer.alarms == ""
+                                // i18n: a button: writes the backup although it gives fans less power
+                                ? @tr("Import With Less Power")
+                                // i18n: a button: writes the backup although it acts on the device's signal output at once, and may give fans less power
+                                : @tr("Import Anyway");
                             clicked => {
-                                root.lowering = false;
-                                Octo.confirm-import();
+                                Octo.import-asking = false;
+                                Octo.confirm-import(Octo.import-offer.alarms != "");
                             }
                         }
 
                         import-cancel := Button {
                             text: @tr("Cancel");
                             clicked => {
-                                root.lowering = false;
+                                Octo.import-asking = false;
                                 Octo.cancel-import();
                             }
                         }

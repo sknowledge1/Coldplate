@@ -18,10 +18,10 @@ use coldplate_ipc::{
     i18n,
 };
 use coldplate_proto::octo::{
-    FIRST_STRIP_CHANNEL, Fan, MAX_NAME_LEN, NameSlot, Names, OVERRIDE_CHANNELS, Override,
-    SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET, STATUS_REPORT_ID,
+    AlarmRisk, FIRST_STRIP_CHANNEL, Fan, MAX_NAME_LEN, NameSlot, Names, OVERRIDE_CHANNELS,
+    Override, SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET, STATUS_REPORT_ID,
     STATUS_REPORT_LEN, STRIP_COUNT, Setting, Settings, SoftwareSensor, SoftwareSensorValue, Status,
-    Temperature,
+    Temperature, alarms_raised_at_once,
 };
 use coldplate_proto::versions::{self, Listening, Look, NotRunning, OCTO_OVERRIDE_FROM};
 
@@ -1522,6 +1522,7 @@ impl Session {
         now: Instant,
     ) -> Vec<Event> {
         let mut events = Vec::new();
+        let status = self.reading.0.clone();
         for deed in deeds {
             let done = match deed {
                 Deed::GlobalProfile { profile } => self
@@ -1542,10 +1543,14 @@ impl Session {
                         }
                         (Some(port), Some(device)) => {
                             let before = device.settings.clone();
+                            let risks = Self::profile_alarms(device, *profile, status.as_ref());
                             Self::look_before_switching(port, false);
                             let switched = Self::load_profile(device, port, *profile);
                             if device.settings != before {
                                 self.save_at = Some(now + SAVE_DELAY);
+                            }
+                            if switched.is_ok() {
+                                self.warn_profile_alarms(*profile, &risks);
                             }
                             switched.map(|changed| events.extend(changed))
                         }
@@ -2818,7 +2823,7 @@ impl Session {
             ));
         }
         if seen.other_settings {
-            events.extend(self.compare_with_profile(seen, port, now));
+            events.extend(self.compare_with_profile(seen, status, port, now));
         }
         Ok(events)
     }
@@ -2850,6 +2855,7 @@ impl Session {
     fn compare_with_profile(
         &mut self,
         seen: guard::Seen,
+        status: &Status,
         port: &mut dyn Port,
         now: Instant,
     ) -> Vec<Event> {
@@ -2937,7 +2943,7 @@ impl Session {
             }
             RestartChoice::PutBack => {
                 self.put_backs.push_back(now);
-                let mut events = self.put_profile_back(profile, port, now);
+                let mut events = self.put_profile_back(profile, status, port, now);
                 let line = if events.is_empty() {
                     events = self.ask_about(notice, &said, now);
                     // i18n: a line of the event log and a notification; {0} is the number of a device profile
@@ -3009,13 +3015,21 @@ impl Session {
         self.set_changed_notice(Some(notice), now)
     }
 
-    fn put_profile_back(&mut self, profile: u8, port: &mut dyn Port, now: Instant) -> Vec<Event> {
+    fn put_profile_back(
+        &mut self,
+        profile: u8,
+        status: &Status,
+        port: &mut dyn Port,
+        now: Instant,
+    ) -> Vec<Event> {
         let Some(device) = self.device.as_mut() else {
             return Vec::new();
         };
+        let risks = Self::profile_alarms(device, profile, Some(status));
         match Self::load_profile(device, port, profile) {
             Ok(mut events) => {
                 self.save_at = Some(now + SAVE_DELAY);
+                self.warn_profile_alarms(profile, &risks);
                 events.extend(self.set_changed_notice(None, now));
                 events
             }
@@ -3383,9 +3397,6 @@ impl Session {
                 };
                 let before = (device.settings.clone(), device.names.clone());
                 let switches = matches!(request, Request::SwitchProfile { .. });
-                if switches {
-                    Self::look_before_switching(port, true);
-                }
                 let asked = self
                     .state
                     .stored
@@ -3393,8 +3404,30 @@ impl Session {
                     .get(&device.info.serial)
                     .and_then(|seen| seen.notice.as_ref())
                     .map(|notice| notice.profile);
+                let mut warned = None;
+                if let Request::SwitchProfile { profile, alarm_now } = request {
+                    let risks = Self::profile_alarms(device, profile, self.reading.0.as_ref());
+                    let active = device.settings.get(Setting::ActiveProfile) == i32::from(profile);
+                    if asked == Some(profile) || alarm_now {
+                        warned = Some((profile, risks));
+                    } else if !risks.is_empty() && !active {
+                        return Outcome {
+                            broadcast: Vec::new(),
+                            reply: vec![
+                                Event::ProfileAlarms {
+                                    profile,
+                                    risks: risks.iter().map(ToString::to_string).collect(),
+                                },
+                                Event::Done,
+                            ],
+                        };
+                    }
+                }
+                if switches {
+                    Self::look_before_switching(port, true);
+                }
                 let answer = match request {
-                    Request::SwitchProfile { profile } if asked == Some(profile) => {
+                    Request::SwitchProfile { profile, .. } if asked == Some(profile) => {
                         Self::load_profile(device, port, profile)
                     }
                     request => Self::handle_device_request(request, device, port),
@@ -3402,8 +3435,12 @@ impl Session {
                 match answer {
                     Ok(mut events) => {
                         let renamed = device.names != before.1;
-                        if renamed || device.settings != before.0 {
+                        let wrote = device.settings != before.0;
+                        if renamed || wrote {
                             self.save_at = Some(now + SAVE_DELAY);
+                        }
+                        if let Some((profile, risks)) = warned.filter(|_| wrote) {
+                            self.warn_profile_alarms(profile, &risks);
                         }
                         if switches {
                             events.extend(self.set_changed_notice(None, now));
@@ -3479,7 +3516,7 @@ impl Session {
                     .map_err(|error| trf("Cannot save the profile: {0}", &[&error]))?;
                 Ok(vec![Self::profiles_event(device)])
             }
-            Request::SwitchProfile { profile } => {
+            Request::SwitchProfile { profile, .. } => {
                 Self::check_profile(profile)?;
                 if device.settings.get(Setting::ActiveProfile) == i32::from(profile) {
                     return Ok(Self::settings_events(device));
@@ -3505,6 +3542,41 @@ impl Session {
         port: &mut dyn Port,
         profile: u8,
     ) -> Result<Vec<Event>, String> {
+        let settings = Self::stored_profile(device, profile)?;
+        Self::write_settings(device, port, settings)
+    }
+
+    fn profile_alarms(device: &Device, profile: u8, status: Option<&Status>) -> Vec<AlarmRisk> {
+        Self::stored_profile(device, profile).map_or_else(
+            |_| Vec::new(),
+            |stored| alarms_raised_at_once(&device.settings, &stored, status),
+        )
+    }
+
+    fn warn_profile_alarms(&mut self, profile: u8, risks: &[AlarmRisk]) {
+        if risks.is_empty() {
+            return;
+        }
+        let said: Vec<String> = risks.iter().map(ToString::to_string).collect();
+        // i18n: a line of the event log and a notification; {0} is the number of a device profile, {1} whole sentences on the alarms
+        let line = trf(
+            "Profile {0} was written to the OCTO and acts on its signal output at once. {1}",
+            &[&profile, &said.join(" ")],
+        );
+        self.events
+            .note_as(coldplate_ipc::Category::Warning.name(), &line);
+        self.doer.notify(&Note {
+            source: "profile-alarms",
+            // i18n: the title of a notification
+            title: &tr("A profile acts on the signal output"),
+            text: &line,
+            category: coldplate_ipc::Category::Warning,
+            marked: false,
+            shown: Shown::Stays,
+        });
+    }
+
+    fn stored_profile(device: &Device, profile: u8) -> Result<Settings, String> {
         Self::check_profile(profile)?;
         let stored = device
             .profiles
@@ -3518,7 +3590,7 @@ impl Session {
         settings
             .set(Setting::ActiveProfile, i32::from(profile))
             .map_err(|error| error.to_string())?;
-        Self::write_settings(device, port, settings)
+        Ok(settings)
     }
 
     fn as_profile(settings: &Settings, profile: u8) -> Settings {
@@ -4288,7 +4360,7 @@ mod tests {
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::{
         FanMode, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
-        STATUS_REPORT_ID, STATUS_REPORT_LEN,
+        STATUS_REPORT_ID, STATUS_REPORT_LEN, TemperatureSensor,
     };
 
     use super::*;
@@ -4649,7 +4721,10 @@ mod tests {
     fn requests_that_leave_the_device_as_it_is_cause_no_write_and_no_save() {
         let mut f = fixture();
         for request in [
-            Request::SwitchProfile { profile: 1 },
+            Request::SwitchProfile {
+                profile: 1,
+                alarm_now: false,
+            },
             Request::SaveProfile { profile: 2 },
             Request::SetName {
                 slot: "fan8".into(),
@@ -4698,7 +4773,10 @@ mod tests {
                 slot: "fan8".into(),
                 name: "Lüfter".into(),
             },
-            Request::SwitchProfile { profile: 5 },
+            Request::SwitchProfile {
+                profile: 5,
+                alarm_now: false,
+            },
             Request::SaveProfile { profile: 0 },
         ] {
             let outcome = f
@@ -4784,7 +4862,10 @@ mod tests {
         );
 
         f.session.handle(
-            Request::SwitchProfile { profile: 2 },
+            Request::SwitchProfile {
+                profile: 2,
+                alarm_now: false,
+            },
             Some(&mut f.port),
             f.start,
         );
@@ -4796,7 +4877,10 @@ mod tests {
         );
 
         f.session.handle(
-            Request::SwitchProfile { profile: 1 },
+            Request::SwitchProfile {
+                profile: 1,
+                alarm_now: false,
+            },
             Some(&mut f.port),
             f.start,
         );
@@ -4842,7 +4926,10 @@ mod tests {
         f.port.looked.clear();
 
         let outcome = f.session.handle(
-            Request::SwitchProfile { profile: active },
+            Request::SwitchProfile {
+                profile: active,
+                alarm_now: false,
+            },
             Some(&mut f.port),
             f.start + SAVE_DELAY,
         );
@@ -4858,6 +4945,61 @@ mod tests {
             _ => None,
         });
         assert_eq!(shown, Some(hex::encode(f.port.settings.as_report())));
+    }
+
+    #[test]
+    fn a_profile_switch_that_would_act_on_the_signal_output_at_once_waits_for_alarm_now() {
+        let mut f = fixture();
+        let active = f.port.settings.get(Setting::ActiveProfile);
+        let other: u8 = if active == 2 { 3 } else { 2 };
+        let sensor = TemperatureSensor::from_number(2).unwrap();
+        let sensor2 = Setting::TemperatureAlarm(sensor);
+        handle(&mut f, set("alarm.signal-output", 1));
+        handle(&mut f, set("alarm.sensor2", 1));
+        handle(&mut f, Request::SaveProfile { profile: other });
+        handle(&mut f, set("alarm.sensor2", 0));
+        let mut report = status_report();
+        report[0x3F..0x41].copy_from_slice(&0x7FFFu16.to_be_bytes());
+        sample_report(&mut f, 1, &report);
+        let writes = f.port.log.len();
+        let unread = AlarmRisk::Temperature {
+            sensor,
+            reading: None,
+            limit: f.port.settings.get(Setting::TemperatureAlarmLimit(sensor)),
+        }
+        .to_string();
+
+        let outcome = handle(
+            &mut f,
+            Request::SwitchProfile {
+                profile: other,
+                alarm_now: false,
+            },
+        );
+        assert!(
+            matches!(
+                outcome.reply.first(),
+                Some(Event::ProfileAlarms { profile, risks }) if *profile == other && *risks == [unread]
+            ),
+            "{outcome:?}"
+        );
+        assert_eq!(f.port.log.len(), writes, "{:?}", f.port.log);
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), active);
+        assert_eq!(f.port.settings.get(sensor2), 0);
+
+        let outcome = handle(
+            &mut f,
+            Request::SwitchProfile {
+                profile: other,
+                alarm_now: true,
+            },
+        );
+        assert!(outcome.reply.contains(&Event::Done), "{outcome:?}");
+        assert_eq!(
+            f.port.settings.get(Setting::ActiveProfile),
+            i32::from(other)
+        );
+        assert_eq!(f.port.settings.get(sensor2), 1);
     }
 
     fn status_report() -> Vec<u8> {
@@ -6002,7 +6144,13 @@ mod tests {
         assert_eq!(notice_in(&events), None);
         assert_eq!(f.done.borrow().len(), 1);
 
-        let outcome = handle(&mut f, Request::SwitchProfile { profile: 1 });
+        let outcome = handle(
+            &mut f,
+            Request::SwitchProfile {
+                profile: 1,
+                alarm_now: false,
+            },
+        );
         assert_eq!(outcome.reply, [Event::Done]);
         assert_eq!(notice_in(&outcome.broadcast), Some(None));
         assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
@@ -6105,7 +6253,13 @@ mod tests {
         assert_eq!(f.port.settings, older);
         let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
         assert!(log.contains("keeps the settings it has"), "{log}");
-        let outcome = handle(&mut f, Request::SwitchProfile { profile: 1 });
+        let outcome = handle(
+            &mut f,
+            Request::SwitchProfile {
+                profile: 1,
+                alarm_now: false,
+            },
+        );
         assert_eq!(outcome.reply, [Event::Done]);
         assert_eq!(f.port.log.len(), writes);
         assert_eq!(f.port.settings, older);
@@ -6145,6 +6299,24 @@ mod tests {
                 assert!(done.is_empty(), "{done:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_profile_put_back_is_written_even_when_it_acts_on_the_signal_output_at_once() {
+        let mut f = fixture();
+        let mut service = f.session.config.service.clone();
+        service.restart = RestartChoice::PutBack;
+        handle(&mut f, Request::SetService { settings: service });
+        handle(&mut f, set("alarm.signal-output", 1));
+        handle(&mut f, set("alarm.flow.limit", 1000));
+        handle(&mut f, set("alarm.flow", 1));
+        let mut older = preset_kept_in_profile_1(&mut f);
+        older.set(Setting::FlowAlarm, 0).unwrap();
+        sample_report(&mut f, 1, &before_restart());
+        f.port.settings = older;
+        sample_change(&mut f, 2, &after_restart());
+        assert_eq!(f.port.settings.get(Setting::FlowAlarm), 1);
+        assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
     }
 
     #[test]

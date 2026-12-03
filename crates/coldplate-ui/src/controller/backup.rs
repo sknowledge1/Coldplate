@@ -3,6 +3,7 @@ use coldplate_ipc::i18n::trf;
 use coldplate_proto::octo::{Backup, Fan, NameSlot, Names, Settings};
 use slint::ComponentHandle;
 
+use super::alarms::risk_lines;
 use super::{Controller, time_text};
 use crate::{ImportOffer, Octo};
 
@@ -44,6 +45,9 @@ impl Controller {
             (Some(now), Some(names)) => lowered_power(now, &backup.settings, names),
             _ => Vec::new(),
         };
+        let alarms = self.confirmed.as_ref().map_or_else(String::new, |now| {
+            risk_lines(&self.alarm_risks(now, &backup.settings))
+        });
         let offer = ImportOffer {
             title: backup.title.as_str().into(),
             comment: backup.comment.as_str().into(),
@@ -53,6 +57,7 @@ impl Controller {
             made_with: backup.made_with_text().into(),
             other_device,
             lowers: lowers.join("\n").into(),
+            alarms: alarms.into(),
         };
         self.import_offer = Some(backup);
         let octo = window.global::<Octo>();
@@ -66,11 +71,23 @@ impl Controller {
         }
     }
 
-    pub(super) fn confirm_import(&mut self) {
-        self.close_import();
-        if let Some(backup) = self.import_offer.take() {
-            self.restore(&backup.settings, backup.names.as_ref());
+    pub(super) fn confirm_import(&mut self, alarms_shown: bool) {
+        let Some(backup) = self.import_offer.take() else {
+            self.close_import();
+            return;
+        };
+        if !alarms_shown
+            && let Some(now) = &self.confirmed
+            && !self.alarm_risks(now, &backup.settings).is_empty()
+        {
+            self.offer_import(backup);
+            if let Some(window) = self.window.upgrade() {
+                window.global::<Octo>().set_import_asking(true);
+            }
+            return;
         }
+        self.close_import();
+        self.restore(&backup.settings, backup.names.as_ref());
     }
 
     pub(super) fn cancel_import(&mut self) {
@@ -80,7 +97,9 @@ impl Controller {
 
     fn close_import(&self) {
         if let Some(window) = self.window.upgrade() {
-            window.global::<Octo>().set_import_offered(false);
+            let octo = window.global::<Octo>();
+            octo.set_import_offered(false);
+            octo.set_import_asking(false);
         }
     }
 }

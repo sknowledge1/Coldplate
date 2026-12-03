@@ -15,7 +15,7 @@ For the OCTO. What each setting does on the device is measured in
 | Fans | Live readings and history. Modes: power preset, target temperature, curve, or "use settings of" another fan. Curves by dragged points, table or generator. Your own controller speeds or factors; minimum, maximum and fallback power; start boost; names. Each mode shows only its own settings, and warns when a fan has power but no speed. |
 | Controller override | Input offset, output offset and output scale, fixed or following any value. |
 | Sensors | Names, temperature offsets, flow calibration, and the computer value behind each software sensor. |
-| Alarms | Temperature, flow and fan speed, current or earlier. |
+| Alarms | Temperature, flow and fan speed, current or earlier. Outside the speed signal mode, an alarm change that would act on the signal output at once is asked about first. |
 | Profiles | The four device profiles, with names. |
 | RGBpx | Twelve LED controllers dragged into place on their strips, each with effect, colours and data source; a brightness per strip. |
 | All settings | Export and import, as device backup files. |
@@ -276,12 +276,13 @@ refused. Stop the service to try a change without saving it. `feed`,
 `override` and `info` need the service stopped.
 
 `set`, `restore --apply` and `override` leave alone the fans Coldplate
-takes for pumps, as the fan page shows them. The same goes for any fan whose
+takes for pumps, as the fan page shows them. The same goes for fans whose
 settings a pump uses. `--force` lifts this. The service marks an unmarked
 fan whose name holds "pump" as a pump, so it stays one if the device loses
 its names. While the service is stopped, `name` also keeps "pump" in the
-name of a pump you did not mark, unless given `--force`. The marks are read
-from `engine.toml`, the Flatpak's too.
+name of a pump you did not mark, without `--force`. The marks are read
+from `engine.toml`, the Flatpak's too. Outside the speed signal mode, a
+change that acts on the signal output at once needs `--alarm-now`.
 
 Before a change, `coldplatectl` listens for one status report. It sends
 nothing to a device that sends none, reports a firmware version below

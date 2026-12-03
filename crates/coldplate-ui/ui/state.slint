@@ -101,6 +101,7 @@ export struct ImportOffer {
     made-with: string,
     other-device: bool,
     lowers: string,
+    alarms: string,
 }
 
 export struct Prim {
@@ -471,8 +472,13 @@ export global Octo {
     callback import-settings();
     in property <bool> import-offered;
     in property <ImportOffer> import-offer;
-    callback confirm-import();
+    in-out property <bool> import-asking;
+    callback confirm-import(alarms-shown: bool);
     callback cancel-import();
+    in property <string> alarm-question;
+    in property <bool> alarm-question-switches;
+    callback confirm-alarm-change();
+    callback cancel-alarm-change();
 }
 
 export global Pages {
