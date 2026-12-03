@@ -394,18 +394,56 @@ mod tests {
         assert!(result.is_err());
     }
 
+    fn plain_file(name: &str) -> PathBuf {
+        let path = std::env::temp_dir().join(format!("coldplate-{name}-{}", std::process::id()));
+        File::create(&path).unwrap();
+        path
+    }
+
+    #[test]
+    fn reports_go_out_at_least_the_control_spacing_apart() {
+        let pacing = Pacing::new();
+        let start = Instant::now();
+        for _ in 0..2 {
+            pacing.run(write_refused, || Ok(())).unwrap();
+        }
+        assert!(start.elapsed() >= CONTROL_SPACING);
+    }
+
     #[test]
     fn a_second_holder_is_refused_until_the_first_lets_go() {
-        let path = std::env::temp_dir().join(format!("coldplate-hold-{}", std::process::id()));
-        File::create(&path).unwrap();
-        let first = File::open(&path).unwrap();
-        let second = File::open(&path).unwrap();
-        hold(&first).unwrap();
-        let refused = hold(&second).unwrap_err();
+        let path = plain_file("hold");
+        let first = Hidraw::open_read_write(&path).unwrap();
+        let second = Hidraw::open_read_write(&path).unwrap();
+        first.hold().unwrap();
+        let refused = second.hold().unwrap_err();
         assert_eq!(refused.kind(), io::ErrorKind::ResourceBusy);
         assert!(held_by_coldplate(&refused));
         drop(first);
-        hold(&second).unwrap();
+        second.hold().unwrap();
         fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_feature_report_of_a_size_the_kernel_cannot_take_is_not_sent() {
+        let path = plain_file("sizes");
+        let hid = Hidraw::open_read_write(&path).unwrap();
+        for (len, reaches_kernel) in [
+            (0, false),
+            (1, true),
+            (MAX_REPORT_LEN, true),
+            (MAX_REPORT_LEN + 1, false),
+        ] {
+            let refused = hid.set_feature_report(&vec![0x03; len]).unwrap_err();
+            let expected = reaches_kernel.then_some(libc::ENOTTY);
+            assert_eq!(refused.raw_os_error(), expected, "{len} bytes");
+        }
+        fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn feature_reports_use_the_kernels_hidraw_requests() {
+        assert_eq!(hidiocsfeature(1631) as u32, 0xC65F_4806);
+        assert_eq!(hidiocgfeature(1631) as u32, 0xC65F_4807);
     }
 }

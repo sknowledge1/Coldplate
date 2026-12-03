@@ -265,6 +265,8 @@ mod tests {
         assert_eq!((seen, keep), (Seen::default(), true));
         let (seen, keep) = look(&mut last, &status(4188, 1596, 0x3FF8), &ours);
         assert_eq!((seen, keep), (Seen::default(), false));
+        let (seen, keep) = look(&mut last, &status(4188, 1596, 0x3FF8), &ours);
+        assert_eq!((seen, keep), (Seen::default(), false));
         let (seen, keep) = look(&mut last, &status(4188, 1606, 0x1111), &ours);
         assert_eq!((seen, keep), (Seen::default(), true));
         let (seen, _) = look(&mut last, &status(4188, 1616, 0x2222), &ours);

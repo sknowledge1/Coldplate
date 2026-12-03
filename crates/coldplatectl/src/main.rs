@@ -639,7 +639,7 @@ fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
         wanted.push((setting, raw));
     }
 
-    let pumps = Pumps::read(force)?;
+    let pumps = Pumps::read(force, &engine_files())?;
     if let Some(mut service) = service()? {
         saved_by_service(save)?;
         return set_through(&mut service, &wanted, pumps.as_ref());
@@ -721,7 +721,7 @@ fn name(names: &[String], save: bool, force: bool) -> CommandResult {
         }
         return written_by_service();
     }
-    let pumps = Pumps::read(force)?;
+    let pumps = Pumps::read(force, &engine_files())?;
     let mut device = open_octo(Access::ReadWrite)?;
     let before = device.read_names()?;
     let Some(after) = renamed(&before, &wanted)? else {
@@ -800,13 +800,13 @@ fn engine_files() -> Vec<PathBuf> {
 }
 
 impl Pumps {
-    fn read(skip: bool) -> Result<Option<Self>, Box<dyn Error>> {
+    fn read(skip: bool, files: &[PathBuf]) -> Result<Option<Self>, Box<dyn Error>> {
         let mut pumps = Self::default();
         if skip {
             return Ok(None);
         }
-        for file in engine_files() {
-            let text = match fs::read_to_string(&file) {
+        for file in files {
+            let text = match fs::read_to_string(file) {
                 Ok(text) => text,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
                 Err(error) => {
@@ -859,16 +859,22 @@ impl Pumps {
     }
 
     fn check_names_on(&self, device: &mut Octo, before: &Names, after: &Names) -> CommandResult {
+        let serial = || Ok(device.read_status(STATUS_TIMEOUT)?.serial_text());
+        self.check_names(serial, before, after)
+    }
+
+    fn check_names(
+        &self,
+        serial: impl FnOnce() -> Result<String, Box<dyn Error>>,
+        before: &Names,
+        after: &Names,
+    ) -> CommandResult {
         if !Fan::all().any(|fan| loses_pump_name(fan, None, before, after)) {
             return Ok(());
         }
-        let serial = device.read_status(STATUS_TIMEOUT)?.serial_text();
-        self.check_names(&serial, before, after)
-    }
-
-    fn check_names(&self, serial: &str, before: &Names, after: &Names) -> CommandResult {
+        let serial = serial()?;
         for fan in Fan::all() {
-            let marks = self.marks(serial, fan);
+            let marks = self.marks(&serial, fan);
             if marks
                 .into_iter()
                 .any(|mark| loses_pump_name(fan, mark, before, after))
@@ -1011,7 +1017,7 @@ fn diff(file: &Path, other: Option<&Path>) -> CommandResult {
 
 fn restore(file: &Path, apply: bool, save: bool, force: bool) -> CommandResult {
     let wanted = load_settings(file)?;
-    let pumps = Pumps::read(force || !apply)?;
+    let pumps = Pumps::read(force || !apply, &engine_files())?;
     if apply && let Some(mut service) = service()? {
         saved_by_service(save)?;
         let (serial, current, names) = if pumps.is_some() {
@@ -1654,7 +1660,7 @@ fn override_fans(
         }
     }
 
-    let pumps = Pumps::read(force)?;
+    let pumps = Pumps::read(force, &engine_files())?;
     let mut device = open_octo(Access::ReadOnly)?;
     if let Some(pumps) = &pumps {
         let overridden: Vec<Fan> = Fan::all()
@@ -1937,6 +1943,62 @@ mod tests {
         assert!(refused.contains("--force"), "{refused}");
         check(&pumps_from(&[freed, freed]), 2).unwrap();
         check(&Pumps::default(), 2).unwrap_err();
+        let twice = "[pump_outputs.\"12345-00042\"]\nfan02 = true\nfan2 = false\n";
+        check(&pumps_from(&[twice]), 2).unwrap_err();
+    }
+
+    fn blank_settings() -> Settings {
+        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[2] = 2;
+        seal_report(&mut report);
+        Settings::from_report(&report).unwrap()
+    }
+
+    #[test]
+    fn pumps_come_from_the_engine_files_and_one_that_cannot_be_read_stops_the_change() {
+        let folder = env::temp_dir().join(format!("coldplate-pumps-{}", std::process::id()));
+        let unreadable = folder.join("engine.toml.d");
+        fs::create_dir_all(&unreadable).unwrap();
+        let file = folder.join("engine.toml");
+        fs::write(&file, "[pump_outputs.\"12345-00042\"]\nfan2 = true\n").unwrap();
+        let files = [folder.join("missing.toml"), file.clone()];
+        let fan2 = [Fan::from_number(2).unwrap()];
+
+        let pumps = Pumps::read(false, &files).unwrap().unwrap();
+        let settings = blank_settings();
+        pumps
+            .check("12345-00042", &settings, &blank_names(), &fan2)
+            .unwrap_err();
+        assert!(Pumps::read(true, &files).unwrap().is_none());
+        let refused = Pumps::read(false, &[unreadable, file]).unwrap_err();
+        assert!(refused.to_string().contains("--force"), "{refused}");
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_restored_file_may_not_bring_a_value_outside_the_limits() {
+        let current = blank_settings();
+        let mut report = current.as_report().to_vec();
+        report[0x07] = 5;
+        seal_report(&mut report);
+        let five_pulses = Settings::from_report(&report).unwrap();
+        check_limits(&current, &current).unwrap();
+        let refused = check_limits(&five_pulses, &current).unwrap_err();
+        assert!(
+            refused.to_string().contains("flow.pulses-per-litre"),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn a_name_the_device_already_holds_is_not_written_again() {
+        let slot = NameSlot::Fan(Fan::from_number(3).unwrap());
+        let mut before = blank_names();
+        before.set(slot, "Pump").unwrap();
+        assert!(renamed(&before, &[(slot, "Pump")]).unwrap().is_none());
+        let after = renamed(&before, &[(slot, "Rear pump")]).unwrap().unwrap();
+        assert_eq!(after.get(slot), "Rear pump");
     }
 
     #[test]
@@ -1951,7 +2013,7 @@ mod tests {
         };
         let check = |pumps: &Pumps, text: &str| {
             pumps
-                .check_names("12345-00042", &before, &rename(text))
+                .check_names(|| Ok("12345-00042".into()), &before, &rename(text))
                 .map_err(|error| error.to_string())
         };
         let freed = "[pump_outputs.\"12345-00042\"]\nfan3 = false\n";
@@ -1972,8 +2034,9 @@ mod tests {
         check(&pumps_from(&[freed, marked]), "Rear fan").unwrap();
         let mut renamed_fan = blank_names();
         renamed_fan.set(NameSlot::Fan(fan(4)), "Rear fan").unwrap();
+        let no_device = || Err("the serial number was read for no reason".into());
         Pumps::default()
-            .check_names("12345-00042", &blank_names(), &renamed_fan)
+            .check_names(no_device, &blank_names(), &renamed_fan)
             .unwrap();
     }
 
