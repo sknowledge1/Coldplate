@@ -51,9 +51,8 @@ signed: the two agree below 3276.7 mbar.
 
 ## Feed packet
 
-The LEAKSHIELD judges the pressure better when it knows the pump speed and
-the flow. The computer sends them as USB bulk OUT to endpoint 2, not through
-hidraw. 51 bytes:
+The computer can tell the LEAKSHIELD the pump speed and flow. It sends
+them as USB bulk OUT to endpoint 2, not through hidraw. 51 bytes:
 
 | Offset | Size | Meaning |
 |---|---|---|

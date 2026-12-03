@@ -108,9 +108,9 @@ power loss is **open**.
 
 | Bytes | Does | Source |
 |---|---|---|
-| `06 00 (63+n) 00 00 hi lo` | holds fan *n* (1 to 12) at percent × 100 | pyaquaero |
+| `06 00 (0x63 + n) 00 00 hi lo` | holds fan *n* (1 to 12) at percent × 100 | pyaquaero |
 | the same with `FF FF` | gives fan *n* back to the aquaero's own control | pyaquaero |
-| `06 90 88` + seconds since 2009-01-01 (32 bits) | sets the clock | pyquaero |
+| `06 90 88` + seconds since 2009-01-01 (32 bits) | sets the clock; Coldplate never sends it | pyquaero |
 
 The speed command does not change the stored settings. Whether a held
 speed lasts after a restart or power loss is **open**.

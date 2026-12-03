@@ -1310,6 +1310,10 @@ msgid "Coldplate does not know this effect. It stays on the device as it is."
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
+msgid "Coldplate does not reset devices to factory defaults."
+msgstr ""
+
+#: crates/coldplate-ui/ui/system-page.slint
 msgid "Coldplate does not update firmware."
 msgstr ""
 
@@ -3901,7 +3905,7 @@ msgid "Not"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Not available yet: RGBpx effects, firmware updates, resetting a device to factory defaults."
+msgid "Not available yet: RGBpx effects that follow sound or the screen. Left out on purpose: firmware updates, resetting a device to factory defaults."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -4858,10 +4862,6 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Reset the Override"
-msgstr ""
-
-#: crates/coldplate-ui/ui/system-page.slint
-msgid "Resetting to factory defaults is not available in Coldplate: how the device is told to do it has not been established."
 msgstr ""
 
 #. {0} numbers a colour of the rest of a ring, the part the value

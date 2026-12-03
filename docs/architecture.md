@@ -343,7 +343,7 @@ the device holds.
 Coldplate goes by the settings it holds, not by the query's answer, and
 keeps its names. It switches all the same when the query or the read fails.
 
-**Backup files** are read but not written, as the hash is unknown. An
+**Backup files** are read, and written with an empty hash. An
 import shows the file's facts and writes nothing until the user confirms.
 It writes the settings first, then each name that differs.
 

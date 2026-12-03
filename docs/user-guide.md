@@ -18,7 +18,7 @@ For the OCTO. What each setting does on the device is measured in
 | Alarms | Temperature, flow and fan speed, current or earlier. |
 | Profiles | The four device profiles, with names. |
 | RGBpx | Twelve LED controllers dragged into place on their strips, each with effect, colours and data source; a brightness per strip. |
-| All settings | Export and import. Device backup files are read. |
+| All settings | Export and import, as device backup files. |
 
 ### The computer
 
@@ -69,14 +69,14 @@ icons, Settings says so; open Coldplate from the application menu.
 - Settings pages for devices other than the OCTO; see
   [Supported devices](../README.md#supported-devices).
 - RGBpx effects that follow sound or the screen (shown, not set up).
-- Firmware updates and factory reset.
-- Writing device backup files (they carry a hash of unknown derivation);
-  reading them works.
+- Backup files the Windows software accepts: their hash is of unknown
+  derivation.
 - Languages beyond English and German.
 - Keeping desktop-mode pages behind other windows outside KDE Plasma.
 
-Online accounts and cloud services are left out on purpose. Settings stay
-on the device in its own format, so other software still works with it.
+Firmware updates and factory reset are left out on purpose. So are online
+accounts and cloud services: settings stay on the device in its own format,
+so other software still works with it.
 
 ## Updates
 
@@ -157,7 +157,10 @@ through the driver also saves every second. Readings through the driver, as
 - Fans follow their curves on the device. The service is needed only for
   software sensors, data logs and output actions. If it stops, the device
   drops software sensor values after 15 seconds. Fans that follow them go
-  to fallback power.
+  to fallback power. After power-on or waking the device has no software
+  sensor values until the service sends them again. So set fallback power
+  no lower than the loop can bear, on the fan page or with
+  `coldplatectl set fan3.fallback-power=100`.
 - The window starts the service if none runs, and the service brings the
   tray icon. To start it at login, use "Start the service when I log in" on
   the Service page, or `packaging/systemd/coldplated.service`. "Open the
@@ -299,10 +302,15 @@ coldplatectl leakshield status|feed          # feed sends pump speed and flow
 
 | Device | Safety |
 |---|---|
-| QUADRO | Any output may drive a pump. So `set` and `restore` refuse a minimum, maximum or fallback power, a power preset or a curve point below 20 %, and switching off "hold minimum power", unless `--force` is given. |
+| QUADRO | Any output may drive a pump. So `set` and `restore` refuse a minimum, maximum or fallback power, a power preset or a curve point below 20 %, and switching off "hold minimum power", unless `--force` is given. The 20 % is a power, not a pump speed. |
 | high flow NEXT | Changing the signal output, a USB current above 500 mA, or an alarm that would be raised at once needs `--force`. |
 | D5 NEXT | It drives a pump, so Coldplate only reads it for now. |
 | aquaero | Switching an output to DC needs `--force`, since a pump or fan that needs PWM can stop. `speed` below 100 % needs `--force`: an output may drive a pump. |
+| LEAKSHIELD | Coldplate cannot check `feed` against the pump. Give the pump's real speed. |
+
+Settings these commands do not cover are set in the manufacturer's
+software, on Windows or in a virtual machine the device is passed to. While
+it is passed through, Linux and Coldplate do not see it.
 
 The protocol notes are in `docs/devices/quadro-protocol.md`,
 `docs/devices/highflow-protocol.md`, `docs/devices/farbwerk360-protocol.md`,

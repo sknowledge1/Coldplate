@@ -9,6 +9,7 @@ otherwise.
 | ✅ | **Tested.** Coldplate did this on real hardware, and it worked. |
 | 🧪 | **To test.** Built, but not yet checked on real hardware. It may come from another project that says it works. |
 | 🚧 | **Not built yet.** Planned or wanted. |
+| — | **Left out on purpose.** |
 
 Tested something? See [Updating this file](#updating-this-file).
 
@@ -43,7 +44,7 @@ Tested something? See [Updating this file](#updating-this-file).
 | Signal output | 🧪 | Nothing attached |
 | RGBpx effects that follow sound or the screen | 🚧 | |
 | Writing backup files for the Windows software | 🚧 | Its checksum is unknown |
-| Firmware updates and factory reset | 🚧 | |
+| Firmware updates and factory reset | — | |
 | Flow pulses per litre limited to 10–1000, temperature sensor offsets to ±15 K | 🧪 | Limits from the kernel driver |
 | A restore that brings new out-of-range pulses or offsets is refused; values the device holds are kept | 🧪 | |
 | Settings Coldplate did not write: the notice names running fan programs and other holders of the device | 🧪 | |

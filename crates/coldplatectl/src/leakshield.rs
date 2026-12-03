@@ -18,10 +18,10 @@ const SETTLE: Duration = Duration::from_millis(1500);
 pub enum Command {
     /// Print the current readings of the connected LEAKSHIELD. Only reads
     Status,
-    /// Tell the LEAKSHIELD the pump speed and flow, which it uses to judge
-    /// the pressure. It keeps a value for about 5 minutes
+    /// Tell the LEAKSHIELD the pump's real speed and flow, which it uses to
+    /// judge the pressure. It keeps a value for about 5 minutes
     Feed {
-        /// Pump speed in rpm
+        /// The pump's real speed in rpm
         #[arg(long)]
         rpm: Option<u16>,
         /// Flow in l/h, for example 150.5
