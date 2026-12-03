@@ -709,7 +709,10 @@ impl Doer for System {
                 .stdin(Stdio::null())
                 .stderr(Stdio::null())
                 .output()
+                .ok()
+                .filter(|output| output.status.success())
                 .map(|output| program_names(&String::from_utf8_lossy(&output.stdout)))
+                .or_else(|| self.outside.take().map(|(_, names)| names))
                 .unwrap_or_default();
             self.outside = Some((Instant::now(), names.clone()));
             return names;

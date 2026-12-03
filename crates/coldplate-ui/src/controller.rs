@@ -101,6 +101,7 @@ enum Awaiting {
     Settings,
     Name,
     Play,
+    Query(u32),
     AccountTest(coldplate_ipc::AccountKind, String),
     Other,
 }
@@ -166,7 +167,7 @@ pub struct Controller {
 
     awaiting: VecDeque<Awaiting>,
     pending: Vec<SettingChange>,
-    settings_in_flight: bool,
+    settings_in_flight: usize,
     names_in_flight: usize,
 
     history_plot: (f32, f32),
@@ -301,7 +302,7 @@ impl Controller {
             history: VecDeque::new(),
             awaiting: VecDeque::new(),
             pending: Vec::new(),
-            settings_in_flight: false,
+            settings_in_flight: 0,
             names_in_flight: 0,
             history_plot: (0.0, 0.0),
             history_drawn_for: None,
@@ -679,6 +680,17 @@ impl Controller {
                 self.refresh_static();
                 self.refresh_live();
             }
+            Incoming::NotStarted => {
+                let waited = self.window.upgrade().is_some_and(|window| {
+                    let app = window.global::<App>();
+                    let waited = app.get_service_starting();
+                    app.set_service_starting(false);
+                    waited
+                });
+                if waited {
+                    self.problem(&tr("The Coldplate service did not start."));
+                }
+            }
             Incoming::Event(event) => self.event(event),
         }
     }
@@ -719,8 +731,9 @@ impl Controller {
     fn forget_requests(&mut self) {
         self.awaiting.clear();
         self.pending.clear();
-        self.settings_in_flight = false;
+        self.settings_in_flight = 0;
         self.names_in_flight = 0;
+        self.forget_queries();
     }
 
     fn forget_device(&mut self) {
@@ -751,7 +764,7 @@ impl Controller {
         match event {
             Event::Device { device } => {
                 if device.is_none() {
-                    self.forget_requests();
+                    self.pending.clear();
                     self.forget_device();
                 }
                 if let Some(known) = device.as_ref().map(|device| &device.name)
@@ -783,10 +796,11 @@ impl Controller {
                     return;
                 };
                 self.confirmed = Some(settings);
-                if !self.settings_in_flight && self.pending.is_empty() {
+                if self.settings_in_flight == 0 && self.pending.is_empty() {
                     self.shown.clone_from(&self.confirmed);
                     self.refresh_static();
                 }
+                self.refresh_import_offer();
             }
             Event::Names { report } => {
                 let names = hex::decode(&report).and_then(|bytes| Names::from_report(&bytes).ok());
@@ -967,12 +981,12 @@ impl Controller {
         }
         match self.awaiting.pop_front() {
             Some(Awaiting::Settings) => {
-                self.settings_in_flight = false;
+                self.settings_in_flight = self.settings_in_flight.saturating_sub(1);
                 if failure.is_some() {
                     self.pending.clear();
                 }
                 self.flush_settings();
-                if !self.settings_in_flight {
+                if self.settings_in_flight == 0 {
                     self.shown.clone_from(&self.confirmed);
                     self.refresh_static();
                 }
@@ -987,6 +1001,11 @@ impl Controller {
             Some(Awaiting::Play) => {
                 if failure.is_some() {
                     self.play_refused();
+                }
+            }
+            Some(Awaiting::Query(query)) => {
+                if failure.is_some() {
+                    self.query_refused(query);
                 }
             }
             Some(Awaiting::AccountTest(kind, name)) => {
@@ -1029,11 +1048,17 @@ impl Controller {
     }
 
     fn flush_settings(&mut self) {
-        if self.settings_in_flight || self.pending.is_empty() {
+        if self.settings_in_flight == 0 {
+            self.send_pending();
+        }
+    }
+
+    fn send_pending(&mut self) {
+        if self.pending.is_empty() || self.backend.is_none() {
             return;
         }
         let changes = std::mem::take(&mut self.pending);
-        self.settings_in_flight = true;
+        self.settings_in_flight += 1;
         self.send(Request::SetSettings { changes }, Awaiting::Settings);
     }
 
@@ -1188,10 +1213,12 @@ impl Controller {
         } else {
             Request::SaveProfile { profile }
         };
+        self.send_pending();
         self.send(request, Awaiting::Other);
     }
 
     pub fn restore(&mut self, settings: &Settings, names: Option<&Names>) {
+        self.send_pending();
         self.send(
             Request::WriteSettings {
                 report: hex::encode(settings.as_report()),

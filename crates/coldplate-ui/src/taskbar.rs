@@ -161,6 +161,7 @@ impl Wayland {
 #[derive(Default)]
 struct Shown {
     finish: Finish,
+    followed: bool,
     wayland: Option<Option<Wayland>>,
     x11: Option<(slint::winit_030::winit::window::WindowId, Finish)>,
 }
@@ -197,19 +198,27 @@ fn give(window: &slint::Window) {
 }
 
 pub fn follow(window: &slint::Window, finish: Finish) {
-    SHOWN.with_borrow_mut(|shown| shown.finish = finish);
+    SHOWN.with_borrow_mut(|shown| {
+        shown.finish = finish;
+        shown.followed = true;
+    });
     window.on_winit_window_event(|window, event| {
-        if matches!(
-            event,
-            WindowEvent::Resized(_)
-                | WindowEvent::Focused(true)
-                | WindowEvent::ScaleFactorChanged { .. }
-        ) {
-            give(window);
-        }
+        heard(window, event);
         EventResult::Propagate
     });
     give(window);
+}
+
+pub fn heard(window: &slint::Window, event: &WindowEvent) {
+    let changed = matches!(
+        event,
+        WindowEvent::Resized(_)
+            | WindowEvent::Focused(true)
+            | WindowEvent::ScaleFactorChanged { .. }
+    );
+    if changed && SHOWN.with_borrow(|shown| shown.followed) {
+        give(window);
+    }
 }
 
 pub fn show(window: &slint::Window, finish: Finish) {

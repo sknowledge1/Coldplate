@@ -5825,6 +5825,10 @@ msgstr ""
 msgid "That is not a stretch of the log."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller.rs
+msgid "The Coldplate service did not start."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "The Coldplate service feeds software sensors, writes the data logs, and runs virtual sensors, output actions and global profiles. Fans keep following their curves on the device itself; only values that come from this computer need the service."
 msgstr ""
@@ -6076,6 +6080,16 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "The file is replaced each time, so it always holds the newest values only."
+msgstr ""
+
+#. {0} is a file
+#: crates/coldplate-ui/src/controller/pages.rs
+msgid "The file with the overview pages cannot be read, so the pages start out empty. It is kept unchanged as {0}."
+msgstr ""
+
+#. {0} is a file, {1} is what the system said went wrong
+#: crates/coldplate-ui/src/controller/pages.rs
+msgid "The file with the overview pages, {0}, cannot be read, and no copy of it could be kept: {1}. It is replaced when a page is changed."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs

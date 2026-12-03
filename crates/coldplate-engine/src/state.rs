@@ -57,23 +57,30 @@ impl State {
 
     pub fn save_if_due(&mut self, now: Instant) -> io::Result<()> {
         match self.changed {
-            Some(since) if now.duration_since(since) >= SAVE_DELAY => self.save(),
+            Some(since) if now.duration_since(since) >= SAVE_DELAY => {
+                let saved = self.save();
+                if saved.is_err() {
+                    self.changed = Some(now);
+                }
+                saved
+            }
             _ => Ok(()),
         }
     }
 
     pub fn save(&mut self) -> io::Result<()> {
-        if self.changed.take().is_none() {
+        if self.changed.is_none() {
             return Ok(());
         }
-        let Some(path) = &self.path else {
-            return Ok(());
-        };
-        if let Some(folder) = path.parent() {
-            fs::create_dir_all(folder)?;
+        if let Some(path) = &self.path {
+            if let Some(folder) = path.parent() {
+                fs::create_dir_all(folder)?;
+            }
+            let temporary = path.with_extension("json.tmp");
+            fs::write(&temporary, serde_json::to_string_pretty(&self.stored)?)?;
+            fs::rename(temporary, path)?;
         }
-        let temporary = path.with_extension("json.tmp");
-        fs::write(&temporary, serde_json::to_string_pretty(&self.stored)?)?;
-        fs::rename(temporary, path)
+        self.changed = None;
+        Ok(())
     }
 }

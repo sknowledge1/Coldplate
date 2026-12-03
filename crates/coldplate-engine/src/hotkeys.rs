@@ -15,6 +15,8 @@ const SHORTCUTS: &str = "org.freedesktop.portal.GlobalShortcuts";
 const REQUEST: &str = "org.freedesktop.portal.Request";
 const APP_ID: &str = "io.github.sknowledge1.Coldplate";
 const PATIENCE: Duration = Duration::from_secs(5);
+const FIRST_RETRY: Duration = Duration::from_secs(10);
+const LONGEST_RETRY: Duration = Duration::from_secs(600);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Report {
@@ -175,6 +177,9 @@ impl Keys {
                 wanted: Vec::new(),
                 binding: None,
                 requests: 0,
+                again: None,
+                wait: FIRST_RETRY,
+                told: None,
             }
             .run();
         });
@@ -196,6 +201,9 @@ struct Worker {
     wanted: Vec<(String, String)>,
     binding: Option<String>,
     requests: u32,
+    again: Option<(Instant, Vec<Hotkey>)>,
+    wait: Duration,
+    told: Option<String>,
 }
 
 impl Worker {
@@ -203,21 +211,16 @@ impl Worker {
         loop {
             let message = match self.later.pop_front() {
                 Some(message) => message,
-                None => match self.inbox.recv() {
-                    Ok(message) => message,
-                    Err(_) => return,
+                None => match self.next() {
+                    Some(message) => message,
+                    None => return,
                 },
             };
             match message {
                 Message::Want { hotkeys, ask } => {
-                    if let Err(problem) = self.want(&hotkeys, ask) {
-                        // i18n: a line of the event log; {0} says what went wrong
-                        (self.report)(Report::Note(trf(
-                            "The desktop cannot be asked for hotkeys: {0}",
-                            &[&problem],
-                        )));
-                        (self.report)(Report::Bound(false));
-                    }
+                    self.wait = FIRST_RETRY;
+                    self.told = None;
+                    self.ask(hotkeys, ask);
                 }
                 Message::Response {
                     path,
@@ -235,6 +238,66 @@ impl Worker {
                     }
                 }
             }
+        }
+    }
+
+    fn next(&mut self) -> Option<Message> {
+        loop {
+            let Some((due, _)) = &self.again else {
+                return self.inbox.recv().ok();
+            };
+            let left = due.saturating_duration_since(Instant::now());
+            match self.inbox.recv_timeout(left) {
+                Ok(message) => return Some(message),
+                Err(RecvTimeoutError::Disconnected) => return None,
+                Err(RecvTimeoutError::Timeout) => {
+                    if let Some((_, hotkeys)) = self.again.take() {
+                        self.ask(hotkeys, false);
+                    }
+                    if !self.later.is_empty() {
+                        return self.later.pop_front();
+                    }
+                }
+            }
+        }
+    }
+
+    fn ask(&mut self, hotkeys: Vec<Hotkey>, ask: bool) {
+        self.again = None;
+        let Err(problem) = self.want(&hotkeys, ask) else {
+            self.wait = FIRST_RETRY;
+            self.told = None;
+            return;
+        };
+        self.forget_session();
+        if self.told.as_ref() != Some(&problem) {
+            // i18n: a line of the event log; {0} says what went wrong
+            (self.report)(Report::Note(trf(
+                "The desktop cannot be asked for hotkeys: {0}",
+                &[&problem],
+            )));
+            self.told = Some(problem);
+        }
+        (self.report)(Report::Bound(false));
+        self.again = Some((Instant::now() + self.wait, hotkeys));
+        self.wait = (self.wait * 2).min(LONGEST_RETRY);
+    }
+
+    fn forget_session(&mut self) {
+        self.binding = None;
+        let Some(session) = self.session.take() else {
+            return;
+        };
+        if let (Some(connection), Ok(path)) =
+            (&self.connection, ObjectPath::try_from(session.as_str()))
+        {
+            let _ = connection.call_method(
+                Some(PORTAL),
+                path,
+                Some("org.freedesktop.portal.Session"),
+                "Close",
+                &(),
+            );
         }
     }
 
@@ -470,7 +533,7 @@ impl Worker {
             })
             .collect();
         keys.sort();
-        let all_taken = keys.len() == self.wanted.len();
+        let all_taken = !self.wanted.is_empty() && keys.len() == self.wanted.len();
         if !keys.is_empty() {
             // i18n: a line of the event log; {0} lists the keys and what each is for
             (self.report)(Report::Note(trf(

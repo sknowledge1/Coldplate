@@ -16,6 +16,7 @@ const SPECTRUM_FLOOR: f64 = -80.0;
 const CHANNEL_FLOOR: f64 = -60.0;
 const HANN_SPREAD: f64 = 1.5;
 const CHECK_EVERY: Duration = Duration::from_secs(2);
+const LEVEL_AGE: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frame {
@@ -172,16 +173,18 @@ impl Part {
 
 #[derive(Debug, Default)]
 pub struct Levels {
-    parts: Mutex<HashMap<Part, (f64, u32, f64)>>,
+    parts: Mutex<HashMap<Part, (f64, u32, f64, Instant)>>,
 }
 
 impl Levels {
     pub fn add(&self, frame: &Frame, filters: &[AudioFilter]) {
         let mut parts = self.parts.lock().unwrap_or_else(PoisonError::into_inner);
+        let heard = Instant::now();
         let mut put = |part, value: f64| {
-            let entry = parts.entry(part).or_insert((0.0, 0, 0.0));
+            let entry = parts.entry(part).or_insert((0.0, 0, 0.0, heard));
             entry.0 += value;
             entry.1 += 1;
+            entry.3 = heard;
         };
         put(Part::Left, fill(decibels(frame.left), CHANNEL_FLOOR));
         put(Part::Right, fill(decibels(frame.right), CHANNEL_FLOOR));
@@ -196,6 +199,9 @@ impl Levels {
     pub fn read(&self, part: Part) -> Option<f64> {
         let mut parts = self.parts.lock().unwrap_or_else(PoisonError::into_inner);
         let entry = parts.get_mut(&part)?;
+        if entry.3.elapsed() > LEVEL_AGE {
+            return None;
+        }
         if entry.1 > 0 {
             entry.2 = entry.0 / f64::from(entry.1);
             entry.0 = 0.0;

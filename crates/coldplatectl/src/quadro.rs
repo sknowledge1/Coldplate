@@ -3,7 +3,6 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::thread;
 use std::time::{Duration, Instant};
 
 use clap::Subcommand;
@@ -15,7 +14,7 @@ use coldplate_proto::quadro::{
 };
 use coldplate_proto::{aquaero, devices};
 
-use crate::{Access, CommandResult, STATUS_TIMEOUT, print, save_file};
+use crate::{Access, CommandResult, STATUS_TIMEOUT, print, save_after, save_file};
 
 const UNTESTED: &str = "Note: Coldplate's QUADRO support is not yet tested on real hardware.\n";
 const FOLLOW_CHECK_TIME: Duration = Duration::from_secs(4);
@@ -335,13 +334,11 @@ fn finish_write(device: &Quadro, save: bool) -> CommandResult {
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
     }
-    print(&format!(
+    let told = print(&format!(
         "Written and read back. Saving in {:.1} s.\n",
         SAVE_DELAY.as_secs_f32()
-    ))?;
-    thread::sleep(SAVE_DELAY);
-    device.save()?;
-    print("Saved.\n")
+    ));
+    save_after(SAVE_DELAY, told, || Ok(device.save()?))
 }
 
 fn parse_changes(changes: &[String]) -> Result<Vec<(Setting, i32)>, Box<dyn Error>> {

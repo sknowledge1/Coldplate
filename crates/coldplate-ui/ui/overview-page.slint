@@ -114,6 +114,9 @@ export component OverviewPage inherits Rectangle {
     property <length> menu-y;
     property <length> menu-height: (root.menu-on-element ? 10 : 5) * 24px + 8px;
     clip: true;
+    changed arranging => {
+        root.menu-open = false;
+    }
 
     function open-menu(x: length, y: length, on-element: bool) {
         root.menu-on-element = on-element;

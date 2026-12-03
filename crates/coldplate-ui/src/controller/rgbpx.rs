@@ -1079,6 +1079,7 @@ impl Controller {
             .filter(|strip| *strip < STRIP_COUNT);
         self.rgbpx.draft = None;
         self.rgbpx.picking = false;
+        self.override_pick = None;
         self.refresh_rgbpx();
     }
 
@@ -1159,6 +1160,7 @@ impl Controller {
             "scale-clear" => over.scale_source.clear(),
             "reset" => over = FanOverride::default(),
             "scale-source" => {
+                self.override_pick = None;
                 self.rgbpx.picking = true;
                 if let Some(window) = self.window.upgrade() {
                     window.global::<Octo>().set_picking_override(true);

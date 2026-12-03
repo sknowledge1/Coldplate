@@ -1106,6 +1106,8 @@ impl Session {
         if input.restore {
             self.state.stored.inputs.insert(input.id.clone(), fitted);
             self.state.touch(now);
+        } else if self.state.stored.inputs.remove(&input.id).is_some() {
+            self.state.touch(now);
         }
         Ok(())
     }
@@ -1750,6 +1752,7 @@ impl Session {
             ));
         }
         let loaded = profiles.profiles[usize::from(profile) - 1].clone();
+        self.start_profile = None;
         if by_hand && self.state.stored.profile != profile {
             self.state.stored.profile = profile;
             self.state.touch(now);
@@ -1879,6 +1882,7 @@ impl Session {
                     events.push(self.service_event());
                 }
                 if matches!(what, Power::ShutDown | Power::Restart)
+                    && self.config.service.guard_shutdown
                     && self
                         .started
                         .is_some_and(|started| time < started + SHUTDOWN_GUARD)
@@ -2295,6 +2299,12 @@ impl Session {
     ) -> Result<Vec<Event>, DeviceError> {
         let settings = port.read_settings()?;
         let names = port.read_names()?;
+        let profiles = ProfileStore::new(&self.data_dir, &info.serial);
+        for profile in 1..=PROFILE_COUNT {
+            if profiles.load(profile)?.is_none() {
+                profiles.save(profile, Self::as_profile(&settings, profile).as_report())?;
+            }
+        }
         let owed = self.save_owed.take().filter(|owed| {
             owed.serial == info.serial && owed.settings == settings && owed.names == names
         });
@@ -2302,12 +2312,6 @@ impl Session {
             Some(before) if before.info.serial == info.serial => (before.written, self.save_at),
             _ => (VecDeque::new(), owed.map(|owed| owed.due)),
         };
-        let profiles = ProfileStore::new(&self.data_dir, &info.serial);
-        for profile in 1..=PROFILE_COUNT {
-            if profiles.load(profile)?.is_none() {
-                profiles.save(profile, Self::as_profile(&settings, profile).as_report())?;
-            }
-        }
         self.device_problem = None;
         self.device = Some(Device {
             info,
@@ -2324,6 +2328,7 @@ impl Session {
 
     pub fn disconnected(&mut self) -> Vec<Event> {
         let device = self.device.take();
+        self.reopen = false;
         if let (Some(due), Some(device)) = (self.save_at.take(), device) {
             self.save_owed = Some(SaveOwed {
                 serial: device.info.serial,
@@ -2486,6 +2491,38 @@ impl Session {
         seen.notice.clone_from(&notice);
         self.state.touch(now);
         vec![Event::DeviceChanged { notice }]
+    }
+
+    fn keep_pumps(&mut self, before: &Names) -> Vec<Event> {
+        let Some(device) = &self.device else {
+            return Vec::new();
+        };
+        let serial = device.info.serial.clone();
+        let marks = self.config.pump_marks.get(&serial);
+        let renamed: Vec<u8> = Fan::all()
+            .filter(|fan| {
+                let slot = NameSlot::Fan(*fan);
+                marks.is_none_or(|marks| !marks.contains_key(&(fan.number() as u8)))
+                    && coldplate_ipc::is_pump(None, &before.get(slot))
+                    && !coldplate_ipc::is_pump(None, &device.names.get(slot))
+            })
+            .map(|fan| fan.number() as u8)
+            .collect();
+        if renamed.is_empty() {
+            return Vec::new();
+        }
+        let mut changed = self.config.clone();
+        let marks = changed.pump_marks.entry(serial).or_default();
+        for fan in renamed {
+            marks.insert(fan, true);
+        }
+        match self.commit(changed) {
+            Ok(_) => vec![self.pump_marks_event()],
+            Err(message) => {
+                self.events.note(&message);
+                Vec::new()
+            }
+        }
     }
 
     fn mark_pump(&mut self, fan: u8, pump: Option<bool>) -> Outcome {
@@ -3115,6 +3152,7 @@ impl Session {
                         if switches {
                             events.extend(self.set_changed_notice(None, now));
                         }
+                        events.extend(self.keep_pumps(&before.1));
                         Outcome::done(events)
                     }
                     Err(message) => Outcome::failed(message),
@@ -3856,8 +3894,9 @@ impl Session {
 
     pub fn save_now(&mut self, port: &mut dyn Port) -> Result<(), DeviceError> {
         self.keep_state();
-        if self.save_at.take().is_some() {
+        if self.save_at.is_some() {
             port.save()?;
+            self.save_at = None;
         }
         Ok(())
     }
@@ -4009,6 +4048,7 @@ mod tests {
         overrides: Vec<[Override; OVERRIDE_CHANNELS]>,
         fail_writes: bool,
         fail_reads: bool,
+        fail_saves: bool,
     }
 
     impl FakePort {
@@ -4030,6 +4070,7 @@ mod tests {
                 overrides: Vec::new(),
                 fail_writes: false,
                 fail_reads: false,
+                fail_saves: false,
             }
         }
     }
@@ -4074,6 +4115,9 @@ mod tests {
         }
 
         fn save(&mut self) -> Result<(), DeviceError> {
+            if self.fail_saves {
+                return Err(DeviceError::Io(io::Error::other("the save failed")));
+            }
             self.log.push("save".into());
             Ok(())
         }
@@ -4442,6 +4486,31 @@ mod tests {
     }
 
     #[test]
+    fn an_output_that_was_a_pump_by_its_name_stays_one_when_it_is_renamed() {
+        let mut f = fixture();
+        let rename = |f: &mut Fixture, name: &str| {
+            let request = Request::SetName {
+                slot: "fan8".into(),
+                name: name.into(),
+            };
+            f.session.handle(request, Some(&mut f.port), f.start)
+        };
+        let marked = |outcome: &Outcome| {
+            outcome.broadcast.iter().find_map(|event| match event {
+                Event::PumpMarks { marks } => Some(marks[7]),
+                _ => None,
+            })
+        };
+        let outcome = rename(&mut f, "Loop pump");
+        assert_eq!(marked(&outcome), None, "the name alone says it");
+        let outcome = rename(&mut f, "Loop");
+        assert_eq!(marked(&outcome), Some(Some(true)));
+        let outcome = rename(&mut f, "Rear fans");
+        assert_eq!(outcome.reply, [Event::Done]);
+        assert_eq!(marked(&outcome), None, "the mark stays as it is");
+    }
+
+    #[test]
     fn choosing_the_profile_the_device_is_in_writes_nothing_and_keeps_unsaved_changes() {
         let mut f = fixture();
         let active = u8::try_from(f.port.settings.get(Setting::ActiveProfile)).unwrap();
@@ -4718,6 +4787,40 @@ mod tests {
             .tick(Some(&mut f.port), f.start + SAVE_DELAY)
             .unwrap();
         assert_eq!(f.port.log, ["write settings", "save"], "saved once only");
+    }
+
+    #[test]
+    fn a_save_that_fails_before_sleep_is_sent_when_the_device_is_back() {
+        let mut f = fixture();
+        f.session
+            .handle(set("fan8.power", 500), Some(&mut f.port), f.start);
+        f.port.fail_saves = true;
+        assert!(f.session.going_to_sleep(Some(&mut f.port)).is_err());
+        f.session.disconnected();
+        f.port.fail_saves = false;
+        f.session.connected(&mut f.port, octo()).unwrap();
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        assert_eq!(f.port.log, ["write settings", "save"]);
+    }
+
+    #[test]
+    fn a_save_stays_owed_when_the_device_comes_back_but_its_profiles_cannot_be_read() {
+        let mut f = fixture();
+        f.session
+            .handle(set("fan8.power", 500), Some(&mut f.port), f.start);
+        f.session.disconnected();
+        let profile = f._dir.path().join("data/profiles/12345-00042/profile1.bin");
+        fs::remove_file(&profile).unwrap();
+        fs::create_dir(&profile).unwrap();
+        assert!(f.session.connected(&mut f.port, octo()).is_err());
+        fs::remove_dir(&profile).unwrap();
+        f.session.connected(&mut f.port, octo()).unwrap();
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        assert_eq!(f.port.log, ["write settings", "save"]);
     }
 
     fn status_with_water(hundredths: i16) -> Vec<u8> {

@@ -6,7 +6,6 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::thread;
 use std::time::{Duration, Instant};
 
 use clap::Subcommand;
@@ -17,7 +16,7 @@ use coldplate_proto::highflow::{
     alarms_firing_at_once,
 };
 
-use crate::{Access, CommandResult, STATUS_TIMEOUT, print, save_file};
+use crate::{Access, CommandResult, STATUS_TIMEOUT, print, save_after, save_file};
 
 const UNTESTED: &str = "Note: Coldplate's high flow NEXT support is not yet tested on real \
                         hardware; it follows aqdctl, which checked these writes only against \
@@ -367,13 +366,11 @@ fn finish_write(device: &mut HighFlow, save: bool) -> CommandResult {
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
     }
-    print(&format!(
+    let told = print(&format!(
         "Written and read back. Saving in {:.1} s.\n",
         SAVE_DELAY.as_secs_f32()
-    ))?;
-    thread::sleep(SAVE_DELAY);
-    device.save()?;
-    print("Saved.\n")
+    ));
+    save_after(SAVE_DELAY, told, || Ok(device.save()?))
 }
 
 fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
@@ -520,7 +517,9 @@ fn reset_volume(yes: bool) -> CommandResult {
     device.reset_volume()?;
     let until = Instant::now() + RESET_CHECK_TIME;
     while Instant::now() < until {
-        let after = device.read_status(STATUS_TIMEOUT)?;
+        let after = device.read_status(STATUS_TIMEOUT).map_err(|error| {
+            format!("the reset was sent, but the status could not be read after it: {error}")
+        })?;
         if after.volume_litres == 0 && after.since_reset_seconds < 10 {
             return print(&format!("Reset. Volume counter: {}.\n", counters(&after)));
         }

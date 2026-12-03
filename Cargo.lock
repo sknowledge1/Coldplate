@@ -944,6 +944,7 @@ dependencies = [
  "coldplate-ipc",
  "coldplate-proto",
  "serde",
+ "signal-hook",
  "toml",
 ]
 

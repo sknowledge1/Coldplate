@@ -668,6 +668,7 @@ export component FansPage inherits Rectangle {
                 }
 
                 power-field := NumberField {
+                    scope: root.index;
                     label: @tr("Output power");
                     unit: "%";
                     refuse-outside: true;
@@ -738,6 +739,7 @@ export component FansPage inherits Rectangle {
                     }
 
                     target-field := NumberField {
+                        scope: root.index;
                         label: @tr("Temperature");
                         unit: Units.temperature-unit;
                         refuse-outside: true;
@@ -805,6 +807,7 @@ export component FansPage inherits Rectangle {
                     }
 
                     factor-p := NumberField {
+                        scope: root.index;
                         label: @tr("Factor P");
                         refuse-outside: true;
                         value: root.fan.p;
@@ -820,6 +823,7 @@ export component FansPage inherits Rectangle {
                     }
 
                     factor-i := NumberField {
+                        scope: root.index;
                         label: @tr("Factor I");
                         refuse-outside: true;
                         value: root.fan.i;
@@ -835,6 +839,7 @@ export component FansPage inherits Rectangle {
                     }
 
                     factor-d := NumberField {
+                        scope: root.index;
                         label: @tr("Factor D");
                         refuse-outside: true;
                         value: root.fan.d;
@@ -855,6 +860,7 @@ export component FansPage inherits Rectangle {
                     }
 
                     reset-field := NumberField {
+                        scope: root.index;
                         label: @tr("D reset time");
                         unit: "s";
                         refuse-outside: true;
@@ -879,6 +885,7 @@ export component FansPage inherits Rectangle {
                     }
 
                     hysteresis-field := NumberField {
+                        scope: root.index;
                         label: @tr("Hysteresis, K");
                         unit: "K";
                         refuse-outside: true;
@@ -1128,6 +1135,7 @@ export component FansPage inherits Rectangle {
                             }
 
                             startup-field := NumberField {
+                                scope: root.index;
                                 label: @tr("Startup temperature");
                                 unit: Units.temperature-unit;
                                 refuse-outside: true;
@@ -1192,6 +1200,7 @@ export component FansPage inherits Rectangle {
                                 }
 
                                 auto-from-field := NumberField {
+                                    scope: root.index;
                                     label: @tr("Minimum temperature");
                                     unit: Units.temperature-unit;
                                     refuse-outside: true;
@@ -1220,6 +1229,7 @@ export component FansPage inherits Rectangle {
                                 }
 
                                 auto-to-field := NumberField {
+                                    scope: root.index;
                                     label: @tr("Maximum temperature");
                                     unit: Units.temperature-unit;
                                     refuse-outside: true;
@@ -1249,6 +1259,7 @@ export component FansPage inherits Rectangle {
                                 }
 
                                 auto-low-field := NumberField {
+                                    scope: root.index;
                                     label: @tr("Minimum power in %");
                                     unit: "%";
                                     refuse-outside: true;
@@ -1270,6 +1281,7 @@ export component FansPage inherits Rectangle {
                                 }
 
                                 auto-high-field := NumberField {
+                                    scope: root.index;
                                     label: @tr("Maximum power in %");
                                     unit: "%";
                                     refuse-outside: true;
@@ -1325,6 +1337,7 @@ export component FansPage inherits Rectangle {
                             }
 
                             point-temperature := NumberField {
+                                scope: root.index * 100 + Octo.curve-selected;
                                 label: @tr("Temperature");
                                 unit: Units.temperature-unit;
                                 refuse-outside: true;
@@ -1352,6 +1365,7 @@ export component FansPage inherits Rectangle {
                             }
 
                             point-power := NumberField {
+                                scope: root.index * 100 + Octo.curve-selected;
                                 label: @tr("Controller output");
                                 unit: "%";
                                 refuse-outside: true;
@@ -1439,6 +1453,7 @@ export component FansPage inherits Rectangle {
                 }
             }
             if root.fan.mode < 3 && root.override-open && !Octo.picking-override: override-list := PropList {
+                scope: root.index;
                 height: self.needed;
                 settings: Octo.override-settings;
                 label-width: 200px;
@@ -1486,6 +1501,7 @@ export component FansPage inherits Rectangle {
                 }
 
                 name-field := TextField {
+                    scope: root.index;
                     label: @tr("Name");
                     value: root.fan.name;
                     max-length: 23;
@@ -1516,6 +1532,7 @@ export component FansPage inherits Rectangle {
                 }
 
                 chart-field := NumberField {
+                    scope: root.index;
                     label: @tr("Top of the speed scale");
                     unit: "rpm";
                     refuse-outside: true;
@@ -1553,6 +1570,7 @@ export component FansPage inherits Rectangle {
                 }
 
                 min-field := NumberField {
+                    scope: root.index;
                     label: @tr("Minimum power in %");
                     unit: "%";
                     refuse-outside: true;
@@ -1577,6 +1595,7 @@ export component FansPage inherits Rectangle {
                 }
 
                 max-field := NumberField {
+                    scope: root.index;
                     label: @tr("Maximum power");
                     unit: "%";
                     refuse-outside: true;
@@ -1660,6 +1679,7 @@ export component FansPage inherits Rectangle {
                 }
 
                 fallback-field := NumberField {
+                    scope: root.index;
                     label: @tr("Fallback power in %");
                     unit: "%";
                     refuse-outside: true;

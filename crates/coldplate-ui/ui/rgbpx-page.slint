@@ -335,6 +335,7 @@ export component RgbpxPage inherits Rectangle {
                                 text: @tr("Keep It");
                                 clicked => {
                                     Octo.picking-override = false;
+                                    Octo.stop-picking-override();
                                 }
                             }
 
@@ -401,6 +402,7 @@ export component RgbpxPage inherits Rectangle {
                 }
 
                 if Octo.led-selected >= 0: led-list := PropList {
+                    scope: Octo.led-selected;
                     height: self.needed;
                     settings: Octo.led-settings;
                     label-width: 200px;

@@ -1929,6 +1929,15 @@ impl Reader {
             shared.done = 0;
             shared.reading = None;
             shared.texts = texts;
+            shared.resting.retain(|dir, _| {
+                let name = |chips: &[ChipFiles]| {
+                    chips
+                        .iter()
+                        .find(|chip| chip.dir == *dir)
+                        .map(|chip| chip.name.clone())
+                };
+                name(&old).is_some_and(|before| Some(before) == name(&self.chips))
+            });
             self.link.1.notify_all();
             shared.generation
         };

@@ -9,6 +9,8 @@ use std::io::{self, BufRead, BufReader, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -473,7 +475,9 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
                 settings = hex::decode(&report);
                 None
             }
-            Event::Names { report } if settings.is_some() => hex::decode(&report),
+            Event::Names { report } if settings.is_some() && !serial.is_empty() => {
+                hex::decode(&report)
+            }
             _ => None,
         })?;
         let settings = Settings::from_report(&settings.unwrap_or_default())?;
@@ -594,12 +598,21 @@ fn finish_write(device: &mut Octo, save: bool) -> CommandResult {
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
     }
-    print(&format!(
+    let told = print(&format!(
         "Written and read back. Saving in {:.1} s.\n",
         SAVE_DELAY.as_secs_f32()
-    ))?;
-    thread::sleep(SAVE_DELAY);
-    device.save()?;
+    ));
+    save_after(SAVE_DELAY, told, || Ok(device.save()?))
+}
+
+fn save_after(
+    wait: Duration,
+    told: CommandResult,
+    save: impl FnOnce() -> CommandResult,
+) -> CommandResult {
+    thread::sleep(wait);
+    save()?;
+    told?;
     print("Saved.\n")
 }
 
@@ -1589,10 +1602,11 @@ fn override_fans(
         pumps.check_on(&mut device, &settings, &overridden)?;
     }
     let bulk = open_bulk(&device)?;
-    for second in 1..=seconds {
-        if second == 1 || !once {
-            bulk.send_overrides(&overrides)?;
-        }
+    let stop = Arc::new(AtomicBool::new(false));
+    for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
+        signal_hook::flag::register(signal, Arc::clone(&stop))?;
+    }
+    let mut watch = |second: u32| -> CommandResult {
         let status = device.read_status(STATUS_TIMEOUT)?;
         let fans: Vec<String> = Fan::all()
             .filter(|fan| overrides[fan.index()] != Override::NONE)
@@ -1606,12 +1620,41 @@ fn override_fans(
                 )
             })
             .collect();
-        print(&format!("{second:3} s  {}\n", fans.join("  ")))?;
-    }
+        print(&format!("{second:3} s  {}\n", fans.join("  ")))
+    };
+    hold_overrides(
+        &overrides,
+        (seconds, once, keep),
+        &stop,
+        &mut |packet| Ok(bulk.send_overrides(packet)?),
+        &mut watch,
+    )
+}
+
+fn hold_overrides(
+    overrides: &[Override; OVERRIDE_CHANNELS],
+    (seconds, once, keep): (u32, bool, bool),
+    stop: &AtomicBool,
+    send: &mut dyn FnMut(&[Override; OVERRIDE_CHANNELS]) -> CommandResult,
+    watch: &mut dyn FnMut(u32) -> CommandResult,
+) -> CommandResult {
+    let mut hold = || -> CommandResult {
+        for second in 1..=seconds {
+            if stop.load(Ordering::Relaxed) {
+                break;
+            }
+            if second == 1 || !once {
+                send(overrides)?;
+            }
+            watch(second)?;
+        }
+        Ok(())
+    };
+    let held = hold();
     if !keep {
-        bulk.send_overrides(&[Override::NONE; OVERRIDE_CHANNELS])?;
+        send(&[Override::NONE; OVERRIDE_CHANNELS])?;
     }
-    Ok(())
+    held
 }
 
 fn dump(dir: &Path) -> CommandResult {
@@ -1823,5 +1866,87 @@ mod tests {
         assert!(!report.contains("39302a00"), "{report}");
         assert!(report.contains("Feature report 0x02"), "{report}");
         assert!(report.contains("Serial number: #####-#####"), "{report}");
+    }
+
+    #[test]
+    fn an_override_is_taken_back_however_the_hold_ends_unless_it_is_kept() {
+        let none = [Override::NONE; OVERRIDE_CHANNELS];
+        let mut held = none;
+        held[7].output_offset = 1000;
+        for keep in [false, true] {
+            let mut sent = Vec::new();
+            let result = hold_overrides(
+                &held,
+                (10, false, keep),
+                &AtomicBool::new(false),
+                &mut |packet| {
+                    sent.push(*packet);
+                    Ok(())
+                },
+                &mut |second| match second {
+                    2 => Err("no status report".into()),
+                    _ => Ok(()),
+                },
+            );
+            assert!(result.is_err());
+            let expected = if keep {
+                vec![held, held]
+            } else {
+                vec![held, held, none]
+            };
+            assert_eq!(sent, expected);
+        }
+
+        let mut sent = Vec::new();
+        hold_overrides(
+            &held,
+            (10, false, false),
+            &AtomicBool::new(true),
+            &mut |packet| {
+                sent.push(*packet);
+                Ok(())
+            },
+            &mut |_| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(sent, [none], "stopped by a signal");
+    }
+
+    #[test]
+    fn the_save_is_sent_when_the_line_before_it_could_not_be_printed() {
+        let mut saved = false;
+        let result = save_after(Duration::ZERO, Err(OutputClosed.into()), || {
+            saved = true;
+            Ok(())
+        });
+        assert!(saved);
+        assert!(result.is_err_and(|error| error.is::<OutputClosed>()));
+    }
+
+    #[test]
+    fn settings_and_names_without_a_serial_number_are_not_taken_for_a_device() {
+        let mut settings = vec![0u8; SETTINGS_REPORT_LEN];
+        settings[0] = SETTINGS_REPORT_ID;
+        settings[2] = 2;
+        seal_report(&mut settings);
+        let mut names = vec![0u8; NAMES_REPORT_LEN];
+        names[0] = NAMES_REPORT_ID;
+        seal_report(&mut names);
+        let mut answers = Vec::new();
+        for event in [
+            Event::Settings {
+                report: hex::encode(&settings),
+            },
+            Event::Names {
+                report: hex::encode(&names),
+            },
+        ] {
+            write_message(&mut answers, &event).unwrap();
+        }
+        let mut service = Service {
+            reader: Cursor::new(answers),
+            writer: Vec::new(),
+        };
+        assert!(service.device().is_err());
     }
 }

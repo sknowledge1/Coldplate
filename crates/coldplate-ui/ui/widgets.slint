@@ -905,8 +905,10 @@ export component NumberField inherits Rectangle {
     in property <bool> refuse-outside;
     in property <string> label;
     in property <string> unit;
+    in property <int> scope;
     callback edited(value: int);
     property <bool> typing;
+    property <int> drafted;
 
     pure function shown(raw: int) -> string {
         return (raw / root.scale).to-fixed(root.decimals);
@@ -920,7 +922,7 @@ export component NumberField inherits Rectangle {
         root.submit(raw);
     }
     function commit() {
-        if input.text != root.shown(root.value) {
+        if input.text != root.shown(root.value) && (!root.typing || root.drafted == root.scope) {
             let typed = Numbers.typed(input.text, root.scale, root.decimals, root.minimum, root.maximum, root.refuse-outside);
             if typed.taken {
                 root.edited(typed.raw);
@@ -970,6 +972,10 @@ export component NumberField inherits Rectangle {
             input.text = root.shown(root.value);
         }
     }
+    changed scope => {
+        root.typing = false;
+        input.text = root.shown(root.value);
+    }
 
     input := TextInput {
         x: 6px;
@@ -986,6 +992,7 @@ export component NumberField inherits Rectangle {
         accessible-role: none;
         edited => {
             root.typing = true;
+            root.drafted = root.scope;
         }
         key-pressed(event) => {
             if event.modifiers.control || event.modifiers.alt || event.modifiers.meta {
@@ -1041,7 +1048,7 @@ export component NumberField inherits Rectangle {
         up := TouchArea {
             enabled: root.enabled;
             clicked => {
-                root.submit(root.value + root.step);
+                root.stepped(root.value + root.step);
             }
         }
     }
@@ -1062,7 +1069,7 @@ export component NumberField inherits Rectangle {
         down := TouchArea {
             enabled: root.enabled;
             clicked => {
-                root.submit(root.value - root.step);
+                root.stepped(root.value - root.step);
             }
         }
     }
@@ -1074,15 +1081,20 @@ export component TextField inherits Rectangle {
     in property <bool> live;
     in property <int> max-length: 0;
     in property <string> label;
+    in property <int> scope;
     callback edited(text: string);
+    callback left();
+    property <bool> typing;
+    property <int> drafted;
 
     function commit() {
         if root.live {
             return;
         }
-        if input.text != root.value {
+        if root.typing && root.drafted == root.scope && input.text != root.value {
             root.edited(input.text);
         }
+        root.typing = false;
         input.text = root.value;
     }
 
@@ -1098,9 +1110,13 @@ export component TextField inherits Rectangle {
         input.text = root.value;
     }
     changed value => {
-        if !input.has-focus {
+        if !input.has-focus || !root.typing {
             input.text = root.value;
         }
+    }
+    changed scope => {
+        root.typing = false;
+        input.text = root.value;
     }
 
     input := TextInput {
@@ -1108,6 +1124,8 @@ export component TextField inherits Rectangle {
             if root.max-length > 0 && self.text.character-count > root.max-length {
                 self.text = TextLimit.clip(self.text, root.max-length);
             }
+            root.typing = true;
+            root.drafted = root.scope;
             if root.live {
                 root.edited(self.text);
             }
@@ -1125,6 +1143,7 @@ export component TextField inherits Rectangle {
         accessible-label: root.label;
         key-pressed(event) => {
             if event.text == Key.Escape && !root.live && self.text != root.value {
+                root.typing = false;
                 self.text = root.value;
                 return accept;
             }
@@ -1137,6 +1156,7 @@ export component TextField inherits Rectangle {
         changed has-focus => {
             if !self.has-focus {
                 root.commit();
+                root.left();
             }
         }
     }

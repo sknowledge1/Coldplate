@@ -5839,6 +5839,10 @@ msgstr "Das ist keine Anfrage: {0}"
 msgid "That is not a stretch of the log."
 msgstr "Das ist kein Zeitraum der Aufzeichnung."
 
+#: crates/coldplate-ui/src/controller.rs
+msgid "The Coldplate service did not start."
+msgstr "Der Coldplate-Dienst ist nicht gestartet."
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "The Coldplate service feeds software sensors, writes the data logs, and runs virtual sensors, output actions and global profiles. Fans keep following their curves on the device itself; only values that come from this computer need the service."
 msgstr "Der Coldplate-Dienst speist Softwaresensoren, schreibt die Aufzeichnungen und betreibt virtuelle Sensoren, Ausgabeaktionen und globale Profile. Lüfter folgen ihren Kurven weiterhin auf dem Gerät selbst; nur Werte, die von diesem Computer kommen, brauchen den Dienst."
@@ -6093,6 +6097,16 @@ msgstr "Die Datei ist keine Coldplate-Seite: {0}"
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "The file is replaced each time, so it always holds the newest values only."
 msgstr "Die Datei wird jedes Mal ersetzt und enthält daher immer nur die neuesten Werte."
+
+#. {0} is a file
+#: crates/coldplate-ui/src/controller/pages.rs
+msgid "The file with the overview pages cannot be read, so the pages start out empty. It is kept unchanged as {0}."
+msgstr "Die Datei mit den Übersichtsseiten kann nicht gelesen werden, daher beginnen die Seiten leer. Sie bleibt unverändert als {0} erhalten."
+
+#. {0} is a file, {1} is what the system said went wrong
+#: crates/coldplate-ui/src/controller/pages.rs
+msgid "The file with the overview pages, {0}, cannot be read, and no copy of it could be kept: {1}. It is replaced when a page is changed."
+msgstr "Die Datei mit den Übersichtsseiten, {0}, kann nicht gelesen werden, und es ließ sich keine Kopie davon aufbewahren: {1}. Sie wird ersetzt, sobald eine Seite geändert wird."
 
 #: crates/coldplate-engine/src/session.rs
 msgid "The first four global profiles stay."

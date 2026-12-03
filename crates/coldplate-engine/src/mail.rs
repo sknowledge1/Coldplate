@@ -312,9 +312,15 @@ pub fn deliver(
         }
         let methods = abilities
             .iter()
-            .find_map(|ability| ability.strip_prefix("AUTH "))
+            .find_map(|ability| {
+                let (word, methods) = ability.split_once(' ')?;
+                word.eq_ignore_ascii_case("AUTH").then_some(methods)
+            })
             .unwrap_or("PLAIN");
-        if methods.split(' ').any(|method| method == "PLAIN") {
+        if methods
+            .split(' ')
+            .any(|method| method.eq_ignore_ascii_case("PLAIN"))
+        {
             let secret = format!("\0{}\0{}", account.user, account.password);
             command(
                 stream,

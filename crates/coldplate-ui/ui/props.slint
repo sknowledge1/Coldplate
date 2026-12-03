@@ -311,6 +311,7 @@ export component PropLine inherits Rectangle {
     in property <PropRow> setting;
     in property <length> label-width: 130px;
     in property <bool> enabled: true;
+    in property <int> scope;
     in-out property <string> open-colour;
     callback set(key: string, value: string);
 
@@ -352,6 +353,7 @@ export component PropLine inherits Rectangle {
         wrap: word-wrap;
     }
     if setting.kind == 1: prop-number := NumberField {
+        scope: root.scope;
         x: root.at;
         y: 0px;
         width: 100px;
@@ -368,6 +370,7 @@ export component PropLine inherits Rectangle {
         }
     }
     if setting.kind == 2: prop-text := TextField {
+        scope: root.scope;
         x: root.at;
         y: 0px;
         width: parent.width - root.at;
@@ -436,6 +439,7 @@ export component PropLine inherits Rectangle {
         }
 
         prop-colour := TextField {
+            scope: root.scope;
             x: 34px;
             y: 0px;
             width: 90px;
@@ -763,6 +767,7 @@ export component PropList inherits Rectangle {
     in property <[PropRow]> settings;
     in property <length> label-width: 130px;
     in property <bool> enabled: true;
+    in property <int> scope;
     out property <length> needed: rows.preferred-height;
     callback set(key: string, value: string);
     property <string> open-colour;
@@ -777,6 +782,7 @@ export component PropList inherits Rectangle {
                 setting: setting;
                 label-width: root.label-width;
                 enabled: root.enabled;
+                scope: root.scope;
                 open-colour <=> root.open-colour;
                 set(key, value) => {
                     root.set(key, value);

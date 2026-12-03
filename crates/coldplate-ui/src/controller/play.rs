@@ -897,6 +897,8 @@ impl Controller {
             return;
         };
         let play = window.global::<Play>();
+        self.play.picking = None;
+        play.set_picking(false);
         match kind {
             0 => {
                 let taken: Vec<&str> = self
@@ -971,6 +973,8 @@ impl Controller {
             return;
         };
         let play = window.global::<Play>();
+        self.play.picking = None;
+        play.set_picking(false);
         match kind {
             0 => {
                 let Some(index) = self.selected_input() else {

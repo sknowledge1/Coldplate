@@ -72,6 +72,7 @@ pub struct Runtime {
     action_states: Vec<ActionState>,
     rule_since: Vec<Vec<Option<u64>>>,
     rounds_from: Option<u64>,
+    seen: Option<u64>,
 }
 
 impl Runtime {
@@ -95,7 +96,26 @@ impl Runtime {
                 .map(|rule| vec![None; rule.conditions.len()])
                 .collect(),
             rounds_from: None,
+            seen: None,
         }
+    }
+
+    fn follow_clock(&mut self, time: u64) {
+        let back = self
+            .seen
+            .replace(time)
+            .map_or(0, |seen| seen.saturating_sub(time));
+        if back == 0 {
+            return;
+        }
+        let earlier = |at: &mut Option<u64>| *at = at.map(|at| at.saturating_sub(back));
+        for state in &mut self.action_states {
+            earlier(&mut state.high_since);
+            earlier(&mut state.ran_at);
+            earlier(&mut state.last_run);
+        }
+        self.rule_since.iter_mut().flatten().for_each(earlier);
+        earlier(&mut self.rounds_from);
     }
 
     pub fn restart_sensors(&mut self, play: &Automation) {
@@ -145,6 +165,7 @@ impl Runtime {
         if old.profiles == new.profiles {
             next.rounds_from = self.rounds_from;
         }
+        next.seen = self.seen;
         next
     }
 
@@ -202,6 +223,7 @@ impl Runtime {
         held: bool,
         alerts_wait: bool,
     ) -> Vec<(usize, f64)> {
+        self.follow_clock(time);
         let mut due = Vec::new();
         for (index, action) in actions.iter().enumerate() {
             let (Some(runner), Some(state)) = (
@@ -324,6 +346,7 @@ impl Runtime {
         read: &dyn Fn(&str) -> Option<f64>,
         processes: &HashSet<String>,
     ) -> (Option<u8>, Vec<Option<bool>>) {
+        self.follow_clock(time);
         if !profiles.automatic {
             return (None, vec![None; profiles.rules.len()]);
         }

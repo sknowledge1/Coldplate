@@ -323,6 +323,8 @@ component Block inherits Rectangle {
             value: port.value;
             edited(text) => {
                 Play.set-port(block.id, index, text);
+            }
+            left => {
                 root.edited-port = -1;
             }
         }

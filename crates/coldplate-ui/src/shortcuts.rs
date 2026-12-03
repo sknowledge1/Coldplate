@@ -276,6 +276,7 @@ pub fn install(window: &slint::Window, heard: impl Fn(Heard) + 'static) {
                 observer(event);
             }
         });
+        crate::taskbar::heard(window, event);
         let wanted = SCALE.with(Cell::get);
         let system = window
             .with_winit_window(|winit| winit.scale_factor() as f32)

@@ -1219,7 +1219,9 @@ impl Runner {
                 | Kind::Average { seconds }
                 | Kind::Trend { seconds }
                 | Kind::LowPass { seconds, .. } => {
-                    memory.past.push_back(a);
+                    if a.is_finite() {
+                        memory.past.push_back(a);
+                    }
                     let span = match block.kind {
                         Kind::Trend { .. } | Kind::LowPass { .. } => (*seconds).max(1),
                         _ => (*seconds).max(2),
@@ -1228,6 +1230,7 @@ impl Runner {
                         memory.past.pop_front();
                     }
                     match &block.kind {
+                        _ if memory.past.is_empty() => f64::NAN,
                         Kind::Peak { .. } => memory.past.iter().copied().fold(f64::MIN, f64::max),
                         Kind::Lowest { .. } => memory.past.iter().copied().fold(f64::MAX, f64::min),
                         Kind::Average { .. } => {
@@ -1266,7 +1269,7 @@ impl Runner {
                     }
                 }
                 Kind::Memory => {
-                    if high(b) || !memory.started {
+                    if a.is_finite() && (high(b) || memory.held.is_none()) {
                         memory.held = Some(a);
                     }
                     memory.held.unwrap_or(0.0)
@@ -1275,7 +1278,7 @@ impl Runner {
                     if memory.held.is_none() {
                         memory.held = world.stored(block.id);
                     }
-                    if high(input(1)) && memory.held != Some(a) {
+                    if high(input(1)) && a.is_finite() && memory.held != Some(a) {
                         memory.held = Some(a);
                         world.store(block.id, a);
                     }

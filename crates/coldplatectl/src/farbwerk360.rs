@@ -3,13 +3,12 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::thread;
 
 use clap::Subcommand;
 use coldplate_device::farbwerk360::{Farbwerk360, SAVE_DELAY};
 use coldplate_proto::farbwerk360::{Controller, Difference, Setting, Settings};
 
-use crate::{Access, CommandResult, STATUS_TIMEOUT, print, save_file};
+use crate::{Access, CommandResult, STATUS_TIMEOUT, print, save_after, save_file};
 
 const UNTESTED: &str = "Coldplate's farbwerk 360 support is not yet tested on real hardware.\n";
 
@@ -186,13 +185,11 @@ fn write_and_save(device: &mut Farbwerk360, settings: &Settings, save: bool) -> 
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
     }
-    print(&format!(
+    let told = print(&format!(
         "Written and read back. Saving in {:.1} s.\n",
         SAVE_DELAY.as_secs_f32()
-    ))?;
-    thread::sleep(SAVE_DELAY);
-    device.save()?;
-    print("Saved.\n")
+    ));
+    save_after(SAVE_DELAY, told, || Ok(device.save()?))
 }
 
 fn set(changes: &[String], save: bool) -> CommandResult {

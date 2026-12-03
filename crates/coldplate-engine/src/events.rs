@@ -74,10 +74,11 @@ impl EventLog {
             fs::create_dir_all(folder)?;
         }
         if fs::metadata(path).is_ok_and(|file| file.len() > MOST_BYTES) {
-            let text = fs::read_to_string(path)?;
+            let text = fs::read(path)?;
             let middle = text.len() / 2;
             let cut = text[middle..]
-                .find('\n')
+                .iter()
+                .position(|byte| *byte == b'\n')
                 .map_or(text.len(), |at| middle + at + 1);
             fs::write(path, &text[cut..])?;
         }

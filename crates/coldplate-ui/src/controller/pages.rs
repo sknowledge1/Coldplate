@@ -186,6 +186,24 @@ impl PagesState {
                 }
             });
         let unreadable = matches!(parsed, Some(Err(_)));
+        let newer_notice = newer_notice.or_else(|| {
+            let path = path.as_deref().filter(|_| unreadable)?;
+            let kept = path.with_extension("json.unreadable");
+            Some(match fs::copy(path, &kept) {
+                // i18n: {0} is a file
+                Ok(_) => trf(
+                    "The file with the overview pages cannot be read, so the pages start out \
+                     empty. It is kept unchanged as {0}.",
+                    &[&kept.display()],
+                ),
+                // i18n: {0} is a file, {1} is what the system said went wrong
+                Err(error) => trf(
+                    "The file with the overview pages, {0}, cannot be read, and no copy of it \
+                     could be kept: {1}. It is replaced when a page is changed.",
+                    &[&path.display(), &error],
+                ),
+            })
+        });
         let stored = parsed
             .and_then(Result::ok)
             .map(|file| file.pages)
@@ -1505,6 +1523,8 @@ impl Controller {
         if let Some(window) = self.window.upgrade() {
             window.global::<Pages>().set_current(index as i32);
         }
+        self.apply_lock();
+        self.clear_selection();
         self.save_pages();
     }
 
@@ -1516,7 +1536,6 @@ impl Controller {
             return;
         }
         self.push_starter_page();
-        self.clear_selection();
         self.refresh_pages();
         if let Some(window) = self.window.upgrade() {
             window.set_page(crate::Page::Overview);

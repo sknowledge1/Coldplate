@@ -62,6 +62,12 @@ impl Controller {
         octo.set_import_offered(true);
     }
 
+    pub(super) fn refresh_import_offer(&mut self) {
+        if let Some(backup) = self.import_offer.take() {
+            self.offer_import(backup);
+        }
+    }
+
     pub(super) fn confirm_import(&mut self) {
         self.close_import();
         if let Some(backup) = self.import_offer.take() {

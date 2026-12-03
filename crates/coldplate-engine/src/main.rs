@@ -111,6 +111,7 @@ fn run(
         .ok_or("cannot tell where the configuration file is: HOME is not set")?;
     let config = Config::load_or_default(&config_path)?;
     i18n::set_language(i18n::language_for(&config.service.language));
+    let mut watch = package::Watch::new();
     if let Some(look) = package::Look::now()
         && !look.standing().may_drive()
     {
@@ -195,7 +196,6 @@ fn run(
         }
     });
     let desktop = Desktop::start(&ask, finish);
-    let mut watch = package::Watch::new();
     Service::new(session, sensors, commands, stop)
         .with_hotkeys(keys)
         .with_desktop(desktop)

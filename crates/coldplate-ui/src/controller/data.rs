@@ -1246,7 +1246,17 @@ impl Controller {
             points,
             replaces,
         };
-        self.send(request, Awaiting::Other);
+        self.send(request, Awaiting::Query(self.data.query));
+    }
+
+    pub(super) fn forget_queries(&mut self) {
+        self.data.page_queries.clear();
+        self.data.asked.clear();
+    }
+
+    pub(super) fn query_refused(&mut self, query: u32) {
+        self.data.page_queries.remove(&query);
+        self.data.asked.remove(&query);
     }
 
     pub(super) fn query_log(&mut self) {
@@ -2112,15 +2122,18 @@ impl Controller {
                 self.data.next_page_query =
                     PAGE_QUERIES + (query - PAGE_QUERIES + 1) % PAGE_QUERIES;
                 self.data.page_queries.insert(query, (name.clone(), index));
-                requests.push(Request::QueryLog {
+                requests.push((
                     query,
-                    log: series.log.clone(),
-                    values: vec![series.value.clone()],
-                    from,
-                    to,
-                    points: 400,
-                    replaces: None,
-                });
+                    Request::QueryLog {
+                        query,
+                        log: series.log.clone(),
+                        values: vec![series.value.clone()],
+                        from,
+                        to,
+                        points: 400,
+                        replaces: None,
+                    },
+                ));
             }
             let kept = self
                 .data
@@ -2133,8 +2146,8 @@ impl Controller {
                 *slot = old;
             }
             self.data.page_data.insert(name.clone(), (end, read));
-            for request in requests {
-                self.send(request, Awaiting::Other);
+            for (query, request) in requests {
+                self.send(request, Awaiting::Query(query));
             }
         }
     }

@@ -160,6 +160,7 @@ impl Controller {
             "scale-clear" => over.scale_source.clear(),
             "reset" => over = FanOverride::default(),
             "input-source" | "output-source" | "scale-source" => {
+                self.rgbpx.picking = false;
                 self.override_pick = ["input-source", "output-source", "scale-source"]
                     .iter()
                     .position(|known| *known == key);

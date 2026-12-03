@@ -599,7 +599,9 @@ impl Service {
             Err(DeviceError::Io(error)) if error.kind() == io::ErrorKind::ResourceBusy => {
                 let by_coldplate = coldplate_device::hidraw::held_by_coldplate(&error);
                 let reason = coldplate_ipc::package::held_elsewhere(by_coldplate);
-                if by_coldplate && self.session.stand_by(true) {
+                if !by_coldplate {
+                    self.session.stand_by(false);
+                } else if self.session.stand_by(true) {
                     // i18n: a line of the event log; {0} says which Coldplate holds the device
                     self.session.note(&trf(
                         "{0}. This service waits, and leaves the device, the automation and the exports to it.",
@@ -636,16 +638,14 @@ impl Service {
             return;
         };
         match port.octo.read_status_report(POLL) {
-            Ok(report) => {
-                if report.len() >= STATUS_REPORT_LEN && report[0] == STATUS_REPORT_ID {
-                    self.last_status = Instant::now();
-                    self.sample(Some(&report));
-                    if self.session.take_reopen() {
-                        self.reopen();
-                    }
+            Ok(report) if report.len() >= STATUS_REPORT_LEN && report[0] == STATUS_REPORT_ID => {
+                self.last_status = Instant::now();
+                self.sample(Some(&report));
+                if self.session.take_reopen() {
+                    self.reopen();
                 }
             }
-            Err(DeviceError::NoStatus) => {
+            Ok(_) | Err(DeviceError::NoStatus) => {
                 if self.last_status.elapsed() > STATUS_TIMEOUT {
                     // i18n: why the device is gone, after "Lost the OCTO:"
                     self.lose_device(&tr("it stopped sending status reports"));

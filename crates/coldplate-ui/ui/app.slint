@@ -208,6 +208,7 @@ export component AppWindow inherits Window {
     in property <bool> desktop-mode;
     changed page => {
         Play.selection-changed();
+        Octo.stop-picking-override();
     }
 
     in-out property <bool> nav-open: true;

@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use coldplate_ipc::{Event, Request, read_message, write_message};
 
@@ -15,6 +15,7 @@ use coldplate_ipc::{Event, Request, read_message, write_message};
 pub enum Incoming {
     Connected,
     Disconnected,
+    NotStarted,
     Event(Event),
 }
 
@@ -54,6 +55,7 @@ impl Backend for Client {
 }
 
 const RETRY_INTERVAL: Duration = Duration::from_millis(700);
+const START_PATIENCE: Duration = Duration::from_secs(15);
 
 pub fn start(deliver: Deliver) -> Client {
     let (requests, queue) = mpsc::channel();
@@ -70,9 +72,11 @@ fn run(queue: &Receiver<Request>, deliver: &Deliver, wish: &Arc<Mutex<Wish>>) {
     };
     let mut launched = false;
     let mut helper: Option<Child> = None;
+    let mut awaited: Option<Instant> = None;
     loop {
         match UnixStream::connect(&path) {
             Ok(stream) => {
+                awaited = None;
                 if let Some(mut child) = helper.take() {
                     let _ = child.kill();
                     let _ = child.wait();
@@ -89,6 +93,11 @@ fn run(queue: &Receiver<Request>, deliver: &Deliver, wish: &Arc<Mutex<Wish>>) {
                 if let Some(safe_mode) = start {
                     launched = true;
                     helper = launch_service(safe_mode);
+                    awaited = Some(Instant::now() + START_PATIENCE);
+                }
+                if awaited.is_some_and(|until| Instant::now() >= until) {
+                    awaited = None;
+                    deliver(Incoming::NotStarted);
                 }
                 if let Some(child) = &mut helper
                     && matches!(child.try_wait(), Ok(Some(_)))
