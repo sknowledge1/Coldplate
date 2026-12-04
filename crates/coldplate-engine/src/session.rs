@@ -37,6 +37,10 @@ use crate::play::Runtime;
 use crate::profiles::{self, PROFILE_COUNT, ProfileStore};
 use crate::state::{AlarmsOff, State};
 
+mod asks;
+
+pub use asks::{Ask, Asked};
+
 pub const EXPORT_THREAD: &str = "coldplate-export";
 pub const LOG_READ_THREAD: &str = "coldplate-log-read";
 const HISTORY_LEN: usize = 900;
@@ -178,6 +182,8 @@ pub struct Session {
     foreign_noted: Option<Instant>,
     exporting: Vec<(std::path::PathBuf, std::thread::JoinHandle<io::Result<()>>)>,
     reads: LogReads,
+    web_shown: (Vec<String>, Option<String>),
+    web_told: Option<Event>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -662,6 +668,8 @@ impl Session {
             foreign_noted: None,
             exporting: Vec::new(),
             reads: LogReads::default(),
+            web_shown: (Vec::new(), None),
+            web_told: None,
         };
         session.remember_software_units(Instant::now());
         session.note_old_scale_uses();
@@ -1898,6 +1906,14 @@ impl Session {
         }
         settings.start_delay = settings.start_delay.min(coldplate_ipc::MOST_START_DELAY);
         settings.wake_hold = settings.wake_hold.min(coldplate_ipc::MOST_WAKE_HOLD);
+        if settings.web.port < coldplate_ipc::LOWEST_WEB_PORT {
+            // i18n: {0} and {1} are the lowest and the highest port number
+            return Outcome::failed(trf(
+                "The port has to be between {0} and {1}.",
+                &[&coldplate_ipc::LOWEST_WEB_PORT, &u16::MAX],
+            ));
+        }
+        let web_changed = settings.web != self.config.service.web;
         let filters = &mut settings.audio.filters;
         let ids: HashSet<u32> = filters.iter().map(|filter| filter.id).collect();
         if filters.len() > MOST_OF_A_KIND
@@ -1951,7 +1967,14 @@ impl Session {
         if after.outputs && !before.outputs {
             self.runtime.restart_actions(&self.config.play);
         }
-        Outcome::done(vec![self.service_event()])
+        let mut events = vec![self.service_event()];
+        if web_changed {
+            if !self.config.service.web.on {
+                self.web_shown = (Vec::new(), None);
+            }
+            events.push(self.web_event());
+        }
+        Outcome::done(events)
     }
 
     fn set_accounts(&mut self, accounts: Accounts) -> Outcome {
@@ -2984,6 +3007,7 @@ impl Session {
             self.overrides_event(),
             self.service_event(),
             self.accounts_event(),
+            self.web_event(),
             Event::Devices {
                 devices: self.seen.clone(),
             },
@@ -3615,6 +3639,7 @@ impl Session {
                 Outcome::done(Vec::new())
             }
             Request::SetIcon { .. } => Outcome::done(Vec::new()),
+            Request::NewWebPassword => self.new_web_password(),
             Request::SetSoftwareSensor { sensor, source } => {
                 self.set_software_sensor(sensor, source, port, now)
             }
@@ -5206,6 +5231,7 @@ mod tests {
 
     use super::*;
     use crate::play::Clock;
+    use crate::{curve, fans};
 
     #[derive(Default)]
     struct FakeDoer {
@@ -8166,5 +8192,182 @@ mod tests {
         assert!(f.port.sent.last().unwrap()[0].is_some());
         assert!(f.session.take_reopen());
         assert!(!f.session.take_reopen(), "asked once");
+    }
+
+    fn ask(f: &mut Fixture, ask: Ask) -> Asked {
+        f.session.asked(ask, Some(&mut f.port), f.start)
+    }
+
+    fn web_set(name: &str, value: i32, alarm_now: bool) -> Ask {
+        Ask::Set {
+            name: name.into(),
+            value,
+            alarm_now,
+        }
+    }
+
+    #[test]
+    fn the_web_page_writes_a_fan_setting_and_a_curve_point_as_the_window_does() {
+        let mut f = fixture();
+        let fan = Fan::from_number(8).unwrap();
+        let power = Ask::Fan {
+            fan: 8,
+            key: "power".into(),
+            value: 500,
+        };
+        let asked = ask(&mut f, power);
+        assert_eq!(asked.outcome.reply, [Event::Done]);
+        assert_eq!(fan8_power(&f.port), 500);
+        assert_eq!(f.port.log, ["write settings"]);
+
+        let before = fans::curve_of(&f.port.settings, fan);
+        let point = Ask::CurvePoint {
+            fan: 8,
+            point: 0,
+            temperature: 99_999,
+            power: 99_999,
+        };
+        let asked = ask(&mut f, point);
+        assert_eq!(asked.outcome.reply, [Event::Done]);
+        let after = fans::curve_of(&f.port.settings, fan);
+        let at = asked.point.unwrap();
+        assert_eq!(after[at], (curve::HIGHEST, 10_000));
+        assert!(after.windows(2).all(|pair| pair[0].0 <= pair[1].0));
+        assert_eq!(after.len(), before.len());
+        assert_eq!(f.port.log, ["write settings", "write settings"]);
+    }
+
+    #[test]
+    fn the_web_page_is_refused_what_is_not_on_its_pages_and_nothing_reaches_the_device() {
+        let mut f = fixture();
+        let fan = |key: &str, value: i32| Ask::Fan {
+            fan: 8,
+            key: key.into(),
+            value,
+        };
+        let name = |slot: &str| Ask::Name {
+            slot: slot.into(),
+            name: "x".into(),
+        };
+        for asking in [
+            web_set("alarm.signal-output", 1, true),
+            web_set("alarm.sensor1", 1, true),
+            web_set("alarm.sensor1.limit", 100, true),
+            web_set("fan8.power", 500, true),
+            web_set("profile", 2, true),
+            fan("power", 10_001),
+            fan("no-such-setting", 1),
+            Ask::Fan {
+                fan: 9,
+                key: "power".into(),
+                value: 500,
+            },
+            name("led1"),
+            name("flow2"),
+            name("fan9"),
+            Ask::CurvePoint {
+                fan: 8,
+                point: 16,
+                temperature: 3000,
+                power: 5000,
+            },
+            Ask::MakeCurve {
+                fan: 8,
+                from: 4000,
+                to: 3000,
+                low: 2000,
+                high: 10_000,
+                shape: 0,
+            },
+            Ask::SwitchProfile {
+                profile: 5,
+                alarm_now: true,
+            },
+            Ask::SaveProfile { profile: 0 },
+            Ask::PutBack,
+        ] {
+            let asked = ask(&mut f, asking.clone());
+            assert!(
+                matches!(asked.outcome.reply.as_slice(), [Event::Failed { .. }]),
+                "{asking:?} was not refused"
+            );
+            assert!(asked.outcome.broadcast.is_empty(), "{asking:?}");
+            assert!(asked.question.is_empty(), "{asking:?}");
+        }
+        assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+            .unwrap();
+        assert!(
+            f.port.log.is_empty(),
+            "a refused ask must not lead to a save"
+        );
+    }
+
+    #[test]
+    fn a_web_change_that_would_raise_an_alarm_at_once_waits_for_the_answer() {
+        let mut f = fixture();
+        let sensor = TemperatureSensor::from_number(2).unwrap();
+        let offset = Setting::TemperatureOffset(sensor);
+        handle(&mut f, set("alarm.signal-output", 1));
+        handle(&mut f, set("alarm.sensor2.limit", 3500));
+        handle(&mut f, set("alarm.sensor2", 1));
+        let mut report = status_report();
+        report[0x3F..0x41].copy_from_slice(&3000_i16.to_be_bytes());
+        sample_report(&mut f, 1, &report);
+        let writes = f.port.log.len();
+        let risk = AlarmRisk::Temperature {
+            sensor,
+            reading: Some(4000),
+            limit: 3500,
+        }
+        .to_string();
+
+        let asked = ask(&mut f, web_set("sensor2.offset", 1000, false));
+        assert_eq!(asked.question, [risk]);
+        assert_eq!(asked.switches, None);
+        assert!(asked.outcome.reply.is_empty() && asked.outcome.broadcast.is_empty());
+        assert_eq!(f.port.log.len(), writes, "{:?}", f.port.log);
+        assert_eq!(f.port.settings.get(offset), 0);
+
+        let asked = ask(&mut f, web_set("sensor2.offset", 400, false));
+        assert!(asked.question.is_empty(), "{asked:?}");
+        assert_eq!(f.port.settings.get(offset), 400);
+
+        let asked = ask(&mut f, web_set("sensor2.offset", 1000, true));
+        assert_eq!(asked.outcome.reply, [Event::Done]);
+        assert_eq!(f.port.settings.get(offset), 1000);
+    }
+
+    #[test]
+    fn a_web_profile_switch_that_would_act_on_the_signal_output_waits_for_the_answer() {
+        let mut f = fixture();
+        let active = f.port.settings.get(Setting::ActiveProfile);
+        let other: u8 = if active == 2 { 3 } else { 2 };
+        handle(&mut f, set("alarm.signal-output", 1));
+        handle(&mut f, set("alarm.sensor2", 1));
+        handle(&mut f, Request::SaveProfile { profile: other });
+        handle(&mut f, set("alarm.sensor2", 0));
+        let mut report = status_report();
+        report[0x3F..0x41].copy_from_slice(&0x7FFFu16.to_be_bytes());
+        sample_report(&mut f, 1, &report);
+        let writes = f.port.log.len();
+
+        let switch = |alarm_now| Ask::SwitchProfile {
+            profile: other,
+            alarm_now,
+        };
+        let asked = ask(&mut f, switch(false));
+        assert_eq!(asked.question.len(), 1, "{asked:?}");
+        assert_eq!(asked.switches, Some(other));
+        assert_eq!(f.port.log.len(), writes, "{:?}", f.port.log);
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), active);
+
+        let asked = ask(&mut f, switch(true));
+        assert!(asked.outcome.reply.contains(&Event::Done), "{asked:?}");
+        assert_eq!(
+            f.port.settings.get(Setting::ActiveProfile),
+            i32::from(other)
+        );
     }
 }

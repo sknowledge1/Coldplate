@@ -27,6 +27,7 @@ For the OCTO. What each setting does on the device is measured in
 | Service (`coldplated`) | Measures temperatures, processor load and frequency, graphics cards, memory, drives, network, fans and power (AMD, Intel and NVIDIA). Feeds chosen values to the device's software sensors. Parts can be switched off. |
 | Data logs | Any number, each with its own values, interval and time to keep, as CSV files. |
 | Automatic exports | Any number of XML, JSON or CSV files, on disk or in shared memory. |
+| Web page | Sensors, Fans, Profiles and Global Profiles in a browser, on a phone or another computer in the same network, to read and to change. Off until switched on; see [Web page](#web-page). |
 
 ### Automation
 
@@ -213,6 +214,20 @@ open.
 |---|---|
 | Interfaces | Each device's interfaces are listed in its protocol page: [OCTO](devices/octo-protocol.md#interfaces), [aquaero](devices/aquaero-protocol.md#interfaces), [LEAKSHIELD](devices/leakshield-protocol.md#interfaces). A system control interface can carry the power and sleep keys. Whether a device sends any key is not known. |
 | Coldplate | It opens no keyboard or system control interface, so it neither sends nor stops such keys. The desktop's power settings decide what a power key does. |
+
+## Web page
+
+| Part | How it works |
+|---|---|
+| Switching it on | "Serve the web page in this network" on the Remote page. Nothing is installed on the phone, and no account or cloud service is used. |
+| Opening it | Scan the code on the Remote page with a phone. It holds the address and the password. Or type both into a browser; they stand beside the code. The browser keeps the password. |
+| What it shows | The values, live, and the settings of the window's Sensors, Fans, Profiles and Global Profiles pages. Temperatures are in °C. |
+| What it changes | What those pages change in the window, pump outputs included, with the window's warnings and questions. Of a global profile: its name, its colour and the device profile it loads. Rules, hotkeys and other actions stay in the window. |
+| Who reaches it | Computers with an address of a private network: 10.x, 172.16 to 172.31, 192.168.x and 169.254.x. All others are refused. |
+| Password | Coldplate makes it: 16 letters and digits. "New Password" makes another and ends the access of everything that has the old one. It is kept as typed in `accounts.json`. It is never sent over the network: the page signs each request with it. |
+| Port | 3184 unless changed, never below 1024. |
+| Firewall | Where firewalld keeps the port shut, the Remote page says so. "Open the Port" lets it in and keeps it open; the system may ask for the administrator's password first. With ufw switched on the button does the same. With another firewall, let TCP in on the port yourself. A Flatpak cannot see ufw, and without the permission for firewalld it only names the port. |
+| No encryption | The page is plain HTTP. Others in the network can read the values it shows, but not the password. Someone who can change the traffic on its way could still take the page over. Use it only in a network you trust. |
 
 ## The Flatpak
 

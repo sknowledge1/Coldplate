@@ -33,6 +33,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4.6", features = ["derive"] }
 minisign-verify = "0.3"
 png = "0.18"
+qrcodegen = "1.8"
 rfd = "0.18"
 ring = "0.17"
 roxmltree = "0.21"

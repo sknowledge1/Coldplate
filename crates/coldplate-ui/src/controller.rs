@@ -1,7 +1,6 @@
 mod alarms;
 mod audio;
 mod backup;
-pub(crate) mod curve;
 mod data;
 mod design;
 mod keys;
@@ -12,6 +11,7 @@ mod play;
 mod props;
 mod rgbpx;
 mod settings;
+mod web;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
@@ -19,9 +19,10 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use coldplate_engine::events::{Category, EventLog};
-use coldplate_engine::guard;
+use coldplate_engine::{curve, fans, guard};
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf, trn};
-use coldplate_ipc::values::{self, ValueInfo};
+use coldplate_ipc::values::{self, NO_VALUE, ValueInfo};
+pub use coldplate_ipc::values::{host_text, measured_text};
 use coldplate_ipc::{
     ChangedNotice, DeviceInfo, Event, FanOverride, HostSensorInfo, ProblemKind, Request,
     SensorScaling, SettingChange, Unit, hex, is_pump,
@@ -48,14 +49,6 @@ pub const VISIBLE_SAMPLES: usize = 600;
 const SOURCE_NONE: i32 = 0xFFFF;
 const CURVE_TOP: f32 = 105.0;
 const CURRENT_TOP: f32 = 2000.0;
-const NO_VALUE: &str = "- - -";
-const CONTROLLER_SPEEDS: [(i32, i32, i32, i32, i32); 5] = [
-    (4000, 3500, 1000, 5, 10),
-    (2500, 2000, 500, 10, 10),
-    (1400, 1200, 0, 40, 20),
-    (1000, 800, 0, 80, 30),
-    (500, 300, 0, 100, 30),
-];
 
 struct Moment {
     status: Option<Status>,
@@ -638,6 +631,8 @@ impl Controller {
             .open_event_log(index));
         connect!(c, play, on_set_autostart, |this, enabled| this
             .set_autostart(enabled));
+        connect!(c, play, on_new_web_password, |this| this.new_web_password());
+        connect!(c, play, on_open_web_port, |this| this.open_web_port());
         {
             let mut this = controller.borrow_mut();
             this.show_design();
@@ -912,6 +907,16 @@ impl Controller {
             } => self.account_tested(kind, name, problem),
             Event::LogExported { path, problem } => self.source_exported(&path, problem),
             Event::Tray { shown } => self.tray_arrived(shown),
+            Event::WebPage {
+                on,
+                port,
+                addresses,
+                password,
+                problem,
+            } => {
+                self.web_arrived(addresses, password, problem);
+                self.look_at_firewall(on, port);
+            }
             Event::Stopping => {
                 let _ = slint::quit_event_loop();
             }
@@ -1116,7 +1121,7 @@ impl Controller {
                     return;
                 };
                 let pump = |other| known_or_pump(&self.pump_marks, self.names.as_ref(), other);
-                let changes = follow_changes(settings, fan, value, pump);
+                let changes = fans::follow_changes(settings, fan, value, pump);
                 self.change_settings(&changes);
             }
             Ok(Setting::CurveTemperature(fan, point)) => {
@@ -1174,15 +1179,7 @@ impl Controller {
         let Some(fan) = fan_at(fan) else {
             return;
         };
-        let (p, i, d, reset_time, hysteresis) =
-            CONTROLLER_SPEEDS[(2 - speed.clamp(-2, 2)) as usize];
-        self.change_settings(&[
-            (Setting::FactorP(fan), p),
-            (Setting::FactorI(fan), i),
-            (Setting::FactorD(fan), d),
-            (Setting::ResetTime(fan), reset_time),
-            (Setting::Hysteresis(fan), hysteresis),
-        ]);
+        self.change_settings(&fans::speed_changes(fan, speed));
     }
 
     fn set_host_source(&mut self, sensor: i32, id: &str) {
@@ -1301,14 +1298,7 @@ impl Controller {
     }
 
     fn curve_of(settings: &Settings, fan: Fan) -> Vec<(i32, i32)> {
-        CurvePoint::all()
-            .map(|point| {
-                (
-                    settings.get(Setting::CurveTemperature(fan, point)),
-                    settings.get(Setting::CurvePower(fan, point)),
-                )
-            })
-            .collect()
+        fans::curve_of(settings, fan)
     }
 
     fn curve_axis(&self, settings: &Settings, fan: Fan) -> (f32, f32) {
@@ -1404,16 +1394,7 @@ impl Controller {
     }
 
     fn curve_changes(fan: Fan, curve: &[(i32, i32)], wanted: &[(i32, i32)]) -> Vec<(Setting, i32)> {
-        let mut changes = Vec::new();
-        for ((point, was), now) in CurvePoint::all().zip(curve).zip(wanted) {
-            if was.0 != now.0 {
-                changes.push((Setting::CurveTemperature(fan, point), now.0));
-            }
-            if was.1 != now.1 {
-                changes.push((Setting::CurvePower(fan, point), now.1));
-            }
-        }
-        changes
+        fans::curve_changes(fan, curve, wanted)
     }
 
     fn shown_curve(&self, settings: &Settings, fan: Fan) -> (Vec<(i32, i32)>, i32) {
@@ -1435,14 +1416,7 @@ impl Controller {
         if to < from {
             return;
         }
-        let (points, startup) = curve::automatic(from, to, low, high, shape);
-        let mut changes = Vec::new();
-        for (point, (temperature, power)) in CurvePoint::all().zip(points) {
-            changes.push((Setting::CurveTemperature(fan, point), temperature));
-            changes.push((Setting::CurvePower(fan, point), power));
-        }
-        changes.push((Setting::StartupTemperature(fan), startup));
-        self.change_settings(&changes);
+        self.change_settings(&fans::made_curve(fan, from, to, low, high, shape));
     }
 
     fn latest(&self) -> Option<&Status> {
@@ -1512,13 +1486,7 @@ impl Controller {
     }
 
     fn source_raw(&self, raw: i32) -> Option<i16> {
-        let status = self.latest()?;
-        match usize::try_from(raw).ok()? {
-            index @ 0..=3 => status.temperatures[index].map(|value| value.0),
-            4 => Some(i16::try_from(status.flow_decilitres_per_hour).unwrap_or(i16::MAX)),
-            index @ 5..=20 => status.software_sensors[index - 5].map(|value| value.0),
-            _ => None,
-        }
+        fans::source_reading(self.latest()?, raw)
     }
 
     fn fallback_now(&self, settings: &Settings, fan: Fan) -> Option<i32> {
@@ -1699,19 +1667,7 @@ impl Controller {
                     fallback: get(Setting::FallbackPower(fan)),
                     chart_max: get(Setting::ChartMaximumSpeed(fan)),
                     alarm: get(Setting::FanSpeedAlarm(fan)) != 0,
-                    speed_choice: {
-                        let factors = (
-                            get(Setting::FactorP(fan)),
-                            get(Setting::FactorI(fan)),
-                            get(Setting::FactorD(fan)),
-                            get(Setting::ResetTime(fan)),
-                            get(Setting::Hysteresis(fan)),
-                        );
-                        CONTROLLER_SPEEDS
-                            .iter()
-                            .position(|speed| *speed == factors)
-                            .unwrap_or(CONTROLLER_SPEEDS.len()) as i32
-                    },
+                    speed_choice: fans::speed_choice(settings, fan) as i32,
                 }
             })
             .collect();
@@ -2224,27 +2180,6 @@ pub fn clip_text(text: &str, length: i32) -> String {
         .collect()
 }
 
-pub fn host_text(hundredths: Option<i64>, unit: Unit) -> String {
-    let decimals = match unit {
-        Unit::Percent => 1,
-        other => other.presentation().0,
-    };
-    let number = match hundredths {
-        Some(value) => format!("{:.decimals$}", value as f64 / 100.0),
-        None => NO_VALUE.to_string(),
-    };
-    format!("{number} {}", unit.symbol()).trim_end().to_string()
-}
-
-pub fn measured_text(hundredths: Option<i64>, id: &str, unit: Unit) -> String {
-    let decimals = coldplate_ipc::values::measured_decimals(id, unit);
-    let number = match hundredths {
-        Some(value) => format!("{:.decimals$}", value as f64 / 100.0),
-        None => NO_VALUE.to_string(),
-    };
-    format!("{number} {}", unit.symbol()).trim_end().to_string()
-}
-
 const WEEKDAYS: [&str; 7] = [
     // i18n: a day of the week, as a date names it
     tr_later("Monday"),
@@ -2351,83 +2286,12 @@ fn known_or_pump(marks: &[Option<bool>], names: Option<&Names>, fan: Fan) -> boo
     }
 }
 
-fn follow_changes(
-    settings: &Settings,
-    fan: Fan,
-    mode: i32,
-    pump: impl Fn(Fan) -> bool,
-) -> Vec<(Setting, i32)> {
-    let Ok(FanMode::Follows(leader)) = FanMode::try_from(mode) else {
-        return Vec::new();
-    };
-    let copied: [fn(Fan) -> Setting; 5] = [
-        Setting::HoldMinimumPower,
-        Setting::StartBoost,
-        Setting::MinimumPower,
-        Setting::MaximumPower,
-        Setting::ChartMaximumSpeed,
-    ];
-    let mut changes = vec![(Setting::Mode(fan), mode)];
-    for other in Fan::all() {
-        let follows = settings.mode(other) == FanMode::Follows(leader);
-        if other == fan || (follows && !pump(other)) {
-            changes.extend(copied.map(|make| (make(other), settings.get(make(leader)))));
-        }
-    }
-    changes
-}
-
 #[cfg(test)]
 mod tests {
     use coldplate_proto::checksum::seal_report;
-    use coldplate_proto::octo::{
-        NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
-    };
+    use coldplate_proto::octo::{NAMES_REPORT_ID, NAMES_REPORT_LEN};
 
     use super::*;
-
-    #[test]
-    fn a_new_follower_and_the_leaders_other_followers_get_its_limits_but_no_pump() {
-        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
-        report[0] = SETTINGS_REPORT_ID;
-        report[2] = 2;
-        seal_report(&mut report);
-        let mut settings = Settings::from_report(&report).unwrap();
-        let fan = |number| Fan::from_number(number).unwrap();
-        let (leader, other, pump, new) = (fan(3), fan(6), fan(7), fan(8));
-        for (setting, value) in [
-            (Setting::HoldMinimumPower(leader), 1),
-            (Setting::StartBoost(leader), 0),
-            (Setting::MinimumPower(leader), 400),
-            (Setting::MaximumPower(leader), 9900),
-            (Setting::ChartMaximumSpeed(leader), 2200),
-            (Setting::StartBoost(new), 1),
-            (Setting::MinimumPower(new), 700),
-            (Setting::FallbackPower(new), 5500),
-        ] {
-            settings.set(setting, value).unwrap();
-        }
-        settings.set_mode(other, FanMode::Follows(leader)).unwrap();
-        settings.set_mode(pump, FanMode::Follows(leader)).unwrap();
-
-        let mode = i32::from(FanMode::Follows(leader));
-        let changes = follow_changes(&settings, new, mode, |fan| fan == pump);
-
-        let copied = |fan| {
-            [
-                (Setting::HoldMinimumPower(fan), 1),
-                (Setting::StartBoost(fan), 0),
-                (Setting::MinimumPower(fan), 400),
-                (Setting::MaximumPower(fan), 9900),
-                (Setting::ChartMaximumSpeed(fan), 2200),
-            ]
-        };
-        let mut expected = vec![(Setting::Mode(new), mode)];
-        expected.extend(copied(other));
-        expected.extend(copied(new));
-        assert_eq!(changes, expected);
-        assert!(follow_changes(&settings, new, i32::from(FanMode::Curve), |_| false).is_empty());
-    }
 
     #[test]
     fn a_follower_counts_as_a_pump_until_names_and_pump_marks_are_known() {

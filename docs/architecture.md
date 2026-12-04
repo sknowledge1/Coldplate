@@ -6,6 +6,7 @@ flowchart LR
     service <-->|JSON lines,<br/>Unix socket| window["coldplate<br/>(the window)"]
     ctl["coldplatectl"] <-->|USB: reads, and writes<br/>without the service| octo
     ctl -->|writes, while<br/>the service runs| service
+    browser["a browser in<br/>the same network"] <-->|HTTP, when<br/>switched on| service
 ```
 
 ## The service owns the device
@@ -505,6 +506,37 @@ window's files, `tr("...")` in Rust (`crates/coldplate-i18n`, also
 an untranslated text shows in English. The window passes the chosen
 language to the service. See `docs/translating.md`.
 
+## The web page is served by the service
+
+| Part | How |
+|---|---|
+| Server | `crates/coldplate-engine/src/web.rs`, on the standard library's sockets: a thread per connection, 32 at most. It runs only while switched on |
+| Page | `web/page.html`, `page.css` and `page.js` beside it, built into the service and sent as they are. No build step, no script from elsewhere |
+| Fonts | the window's Noto Sans in two weights, cut down to Latin letters by `tools/web-fonts.py`: about 21 KB each. Other letters are drawn in the browser's font |
+| Device logic | none in the page. Curves, controller speeds and follower settings are in the service's `curve.rs` and `fans.rs`, which the window uses too |
+| Demo | `coldplate --demo` serves the page for its made-up device |
+
+| Request | Answer |
+|---|---|
+| `GET /`, `/page.css`, `/page.js`, `/icon.svg`, `/NotoSans-*.woff2` | the page, without a password |
+| `GET /icons` | the window's icons as SVG paths, read from `ui/icons.slint` |
+| `GET /texts` | the page's texts in the service's language. They are found by reading `page.js` for `tr("...")`, `trf("...")` and `trc("...", "...")` |
+| `POST /begin` | the name of a new session: 16 random bytes. No password is needed. 64 sessions are kept; the one unused longest goes |
+| `GET /check` | 200 when signed with the right password, 401 otherwise |
+| `GET /events` | what the service broadcasts, as server-sent events, one topic per page part. A new viewer first gets the last state of each topic and the history |
+| `POST /ask` | one change as JSON (`Ask` in `session/asks.rs`). The answer says whether it was done, or carries the alarm question to confirm |
+
+| Rule | How |
+|---|---|
+| Who may connect | loopback, private and link-local addresses; every other peer gets 403 |
+| Password | 16 characters from `/dev/urandom`. It is never sent: it is the key of an HMAC-SHA256 over session, count, method, path and body. The header is `Authorization: Coldplate <session>.<count>.<signature>` |
+| Replays | a session takes each count once, within the last 64. A wrong signature is answered after 300 ms. An unknown session is answered at once, and the page begins a new one |
+| Signing in the page | `crypto.subtle` is missing on plain HTTP, so `page.js` carries its own SHA-256 |
+| Firewall | `crates/coldplate-ui/src/firewall.rs`. The window asks firewalld, on the system bus, for the zone of the default route's interface and that zone's ports. "Open the Port" calls `addPort` for the kept and the running settings; polkit asks for the password. With ufw switched on it runs `pkexec ufw allow` |
+| In the code | the address is `http://<address>:<port>/#<password>`. A browser sends no fragment, and the page takes it out of the address bar |
+| What a change may be | an `Ask` becomes the `Request` the window would send, and takes the same path on the service's thread. Settings the four pages do not show are refused |
+| Content | a `Content-Security-Policy` of `default-src 'self'`; nothing is framed, nothing loaded from elsewhere |
+
 ## Running without hardware
 
 `coldplate --demo` replaces the device by a made-up OCTO
@@ -595,7 +627,7 @@ choice keeps a second service away.
 |---|---|
 | Service configuration | `~/.config/coldplate/engine.toml` |
 | Automation (inputs, graphs, global profiles, hotkeys), with the settings version | `~/.config/coldplate/automation.json` |
-| E-mail and MQTT accounts, readable by the user only | `~/.config/coldplate/accounts.json` |
+| E-mail and MQTT accounts and the web page's password, readable by the user only | `~/.config/coldplate/accounts.json` |
 | An untouched copy of settings from a newer Coldplate | `~/.config/coldplate/newer-settings/` |
 | Overview pages, saved charts, the window's settings | `~/.config/coldplate/pages.json`, `charts.json`, `ui.json` |
 | Profiles, a folder per device serial number: a settings report, and a name file beside a named one | `~/.local/share/coldplate/profiles/` |

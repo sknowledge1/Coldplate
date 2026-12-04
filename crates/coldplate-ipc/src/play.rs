@@ -1145,10 +1145,12 @@ pub struct MqttAccount {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(rename_all = "kebab-case", default)]
 pub struct Accounts {
     pub mail: Vec<MailAccount>,
     pub mqtt: Vec<MqttAccount>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub web_password: String,
 }
 
 impl Accounts {
@@ -1160,6 +1162,7 @@ impl Accounts {
         for account in &mut shown.mqtt {
             account.password.clear();
         }
+        shown.web_password.clear();
         shown
     }
 
@@ -1178,6 +1181,7 @@ impl Accounts {
                 account.password.clone_from(&known.password);
             }
         }
+        self.web_password.clone_from(&held.web_password);
         self
     }
 }

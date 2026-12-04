@@ -212,6 +212,7 @@ fn run(
         let sender = sender.clone();
         move |told| sender.send(server::Command::Sleep(told)).is_ok()
     });
+    let web = sender.clone();
     let ask: Ask = Arc::new(move |asked| {
         let _ = sender.send(server::Command::Desktop(asked));
     });
@@ -220,6 +221,7 @@ fn run(
         .with_hotkeys(keys)
         .with_desktop(desktop)
         .with_notify(notify)
+        .with_web(web)
         .with_release(move || {
             if !watch.changed() {
                 return None;
