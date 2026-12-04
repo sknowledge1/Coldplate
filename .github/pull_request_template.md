@@ -1,11 +1,25 @@
+<!-- One problem per pull request. The title names the area, then what holds now, in at most 72 characters. -->
+
+## Why
+
+<!-- The problem, in a sentence or two. Write "Closes #…" if an issue shows it. -->
+
 ## What this changes
 
-## How it was tested
+<!-- What holds after the merge, not the steps that led there. -->
 
-- [ ] `tools/dev cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` pass
-- [ ] Tried on real hardware (which device and firmware):
-- [ ] Not tried on hardware, because:
+## Device writes
 
-## Anything a reviewer should know
+<!-- Does it write to a device in a new way? "No" is an answer. -->
 
-Say if a tool, such as an AI model, wrote part of this. Say whether the change writes to a device in a new way. If you took code, pictures or texts from another project, give a link, the commit and the licence.
+## How it was checked
+
+- On the demo device (`--demo`):
+- On real hardware (which device and firmware):
+- Not checked, and why:
+
+<!-- For a change to the window, upload `--demo` pictures from before and after here. -->
+
+## Anything else a reviewer should know
+
+<!-- Name any AI model or other tool that wrote part of this. For code, pictures or texts from another project, give a link, the commit and the licence. -->
