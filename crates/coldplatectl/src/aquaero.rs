@@ -11,8 +11,12 @@ use coldplate_proto::aquaero::{
     self, FLAG_FUSE, FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST, FanSpeed, OUTPUT_COUNT, OutputMode,
     Settings, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
+use coldplate_proto::versions;
 
-use crate::{CommandResult, Keep, STATUS_TIMEOUT, before_write_notice, keep_before_write, print};
+use crate::{
+    CommandResult, Keep, STATUS_TIMEOUT, before_write_notice, firmware_note, keep_before_write,
+    print,
+};
 
 const SHOWN_OFFSETS: usize = 16;
 
@@ -171,7 +175,11 @@ fn get() -> CommandResult {
                 "{0}, firmware {1}, structure version {2}",
                 &[&model, &status.firmware, &status.structure],
             );
-            writeln!(text, "{line}")?;
+            writeln!(
+                text,
+                "{line}{}",
+                firmware_note(&versions::AQUAERO, status.firmware)
+            )?;
             if let Err(error) = status.writable_model() {
                 not_writable = Some(error.to_string());
             }

@@ -578,12 +578,29 @@ export component FansPage inherits Rectangle {
             }
         }
 
-        if root.live.boosting: boost-notice := Notice {
+        if root.live.boosting && root.live.no-speed && !root.fan.pump: boost-stuck-notice := Notice {
+            warning: true;
+            // i18n: shown while the start boost holds a fan output at full power and the device has seen no speed signal for 5 seconds; "Full power until it turns" is the name of the start boost's switch on this page
+            text: @tr("No speed signal for 5 seconds: the start boost keeps this output at full power. For a fan without a speed wire, switch off \"Full power until it turns\".");
+        }
+
+        if root.live.boosting && (!root.live.no-speed || root.fan.pump): boost-notice := Notice {
             // i18n: shown while the device gives a fan full power because it shows no speed signal although it has power
             text: @tr("Start boost: full power until the fan shows a speed signal");
         }
 
-        if root.live.no-speed: no-speed-warning := Rectangle {
+        if root.live.on-fallback: fallback-notice := Notice {
+            warning: true;
+            // i18n: shown while the source of this output's controller, or of the fan it follows, has no value; {0} is the fallback power in whole percent
+            text: @tr("The source has no value: this output gets its fallback power, {0} %.", Math.round(root.live.fallback-power / 100));
+        }
+
+        if root.live.waiting: waiting-notice := Notice {
+            // i18n: shown while a curve has stopped and waits until its source reaches the startup temperature; {0} is that temperature with its unit, {1} the power the output gets meanwhile in whole percent
+            text: @tr("The curve waits for the startup temperature, {0}. Until then the output gets {1} %.", "\{(Units.temperature(root.fan.startup) / 100).to-fixed(1)} \{Units.temperature-unit}", Math.round(root.live.waiting-power / 100));
+        }
+
+        if root.live.no-speed && (!root.live.boosting || root.fan.pump): no-speed-warning := Rectangle {
             height: 26px;
             border-radius: Theme.radius;
             background: Theme.warning;
@@ -1681,6 +1698,11 @@ export component FansPage inherits Rectangle {
 
             if root.controlled: Label {
                 text: @tr("What the output is given while its source has no value:\na sensor that has failed, or a software sensor that is not being fed.");
+            }
+
+            if root.controlled && root.fan.source >= 5 && root.fan.source <= 20: computer-source-notice := Notice {
+                // i18n: on the page of a fan output whose controller reads a software sensor; {0} is the fallback power in whole percent
+                text: @tr("This source comes from the computer. After the computer starts or wakes, until Coldplate's service feeds it, and from 15 seconds after the service stops, this output gets its fallback power: {0} %.", Math.round(root.fan.fallback / 100));
             }
 
             if root.controlled: HorizontalLayout {

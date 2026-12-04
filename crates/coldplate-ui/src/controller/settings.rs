@@ -28,6 +28,7 @@ use coldplate_engine::events::Category;
 
 const APP_ID: &str = "io.github.sknowledge1.Coldplate";
 const MOST_DEEDS: usize = 16;
+const AQUAERO_4: u16 = 0xf0b0;
 
 fn hotkey_keys() -> Vec<String> {
     let mut keys: Vec<String> = ('A'..='Z').map(String::from).collect();
@@ -281,6 +282,24 @@ impl Default for UiSettings {
 }
 
 pub const OWN_DEVICE: &str = "device";
+
+fn other_note(product: u16) -> String {
+    match product {
+        coldplate_proto::leakshield::USB_PRODUCT_ID => {
+            // i18n: on the LEAKSHIELD's page; "coldplatectl leakshield feed" is a command and stays as it is
+            tr(
+                "The service sends this device neither the pump speed nor the flow. Only \"coldplatectl leakshield feed\" sends them, while it runs.",
+            )
+        }
+        coldplate_proto::aquaero::USB_PRODUCT_ID | AQUAERO_4 => {
+            // i18n: on an aquaero's page; aquabus is the name of a connection between devices
+            tr(
+                "A QUADRO connected to an aquaero by aquabus stores what is written to it over USB, but does not act on it.",
+            )
+        }
+        _ => String::new(),
+    }
+}
 
 pub fn device_key(device: &coldplate_ipc::SeenDevice) -> String {
     if device.serial.is_empty() {
@@ -1195,6 +1214,7 @@ impl Controller {
                 serial: seen.serial.as_str().into(),
                 kernel_driver: seen.kernel_driver,
                 unreachable: seen.unreachable,
+                note: other_note(seen.product).into(),
             })
             .collect();
         if app.get_other_selected() >= others.len() as i32 {
@@ -2625,6 +2645,8 @@ impl Controller {
                 &tr("Drives: how full, temperature"),
                 monitor.drives,
             ),
+            // i18n: a note under the switch for drives on the Service page
+            note_row(&tr("Drive temperatures are read every second.")),
         ];
         if crate::screenshot::sandboxed() {
             rows.push(note_row(&tr(

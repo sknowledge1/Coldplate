@@ -1,7 +1,76 @@
+use coldplate_i18n::trf;
+
 pub const UPDATE_MODE: u16 = 1;
 pub const FIRST_RUNNING: u16 = 1000;
 pub const OCTO_OVERRIDE_FROM: u16 = 1017;
 const ODD_IN_A_ROW: u8 = 3;
+
+pub struct Known {
+    pub tested: &'static [u16],
+    pub reported: &'static [u16],
+}
+
+pub const OCTO: Known = Known {
+    tested: &[1021],
+    reported: &[1020],
+};
+pub const QUADRO: Known = Known {
+    tested: &[],
+    reported: &[1028, 1033, 1034],
+};
+pub const D5_NEXT: Known = Known {
+    tested: &[],
+    reported: &[1019],
+};
+pub const HIGH_FLOW_NEXT: Known = Known {
+    tested: &[],
+    reported: &[1017],
+};
+pub const FARBWERK_360: Known = Known {
+    tested: &[],
+    reported: &[1025],
+};
+pub const AQUAERO: Known = Known {
+    tested: &[2009],
+    reported: &[2104],
+};
+
+impl Known {
+    pub fn knows(&self, firmware: u16) -> bool {
+        self.tested.contains(&firmware) || self.reported.contains(&firmware)
+    }
+
+    pub fn tested_text(&self) -> String {
+        listed(self.tested)
+    }
+
+    pub fn note(&self, firmware: u16) -> Option<String> {
+        if self.knows(firmware) {
+            return None;
+        }
+        Some(if self.tested.is_empty() {
+            // i18n: printed by coldplatectl after a device's firmware version; {0} lists version numbers such as "1028, 1033, 1034"
+            trf(
+                "(other projects' work was done on firmware {0})",
+                &[&listed(self.reported)],
+            )
+        } else {
+            // i18n: printed by coldplatectl after a device's firmware version; {0} and {1} list version numbers such as "1020, 1021"
+            trf(
+                "(Coldplate was tested on firmware {0}; other projects' work was done on {1})",
+                &[&listed(self.tested), &listed(self.reported)],
+            )
+        })
+    }
+}
+
+fn listed(numbers: &[u16]) -> String {
+    numbers
+        .iter()
+        .map(u16::to_string)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NotRunning {

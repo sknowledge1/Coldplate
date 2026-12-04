@@ -32,6 +32,9 @@ sensors, runs the automation, and goes to the data logs and exports.
 | no hidraw node, but a device of the vendor without a HID interface | the window names its USB ID |
 | firmware below 1017 | no override packets; the event log says so once per connect |
 | another firmware number than the one kept for its serial number | an event log line; a settings notice from the same start names it. The choice on the Service page holds as set |
+| a firmware number neither tested nor known from other projects (`coldplate-proto/src/versions.rs`) | an event log line when it differs from the one kept. The System page names the tested number; `coldplatectl status` of the OCTO, QUADRO, D5 NEXT, high flow NEXT and farbwerk 360, and the aquaero's `get`, name the known ones. Nothing is refused |
+| a bulk interface that cannot be claimed, or a query with no answer | the window's reason names the bulk USB interface and the system's error. "Busy", a missing permission, a missing device and an odd answer keep their own words |
+| a loss within 30 s of opening, three times in a row | one event log line says that it keeps dropping out. Its "connected" and "lost" lines are left out until it stays for a minute; then the "connected" line follows. It is tried again every 3 s |
 
 ## Data logs and exports
 
@@ -337,6 +340,7 @@ settings. The service keeps these per serial number in its state
 | Other settings while those in force are Coldplate's own | nothing. The status checksum can show the settings from before a write; see the `0x0F` row in `docs/devices/octo-protocol.md` |
 | Other settings again while the question waits, or with "Do nothing" | the question is updated. The event log says it once, until Coldplate writes, its own settings are back, the question is answered or the device starts again. A pump that could run lower than first said is said again |
 | A failed read of settings and names, every 5 s | the next is tried 5 s later; the third failure in a row loses the device. Neither is taken unless both reads succeed |
+| Software sensor values the device does not show | 20 status reports in a row with no value in a slot that was sent one the second before: a warning in the event log and a notification, once per connection. Nothing else is done |
 
 ## How Coldplate handles the OCTO's features
 
@@ -376,6 +380,7 @@ It writes the settings first, then each name that differs.
 | File | Import |
 |---|---|
 | from another device | noted, not refused |
+| made on another firmware than the device runs | both numbers named, not refused |
 | not an OCTO backup, or with reports missing or failing their checksums | refused with a message |
 | settings changed and given a fitting checksum | taken, as without the hash it cannot be told |
 | would give a fan less power than now: a lower minimum or fallback power, a power preset below what the fan gets at least now, or a curve without "hold minimum power", which Coldplate counts as 0 % after power-on | a second confirmation naming those fans |
@@ -416,7 +421,7 @@ Service page, taking effect at once:
 | Graphics cards | their sensors; for NVIDIA also clocks and memory in use |
 | Memory | RAM alone and with swap: share used, GB used and available; each module's temperature |
 | Mainboard | its sensor chips |
-| Drives (off by default) | file system fill; temperatures |
+| Drives (off by default) | file system fill; temperatures, read every second like every chip |
 | Network (off by default) | per interface: speed and data each way since up, link utilization, card chip temperature |
 | Power supplies (off by default) | chips such as `corsairpsu`, batteries |
 | Always there | local and UTC time, Unix time, uptime, and the active global profile (-1 for none) |
@@ -424,6 +429,8 @@ Service page, taking effect at once:
 | Topic | How |
 |---|---|
 | hwmon chips | temperatures, fans, power, energy counters (as power), voltages and currents |
+| Flow of a QUADRO, aquaero or high flow NEXT through the kernel driver | the kernel gives it as `fanN`, in tenths of l/h under a `[dL/h]` label. A second value `…/flowN` gives it in l/h. `…/fanN` keeps the kernel's number and is listed only while a software sensor, a log, an export, the automation or an overview page uses it. The event log names each such use once per start, with the l/h value to choose |
+| Error numbers | a raw value in the top 4095 of the 32-bit range is a driver's negative error number read as unsigned: no reading. A high flow NEXT gives one for its power without the external sensor |
 | IDs of USB chips | `name@usb-VID:PID-sn` and a short hash of the HID serial (`HID_UNIQ`), else `…-port` and the USB port, else the kernel's HID name. That name's counter changes with each plug-in (fan2go issue 273); CoolerControl keys hwmon devices by serial, then path, too |
 | IDs of the older form | in the settings and on overview pages, moved to the new form when exactly one chip of that name and vendor:product is there |
 | Reading | on a thread of its own, chip by chip, checking each chip's `name` first. A sample waits at most 0.1 s for it, so software sensors are sent on time. A chip taking over 0.5 s is left out for 10 s, doubling up to 10 minutes, and the event log says so. A reading older than 10 s counts as missing, and so does a chip still stuck in a read from before the chips were found again. A data source block then gives its fallback after its fallback time |

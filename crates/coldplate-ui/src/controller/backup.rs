@@ -41,6 +41,13 @@ impl Controller {
             .device
             .as_ref()
             .is_some_and(|device| device.serial != backup.serial);
+        let other_firmware = self.device.as_ref().is_some_and(|device| {
+            device.firmware != backup.firmware
+                && matches!(
+                    coldplate_proto::versions::of_firmware(backup.firmware),
+                    coldplate_proto::versions::Look::Running(_)
+                )
+        });
         let lowers = match (&self.confirmed, &self.names) {
             (Some(now), Some(names)) => lowered_power(now, &backup.settings, names),
             _ => Vec::new(),
@@ -56,6 +63,7 @@ impl Controller {
             firmware: backup.firmware.to_string().into(),
             made_with: backup.made_with_text().into(),
             other_device,
+            other_firmware,
             lowers: lowers.join("\n").into(),
             alarms: alarms.into(),
         };

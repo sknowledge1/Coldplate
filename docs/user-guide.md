@@ -12,7 +12,7 @@ For the OCTO. What each setting does on the device is measured in
 
 | Part | What Coldplate does |
 |---|---|
-| Fans | Live readings and history. Modes: power preset, target temperature, curve, or "use settings of" another fan. Curves by dragged points, table or generator. Your own controller speeds or factors; minimum, maximum and fallback power; start boost; names. Each mode shows only its own settings, and warns when a fan has power but no speed. |
+| Fans | Live readings and history. Modes: power preset, target temperature, curve, or "use settings of" another fan. Curves by dragged points, table or generator. Your own controller speeds or factors; minimum, maximum and fallback power; start boost; names. Each mode shows only its own settings, and warns when a fan has power but no speed. The page says when a fan gets its fallback power, when its curve waits for the startup temperature, and when the start boost holds a fan without a speed signal at full power. |
 | Controller override | Input offset, output offset and output scale, fixed or following any value. |
 | Sensors | Names, temperature offsets, flow calibration, and the computer value behind each software sensor. |
 | Alarms | Temperature, flow and fan speed, current or earlier. Outside the speed signal mode, an alarm change that would act on the signal output at once is asked about first. |
@@ -144,6 +144,8 @@ the whole settings report and saves it on the device. With
 | The profile is put back | At most three times in ten minutes; then Coldplate asks instead, so two programs do not take turns. Set it on the Service page. |
 | Programs it names | `coolercontrold`, `fan2go`, `fancontrol` and `liquidctl` by process name, and programs of your own user holding the OCTO's `hidraw` node. |
 | `coldplatectl` writes to a device other than the OCTO | It first names these programs, and those holding that device. From the Flatpak it says that programs outside cannot be seen. It never refuses for them. |
+| Another program sets a QUADRO, D5 NEXT or aquaero fan through the driver | The service does not see it: it handles one OCTO. On a QUADRO or D5 NEXT the driver sends the same save as on the OCTO. On an aquaero it sends report `0x06` instead, and whether the settings last through a power cut is open. There the driver also puts the output on a preset, with minimum power 0 % and maximum 100 % (`aqc_write`). |
+| `sensors` does not show a device | `coldplatectl probe` says whether the driver is loaded, in-tree or out-of-tree. It lists each device's hwmon chips and their `pwm` files. A device without a chip may be unknown to the running kernel. |
 
 Let one program own each device. A program that sets a fan every second
 through the driver also saves every second. Readings through the driver, as
@@ -175,6 +177,13 @@ through the driver also saves every second. Readings through the driver, as
   settings as after any restart. Output actions that alert wait a while
   then and after each service start (15 s, the alert delay on the Service
   page); see [automation-behaviour.md](automation-behaviour.md).
+
+| A fan that follows a flow, a speed or a percentage | How |
+|---|---|
+| Turn the value into degrees | A virtual sensor with a Table block, given the unit °C |
+| Send it to the device | Choose that virtual sensor for a software sensor on the Sensors page |
+| Follow it | Choose that software sensor as the fan's source |
+| While the service does not run | The fan gets its fallback power, as above |
 
 Files:
 

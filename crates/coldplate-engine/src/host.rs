@@ -238,6 +238,10 @@ const HWMON_KINDS: [(&str, Unit, i64, i64); 6] = [
     ("curr", Unit::Ampere, 1, 10),
 ];
 
+const FLOW_IN_TENTHS: [&str; 3] = ["quadro", "aquaero", "highflownext"];
+const FLOW_LABEL_END: &str = "[dL/h]";
+const ERRNO_AS_U32: std::ops::RangeInclusive<i64> = (1 << 32) - 4095..=(1 << 32) - 1;
+
 fn text_of(path: &Path) -> Option<String> {
     let text = fs::read_to_string(path).ok()?;
     let text = text.trim();
@@ -1158,12 +1162,33 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                 let words = if own {
                     input_words(name, kind, number, label.as_deref(), alone)
                 } else {
-                    match label {
+                    match &label {
                         Some(label) => format!("{name} {label}"),
                         None => format!("{name} {kind}{number}"),
                     }
                 };
                 let input = chip.join(format!("{kind}{number}_input"));
+                let flow = label
+                    .as_deref()
+                    .and_then(|label| label.strip_suffix(FLOW_LABEL_END))
+                    .filter(|_| kind == "fan" && FLOW_IN_TENTHS.contains(&name))
+                    .map(|label| HostSensor {
+                        id: format!("hwmon/{chip_id}/flow{number}"),
+                        name: format!("{name} {}", label.trim_end()),
+                        unit: Unit::LitrePerHour,
+                        folder: folder.clone(),
+                        source: Source::Hwmon {
+                            input: input.clone(),
+                            multiply: 10,
+                            divide: 1,
+                        },
+                        group,
+                        drive: drive.clone(),
+                        hwmon: Some(Chip {
+                            name: name.to_string(),
+                            hidraw: hidraw.clone(),
+                        }),
+                    });
                 sensors.push(HostSensor {
                     id: format!("hwmon/{chip_id}/{kind}{number}"),
                     name: words,
@@ -1189,10 +1214,18 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                         hidraw: hidraw.clone(),
                     }),
                 });
+                sensors.extend(flow);
             }
         }
     }
     sensors
+}
+
+pub fn flow_of(id: &str, ids: &[&str]) -> Option<String> {
+    let (chip, input) = id.strip_prefix("hwmon/")?.rsplit_once('/')?;
+    let number = input.strip_prefix("fan")?;
+    let flow = format!("hwmon/{chip}/flow{number}");
+    ids.contains(&flow.as_str()).then_some(flow)
 }
 
 fn inputs(chip: &Path, kind: &str) -> Vec<u32> {
@@ -1617,6 +1650,13 @@ impl HostSensor {
                     .trim()
                     .parse()
                     .map_err(|_| not_a_number(input.display()))?;
+                if ERRNO_AS_U32.contains(&raw) {
+                    return Err(io::Error::other(format!(
+                        "{} holds the error number -{}",
+                        input.display(),
+                        (1 << 32) - raw
+                    )));
+                }
                 Ok((raw * multiply + divide / 2).div_euclid(*divide))
             }
             Source::Energy {
@@ -1917,7 +1957,7 @@ impl Reader {
             let mut texts = vec![None; count];
             for chip in self.chips.iter() {
                 for (slot, file) in &chip.files {
-                    texts[*slot] = kept.remove(&(file.as_path(), &chip.name));
+                    texts[*slot] = kept.get(&(file.as_path(), &chip.name)).cloned();
                 }
             }
             shared.generation += 1;

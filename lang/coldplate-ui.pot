@@ -20,6 +20,16 @@ msgstr ""
 msgid "\"Follow the system\" does what the desktop prefers for applications, and changes over when that changes: on KDE Plasma it takes the colours of the colour scheme, elsewhere the light or dark design with the desktop's accent colour; a desktop with no preference gets the light design, unless its GTK theme is a dark one. The design applies at once."
 msgstr ""
 
+#. printed by coldplatectl after a device's firmware version; {0} and {1} list version numbers such as "1020, 1021"
+#: crates/coldplate-proto/src/versions.rs
+msgid "(Coldplate was tested on firmware {0}; other projects' work was done on {1})"
+msgstr ""
+
+#. printed by coldplatectl after a device's firmware version; {0} lists version numbers such as "1028, 1033, 1034"
+#: crates/coldplate-proto/src/versions.rs
+msgid "(other projects' work was done on firmware {0})"
+msgstr ""
+
 #. error printed by coldplatectl; {0} is the flow given, {1} the highest flow that can be sent
 #: crates/coldplatectl/src/leakshield.rs
 msgid "--flow {0} is out of range: 0 to {1} l/h"
@@ -149,6 +159,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "A CSV log file gets a new row each time. The other types are replaced, so the file always holds the newest values only."
+msgstr ""
+
+#. on an aquaero's page; aquabus is the name of a connection between devices
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "A QUADRO connected to an aquaero by aquabus stores what is written to it over USB, but does not act on it."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -634,6 +649,11 @@ msgstr[1] ""
 
 #: crates/coldplate-engine/src/session.rs
 msgid "An output scale is between 0 and 10."
+msgstr ""
+
+#. where a value is used, in a line of the event log
+#: crates/coldplate-engine/src/session.rs
+msgid "An overview page"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -1458,6 +1478,16 @@ msgstr ""
 msgid "Coldplate starts its service, and its window if you chose so, when you log in."
 msgstr ""
 
+#. under the device's firmware version, shown only for a version Coldplate does not know; {0} lists version numbers such as "1021"
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Coldplate was tested on firmware {0}."
+msgstr ""
+
+#. a line of the event log; {0} lists firmware version numbers such as "1021", {1} is a firmware version number
+#: crates/coldplate-engine/src/session.rs
+msgid "Coldplate was tested on firmware {0}; this OCTO runs {1}. Its settings layout was checked and fits."
+msgstr ""
+
 #. a button in the navigation; {0} is a version number
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate {0} Is Out"
@@ -2094,6 +2124,11 @@ msgstr ""
 #: crates/coldplate-ui/ui/app-pages.slint
 msgctxt "renderer"
 msgid "Drawing"
+msgstr ""
+
+#. a note under the switch for drives on the Service page
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Drive temperatures are read every second."
 msgstr ""
 
 #: crates/coldplate-engine/src/host.rs
@@ -3552,6 +3587,11 @@ msgstr ""
 msgid "MQTT topic"
 msgstr ""
 
+#. {0} is the firmware version a backup file was made on, {1} the one the connected device runs
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Made on firmware {0}; this OCTO runs {1}."
+msgstr ""
+
 #: crates/coldplate-engine/src/host.rs
 msgid "Mainboard"
 msgstr ""
@@ -3969,6 +4009,11 @@ msgstr ""
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "No speed signal although the fan has power"
+msgstr ""
+
+#. shown while the start boost holds a fan output at full power and the device has seen no speed signal for 5 seconds; "Full power until it turns" is the name of the start boost's switch on this page
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "No speed signal for 5 seconds: the start boost keeps this output at full power. For a fan without a speed wire, switch off \"Full power until it turns\"."
 msgstr ""
 
 #. read out for a chart on an overview page whose value is missing
@@ -4654,6 +4699,11 @@ msgstr ""
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Power consumption"
+msgstr ""
+
+#. label; the power that all fan outputs of the device draw together follows, in watts
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Power of all fans"
 msgstr ""
 
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -5592,6 +5642,11 @@ msgstr ""
 msgid "Snowfall"
 msgstr ""
 
+#. where a value is used, in a line of the event log; {0} is a number
+#: crates/coldplate-engine/src/session.rs
+msgid "Software sensor {0}"
+msgstr ""
+
 #. {0} is the number of a device profile, {n} how many settings differ from it
 #: crates/coldplate-ipc/src/lib.rs
 msgid "Something other than Coldplate gave the OCTO other settings than profile {0}: {n} setting differs."
@@ -6125,6 +6180,11 @@ msgstr ""
 msgid "The OCTO can start again with other settings than its active profile, for example after the computer was switched off, or be given other settings by another program. Coldplate notes it in the event log either way."
 msgstr ""
 
+#. the title of a notification
+#: crates/coldplate-engine/src/session.rs
+msgid "The OCTO does not take software sensor values"
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO had other settings"
 msgstr ""
@@ -6145,6 +6205,11 @@ msgid "The OCTO holds {n} setting Coldplate did not write; the window shows it n
 msgid_plural "The OCTO holds {n} settings Coldplate did not write; the window shows them now."
 msgstr[0] ""
 msgstr[1] ""
+
+#. a line of the event log; {0} says why the device is gone, as after "Lost the OCTO:"
+#: crates/coldplate-engine/src/server.rs
+msgid "The OCTO keeps dropping out: {0}. Coldplate keeps trying, and notes it connected again once it stays for a minute."
+msgstr ""
 
 #. a line of the event log
 #: crates/coldplate-engine/src/server.rs
@@ -6231,6 +6296,11 @@ msgstr ""
 msgid "The audio filters are not set up sensibly."
 msgstr ""
 
+#. where a value is used, in a line of the event log: virtual sensors, output actions or global profiles
+#: crates/coldplate-engine/src/session.rs
+msgid "The automation"
+msgstr ""
+
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "The backup gives these fans less power than they have now:"
 msgstr ""
@@ -6284,6 +6354,11 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "The cosine of A; A is an angle in radians."
+msgstr ""
+
+#. shown while a curve has stopped and waits until its source reaches the startup temperature; {0} is that temperature with its unit, {1} the power the output gets meanwhile in whole percent
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "The curve waits for the startup temperature, {0}. Until then the output gets {1} %."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -6352,6 +6427,11 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
 msgid "The export interval has to be between 1 second and 1 hour."
+msgstr ""
+
+#. where a value is used, in a line of the event log; {0} is the name of an export
+#: crates/coldplate-engine/src/session.rs
+msgid "The export {0}"
 msgstr ""
 
 #. "greater than 60" and "less than 30" are example comparisons of the Greater and Less blocks with a limit, not block names
@@ -6474,12 +6554,22 @@ msgstr ""
 msgid "The language applies at once, here and in what the service writes. A text that has no translation yet is shown in English."
 msgstr ""
 
+#. a line of the event log; {0} is a number of status reports, about one a second; {1} lists software sensor numbers such as "1, 4"
+#: crates/coldplate-engine/src/session.rs
+msgid "The last {0} status reports of the OCTO show no value for software sensors Coldplate sends values to ({1}). Fans that follow them run at fallback power."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "The log interval has to be between 1 second and 1 hour."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "The log this chart was made from is no longer there."
+msgstr ""
+
+#. where a value is used, in a line of the event log; {0} is the name of a data log
+#: crates/coldplate-engine/src/session.rs
+msgid "The log {0}"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -6551,6 +6641,11 @@ msgstr ""
 msgid "The output block belongs to the graph; delete the sensor or the action instead."
 msgstr ""
 
+#. where a value is used, in a line of the event log; {0} is the name of an overview page
+#: crates/coldplate-engine/src/session.rs
+msgid "The overview page {0}"
+msgstr ""
+
 #: crates/coldplate-ui/src/pages/page_import.rs
 msgid "The page file has nothing on it that Coldplate can show."
 msgstr ""
@@ -6618,6 +6713,11 @@ msgstr ""
 msgid "The service says what it does on its standard error; under systemd, read it with: {}"
 msgstr ""
 
+#. on the LEAKSHIELD's page; "coldplatectl leakshield feed" is a command and stays as it is
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "The service sends this device neither the pump speed nor the flow. Only \"coldplatectl leakshield feed\" sends them, while it runs."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller.rs
 msgid "The service sent names this version does not understand."
 msgstr ""
@@ -6679,6 +6779,11 @@ msgstr[1] ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "The sine of A; A is an angle in radians."
+msgstr ""
+
+#. shown while the source of this output's controller, or of the fan it follows, has no value; {0} is the fallback power in whole percent
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "The source has no value: this output gets its fallback power, {0} %."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -7018,6 +7123,11 @@ msgstr ""
 #. the heading of a question before a device profile is switched; the reasons follow
 #: crates/coldplate-ui/ui/app.slint
 msgid "This profile would act on the signal output at once."
+msgstr ""
+
+#. on the page of a fan output whose controller reads a software sensor; {0} is the fallback power in whole percent
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "This source comes from the computer. After the computer starts or wakes, until Coldplate's service feeds it, and from 15 seconds after the service stops, this output gets its fallback power: {0} %."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs
@@ -7979,6 +8089,11 @@ msgstr ""
 msgid "it stopped sending status reports"
 msgstr ""
 
+#. why the OCTO cannot be used; {0} is the system's error message
+#: crates/coldplate-engine/src/server.rs
+msgid "its bulk USB interface, which takes software sensor values, does not answer ({0})"
+msgstr ""
+
 #. why Coldplate sends nothing to the OCTO; {0} is a number of bytes, {1} the firmware version the report holds
 #: crates/coldplate-device/src/octo.rs
 msgid "its status report has {0} bytes (firmware {1}); Coldplate reads the 327-byte report of firmware 1020 and 1021"
@@ -8749,6 +8864,11 @@ msgstr ""
 #. {0} is the name of a fan; together they name one of its values
 #: crates/coldplate-ipc/src/values.rs
 msgid "{0} torque"
+msgstr ""
+
+#. a line of the event log; {0} says where: a software sensor, a log, an export or the automation; {1} and {2} are names of values of the computer
+#: crates/coldplate-engine/src/session.rs
+msgid "{0} uses {1}, a flow in tenths of l/h read as rpm. {2} is the same flow in l/h; choose that instead."
 msgstr ""
 
 #. {0} is the name of a fan; together they name one of its values
