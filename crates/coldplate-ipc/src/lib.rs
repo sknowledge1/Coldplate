@@ -1198,3 +1198,11 @@ pub mod hex {
             .collect()
     }
 }
+
+#[cfg(test)]
+mod trial {
+    #[test]
+    fn fails() {
+        assert_eq!(1 + 1, 3);
+    }
+}
