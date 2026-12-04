@@ -106,6 +106,11 @@ changed (**reported**, *recorded*). Coldplate reads the report first,
 changes only the bytes of the settings asked for, writes, and reads it
 back.
 
+| What `restore` checks | What it does |
+|---|---|
+| bytes outside the known settings | lists each with the device's and the file's value. `--apply` needs `--unknown-bytes`, unless the file is the device's own dump: an `input-01.bin` beside it, as `dump` saves it, holds the serial number the device reports |
+| the `--force` rules below | apply to the values that would change |
+
 Bytes `0x01..0x02` are `00 01` in every report aqdctl read. Coldplate takes
 them as a structure version, as on the OCTO (where they read `00 02`). It
 refuses a report that holds anything else (**assumed**).
@@ -157,7 +162,8 @@ off the last one (**assumed** safe).
 | `0x297` | 1 | bit 0: automatic power offset compensation in standby | HighFlowNext |
 | `0x298` | 2 | power damping. HighFlowNext's code allows 0 to 10000 (mW, its comment says); its reports hold 0 and 616, aqdctl's 150 | HighFlowNext |
 
-Coldplate shows and writes none of `0x290`, `0x297` and `0x298`.
+`get` and `set` show and write none of `0x290`, `0x297` and `0x298`.
+`restore` names them when they differ.
 
 The flow points rose in every report. Coldplate refuses points that do not
 rise (**assumed**: the device interpolates between them). Whether the table
@@ -204,7 +210,7 @@ differ (its sound is `0x25`). Coldplate writes only "no source" (`0xFFFF`).
 |---|---|---|---|
 | `0x027` | 1 | 1 = more than 500 mA may be drawn from USB; the Windows software sets it with a check box of its own | read |
 | `0x028` | 2 | USB current limit for the LEDs, mA: 500 from the factory, 2000 at the top of the Windows software's slider; aqdctl allows steps of 100 | read |
-| `0x02A` | 1 | aquabus address, 58..61 (58 from the factory) | read |
+| `0x02A` | 1 | aquabus address, 58..61 (58 from the factory). `set` and `restore` warn before it changes | read |
 | `0x28D` | 1 | standby flags, below; `0xF3` from the factory | read |
 
 Coldplate refuses a limit above 500 mA unless `0x027` is set too, and asks
@@ -221,6 +227,11 @@ header.
 | `0x20` | in standby, the display is off |
 | `0x40` | in standby, the LEDs are off |
 | `0x80` | in standby, the volume counter stops |
+
+| Standby change | Why Coldplate asks for `--force` |
+|---|---|
+| the flow alarm switched on, or `0x01`, `0x02` or `0x10` cleared, leaving the alarm on and one of these three clear | with the computer off and its pump stopped, the device may raise the flow alarm |
+| `0x04` switched on | the device may go to standby whenever no aquabus is connected. It cannot tell Coldplate whether one is |
 
 ### Alarms and signal output
 
@@ -265,7 +276,8 @@ so the power is cut at once. How such an add-on answers the pulses of
 modes 0 to 2 is **open**. The device cannot tell what is connected to the
 output. So Coldplate asks for `--force`, with a warning, for any change of
 the signal output. It does the same for any change of an alarm setting
-while the output is in mode 3, 4 or 5.
+while the output is in mode 3, 4 or 5. Standby flags `0x01`, `0x02`, `0x04`
+and `0x10` count as alarm settings there.
 
 ### Not known
 
@@ -334,7 +346,17 @@ Coldplate does not use it. **reported**, *read*.
 
 ## Not captured yet
 
-- whether the save command keeps settings and names through a power loss
-- a write of any alarm limit, and of an LED data source
-- the alarm byte `0x74` while an alarm is raised
-- the unknown bytes and bits listed above
+A row that reads leaves the device as it is: `restore` without `--apply`
+only compares. Rows that write are not asked for yet. Send what Coldplate
+prints, never the files: a dump holds the serial number.
+
+| What | How | Reads or writes | Settles |
+|---|---|---|---|
+| standby while Linux runs | with no Coldplate command running, watch whether the display or the built-in LEDs go off, as `coldplatectl highflow get system` says they do in standby. Note `power/control` and `power/runtime_status` of the USB device in sysfs, and whether the kernel driver is loaded. Only then `coldplatectl probe --seconds 10`: do status reports keep coming? | reads | whether the device goes to standby while Linux runs. With the factory flags it then watches no alarm |
+| the alarm byte `0x74` | while the device raises an alarm by itself, `coldplatectl highflow status` and `coldplatectl probe --seconds 5`; again once it has ended | reads | what `0x74` holds, and whether another byte keeps the alarms raised at least once since the start, as on the OCTO |
+| the power sign | `coldplatectl highflow status` with the external sensor colder than the internal one | reads | whether `0x5B` goes below 0 |
+| one setting changed in the Windows software: an alarm limit, an LED data source, the automatic power offset compensation, an unknown switch | `coldplatectl highflow dump` into a private folder, the change, then `coldplatectl highflow restore <folder>/feature-03.bin` without `--apply` | reads | the places of the limits, of `0x290`, `0x297` and `0x298`, and of the unknown bytes and bits |
+| a firmware other than 1017 | `coldplatectl probe --seconds 10` and `coldplatectl highflow get` | reads | the status length, and whether the settings layout holds |
+| the kernel's values | the `sensors` block beside `coldplatectl highflow status`, with and without the external sensor | reads | the kernel column above, on a current kernel |
+| saving through a power loss | `set` and `name`, a power cut, then `get` | writes, not asked for yet | whether the save command keeps settings and names |
+| standby without aquabus | with no aquabus and the signal output in mode 0, 1 or 2, `set --no-save --force system.standby.without-aquabus=on`, then `restore --apply --no-save` of a dump made before | writes, not asked for yet | what flag `0x04` does |

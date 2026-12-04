@@ -12,7 +12,7 @@ use coldplate_proto::leakshield::{
 };
 
 use crate::listen::Heard;
-use crate::{CommandResult, STATUS_TIMEOUT, print};
+use crate::{CommandResult, STATUS_TIMEOUT, before_write_notice, print};
 
 pub const HEARD: Heard = Heard {
     name: "LEAKSHIELD",
@@ -25,6 +25,7 @@ pub const HEARD: Heard = Heard {
 
 const FEED_INTERVAL: Duration = Duration::from_secs(10);
 const SETTLE: Duration = Duration::from_millis(1500);
+const PUMP_RPM_FLOOR: u16 = 1000;
 
 #[derive(Subcommand)]
 pub enum Command {
@@ -33,7 +34,7 @@ pub enum Command {
     /// Tell the LEAKSHIELD the pump's real speed and flow, which it uses to
     /// judge the pressure. It keeps a value for about 5 minutes
     Feed {
-        /// The pump's real speed in rpm
+        /// The pump's real speed in rpm. Below 1000 needs --force
         #[arg(long)]
         rpm: Option<u16>,
         /// Flow in l/h, for example 150.5
@@ -42,13 +43,21 @@ pub enum Command {
         /// Keep sending every 10 s for this long, instead of once
         #[arg(long, default_value_t = 0)]
         seconds: u32,
+        /// Allow --rpm below 1000, for a pump that really runs this slowly
+        #[arg(long)]
+        force: bool,
     },
 }
 
 pub fn run(command: Command) -> CommandResult {
     match command {
         Command::Status => status(),
-        Command::Feed { rpm, flow, seconds } => feed(rpm, flow, seconds),
+        Command::Feed {
+            rpm,
+            flow,
+            seconds,
+            force,
+        } => feed(rpm, flow, seconds, force),
     }
 }
 
@@ -177,11 +186,26 @@ fn status() -> CommandResult {
     print(&text)
 }
 
-fn feed(rpm: Option<u16>, flow_lph: Option<f64>, seconds: u32) -> CommandResult {
+fn rpm_allowed(rpm: Option<u16>, force: bool) -> CommandResult {
+    match rpm {
+        Some(rpm) if rpm < PUMP_RPM_FLOOR && !force => {
+            // i18n: error printed by coldplatectl; {0} is the speed given, {1} the lowest speed sent without --force; --force is an option and stays as it is
+            Err(trf(
+                "--rpm {0} is below {1}. Nothing was sent. If the pump really runs this slowly, repeat with --force",
+                &[&rpm, &PUMP_RPM_FLOOR],
+            )
+            .into())
+        }
+        _ => Ok(()),
+    }
+}
+
+fn feed(rpm: Option<u16>, flow_lph: Option<f64>, seconds: u32, force: bool) -> CommandResult {
     if rpm.is_none() && flow_lph.is_none() {
         // i18n: error printed by coldplatectl; --rpm and --flow are options and stay as they are
         return Err(tr("give --rpm, --flow or both").into());
     }
+    rpm_allowed(rpm, force)?;
     let flow = match flow_lph {
         None => None,
         Some(lph) => {
@@ -204,6 +228,7 @@ fn feed(rpm: Option<u16>, flow_lph: Option<f64>, seconds: u32) -> CommandResult 
     ))?;
 
     let mut device = open()?;
+    before_write_notice(device.path(), false)?;
     let sender = LeakShieldFeed::open(device.path()).map_err(|error| match error.kind() {
         // i18n: error printed by coldplatectl; {0} is the reason
         io::ErrorKind::ResourceBusy => trf(
@@ -271,6 +296,18 @@ mod tests {
             refuse_before_change(&HEARD, Some(heard(&with_firmware(1022)))),
             Ok(None)
         );
+    }
+
+    #[test]
+    fn a_pump_speed_below_the_floor_needs_force() {
+        for rpm in [0, 1, 999] {
+            assert!(rpm_allowed(Some(rpm), false).is_err(), "{rpm}");
+            assert!(rpm_allowed(Some(rpm), true).is_ok(), "{rpm}");
+        }
+        for rpm in [1000, 2400, 0x7FFE] {
+            assert!(rpm_allowed(Some(rpm), false).is_ok(), "{rpm}");
+        }
+        assert!(rpm_allowed(None, false).is_ok());
     }
 
     #[test]

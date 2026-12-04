@@ -25,9 +25,9 @@ mod quadro;
 use clap::{Parser, Subcommand};
 use coldplate_device::hidraw::Found;
 use coldplate_device::octo::{Octo, OctoBulk, SAVE_DELAY};
-use coldplate_i18n::{tr, trf};
+use coldplate_i18n::{tr, trf, trn};
 use coldplate_ipc::{
-    Event, Request, SettingChange, hex, is_pump, package, read_message, write_message,
+    Event, FAN_PROGRAMS, Request, SettingChange, hex, is_pump, package, read_message, write_message,
 };
 use coldplate_proto::octo::{
     Difference, Fan, NameSlot, Names, OVERRIDE_CHANNELS, Override, STATUS_FIRMWARE_OFFSET,
@@ -77,6 +77,10 @@ enum Command {
         /// Write alarm settings that would act on the signal output at once
         #[arg(long)]
         alarm_now: bool,
+        /// Write without first keeping a copy of the settings read from
+        /// the device in Coldplate's data folder
+        #[arg(long)]
+        no_keep: bool,
     },
     /// Change stored names, for example: fan8="Rear fan"
     Name {
@@ -90,6 +94,10 @@ enum Command {
         /// Coldplate takes for pumps
         #[arg(long)]
         force: bool,
+        /// Write without first keeping a copy of the names read from the
+        /// device in Coldplate's data folder
+        #[arg(long)]
+        no_keep: bool,
     },
     /// Show how a saved settings report differs from the OCTO, or from
     /// another saved report
@@ -116,6 +124,10 @@ enum Command {
         /// Write alarm settings that would act on the signal output at once
         #[arg(long)]
         alarm_now: bool,
+        /// Write without first keeping a copy of the settings read from
+        /// the device in Coldplate's data folder
+        #[arg(long)]
+        no_keep: bool,
     },
     /// Print the serial number, versions and active profile of the OCTO
     Info,
@@ -252,12 +264,14 @@ fn main() -> ExitCode {
             no_save,
             force,
             alarm_now,
-        } => set(&changes, !no_save, force, alarm_now),
+            no_keep,
+        } => set(&changes, !no_save, force, alarm_now, Keep::unless(no_keep)),
         Command::Name {
             names,
             no_save,
             force,
-        } => name(&names, !no_save, force),
+            no_keep,
+        } => name(&names, !no_save, force, Keep::unless(no_keep)),
         Command::Diff { file, other } => diff(&file, other.as_deref()),
         Command::Restore {
             file,
@@ -265,6 +279,7 @@ fn main() -> ExitCode {
             no_save,
             force,
             alarm_now,
+            no_keep,
         } => restore(
             &file,
             apply,
@@ -273,6 +288,7 @@ fn main() -> ExitCode {
                 pumps: force,
                 alarms: alarm_now,
             },
+            Keep::unless(no_keep),
         ),
         Command::Info => info(),
         Command::Override {
@@ -813,7 +829,7 @@ fn warn_flow_source() {
     );
 }
 
-fn set(changes: &[String], save: bool, force: bool, alarm_now: bool) -> CommandResult {
+fn set(changes: &[String], save: bool, force: bool, alarm_now: bool, keep: Keep) -> CommandResult {
     let mut wanted = Vec::new();
     for change in changes {
         let (key, value) = change
@@ -848,6 +864,7 @@ fn set(changes: &[String], save: bool, force: bool, alarm_now: bool) -> CommandR
     check_alarms(&before, &after, alarm_now, || {
         Ok(device.read_status(STATUS_TIMEOUT)?)
     })?;
+    keep_before_write(keep, "octo", device.path(), before.as_report(), false)?;
     device.write_settings(&after)?;
     finish_write(&mut device, save)
 }
@@ -901,7 +918,7 @@ fn set_through<R: BufRead, W: io::Write>(
     written_by_service()
 }
 
-fn name(names: &[String], save: bool, force: bool) -> CommandResult {
+fn name(names: &[String], save: bool, force: bool, keep: Keep) -> CommandResult {
     let mut wanted = Vec::new();
     for entry in names {
         let (key, text) = entry.split_once('=').ok_or_else(|| {
@@ -933,6 +950,7 @@ fn name(names: &[String], save: bool, force: bool) -> CommandResult {
     if let Some(pumps) = &pumps {
         pumps.check_names_on(&mut device, &before, &after)?;
     }
+    keep_before_write(keep, "octo", device.path(), before.as_report(), true)?;
     device.write_names(&after)?;
     finish_write(&mut device, save)
 }
@@ -1190,18 +1208,12 @@ fn describe_differences(from: &Settings, to: &Settings) -> (usize, String) {
     let differences = from.differences(to);
     let unexplained = from.unexplained_differences(to);
     let mut text = list_differences(&differences);
-    if !unexplained.is_empty() {
-        let offsets: Vec<String> = unexplained
-            .iter()
-            .map(|offset| format!("{offset:#05x}"))
-            .collect();
-        let _ = writeln!(
-            text,
-            "{} bytes outside the known settings differ, at {}",
-            unexplained.len(),
-            offsets.join(" ")
-        );
-    }
+    text.push_str(&unknown_bytes(
+        &unexplained,
+        from.as_report(),
+        to.as_report(),
+        |_| None,
+    ));
     (differences.len() + unexplained.len(), text)
 }
 
@@ -1255,7 +1267,7 @@ struct Lifted {
     alarms: bool,
 }
 
-fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted) -> CommandResult {
+fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> CommandResult {
     let wanted = load_settings(file)?;
     let pumps = Pumps::read(lifted.pumps || !apply, &engine_files())?;
     if apply && let Some(mut service) = service()? {
@@ -1305,6 +1317,7 @@ fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted) -> CommandResul
     check_alarms(&current, &wanted, lifted.alarms, || {
         Ok(device.read_status(STATUS_TIMEOUT)?)
     })?;
+    keep_before_write(keep, "octo", device.path(), current.as_report(), false)?;
     device.write_settings(&wanted)?;
     finish_write(&mut device, save)
 }
@@ -1372,6 +1385,67 @@ pub(crate) fn without_serial(report: &mut [u8], octo: bool, serial: Option<[u8; 
     }
 }
 
+pub(crate) const STATUS_FILE: &str = "input-01.bin";
+const DUMP_SERIAL: std::ops::Range<usize> = 0x03..0x07;
+
+pub(crate) fn own_dump(
+    report_id: u8,
+    file_status: Option<&[u8]>,
+    device_status: Option<&[u8]>,
+) -> bool {
+    let serial = |report: &[u8]| {
+        if report.first() == Some(&report_id) {
+            report.get(DUMP_SERIAL).map(<[u8]>::to_vec)
+        } else {
+            None
+        }
+    };
+    match (file_status.and_then(serial), device_status.and_then(serial)) {
+        (Some(file), Some(device)) => file == device,
+        _ => false,
+    }
+}
+
+pub(crate) fn refuse_foreign_bytes(own: bool, unknown: usize, allowed: bool) -> CommandResult {
+    if own || unknown == 0 || allowed {
+        return Ok(());
+    }
+    // i18n: coldplatectl restore --apply of a QUADRO or high flow NEXT; follows the line that the file may not be the device's own dump. --unknown-bytes stays as it is
+    let refused = tr("Refused: nothing written. To write these bytes, add --unknown-bytes.");
+    Err(refused.into())
+}
+
+pub(crate) fn unknown_bytes(
+    offsets: &[usize],
+    from: &[u8],
+    to: &[u8],
+    note: impl Fn(usize) -> Option<String>,
+) -> String {
+    if offsets.is_empty() {
+        return String::new();
+    }
+    // i18n: coldplatectl restore and diff, before one line per byte such as "0x1a3: 40 -> 00"; {n} is a count of bytes
+    let mut text = trn(
+        "{n} byte outside the known settings differs:",
+        "{n} bytes outside the known settings differ:",
+        offsets.len(),
+        &[],
+    );
+    text.push('\n');
+    for &offset in offsets {
+        let _ = write!(
+            text,
+            "{offset:#05x}: {:02x} -> {:02x}",
+            from[offset], to[offset]
+        );
+        if let Some(note) = note(offset) {
+            let _ = write!(text, " ({note})");
+        }
+        text.push('\n');
+    }
+    text
+}
+
 type Heard = Vec<(Vec<u8>, usize)>;
 
 struct Legacy {
@@ -1404,7 +1478,6 @@ const LEGACY: [Legacy; 3] = [
 
 const QUADRO: u16 = 0xf00d;
 const AQUAERO_4: u16 = 0xf0b0;
-const FAN_PROGRAMS: [&str; 4] = ["coolercontrold", "fan2go", "fancontrol", "liquidctl"];
 
 struct Asked {
     report_id: u8,
@@ -1802,20 +1875,24 @@ fn warn_aquabus(report: &mut String, found: &[Found]) {
     }
 }
 
-fn other_programs(found: &[Found]) -> String {
-    let mut watched: Vec<PathBuf> = found.iter().filter_map(|f| f.node.clone()).collect();
-    watched.extend(
-        found
-            .iter()
-            .filter_map(|f| coldplate_device::usbfs::node_of_hidraw(f.node.as_ref()?).ok()),
-    );
+struct Seen {
+    running: Vec<(String, String)>,
+    holding: Vec<(String, String, PathBuf)>,
+    unreadable: usize,
+}
+
+fn in_flatpak() -> bool {
+    env::var_os("FLATPAK_ID").is_some()
+}
+
+fn look_around(watched: &[PathBuf]) -> Option<Seen> {
     let own = std::process::id().to_string();
-    let mut running = Vec::new();
-    let mut holding = Vec::new();
-    let mut unreadable = 0;
-    let Ok(entries) = fs::read_dir("/proc") else {
-        return "\n== Other programs ==\n/proc cannot be read\n".to_string();
+    let mut seen = Seen {
+        running: Vec::new(),
+        holding: Vec::new(),
+        unreadable: 0,
     };
+    let entries = fs::read_dir("/proc").ok()?;
     for entry in entries.filter_map(Result::ok) {
         let pid = entry.file_name().to_string_lossy().into_owned();
         if !pid.bytes().all(|b| b.is_ascii_digit()) || pid == own {
@@ -1835,46 +1912,230 @@ fn other_programs(found: &[Found]) -> String {
             .chain([comm.clone()])
             .find(|name| FAN_PROGRAMS.contains(&name.as_str()));
         if let Some(program) = program {
-            running.push(format!("{program} (pid {pid})"));
+            seen.running.push((program, pid.clone()));
         }
         let Ok(fds) = fs::read_dir(process.join("fd")) else {
-            unreadable += 1;
+            seen.unreadable += 1;
             continue;
         };
         for fd in fds.filter_map(Result::ok) {
             if let Ok(target) = fs::read_link(fd.path())
                 && watched.contains(&target)
             {
-                holding.push(format!("{comm} (pid {pid}) holds {}", target.display()));
+                seen.holding.push((comm.clone(), pid.clone(), target));
             }
         }
     }
-    running.sort();
-    holding.sort();
-    holding.dedup();
+    seen.running.sort();
+    seen.holding.sort();
+    seen.holding.dedup();
+    Some(seen)
+}
+
+fn watched_nodes(hidraw: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
+    let mut watched: Vec<PathBuf> = hidraw.into_iter().collect();
+    let usb: Vec<PathBuf> = watched
+        .iter()
+        .filter_map(|node| coldplate_device::usbfs::node_of_hidraw(node).ok())
+        .collect();
+    watched.extend(usb);
+    watched
+}
+
+fn other_programs(found: &[Found]) -> String {
+    let watched = watched_nodes(found.iter().filter_map(|f| f.node.clone()));
+    let Some(seen) = look_around(&watched) else {
+        return "\n== Other programs ==\n/proc cannot be read\n".to_string();
+    };
+    let sandboxed = in_flatpak();
     let mut text = String::from("\n== Other programs ==\n");
+    if sandboxed {
+        text.push_str("Run from inside the Flatpak: programs outside it cannot be seen.\n");
+    }
+    let running: Vec<String> = seen
+        .running
+        .iter()
+        .map(|(program, pid)| format!("{program} (pid {pid})"))
+        .collect();
     let _ = writeln!(
         text,
         "Fan control programs running: {}",
-        if running.is_empty() {
-            "none".to_string()
-        } else {
-            running.join(", ")
+        match (running.is_empty(), sandboxed) {
+            (false, _) => running.join(", "),
+            (true, false) => "none".to_string(),
+            (true, true) => "none seen".to_string(),
         }
     );
-    if holding.is_empty() {
-        text.push_str("No other program holds an Aqua Computer device node.\n");
+    if seen.holding.is_empty() {
+        text.push_str(if sandboxed {
+            "No other program seen holding an Aqua Computer device node.\n"
+        } else {
+            "No other program holds an Aqua Computer device node.\n"
+        });
     }
-    for line in holding {
-        let _ = writeln!(text, "{line}");
+    for (comm, pid, target) in &seen.holding {
+        let _ = writeln!(text, "{comm} (pid {pid}) holds {}", target.display());
     }
-    if unreadable > 0 {
+    if seen.unreadable > 0 {
         let _ = writeln!(
             text,
-            "The open files of {unreadable} processes of other users cannot be read without root."
+            "The open files of {} processes of other users cannot be read without root.",
+            seen.unreadable
         );
     }
     text
+}
+
+pub(crate) fn before_write_notice(node: &Path, through_driver: bool) -> CommandResult {
+    let mut text = String::new();
+    if let Some(seen) = look_around(&watched_nodes([node.to_path_buf()])) {
+        if !seen.running.is_empty() {
+            let running: Vec<String> = seen
+                .running
+                .iter()
+                .map(|(program, pid)| format!("{program} (pid {pid})"))
+                .collect();
+            // i18n: coldplatectl, before it writes to a device; {0} is a list of programs such as "fan2go (pid 812)"
+            let line = trf("Fan programs running: {0}.", &[&running.join(", ")]);
+            writeln!(text, "{line}")?;
+        }
+        let mut holders: Vec<(&String, &String)> = seen
+            .holding
+            .iter()
+            .map(|(comm, pid, _)| (comm, pid))
+            .collect();
+        holders.dedup();
+        for (comm, pid) in holders {
+            // i18n: coldplatectl, before it writes to a device; {0} is a program's name, {1} its process number
+            let line = trf("{0} (pid {1}) holds this device.", &[comm, pid]);
+            writeln!(text, "{line}")?;
+        }
+        if through_driver && !seen.running.is_empty() {
+            // i18n: coldplatectl, after the line naming the fan programs running
+            let line = tr(
+                "Through the kernel driver they can set this device too. Let one program own it.",
+            );
+            writeln!(text, "{line}")?;
+        }
+    }
+    if in_flatpak() {
+        // i18n: coldplatectl run from the Flatpak, before it writes to a device
+        let line = tr("From inside the Flatpak, fan programs outside it cannot be seen.");
+        writeln!(text, "{line}")?;
+    }
+    print(&text)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Keep {
+    Copy,
+    Nothing,
+}
+
+impl Keep {
+    pub(crate) fn unless(no_keep: bool) -> Self {
+        if no_keep { Self::Nothing } else { Self::Copy }
+    }
+}
+
+const KEPT_OF_EACH: usize = 20;
+
+fn device_key(node: &Path) -> String {
+    coldplate_device::hidraw::nodes(coldplate_proto::devices::USB_VENDOR_ID)
+        .ok()
+        .and_then(|found| {
+            found
+                .into_iter()
+                .find(|device| device.node.as_deref() == Some(node))
+        })
+        .map(|device| device.serial)
+        .filter(|serial| !serial.trim().is_empty())
+        .map_or_else(
+            || "unknown".to_string(),
+            |serial| format!("{:08x}", coldplate_ipc::short_hash(serial.trim())),
+        )
+}
+
+fn keep_before(device: &str, key: &str, report_id: u8, report: &[u8]) -> io::Result<PathBuf> {
+    let base = package::data_dir().ok_or_else(|| {
+        // i18n: reason coldplatectl gives when it cannot keep a copy; HOME stays as it is
+        io::Error::new(io::ErrorKind::NotFound, tr("HOME is not set"))
+    })?;
+    let folder = base.join("before-write").join(format!("{device}-{key}"));
+    fs::create_dir_all(&folder)?;
+    let kind = format!("-feature-{report_id:02x}.bin");
+    let time = chrono::Utc::now().format("%Y-%m-%dT%H-%M-%S%.3fZ");
+    let file = folder.join(format!("{time}{kind}"));
+    if let Err(error) = fs::write(&file, report) {
+        let _ = fs::remove_file(&file);
+        return Err(error);
+    }
+    let mut older: Vec<PathBuf> = fs::read_dir(&folder)?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            *path != file
+                && path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.ends_with(&kind))
+        })
+        .collect();
+    older.sort();
+    let surplus = older.len().saturating_sub(KEPT_OF_EACH - 1);
+    for old in &older[..surplus] {
+        let _ = fs::remove_file(old);
+    }
+    Ok(file)
+}
+
+pub(crate) fn aquabus_address_warning(from: &dyn fmt::Display, to: &dyn fmt::Display) -> String {
+    // i18n: coldplatectl, before a write that changes the address; aquabus is the name of a connection between devices; {0} and {1} are addresses
+    let line = trf(
+        "Warning: the aquabus address changes from {0} to {1}.",
+        &[from, to],
+    );
+    format!("{line}\n")
+}
+
+fn without_home(path: &Path) -> String {
+    env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|home| home.is_absolute())
+        .and_then(|home| path.strip_prefix(home).ok().map(Path::to_path_buf))
+        .map_or_else(
+            || path.display().to_string(),
+            |rest| format!("~/{}", rest.display()),
+        )
+}
+
+pub(crate) fn keep_before_write(
+    keep: Keep,
+    device: &str,
+    node: &Path,
+    report: &[u8],
+    names: bool,
+) -> CommandResult {
+    if keep == Keep::Nothing {
+        return Ok(());
+    }
+    let report_id = report.first().copied().unwrap_or_default();
+    let kept = keep_before(device, &device_key(node), report_id, report).map_err(|error| {
+        // i18n: error printed by coldplatectl before a write; {0} is the reason. --no-keep stays as it is
+        trf(
+            "cannot keep a copy of what the device holds now: {0}. Nothing written. To write without a copy, add --no-keep",
+            &[&error],
+        )
+    })?;
+    let kept = without_home(&kept);
+    let line = if names {
+        // i18n: coldplatectl, before it writes names to a device; {0} is a file
+        trf("The names as they were are kept in {0}.", &[&kept])
+    } else {
+        // i18n: coldplatectl, before it writes settings to a device; {0} is a file
+        trf("The settings as they were are kept in {0}.", &[&kept])
+    };
+    print(&format!("{line}\n"))
 }
 
 fn parse_feed_value(text: &str) -> Option<SoftwareSensorValue> {
@@ -2085,8 +2346,34 @@ mod tests {
         FanMode, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
         STATUS_REPORT_LEN,
     };
+    use coldplate_proto::{highflow, quadro};
 
     use super::*;
+
+    #[test]
+    fn unknown_bytes_from_a_file_that_is_not_the_devices_own_dump_need_a_flag() {
+        for report_id in [quadro::STATUS_REPORT_ID, highflow::STATUS_REPORT_ID] {
+            let status = |serial: [u8; 4]| {
+                let mut report = vec![0; 0xA1];
+                report[0] = report_id;
+                report[DUMP_SERIAL].copy_from_slice(&serial);
+                report
+            };
+            let device = status([0x01, 0x02, 0x03, 0x04]);
+            let other = status([0x01, 0x02, 0x03, 0x05]);
+            assert!(own_dump(report_id, Some(&device), Some(&device)));
+            assert!(!own_dump(report_id, Some(&other), Some(&device)));
+            assert!(!own_dump(report_id, None, Some(&device)));
+            assert!(!own_dump(report_id, Some(&device), None));
+            assert!(!own_dump(report_id, Some(&device[..5]), Some(&device)));
+            assert!(!own_dump(report_id ^ 0x80, Some(&device), Some(&device)));
+        }
+
+        assert!(refuse_foreign_bytes(false, 1, false).is_err());
+        assert!(refuse_foreign_bytes(false, 1, true).is_ok());
+        assert!(refuse_foreign_bytes(true, 1, false).is_ok());
+        assert!(refuse_foreign_bytes(false, 0, false).is_ok());
+    }
 
     #[test]
     fn with_a_service_a_change_goes_to_it_as_a_request() {

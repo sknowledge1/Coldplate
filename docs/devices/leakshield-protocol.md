@@ -20,7 +20,7 @@ byte.
 |---|---|
 | `coldplatectl leakshield status` | reads the status report |
 | `coldplatectl leakshield feed --rpm N --flow L` | listens for one status report, then sends the feed packet, once or every 10 s |
-| `feed` refuses when | no status report comes, it is too short, or it shows firmware version 1 |
+| `feed` refuses when | `--rpm` is below 1000 without `--force`, no status report comes, it is too short, or it shows firmware version 1 |
 | `feed` only warns when | the firmware version is another number below 1000: offset 13 is not confirmed on a LEAKSHIELD |
 
 The service and the window do not use it.

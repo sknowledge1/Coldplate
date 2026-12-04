@@ -4,7 +4,8 @@
 use std::fmt;
 
 use super::setting::{
-    ALARM_ACTIONS, Alarm, Layout, SIGNAL_OUTPUT, Setting, SignalOutput, USB_SPEC_LIMIT, strip_leds,
+    ALARM_ACTIONS, Alarm, Layout, SIGNAL_OUTPUT, STANDBY, Setting, SignalOutput, USB_SPEC_LIMIT,
+    strip_leds,
 };
 use super::{
     CalibrationPoint, LedController, Page, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status,
@@ -14,6 +15,18 @@ use crate::octo::LedField;
 
 const STRUCTURE_VERSION: u16 = 1;
 const STRUCTURE_VERSION_OFFSET: usize = 0x01;
+const IN_STANDBY_SWITCHES: u8 = 0xF0;
+const STANDBY_FOR_ALARMS: [Setting; 3] = [
+    Setting::StandbyWhenUsbDisconnected,
+    Setting::StandbyOnUsbSuspend,
+    Setting::StandbyAlarmsOff,
+];
+const ALARM_STANDBY_SWITCHES: [Setting; 4] = [
+    Setting::StandbyWhenUsbDisconnected,
+    Setting::StandbyOnUsbSuspend,
+    Setting::StandbyWithoutAquabus,
+    Setting::StandbyAlarmsOff,
+];
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Settings {
@@ -113,6 +126,8 @@ pub enum Risk {
     SignalOutput { from: i32, to: i32 },
     AlarmInPowerMode(SignalOutput),
     UsbCurrent(i32),
+    FlowAlarmWithComputerOff,
+    StandbyWithoutAquabus { in_standby: u8 },
 }
 
 fn mode_name(code: i32) -> String {
@@ -172,6 +187,33 @@ impl fmt::Display for Risk {
                  can damage the USB header of the mainboard. An external power supply for the \
                  LEDs is the safer way."
             ),
+            Self::FlowAlarmWithComputerOff => f.write_str(
+                "The flow alarm is on, while standby is not allowed when USB is disconnected or \
+                 suspended, or alarms are watched in standby. With the computer off and its pump \
+                 stopped, the flow is 0, so the device may then raise the flow alarm: buzzer, LED \
+                 or signal output. Allowing standby has its own risk: whether the device goes to \
+                 standby while Linux runs, and stops watching alarms, is not known.",
+            ),
+            Self::StandbyWithoutAquabus { in_standby } => {
+                f.write_str(
+                    "system.standby.without-aquabus allows standby whenever no aquabus is \
+                     connected, and the device cannot tell Coldplate whether one is.",
+                )?;
+                let switches: Vec<&str> = [
+                    (0x10, "alarms are not watched"),
+                    (0x20, "the display is off"),
+                    (0x40, "the LEDs are off"),
+                    (0x80, "the volume counter stops"),
+                ]
+                .into_iter()
+                .filter_map(|(bit, text)| (in_standby & bit != 0).then_some(text))
+                .collect();
+                if switches.is_empty() {
+                    Ok(())
+                } else {
+                    write!(f, " In standby, as set: {}.", switches.join(", "))
+                }
+            }
         }
     }
 }
@@ -307,13 +349,18 @@ impl Settings {
     }
 
     pub fn unexplained_differences(&self, other: &Self) -> Vec<usize> {
-        let mut known = vec![false; SETTINGS_REPORT_LEN];
+        let mut known = vec![0u8; SETTINGS_REPORT_LEN];
         for setting in Setting::all() {
-            let (start, len) = setting.layout().span();
-            known[start..start + len].fill(true);
+            match setting.layout() {
+                Layout::Bit8 { offset, mask, .. } => known[offset] |= mask,
+                layout => {
+                    let (start, len) = layout.span();
+                    known[start..start + len].fill(0xFF);
+                }
+            }
         }
         (0..SETTINGS_REPORT_LEN - 2)
-            .filter(|&offset| self.report[offset] != other.report[offset] && !known[offset])
+            .filter(|&offset| (self.report[offset] ^ other.report[offset]) & !known[offset] != 0)
             .collect()
     }
 
@@ -364,9 +411,27 @@ impl Settings {
         } else if let Some(mode) = SignalOutput::from_code(from).filter(|mode| mode.can_cut_power())
             && (self.report[ALARM_ACTIONS..SIGNAL_OUTPUT]
                 != after.report[ALARM_ACTIONS..SIGNAL_OUTPUT]
-                || self.get(Setting::StandbyAlarmsOff) != after.get(Setting::StandbyAlarmsOff))
+                || ALARM_STANDBY_SWITCHES
+                    .iter()
+                    .any(|&setting| self.get(setting) != after.get(setting)))
         {
             risks.push(Risk::AlarmInPowerMode(mode));
+        }
+        let flow_alarm = Setting::Alarm(Alarm::Flow);
+        if after.flow_alarm_without_standby()
+            && ((self.get(flow_alarm) == 0 && after.get(flow_alarm) != 0)
+                || STANDBY_FOR_ALARMS
+                    .iter()
+                    .any(|&setting| self.get(setting) != 0 && after.get(setting) == 0))
+        {
+            risks.push(Risk::FlowAlarmWithComputerOff);
+        }
+        if self.get(Setting::StandbyWithoutAquabus) == 0
+            && after.get(Setting::StandbyWithoutAquabus) != 0
+        {
+            risks.push(Risk::StandbyWithoutAquabus {
+                in_standby: after.report[STANDBY] & IN_STANDBY_SWITCHES,
+            });
         }
         let current = after.get(Setting::UsbCurrent);
         if current > USB_SPEC_LIMIT
@@ -376,6 +441,13 @@ impl Settings {
             risks.push(Risk::UsbCurrent(current));
         }
         risks
+    }
+
+    fn flow_alarm_without_standby(&self) -> bool {
+        self.get(Setting::Alarm(Alarm::Flow)) != 0
+            && STANDBY_FOR_ALARMS
+                .iter()
+                .any(|&setting| self.get(setting) == 0)
     }
 
     fn alarm_reading(&self, after: &Self, alarm: Alarm, status: &Status) -> Option<i32> {
@@ -671,6 +743,10 @@ mod tests {
                 "{setting}"
             );
             assert!(report_checksum_is_valid(after.as_report()), "{setting}");
+            assert!(
+                before.unexplained_differences(&after).is_empty(),
+                "{setting}"
+            );
             let (start, len) = setting.layout().span();
             for offset in 0..SETTINGS_REPORT_LEN - 2 {
                 if !(start..start + len).contains(&offset) {
@@ -682,6 +758,13 @@ mod tests {
                 }
             }
         }
+
+        let mut file = before.as_report().to_vec();
+        file[STANDBY] |= 0x08;
+        seal_report(&mut file);
+        let file = Settings::from_report(&file).unwrap();
+        assert!(before.differences(&file).is_empty());
+        assert_eq!(before.unexplained_differences(&file), [STANDBY]);
     }
 
     #[test]
@@ -725,6 +808,64 @@ mod tests {
         let mut after = before.clone();
         after.set(Setting::Brightness, 1).unwrap();
         assert!(before.risks(&after).is_empty());
+        let mut after = before.clone();
+        after.set(Setting::StandbyWhenUsbDisconnected, 1).unwrap();
+        assert_eq!(
+            before.risks(&after),
+            [Risk::AlarmInPowerMode(SignalOutput::OffDuringAlarm)]
+        );
+    }
+
+    #[test]
+    fn asks_for_force_before_the_flow_alarm_may_be_watched_with_the_computer_off() {
+        let mut factory = blank();
+        for setting in [
+            Setting::StandbyWhenUsbDisconnected,
+            Setting::StandbyOnUsbSuspend,
+            Setting::StandbyAlarmsOff,
+            Setting::StandbyDisplayOff,
+            Setting::StandbyLedsOff,
+            Setting::StandbyVolumeStops,
+        ] {
+            factory.set(setting, 1).unwrap();
+        }
+        assert_eq!(factory.as_report()[0x28D], 0xF3);
+
+        let mut watched = factory.clone();
+        watched.set(Setting::Alarm(Alarm::Flow), 1).unwrap();
+        assert!(factory.risks(&watched).is_empty());
+
+        let mut after = watched.clone();
+        after.set(Setting::StandbyOnUsbSuspend, 0).unwrap();
+        assert_eq!(watched.risks(&after), [Risk::FlowAlarmWithComputerOff]);
+
+        let mut after = factory.clone();
+        after.set(Setting::StandbyOnUsbSuspend, 0).unwrap();
+        assert!(factory.risks(&after).is_empty());
+
+        let before = blank();
+        let mut after = before.clone();
+        after.set(Setting::Alarm(Alarm::Flow), 1).unwrap();
+        assert_eq!(before.risks(&after), [Risk::FlowAlarmWithComputerOff]);
+
+        let before = after;
+        let mut after = before.clone();
+        after.set(Setting::Brightness, 1).unwrap();
+        assert!(before.risks(&after).is_empty());
+    }
+
+    #[test]
+    fn asks_for_force_before_standby_without_aquabus_is_allowed() {
+        let mut before = blank();
+        before.set(Setting::StandbyAlarmsOff, 1).unwrap();
+        before.set(Setting::StandbyLedsOff, 1).unwrap();
+        let mut after = before.clone();
+        after.set(Setting::StandbyWithoutAquabus, 1).unwrap();
+        assert_eq!(
+            before.risks(&after),
+            [Risk::StandbyWithoutAquabus { in_standby: 0x50 }]
+        );
+        assert!(after.risks(&before).is_empty());
     }
 
     #[test]

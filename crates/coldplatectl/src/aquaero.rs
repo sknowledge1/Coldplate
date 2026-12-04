@@ -3,20 +3,23 @@ use std::fmt::Write as _;
 use std::io;
 
 use clap::Subcommand;
-use coldplate_device::aquaero::Aquaero;
+use coldplate_device::aquaero::{Aquaero, Error as DeviceError};
 use coldplate_device::hidraw;
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_ipc::package;
 use coldplate_proto::aquaero::{
-    self, FanSpeed, OUTPUT_COUNT, OutputMode, Settings, USB_PRODUCT_ID, USB_VENDOR_ID,
+    self, FLAG_FUSE, FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST, FanSpeed, OUTPUT_COUNT, OutputMode,
+    Settings, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
 
-use crate::{CommandResult, STATUS_TIMEOUT, print};
+use crate::{CommandResult, Keep, STATUS_TIMEOUT, before_write_notice, keep_before_write, print};
+
+const SHOWN_OFFSETS: usize = 16;
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Print the model, firmware and whether each output of the connected
-    /// aquaero is in PWM or DC mode. Only reads
+    /// Print the model, firmware and each output's PWM or DC mode, mode byte
+    /// and flags of the connected aquaero. Only reads
     Get,
     /// Print the status and settings reports of the connected aquaero as
     /// hex, each line with its offset, and the serial number set to zero.
@@ -31,6 +34,10 @@ pub enum Command {
         /// signal can stop in DC mode
         #[arg(long)]
         force: bool,
+        /// Write without first keeping a copy of the settings read from
+        /// the device in Coldplate's data folder
+        #[arg(long)]
+        no_keep: bool,
     },
     /// Hold an output at a speed, without changing the stored settings, or
     /// give it back to the aquaero's own control with "auto". Whether it
@@ -55,7 +62,11 @@ pub fn run(command: Command) -> CommandResult {
     match command {
         Command::Get => get(),
         Command::Dump => dump(),
-        Command::Set { changes, force } => set(&changes, force),
+        Command::Set {
+            changes,
+            force,
+            no_keep,
+        } => set(&changes, force, Keep::unless(no_keep)),
         Command::Speed {
             output,
             value,
@@ -168,18 +179,7 @@ fn get() -> CommandResult {
         Err(error) => not_writable = Some(error.to_string()),
     }
     for index in 0..OUTPUT_COUNT {
-        let shown = match settings.mode(index) {
-            Ok(mode) => mode.key().to_string(),
-            // i18n: printed by coldplatectl after "output1 = "; {0} is a byte such as 0x05
-            Err(_) => trf(
-                "unknown ({0})",
-                &[&format!(
-                    "{:#04x}",
-                    settings.mode_byte(index).unwrap_or_default()
-                )],
-            ),
-        };
-        writeln!(text, "output{} = {shown}", index + 1)?;
+        writeln!(text, "{}", output_line(&settings, index))?;
     }
     let descriptor = device.report_descriptor().unwrap_or_default();
     if let Err(error) = aquaero::check_writable(&descriptor) {
@@ -194,6 +194,57 @@ fn get() -> CommandResult {
         writeln!(text, "{line}")?;
     }
     print(&text)
+}
+
+fn output_line(settings: &Settings, index: usize) -> String {
+    let byte = format!("{:#04x}", settings.mode_byte(index).unwrap_or_default());
+    let mut line = format!("output{} = ", index + 1);
+    match (settings.mode(index), settings.regulates_speed(index)) {
+        (Ok(mode), Ok(speed)) => {
+            let regulates = if speed {
+                // i18n: printed by coldplatectl after an output's mode byte
+                tr("regulates speed")
+            } else {
+                // i18n: printed by coldplatectl after an output's mode byte
+                tr("regulates power")
+            };
+            // i18n: printed by coldplatectl after "output1 = pwm"; {0} is a byte such as 0x02, {1} "regulates speed" or "regulates power"
+            let detail = trf("mode byte {0}, {1}", &[&byte, &regulates]);
+            let _ = write!(line, "{} ({detail})", mode.key());
+        }
+        // i18n: printed by coldplatectl after "output1 = "; {0} is a byte such as 0x05
+        _ => line.push_str(&trf("unknown ({0})", &[&byte])),
+    }
+    let flags = settings.flags(index).unwrap_or_default();
+    let mut names: Vec<String> = [
+        // i18n: an aquaero output's flag, printed by coldplatectl
+        (FLAG_HOLD_MINIMUM_POWER, tr("hold minimum power")),
+        // i18n: an aquaero output's flag, printed by coldplatectl
+        (FLAG_FUSE, tr("fuse")),
+        // i18n: an aquaero output's flag, printed by coldplatectl
+        (FLAG_START_BOOST, tr("start boost")),
+    ]
+    .into_iter()
+    .filter(|(flag, _)| flags & flag != 0)
+    .map(|(_, name)| name)
+    .collect();
+    let others = flags & !(FLAG_HOLD_MINIMUM_POWER | FLAG_FUSE | FLAG_START_BOOST);
+    if others != 0 {
+        // i18n: printed by coldplatectl among an output's flags; {0} is a byte such as 0x80
+        names.push(trf("other bits {0}", &[&format!("{others:#04x}")]));
+    }
+    line.push_str("; ");
+    line.push_str(&if names.is_empty() {
+        // i18n: printed by coldplatectl after an output's mode; {0} is a byte such as 0x00
+        trf("flags {0}: none", &[&format!("{flags:#04x}")])
+    } else {
+        // i18n: printed by coldplatectl after an output's mode; {0} is a byte such as 0x05, {1} a list such as "hold minimum power, start boost"
+        trf(
+            "flags {0}: {1}",
+            &[&format!("{flags:#04x}"), &names.join(", ")],
+        )
+    });
+    line
 }
 
 fn dump() -> CommandResult {
@@ -311,7 +362,7 @@ fn dc_allowed(to_dc: &[usize], force: bool) -> CommandResult {
     .into())
 }
 
-fn set(changes: &[String], force: bool) -> CommandResult {
+fn set(changes: &[String], force: bool, keep: Keep) -> CommandResult {
     let wanted = parse_changes(changes)?;
     // i18n: printed by coldplatectl before it writes; aquacontrol is the name of a program
     print(&tr(
@@ -319,6 +370,7 @@ fn set(changes: &[String], force: bool) -> CommandResult {
     ))?;
 
     let (mut device, report) = open(Access::ReadWrite)?;
+    before_write_notice(device.path(), true)?;
     device.check_writable().map_err(refused)?;
     let model = device
         .read_status(STATUS_TIMEOUT)
@@ -341,23 +393,27 @@ fn set(changes: &[String], force: bool) -> CommandResult {
         );
         print(&format!("{warning}\n"))?;
     }
+    keep_before_write(keep, "aquaero", device.path(), before.as_report(), false)?;
 
-    let stored = device.write_settings(&after)?;
+    let stored = device
+        .write_settings(&after, STATUS_TIMEOUT)
+        .map_err(|error| match error {
+            DeviceError::NotSent(reason) => refused(reason),
+            error => error.into(),
+        })?;
     // i18n: printed by coldplatectl after a change to the aquaero
     let mut text = tr("Written and read back.");
-    let others = after
+    let others: Vec<usize> = after
         .as_report()
         .iter()
         .zip(stored.as_report())
-        .filter(|(a, b)| a != b)
-        .count();
-    if others > 0 {
+        .enumerate()
+        .filter(|(_, (a, b))| a != b)
+        .map(|(offset, _)| offset)
+        .collect();
+    if !others.is_empty() {
         text.push(' ');
-        // i18n: printed by coldplatectl after a change; {0} is a count of bytes
-        text.push_str(&trf(
-            "{0} other bytes of the report read back differently.",
-            &[&others],
-        ));
+        text.push_str(&other_bytes(&others));
     }
     text.push(' ');
     // i18n: printed by coldplatectl after a change
@@ -366,6 +422,26 @@ fn set(changes: &[String], force: bool) -> CommandResult {
     ));
     text.push('\n');
     print(&text)
+}
+
+fn other_bytes(offsets: &[usize]) -> String {
+    let mut listed: Vec<String> = offsets
+        .iter()
+        .take(SHOWN_OFFSETS)
+        .map(|offset| format!("{offset:#05x}"))
+        .collect();
+    let more = offsets.len().saturating_sub(SHOWN_OFFSETS);
+    if more > 0 {
+        // i18n: printed by coldplatectl at the end of a list of offsets
+        listed.push(trn("and {n} more", "and {n} more", more, &[]));
+    }
+    // i18n: printed by coldplatectl after a change; {n} is a count of bytes, {0} a list of offsets such as "0x0a1, 0x0b2"
+    trn(
+        "{n} other byte of the report read back differently, at {0}.",
+        "{n} other bytes of the report read back differently, at {0}.",
+        offsets.len(),
+        &[&listed.join(", ")],
+    )
 }
 
 fn parse_speed(value: &str) -> Option<FanSpeed> {
@@ -412,7 +488,18 @@ fn speed(output: u8, value: &str, force: bool, unrecorded: bool) -> CommandResul
         "Not yet tested on real hardware: this sends the command pyaquaero sends, which its author used on an aquaero 6 XT. It goes out on report 0x06.\n",
     ))?;
 
-    let (mut device, _) = open(Access::ReadWrite)?;
+    let (mut device, report) = open(Access::ReadWrite)?;
+    before_write_notice(device.path(), true)?;
+    if let Ok(settings) = Settings::from_report(&report)
+        && settings.regulates_speed(index) == Ok(true)
+    {
+        // i18n: printed by coldplatectl before it sends a speed; {0} is an output's number
+        let note = trf(
+            "output{0} regulates speed (mode byte 0x01). What the speed command does on such an output is not known.",
+            &[&output],
+        );
+        print(&format!("{note}\n"))?;
+    }
     device
         .set_speed(index, speed, STATUS_TIMEOUT)
         .map_err(refused)?;

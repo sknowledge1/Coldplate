@@ -582,6 +582,7 @@ choice keeps a second service away.
 | Overview pages, saved charts, the window's settings | `~/.config/coldplate/pages.json`, `charts.json`, `ui.json` |
 | Profiles, a folder per device serial number: a settings report, and a name file beside a named one | `~/.local/share/coldplate/profiles/` |
 | Data logs, a folder of CSV per log | `~/.local/share/coldplate/log/` |
+| What `coldplatectl` read before a direct write, a folder per device, named by a short hash of its serial number, the newest 20 of each report, `<UTC time>-feature-<id>.bin` | `~/.local/share/coldplate/before-write/` |
 | Service state: input values, active global profile, last software sensor values, each device's last start and settings info | `~/.local/share/coldplate/state.json` |
 | Event logs | `~/.local/share/coldplate/events-window.log`, `events.log`, `events-outputs.log` |
 | Sockets of the service and the window | `$XDG_RUNTIME_DIR/coldplate/engine.sock`, `window.sock` |

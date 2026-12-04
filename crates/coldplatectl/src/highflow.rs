@@ -10,13 +10,17 @@ use std::time::{Duration, Instant};
 
 use clap::Subcommand;
 use coldplate_device::highflow::{HighFlow, SAVE_DELAY};
-use coldplate_i18n::{tr, trf};
+use coldplate_i18n::{tr, trf, trn};
 use coldplate_proto::highflow::{
-    Alarms, Difference, FIRMWARE_REPORTED, NameSlot, Names, Setting, Settings, Status,
-    alarms_firing_at_once,
+    Alarms, Difference, FIRMWARE_REPORTED, NameSlot, Names, STATUS_REPORT_ID, Setting, Settings,
+    Status, alarms_firing_at_once,
 };
 
-use crate::{Access, CommandResult, STATUS_TIMEOUT, print, save_after, save_file};
+use crate::{
+    Access, CommandResult, Keep, STATUS_FILE, STATUS_TIMEOUT, aquabus_address_warning,
+    before_write_notice, keep_before_write, own_dump, print, refuse_foreign_bytes, save_after,
+    save_file, unknown_bytes,
+};
 
 const UNTESTED: &str = "Note: Coldplate's high flow NEXT support is not yet tested on real \
                         hardware; it follows aqdctl, which checked these writes only against \
@@ -40,15 +44,24 @@ pub enum Command {
         #[arg(long)]
         no_save: bool,
         /// Write a change that can cut the computer's power, draw more than
-        /// 500 mA from USB or raise an alarm at once
+        /// 500 mA from USB, raise an alarm at once, leave the flow alarm
+        /// watched with the computer off, or allow standby without aquabus
         #[arg(long)]
         force: bool,
+        /// Write without first keeping a copy of the settings read from
+        /// the device in Coldplate's data folder
+        #[arg(long)]
+        no_keep: bool,
     },
     /// Change stored names, for example: internal="Cold plate". Names are
     /// always saved
     Name {
         #[arg(required = true, value_name = "SLOT=TEXT")]
         names: Vec<String>,
+        /// Write without first keeping a copy of the names read from the
+        /// device in Coldplate's data folder
+        #[arg(long)]
+        no_keep: bool,
     },
     /// Save the raw status, settings and names reports to a folder
     Dump {
@@ -66,9 +79,18 @@ pub enum Command {
         #[arg(long)]
         no_save: bool,
         /// Write a change that can cut the computer's power, draw more than
-        /// 500 mA from USB or raise an alarm at once
+        /// 500 mA from USB, raise an alarm at once, leave the flow alarm
+        /// watched with the computer off, or allow standby without aquabus
         #[arg(long)]
         force: bool,
+        /// Write bytes Coldplate does not know from a file that is not this
+        /// high flow NEXT's own dump
+        #[arg(long)]
+        unknown_bytes: bool,
+        /// Write without first keeping a copy of the settings read from
+        /// the device in Coldplate's data folder
+        #[arg(long)]
+        no_keep: bool,
     },
     /// Set the volume counter, its impulse count and its time to 0. This
     /// cannot be undone
@@ -79,6 +101,15 @@ pub enum Command {
     },
 }
 
+#[derive(Clone, Copy)]
+struct RestoreFlags {
+    apply: bool,
+    save: bool,
+    force: bool,
+    unknown_bytes: bool,
+    keep: Keep,
+}
+
 pub fn run(command: Command) -> CommandResult {
     match command {
         Command::Status => status(),
@@ -87,15 +118,27 @@ pub fn run(command: Command) -> CommandResult {
             changes,
             no_save,
             force,
-        } => set(&changes, !no_save, force),
-        Command::Name { names } => name(&names),
+            no_keep,
+        } => set(&changes, !no_save, force, Keep::unless(no_keep)),
+        Command::Name { names, no_keep } => name(&names, Keep::unless(no_keep)),
         Command::Dump { dir } => dump(&dir),
         Command::Restore {
             file,
             apply,
             no_save,
             force,
-        } => restore(&file, apply, !no_save, force),
+            unknown_bytes,
+            no_keep,
+        } => restore(
+            &file,
+            RestoreFlags {
+                apply,
+                save: !no_save,
+                force,
+                unknown_bytes,
+                keep: Keep::unless(no_keep),
+            },
+        ),
         Command::ResetVolume { yes } => reset_volume(yes),
     }
 }
@@ -304,23 +347,27 @@ fn list_differences(differences: &[Difference]) -> String {
     text
 }
 
-fn describe_differences(from: &Settings, to: &Settings) -> (usize, String) {
-    let differences = from.differences(to);
-    let unexplained = from.unexplained_differences(to);
-    let mut text = list_differences(&differences);
-    if !unexplained.is_empty() {
-        let offsets: Vec<String> = unexplained
-            .iter()
-            .map(|offset| format!("{offset:#05x}"))
-            .collect();
-        let _ = writeln!(
-            text,
-            "{} bytes outside the known settings differ, at {}",
-            unexplained.len(),
-            offsets.join(" ")
-        );
+fn noted_byte(offset: usize) -> Option<String> {
+    match offset {
+        // i18n: coldplatectl highflow restore, after a byte that differs; HighFlowNext is the name of another project and stays as it is
+        0x290 | 0x291 => Some(tr("conductivity offset, from HighFlowNext's notes")),
+        // i18n: coldplatectl highflow restore, after a byte that differs; HighFlowNext is the name of another project and stays as it is
+        0x297 => Some(tr(
+            "bit 0: automatic power offset compensation in standby, from HighFlowNext's notes",
+        )),
+        // i18n: coldplatectl highflow restore, after a byte that differs; HighFlowNext is the name of another project and stays as it is
+        0x298 | 0x299 => Some(tr("power damping, from HighFlowNext's notes")),
+        _ => None,
     }
-    (differences.len() + unexplained.len(), text)
+}
+
+fn address_warning(differences: &[Difference]) -> String {
+    differences
+        .iter()
+        .find(|difference| difference.setting == Setting::AquabusAddress)
+        .map_or_else(String::new, |difference| {
+            aquabus_address_warning(&difference.from, &difference.to)
+        })
 }
 
 fn check_risks(
@@ -373,7 +420,7 @@ fn finish_write(device: &mut HighFlow, save: bool) -> CommandResult {
     save_after(SAVE_DELAY, told, || Ok(device.save()?))
 }
 
-fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
+fn set(changes: &[String], save: bool, force: bool, keep: Keep) -> CommandResult {
     let mut wanted = Vec::new();
     for change in changes {
         let (key, value) = change
@@ -407,6 +454,9 @@ fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
     check_risks(&mut device, &before, &after, force)?;
     print(UNTESTED)?;
     print(&list_differences(&differences))?;
+    print(&address_warning(&differences))?;
+    before_write_notice(device.path(), false)?;
+    keep_before_write(keep, "highflow", device.path(), before.as_report(), false)?;
     device.write_settings(&after)?;
     finish_write(&mut device, save)
 }
@@ -440,7 +490,7 @@ fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>,
     Ok(Some(after))
 }
 
-fn name(names: &[String]) -> CommandResult {
+fn name(names: &[String], keep: Keep) -> CommandResult {
     let mut wanted = Vec::new();
     for entry in names {
         let (key, text) = entry.split_once('=').ok_or_else(|| {
@@ -450,9 +500,12 @@ fn name(names: &[String]) -> CommandResult {
         wanted.push((key.parse::<NameSlot>()?, text));
     }
     let mut device = open(Access::ReadWrite)?;
-    let Some(after) = renamed(&device.read_names()?, &wanted)? else {
+    let before = device.read_names()?;
+    let Some(after) = renamed(&before, &wanted)? else {
         return Ok(());
     };
+    before_write_notice(device.path(), false)?;
+    keep_before_write(keep, "highflow", device.path(), before.as_report(), true)?;
     device.write_names(&after)?;
     finish_write(&mut device, true)
 }
@@ -463,7 +516,7 @@ fn dump(dir: &Path) -> CommandResult {
 
     let mut summary = String::new();
     let status = device.read_status_report(STATUS_TIMEOUT)?;
-    save_file(dir, "input-01.bin", &status, &mut summary)?;
+    save_file(dir, STATUS_FILE, &status, &mut summary)?;
     let settings = device.read_settings()?;
     save_file(dir, "feature-03.bin", settings.as_report(), &mut summary)?;
     let names = device.read_names()?;
@@ -471,32 +524,81 @@ fn dump(dir: &Path) -> CommandResult {
     print(&summary)
 }
 
-fn restore(file: &Path, apply: bool, save: bool, force: bool) -> CommandResult {
+fn restore(file: &Path, flags: RestoreFlags) -> CommandResult {
     let report =
         fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
     let wanted =
         Settings::from_report(&report).map_err(|error| format!("{}: {error}", file.display()))?;
-    let mut device = open(if apply {
+    let mut device = open(if flags.apply {
         Access::ReadWrite
     } else {
         Access::ReadOnly
     })?;
     let current = device.read_settings()?;
 
-    let (count, text) = describe_differences(&current, &wanted);
+    let differences = current.differences(&wanted);
+    let unexplained = current.unexplained_differences(&wanted);
+    let count = differences.len() + unexplained.len();
     if count == 0 {
         return print("The device already matches this file. Nothing written.\n");
     }
-    print(&text)?;
-    if !apply {
-        return print(&format!(
-            "Nothing written. Add --apply to write these {count} differences.\n"
-        ));
+    let mut text = list_differences(&differences);
+    text.push_str(&unknown_bytes(
+        &unexplained,
+        current.as_report(),
+        wanted.as_report(),
+        noted_byte,
+    ));
+    let mut own = true;
+    if !unexplained.is_empty() {
+        let file_status = fs::read(file.with_file_name(STATUS_FILE)).ok();
+        let device_status = device.read_status_report(STATUS_TIMEOUT).ok();
+        own = own_dump(
+            STATUS_REPORT_ID,
+            file_status.as_deref(),
+            device_status.as_deref(),
+        );
+        if !own {
+            // i18n: coldplatectl highflow restore; {n} is a count of bytes. input-01.bin is a file name and stays as it is
+            let line = trn(
+                "Coldplate cannot tell that this file is this high flow NEXT's own dump: no \
+                 input-01.bin beside it holds the serial number the device reports. {n} byte \
+                 Coldplate does not know differs.",
+                "Coldplate cannot tell that this file is this high flow NEXT's own dump: no \
+                 input-01.bin beside it holds the serial number the device reports. {n} bytes \
+                 Coldplate does not know differ.",
+                unexplained.len(),
+                &[],
+            );
+            text.push_str(&wrapped(&line));
+        }
     }
-    check_risks(&mut device, &current, &wanted, force)?;
+    text.push_str(&address_warning(&differences));
+    print(&text)?;
+    if !flags.apply {
+        print(&format!(
+            "Nothing written. Add --apply to write these {count} differences.\n"
+        ))?;
+        if !own && !flags.unknown_bytes {
+            // i18n: coldplatectl restore without --apply, after the line that the file may not be the device's own dump. --apply and --unknown-bytes stay as they are
+            let line = tr("For these bytes, --apply needs --unknown-bytes too.");
+            print(&format!("{line}\n"))?;
+        }
+        return Ok(());
+    }
+    refuse_foreign_bytes(own, unexplained.len(), flags.unknown_bytes)?;
+    check_risks(&mut device, &current, &wanted, flags.force)?;
     print(UNTESTED)?;
+    before_write_notice(device.path(), false)?;
+    keep_before_write(
+        flags.keep,
+        "highflow",
+        device.path(),
+        current.as_report(),
+        false,
+    )?;
     device.write_settings(&wanted)?;
-    finish_write(&mut device, save)
+    finish_write(&mut device, flags.save)
 }
 
 fn reset_volume(yes: bool) -> CommandResult {
@@ -514,6 +616,7 @@ fn reset_volume(yes: bool) -> CommandResult {
         return Err("nothing sent. Add --yes to reset the volume counter".into());
     }
     print(UNTESTED)?;
+    before_write_notice(device.path(), false)?;
     device.reset_volume()?;
     let until = Instant::now() + RESET_CHECK_TIME;
     while Instant::now() < until {

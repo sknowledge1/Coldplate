@@ -1228,12 +1228,6 @@ fn usb_hid_parts(device: &str) -> Option<(&str, &str)> {
     .then_some((vendor, product))
 }
 
-fn short_hash(text: &str) -> u32 {
-    text.bytes().fold(0x811c_9dc5, |hash: u32, byte| {
-        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
-    })
-}
-
 fn lasting_chip_id(name: &str, device: &Path, by_port: bool) -> Option<String> {
     let (vendor, product) = usb_hid_parts(device.file_name()?.to_str()?)?;
     let serial = text_of(&device.join("uevent")).and_then(|uevent| {
@@ -1247,7 +1241,7 @@ fn lasting_chip_id(name: &str, device: &Path, by_port: bool) -> Option<String> {
     if let (Some(serial), false) = (serial, by_port) {
         return Some(format!(
             "{name}@usb-{vendor}:{product}-sn{:08x}",
-            short_hash(&serial)
+            coldplate_ipc::short_hash(&serial)
         ));
     }
     let interface = device.parent()?.file_name()?.to_str()?;
@@ -1363,10 +1357,8 @@ pub fn hwmon_layout(hwmon_root: &Path) -> Vec<(String, PathBuf)> {
     layout
 }
 
-const FAN_PROGRAMS: [&str; 4] = ["coolercontrold", "fan2go", "fancontrol", "liquidctl"];
-
 pub fn fan_programs(running: &HashSet<String>) -> Vec<String> {
-    FAN_PROGRAMS
+    coldplate_ipc::FAN_PROGRAMS
         .iter()
         .filter(|program| running.contains(**program))
         .map(|program| (*program).to_string())

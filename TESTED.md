@@ -73,10 +73,14 @@ The window shows their kernel readings, but no settings pages yet.
 | QUADRO refuses settings and names reports of a structure version other than 3 | 🧪 | | acm-quadro |
 | QUADRO names: `get` and `dump` read them; `name` writes, reads back and saves | 🧪 | acm-quadro wrote names on firmware 1034 | aquacontrol (stefanriegel), acm-quadro |
 | QUADRO flow pulses per litre limited to 10–1000 | 🧪 | | kernel driver |
-| QUADRO warns when an aquaero is connected, and when a fan's power does not follow a changed power preset | 🧪 | | kernel driver repository, issue 113 |
+| QUADRO `restore` refuses a file's new out-of-range pulses or offsets; values the device holds are kept | 🧪 | | kernel driver |
+| QUADRO `restore` keeps the device's aquabus address; `--file-address` writes the file's; `get` shows the address byte | 🧪 | | kernel driver repository, leoratte |
+| QUADRO `restore --apply` needs `--unknown-bytes` for bytes Coldplate does not know, unless the file is the device's own dump | 🧪 | "Own": the `input-01.bin` beside it holds the device's serial number | |
+| QUADRO warns when an aquaero is connected, and when a fan's power does not follow a changed power preset | 🧪 | The reasons it names: limits, start boost, an aquaero, or another fan program | kernel driver repository, issue 113 |
 | high flow NEXT readings | 🧪 | | aqdctl |
 | high flow NEXT settings, names and volume counter reset | 🧪 | aqdctl checked these writes only against recordings (firmware 1017) | aqdctl |
-| high flow NEXT asks for `--force` for the signal output, high USB current, alarms raised at once | 🧪 | | aqdctl |
+| high flow NEXT asks for `--force` for the signal output, high USB current, alarms raised at once, the flow alarm watched with the computer off, standby without aquabus | 🧪 | Standby flags as aqdctl read them | aqdctl |
+| high flow NEXT `restore --apply` needs `--unknown-bytes` for bytes Coldplate does not know, unless the file is the device's own dump | 🧪 | "Own": the `input-01.bin` beside it holds the device's serial number | |
 | high flow NEXT alarms raised (status byte `0x74`); status reports of 117 bytes or more | 🧪 | | LibreHardwareMonitor |
 | farbwerk 360 readings | 🧪 | | open-aqua |
 | farbwerk 360 lighting: brightness, effect, colours and place of LED controllers in use | 🧪 | Firmware 1025. Adding or removing LED controllers is not built | aquacontrol |
@@ -87,6 +91,7 @@ The window shows their kernel readings, but no settings pages yet.
 | aquaero 6 LT: PWM or DC per output | 🧪 | Firmware 2104 | aquacontrol |
 | aquaero `get` reads PWM or DC per output | ✅ | aquaero 6 PRO, firmware 2009 (issue #13): fans on DC, D5 pumps on PWM | aquacontrol |
 | aquaero model, firmware and structure version from status report `0x01` | 🧪 | | pyquaero, kernel driver repository |
+| aquaero `get` prints each output's mode byte, whether it regulates speed or power, and its flags | 🧪 | | pyquaero, aerotools |
 | aquaero `set` writes the whole 2707-byte settings report, then feature report `06 00 02 00 00 00 00` as the kernel driver does, and reads back even if that report is refused | 🧪 | Whether that report saves through a power cut is open | kernel driver, pyquaero |
 | aquaero PWM switch writes mode byte `0x02` or `0x00`, and leaves `0x01` under DC; PWM refused on an output that regulates speed (`0x01`); refused on a mode byte other than `0x00` to `0x02`, on outputs 1–3 of an aquaero 5, and for a structure other than 1200 or unknown hardware | 🧪 | | pyquaero, kernel driver repository, aquacontrol |
 | aquaero reports sent only to USB interface 2 | 🧪 | | pyquaero, pyaquaero |
@@ -94,7 +99,7 @@ The window shows their kernel readings, but no settings pages yet.
 | aquaero `speed` sets an output's power directly; `--unrecorded` for every value, `--force` below 100 % | 🧪 | Whether a held speed lasts after a restart is open | pyaquaero |
 | VISION (`0c70:f00c`) and aquaero 4 (`0c70:f0b0`) recognised by USB ID | 🧪 | | visioncli, aerotools |
 | LEAKSHIELD `status`: firmware version, pressure, its limits and changes, two temperatures, the pump speed and flow sent, the reservoir | 🧪 | Firmware offset taken from the kernel driver | kernel driver, lnleakshield |
-| LEAKSHIELD `feed` sends pump speed and flow to bulk endpoint 2; refused when the device lists none | 🧪 | | kernel driver repository, aquacomputer_leakshield-update |
+| LEAKSHIELD `feed` sends pump speed and flow to bulk endpoint 2; refused when the device lists none, or for `--rpm` below 1000 without `--force` | 🧪 | | kernel driver repository, aquacomputer_leakshield-update |
 | LEAKSHIELD `feed` listens first: refused on firmware version 1, no status report or a short one; another number below 1000 only warns | 🧪 | | kernel driver |
 | aquaero, LEAKSHIELD and others: the kernel's readings in the window | 🧪 | Never tried with the real device | |
 | Settings pages in the window for these devices | 🚧 | The service handles one OCTO for now | |
@@ -109,7 +114,9 @@ The window shows their kernel readings, but no settings pages yet.
 | A refused control read is tried once more after 200 ms (QUADRO 1 s); a write refused with EPIPE or EAGAIN is sent once more, then read back | 🧪 | The OCTO refused none of 112 requests that overlapped the kernel driver's | acm-quadro |
 | `coldplatectl probe` asks high flow USB, aquastream XT and poweradjust 3 once for their feature report | 🧪 | | kernel driver, LibreHardwareMonitor |
 | QUADRO, high flow NEXT, farbwerk 360 and aquaero writes take the device lock the OCTO takes, so two Coldplate programs never write at once | 🧪 | | aquapx |
-| `coldplatectl probe` reports the kernel driver (in-tree or out-of-tree), hwmon chips with `pwmN_enable`, fan programs, other holders of device nodes, and a QUADRO with an aquaero | 🧪 | In-tree driver, the OCTO's hwmon chip, stand-in fan programs and holders right; out-of-tree driver and a QUADRO with an aquaero not tried | kernel driver repository |
+| `coldplatectl probe` reports the kernel driver (in-tree or out-of-tree), hwmon chips with `pwmN_enable`, fan programs, other holders of device nodes, and a QUADRO with an aquaero | 🧪 | In-tree driver, the OCTO's hwmon chip, stand-in fan programs and holders right; out-of-tree driver and a QUADRO with an aquaero not tried. Inside the Flatpak it says it cannot see programs outside, and reads "none seen" | kernel driver repository |
+| `coldplatectl` keeps the settings or names report it read before each direct write, the newest 20 of each; a copy that cannot be written stops the write unless `--no-keep` is given | 🧪 | | |
+| Before a write to a device other than the OCTO, `coldplatectl` names running fan programs and programs holding that device; from the Flatpak it says it cannot see them | 🧪 | | |
 
 ## The computer and the desktop
 

@@ -102,6 +102,10 @@ fn quadro(body: &[u8]) {
         }
         let _ = settings.differences(&changed);
         let _ = settings.unexplained_differences(&changed);
+        let _ = settings.refused_changes(&changed);
+        let _ = changed.refused_changes(&settings);
+        let _ = settings.aquabus_address();
+        changed.keep_aquabus_address(&settings);
     }
     let report = framed(body, quadro::NAMES_REPORT_ID, quadro::NAMES_REPORT_LEN);
     if let Ok(names) = quadro::Names::from_report(&report) {
@@ -207,6 +211,8 @@ fn aquaero(body: &[u8]) {
         for index in 0..=aquaero::OUTPUT_COUNT {
             let _ = settings.mode_byte(index);
             let _ = settings.mode(index);
+            let _ = settings.flags(index);
+            let _ = settings.regulates_speed(index);
             for model in [aquaero::Model::Aquaero5, aquaero::Model::Aquaero6] {
                 for mode in [aquaero::OutputMode::Dc, aquaero::OutputMode::Pwm] {
                     let _ = settings.with_modes(&[(index, mode)], model);

@@ -121,10 +121,10 @@ speed lasts after a restart or power loss is **open**.
 
 | Command | What it does |
 |---|---|
-| `coldplatectl aquaero get` | prints model, firmware, structure version and each output's mode. Only reads |
+| `coldplatectl aquaero get` | prints model, firmware, structure version, and each output's mode, mode byte and flags. Only reads |
 | `coldplatectl aquaero dump` | prints reports `0x01` and `0x0B` as hex, each line with its offset, the serial number set to zero. Only reads |
 | `coldplatectl aquaero set output1=pwm` | writes report `0x0B` and then `0x06` |
-| `coldplatectl aquaero speed --unrecorded 1 60` | sends the speed command for outputs 1 to 4; `auto` gives an output back |
+| `coldplatectl aquaero speed --unrecorded 1 60` | sends the speed command for outputs 1 to 4; `auto` gives an output back. It says so when the output regulates speed |
 
 | `set` and `speed` refuse when | Why |
 |---|---|
@@ -140,7 +140,8 @@ speed lasts after a restart or power loss is **open**.
 
 It writes `0x02` for PWM and `0x00` for DC, and keeps every other byte.
 DC leaves `0x01` as it is. Then it reads the report back and checks the
-mode bytes, also when report `0x06` is refused.
+mode bytes, also when report `0x06` is refused. It says which step
+failed, and the offsets of other bytes that read back differently.
 
 | `speed` also refuses when | Why |
 |---|---|
@@ -166,6 +167,7 @@ An aquaero 5 LT on firmware 2104, changed from Linux:
 | aquaero 4 (`0c70:f0b0`): one interface, 552-byte status report | another device; not built here |
 | Whether report `0x06` with `02` is a save | **open** |
 | Whether mode byte `0x03` exists, and what it does | **open**: no source shows it |
+| What the speed command does on an output that regulates speed (`0x01`) | **open** |
 | Where a poweradjust's flow sensor shows in the status report | **open** |
 | Where the settings report keeps flow sensor 2's input: off or fan 1's connector | **open** |
 | Whether flow sensor 2 can count pulses from the aquabus's low pin; the manual says so, issue #13 saw nothing | **open** |

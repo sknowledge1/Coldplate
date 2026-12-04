@@ -172,6 +172,14 @@ impl Look {
     }
 }
 
+pub fn data_dir() -> Option<PathBuf> {
+    let base = env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".local/share")))?;
+    Some(base.join("coldplate"))
+}
+
 pub fn shared_file() -> Option<PathBuf> {
     Some(
         PathBuf::from(env::var_os("HOME")?)

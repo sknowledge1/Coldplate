@@ -8,13 +8,18 @@ use std::time::{Duration, Instant};
 use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::quadro::{Quadro, SAVE_DELAY};
-use coldplate_i18n::{tr, trf};
+use coldplate_i18n::{tr, trf, trn};
 use coldplate_proto::quadro::{
-    Difference, Fan, NameSlot, Names, PumpRisk, Setting, Settings, Status, pump_risk,
+    Difference, Fan, NameSlot, Names, PumpRisk, STATUS_REPORT_ID, Setting, Settings, Status,
+    pump_risk,
 };
 use coldplate_proto::{aquaero, devices};
 
-use crate::{Access, CommandResult, STATUS_TIMEOUT, print, save_after, save_file};
+use crate::{
+    Access, CommandResult, Keep, STATUS_FILE, STATUS_TIMEOUT, aquabus_address_warning,
+    before_write_notice, keep_before_write, own_dump, print, refuse_foreign_bytes, save_after,
+    save_file, unknown_bytes,
+};
 
 const UNTESTED: &str = "Note: Coldplate's QUADRO support is not yet tested on real hardware.\n";
 const FOLLOW_CHECK_TIME: Duration = Duration::from_secs(4);
@@ -38,12 +43,20 @@ pub enum Command {
         /// Allow values that could run a pump below 20 %
         #[arg(long)]
         force: bool,
+        /// Write without first keeping a copy of the settings read from
+        /// the device in Coldplate's data folder
+        #[arg(long)]
+        no_keep: bool,
     },
     /// Change stored names, for example: fan1="Rear fan". Names are always
     /// saved
     Name {
         #[arg(required = true, value_name = "SLOT=TEXT")]
         names: Vec<String>,
+        /// Write without first keeping a copy of the names read from the
+        /// device in Coldplate's data folder
+        #[arg(long)]
+        no_keep: bool,
     },
     /// Save the raw status, settings and names reports to a folder
     Dump {
@@ -63,7 +76,28 @@ pub enum Command {
         /// Allow values that could run a pump below 20 %
         #[arg(long)]
         force: bool,
+        /// Write the file's aquabus address too
+        #[arg(long)]
+        file_address: bool,
+        /// Write bytes Coldplate does not know from a file that is not this
+        /// QUADRO's own dump
+        #[arg(long)]
+        unknown_bytes: bool,
+        /// Write without first keeping a copy of the settings read from
+        /// the device in Coldplate's data folder
+        #[arg(long)]
+        no_keep: bool,
     },
+}
+
+#[derive(Clone, Copy)]
+struct RestoreFlags {
+    apply: bool,
+    save: bool,
+    force: bool,
+    file_address: bool,
+    unknown_bytes: bool,
+    keep: Keep,
 }
 
 pub fn run(command: Command) -> CommandResult {
@@ -74,15 +108,29 @@ pub fn run(command: Command) -> CommandResult {
             changes,
             no_save,
             force,
-        } => set(&changes, !no_save, force),
-        Command::Name { names } => name(&names),
+            no_keep,
+        } => set(&changes, !no_save, force, Keep::unless(no_keep)),
+        Command::Name { names, no_keep } => name(&names, Keep::unless(no_keep)),
         Command::Dump { dir } => dump(&dir),
         Command::Restore {
             file,
             apply,
             no_save,
             force,
-        } => restore(&file, apply, !no_save, force),
+            file_address,
+            unknown_bytes,
+            no_keep,
+        } => restore(
+            &file,
+            RestoreFlags {
+                apply,
+                save: !no_save,
+                force,
+                file_address,
+                unknown_bytes,
+                keep: Keep::unless(no_keep),
+            },
+        ),
     }
 }
 
@@ -199,6 +247,9 @@ fn get(filter: Option<&str>) -> CommandResult {
         if wanted(&key) {
             writeln!(text, "{key} = {}", shown(setting, settings.get(setting)))?;
         }
+    }
+    if wanted("aquabus.address") {
+        writeln!(text, "aquabus.address = {}", settings.aquabus_address())?;
     }
     match device.read_names() {
         Ok(names) => {
@@ -319,7 +370,8 @@ fn check_followed(
     // i18n: coldplatectl quadro set; follows "Warning: fan … still runs at … %"; aquabus is the name of a connection between devices
     let reasons = tr(
         "The minimum or maximum power may hold it there, start boost may keep a fan without a \
-         speed signal at 100 %, or an aquaero connected by aquabus may be in control.",
+         speed signal at 100 %, an aquaero connected by aquabus may be in control, or another fan \
+         program may have set it back.",
     );
     writeln!(text, "{reasons}")?;
     if !save {
@@ -365,7 +417,7 @@ fn changed(before: &Settings, wanted: &[(Setting, i32)]) -> Result<Settings, Box
     Ok(after)
 }
 
-fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
+fn set(changes: &[String], save: bool, force: bool, keep: Keep) -> CommandResult {
     let wanted = parse_changes(changes)?;
     refuse_pump_risks(wanted.iter().copied(), force)?;
     if wanted
@@ -384,6 +436,7 @@ fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
     }
     print(&list_differences(&differences))?;
     print(UNTESTED)?;
+    before_write_notice(device.path(), true)?;
     warn_if_aquaero_present()?;
     let watched = fans_to_watch(&before, &after);
     let baseline = if watched.is_empty() {
@@ -391,6 +444,7 @@ fn set(changes: &[String], save: bool, force: bool) -> CommandResult {
     } else {
         device.read_status(STATUS_TIMEOUT).ok()
     };
+    keep_before_write(keep, "quadro", device.path(), before.as_report(), false)?;
     device.write_settings(&after)?;
     finish_write(&device, save)?;
     match baseline {
@@ -428,7 +482,7 @@ fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>,
     Ok(Some(after))
 }
 
-fn name(names: &[String]) -> CommandResult {
+fn name(names: &[String], keep: Keep) -> CommandResult {
     let mut wanted = Vec::new();
     for entry in names {
         let (key, text) = entry.split_once('=').ok_or_else(|| {
@@ -438,9 +492,12 @@ fn name(names: &[String]) -> CommandResult {
         wanted.push((key.parse::<NameSlot>()?, text));
     }
     let device = open(Access::ReadWrite)?;
-    let Some(after) = renamed(&device.read_names()?, &wanted)? else {
+    let before = device.read_names()?;
+    let Some(after) = renamed(&before, &wanted)? else {
         return Ok(());
     };
+    before_write_notice(device.path(), true)?;
+    keep_before_write(keep, "quadro", device.path(), before.as_report(), true)?;
     device.write_names(&after)?;
     finish_write(&device, true)
 }
@@ -451,7 +508,7 @@ fn dump(dir: &Path) -> CommandResult {
 
     let mut summary = String::new();
     let status = device.read_status_report(STATUS_TIMEOUT)?;
-    save_file(dir, "input-01.bin", &status, &mut summary)?;
+    save_file(dir, STATUS_FILE, &status, &mut summary)?;
     let settings = device.read_settings_report()?;
     save_file(dir, "feature-03.bin", &settings, &mut summary)?;
     match device.read_names_report() {
@@ -465,53 +522,128 @@ fn dump(dir: &Path) -> CommandResult {
     print(&summary)
 }
 
-fn restore(file: &Path, apply: bool, save: bool, force: bool) -> CommandResult {
+fn address_line(current: &Settings, wanted: &mut Settings, file_address: bool) -> String {
+    let (device, file) = (current.aquabus_address(), wanted.aquabus_address());
+    if device == file {
+        return String::new();
+    }
+    if file_address {
+        return format!(
+            "aquabus.address: {device} -> {file}\n{}",
+            aquabus_address_warning(&device, &file)
+        );
+    }
+    wanted.keep_aquabus_address(current);
+    // i18n: coldplatectl quadro restore, before the list of changes; aquabus is the name of a connection between devices; {0} is the device's address, {1} the file's. --file-address stays as it is
+    let line = trf(
+        "The aquabus address stays {0}; the file holds {1}. To write the file's, add \
+         --file-address.",
+        &[&device, &file],
+    );
+    format!("{line}\n")
+}
+
+fn refuse_out_of_range(wanted: &Settings, current: &Settings) -> CommandResult {
+    let refused = wanted.refused_changes(current);
+    if refused.is_empty() {
+        return Ok(());
+    }
+    Err(refused
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join("; ")
+        .into())
+}
+
+fn restore(file: &Path, flags: RestoreFlags) -> CommandResult {
     let report =
         fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
-    let wanted =
+    let mut wanted =
         Settings::from_report(&report).map_err(|error| format!("{}: {error}", file.display()))?;
-    let device = open(if apply {
+    let mut device = open(if flags.apply {
         Access::ReadWrite
     } else {
         Access::ReadOnly
     })?;
     let current = device.read_settings()?;
 
+    let mut text = address_line(&current, &mut wanted, flags.file_address);
     let differences = current.differences(&wanted);
     let unexplained = current.unexplained_differences(&wanted);
-    if differences.is_empty() && unexplained.is_empty() {
-        return print("The device already matches this file. Nothing written.\n");
+    let address = usize::from(current.aquabus_address() != wanted.aquabus_address());
+    if differences.is_empty() && unexplained.is_empty() && address == 0 {
+        if text.is_empty() {
+            return print("The device already matches this file. Nothing written.\n");
+        }
+        // i18n: coldplatectl quadro restore, after the line that the device keeps its aquabus address
+        let line = tr("Nothing else differs. Nothing written.");
+        return print(&format!("{text}{line}\n"));
     }
-    let mut text = list_differences(&differences);
+    text.push_str(&list_differences(&differences));
+    let mut own = true;
     if !unexplained.is_empty() {
-        let offsets: Vec<String> = unexplained
-            .iter()
-            .map(|offset| format!("{offset:#05x}"))
-            .collect();
-        writeln!(
-            text,
-            "{} bytes outside the known settings differ, at {}",
-            unexplained.len(),
-            offsets.join(" ")
-        )?;
+        text.push_str(&unknown_bytes(
+            &unexplained,
+            current.as_report(),
+            wanted.as_report(),
+            |_| None,
+        ));
+        let file_status = fs::read(file.with_file_name(STATUS_FILE)).ok();
+        let device_status = device.read_status_report(STATUS_TIMEOUT).ok();
+        own = own_dump(
+            STATUS_REPORT_ID,
+            file_status.as_deref(),
+            device_status.as_deref(),
+        );
+        if !own {
+            // i18n: coldplatectl quadro restore; {n} is a count of bytes. input-01.bin is a file name and stays as it is
+            let line = trn(
+                "Coldplate cannot tell that this file is this QUADRO's own dump: no input-01.bin \
+                 beside it holds the serial number the device reports. {n} byte Coldplate does not \
+                 know differs.",
+                "Coldplate cannot tell that this file is this QUADRO's own dump: no input-01.bin \
+                 beside it holds the serial number the device reports. {n} bytes Coldplate does not \
+                 know differ.",
+                unexplained.len(),
+                &[],
+            );
+            writeln!(text, "{line}")?;
+        }
     }
     print(&text)?;
-    let count = differences.len() + unexplained.len();
-    if !apply {
-        return print(&format!(
+    let count = differences.len() + unexplained.len() + address;
+    if !flags.apply {
+        print(&format!(
             "Nothing written. Add --apply to write these {count} differences.\n"
-        ));
+        ))?;
+        if !own && !flags.unknown_bytes {
+            // i18n: coldplatectl restore without --apply, after the line that the file may not be the device's own dump. --apply and --unknown-bytes stay as they are
+            let line = tr("For these bytes, --apply needs --unknown-bytes too.");
+            print(&format!("{line}\n"))?;
+        }
+        return Ok(());
     }
+    refuse_out_of_range(&wanted, &current)?;
+    refuse_foreign_bytes(own, unexplained.len(), flags.unknown_bytes)?;
     refuse_pump_risks(
         differences
             .iter()
             .map(|difference| (difference.setting, difference.to)),
-        force,
+        flags.force,
     )?;
     print(UNTESTED)?;
+    before_write_notice(device.path(), true)?;
     warn_if_aquaero_present()?;
+    keep_before_write(
+        flags.keep,
+        "quadro",
+        device.path(),
+        current.as_report(),
+        false,
+    )?;
     device.write_settings(&wanted)?;
-    finish_write(&device, save)
+    finish_write(&device, flags.save)
 }
 
 #[cfg(test)]

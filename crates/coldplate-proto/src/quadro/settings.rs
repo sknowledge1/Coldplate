@@ -3,11 +3,12 @@ use std::fmt;
 use coldplate_i18n::{tr, trf, trn};
 
 use super::setting::{Layout, Setting};
-use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, TemperatureSensor};
 use crate::checksum::{report_checksum_is_valid, seal_report};
 
 pub(crate) const STRUCTURE_VERSION: u16 = 3;
 pub(crate) const STRUCTURE_VERSION_OFFSET: usize = 0x01;
+const AQUABUS_ADDRESS_OFFSET: usize = 0x03;
 
 #[derive(Clone, PartialEq, Eq)]
 pub struct Settings {
@@ -143,6 +144,30 @@ impl Settings {
         Ok(())
     }
 
+    pub fn aquabus_address(&self) -> u8 {
+        self.report[AQUABUS_ADDRESS_OFFSET]
+    }
+
+    pub fn keep_aquabus_address(&mut self, device: &Self) {
+        self.report[AQUABUS_ADDRESS_OFFSET] = device.aquabus_address();
+        seal_report(&mut self.report);
+    }
+
+    pub fn refused_changes(&self, current: &Self) -> Vec<ValueError> {
+        let mut limited = vec![Setting::FlowPulsesPerLitre];
+        limited.extend(TemperatureSensor::all().map(Setting::TemperatureOffset));
+        limited
+            .into_iter()
+            .map(|setting| ValueError {
+                setting,
+                value: self.get(setting),
+            })
+            .filter(|error| {
+                error.value != current.get(error.setting) && !error.setting.accepts(error.value)
+            })
+            .collect()
+    }
+
     pub fn differences(&self, other: &Self) -> Vec<Difference> {
         Setting::all()
             .into_iter()
@@ -154,13 +179,19 @@ impl Settings {
     }
 
     pub fn unexplained_differences(&self, other: &Self) -> Vec<usize> {
-        let mut known = vec![false; SETTINGS_REPORT_LEN];
+        let mut known = vec![0u8; SETTINGS_REPORT_LEN];
         for setting in Setting::all() {
-            let (start, len) = setting.layout().span();
-            known[start..start + len].fill(true);
+            match setting.layout() {
+                Layout::Bit8 { offset, mask } => known[offset] |= mask,
+                layout => {
+                    let (start, len) = layout.span();
+                    known[start..start + len].fill(0xFF);
+                }
+            }
         }
+        known[AQUABUS_ADDRESS_OFFSET] = 0xFF;
         (0..SETTINGS_REPORT_LEN - 2)
-            .filter(|&offset| self.report[offset] != other.report[offset] && !known[offset])
+            .filter(|&offset| (self.report[offset] ^ other.report[offset]) & !known[offset] != 0)
             .collect()
     }
 }
@@ -304,6 +335,10 @@ mod tests {
             assert_eq!(after.get(setting), value, "{setting}");
             assert!(report_checksum_is_valid(after.as_report()), "{setting}");
             assert_eq!(before.differences(&after).len(), 1, "{setting}");
+            assert!(
+                before.unexplained_differences(&after).is_empty(),
+                "{setting}"
+            );
 
             let (start, len) = setting.layout().span();
             for offset in 0..SETTINGS_REPORT_LEN - 2 {
@@ -316,6 +351,76 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn with_bytes(offset: usize, bytes: &[u8]) -> Settings {
+        let mut report = blank().as_report().to_vec();
+        report[offset..offset + bytes.len()].copy_from_slice(bytes);
+        seal_report(&mut report);
+        Settings::from_report(&report).unwrap()
+    }
+
+    #[test]
+    fn a_restore_keeps_the_devices_aquabus_address() {
+        let mut device = with_bytes(0x03, &[28]).as_report().to_vec();
+        device[0x200] = 0x11;
+        seal_report(&mut device);
+        let device = Settings::from_report(&device).unwrap();
+        let mut file = with_bytes(0x03, &[29]).as_report().to_vec();
+        file[0x06..0x08].copy_from_slice(&[0x00, 0xA9]);
+        file[0x200] = 0x22;
+        seal_report(&mut file);
+        let file = Settings::from_report(&file).unwrap();
+
+        let mut written = file.clone();
+        written.keep_aquabus_address(&device);
+        let report = written.as_report();
+        assert_eq!(report[0x03], 28);
+        assert_eq!(written.aquabus_address(), 28);
+        assert!(report_checksum_is_valid(report));
+        for offset in (0..SETTINGS_REPORT_LEN - 2).filter(|&offset| offset != 0x03) {
+            assert_eq!(
+                report[offset],
+                file.as_report()[offset],
+                "byte {offset:#05x}"
+            );
+        }
+        assert_eq!(device.unexplained_differences(&file), [0x200]);
+
+        let Layout::Bit8 { offset: setup, .. } = Setting::StartBoost(fan(1)).layout() else {
+            unreachable!()
+        };
+        let mut other_bit = device.as_report().to_vec();
+        other_bit[setup] ^= 0x04;
+        seal_report(&mut other_bit);
+        let other_bit = Settings::from_report(&other_bit).unwrap();
+        assert!(device.differences(&other_bit).is_empty());
+        assert_eq!(device.unexplained_differences(&other_bit), [setup]);
+    }
+
+    #[test]
+    fn a_restored_report_may_keep_an_out_of_range_value_but_not_bring_one() {
+        let current = with_bytes(0x06, &[0x00, 0xA9]);
+        let five_pulses = with_bytes(0x06, &[0x00, 0x05]);
+        assert_eq!(
+            five_pulses.refused_changes(&current),
+            [ValueError {
+                setting: Setting::FlowPulsesPerLitre,
+                value: 5
+            }]
+        );
+        assert!(five_pulses.refused_changes(&five_pulses).is_empty());
+        assert!(current.refused_changes(&five_pulses).is_empty());
+        let far_offset = with_bytes(0x10, &[0x07, 0xD0]);
+        assert_eq!(
+            far_offset.refused_changes(&blank()),
+            [ValueError {
+                setting: Setting::TemperatureOffset(TemperatureSensor::from_number(4).unwrap()),
+                value: 2_000
+            }]
+        );
+        let no_pulses = with_bytes(0x06, &[0xFF, 0xFF]);
+        assert_eq!(no_pulses.refused_changes(&current).len(), 1);
     }
 
     #[test]

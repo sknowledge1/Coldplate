@@ -137,7 +137,10 @@ mod tests {
             let mut settings = vec![0u8; a::SETTINGS_REPORT_LEN];
             settings[0] = a::SETTINGS_REPORT_ID;
             let settings = a::Settings::from_report(&settings).unwrap();
-            assert!(refused(aquaero.write_settings(&settings).map(drop)));
+            assert!(matches!(
+                aquaero.write_settings(&settings, Duration::ZERO),
+                Err(aquaero::Error::NotSent(reason)) if matches!(*reason, aquaero::Error::Settings(_))
+            ));
         });
         assert!(aquaero.is_empty());
     }

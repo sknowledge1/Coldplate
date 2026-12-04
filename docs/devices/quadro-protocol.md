@@ -87,7 +87,7 @@ version but 3, as it refuses all but 2 on the OCTO.
 | Offset | Size | Meaning | Source |
 |---|---|---|---|
 | `0x01` | 2 | structure version, `00 03` | acm-quadro, kernel repository, leoratte |
-| `0x03` | 1 | aquabus address; Coldplate leaves it alone | kernel repository, leoratte |
+| `0x03` | 1 | aquabus address; `set` cannot change it, `restore` keeps the device's unless `--file-address` is given | kernel repository, leoratte |
 | `0x06` | 2 | flow sensor pulses per litre, 10..1000 | kernel driver limits |
 | `0x08` | 2 | flow correction, 0.01 %; signed is **assumed** | kernel repository, leoratte |
 | `0x0A` + 2n | 2 | offset of temperature sensor n (0..3), 0.01 K, signed, ±15 K | kernel driver limits |
@@ -218,4 +218,9 @@ given:
 - switching off "hold minimum power", which lets the output stop when the
   controller asks for nothing.
 
-`restore` applies the rule to the values that would change.
+| What `restore` checks | What it does |
+|---|---|
+| aquabus address, `0x03` | keeps the device's; `--file-address` writes the file's, with a warning. `get` prints it as `aquabus.address` |
+| the pump rule above | applies to the values that would change |
+| flow pulses per litre, sensor offsets | refuses a value outside the limits, unless the device already holds it |
+| bytes outside the known settings | lists each with the device's and the file's value. `--apply` needs `--unknown-bytes`, unless the file is the device's own dump: an `input-01.bin` beside it, as `dump` saves it, holds the serial number the device reports |

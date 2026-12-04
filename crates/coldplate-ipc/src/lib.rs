@@ -798,6 +798,14 @@ fn octo() -> String {
     "OCTO".to_string()
 }
 
+pub const FAN_PROGRAMS: [&str; 4] = ["coolercontrold", "fan2go", "fancontrol", "liquidctl"];
+
+pub fn short_hash(text: &str) -> u32 {
+    text.bytes().fold(0x811c_9dc5, |hash: u32, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    })
+}
+
 pub fn is_pump(mark: Option<bool>, name: &str) -> bool {
     mark.unwrap_or_else(|| name.to_lowercase().contains("pump"))
 }

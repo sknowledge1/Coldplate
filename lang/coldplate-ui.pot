@@ -25,6 +25,11 @@ msgstr ""
 msgid "--flow {0} is out of range: 0 to {1} l/h"
 msgstr ""
 
+#. error printed by coldplatectl; {0} is the speed given, {1} the lowest speed sent without --force; --force is an option and stays as it is
+#: crates/coldplatectl/src/leakshield.rs
+msgid "--rpm {0} is below {1}. Nothing was sent. If the pump really runs this slowly, repeat with --force"
+msgstr ""
+
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "0 is a straight line. Above 0 the curve rises late and steeply, below 0 early."
 msgstr ""
@@ -1324,6 +1329,20 @@ msgstr ""
 msgid "Coldplate cannot send the sound or the screen this effect follows, so it does not set it up."
 msgstr ""
 
+#. coldplatectl quadro restore; {n} is a count of bytes. input-01.bin is a file name and stays as it is
+#: crates/coldplatectl/src/quadro.rs
+msgid "Coldplate cannot tell that this file is this QUADRO's own dump: no input-01.bin beside it holds the serial number the device reports. {n} byte Coldplate does not know differs."
+msgid_plural "Coldplate cannot tell that this file is this QUADRO's own dump: no input-01.bin beside it holds the serial number the device reports. {n} bytes Coldplate does not know differ."
+msgstr[0] ""
+msgstr[1] ""
+
+#. coldplatectl highflow restore; {n} is a count of bytes. input-01.bin is a file name and stays as it is
+#: crates/coldplatectl/src/highflow.rs
+msgid "Coldplate cannot tell that this file is this high flow NEXT's own dump: no input-01.bin beside it holds the serial number the device reports. {n} byte Coldplate does not know differs."
+msgid_plural "Coldplate cannot tell that this file is this high flow NEXT's own dump: no input-01.bin beside it holds the serial number the device reports. {n} bytes Coldplate does not know differ."
+msgstr[0] ""
+msgstr[1] ""
+
 #. {0} is a folder, {1} what the system said went wrong
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate cannot write into the folder the AppImage is in, {0}: {1}"
@@ -2399,6 +2418,11 @@ msgstr ""
 msgid "Fan outputs"
 msgstr ""
 
+#. coldplatectl, before it writes to a device; {0} is a list of programs such as "fan2go (pid 812)"
+#: crates/coldplatectl/src/main.rs
+msgid "Fan programs running: {0}."
+msgstr ""
+
 #. what a fan output is called while it has no name
 #: crates/coldplate-engine/src/session.rs
 msgid "Fan {0}"
@@ -2590,6 +2614,12 @@ msgstr ""
 msgid "For the test time, the block gives the test value instead of its real value. Start the test here or by clicking the block's symbol. It keeps running when the window is closed."
 msgstr ""
 
+#. coldplatectl restore without --apply, after the line that the file may not be the device's own dump. --apply and --unknown-bytes stay as they are
+#: crates/coldplatectl/src/highflow.rs
+#: crates/coldplatectl/src/quadro.rs
+msgid "For these bytes, --apply needs --unknown-bytes too."
+msgstr ""
+
 #. a sensor of the computer: what is free on a drive, in gigabytes
 #: crates/coldplate-engine/src/host.rs
 msgid "Free Space"
@@ -2619,6 +2649,11 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "From"
+msgstr ""
+
+#. coldplatectl run from the Flatpak, before it writes to a device
+#: crates/coldplatectl/src/main.rs
+msgid "From inside the Flatpak, fan programs outside it cannot be seen."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -2778,6 +2813,11 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/edit.rs
 msgid "Grid size"
+msgstr ""
+
+#. reason coldplatectl gives when it cannot keep a copy; HOME stays as it is
+#: crates/coldplatectl/src/main.rs
+msgid "HOME is not set"
 msgstr ""
 
 #. label; the revision of the device's hardware follows
@@ -4037,6 +4077,11 @@ msgstr ""
 msgid "Note each run"
 msgstr ""
 
+#. coldplatectl quadro restore, after the line that the device keeps its aquabus address
+#: crates/coldplatectl/src/quadro.rs
+msgid "Nothing else differs. Nothing written."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Nothing has been logged yet. The service writes the log, also while this window is closed."
 msgstr ""
@@ -4887,6 +4932,11 @@ msgstr ""
 msgid "Refresh every (s)"
 msgstr ""
 
+#. coldplatectl restore --apply of a QUADRO or high flow NEXT; follows the line that the file may not be the device's own dump. --unknown-bytes stays as it is
+#: crates/coldplatectl/src/main.rs
+msgid "Refused: nothing written. To write these bytes, add --unknown-bytes."
+msgstr ""
+
 #. what a press of a button does to a value: the button's number is added
 #: crates/coldplate-ipc/src/play.rs
 msgid "Relative"
@@ -4975,6 +5025,16 @@ msgstr ""
 #. a screen reader's name for the gear button in a profile's heading, which shows the field for its name
 #: crates/coldplate-ui/ui/profiles-page.slint
 msgid "Rename the Profile"
+msgstr ""
+
+#. error reason, after "the aquaero did not take the change"
+#: crates/coldplate-device/src/aquaero.rs
+msgid "Report 0x06 had already been sent"
+msgstr ""
+
+#. error reason, after "the aquaero did not take the change"
+#: crates/coldplate-device/src/aquaero.rs
+msgid "Report 0x06 was refused too"
 msgstr ""
 
 #. how much coolant is in the LEAKSHIELD's reservoir now
@@ -6157,6 +6217,11 @@ msgstr ""
 msgid "The accounts are not set up sensibly."
 msgstr ""
 
+#. coldplatectl quadro restore, before the list of changes; aquabus is the name of a connection between devices; {0} is the device's address, {1} the file's. --file-address stays as it is
+#: crates/coldplatectl/src/quadro.rs
+msgid "The aquabus address stays {0}; the file holds {1}. To write the file's, add --file-address."
+msgstr ""
+
 #. a line of the event log; {0} says what went wrong
 #: crates/coldplate-engine/src/server.rs
 msgid "The audio analysis cannot listen: {0}"
@@ -6443,7 +6508,7 @@ msgstr ""
 
 #. coldplatectl quadro set; follows "Warning: fan … still runs at … %"; aquabus is the name of a connection between devices
 #: crates/coldplatectl/src/quadro.rs
-msgid "The minimum or maximum power may hold it there, start boost may keep a fan without a speed signal at 100 %, or an aquaero connected by aquabus may be in control."
+msgid "The minimum or maximum power may hold it there, start boost may keep a fan without a speed signal at 100 %, an aquaero connected by aquabus may be in control, or another fan program may have set it back."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -6456,6 +6521,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The name of the program as the system lists it, for example \"steam\" or \"blender\". Installed as a Flatpak, Coldplate cannot see the programs that run outside it."
+msgstr ""
+
+#. coldplatectl, before it writes names to a device; {0} is a file
+#: crates/coldplatectl/src/main.rs
+msgid "The names as they were are kept in {0}."
 msgstr ""
 
 #. coldplatectl quadro get, after the settings; {0} is the reason
@@ -6568,6 +6638,11 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
 msgid "The settings are not valid hex text."
+msgstr ""
+
+#. coldplatectl, before it writes settings to a device; {0} is a file
+#: crates/coldplatectl/src/main.rs
+msgid "The settings as they were are kept in {0}."
 msgstr ""
 
 #. {0} is a folder, {1} what the system said went wrong
@@ -6952,6 +7027,11 @@ msgstr ""
 #. {0} is this kind of installation, {1} the other one: "AppImage" or "Flatpak"
 #: crates/coldplate-ui/src/choice.rs
 msgid "This {0} does not start its service or touch the device while the {1} is chosen, so the two never control it at the same time. Use Coldplate from the {1}, or switch to this {0}: the service of the {1} then stops and this one takes over."
+msgstr ""
+
+#. coldplatectl, after the line naming the fan programs running
+#: crates/coldplatectl/src/main.rs
+msgid "Through the kernel driver they can set this device too. Let one program own it."
 msgstr ""
 
 #. a day of the week, shortened, like "Mon"
@@ -7423,6 +7503,11 @@ msgstr ""
 msgid "Warning: output{0} goes to DC; a pump or fan that needs PWM can stop."
 msgstr ""
 
+#. coldplatectl, before a write that changes the address; aquabus is the name of a connection between devices; {0} and {1} are addresses
+#: crates/coldplatectl/src/main.rs
+msgid "Warning: the aquabus address changes from {0} to {1}."
+msgstr ""
+
 #. what a screen reader says for a note shown with a warning sign; {} is the note
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Warning: {}"
@@ -7632,6 +7717,13 @@ msgstr ""
 msgid "a message needs a topic without # or +"
 msgstr ""
 
+#. printed by coldplatectl at the end of a list of offsets
+#: crates/coldplatectl/src/aquaero.rs
+msgid "and {n} more"
+msgid_plural "and {n} more"
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/coldplate-device/src/hidraw.rs
 msgid "another Coldplate program is using the device"
 msgstr ""
@@ -7672,9 +7764,19 @@ msgstr ""
 msgid "aquaero on {0}"
 msgstr ""
 
+#. coldplatectl highflow restore, after a byte that differs; HighFlowNext is the name of another project and stays as it is
+#: crates/coldplatectl/src/highflow.rs
+msgid "bit 0: automatic power offset compensation in standby, from HighFlowNext's notes"
+msgstr ""
+
 #. {0} is what the system said went wrong
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "cannot be written: {0}"
+msgstr ""
+
+#. error printed by coldplatectl before a write; {0} is the reason. --no-keep stays as it is
+#: crates/coldplatectl/src/main.rs
+msgid "cannot keep a copy of what the device holds now: {0}. Nothing written. To write without a copy, add --no-keep"
 msgstr ""
 
 #. {0} is a device file such as /dev/hidraw3, {1} the reason
@@ -7702,6 +7804,11 @@ msgstr ""
 #. on a data source block that reads no value yet, in place of the value's name
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "choose a value"
+msgstr ""
+
+#. coldplatectl highflow restore, after a byte that differs; HighFlowNext is the name of another project and stays as it is
+#: crates/coldplatectl/src/highflow.rs
+msgid "conductivity offset, from HighFlowNext's notes"
 msgstr ""
 
 #. the state of the device; {0} is its serial number, {1} its firmware version
@@ -7797,6 +7904,16 @@ msgstr ""
 msgid "fan controller"
 msgstr ""
 
+#. printed by coldplatectl after an output's mode; {0} is a byte such as 0x00
+#: crates/coldplatectl/src/aquaero.rs
+msgid "flags {0}: none"
+msgstr ""
+
+#. printed by coldplatectl after an output's mode; {0} is a byte such as 0x05, {1} a list such as "hold minimum power, start boost"
+#: crates/coldplatectl/src/aquaero.rs
+msgid "flags {0}: {1}"
+msgstr ""
+
 #. an alarm of the high flow NEXT, in the list after "Alarms raised:"
 #: crates/coldplatectl/src/highflow.rs
 msgid "flow"
@@ -7807,9 +7924,19 @@ msgstr ""
 msgid "flow sensor"
 msgstr ""
 
+#. an aquaero output's flag, printed by coldplatectl
+#: crates/coldplatectl/src/aquaero.rs
+msgid "fuse"
+msgstr ""
+
 #. error printed by coldplatectl; --rpm and --flow are options and stay as they are
 #: crates/coldplatectl/src/leakshield.rs
 msgid "give --rpm, --flow or both"
+msgstr ""
+
+#. an aquaero output's flag, printed by coldplatectl
+#: crates/coldplatectl/src/aquaero.rs
+msgid "hold minimum power"
 msgstr ""
 
 #. how a value is compared: it lies between two numbers
@@ -7880,6 +8007,11 @@ msgstr ""
 #. the lowest value over the time looked back
 #: crates/coldplate-ui/src/pages/render.rs
 msgid "min {0}"
+msgstr ""
+
+#. printed by coldplatectl after "output1 = pwm"; {0} is a byte such as 0x02, {1} "regulates speed" or "regulates power"
+#: crates/coldplatectl/src/aquaero.rs
+msgid "mode byte {0}, {1}"
 msgstr ""
 
 #. when a profile of the device was last saved: not yet
@@ -7959,6 +8091,11 @@ msgid_plural "only {0} of {n} bytes were sent"
 msgstr[0] ""
 msgstr[1] ""
 
+#. printed by coldplatectl among an output's flags; {0} is a byte such as 0x80
+#: crates/coldplatectl/src/aquaero.rs
+msgid "other bits {0}"
+msgstr ""
+
 #. the output of a table's row, right after "Row {0} input"
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "output"
@@ -7977,6 +8114,16 @@ msgstr ""
 #. error reason; {0} is the output's number
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "output{0} regulates speed (mode byte 0x01), and Coldplate knows no mode byte for PWM with speed regulation. Choose power control for it on the aquaero first"
+msgstr ""
+
+#. printed by coldplatectl before it sends a speed; {0} is an output's number
+#: crates/coldplatectl/src/aquaero.rs
+msgid "output{0} regulates speed (mode byte 0x01). What the speed command does on such an output is not known."
+msgstr ""
+
+#. coldplatectl highflow restore, after a byte that differs; HighFlowNext is the name of another project and stays as it is
+#: crates/coldplatectl/src/highflow.rs
+msgid "power damping, from HighFlowNext's notes"
 msgstr ""
 
 #. a kind of device
@@ -8004,9 +8151,34 @@ msgstr ""
 msgid "rational number"
 msgstr ""
 
+#. printed by coldplatectl after an output's mode byte
+#: crates/coldplatectl/src/aquaero.rs
+msgid "regulates power"
+msgstr ""
+
+#. printed by coldplatectl after an output's mode byte
+#: crates/coldplatectl/src/aquaero.rs
+msgid "regulates speed"
+msgstr ""
+
+#. error reason; {0} is the reason; `coldplatectl aquaero get` is a command
+#: crates/coldplate-device/src/aquaero.rs
+msgid "report 0x0b was written and report 0x06 sent, but the aquaero could not be read afterwards: {0}. Check with `coldplatectl aquaero get`"
+msgstr ""
+
+#. error reason; {0} is the reason; `coldplatectl aquaero get` is a command
+#: crates/coldplate-device/src/aquaero.rs
+msgid "report 0x0b was written, but report 0x06 was refused and the aquaero could not be read afterwards: {0}. Check with `coldplatectl aquaero get`"
+msgstr ""
+
 #. the state of the Coldplate service
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "running"
+msgstr ""
+
+#. an aquaero output's flag, printed by coldplatectl
+#: crates/coldplatectl/src/aquaero.rs
+msgid "start boost"
 msgstr ""
 
 #. the state of the Coldplate service
@@ -8062,7 +8234,7 @@ msgstr ""
 
 #. error reason; {0} is an output's number, {1} and {2} bytes such as 0x02
 #: crates/coldplate-device/src/aquaero.rs
-msgid "the aquaero did not take the change: output{0} was sent {1} but reads back {2}"
+msgid "the aquaero did not take the change: output{0} was sent {1} but reads back {2}."
 msgstr ""
 
 #. error; `coldplatectl probe` is a command
@@ -8087,6 +8259,11 @@ msgstr[1] ""
 #. error reason
 #: crates/coldplate-device/src/aquaero.rs
 msgid "the aquaero sent no status report in time"
+msgstr ""
+
+#. error reason; {0} is the reason
+#: crates/coldplate-device/src/aquaero.rs
+msgid "the aquaero took the change, but refused report 0x06, which most likely saves it: {0}. The change may be lost at a power loss"
 msgstr ""
 
 #: crates/coldplate-proto/src/octo/backup.rs
@@ -8427,6 +8604,11 @@ msgstr ""
 msgid "{0} (not there now)"
 msgstr ""
 
+#. coldplatectl, before it writes to a device; {0} is a program's name, {1} its process number
+#: crates/coldplatectl/src/main.rs
+msgid "{0} (pid {1}) holds this device."
+msgstr ""
+
 #. a time of day before noon by the clock of twelve hours: {0} is the hour and the minutes ("3:04")
 #: crates/coldplate-ui/src/controller.rs
 msgid "{0} AM"
@@ -8547,11 +8729,6 @@ msgstr ""
 #. how long the statistics look back; m is short for minutes
 #: crates/coldplate-ui/src/pages/render.rs
 msgid "{0} m"
-msgstr ""
-
-#. printed by coldplatectl after a change; {0} is a count of bytes
-#: crates/coldplatectl/src/aquaero.rs
-msgid "{0} other bytes of the report read back differently."
 msgstr ""
 
 #. {0} is the name of a fan; together they name one of its values
@@ -8688,6 +8865,13 @@ msgstr ""
 msgid "{0}: {1}, output {2}"
 msgstr ""
 
+#. coldplatectl restore and diff, before one line per byte such as "0x1a3: 40 -> 00"; {n} is a count of bytes
+#: crates/coldplatectl/src/main.rs
+msgid "{n} byte outside the known settings differs:"
+msgid_plural "{n} bytes outside the known settings differ:"
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/coldplate-ui/src/pages/page_import.rs
 msgid "{n} control has to be given one of its input value's controls in its settings"
 msgid_plural "{n} controls have to be given one of their input value's controls in their settings"
@@ -8722,6 +8906,13 @@ msgstr[1] ""
 #: crates/coldplate-ui/src/pages/page_import.rs
 msgid "{n} element uses effects that Coldplate leaves out"
 msgid_plural "{n} elements use effects that Coldplate leaves out"
+msgstr[0] ""
+msgstr[1] ""
+
+#. printed by coldplatectl after a change; {n} is a count of bytes, {0} a list of offsets such as "0x0a1, 0x0b2"
+#: crates/coldplatectl/src/aquaero.rs
+msgid "{n} other byte of the report read back differently, at {0}."
+msgid_plural "{n} other bytes of the report read back differently, at {0}."
 msgstr[0] ""
 msgstr[1] ""
 

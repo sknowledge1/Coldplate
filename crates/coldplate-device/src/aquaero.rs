@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use coldplate_i18n::{tr, trf};
 use coldplate_proto::aquaero::{
-    self, FanSpeed, OUTPUT_COUNT, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
-    STATUS_REPORT_ID, Settings, SettingsError, Status, USB_INTERFACE, USB_PRODUCT_ID,
+    self, ControlReport, FanSpeed, OUTPUT_COUNT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+    STATUS_REPORT_ID, Settings, SettingsError, Status, Transport, USB_INTERFACE, USB_PRODUCT_ID,
     USB_VENDOR_ID,
 };
 
@@ -20,8 +20,21 @@ const READ_BACK_DELAY: Duration = crate::hidraw::CONTROL_SPACING;
 pub enum Error {
     Io(io::Error),
     Settings(SettingsError),
-    NotStored { index: usize, sent: u8, read: u8 },
+    NotStored {
+        index: usize,
+        sent: u8,
+        read: u8,
+        save_sent: bool,
+    },
+    NotReadBack {
+        reason: Box<Error>,
+        save_sent: bool,
+    },
+    NotSaved {
+        reason: io::Error,
+    },
     NoStatus,
+    NotSent(Box<Error>),
 }
 
 impl fmt::Display for Error {
@@ -29,17 +42,59 @@ impl fmt::Display for Error {
         match self {
             Self::Io(error) => write!(f, "{error}"),
             Self::Settings(error) => write!(f, "{error}"),
-            // i18n: error reason; {0} is an output's number, {1} and {2} bytes such as 0x02
-            Self::NotStored { index, sent, read } => f.write_str(&trf(
-                "the aquaero did not take the change: output{0} was sent {1} but reads back {2}",
-                &[
-                    &(index + 1),
-                    &format!("{sent:#04x}"),
-                    &format!("{read:#04x}"),
-                ],
+            Self::NotStored {
+                index,
+                sent,
+                read,
+                save_sent,
+            } => {
+                // i18n: error reason; {0} is an output's number, {1} and {2} bytes such as 0x02
+                let mut text = trf(
+                    "the aquaero did not take the change: output{0} was sent {1} but reads back {2}.",
+                    &[
+                        &(index + 1),
+                        &format!("{sent:#04x}"),
+                        &format!("{read:#04x}"),
+                    ],
+                );
+                text.push(' ');
+                text.push_str(&if *save_sent {
+                    // i18n: error reason, after "the aquaero did not take the change"
+                    tr("Report 0x06 had already been sent")
+                } else {
+                    // i18n: error reason, after "the aquaero did not take the change"
+                    tr("Report 0x06 was refused too")
+                });
+                f.write_str(&text)
+            }
+            Self::NotReadBack {
+                reason,
+                save_sent: true,
+            } => {
+                // i18n: error reason; {0} is the reason; `coldplatectl aquaero get` is a command
+                f.write_str(&trf(
+                    "report 0x0b was written and report 0x06 sent, but the aquaero could not be read afterwards: {0}. Check with `coldplatectl aquaero get`",
+                    &[reason],
+                ))
+            }
+            Self::NotReadBack {
+                reason,
+                save_sent: false,
+            } => {
+                // i18n: error reason; {0} is the reason; `coldplatectl aquaero get` is a command
+                f.write_str(&trf(
+                    "report 0x0b was written, but report 0x06 was refused and the aquaero could not be read afterwards: {0}. Check with `coldplatectl aquaero get`",
+                    &[reason],
+                ))
+            }
+            // i18n: error reason; {0} is the reason
+            Self::NotSaved { reason } => f.write_str(&trf(
+                "the aquaero took the change, but refused report 0x06, which most likely saves it: {0}. The change may be lost at a power loss",
+                &[reason],
             )),
             // i18n: error reason
             Self::NoStatus => f.write_str(&tr("the aquaero sent no status report in time")),
+            Self::NotSent(reason) => write!(f, "{reason}"),
         }
     }
 }
@@ -133,14 +188,23 @@ impl Aquaero {
         Ok(Settings::from_report(&self.read_settings_report()?)?)
     }
 
-    pub fn write_settings(&mut self, settings: &Settings) -> Result<Settings, Error> {
-        self.check_writable()?;
+    pub fn write_settings(
+        &mut self,
+        settings: &Settings,
+        status_timeout: Duration,
+    ) -> Result<Settings, Error> {
+        self.check_before_write(status_timeout)
+            .map_err(|reason| Error::NotSent(Box::new(reason)))?;
         self.hid.set_feature_report(settings.as_report())?;
-        let saved = self.hid.set_feature_report(&SAVE_REPORT);
+        let saved = self.send(&ControlReport::save());
+        let save_sent = saved.is_ok();
         thread::sleep(READ_BACK_DELAY);
-        let stored = self.read_settings()?;
-        check_stored(settings, &stored)?;
-        saved?;
+        let stored = self.read_settings().map_err(|reason| Error::NotReadBack {
+            reason: Box::new(reason),
+            save_sent,
+        })?;
+        check_stored(settings, &stored, save_sent)?;
+        saved.map_err(|reason| Error::NotSaved { reason })?;
         Ok(stored)
     }
 
@@ -150,11 +214,22 @@ impl Aquaero {
         speed: FanSpeed,
         status_timeout: Duration,
     ) -> Result<(), Error> {
+        self.check_before_write(status_timeout)?;
+        let report = ControlReport::speed(index, speed)?;
+        Ok(self.send(&report)?)
+    }
+
+    fn check_before_write(&mut self, status_timeout: Duration) -> Result<(), Error> {
         self.check_writable()?;
         self.read_status(status_timeout)?.writable_model()?;
-        let report = aquaero::speed_report(index, speed)?;
-        self.hid.write_output_report(&report)?;
         Ok(())
+    }
+
+    fn send(&mut self, report: &ControlReport) -> io::Result<()> {
+        match report.transport() {
+            Transport::Feature => self.hid.set_feature_report(report.as_bytes()),
+            Transport::Output => self.hid.write_output_report(report.as_bytes()),
+        }
     }
 }
 
@@ -163,13 +238,18 @@ fn interface_number(usb_interface: &str) -> Option<u8> {
     configuration.rsplit_once('.')?.1.parse().ok()
 }
 
-fn check_stored(sent: &Settings, stored: &Settings) -> Result<(), Error> {
+fn check_stored(sent: &Settings, stored: &Settings, save_sent: bool) -> Result<(), Error> {
     for index in 0..OUTPUT_COUNT {
         let (Some(sent), Some(read)) = (sent.mode_byte(index), stored.mode_byte(index)) else {
             continue;
         };
         if sent != read {
-            return Err(Error::NotStored { index, sent, read });
+            return Err(Error::NotStored {
+                index,
+                sent,
+                read,
+                save_sent,
+            });
         }
     }
     Ok(())
@@ -190,14 +270,17 @@ mod tests {
             .with_modes(&[(2, OutputMode::Pwm)], Model::Aquaero6)
             .unwrap();
 
-        assert!(check_stored(&sent, &sent).is_ok());
-        match check_stored(&sent, &stored) {
-            Err(Error::NotStored {
-                index: 2,
-                sent: 0x02,
-                read: 0x00,
-            }) => {}
-            other => panic!("unexpected result: {other:?}"),
+        assert!(check_stored(&sent, &sent, true).is_ok());
+        for save_sent in [true, false] {
+            match check_stored(&sent, &stored, save_sent) {
+                Err(Error::NotStored {
+                    index: 2,
+                    sent: 0x02,
+                    read: 0x00,
+                    save_sent: reported,
+                }) if reported == save_sent => {}
+                other => panic!("unexpected result: {other:?}"),
+            }
         }
     }
 

@@ -681,11 +681,7 @@ impl Config {
     }
 
     pub fn data_dir() -> Option<PathBuf> {
-        let base = env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".local/share")))?;
-        Some(base.join("coldplate"))
+        coldplate_ipc::package::data_dir()
     }
 
     pub fn default_path() -> Option<PathBuf> {

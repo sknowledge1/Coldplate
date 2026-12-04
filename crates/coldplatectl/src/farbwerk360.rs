@@ -8,7 +8,10 @@ use clap::Subcommand;
 use coldplate_device::farbwerk360::{Farbwerk360, SAVE_DELAY};
 use coldplate_proto::farbwerk360::{Controller, Difference, Setting, Settings};
 
-use crate::{Access, CommandResult, STATUS_TIMEOUT, print, save_after, save_file};
+use crate::{
+    Access, CommandResult, Keep, STATUS_TIMEOUT, before_write_notice, keep_before_write, print,
+    save_after, save_file,
+};
 
 const UNTESTED: &str = "Coldplate's farbwerk 360 support is not yet tested on real hardware.\n";
 
@@ -29,6 +32,10 @@ pub enum Command {
         /// Do not make the device keep the change across a power loss
         #[arg(long)]
         no_save: bool,
+        /// Write without first keeping a copy of the settings read from
+        /// the device in Coldplate's data folder
+        #[arg(long)]
+        no_keep: bool,
     },
     /// Save the raw status and settings reports to a folder
     Dump {
@@ -45,6 +52,10 @@ pub enum Command {
         /// Do not make the device keep the change across a power loss
         #[arg(long)]
         no_save: bool,
+        /// Write without first keeping a copy of the settings read from
+        /// the device in Coldplate's data folder
+        #[arg(long)]
+        no_keep: bool,
     },
 }
 
@@ -52,13 +63,18 @@ pub fn run(command: Command) -> CommandResult {
     match command {
         Command::Status => status(),
         Command::Get { filter } => get(filter.as_deref()),
-        Command::Set { changes, no_save } => set(&changes, !no_save),
+        Command::Set {
+            changes,
+            no_save,
+            no_keep,
+        } => set(&changes, !no_save, Keep::unless(no_keep)),
         Command::Dump { dir } => dump(&dir),
         Command::Restore {
             file,
             apply,
             no_save,
-        } => restore(&file, apply, !no_save),
+            no_keep,
+        } => restore(&file, apply, !no_save, Keep::unless(no_keep)),
     }
 }
 
@@ -179,8 +195,22 @@ fn list_differences(differences: &[Difference]) -> String {
     text
 }
 
-fn write_and_save(device: &mut Farbwerk360, settings: &Settings, save: bool) -> CommandResult {
+fn write_and_save(
+    device: &mut Farbwerk360,
+    before: &Settings,
+    settings: &Settings,
+    save: bool,
+    keep: Keep,
+) -> CommandResult {
     print(UNTESTED)?;
+    before_write_notice(device.path(), false)?;
+    keep_before_write(
+        keep,
+        "farbwerk360",
+        device.path(),
+        before.as_report(),
+        false,
+    )?;
     device.write_settings(settings)?;
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
@@ -192,7 +222,7 @@ fn write_and_save(device: &mut Farbwerk360, settings: &Settings, save: bool) -> 
     save_after(SAVE_DELAY, told, || Ok(device.save()?))
 }
 
-fn set(changes: &[String], save: bool) -> CommandResult {
+fn set(changes: &[String], save: bool, keep: Keep) -> CommandResult {
     let mut wanted = Vec::new();
     for change in changes {
         let (key, value) = change
@@ -216,29 +246,23 @@ fn set(changes: &[String], save: bool) -> CommandResult {
         return print("The device already holds these values. Nothing written.\n");
     }
     print(&list_differences(&differences))?;
-    write_and_save(&mut device, &after, save)
+    write_and_save(&mut device, &before, &after, save, keep)
 }
 
 fn describe_differences(from: &Settings, to: &Settings) -> (usize, String) {
     let differences = from.differences(to);
     let unexplained = from.unexplained_differences(to);
     let mut text = list_differences(&differences);
-    if !unexplained.is_empty() {
-        let offsets: Vec<String> = unexplained
-            .iter()
-            .map(|offset| format!("{offset:#05x}"))
-            .collect();
-        let _ = writeln!(
-            text,
-            "{} bytes outside the known settings differ, at {}",
-            unexplained.len(),
-            offsets.join(" ")
-        );
-    }
+    text.push_str(&crate::unknown_bytes(
+        &unexplained,
+        from.as_report(),
+        to.as_report(),
+        |_| None,
+    ));
     (differences.len() + unexplained.len(), text)
 }
 
-fn restore(file: &Path, apply: bool, save: bool) -> CommandResult {
+fn restore(file: &Path, apply: bool, save: bool, keep: Keep) -> CommandResult {
     let report =
         fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
     let wanted =
@@ -260,7 +284,7 @@ fn restore(file: &Path, apply: bool, save: bool) -> CommandResult {
             "Nothing written. Add --apply to write these {count} differences.\n"
         ));
     }
-    write_and_save(&mut device, &wanted, save)
+    write_and_save(&mut device, &current, &wanted, save, keep)
 }
 
 fn dump(dir: &Path) -> CommandResult {
