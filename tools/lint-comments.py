@@ -53,7 +53,7 @@ BUDGETS = {
     "deny.toml": 1,
     "packaging/appimage/AppRun": 2,
     "packaging/appimage/Containerfile": 2,
-    "packaging/flatpak/io.github.sknowledge1.Coldplate.yml": 9,
+    "packaging/flatpak/io.github.sknowledge1.Coldplate.yml": 10,
     "packaging/udev/70-coldplate.rules": 1,
     "tools/build-appimage.sh": 3,
     "tools/extract-texts.py": 1,
