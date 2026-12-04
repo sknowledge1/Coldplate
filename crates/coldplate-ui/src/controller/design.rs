@@ -4,7 +4,7 @@ use coldplate_ipc::i18n::{tr, trc};
 use slint::ComponentHandle;
 
 use super::Controller;
-use super::props::{heading_row, note_row, picker_row};
+use super::props::{heading_row, note_row, picker_row, switch_row};
 use super::settings::{Design, UiSettings};
 use crate::appearance::{Look, Preference, Rgb};
 use crate::{PropRow, Theme};
@@ -60,6 +60,7 @@ impl Controller {
 
     pub(super) fn show_design(&mut self) {
         if let Some(window) = self.window.upgrade() {
+            window.set_own_title_bar(self.play.ui.own_title_bar);
             let theme = window.global::<Theme>();
             let look = self.design.look;
             let scheme = look.scheme.filter(|_| self.follows_desktop());
@@ -121,6 +122,16 @@ impl Controller {
                  that changes: on KDE Plasma it takes the colours of the colour scheme, elsewhere the light or dark \
                  design with the desktop's accent colour; a desktop with no preference gets the light design, \
                  unless its GTK theme is a dark one. The design applies at once.",
+            )),
+            switch_row(
+                "title-bar",
+                &tr("Hide the desktop's title bar"),
+                self.play.ui.own_title_bar,
+            ),
+            note_row(&tr(
+                "The page heading then takes its place: the buttons at its right minimise, maximise and close \
+                 the window; drag the heading to move the window, double-click it to maximise the window and, \
+                 on Wayland, right-click it for the window menu. The edges still resize the window.",
             )),
         ]
     }

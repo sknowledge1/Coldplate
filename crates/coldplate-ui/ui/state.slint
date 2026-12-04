@@ -365,6 +365,9 @@ export global App {
     in property <string> tray-note;
     callback dismiss-tray-note();
     in property <bool> demo;
+    callback window-menu(x: length, y: length);
+    callback minimise-window();
+    callback close-window();
 }
 
 export global Octo {

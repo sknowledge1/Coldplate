@@ -205,10 +205,51 @@ component ModuleOff inherits Rectangle {
     }
 }
 
+component WindowButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> closes;
+    callback clicked;
+
+    width: 24px;
+    height: 24px;
+    border-radius: self.width / 2;
+    background: touch.has-hover ? (root.closes ? Theme.not-met : Theme.tile-hover) : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    Icon {
+        x: root.closes ? 0px : 3px;
+        y: self.x;
+        width: root.width - 2 * self.x;
+        height: self.width;
+        icon: root.icon;
+        colour: touch.has-hover && root.closes ? Theme.window : Theme.text-dim;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    KeyFocus {
+        ring-radius: root.width / 2;
+        activate => {
+            root.clicked();
+        }
+    }
+}
+
 export component AppWindow inherits Window {
     in property <string> version;
     in-out property <Page> page: Page.overview;
     in property <bool> desktop-mode;
+    in property <bool> own-title-bar;
+    property <length> window-buttons-width: root.own-title-bar ? 3 * 24px + 2 * 6px + 16px : 0px;
     changed page => {
         Play.selection-changed();
         Octo.stop-picking-override();
@@ -257,7 +298,8 @@ export component AppWindow inherits Window {
     }
 
     title: root.desktop-mode ? @tr("Coldplate Desktop Page") : "Coldplate";
-    no-frame: root.desktop-mode;
+    no-frame: root.desktop-mode || root.own-title-bar;
+    resize-border-width: root.own-title-bar && !root.desktop-mode && !root.maximized ? 6px : 0px;
     min-width: 1100px;
     min-height: 700px;
     preferred-width: 1600px;
@@ -669,9 +711,22 @@ export component AppWindow inherits Window {
             if !root.desktop-mode: Rectangle {
                 height: 36px;
                 background: Theme.window;
+                if root.own-title-bar: WindowMoveArea {
+                    TouchArea {
+                        double-clicked => {
+                            root.maximized = !root.maximized;
+                        }
+                        pointer-event(event) => {
+                            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                                App.window-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                            }
+                        }
+                    }
+                }
+
                 Text {
                     x: 15px;
-                    width: parent.width - 100px;
+                    width: parent.width - 100px - root.window-buttons-width;
                     height: parent.height;
                     text: root.page-title(root.page);
                     font-size: 20px;
@@ -682,7 +737,7 @@ export component AppWindow inherits Window {
                 }
 
                 HorizontalLayout {
-                    x: parent.width - self.width - 12px;
+                    x: parent.width - self.width - 12px - root.window-buttons-width;
                     y: 6px;
                     height: 24px;
                     spacing: 10px;
@@ -709,8 +764,43 @@ export component AppWindow inherits Window {
                     }
                 }
 
+                if root.own-title-bar: HorizontalLayout {
+                    x: parent.width - self.width - 8px;
+                    y: 6px;
+                    width: 3 * 24px + 2 * 6px;
+                    height: 24px;
+                    spacing: 6px;
+                    WindowButton {
+                        icon: Icons.chevron-down;
+                        // i18n: a screen reader's name for the button at the top right that minimises the window
+                        label: @tr("Minimise");
+                        clicked => {
+                            App.minimise-window();
+                        }
+                    }
+
+                    WindowButton {
+                        icon: root.maximized ? Icons.diamond : Icons.chevron-up;
+                        // i18n: a screen reader's name for the button at the top right that maximises the window, or gives it back its size
+                        label: root.maximized ? @tr("Restore") : @tr("Maximise");
+                        clicked => {
+                            root.maximized = !root.maximized;
+                        }
+                    }
+
+                    WindowButton {
+                        icon: Icons.close;
+                        closes: true;
+                        // i18n: a screen reader's name for the button at the top right that closes the window
+                        label: @tr("Close");
+                        clicked => {
+                            App.close-window();
+                        }
+                    }
+                }
+
                 if Play.maintenance: maintenance-note := Rectangle {
-                    x: parent.width - self.width - 15px;
+                    x: parent.width - self.width - 15px - root.window-buttons-width;
                     y: 5px;
                     width: maintenance-row.preferred-width + 16px;
                     height: parent.height - 10px;

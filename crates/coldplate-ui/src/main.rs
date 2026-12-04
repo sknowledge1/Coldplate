@@ -333,6 +333,38 @@ fn hear(heard: shortcuts::Heard) {
     });
 }
 
+fn window_controls(window: &AppWindow) {
+    use slint::winit_030::WinitWindowAccessor as _;
+    use slint::winit_030::winit::dpi::PhysicalPosition;
+    let weak = window.as_weak();
+    window.global::<App>().on_window_menu(move |x, y| {
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        let scale = f64::from(window.window().scale_factor());
+        let at = PhysicalPosition::new(f64::from(x) * scale, f64::from(y) * scale);
+        window
+            .window()
+            .with_winit_window(|winit| winit.show_window_menu(at));
+    });
+    let weak = window.as_weak();
+    window.global::<App>().on_minimise_window(move || {
+        if let Some(window) = weak.upgrade() {
+            window
+                .window()
+                .with_winit_window(|winit| winit.set_minimized(true));
+        }
+    });
+    let weak = window.as_weak();
+    window.global::<App>().on_close_window(move || {
+        if let Some(window) = weak.upgrade() {
+            window
+                .window()
+                .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+        }
+    });
+}
+
 fn raise_window(token: Option<String>) {
     use slint::winit_030::WinitWindowAccessor as _;
     WINDOW.with(|slot| {
@@ -890,6 +922,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let _ = slint::invoke_from_event_loop(move || hear(heard));
         });
     }
+    window_controls(&window);
     window.window().on_close_requested({
         let window = window.as_weak();
         move || {
