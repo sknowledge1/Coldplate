@@ -276,6 +276,8 @@ coldplatectl dump backup/                 # raw reports, for restore
 coldplatectl restore backup/feature-03.bin          # lists what would change
 coldplatectl restore backup/feature-03.bin --apply  # writes it
 coldplatectl probe                        # what every connected device says about itself
+coldplatectl record reports.txt --seconds 300       # every report sent, only reads
+coldplatectl record --node /dev/hidraw3 --changes   # which bytes change
 coldplated sensors                        # what this computer can measure
 ```
 
@@ -306,8 +308,8 @@ version below 1000, the LEAKSHIELD's `feed` only warns. The reads `get`,
 `info`, `dump`, `diff` and `restore` without `--apply` stop on version 1
 alone. `override` refuses an OCTO below firmware 1017.
 
-The `probe` report can be posted as it is: it leaves out serial numbers
-unless `--with-serial` is given.
+`probe` and `record` output can be posted as it is: serial numbers stay
+out unless `--with-serial` is given.
 
 ### Other devices
 

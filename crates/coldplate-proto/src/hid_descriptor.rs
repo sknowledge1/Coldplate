@@ -48,3 +48,49 @@ pub fn report_len(descriptor: &[u8], kind: ReportKind, report_id: u8) -> Option<
     }
     (bits > 0).then(|| bits.div_ceil(8) + 1)
 }
+
+pub fn applications(descriptor: &[u8]) -> (Vec<(u16, u16)>, Option<usize>) {
+    let mut found = Vec::new();
+    let mut page = 0u16;
+    let mut usage: Option<(Option<u16>, u16)> = None;
+    let mut depth = 0usize;
+    let mut at = 0;
+    while at < descriptor.len() {
+        let prefix = descriptor[at];
+        if prefix == 0xfe || prefix & 0xfc == 0xa4 || prefix & 0xfc == 0xb4 {
+            break;
+        }
+        let len = [0, 1, 2, 4][usize::from(prefix & 0x03)];
+        let Some(data) = descriptor.get(at + 1..at + 1 + len) else {
+            break;
+        };
+        let value = data
+            .iter()
+            .rev()
+            .fold(0u32, |value, &byte| value << 8 | u32::from(byte));
+        let low = u16::try_from(value & 0xffff).unwrap_or_default();
+        match prefix & 0xfc {
+            0x04 => page = low,
+            0x08 if usage.is_none() => {
+                let extended = (len == 4).then(|| u16::try_from(value >> 16).unwrap_or_default());
+                usage = Some((extended, low));
+            }
+            0xa0 => {
+                if depth == 0
+                    && value == 0x01
+                    && let Some((extended, usage)) = usage
+                {
+                    found.push((extended.unwrap_or(page), usage));
+                }
+                depth += 1;
+            }
+            0xc0 => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        if matches!(prefix & 0xfc, 0x80 | 0x90 | 0xa0 | 0xb0 | 0xc0) {
+            usage = None;
+        }
+        at += 1 + len;
+    }
+    (found, (at < descriptor.len()).then_some(at))
+}

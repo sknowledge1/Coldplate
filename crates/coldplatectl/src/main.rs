@@ -21,6 +21,7 @@ mod highflow;
 mod leakshield;
 mod listen;
 mod quadro;
+mod record;
 
 use clap::{Parser, Subcommand};
 use coldplate_device::hidraw::Found;
@@ -30,10 +31,10 @@ use coldplate_ipc::{
     Event, FAN_PROGRAMS, Request, SettingChange, hex, is_pump, package, read_message, write_message,
 };
 use coldplate_proto::octo::{
-    Difference, Fan, NameSlot, Names, OVERRIDE_CHANNELS, Override, STATUS_FIRMWARE_OFFSET,
-    STATUS_REPORT_ID, STATUS_REPORT_LEN, Setting, Settings, SoftwareSensor, SoftwareSensorValue,
-    Status, Temperature, USB_PRODUCT_ID, alarm_settings_differ, alarms_raised_at_once,
-    blank_serial,
+    Difference, Fan, NAMES_REPORT_ID, NAMES_REPORT_LEN, NameSlot, Names, OVERRIDE_CHANNELS,
+    Override, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_FIRMWARE_OFFSET, STATUS_REPORT_ID,
+    STATUS_REPORT_LEN, Setting, Settings, SoftwareSensor, SoftwareSensorValue, Status, Temperature,
+    USB_PRODUCT_ID, alarm_settings_differ, alarms_raised_at_once, blank_serial,
 };
 use coldplate_proto::versions::{self, Look, OCTO_OVERRIDE_FROM};
 use serde::Deserialize;
@@ -180,6 +181,26 @@ enum Command {
         /// Folder to write the reports into; created if missing
         dir: PathBuf,
     },
+    /// Record every report a device sends by itself: one line each, the
+    /// time in UTC and the bytes in hex. Nothing is written to the device,
+    /// so it can run beside the service. Serial numbers are left out
+    Record {
+        /// A new file to write the lines into; an existing one is refused
+        #[arg(required_unless_present = "changes")]
+        file: Option<PathBuf>,
+        /// The device's node, as `probe` names it; without it, the OCTO
+        #[arg(long, value_name = "NODE")]
+        node: Option<PathBuf>,
+        /// How long to record, in seconds
+        #[arg(long, default_value_t = 60)]
+        seconds: u64,
+        /// Print which bytes change from one report to the next
+        #[arg(long)]
+        changes: bool,
+        /// Leave the serial numbers in
+        #[arg(long)]
+        with_serial: bool,
+    },
     /// Commands for the QUADRO (not yet tested on real hardware)
     Quadro {
         #[command(subcommand)]
@@ -308,6 +329,19 @@ fn main() -> ExitCode {
             with_serial,
         } => probe(seconds, with_serial),
         Command::Dump { dir } => dump(&dir),
+        Command::Record {
+            file,
+            node,
+            seconds,
+            changes,
+            with_serial,
+        } => record::record(&record::Wanted {
+            file: file.as_deref(),
+            node: node.as_deref(),
+            seconds,
+            changes,
+            with_serial,
+        }),
         Command::Quadro { command } => quadro::run(command),
         Command::D5Next { command } => d5next::run(command),
         Command::Highflow { command } => highflow::run(command),
@@ -1491,32 +1525,146 @@ struct Asked {
     answer: io::Result<Vec<u8>>,
 }
 
-fn describe_device(
-    report: &mut String,
-    node: &Found,
+struct Probed {
     descriptor: io::Result<Vec<u8>>,
     heard: io::Result<Heard>,
     asked: Option<Asked>,
+    power: Option<String>,
+}
+
+fn status_serial_offset(product_id: u16) -> Option<usize> {
+    use coldplate_proto::{aquaero, d5next, farbwerk360, highflow, leakshield, quadro};
+
+    const FARBWERK: u16 = 0xf00a;
+    const AQUASTREAM_ULTIMATE: u16 = 0xf00b;
+    match product_id {
+        aquaero::USB_PRODUCT_ID => Some(0x07),
+        FARBWERK
+        | AQUASTREAM_ULTIMATE
+        | USB_PRODUCT_ID
+        | quadro::USB_PRODUCT_ID
+        | d5next::USB_PRODUCT_ID
+        | farbwerk360::USB_PRODUCT_ID
+        | highflow::USB_PRODUCT_ID
+        | leakshield::USB_PRODUCT_ID => Some(0x03),
+        _ => None,
+    }
+}
+
+pub(crate) fn serial_is_blanked(product_id: u16, serial: Option<[u8; 4]>) -> bool {
+    serial.is_some() || status_serial_offset(product_id).is_some()
+}
+
+pub(crate) fn blank_status_serial(report: &mut [u8], product_id: u16, serial: Option<[u8; 4]>) {
+    without_serial(report, false, serial);
+    let legacy = LEGACY.iter().find(|legacy| legacy.product_id == product_id);
+    if let (Some(_), Some([a, b, c, d])) = (legacy, serial) {
+        without_serial(report, false, Some([b, a, d, c]));
+    }
+    let at = match legacy {
+        Some(legacy) if report.first() == Some(&legacy.report_id) => legacy.serial_at,
+        Some(_) => return,
+        None => match status_serial_offset(product_id) {
+            Some(at) if report.first() == Some(&STATUS_REPORT_ID) => at,
+            _ => return,
+        },
+    };
+    let end = report.len().min(at + 4);
+    if let Some(bytes) = report.get_mut(at..end) {
+        bytes.fill(0);
+    }
+}
+
+fn usb_power(usb_device: &str) -> Option<String> {
+    if usb_device.is_empty() {
+        return None;
+    }
+    let folder = Path::new("/sys/bus/usb/devices")
+        .join(usb_device)
+        .join("power");
+    let read = |file: &str| {
+        fs::read_to_string(folder.join(file)).map_or_else(
+            |error| format!("cannot be read ({error})"),
+            |text| text.trim().to_string(),
+        )
+    };
+    Some(format!(
+        "control {}, runtime status {}; read before probe opened anything",
+        read("control"),
+        read("runtime_status")
+    ))
+}
+
+fn interface_kinds(descriptor: &[u8]) -> String {
+    use coldplate_proto::hid_descriptor::applications;
+
+    let (found, stopped) = applications(descriptor);
+    let partial = stopped.map_or_else(String::new, |at| {
+        format!("; the report descriptor was read only up to byte {at}")
+    });
+    if found.is_empty() {
+        return match stopped {
+            Some(_) => format!("Interface kinds: not known{partial}\n"),
+            None => "Interface kinds: none found in the report descriptor\n".to_string(),
+        };
+    }
+    let kinds: Vec<String> = found
+        .iter()
+        .map(|&(page, usage)| match (page, usage) {
+            (0x01, 0x06) => "keyboard".to_string(),
+            (0x01, 0x02) => "mouse".to_string(),
+            (0x01, 0x80) => "system control".to_string(),
+            (0x0c, 0x01) => "consumer control".to_string(),
+            (0xff00.., _) => "vendor-defined".to_string(),
+            (page, usage) => format!("usage page 0x{page:04x} usage 0x{usage:04x}"),
+        })
+        .collect();
+    let keyboard = if found.contains(&(0x01, 0x06)) {
+        "; can send keys"
+    } else {
+        ""
+    };
+    let power = if found.contains(&(0x01, 0x80)) {
+        "; system control can send the power key"
+    } else {
+        ""
+    };
+    format!(
+        "Interface kinds: {}{keyboard}{power}{partial}\n",
+        kinds.join(", ")
+    )
+}
+
+fn describe_device(
+    report: &mut String,
+    node: &Found,
+    probed: Probed,
     seconds: u64,
     with_serial: bool,
 ) {
     use coldplate_proto::devices;
 
+    let Probed {
+        descriptor,
+        heard,
+        asked,
+        power,
+    } = probed;
+
     let known = devices::lookup(node.product_id);
-    let octo = node.product_id == USB_PRODUCT_ID;
     let bytes = serial_bytes(&node.serial);
     let mut serial = match (node.serial.is_empty(), with_serial) {
         (true, _) => "not given".to_string(),
         (false, true) => node.serial.clone(),
         (false, false) => "#####-#####".to_string(),
     };
-    if !with_serial && !octo && bytes.is_none() {
+    if !with_serial && !serial_is_blanked(node.product_id, bytes) {
         serial.push_str(" (if the reports below hold it, it is still in them)");
     }
     let _ = write!(
         report,
         "\n== {} ==\nUSB ID:        {:04x}:{:04x}\nCarried name:  {}\nSerial number: {serial}\n\
-         Known as:      {}\nUSB interface: {}\nKernel driver: {}\nNode:          {}\n",
+         Known as:      {}\nUSB interface: {}\nUSB power:     {}\nKernel driver: {}\nNode:          {}\n",
         devices::display_name(node.product_id, &node.name),
         devices::USB_VENDOR_ID,
         node.product_id,
@@ -1538,6 +1686,7 @@ fn describe_device(
         } else {
             &node.usb_interface
         },
+        power.as_deref().unwrap_or("not known"),
         if node.driver.is_empty() {
             "none"
         } else {
@@ -1548,14 +1697,18 @@ fn describe_device(
             |node| node.display().to_string()
         ),
     );
-    for line in hwmon_lines(&node.hid) {
-        let _ = writeln!(report, "Kernel sensors: {line}");
+    for (chip, readings) in hwmon_lines(&node.hid) {
+        let _ = writeln!(report, "Kernel sensors: {chip}");
+        for reading in readings {
+            let _ = writeln!(report, "    {reading}");
+        }
     }
     match descriptor {
         Ok(descriptor) => {
             let _ = writeln!(report, "Report descriptor, {} bytes:", descriptor.len());
             report.push_str(&hex_lines(&descriptor));
             described_lengths(report, &descriptor);
+            report.push_str(&interface_kinds(&descriptor));
         }
         Err(error) => {
             let _ = writeln!(report, "Report descriptor: cannot be read ({error})");
@@ -1568,13 +1721,7 @@ fn describe_device(
         match answer {
             Ok(mut answer) => {
                 if !with_serial {
-                    without_serial(&mut answer, false, bytes);
-                    if let Some(legacy) = LEGACY.iter().find(|l| l.product_id == node.product_id) {
-                        let end = answer.len().min(legacy.serial_at + 4);
-                        if let Some(serial) = answer.get_mut(legacy.serial_at..end) {
-                            serial.fill(0);
-                        }
-                    }
+                    blank_status_serial(&mut answer, node.product_id, bytes);
                 }
                 let _ = writeln!(
                     report,
@@ -1598,7 +1745,7 @@ fn describe_device(
         Ok(kinds) => {
             for (mut first, count) in kinds {
                 if !with_serial {
-                    without_serial(&mut first, octo, bytes);
+                    blank_status_serial(&mut first, node.product_id, bytes);
                 }
                 let _ = writeln!(
                     report,
@@ -1752,17 +1899,19 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
     if nodes.is_empty() {
         report.push_str("\nNo Aqua Computer device was found.\n");
     }
-    for node in &nodes {
+    let power: Vec<Option<String>> = nodes
+        .iter()
+        .map(|node| usb_power(node.usb_device()))
+        .collect();
+    for (node, power) in nodes.iter().zip(power) {
         let Some(path) = &node.node else {
-            describe_device(
-                &mut report,
-                node,
-                hidraw::report_descriptor(node),
-                Ok(Vec::new()),
-                None,
-                seconds,
-                with_serial,
-            );
+            let probed = Probed {
+                descriptor: hidraw::report_descriptor(node),
+                heard: Ok(Vec::new()),
+                asked: None,
+                power,
+            };
+            describe_device(&mut report, node, probed, seconds, with_serial);
             continue;
         };
         let heard = Hidraw::open_read_only(path).and_then(|mut device| {
@@ -1790,15 +1939,13 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
                 answer: Hidraw::open_read_only(path)
                     .and_then(|device| device.get_feature_report(legacy.report_id, legacy.len)),
             });
-        describe_device(
-            &mut report,
-            node,
-            hidraw::report_descriptor(node),
+        let probed = Probed {
+            descriptor: hidraw::report_descriptor(node),
             heard,
             asked,
-            seconds,
-            with_serial,
-        );
+            power,
+        };
+        describe_device(&mut report, node, probed, seconds, with_serial);
     }
     usb_devices(&mut report);
     explain_unreachable(&mut report, &nodes);
@@ -1826,7 +1973,38 @@ fn kernel_driver() -> String {
     )
 }
 
-fn hwmon_lines(hid: &Path) -> Vec<String> {
+const READING_KINDS: [&str; 5] = ["temp", "fan", "power", "in", "curr"];
+
+fn hwmon_readings(chip: &Path, files: &[String]) -> Vec<String> {
+    let mut found: Vec<(usize, u32, &str)> = files
+        .iter()
+        .filter_map(|file| {
+            let name = file.strip_suffix("_input")?;
+            READING_KINDS.iter().enumerate().find_map(|(order, kind)| {
+                let number = name.strip_prefix(kind)?;
+                if number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()) {
+                    return None;
+                }
+                Some((order, number.parse().ok()?, name))
+            })
+        })
+        .collect();
+    found.sort_unstable();
+    found
+        .into_iter()
+        .map(|(_, _, name)| {
+            let label = fs::read_to_string(chip.join(format!("{name}_label")))
+                .map_or_else(|_| String::new(), |label| format!(" \"{}\"", label.trim()));
+            let value = fs::read_to_string(chip.join(format!("{name}_input"))).map_or_else(
+                |error| format!("cannot be read ({error})"),
+                |value| value.trim().to_string(),
+            );
+            format!("{name}{label} = {value}")
+        })
+        .collect()
+}
+
+fn hwmon_lines(hid: &Path) -> Vec<(String, Vec<String>)> {
     let Ok(hid) = fs::canonicalize(hid) else {
         return Vec::new();
     };
@@ -1856,7 +2034,7 @@ fn hwmon_lines(hid: &Path) -> Vec<String> {
         let enable = files
             .iter()
             .any(|file| file.starts_with("pwm") && file.ends_with("_enable"));
-        lines.push(format!(
+        let line = format!(
             "{}, name \"{}\", {pwm} pwm outputs, pwmN_enable {}",
             entry.file_name().to_string_lossy(),
             name.trim(),
@@ -1865,7 +2043,8 @@ fn hwmon_lines(hid: &Path) -> Vec<String> {
             } else {
                 "absent"
             }
-        ));
+        );
+        lines.push((line, hwmon_readings(&chip, &files)));
     }
     lines.sort();
     lines
@@ -2328,11 +2507,95 @@ fn dump(dir: &Path) -> CommandResult {
     let mut summary = String::new();
     let status = device.read_status_report(STATUS_TIMEOUT)?;
     save_file(dir, "input-01.bin", &status, &mut summary)?;
-    let settings = device.read_settings()?;
-    save_file(dir, "feature-03.bin", settings.as_report(), &mut summary)?;
-    let names = device.read_names()?;
-    save_file(dir, "feature-08.bin", names.as_report(), &mut summary)?;
-    print(&summary)
+    let mut unread = Vec::new();
+    let settings = feature_bytes(&device, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, |bytes| {
+        Settings::from_report(bytes)
+            .err()
+            .map(|error| error.to_string())
+    });
+    save_feature(dir, SETTINGS_REPORT_ID, settings, &mut summary, &mut unread)?;
+    let names = feature_bytes(&device, NAMES_REPORT_ID, NAMES_REPORT_LEN, |bytes| {
+        Names::from_report(bytes)
+            .err()
+            .map(|error| error.to_string())
+    });
+    save_feature(dir, NAMES_REPORT_ID, names, &mut summary, &mut unread)?;
+    print(&summary)?;
+    if unread.is_empty() {
+        Ok(())
+    } else {
+        Err(unread.join("; ").into())
+    }
+}
+
+fn save_feature(
+    dir: &Path,
+    report_id: u8,
+    read: io::Result<(Vec<u8>, Option<String>)>,
+    summary: &mut String,
+    unread: &mut Vec<String>,
+) -> CommandResult {
+    match read {
+        Ok((report, error)) => {
+            save_file(
+                dir,
+                &format!("feature-{report_id:02x}.bin"),
+                &report,
+                summary,
+            )?;
+            understood(error, summary)
+        }
+        Err(error) => {
+            unread.push(format!(
+                "cannot read feature report 0x{report_id:02x}: {error}"
+            ));
+            Ok(())
+        }
+    }
+}
+
+fn feature_bytes(
+    device: &Octo,
+    report_id: u8,
+    known: usize,
+    check: impl Fn(&[u8]) -> Option<String>,
+) -> io::Result<(Vec<u8>, Option<String>)> {
+    let described = || {
+        device
+            .described_feature_len(report_id)
+            .filter(|&len| len != known)
+    };
+    let read = |len| {
+        device.read_feature_report(report_id, len).map(|report| {
+            let error = check(&report);
+            (report, error)
+        })
+    };
+    let first = match read(known) {
+        Ok(first) => first,
+        Err(error) => return described().and_then(|len| read(len).ok()).ok_or(error),
+    };
+    if first.1.is_none() {
+        return Ok(first);
+    }
+    match described() {
+        Some(len) => Ok(read(len).unwrap_or(first)),
+        None => Ok(first),
+    }
+}
+
+fn understood(error: Option<String>, summary: &mut String) -> CommandResult {
+    let line = match error {
+        // i18n: coldplatectl dump, after the line naming a saved report file
+        None => tr("Coldplate understands these bytes."),
+        // i18n: coldplatectl dump, after the line naming a saved report file; {0} is the reason, which starts with a small letter
+        Some(error) => trf(
+            "Coldplate does not understand these bytes: {0}. They are saved as the device sent them.",
+            &[&error],
+        ),
+    };
+    writeln!(summary, "    {line}")?;
+    Ok(())
 }
 
 fn save_file(dir: &Path, name: &str, report: &[u8], summary: &mut String) -> CommandResult {
@@ -2349,10 +2612,7 @@ mod tests {
 
     use coldplate_ipc::DeviceInfo;
     use coldplate_proto::checksum::seal_report;
-    use coldplate_proto::octo::{
-        FanMode, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
-        STATUS_REPORT_LEN,
-    };
+    use coldplate_proto::octo::FanMode;
     use coldplate_proto::{highflow, quadro};
 
     use super::*;
@@ -2802,8 +3062,13 @@ mod tests {
             (device(USB_PRODUCT_ID, ""), status),
             (device(0xF00D, "12345-00042"), elsewhere),
         ] {
-            let heard = Ok(vec![(heard, 1)]);
-            describe_device(&mut report, &node, Ok(Vec::new()), heard, None, 3, false);
+            let probed = Probed {
+                descriptor: Ok(Vec::new()),
+                heard: Ok(vec![(heard, 1)]),
+                asked: None,
+                power: None,
+            };
+            describe_device(&mut report, &node, probed, 3, false);
         }
         let mut legacy = vec![0u8; 118];
         legacy[0] = 0x02;
@@ -2812,15 +3077,13 @@ mod tests {
             report_id: 0x02,
             answer: Ok(legacy),
         };
-        describe_device(
-            &mut report,
-            &device(0xF003, ""),
-            Ok(Vec::new()),
-            Ok(Vec::new()),
-            Some(asked),
-            3,
-            false,
-        );
+        let probed = Probed {
+            descriptor: Ok(Vec::new()),
+            heard: Ok(Vec::new()),
+            asked: Some(asked),
+            power: None,
+        };
+        describe_device(&mut report, &device(0xF003, ""), probed, 3, false);
 
         assert!(!report.contains("12345-00042"), "{report}");
         assert!(!report.contains("3039002a"), "{report}");

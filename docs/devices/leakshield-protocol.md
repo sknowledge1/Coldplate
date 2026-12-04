@@ -19,6 +19,7 @@ byte.
 | Command | What it does |
 |---|---|
 | `coldplatectl leakshield status` | reads the status report |
+| `coldplatectl record --node N --changes` | prints which bytes of the status reports change, serial number set to zero; `N` is the node `probe` names |
 | `coldplatectl leakshield feed --rpm N --flow L` | listens for one status report, then sends the feed packet, once or every 10 s |
 | `feed` refuses when | `--rpm` is below 1000 without `--force`, no status report comes, it is too short, or it shows firmware version 1 |
 | `feed` only warns when | the firmware version is another number below 1000: offset 13 is not confirmed on a LEAKSHIELD |
@@ -37,6 +38,7 @@ Interrupt IN, 820 bytes (lnleakshield). The kernel needs at least 315.
 
 | Offset | Size | Meaning | Source |
 |---|---|---|---|
+| 3 | 4 | serial number | kernel |
 | 13 | 2 | firmware version | kernel |
 | 101 | 2 | pump speed the computer sent, rpm; `0x7FFF` = none | kernel |
 | 111 | 2 | flow the computer sent, 0.1 l/h; `0x7FFF` = none | kernel |

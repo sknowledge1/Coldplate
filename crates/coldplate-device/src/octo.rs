@@ -12,6 +12,7 @@ use coldplate_proto::octo::{
 };
 
 use coldplate_i18n::{tr, trf, trn};
+use coldplate_proto::hid_descriptor::{self, ReportKind};
 use coldplate_proto::versions::{FIRST_RUNNING, NotRunning};
 
 use crate::hidraw::{self, Hidraw};
@@ -152,10 +153,17 @@ impl Octo {
         Status::parse(&self.read_status_report(timeout)?).map_err(Error::Status)
     }
 
+    pub fn read_feature_report(&self, report_id: u8, len: usize) -> io::Result<Vec<u8>> {
+        self.hid.get_feature_report(report_id, len)
+    }
+
+    pub fn described_feature_len(&self, report_id: u8) -> Option<usize> {
+        let descriptor = self.hid.report_descriptor().ok()?;
+        hid_descriptor::report_len(&descriptor, ReportKind::Feature, report_id)
+    }
+
     pub fn read_settings(&self) -> Result<Settings, Error> {
-        let report = self
-            .hid
-            .get_feature_report(SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)?;
+        let report = self.read_feature_report(SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)?;
         Settings::from_report(&report).map_err(Error::Settings)
     }
 
@@ -167,9 +175,7 @@ impl Octo {
     }
 
     pub fn read_names(&self) -> Result<Names, Error> {
-        let report = self
-            .hid
-            .get_feature_report(NAMES_REPORT_ID, NAMES_REPORT_LEN)?;
+        let report = self.read_feature_report(NAMES_REPORT_ID, NAMES_REPORT_LEN)?;
         Names::from_report(&report).map_err(Error::Names)
     }
 

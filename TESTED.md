@@ -45,6 +45,7 @@ Tested something? See [Updating this file](#updating-this-file).
 | The service marks an unmarked fan whose name holds "pump" as a pump, so it stays one if the device loses its names | ✅ | Fan 7 got its mark when the service started; nothing was written to the device. Not tried with a fan marked as no pump |
 | Saving, so settings survive a power cut | ✅ | Twice the device still started with older settings; the service puts the profile back |
 | Saving and restoring all settings (`dump`, `restore`) | ✅ | |
+| `dump` saves the settings and names reports as sent, then says whether Coldplate understands them. Bytes it does not understand are asked for again at the length the report descriptor gives, if that differs | 🧪 | Not run on a device yet |
 | Reading the Windows software's backup files | ✅ | |
 | Device profiles 1 to 4 | ✅ | |
 | Controller override (offsets and scale) | ✅ | |
@@ -123,6 +124,8 @@ The window shows their kernel readings, but no settings pages yet.
 | `coldplatectl probe` asks high flow USB, aquastream XT and poweradjust 3 once for their feature report | 🧪 | | kernel driver, LibreHardwareMonitor |
 | QUADRO, high flow NEXT, farbwerk 360 and aquaero writes take the device lock the OCTO takes, so two Coldplate programs never write at once | 🧪 | | aquapx |
 | `coldplatectl probe` reports the kernel driver (in-tree or out-of-tree), hwmon chips with `pwmN_enable`, fan programs, other holders of device nodes, and a QUADRO with an aquaero | 🧪 | In-tree driver, the OCTO's hwmon chip, stand-in fan programs and holders right; out-of-tree driver and a QUADRO with an aquaero not tried. Inside the Flatpak it says it cannot see programs outside, and reads "none seen" | kernel driver repository |
+| `coldplatectl probe` prints each hwmon reading's label and raw value, what kind each HID interface is, and the USB power state | 🧪 | Not run on a device yet | |
+| `coldplatectl record` writes every input report with its time into a new file, serial bytes set to zero; `--changes` prints the bytes that change. Status report serial bytes from 3 (aquaero: 7) set to zero; without them or a readable serial number it refuses | 🧪 | Not run on a device yet | kernel driver |
 | `coldplatectl` keeps the settings or names report it read before each direct write, the newest 20 of each; a copy that cannot be written stops the write unless `--no-keep` is given | 🧪 | | |
 | Before a write to a device other than the OCTO, `coldplatectl` names running fan programs and programs holding that device; from the Flatpak it says it cannot see them | 🧪 | | |
 

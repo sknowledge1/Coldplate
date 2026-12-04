@@ -1,5 +1,4 @@
 use std::fmt;
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -146,12 +145,7 @@ impl Aquaero {
     }
 
     pub fn report_descriptor(&self) -> io::Result<Vec<u8>> {
-        let name = self.path().file_name().unwrap_or_default();
-        fs::read(
-            Path::new("/sys/class/hidraw")
-                .join(name)
-                .join("device/report_descriptor"),
-        )
+        self.hid.report_descriptor()
     }
 
     pub fn check_writable(&self) -> Result<(), Error> {

@@ -1376,6 +1376,11 @@ msgstr ""
 msgid "Coldplate does not reset devices to factory defaults."
 msgstr ""
 
+#. coldplatectl dump, after the line naming a saved report file; {0} is the reason, which starts with a small letter
+#: crates/coldplatectl/src/main.rs
+msgid "Coldplate does not understand these bytes: {0}. They are saved as the device sent them."
+msgstr ""
+
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Coldplate does not update firmware."
 msgstr ""
@@ -1476,6 +1481,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/main.rs
 msgid "Coldplate starts its service, and its window if you chose so, when you log in."
+msgstr ""
+
+#. coldplatectl dump, after the line naming a saved report file
+#: crates/coldplatectl/src/main.rs
+msgid "Coldplate understands these bytes."
 msgstr ""
 
 #. under the device's firmware version, shown only for a version Coldplate does not know; {0} lists version numbers such as "1021"
@@ -4968,6 +4978,11 @@ msgstr ""
 msgid "Recipient name"
 msgstr ""
 
+#. coldplatectl record, before the reports; {0} is a device name such as OCTO, {1} a device file such as /dev/hidraw3, {2} a number of seconds
+#: crates/coldplatectl/src/record.rs
+msgid "Recording {0} at {1} for {2} s. Nothing is sent to it."
+msgstr ""
+
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Rectangle"
@@ -7893,12 +7908,18 @@ msgstr ""
 #: crates/coldplatectl/src/aquaero.rs
 #: crates/coldplatectl/src/leakshield.rs
 #: crates/coldplatectl/src/listen.rs
+#: crates/coldplatectl/src/record.rs
 msgid "cannot open {0}: {1}"
 msgstr ""
 
 #. error of coldplatectl aquaero dump
 #: crates/coldplatectl/src/aquaero.rs
 msgid "cannot tell the aquaero's serial number, so its reports are not printed"
+msgstr ""
+
+#. error printed by coldplatectl record; --with-serial stays as it is
+#: crates/coldplatectl/src/record.rs
+msgid "cannot tell this device's serial number, so its reports are not recorded. --with-serial records them with it."
 msgstr ""
 
 #. error printed by coldplatectl; {0} is the reason
@@ -7909,6 +7930,11 @@ msgstr ""
 #. error printed by coldplatectl; {0} is the reason
 #: crates/coldplatectl/src/leakshield.rs
 msgid "cannot use the LEAKSHIELD's bulk endpoint: {0}. Another program, or a kernel driver, holds its interface"
+msgstr ""
+
+#. {0} is a file name, {1} the reason
+#: crates/coldplatectl/src/record.rs
+msgid "cannot write {0}: {1}"
 msgstr ""
 
 #. on a data source block that reads no value yet, in place of the value's name
@@ -8139,6 +8165,11 @@ msgstr ""
 msgid "no LEAKSHIELD is connected"
 msgstr ""
 
+#. error printed by coldplatectl record; --node stays as it is
+#: crates/coldplatectl/src/record.rs
+msgid "no OCTO is connected. Name another device's node with --node."
+msgstr ""
+
 #: crates/coldplatectl/src/aquaero.rs
 msgid "no aquaero is connected"
 msgstr ""
@@ -8151,6 +8182,7 @@ msgstr ""
 #: crates/coldplatectl/src/aquaero.rs
 #: crates/coldplatectl/src/leakshield.rs
 #: crates/coldplatectl/src/listen.rs
+#: crates/coldplatectl/src/record.rs
 msgid "no permission to open {0}. Install the Coldplate udev rule (packaging/udev/install-udev-rule.sh) and try again"
 msgstr ""
 
@@ -8782,6 +8814,11 @@ msgstr ""
 msgid "{0} does not list {1}."
 msgstr ""
 
+#. error printed by coldplatectl record; {0} is a file name
+#: crates/coldplatectl/src/record.rs
+msgid "{0} exists already. coldplatectl record writes only a new file."
+msgstr ""
+
 #. {0} is a combination of keys, {1} the name of the hotkey it is for
 #: crates/coldplate-engine/src/hotkeys.rs
 msgid "{0} for {1}"
@@ -8829,6 +8866,11 @@ msgstr ""
 #. {0} is a file name
 #: crates/coldplate-ui/src/update.rs
 msgid "{0} is not signed with Coldplate's release key. The update was refused."
+msgstr ""
+
+#. error printed by coldplatectl record; {0} is a device file such as /dev/hidraw3; coldplatectl probe stays as it is
+#: crates/coldplatectl/src/record.rs
+msgid "{0} is not the node of an Aqua Computer device. coldplatectl probe names each device's node."
 msgstr ""
 
 #. error reason; {0} is the value given, {1} the highest value that can be sent
@@ -9033,6 +9075,20 @@ msgstr[1] ""
 #: crates/coldplatectl/src/aquaero.rs
 msgid "{n} other byte of the report read back differently, at {0}."
 msgid_plural "{n} other bytes of the report read back differently, at {0}."
+msgstr[0] ""
+msgstr[1] ""
+
+#. coldplatectl record --changes without a file, at the end; {n} is a count of reports
+#: crates/coldplatectl/src/record.rs
+msgid "{n} report read."
+msgid_plural "{n} reports read."
+msgstr[0] ""
+msgstr[1] ""
+
+#. coldplatectl record, at the end; {n} is a count of reports, {0} a file name
+#: crates/coldplatectl/src/record.rs
+msgid "{n} report written to {0}."
+msgid_plural "{n} reports written to {0}."
 msgstr[0] ""
 msgstr[1] ""
 
