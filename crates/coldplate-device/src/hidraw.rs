@@ -160,6 +160,15 @@ impl Hidraw {
         &self.path
     }
 
+    pub fn report_descriptor(&self) -> io::Result<Vec<u8>> {
+        let name = self.path.file_name().unwrap_or_default();
+        fs::read(
+            Path::new("/sys/class/hidraw")
+                .join(name)
+                .join("device/report_descriptor"),
+        )
+    }
+
     pub fn hold(&self) -> io::Result<()> {
         hold(&self.file)
     }

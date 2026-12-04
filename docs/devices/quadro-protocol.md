@@ -9,7 +9,7 @@ manufacturer's own program for the device.
 | Source | Licence | Firmware it ran on | What it adds |
 |---|---|---|---|
 | [open-aqua](https://github.com/lamba92/open-aqua), commit `ac7ca99` | Apache-2.0 | 1033, 1034 (its users) | the first layout Coldplate followed; issues |
-| [aquacontrol](https://github.com/stefanriegel/aquacontrol) | MIT | 1033 | tested on a device: writes, save, power cut; names report |
+| [aquacontrol (stefanriegel)](https://github.com/stefanriegel/aquacontrol) | MIT | 1033 | tested on a device: writes, save, power cut; names report |
 | [acm-quadro](https://github.com/roadhero/acm-quadro) | MIT | 1034 | tested on a device: writes, save, power cycle, names |
 | [quadroctl](https://github.com/TimSC/quadroctl) | BSD-3-Clause | 1033 | report layout notes |
 | [aquacomputer-quadro-control](https://github.com/leoratte/aquacomputer-quadro-control) | GPL-3.0 | 1028 | settings layout; a factory settings capture |
@@ -67,7 +67,7 @@ speed. The kernel driver does the same. Fields past the end are left out.
 | `0x3C` + 2n | 2 | software sensor n (0..15), same encoding |
 | `0x5C` + n | 1 | unit of software sensor n |
 | `0x6C` | 2 | 12 V supply, 0.01 V |
-| `0x6E` | 2 | flow, 0.1 l/h (confirmed, issue #8) |
+| `0x6E` | 2 | flow, 0.1 l/h (confirmed, issue #8). The kernel driver shows it as `fan5_input` "Flow speed [dL/h]", as sent |
 | `0x70` + 13n | 2 each | fan n (0..3): output power 0.01 %, voltage 0.01 V, current mA, electrical power 0.01 W, speed rpm, at +0, 2, 4, 6, 8 (confirmed, issue #8) |
 | `0x70` + 13n + 12 | 1 | flags |
 | `0xA4` + 8n | 8 | 220 bytes only. Controller n: input offset 0.01 K, output offset 0.01 %, scale ×1000, controller output 0.01 %. The 188-byte report holds something else here: **open** |
@@ -88,7 +88,7 @@ version but 3, as it refuses all but 2 on the OCTO.
 |---|---|---|---|
 | `0x01` | 2 | structure version, `00 03` | acm-quadro, kernel repository, leoratte |
 | `0x03` | 1 | aquabus address; `set` cannot change it, `restore` keeps the device's unless `--file-address` is given | kernel repository, leoratte |
-| `0x06` | 2 | flow sensor pulses per litre, 10..1000 | kernel driver limits |
+| `0x06` | 2 | flow sensor pulses per litre, 10..1000. On the OCTO the Windows software writes the rate of the sensor chosen ([table](octo-protocol.md#kept-on-the-computer-not-by-the-device)); that it does so here is **assumed**. `get` names the sensor of a rate in that table as `flow.sensor`; `set` notes a rate in none, but writes it | kernel driver limits; the OCTO's table |
 | `0x08` | 2 | flow correction, 0.01 %; signed is **assumed** | kernel repository, leoratte |
 | `0x0A` + 2n | 2 | offset of temperature sensor n (0..3), 0.01 K, signed, ±15 K | kernel driver limits |
 | `0x18A` | 1 | RGBpx strip brightness | kernel repository, aquacontrol |

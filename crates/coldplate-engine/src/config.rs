@@ -104,7 +104,7 @@ struct File {
     old_rules: Vec<OldRule>,
 }
 
-const SETTINGS_VERSION: u32 = 3;
+const SETTINGS_VERSION: u32 = 4;
 
 const NEWER_COPY: &str = "newer-settings";
 

@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Panel, NumberField, Notice, Toggle, Radio, PageScroll, Units } from "widgets.slint";
+import { Button, Panel, NumberField, Notice, Toggle, Radio, PageScroll, Units } from "widgets.slint";
 import { Octo, SensorInfo } from "state.slint";
 
 component Label inherits Text {
@@ -21,6 +21,8 @@ component AlarmRow inherits Rectangle {
     in property <string> value;
     in property <string> second-value;
     in property <int> state;
+    in property <bool> forgettable;
+    callback forget();
     height: 62px;
     border-radius: 3px;
     border-width: 1px;
@@ -62,6 +64,16 @@ component AlarmRow inherits Rectangle {
         x: 200px;
         y: 9px;
         state: root.state;
+    }
+
+    if root.forgettable: Button {
+        x: parent.width - self.width - 10px;
+        y: 4px;
+        // i18n: a button beside an alarm raised earlier: switch it off for a moment so the device forgets the mark
+        text: @tr("Forget");
+        clicked => {
+            root.forget();
+        }
     }
 
     HorizontalLayout {
@@ -204,6 +216,10 @@ export component AlarmsPage inherits Rectangle {
                 name: sensor.name;
                 value: sensor.value;
                 state: Octo.alarm-states[row];
+                forgettable: self.state == 1 && (sensor.kind == 0 ? sensor.alarm : sensor.kind == 1 && Octo.flow-alarm);
+                forget => {
+                    Octo.forget-alarm(sensor.kind == 0 ? 7 + sensor.number : 12);
+                }
 
                 if sensor.kind == 0: Toggle {
                     text: @tr("Watch this limit");
@@ -265,6 +281,10 @@ export component AlarmsPage inherits Rectangle {
                 value: "\{Octo.fans-live[index].rpm} rpm";
                 second-value: "\{(Octo.fans-live[index].output / 100).to-fixed(1)} %";
                 state: Octo.alarm-states[5 + index];
+                forgettable: self.state == 1 && fan.alarm;
+                forget => {
+                    Octo.forget-alarm(index);
+                }
                 Toggle {
                     text: @tr("Alarm when the fan has power but no speed");
                     on: fan.alarm;

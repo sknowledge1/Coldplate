@@ -43,8 +43,8 @@ An input report the aquaero sends by itself.
 | `0x0B` | firmware version | kernel, pyquaero |
 | `0x0F` | hardware version: 5600 aquaero 5, 6000 aquaero 6 | hwmon, pyquaero |
 | `0xBD` to `0xC3` | the four fan amplifiers' temperatures, 0.01 °C | issue #13 (**seen**) |
-| `0xF9` | flow sensor 1, dL/h | kernel; issue #13 (**seen**) |
-| `0xFB` | flow sensor 2, dL/h. 0 while its input is off, the default. It can count the pulses on fan 1's connector instead. A flow sensor on a poweradjust, over aquabus, is not here | kernel; issue #13 (**seen**) |
+| `0xF9` | flow sensor 1, dL/h. The kernel driver shows it as `fan5_input` "Flow sensor 1 [dL/h]", as sent | kernel; issue #13 (**seen**) |
+| `0xFB` | flow sensor 2, dL/h. 0 while its input is off, the default. It can count the pulses on fan 1's connector instead. A flow sensor on a poweradjust, over aquabus, is not here. The kernel driver shows it as `fan6_input` "Flow sensor 2 [dL/h]", as sent | kernel; issue #13 (**seen**) |
 
 | Firmware | Length | Source |
 |---|---|---|
@@ -54,7 +54,21 @@ An input report the aquaero sends by itself.
 | Older firmware | Source |
 |---|---|
 | structure version 1013 (firmware 1027 to 1030): fan block one byte later, settings report 2428 bytes | pyquaero, aerotools |
+| structure version 1013: status report 661 bytes on firmware 1028 to 1030, 709 bytes on later ones (1036 tested) | pyquaero |
 | an aquaero 5 descriptor giving report `0x0B` as 2247 bytes after the ID | aerotools |
+
+## Names
+
+| Fact | Source |
+|---|---|
+| Names sit in the aquaero's flash memory, not in report `0x0B` | pyquaero |
+| Read with output report `0x09`: `09 01`, a 32-bit start address, a 32-bit length, 1024 zero bytes, a 16-bit packet number and `00 00` | pyquaero |
+| The answer comes on interface 2's input endpoint in packets of 1038 bytes: data from byte 10, then the 16-bit packet number and two more bytes | pyquaero |
+| Structure 1200: two 4096-byte blocks from `0x94000` and `0x95000`, 24 bytes a name. Structure 1013: one block from `0x9C000`, 22 bytes a name | pyquaero |
+| ISO-8859-15, filled with zero bytes | pyquaero |
+| pyquaero does not write names | pyquaero |
+
+Coldplate neither reads nor writes names.
 
 ## Settings report `0x0B`
 
@@ -124,6 +138,7 @@ speed lasts after a restart or power loss is **open**.
 | `coldplatectl aquaero get` | prints model, firmware, structure version, and each output's mode, mode byte and flags. Only reads |
 | `coldplatectl aquaero dump` | prints reports `0x01` and `0x0B` as hex, each line with its offset, the serial number set to zero. Only reads |
 | `coldplatectl aquaero set output1=pwm` | writes report `0x0B` and then `0x06` |
+| `coldplatectl aquaero set --no-save output1=pwm` | writes report `0x0B` only, then reads back and checks as `set` does |
 | `coldplatectl aquaero speed --unrecorded 1 60` | sends the speed command for outputs 1 to 4; `auto` gives an output back. It says so when the output regulates speed |
 
 | `set` and `speed` refuse when | Why |

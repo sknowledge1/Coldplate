@@ -65,17 +65,17 @@ its value where aqdctl compared the two over eleven reports in a row
 | `0x0D` | 2 | firmware version (1017) | |
 | `0x51` | 2 | flow, 0.1 l/h | `fan1_input` |
 | `0x53` | 2 | flow again; equal to `0x51` in every report. Perhaps before the calibration (**open**: all corrections were 0) | |
-| `0x55` | 2 | internal temperature, 0.01 °C, signed, offset included | `temp1_input` |
-| `0x57` | 2 | external temperature, the same; `0x7FFF` without a sensor | `temp2_input` (no data) |
+| `0x55` | 2 | internal temperature, 0.01 °C, signed, offset `0x02B` included | `temp1_input` |
+| `0x57` | 2 | external temperature, the same, offset `0x02D` included; `0x7FFF` without a sensor | `temp2_input` (no data) |
 | `0x59` | 2 | water quality, 0.01 %: (0 % point − conductivity) / (0 % point − 100 % point), the points from the settings. aqdctl predicted 85.48 % where the device said 85.49 % | `fan2_input` |
-| `0x5B` | 2 | power dissipation, W, signed; 0 without the external sensor, as on the display (**decoded**) | `power1_input`; without the external sensor 4294967235, the error code -61 (no data) as an unsigned number |
+| `0x5B` | 2 | power dissipation, W, read as signed; 0 without the external sensor, as on the display (**decoded**). Whether it goes below 0 is **open** | `power1_input`; without the external sensor 4294967235, the error code -61 (no data) as an unsigned number |
 | `0x5F` | 2 | conductivity, 0.1 µS/cm | `fan3_input`, in 0.1 µS/cm, not the nS/cm its label says |
 | `0x61` | 2 | 5 V supply, 0.01 V | `in0_input` |
 | `0x63` | 2 | USB 5 V, 0.01 V | `in1_input` |
 | `0x65` | 4 | volume counter, litres; rose 1 l in 10 s | |
 | `0x69` | 4 | impulse count of the counter, about 666 per litre; 38.2 a second at 206 l/h | |
 | `0x6D` | 4 | seconds since the counter was last reset; rises 1 a second | |
-| `0x74` | 1 | alarms raised now: `0x02` flow, `0x04` internal temperature, `0x08` external temperature, `0x10` water quality. From LibreHardwareMonitor; not compared with a raised alarm | |
+| `0x74` | 1 | alarms raised: `0x02` flow, `0x04` internal temperature, `0x08` external temperature, `0x10` water quality. From LibreHardwareMonitor; not compared with a raised alarm. Raised now, or raised at least once since the start, as the [OCTO](octo-protocol.md#status-report-0x01) also keeps: **open** | |
 
 The counters match what the owner read in the Windows software, and rise
 as expected (**reported**, *read*).
@@ -91,7 +91,7 @@ Not taken over by Coldplate (**reported**, *decoded* at best):
 | `0x23` to `0x2E`, `0x49` | jittering, raw measurements perhaps; unknown |
 | `0x2F` to `0x3E` | eight times `0x7FFF`, perhaps software sensors 1 to 8 |
 | `0x4B`, `0x5D`, `0x7E` to `0x83` | unknown |
-| `0x94` to `0x9B` | internal and external temperature, 5 V and USB 5 V again, offsets included |
+| `0x94` to `0x9B` | internal and external temperature, 5 V and USB 5 V again, offsets `0x02B` and `0x02D` included |
 
 ## Settings report `0x03`
 

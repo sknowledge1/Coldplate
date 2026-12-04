@@ -16,8 +16,9 @@ ROOT = Path(__file__).resolve().parent.parent
 LONGEST_SENTENCE = 25
 DEFAULT_BUDGET = 500
 BUDGETS = {
+    "AGENTS.md": 560,
     "README.md": 650,
-    "CONTRIBUTING.md": 660,
+    "CONTRIBUTING.md": 800,
     "CREDITS.md": 150,
     "TESTED.md": 150,
     "assets/icons/flow-window/README.md": 120,

@@ -57,7 +57,7 @@ Coldplate takes any report of at least 118 bytes.
 | `0x39` | 2 | +5 V supply, 0.01 V | the same |
 | `0x3F` + 2n | 2 | software sensor n (0..7), 0.01 °C, signed; `0x7FFF` or `0x8000` = no value | open-aqua |
 | `0x57` | 2 | coolant temperature, 0.01 °C, signed; same "no value" codes | open-aqua |
-| `0x59` | 2 | flow, 0.1 l/h; `0x7FFF` = none (**assumed**: the other sensors' "no value" code, in no source) | offset: out-of-tree driver, LibreHardwareMonitor ("virtual flow") |
+| `0x59` | 2 | flow, 0.1 l/h; `0x7FFF` = none (**assumed**: the other sensors' "no value" code, in no source) | offset: out-of-tree driver, LibreHardwareMonitor ("virtual flow"). The in-tree kernel driver shows no flow |
 | `0x5F` | 10 | fan output, see below | open-aqua |
 | `0x6C` | 10 | pump, see below | open-aqua |
 

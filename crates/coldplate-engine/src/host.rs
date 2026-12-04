@@ -4,7 +4,7 @@ use std::ffi::CString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -80,7 +80,7 @@ enum MemoryPart {
     Available { swap: bool },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum SpacePart {
     UsedPercent,
     Free,
@@ -238,8 +238,34 @@ const HWMON_KINDS: [(&str, Unit, i64, i64); 6] = [
     ("curr", Unit::Ampere, 1, 10),
 ];
 
-const FLOW_IN_TENTHS: [&str; 3] = ["quadro", "aquaero", "highflownext"];
+const FLOW_IN_TENTHS: [&str; 4] = ["quadro", "aquaero", "highflownext", "leakshield"];
 const FLOW_LABEL_END: &str = "[dL/h]";
+const IN_OWN_UNITS: [(&str, &str, &str, Unit, i64, i64); 3] = [
+    (
+        "leakshield",
+        "Pressure [ubar]",
+        "pressure",
+        Unit::Millibar,
+        1,
+        10,
+    ),
+    (
+        "leakshield",
+        "Reservoir Volume [ml]",
+        "volume",
+        Unit::Number,
+        100,
+        1,
+    ),
+    (
+        "leakshield",
+        "Reservoir Filled [ml]",
+        "filled",
+        Unit::Number,
+        100,
+        1,
+    ),
+];
 const ERRNO_AS_U32: std::ops::RangeInclusive<i64> = (1 << 32) - 4095..=(1 << 32) - 1;
 
 fn text_of(path: &Path) -> Option<String> {
@@ -858,11 +884,19 @@ fn drive_space(block_root: &Path, mounts: &str) -> Vec<HostSensor> {
                 .push(PathBuf::from(target.replace("\\040", " ")));
         }
     }
+    mounted.retain(|drive, _| !not_a_drive(drive));
+    let probes: Vec<_> = mounted
+        .values()
+        .map(|targets| probe_space(targets))
+        .collect();
+    let until = Instant::now() + READ_DEADLINE;
     let mut sensors = Vec::new();
-    for (drive, targets) in mounted {
-        if not_a_drive(&drive) {
-            continue;
-        }
+    for ((drive, targets), probe) in mounted.into_iter().zip(probes) {
+        let sums = probe.and_then(|answer| {
+            answer
+                .recv_timeout(until.saturating_duration_since(Instant::now()))
+                .ok()
+        });
         let model = text_of(&block_root.join(&drive).join("device/model")).unwrap_or(drive.clone());
         let folder = vec![group_folder(Group::Drives), model];
         let parts = [
@@ -899,12 +933,29 @@ fn drive_space(block_root: &Path, mounts: &str) -> Vec<HostSensor> {
                 drive: Some(drive.clone()),
                 hwmon: None,
             };
-            if sensor.read().is_ok() {
+            let readable = match &sums {
+                Some(Ok(sums)) => space_part(*sums, part).is_ok(),
+                Some(Err(_)) => false,
+                None => true,
+            };
+            if readable {
                 sensors.push(sensor);
             }
         }
     }
     sensors
+}
+
+fn probe_space(targets: &[PathBuf]) -> Option<mpsc::Receiver<io::Result<(f64, f64, f64)>>> {
+    let (sender, answer) = mpsc::channel();
+    let targets = targets.to_vec();
+    thread::Builder::new()
+        .name("drive probe".into())
+        .spawn(move || {
+            let _ = sender.send(space_sums(&targets));
+        })
+        .ok()?;
+    Some(answer)
 }
 
 pub struct Roots {
@@ -1132,12 +1183,24 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
             text_of(&chip.join("device/model"))
                 .or_else(|| text_of(&chip.join("device/product_name")))
         };
+        let cooling = device_path
+            .as_deref()
+            .and_then(Path::file_name)
+            .and_then(|device| device.to_str())
+            .and_then(usb_hid_parts)
+            .filter(|(vendor, _)| {
+                u16::from_str_radix(vendor, 16) == Ok(coldplate_proto::devices::USB_VENDOR_ID)
+            })
+            .and_then(|(_, product)| u16::from_str_radix(product, 16).ok())
+            .and_then(coldplate_proto::devices::lookup)
+            .map(|known| known.name.to_string());
         let (hardware, own) = match (group, &interface, module) {
             (Group::Network, Some(interface), _) => (Some(interface.clone()), true),
             // i18n: a memory module, as a folder of values; {0} is its number
             (Group::Memory, _, Some(module)) => (Some(trf("DIMM #{0}", &[&(module + 1)])), true),
             (Group::Drives | Group::Graphics, _, _) => (model(), true),
             (Group::Processor, _, _) => (None, true),
+            (Group::Boards, _, _) if cooling.is_some() => (cooling, true),
             (Group::Boards, _, _) => (roots.board.clone(), false),
             _ => (None, false),
         };
@@ -1168,19 +1231,38 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                     }
                 };
                 let input = chip.join(format!("{kind}{number}_input"));
-                let flow = label
+                let corrected = label
                     .as_deref()
-                    .and_then(|label| label.strip_suffix(FLOW_LABEL_END))
-                    .filter(|_| kind == "fan" && FLOW_IN_TENTHS.contains(&name))
-                    .map(|label| HostSensor {
-                        id: format!("hwmon/{chip_id}/flow{number}"),
-                        name: format!("{name} {}", label.trim_end()),
-                        unit: Unit::LitrePerHour,
+                    .filter(|_| kind == "fan")
+                    .and_then(|label| {
+                        if let Some(words) = label
+                            .strip_suffix(FLOW_LABEL_END)
+                            .filter(|_| FLOW_IN_TENTHS.contains(&name))
+                        {
+                            return Some(("flow", words.trim_end(), Unit::LitrePerHour, 10, 1));
+                        }
+                        IN_OWN_UNITS
+                            .iter()
+                            .find(|row| row.0 == name && row.1 == label)
+                            .map(|row| {
+                                let words =
+                                    row.1.split_once(" [").map_or(row.1, |(words, _)| words);
+                                (row.2, words, row.3, row.4, row.5)
+                            })
+                    })
+                    .map(|(stem, label, unit, multiply, divide)| HostSensor {
+                        id: format!("hwmon/{chip_id}/{stem}{number}"),
+                        name: if own {
+                            label.to_string()
+                        } else {
+                            format!("{name} {label}")
+                        },
+                        unit,
                         folder: folder.clone(),
                         source: Source::Hwmon {
                             input: input.clone(),
-                            multiply: 10,
-                            divide: 1,
+                            multiply,
+                            divide,
                         },
                         group,
                         drive: drive.clone(),
@@ -1214,18 +1296,25 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                         hidraw: hidraw.clone(),
                     }),
                 });
-                sensors.extend(flow);
+                sensors.extend(corrected);
             }
         }
     }
     sensors
 }
 
-pub fn flow_of(id: &str, ids: &[&str]) -> Option<String> {
+pub fn corrected_of(id: &str, ids: &[&str]) -> Option<String> {
     let (chip, input) = id.strip_prefix("hwmon/")?.rsplit_once('/')?;
     let number = input.strip_prefix("fan")?;
-    let flow = format!("hwmon/{chip}/flow{number}");
-    ids.contains(&flow.as_str()).then_some(flow)
+    std::iter::once("flow")
+        .chain(
+            IN_OWN_UNITS
+                .iter()
+                .filter(|row| coldplate_ipc::values::offered_to_software_sensors(row.3))
+                .map(|row| row.2),
+        )
+        .map(|stem| format!("hwmon/{chip}/{stem}{number}"))
+        .find(|corrected| ids.contains(&corrected.as_str()))
 }
 
 fn inputs(chip: &Path, kind: &str) -> Vec<u32> {
@@ -1535,7 +1624,7 @@ fn space_of(path: &Path) -> io::Result<(f64, f64, f64)> {
     Ok((size, used, available))
 }
 
-fn space(targets: &[PathBuf], part: SpacePart) -> io::Result<f64> {
+fn space_sums(targets: &[PathBuf]) -> io::Result<(f64, f64, f64)> {
     let (mut size, mut used, mut available) = (0.0, 0.0, 0.0);
     for target in targets {
         let (more_size, more_used, more_available) = space_of(target)?;
@@ -1543,6 +1632,14 @@ fn space(targets: &[PathBuf], part: SpacePart) -> io::Result<f64> {
         used += more_used;
         available += more_available;
     }
+    Ok((size, used, available))
+}
+
+fn space(targets: &[PathBuf], part: SpacePart) -> io::Result<f64> {
+    space_part(space_sums(targets)?, part)
+}
+
+fn space_part((size, used, available): (f64, f64, f64), part: SpacePart) -> io::Result<f64> {
     match part {
         SpacePart::UsedPercent if used + available > 0.0 => Ok(used / (used + available) * 100.0),
         SpacePart::UsedPercent => Err(io::Error::other("the drive holds nothing")),
@@ -1632,9 +1729,26 @@ impl HostSensor {
         hidraw.is_some() && node.file_name().and_then(|name| name.to_str()) == hidraw
     }
 
-    fn file(&self) -> Option<&Path> {
+    fn job(&self) -> Option<(ChipKey, String, Job)> {
         match &self.source {
-            Source::Hwmon { input: file, .. } | Source::Energy { counter: file, .. } => Some(file),
+            Source::Hwmon { input: file, .. } | Source::Energy { counter: file, .. } => {
+                let dir = file.parent().unwrap_or(Path::new("/")).to_path_buf();
+                let label = match &self.hwmon {
+                    Some(chip) => chip.name.clone(),
+                    None => dir.display().to_string(),
+                };
+                Some((ChipKey::Dir(dir), label, Job::File(file.clone())))
+            }
+            Source::Space(targets, part) => {
+                let label = match &self.drive {
+                    Some(drive) => drive.clone(),
+                    None => targets
+                        .first()
+                        .map(|target| target.display().to_string())
+                        .unwrap_or_default(),
+                };
+                Some((ChipKey::Drive(targets.clone()), label, Job::Space(*part)))
+            }
             _ => None,
         }
     }
@@ -1670,6 +1784,10 @@ impl HostSensor {
                     .map_err(|_| not_a_number(counter.display()))?;
                 let microwatts = per_second(count, previous, *range, at)?;
                 Ok((microwatts / 1.0e6 * 100.0).round() as i64)
+            }
+            Source::Space(..) => {
+                let value: f64 = text.parse().map_err(|_| not_a_number("a drive's fill"))?;
+                Ok((value * 100.0).round() as i64)
             }
             _ => self.read(),
         }
@@ -1777,17 +1895,61 @@ struct Shared {
     done: u64,
     texts: Vec<Option<(String, Instant)>>,
     reading: Option<(usize, Instant)>,
-    busy: HashSet<PathBuf>,
-    resting: HashMap<PathBuf, Rest>,
-    stalled: Vec<(String, u64)>,
+    busy: HashSet<ChipKey>,
+    resting: HashMap<ChipKey, Rest>,
+    stalled: Vec<(Stalled, u64)>,
     moved: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum ChipKey {
+    Dir(PathBuf),
+    Drive(Vec<PathBuf>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum Job {
+    File(PathBuf),
+    Space(SpacePart),
+}
+
+pub enum Stalled {
+    Chip(String),
+    Drive(String),
+}
+
 struct ChipFiles {
-    dir: PathBuf,
+    key: ChipKey,
     label: String,
     name: Option<String>,
-    files: Vec<(usize, PathBuf)>,
+    files: Vec<(usize, Job)>,
+}
+
+impl ChipFiles {
+    fn read(&self) -> (Vec<Option<(String, Instant)>>, bool) {
+        let named = match (&self.key, &self.name) {
+            (ChipKey::Dir(dir), Some(name)) => text_of(&dir.join("name")).as_ref() == Some(name),
+            _ => true,
+        };
+        let sums = match &self.key {
+            ChipKey::Drive(targets) => space_sums(targets).ok(),
+            ChipKey::Dir(_) => None,
+        };
+        let texts = self
+            .files
+            .iter()
+            .map(|(_, job)| {
+                let text = match job {
+                    Job::File(file) => named.then(|| fs::read_to_string(file).ok()).flatten(),
+                    Job::Space(part) => sums
+                        .and_then(|sums| space_part(sums, *part).ok())
+                        .map(|value| value.to_string()),
+                };
+                text.map(|text| (text, Instant::now()))
+            })
+            .collect();
+        (texts, named)
+    }
 }
 
 type Link = Arc<(Mutex<Shared>, Condvar)>;
@@ -1799,14 +1961,14 @@ fn lock(link: &Link) -> std::sync::MutexGuard<'_, Shared> {
 fn rest(shared: &mut Shared, chip: &ChipFiles, now: Instant) {
     let timeouts = shared
         .resting
-        .get(&chip.dir)
+        .get(&chip.key)
         .map_or(0, |rest| rest.timeouts)
         + 1;
     let pause = FIRST_REST
         .saturating_mul(1 << (timeouts - 1).min(6))
         .min(LONGEST_REST);
     shared.resting.insert(
-        chip.dir.clone(),
+        chip.key.clone(),
         Rest {
             until: now + pause,
             timeouts,
@@ -1815,7 +1977,11 @@ fn rest(shared: &mut Shared, chip: &ChipFiles, now: Instant) {
     for (slot, _) in &chip.files {
         shared.texts[*slot] = None;
     }
-    shared.stalled.push((chip.label.clone(), pause.as_secs()));
+    let stalled = match chip.key {
+        ChipKey::Dir(_) => Stalled::Chip(chip.label.clone()),
+        ChipKey::Drive(_) => Stalled::Drive(chip.label.clone()),
+    };
+    shared.stalled.push((stalled, pause.as_secs()));
 }
 
 fn read_rounds(link: &Link, chips: &[ChipFiles], generation: u64) {
@@ -1840,7 +2006,7 @@ fn read_rounds(link: &Link, chips: &[ChipFiles], generation: u64) {
                 let now = Instant::now();
                 if shared
                     .resting
-                    .get(&chip.dir)
+                    .get(&chip.key)
                     .is_some_and(|rest| rest.until > now)
                 {
                     for (slot, _) in &chip.files {
@@ -1848,7 +2014,7 @@ fn read_rounds(link: &Link, chips: &[ChipFiles], generation: u64) {
                     }
                     continue;
                 }
-                if !shared.busy.insert(chip.dir.clone()) {
+                if !shared.busy.insert(chip.key.clone()) {
                     for (slot, _) in &chip.files {
                         shared.texts[*slot] = None;
                     }
@@ -1857,23 +2023,10 @@ fn read_rounds(link: &Link, chips: &[ChipFiles], generation: u64) {
                 shared.reading = Some((index, now));
             }
             let started = Instant::now();
-            let named = chip
-                .name
-                .as_ref()
-                .is_none_or(|name| text_of(&chip.dir.join("name")).as_ref() == Some(name));
-            let texts: Vec<Option<(String, Instant)>> = chip
-                .files
-                .iter()
-                .map(|(_, file)| {
-                    named
-                        .then(|| fs::read_to_string(file).ok())
-                        .flatten()
-                        .map(|text| (text, Instant::now()))
-                })
-                .collect();
+            let (texts, named) = chip.read();
             let took = started.elapsed();
             let mut shared = lock(link);
-            shared.busy.remove(&chip.dir);
+            shared.busy.remove(&chip.key);
             if shared.generation != generation {
                 return;
             }
@@ -1883,7 +2036,7 @@ fn read_rounds(link: &Link, chips: &[ChipFiles], generation: u64) {
                 rest(&mut shared, chip, Instant::now());
                 continue;
             }
-            shared.resting.remove(&chip.dir);
+            shared.resting.remove(&chip.key);
             for ((slot, _), text) in chip.files.iter().zip(texts) {
                 shared.texts[*slot] = text;
             }
@@ -1900,7 +2053,7 @@ fn read_rounds(link: &Link, chips: &[ChipFiles], generation: u64) {
 
 pub struct Readings {
     pub values: Vec<Option<i64>>,
-    pub stalled: Vec<(String, u64)>,
+    pub stalled: Vec<(Stalled, u64)>,
     pub moved: bool,
 }
 
@@ -1919,25 +2072,24 @@ impl Reader {
         let mut slots = Vec::with_capacity(sensors.len());
         let mut count = 0;
         for sensor in sensors {
-            let Some(file) = sensor.file() else {
+            let Some((key, label, job)) = sensor.job() else {
                 slots.push(None);
                 continue;
             };
-            let dir = file.parent().unwrap_or(Path::new("/")).to_path_buf();
             let name = sensor.hwmon.as_ref().map(|chip| chip.name.clone());
-            let at = match chips.iter().position(|chip| chip.dir == dir) {
+            let at = match chips.iter().position(|chip| chip.key == key) {
                 Some(at) => at,
                 None => {
                     chips.push(ChipFiles {
-                        label: name.clone().unwrap_or_else(|| dir.display().to_string()),
-                        dir,
+                        key,
+                        label,
                         name,
                         files: Vec::new(),
                     });
                     chips.len() - 1
                 }
             };
-            chips[at].files.push((count, file.to_path_buf()));
+            chips[at].files.push((count, job));
             slots.push(Some(count));
             count += 1;
         }
@@ -1947,17 +2099,17 @@ impl Reader {
         let generation = {
             let mut shared = lock(&self.link);
             let mut kept = HashMap::new();
-            for chip in old.iter().filter(|chip| !shared.busy.contains(&chip.dir)) {
-                for (slot, file) in &chip.files {
+            for chip in old.iter().filter(|chip| !shared.busy.contains(&chip.key)) {
+                for (slot, job) in &chip.files {
                     if let Some(Some(text)) = shared.texts.get(*slot) {
-                        kept.insert((file.as_path(), &chip.name), text.clone());
+                        kept.insert((&chip.key, &chip.name, job), text.clone());
                     }
                 }
             }
             let mut texts = vec![None; count];
             for chip in self.chips.iter() {
-                for (slot, file) in &chip.files {
-                    texts[*slot] = kept.get(&(file.as_path(), &chip.name)).cloned();
+                for (slot, job) in &chip.files {
+                    texts[*slot] = kept.get(&(&chip.key, &chip.name, job)).cloned();
                 }
             }
             shared.generation += 1;
@@ -1965,11 +2117,11 @@ impl Reader {
             shared.done = 0;
             shared.reading = None;
             shared.texts = texts;
-            shared.resting.retain(|dir, _| {
+            shared.resting.retain(|key, _| {
                 let name = |chips: &[ChipFiles]| {
                     chips
                         .iter()
-                        .find(|chip| chip.dir == *dir)
+                        .find(|chip| chip.key == *key)
                         .map(|chip| chip.name.clone())
                 };
                 name(&old).is_some_and(|before| Some(before) == name(&self.chips))

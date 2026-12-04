@@ -3,7 +3,8 @@
 How input values, virtual sensors, output actions, hotkeys, global profiles,
 logs and exports behave in Coldplate. The numbers were measured; what was
 not measured is marked. How the code is laid out is in
-[architecture.md](architecture.md#automation-is-graphs-of-blocks).
+[architecture.md](architecture.md#automation-is-graphs-of-blocks). Recipes:
+[automation-recipes.md](automation-recipes.md).
 
 ## Input values and their user controls
 
@@ -76,7 +77,7 @@ fractional power.
 
 | Block | What it does |
 | --- | --- |
-| Data source | The value. While it cannot be read, the fallback value (100) stands in: from the start until the first reading, and once it has been missing for the fallback time (10 s), the last reading holding until then. A fallback time of 0 gives the fallback value always. |
+| Data source | The value. While it cannot be read, the fallback value (100) stands in: from the start until the first reading, and once it has been missing for the fallback time (10 s), the last reading holding until then. A fallback time of 0 gives the fallback value always. Set to no value, it gives none in those times; a block after it, a filter, rate limit or memory too, takes nothing from them (a switch only through its selector or the side it takes; not measured). See [No value instead of a fallback](#no-value-instead-of-a-fallback). |
 | Process | 1 while a program of that whole name runs, case ignored. A Flatpak that may not reach outside its sandbox sees only Coldplate's own programs, and the event log says so once. |
 | Random number | Three decimals. With the limits the wrong way round, between the first limit and the first limit plus their distance. |
 | Ramp, triangle, square, sawtooth, sine | One round every T seconds; the sine swings between 0 and 1, starting at 0.5 and rising. While EN ≤ 0 or RES > 0 the output is 0, and the generator starts from the beginning when it runs again. With T = 0 a ramp is 1 at once, the square flips between 1 and 0 every second starting with 1, and triangle, sawtooth and sine go as with T = 10. |
@@ -87,6 +88,8 @@ fractional power.
 | Low pass | Averages the middle third of the last T readings: ⌊T/3⌋ readings, at least one, after leaving out the ⌈(T − that)/2⌉ lowest. A single outlier never gets through; a step takes about a third of T to start and another third to finish. Then a lag: each second the output closes (100 − damping) % of the gap, starting at the first value. Damping 0 to 100, default 25. |
 | Trend | Slope per second of a straight line through the last T readings. |
 | Limit | A lower limit above the upper one: the upper wins. Default −100 and 100. |
+| Rate limit | Moves toward A by at most the rise per second upward and the fall per second downward; 0 follows at once that way. The first value is taken whole. Default 1 and 1 (not measured). |
+| Hysteresis | 1 once A reaches the on threshold, 0 once it reaches the off threshold, its last output in between. With on below off, the other way round; with both the same, 1 at or above it. Starts at 0. Default on 60, off 50 (not measured). |
 | On delay, off delay | The second of the change counts as the first: a delay of 5 follows the input 4 s after it changed, 1 or 0 at once. |
 | Trigger | 1 for one second when A goes from ≤ 0 to > 0. 1 to 2 is no trigger. |
 | Memory | Takes A in on its first second and then while S > 0. |
@@ -107,6 +110,17 @@ The fallback is a number like any other, so choose it on purpose.
 | A Greater or Less block that must act when the value is gone | A number on the acting side of the limit | 100 holds "greater than 60" and fails "less than 30" |
 | A Greater or Less block that must stay quiet then | A number on the other side | |
 | A source for the device's alarm state | 0, unless the action must run when the device is gone | Without a device it would read 100, which is above 0 |
+
+### No value instead of a fallback
+
+Another graph that reads a virtual sensor without a value sees it missing and
+needs its own setting: its fallback value, or no value.
+
+| Ends without a value | Then |
+| --- | --- |
+| A virtual sensor | The software sensor it feeds gets no value, as in [Switching parts of the automation off](#switching-parts-of-the-automation-off) |
+| An output action | It does not run, so an alert on that value stays silent while it is gone |
+| A rule comparing the sensor | It does not hold |
 
 ### Testing a data source
 
@@ -345,6 +359,7 @@ Measured over ten service starts and two reboots:
 | Service start | The default profile (the first, to begin with), which always exists |
 | "Start with the profile last chosen by hand" on (off by default) | That one instead; the default if it is gone. By hand means the window, the tray, a hotkey, an output action or `coldplate --switch-profile`, not a rule or the start |
 | The rules switch profiles | They decide from the first second, whatever that switch says; the default when no rule holds. While a value a rule compares cannot be read yet, they wait for it up to 10 s, so no other profile is loaded first (not measured) |
+| "When no rule holds" set to keep the active profile | The active one stays while no rule holds; at a start, with none active yet, the default (not measured) |
 
 While the rules switch profiles, no profile can be chosen by hand. The
 page's button and the tray's profiles are greyed. A hotkey or output action
@@ -362,7 +377,8 @@ changed in any way keeps its actions.
 ### Rules
 
 Rules load profiles by themselves. The first rule whose conditions all hold
-decides; when none does, the default profile is loaded. A holding rule is
+decides; when none does, see
+[Default profile and the start](#default-profile-and-the-start). A holding rule is
 marked green, a failing one red, those below the deciding rule not at all.
 
 | Condition | Holds when |
@@ -376,11 +392,14 @@ marked green, a failing one red, those below the deciding rule not at all.
 to, greater than, unequal, or in the range of two numbers. They are offered
 in that order. A range includes both ends in either order: for value 10,
 10 to 20, 20 to 5 and 5 to 10 all hold. The delay, in whole seconds, holds
-back the way in only. The comparison must hold throughout, and a break
-restarts the count. The rule lets go at once when it stops holding. On a
-40 s square wave high for 20 s, delays of 5 and 15 s switched that long
-after each rise. They switched back at once at each fall; 25 s never
-switched. A rule's comparison never holds on a value that cannot be read.
+back the way in. The comparison must hold throughout, and a break restarts
+the count. It lets go at once when it stops holding, unless a release delay
+keeps it counting that many seconds more. A hysteresis keeps a counting
+comparison holding while the value stays that far past its limit; equal and
+unequal have none (both not measured). On a 40 s square wave high for 20 s,
+delays of 5 and 15 s switched that long after each rise. They switched back
+at once at each fall; 25 s never switched. A rule's comparison never holds
+on a value that cannot be read.
 
 **Time of day:** a start and an end in hours, minutes and seconds, and days
 of the week (`RuleCondition::time_holds` in

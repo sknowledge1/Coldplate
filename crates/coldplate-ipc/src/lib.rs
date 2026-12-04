@@ -23,6 +23,7 @@ pub use play::{
     AccountKind, Accounts, Action, AutoRule, Category, Compare, ControlKind, Deed, FanOverride,
     GlobalProfile, GlobalProfiles, Hotkey, InputControl, InputValue, MailAccount, MqttAccount,
     OutputAction, Payload, Power, Press, ProcessNeed, RuleCondition, Security, VirtualSensor,
+    WhenNone,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -186,6 +187,16 @@ pub enum Request {
         fan: u8,
         pump: Option<bool>,
     },
+    ForgetAlarms {
+        alarms: u16,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirmed: bool,
+    },
+    CopyFanToProfiles {
+        fan: u8,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirmed: bool,
+    },
     KeepDeviceSettings,
     SetAccounts {
         accounts: Accounts,
@@ -279,6 +290,19 @@ pub enum Event {
     ProfileAlarms {
         profile: u8,
         risks: Vec<String>,
+    },
+    ForgetAlarmRisks {
+        alarms: u16,
+        risks: Vec<String>,
+    },
+    FanCopy {
+        fan: u8,
+        profiles: Vec<u8>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        lowered: Vec<CopyFloor>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        skipped: Vec<u8>,
+        stored: bool,
     },
     Profiles {
         saved: Vec<Option<u64>>,
@@ -861,6 +885,15 @@ pub fn newer_settings_uncopied_text(
          They are not saved until one can be.",
         &[&folder.display(), error],
     )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CopyFloor {
+    pub profile: u8,
+    pub fan: u8,
+    pub lowest: i32,
+    pub kept: i32,
+    pub pump: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

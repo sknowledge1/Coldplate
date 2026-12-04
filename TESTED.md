@@ -45,6 +45,9 @@ Tested something? See [Updating this file](#updating-this-file).
 | The service marks an unmarked fan whose name holds "pump" as a pump, so it stays one if the device loses its names | ✅ | Fan 7 got its mark when the service started; nothing was written to the device. Not tried with a fan marked as no pump |
 | Saving, so settings survive a power cut | ✅ | Twice the device still started with older settings; the service puts the profile back |
 | Saving and restoring all settings (`dump`, `restore`) | ✅ | |
+| The service keeps the settings and names a device had at its first connection on each firmware, and settings that differed from its profile before a put-back | 🧪 | |
+| A save whose checksum the status report does not show within 5 s: an event log warning | 🧪 | |
+| `dump` saves the settings and names reports as sent, then says whether Coldplate understands them. Bytes it does not understand are asked for again at the length the report descriptor gives, if that differs | 🧪 | Not run on a device yet |
 | Reading the Windows software's backup files | ✅ | |
 | Device profiles 1 to 4 | ✅ | |
 | Controller override (offsets and scale) | ✅ | |
@@ -54,6 +57,8 @@ Tested something? See [Updating this file](#updating-this-file).
 | RGBpx lighting | 🧪 | No LEDs attached: the bytes match recordings, but how it looks is unchecked |
 | Signal output | 🧪 | Nothing attached |
 | Outside the speed signal mode, an alarm change, import or switch on the Profiles page that would act on the signal output at once is asked about first; `coldplatectl` needs `--alarm-now` | 🧪 | |
+| Forget on an alarm raised earlier: switched off unsaved, back on when the mark is gone or after 5 s; a pump's speed alarm, the flow alarm and a pulsing signal output asked about first | 🧪 | Unit tests; the button looked at in a demo run |
+| A fan output's settings copied into the other stored device profiles, after a question naming outputs that could run lower | 🧪 | Unit tests |
 | RGBpx effects that follow sound or the screen | 🚧 | |
 | Writing backup files for the Windows software | 🚧 | Its checksum is unknown |
 | Firmware updates and factory reset | — | |
@@ -79,6 +84,7 @@ The window shows their kernel readings, but no settings pages yet.
 | QUADRO refuses settings and names reports of a structure version other than 3 | 🧪 | | acm-quadro |
 | QUADRO names: `get` and `dump` read them; `name` writes, reads back and saves | 🧪 | acm-quadro wrote names on firmware 1034 | aquacontrol (stefanriegel), acm-quadro |
 | QUADRO flow pulses per litre limited to 10–1000 | 🧪 | | kernel driver |
+| QUADRO `get` names the flow sensor a pulse rate belongs to; `set` notes a rate of no sensor in the table, and writes it | 🧪 | The table is the OCTO's; that a QUADRO's rates match is assumed | |
 | QUADRO `restore` refuses a file's new out-of-range pulses or offsets; values the device holds are kept | 🧪 | | kernel driver |
 | QUADRO `restore` keeps the device's aquabus address; `--file-address` writes the file's; `get` shows the address byte | 🧪 | | kernel driver repository, leoratte |
 | QUADRO `restore --apply` needs `--unknown-bytes` for bytes Coldplate does not know, unless the file is the device's own dump | 🧪 | "Own": the `input-01.bin` beside it holds the device's serial number | |
@@ -99,16 +105,18 @@ The window shows their kernel readings, but no settings pages yet.
 | aquaero model, firmware and structure version from status report `0x01` | 🧪 | | pyquaero, kernel driver repository |
 | aquaero `get` prints each output's mode byte, whether it regulates speed or power, and its flags | 🧪 | | pyquaero, aerotools |
 | aquaero `set` writes the whole 2707-byte settings report, then feature report `06 00 02 00 00 00 00` as the kernel driver does, and reads back even if that report is refused | 🧪 | Whether that report saves through a power cut is open | kernel driver, pyquaero |
+| aquaero `set --no-save` writes the settings report and sends no report `0x06` | 🧪 | Whether the change lasts through a power-off is open | |
 | aquaero PWM switch writes mode byte `0x02` or `0x00`, and leaves `0x01` under DC; PWM refused on an output that regulates speed (`0x01`); refused on a mode byte other than `0x00` to `0x02`, on outputs 1–3 of an aquaero 5, and for a structure other than 1200 or unknown hardware | 🧪 | | pyquaero, kernel driver repository, aquacontrol |
 | aquaero reports sent only to USB interface 2 | 🧪 | | pyquaero, pyaquaero |
 | aquaero `dump` prints the status and settings reports, serial number set to zero | 🧪 | | |
 | aquaero `speed` sets an output's power directly; `--unrecorded` for every value, `--force` below 100 % | 🧪 | Whether a held speed lasts after a restart is open | pyaquaero |
 | VISION (`0c70:f00c`) and aquaero 4 (`0c70:f0b0`) recognised by USB ID | 🧪 | | visioncli, aerotools |
 | LEAKSHIELD `status`: firmware version, pressure, its limits and changes, two temperatures, the pump speed and flow sent, the reservoir | 🧪 | Firmware offset taken from the kernel driver | kernel driver, lnleakshield |
-| LEAKSHIELD `feed` sends pump speed and flow to bulk endpoint 2; refused when the device lists none, or for `--rpm` below 1000 without `--force` | 🧪 | | kernel driver repository, aquacomputer_leakshield-update |
+| LEAKSHIELD `feed` sends pump speed and flow to bulk endpoint 2; refused when the device lists none, or for `--rpm` below 1000 without `--force`; warns when the status report does not show the values sent | 🧪 | | kernel driver repository, aquacomputer_leakshield-update |
 | LEAKSHIELD `feed` listens first: refused on firmware version 1, no status report or a short one; another number below 1000 only warns | 🧪 | | kernel driver |
-| aquaero, LEAKSHIELD and others: the kernel's readings in the window | 🧪 | Never tried with the real device | |
+| aquaero, LEAKSHIELD and others: the kernel's readings in the window, in a folder named after the device | 🧪 | Never tried with the real device | |
 | QUADRO, aquaero and high flow NEXT flow from the kernel also in l/h, as `…/flowN`; the old `…/fanN` listed only while something uses it | 🧪 | Never tried with the real device | kernel driver |
+| LEAKSHIELD readings from the kernel also in their units: pressure in mbar, flow sent in l/h, reservoir in ml as a plain number; the old flow and reservoir `…/fanN` listed only while something uses it | 🧪 | Never tried with the real device | kernel driver |
 | high flow NEXT power from the kernel without the external sensor: no reading, where it was 4294.97 W | 🧪 | Never tried with the real device | aqdctl |
 | Settings pages in the window for these devices | 🚧 | The service handles one OCTO for now | |
 
@@ -123,6 +131,8 @@ The window shows their kernel readings, but no settings pages yet.
 | `coldplatectl probe` asks high flow USB, aquastream XT and poweradjust 3 once for their feature report | 🧪 | | kernel driver, LibreHardwareMonitor |
 | QUADRO, high flow NEXT, farbwerk 360 and aquaero writes take the device lock the OCTO takes, so two Coldplate programs never write at once | 🧪 | | aquapx |
 | `coldplatectl probe` reports the kernel driver (in-tree or out-of-tree), hwmon chips with `pwmN_enable`, fan programs, other holders of device nodes, and a QUADRO with an aquaero | 🧪 | In-tree driver, the OCTO's hwmon chip, stand-in fan programs and holders right; out-of-tree driver and a QUADRO with an aquaero not tried. Inside the Flatpak it says it cannot see programs outside, and reads "none seen" | kernel driver repository |
+| `coldplatectl probe` prints each hwmon reading's label and raw value, what kind each HID interface is, and the USB power state | 🧪 | Not run on a device yet | |
+| `coldplatectl record` writes every input report with its time into a new file, serial bytes set to zero; `--changes` prints the bytes that change. Status report serial bytes from 3 (aquaero: 7) set to zero; without them or a readable serial number it refuses | 🧪 | Not run on a device yet | kernel driver |
 | `coldplatectl` keeps the settings or names report it read before each direct write, the newest 20 of each; a copy that cannot be written stops the write unless `--no-keep` is given | 🧪 | | |
 | Before a write to a device other than the OCTO, `coldplatectl` names running fan programs and programs holding that device; from the Flatpak it says it cannot see them | 🧪 | | |
 
@@ -135,6 +145,7 @@ The window shows their kernel readings, but no settings pages yet.
 | Intel processor and graphics temperatures | 🧪 | |
 | USB sensor chips keep their ID across replug and reboot; saved IDs of the older form are moved | 🧪 | |
 | A sensor chip slower than 0.5 s is left out and tried again later; software sensors are still sent | 🧪 | |
+| A drive whose fill takes over 0.5 s to read is left out the same way | 🧪 | Not tried with a slow drive |
 | Sensor chips found again after waking and when chips come or go | ✅ | Come and go: `spd5118` unloaded and loaded, its chips left and came back with the same IDs. Waking: all 70 host sensors kept their IDs and read again within a second; no chip left during sleep |
 | Only the opened OCTO's kernel readings are hidden; a second OCTO's show | 🧪 | |
 | `install-udev-rule.sh --group NAME` for access without a local seat | 🧪 | Idea from liquidctl |
@@ -168,6 +179,14 @@ The window shows their kernel readings, but no settings pages yet.
 | A shutdown or restart action waits until every value it reads has been read once since the service started; the event log and the action's page say so | 🧪 | Unit tests; not tried with the OCTO unplugged |
 | At a start the rules wait up to 10 s for a value they compare that is not read yet, so no other profile is loaded first | 🧪 | Unit tests |
 | Alert actions wait the alert delay (15 s, set on the Service page) after each service start | 🧪 | Unit tests |
+| Rules: a comparison's hysteresis and release delay; "When no rule holds" can keep the active profile | 🧪 | Settings looked at in a demo run |
+| Blocks: rate limit and hysteresis | 🧪 | Looked at in a demo run |
+| A data source set to give no value: the virtual sensor on it sends its software sensor nothing while the source is missing | 🧪 | Unit test; looked at in a demo run |
+| Values for the time since the service started, since waking, and whether the OCTO is open | 🧪 | |
+| `coldplatectl profile`, `input`, `hotkey`, `values` and `service` through the running service | 🧪 | Tried against a stand-in socket |
+| A service that ended without a stop: an event log line and a notification at the next start in the same boot, a line after a reboot | 🧪 | |
+| Web page: sensors, fans, profiles and global profiles in a browser in the same network, opened by the code on the Remote page; requests signed with the password | 🧪 | Tried in Chrome against the demo device, also served out of the Flatpak; not with a phone or the OCTO |
+| Web page: the window finds a port firewalld keeps shut; "Open the Port" opens it | 🧪 | firewalld on Fedora: a test program opened port 1024 and it was removed again. The button, a password prompt and ufw not tried |
 
 ## Ideas from other projects
 

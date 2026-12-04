@@ -1,5 +1,4 @@
 use std::fmt;
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -16,6 +15,13 @@ use crate::hidraw::{self, Hidraw};
 
 const READ_BACK_DELAY: Duration = crate::hidraw::CONTROL_SPACING;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Save {
+    Sent,
+    Refused,
+    Skipped,
+}
+
 #[derive(Debug)]
 pub enum Error {
     Io(io::Error),
@@ -24,11 +30,11 @@ pub enum Error {
         index: usize,
         sent: u8,
         read: u8,
-        save_sent: bool,
+        save: Save,
     },
     NotReadBack {
         reason: Box<Error>,
-        save_sent: bool,
+        save: Save,
     },
     NotSaved {
         reason: io::Error,
@@ -46,7 +52,7 @@ impl fmt::Display for Error {
                 index,
                 sent,
                 read,
-                save_sent,
+                save,
             } => {
                 // i18n: error reason; {0} is an output's number, {1} and {2} bytes such as 0x02
                 let mut text = trf(
@@ -58,18 +64,19 @@ impl fmt::Display for Error {
                     ],
                 );
                 text.push(' ');
-                text.push_str(&if *save_sent {
+                text.push_str(&match save {
                     // i18n: error reason, after "the aquaero did not take the change"
-                    tr("Report 0x06 had already been sent")
-                } else {
+                    Save::Sent => tr("Report 0x06 had already been sent"),
                     // i18n: error reason, after "the aquaero did not take the change"
-                    tr("Report 0x06 was refused too")
+                    Save::Refused => tr("Report 0x06 was refused too"),
+                    // i18n: error reason, after "the aquaero did not take the change"; --no-save is an option
+                    Save::Skipped => tr("Report 0x06 was not sent, as --no-save asks"),
                 });
                 f.write_str(&text)
             }
             Self::NotReadBack {
                 reason,
-                save_sent: true,
+                save: Save::Sent,
             } => {
                 // i18n: error reason; {0} is the reason; `coldplatectl aquaero get` is a command
                 f.write_str(&trf(
@@ -79,11 +86,21 @@ impl fmt::Display for Error {
             }
             Self::NotReadBack {
                 reason,
-                save_sent: false,
+                save: Save::Refused,
             } => {
                 // i18n: error reason; {0} is the reason; `coldplatectl aquaero get` is a command
                 f.write_str(&trf(
                     "report 0x0b was written, but report 0x06 was refused and the aquaero could not be read afterwards: {0}. Check with `coldplatectl aquaero get`",
+                    &[reason],
+                ))
+            }
+            Self::NotReadBack {
+                reason,
+                save: Save::Skipped,
+            } => {
+                // i18n: error reason; {0} is the reason; `coldplatectl aquaero get` is a command
+                f.write_str(&trf(
+                    "report 0x0b was written without report 0x06, but the aquaero could not be read afterwards: {0}. Check with `coldplatectl aquaero get`",
                     &[reason],
                 ))
             }
@@ -146,12 +163,7 @@ impl Aquaero {
     }
 
     pub fn report_descriptor(&self) -> io::Result<Vec<u8>> {
-        let name = self.path().file_name().unwrap_or_default();
-        fs::read(
-            Path::new("/sys/class/hidraw")
-                .join(name)
-                .join("device/report_descriptor"),
-        )
+        self.hid.report_descriptor()
     }
 
     pub fn check_writable(&self) -> Result<(), Error> {
@@ -191,20 +203,27 @@ impl Aquaero {
     pub fn write_settings(
         &mut self,
         settings: &Settings,
+        save: bool,
         status_timeout: Duration,
     ) -> Result<Settings, Error> {
         self.check_before_write(status_timeout)
             .map_err(|reason| Error::NotSent(Box::new(reason)))?;
         self.hid.set_feature_report(settings.as_report())?;
-        let saved = self.send(&ControlReport::save());
-        let save_sent = saved.is_ok();
+        let saved = ControlReport::after_write(save).map(|report| self.send(&report));
+        let save = match &saved {
+            Some(Ok(())) => Save::Sent,
+            Some(Err(_)) => Save::Refused,
+            None => Save::Skipped,
+        };
         thread::sleep(READ_BACK_DELAY);
         let stored = self.read_settings().map_err(|reason| Error::NotReadBack {
             reason: Box::new(reason),
-            save_sent,
+            save,
         })?;
-        check_stored(settings, &stored, save_sent)?;
-        saved.map_err(|reason| Error::NotSaved { reason })?;
+        check_stored(settings, &stored, save)?;
+        if let Some(saved) = saved {
+            saved.map_err(|reason| Error::NotSaved { reason })?;
+        }
         Ok(stored)
     }
 
@@ -238,7 +257,7 @@ fn interface_number(usb_interface: &str) -> Option<u8> {
     configuration.rsplit_once('.')?.1.parse().ok()
 }
 
-fn check_stored(sent: &Settings, stored: &Settings, save_sent: bool) -> Result<(), Error> {
+fn check_stored(sent: &Settings, stored: &Settings, save: Save) -> Result<(), Error> {
     for index in 0..OUTPUT_COUNT {
         let (Some(sent), Some(read)) = (sent.mode_byte(index), stored.mode_byte(index)) else {
             continue;
@@ -248,7 +267,7 @@ fn check_stored(sent: &Settings, stored: &Settings, save_sent: bool) -> Result<(
                 index,
                 sent,
                 read,
-                save_sent,
+                save,
             });
         }
     }
@@ -270,15 +289,15 @@ mod tests {
             .with_modes(&[(2, OutputMode::Pwm)], Model::Aquaero6)
             .unwrap();
 
-        assert!(check_stored(&sent, &sent, true).is_ok());
-        for save_sent in [true, false] {
-            match check_stored(&sent, &stored, save_sent) {
+        assert!(check_stored(&sent, &sent, Save::Sent).is_ok());
+        for save in [Save::Sent, Save::Refused, Save::Skipped] {
+            match check_stored(&sent, &stored, save) {
                 Err(Error::NotStored {
                     index: 2,
                     sent: 0x02,
                     read: 0x00,
-                    save_sent: reported,
-                }) if reported == save_sent => {}
+                    save: reported,
+                }) if reported == save => {}
                 other => panic!("unexpected result: {other:?}"),
             }
         }

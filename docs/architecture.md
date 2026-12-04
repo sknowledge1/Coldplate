@@ -265,14 +265,21 @@ control reports of every device:
 | A refused feature report write (EPIPE, EAGAIN) | the same report sent once more after that pause, then read back as always; output reports and a write that timed out are not sent again | acm-quadro (a write that hung 5 s left a QUADRO refusing everything) |
 | After any refusal | the next control report waits the same pause | acm-quadro |
 
-The service writes on its own account only in three cases the user sets up:
+The service writes on its own account only in four cases the user sets up:
 
-- a global profile that loads a device profile (by hand, rule, hotkey,
-  output action or at start), only when the device is in another profile;
-- a controller override or a strip brightness override, which the device
-  does not keep;
-- putting the active profile back when the device has other settings, if
-  chosen over being asked.
+| Case | When |
+|---|---|
+| A global profile that loads a device profile | By hand, rule, hotkey, output action or at start; only when the device is in another profile |
+| A controller override or a strip brightness override | Always, as the device does not keep them |
+| Putting the active profile back | When the device has other settings, if chosen over being asked |
+| Switching a forgotten alarm back on | Below |
+
+| Forgetting an alarm raised earlier | How |
+|---|---|
+| Which | One alarm at a time that is switched on, marked as raised earlier and not raised now. Asked about first: a pump's speed alarm, the flow alarm, a signal output that pulses, and a switch that would act on the signal output at once |
+| Off | Its switch is written off without a save. Saves owed wait meanwhile. `state.json` keeps it until it is back on |
+| Back on | Once the status report no longer marks it, after 5 s, before any other settings write or save, at a stop, before sleep, and once the device is back after a loss or a restart of the service. Always written, even when the service's copy shows it on |
+| Left off | After a loss or restart, when the settings found differ from those written with it off: kept as found, and the event log says so. When the write back fails: the event log and a notification say so; it is not tried again |
 
 `coldplatectl` reads the device itself. For writes it looks for a service
 at the plain socket or the Flatpak's (`coldplate_ipc::socket_paths`):
@@ -280,6 +287,8 @@ at the plain socket or the Flatpak's (`coldplate_ipc::socket_paths`):
 | Command | While a service answers | Without one |
 |---|---|---|
 | `set`, `name`, `restore --apply` | take the settings or names from the service and send the change as the window's requests (`set-settings`, `set-name`, `write-settings`), so the service's copy and its restart watch know the write. `--no-save` is refused | write and save the report itself |
+| `profile N`, `input ID=VALUE`, `hotkey` | send the window's requests (`switch-global-profile`, `set-input`, `press-hotkey`). They do what the automation is set up to do | refused |
+| `profile`, `input ID`, `values`, `service` | subscribe and print what the events say, also while the service has no device open | `service` exits with 2, the others are refused |
 
 **Pumps.** Unless given `--force`, `set`, `restore --apply` and `override`
 leave alone pumps and any fan whose settings a pump uses. Both
@@ -341,6 +350,8 @@ settings. The service keeps these per serial number in its state
 | Other settings while those in force are Coldplate's own | nothing. The status checksum can show the settings from before a write; see the `0x0F` row in `docs/devices/octo-protocol.md` |
 | Other settings again while the question waits, or with "Do nothing" | the question is updated. The event log says it once, until Coldplate writes, its own settings are back, the question is answered or the device starts again. A pump that could run lower than first said is said again |
 | A failed read of settings and names, every 5 s | the next is tried 5 s later; the third failure in a row loses the device. Neither is taken unless both reads succeed |
+| Other settings than the active profile's | first a copy of them in `found/`, unless the newest copy there is the same; then the notice or the put-back. A copy that cannot be written is one event log line and holds nothing back |
+| A save of settings that the status checksum does not show within 5 s | a warning in the event log, once per save; nothing is written again. A later write, a lost device or sleep ends the watch. Saves at sleep and at a stop, and of names alone, are not watched |
 | Software sensor values the device does not show | 20 status reports in a row with no value in a slot that was sent one the second before: a warning in the event log and a notification, once per connection. Nothing else is done |
 
 ## How Coldplate handles the OCTO's features
@@ -421,26 +432,26 @@ Service page, taking effect at once:
 | Processor | load (total, per core, busiest core); clocks; power from the kernel's energy counter, else `zenergy` or `amd_energy`; its sensor chips, with per-core power |
 | Graphics cards | their sensors; for NVIDIA also clocks and memory in use |
 | Memory | RAM alone and with swap: share used, GB used and available; each module's temperature |
-| Mainboard | its sensor chips |
+| Mainboard | its sensor chips; also the chips of Aqua Computer devices the kernel driver reads |
 | Drives (off by default) | file system fill; temperatures, read every second like every chip |
 | Network (off by default) | per interface: speed and data each way since up, link utilization, card chip temperature |
 | Power supplies (off by default) | chips such as `corsairpsu`, batteries |
-| Always there | local and UTC time, Unix time, uptime, and the active global profile (-1 for none) |
+| Always there | local and UTC time, Unix time, uptime, and the active global profile (-1 for none). Under Coldplate: seconds since the service started (`coldplate/running`) and since the computer woke, else since the start (`coldplate/awake`); 1 while the OCTO is open, else 0 (`coldplate/device`) |
 
 | Topic | How |
 |---|---|
 | hwmon chips | temperatures, fans, power, energy counters (as power), voltages and currents |
-| Flow of a QUADRO, aquaero or high flow NEXT through the kernel driver | the kernel gives it as `fanN`, in tenths of l/h under a `[dL/h]` label. A second value `…/flowN` gives it in l/h. `…/fanN` keeps the kernel's number and is listed only while a software sensor, a log, an export, the automation or an overview page uses it. The event log names each such use once per start, with the l/h value to choose |
+| Kernel readings that are no fan speed | the kernel gives them as `fanN`. Flow of a QUADRO, aquaero, high flow NEXT or LEAKSHIELD comes in tenths of l/h under a `[dL/h]` label; a second value `…/flowN` gives it in l/h. A LEAKSHIELD's pressure comes in µbar, and `…/pressure1` gives it in mbar. Its reservoir volume and fill come in ml; `…/volume4` and `…/filled5` give them as plain numbers. These three take only the kernel's label word for word, so a changed label gets no second value. Each second value is named by the label without its bracketed unit. `…/fanN` keeps the kernel's number. Except for the pressure, which software sensors do not take in mbar, it is listed only while a software sensor, a log, an export, the automation or an overview page uses it. The event log names each such use once per start, with the value to choose |
 | Error numbers | a raw value in the top 4095 of the 32-bit range is a driver's negative error number read as unsigned: no reading. A high flow NEXT gives one for its power without the external sensor |
 | IDs of USB chips | `name@usb-VID:PID-sn` and a short hash of the HID serial (`HID_UNIQ`), else `…-port` and the USB port, else the kernel's HID name. That name's counter changes with each plug-in (fan2go issue 273); CoolerControl keys hwmon devices by serial, then path, too |
 | IDs of the older form | in the settings and on overview pages, moved to the new form when exactly one chip of that name and vendor:product is there |
-| Reading | on a thread of its own, chip by chip, checking each chip's `name` first. A sample waits at most 0.1 s for it, so software sensors are sent on time. A chip taking over 0.5 s is left out for 10 s, doubling up to 10 minutes, and the event log says so. A reading older than 10 s counts as missing, and so does a chip still stuck in a read from before the chips were found again. A data source block then gives its fallback after its fallback time |
+| Reading | on a thread of its own, chip by chip, checking each chip's `name` first. Drive fill (`statvfs`) is read there too, each drive counting as a chip. When the drives are found, each is asked once on a short thread of its own; after 0.5 s in all, one without an answer is listed anyway. A sample waits at most 0.1 s for it, so software sensors are sent on time. A chip taking over 0.5 s is left out for 10 s, doubling up to 10 minutes, and the event log says so. A reading older than 10 s counts as missing, and so does a chip still stuck in a read from before the chips were found again. A data source block then gives its fallback after its fallback time |
 | Chips coming and going | `/sys/class/hwmon` is compared every 5 s. A change that holds for 5 s, a renamed chip, or waking from sleep finds the chips again |
 | OCTOs | the readings of the OCTO Coldplate has open are left out, matched by its `hidraw` node; another OCTO's show |
 | Wi-Fi utilization | from the bit rate the kernel last sent with (`crates/coldplate-engine/src/wifi.rs`, nl80211, as `iw dev <if> link` shows it). An unplugged cable has no speed and no utilization |
 | Power supplies in a configuration without that group | read with the mainboard's chips |
 | Samples | hundredths of the unit as 64-bit numbers, as Unix time in hundredths does not fit 32 bits. Lists show one decimal; counts, the time and the uptime none |
-| Folders | each value sits in the folders of its group and its hardware: the processor's model, a graphics card, a drive's model, a memory module (`DIMM #1`, by slot), a network interface or the mainboard. Two drives of one model add the kernel's name, `(nvme0n1)` |
+| Folders | each value sits in the folders of its group and its hardware: the processor's model, a graphics card, a drive's model, a memory module (`DIMM #1`, by slot), a network interface, an Aqua Computer device the kernel driver reads (`QUADRO`) or the mainboard. Two drives of one model add the kernel's name, `(nvme0n1)` |
 | Names | a chip measuring one piece of hardware names values by what they measure (`Core (Tctl/Tdie)`, `Temperature`). Mainboard chips share its folder, prefixed with the chip's name. IDs do not change with folders or names |
 | A group switched off | its values leave every list at once; readers get their fallback, other groups keep their past |
 | Drives in the Flatpak | those whose file systems the sandbox sees: the one holding the home folder, and the Flatpak installation. The Service page says so |
@@ -620,9 +631,11 @@ choice keeps a second service away.
 | An untouched copy of settings from a newer Coldplate | `~/.config/coldplate/newer-settings/` |
 | Overview pages, saved charts, the window's settings | `~/.config/coldplate/pages.json`, `charts.json`, `ui.json` |
 | Profiles, a folder per device serial number: a settings report, and a name file beside a named one | `~/.local/share/coldplate/profiles/` |
+| The settings and names each device held at its first connection on each firmware, written once and never replaced; `coldplatectl restore` takes the settings file | `~/.local/share/coldplate/baselines/<serial>/firmware-<N>/feature-03.bin`, `feature-08.bin` |
+| Settings a device held that differed from its profile, kept before any put-back, the newest 20 per device | `~/.local/share/coldplate/found/<serial>/<UTC time>-feature-03.bin` |
 | Data logs, a folder of CSV per log | `~/.local/share/coldplate/log/` |
 | What `coldplatectl` read before a direct write, a folder per device, named by a short hash of its serial number, the newest 20 of each report, `<UTC time>-feature-<id>.bin` | `~/.local/share/coldplate/before-write/` |
-| Service state: input values, active global profile, last software sensor values, each device's last start and settings info | `~/.local/share/coldplate/state.json` |
+| Service state: input values, active global profile, last software sensor values, each device's last start and settings info, the boot ID while the service runs | `~/.local/share/coldplate/state.json` |
 | Event logs | `~/.local/share/coldplate/events-window.log`, `events.log`, `events-outputs.log` |
 | Sockets of the service and the window | `$XDG_RUNTIME_DIR/coldplate/engine.sock`, `window.sock` |
 | A note of an update being installed, read once at the next start to tell whether it took effect | `~/.config/coldplate/update-installed.json` |

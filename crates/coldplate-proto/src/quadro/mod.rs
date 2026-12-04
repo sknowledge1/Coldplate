@@ -14,8 +14,8 @@ pub use settings::{Difference, Settings, SettingsError, ValueError};
 pub use status::{FanStatus, STATUS_REPORT_MIN_LEN, Status};
 
 pub use crate::octo::{
-    CurvePoint, MAX_NAME_LEN, NameError, ParseError, ParseValueError, SAVE_REPORT, SoftwareSensor,
-    Temperature, TemperatureSensor,
+    Coolant, CurvePoint, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN, NameError, ParseError,
+    ParseValueError, SAVE_REPORT, SoftwareSensor, Temperature, TemperatureSensor,
 };
 
 pub const USB_VENDOR_ID: u16 = 0x0c70;
@@ -30,6 +30,8 @@ pub const NAMES_REPORT_ID: u8 = 0x08;
 pub const NAMES_REPORT_LEN: usize = 1013;
 
 pub const PUMP_FLOOR: i32 = 2_000;
+
+pub const FACTORY_FLOW_PULSES: u16 = 169;
 
 macro_rules! index_type {
     ($name:ident, $count:expr) => {

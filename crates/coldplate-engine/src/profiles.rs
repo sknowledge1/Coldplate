@@ -65,3 +65,69 @@ impl ProfileStore {
         fs::rename(temporary, self.name_path(profile))
     }
 }
+
+const FOUND_KEPT: usize = 20;
+
+fn write_whole(path: &Path, report: &[u8]) -> io::Result<()> {
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(".tmp");
+    let temporary = PathBuf::from(temporary);
+    if let Err(error) = fs::write(&temporary, report) {
+        let _ = fs::remove_file(&temporary);
+        return Err(error);
+    }
+    fs::rename(temporary, path)
+}
+
+pub fn keep_baseline(
+    data_dir: &Path,
+    serial: &str,
+    firmware: u16,
+    settings: &[u8],
+    names: &[u8],
+) -> io::Result<bool> {
+    let dir = data_dir
+        .join("baselines")
+        .join(serial)
+        .join(format!("firmware-{firmware}"));
+    let mut kept = false;
+    for (file, report) in [("feature-03.bin", settings), ("feature-08.bin", names)] {
+        let path = dir.join(file);
+        if path.try_exists()? {
+            continue;
+        }
+        fs::create_dir_all(&dir)?;
+        write_whole(&path, report)?;
+        kept = true;
+    }
+    Ok(kept)
+}
+
+pub fn keep_found(data_dir: &Path, serial: &str, settings: &[u8]) -> io::Result<Option<PathBuf>> {
+    const KIND: &str = "-feature-03.bin";
+    let dir = data_dir.join("found").join(serial);
+    fs::create_dir_all(&dir)?;
+    let mut older: Vec<PathBuf> = fs::read_dir(&dir)?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.ends_with(KIND))
+        })
+        .collect();
+    older.sort();
+    if let Some(newest) = older.last()
+        && fs::read(newest).is_ok_and(|report| report == settings)
+    {
+        return Ok(None);
+    }
+    let time = chrono::Utc::now().format("%Y-%m-%dT%H-%M-%S%.3fZ");
+    let path = dir.join(format!("{time}{KIND}"));
+    write_whole(&path, settings)?;
+    let surplus = older.len().saturating_sub(FOUND_KEPT - 1);
+    for old in &older[..surplus] {
+        let _ = fs::remove_file(old);
+    }
+    Ok(Some(path))
+}

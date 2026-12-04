@@ -9,7 +9,8 @@ Read `docs/architecture.md` first.
 |---|---|
 | Known devices by USB product ID, with their kind and support. An unlisted device is shown by the name it carries | `crates/coldplate-proto/src/devices.rs` |
 | The service checks the plugged-in devices every few seconds. The window lists each by name; one without pages gets a page saying so and how to help | `seen_devices` in `crates/coldplate-engine/src/server.rs` |
-| Each device's IDs, HID report descriptor and the input reports it sends by itself, with the serial number's bytes set to zero unless `--with-serial` is given. Also: the one feature report of each device below that only answers when asked; the kernel driver, in-tree or out-of-tree, and its hwmon chips; fan control programs running and programs holding a device node; a warning when a QUADRO and an aquaero are both present | `coldplatectl probe` |
+| Each device's IDs, HID report descriptor and the input reports it sends by itself, with the serial number's bytes set to zero unless `--with-serial` is given. Also: what kind each HID interface is; the USB power state (`power/control`, `power/runtime_status`), read before `probe` opens anything; the one feature report of each device below that only answers when asked; the kernel release; the kernel driver, in-tree or out-of-tree, and its hwmon chips with each reading's label and raw value; fan control programs running and programs holding a device node; a warning when a QUADRO and an aquaero are both present | `coldplatectl probe` |
+| Every input report one device sends by itself, one line each with the time in UTC, into a new file, serial bytes set to zero. `--changes` prints which bytes change from one report to the next. It only reads, beside the service too | `coldplatectl record` |
 | The logged-in user can reach every device of the vendor ID; nothing needs adding there | the udev rule, `packaging/udev/70-coldplate.rules` |
 | Devices the kernel's `aquacomputer_d5next` driver reads are already among the computer's sensors: they can be shown, logged and used in the automation | |
 
@@ -83,7 +84,7 @@ what you built to `TESTED.md`: ✅ if tried on the device, 🧪 if not.
 |---|---|---|
 | VISION (`f00c`) | input report `0x01`; five temperatures from `0x34`, 0.01 °C; byte order unclear | visioncli (no licence, facts only) |
 | aquaero 4 (`f0b0`) | one interface; 552-byte status on interrupt endpoint `0x81`; 376-byte output report, byte 0 selects RAM (103) or a profile (107) | aerotools (GPL-3.0), descriptors from a real device |
-| aquastream ULTIMATE (`f00b`) | status report `0x01`, big-endian: temperatures from `0x2D`; flow `0x37`; pump voltage `0x3D`; fan block at `0x41` (current +0, voltage +2, power +4, speed +6); pump speed `0x51`, current `0x53`, power `0x55`; pressure `0x57` | kernel driver |
+| aquastream ULTIMATE (`f00b`) | status report `0x01`, big-endian: temperatures from `0x2D`; flow `0x37`; pump voltage `0x3D`; fan block at `0x41` (current +0, voltage +2, power +4, speed +6); pump speed `0x51`, current `0x53`, power `0x55`; pressure `0x57`. The kernel driver shows pressure as `fan3_input` "Pressure [mbar]" and flow as `fan4_input` "Flow speed [dL/h]", both as sent; whether the pressure is in mbar is **open** | kernel driver |
 | LEAKSHIELD (`f014`) | `docs/devices/leakshield-protocol.md` | |
 
 ## Safety

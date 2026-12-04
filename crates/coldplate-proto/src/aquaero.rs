@@ -424,6 +424,10 @@ impl ControlReport {
         }
     }
 
+    pub fn after_write(save: bool) -> Option<Self> {
+        save.then(Self::save)
+    }
+
     pub fn speed(index: usize, speed: FanSpeed) -> Result<Self, SettingsError> {
         if index >= OUTPUT_COUNT {
             return Err(SettingsError::NoSuchOutput { index });
@@ -749,5 +753,14 @@ mod tests {
         let save = ControlReport::save();
         assert_eq!(save.transport(), Transport::Feature);
         assert_eq!(save.as_bytes(), [0x06, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00]);
+    }
+
+    #[test]
+    fn a_settings_write_without_the_save_sends_no_report_0x06() {
+        assert_eq!(ControlReport::after_write(false), None);
+        assert_eq!(
+            ControlReport::after_write(true),
+            Some(ControlReport::save())
+        );
     }
 }

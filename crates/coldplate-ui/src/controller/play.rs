@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use coldplate_ipc::graph::{Block, Graph, Group, Input, Kind, Rounding};
+use coldplate_ipc::graph::{Block, Graph, Group, Input, Kind, Missing, Rounding};
 use coldplate_ipc::i18n::{tr, tr_static, trc, trc_static, trf};
 use coldplate_ipc::{
     AccountKind, Accounts, Action, Category, ControlKind, GlobalProfiles, Hotkey, InputControl,
@@ -25,6 +25,9 @@ const FOOT: f32 = 6.0;
 const GRID: f32 = 5.0;
 
 const MOST_CONTROLS: usize = 16;
+
+const SENSOR_MARK: &str = "virtual-sensor";
+const ACTION_MARK: &str = "output-action";
 
 fn sound_names() -> [&'static str; 13] {
     [
@@ -208,13 +211,15 @@ fn kind_colour(kind: &Kind) -> Colour {
         | Kind::Average { .. }
         | Kind::LowPass { .. }
         | Kind::Trend { .. }
-        | Kind::Limit { .. } => 0x7D_4F9A,
+        | Kind::Limit { .. }
+        | Kind::Rate { .. } => 0x7D_4F9A,
         Kind::Less
         | Kind::LessOrEqual
         | Kind::Equal
         | Kind::GreaterOrEqual
         | Kind::Greater
         | Kind::NotEqual
+        | Kind::Hysteresis { .. }
         | Kind::And
         | Kind::Or
         | Kind::Not
@@ -935,13 +940,7 @@ impl Controller {
                 self.send_inputs();
             }
             1 => {
-                let taken: Vec<&str> = self
-                    .play
-                    .sensors
-                    .iter()
-                    .map(|sensor| sensor.id.as_str())
-                    .collect();
-                let id = free_id("sensor", &taken);
+                let id = self.free_sensor_id(&Graph::empty());
                 self.play.sensors.push(VirtualSensor {
                     id,
                     // i18n: the name a new virtual sensor starts with; {0} is a number
@@ -1027,6 +1026,129 @@ impl Controller {
                 Awaiting::Other,
             );
         }
+    }
+
+    fn free_sensor_id(&self, graph: &Graph) -> String {
+        let named = serde_json::to_string(&(
+            &self.play.inputs,
+            &self.play.sensors,
+            &self.play.actions,
+            &self.play.profiles,
+            &self.play.hotkeys,
+            &self.overrides,
+            &self.host_sources,
+            graph,
+        ))
+        .unwrap_or_default();
+        let taken: Vec<&str> = self
+            .play
+            .sensors
+            .iter()
+            .map(|sensor| sensor.id.as_str())
+            .chain(named.split("virtual/").skip(1).map(|rest| {
+                rest.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+                    .next()
+                    .unwrap_or_default()
+            }))
+            .collect();
+        free_id("sensor", &taken)
+    }
+
+    pub fn item_export(&self, kind: i32) -> Option<(String, String)> {
+        let (mark, name, fallback, value) = if kind == 1 {
+            let sensor = &self.play.sensors[self.selected_sensor()?];
+            (
+                SENSOR_MARK,
+                &sensor.name,
+                sensor.id.as_str(),
+                serde_json::to_value(sensor).ok()?,
+            )
+        } else {
+            let action = &self.play.actions[self.selected_action()?];
+            (
+                ACTION_MARK,
+                &action.name,
+                "action",
+                serde_json::to_value(action).ok()?,
+            )
+        };
+        let serde_json::Value::Object(fields) = value else {
+            return None;
+        };
+        let mut file = serde_json::Map::new();
+        file.insert("coldplate".to_string(), mark.into());
+        file.extend(fields);
+        let text = serde_json::to_string_pretty(&file).ok()?;
+        let stem: String = name
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let stem = if stem.chars().all(|c| c == '_') {
+            fallback
+        } else {
+            &stem
+        };
+        Some((format!("{stem}.json"), text + "\n"))
+    }
+
+    pub fn import_item_text(&mut self, kind: i32, text: &str) -> Result<(), String> {
+        let (mark, wrong) = if kind == 1 {
+            // i18n: what is wrong with a file chosen for import, a sentence of its own
+            (SENSOR_MARK, tr("This file holds no virtual sensor."))
+        } else {
+            // i18n: what is wrong with a file chosen for import, a sentence of its own
+            (ACTION_MARK, tr("This file holds no output action."))
+        };
+        let mut value: serde_json::Value =
+            serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| wrong.clone())?;
+        let found = value
+            .as_object_mut()
+            .and_then(|fields| fields.remove("coldplate"));
+        if found.as_ref().and_then(serde_json::Value::as_str) != Some(mark) {
+            return Err(wrong);
+        }
+        let unreadable = |error: serde_json::Error| {
+            // i18n: what is wrong with a file chosen for import; {0} is what the reader found
+            trf("Its content cannot be read: {0}.", &[&error])
+        };
+        let Some(window) = self.play_global() else {
+            return Ok(());
+        };
+        let play = window.global::<Play>();
+        self.play.picking = None;
+        play.set_picking(false);
+        if kind == 1 {
+            let mut sensor: VirtualSensor = serde_json::from_value(value).map_err(unreadable)?;
+            if let Some(problem) = sensor.graph.problem() {
+                return Err(problem);
+            }
+            sensor.id = self.free_sensor_id(&sensor.graph);
+            sensor.active = false;
+            sensor.keep = false;
+            self.play.sensors.push(sensor);
+            play.set_selected_sensor(self.play.sensors.len() as i32 - 1);
+            play.set_editing(1);
+            self.select_output();
+            self.send_sensors();
+        } else {
+            let mut action: OutputAction = serde_json::from_value(value).map_err(unreadable)?;
+            if let Some(problem) = action.graph.problem() {
+                return Err(problem);
+            }
+            action.active = false;
+            self.play.actions.push(action);
+            play.set_selected_action(self.play.actions.len() as i32 - 1);
+            play.set_editing(2);
+            self.select_output();
+            self.send_actions();
+        }
+        Ok(())
     }
 
     pub(super) fn test_block(&mut self, id: i32) {
@@ -1440,19 +1562,42 @@ impl Controller {
                 fallback,
                 test_value,
                 test_seconds,
+                missing,
             } => {
                 let name = self
                     .info(value)
                     // i18n: in place of the name of the value a data source block reads, while none is chosen
                     .map_or_else(|| tr("nothing yet"), |info| info.title.clone());
                 rows.push(value_row("source", &tr("Data source"), &name));
-                // i18n: "greater than 60" and "less than 30" are example comparisons of the Greater and Less blocks with a limit, not block names
-                rows.push(note_row(&tr(
-                    "The fallback value is used while the value cannot be read: at the \
-                     start, and after it has been missing for the fallback time. At 0 s it \
-                     is always used. Choose it on purpose: a fallback of 100 makes \
-                     \"greater than 60\" hold and \"less than 30\" fail.",
-                )));
+                let no_value = *missing == Missing::NoValue;
+                rows.push(choice_row(
+                    "missing",
+                    // i18n: the label of what a data source block gives while its value cannot be read
+                    &tr("While it cannot be read"),
+                    &[
+                        // i18n: a choice for "While it cannot be read"
+                        tr_static("The fallback value"),
+                        // i18n: a choice for "While it cannot be read"
+                        tr_static("No value"),
+                    ],
+                    usize::from(no_value),
+                ));
+                if no_value {
+                    rows.push(note_row(&tr(
+                        "While the value cannot be read, at the start and after it has been missing \
+                         for the fallback time, the block gives no value, and nor does a block wired \
+                         after it. A virtual sensor then has no value, and an output action stays \
+                         silent while its source is missing.",
+                    )));
+                } else {
+                    // i18n: "greater than 60" and "less than 30" are example comparisons of the Greater and Less blocks with a limit, not block names
+                    rows.push(note_row(&tr(
+                        "The fallback value is used while the value cannot be read: at the \
+                         start, and after it has been missing for the fallback time. At 0 s it \
+                         is always used. Choose it on purpose: a fallback of 100 makes \
+                         \"greater than 60\" hold and \"less than 30\" fail.",
+                    )));
+                }
                 rows.push(number_row(
                     "fallback-seconds",
                     &tr("Fallback time in s"),
@@ -1461,14 +1606,16 @@ impl Controller {
                     0,
                     (0.0, 3600.0),
                 ));
-                rows.push(number_row(
-                    "fallback",
-                    &tr("Fallback value"),
-                    *fallback,
-                    1000,
-                    3,
-                    (-1.0e6, 1.0e6),
-                ));
+                if !no_value {
+                    rows.push(number_row(
+                        "fallback",
+                        &tr("Fallback value"),
+                        *fallback,
+                        1000,
+                        3,
+                        (-1.0e6, 1.0e6),
+                    ));
+                }
                 // i18n: a heading in the settings of a data source block
                 rows.push(heading_row(&tr("Test")));
                 rows.push(note_row(&tr(
@@ -1624,6 +1771,26 @@ impl Controller {
             | Kind::Lowest { seconds: span }
             | Kind::Average { seconds: span }
             | Kind::Trend { seconds: span } => rows.push(seconds(*span)),
+            Kind::Rate { rise, fall } => {
+                for (key, label, number) in [
+                    // i18n: how much a rate limit block's output may rise each second
+                    ("rise", tr("Rise per second"), *rise),
+                    // i18n: how much a rate limit block's output may fall each second
+                    ("fall", tr("Fall per second"), *fall),
+                ] {
+                    rows.push(number_row(key, &label, number, 1000, 3, (0.0, 1.0e6)));
+                }
+            }
+            Kind::Hysteresis { on, off } => {
+                for (key, label, number) in [
+                    // i18n: the input at which a hysteresis block turns 1
+                    ("on", tr("On threshold"), *on),
+                    // i18n: the input at which a hysteresis block turns 0 again
+                    ("off", tr("Off threshold"), *off),
+                ] {
+                    rows.push(number_row(key, &label, number, 1000, 3, (-1.0e6, 1.0e6)));
+                }
+            }
             Kind::LowPass {
                 seconds: span,
                 damping,
@@ -2153,6 +2320,21 @@ impl Controller {
             (Kind::Source { fallback, .. }, "fallback") => {
                 *fallback = thousandths.unwrap_or(*fallback);
             }
+            (Kind::Source { missing, .. }, "missing") => {
+                *missing = if text == "1" {
+                    Missing::NoValue
+                } else {
+                    Missing::Fallback
+                };
+            }
+            (Kind::Rate { rise, .. }, "rise") => {
+                *rise = thousandths.map_or(*rise, |value| value.clamp(0.0, 1.0e6));
+            }
+            (Kind::Rate { fall, .. }, "fall") => {
+                *fall = thousandths.map_or(*fall, |value| value.clamp(0.0, 1.0e6));
+            }
+            (Kind::Hysteresis { on, .. }, "on") => *on = thousandths.unwrap_or(*on),
+            (Kind::Hysteresis { off, .. }, "off") => *off = thousandths.unwrap_or(*off),
             (Kind::Source { test_value, .. }, "test-value") => {
                 *test_value = thousandths.unwrap_or(*test_value);
             }

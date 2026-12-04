@@ -7,7 +7,7 @@ use coldplate_ipc::play::{MAIL_PORT, MQTT_PORT, MQTT_TEST_TOPIC};
 use coldplate_ipc::values::{Source, ValueInfo};
 use coldplate_ipc::{
     AccountKind, AutoRule, Compare, ControlKind, Deed, GlobalProfile, GlobalProfiles, Hotkey,
-    MailAccount, MqttAccount, Request, RestartChoice, RuleCondition, Security,
+    MailAccount, MqttAccount, Request, RestartChoice, RuleCondition, Security, WhenNone,
 };
 use serde::{Deserialize, Serialize};
 use slint::ComponentHandle;
@@ -917,8 +917,9 @@ impl Controller {
         ));
         settings.push(note_row(&tr(
             "The default profile is loaded when the service starts and, while the rules switch profiles, \
-             whenever none of them holds. With the switch above, the start loads the profile last chosen \
-             by hand instead; while the rules switch profiles, they choose it from the start.",
+             whenever none of them holds, unless they are set to keep the active one. With the switch \
+             above, the start loads the profile last chosen by hand instead; while the rules switch \
+             profiles, they choose it from the start.",
         )));
         sync_props(&self.play.profile_settings, settings);
 
@@ -928,9 +929,21 @@ impl Controller {
                 &tr("Let the rules switch profiles"),
                 profiles.automatic,
             ),
+            picker_row(
+                "when-none",
+                // i18n: the label of what the rules do when none of them holds
+                &tr("When no rule holds"),
+                &[
+                    // i18n: a choice for "When no rule holds"
+                    tr_static("Load the default profile"),
+                    // i18n: a choice for "When no rule holds"
+                    tr_static("Keep the active profile"),
+                ],
+                usize::from(profiles.when_none == WhenNone::Keep),
+            ),
             note_row(&tr(
                 "The first rule in the list whose conditions all hold decides which profile is loaded; when none \
-                 does, the default profile is. A green dot marks a rule that holds now, a red one a rule that \
+                 does, the choice above decides. A green dot marks a rule that holds now, a red one a rule that \
                  does not, and no dot a rule that was not looked at.",
             )),
         ];
@@ -977,6 +990,8 @@ impl Controller {
                         than,
                         to,
                         delay,
+                        band,
+                        release,
                     } => {
                         let name = self
                             .info(value)
@@ -1029,6 +1044,38 @@ impl Controller {
                             0,
                             (0.0, 86_400.0),
                         ));
+                        if test.has_band() {
+                            rules.push(number_row(
+                                &key("band"),
+                                // i18n: how far back past its limit a comparison that counts may go and still count
+                                &inner(&tr("Hysteresis")),
+                                *band,
+                                100,
+                                2,
+                                (0.0, 1.0e6),
+                            ));
+                        }
+                        rules.push(number_row(
+                            &key("release"),
+                            // i18n: for how many seconds a comparison still counts after it stopped holding
+                            &inner(&tr("Release delay in s")),
+                            f64::from(*release),
+                            1,
+                            0,
+                            (0.0, 86_400.0),
+                        ));
+                        rules.push(note_row(if test.has_band() {
+                            tr_static(
+                                "The delay holds the comparison back until it has held that long. Once it \
+                                 counts, it keeps counting while the value stays within the hysteresis past \
+                                 the limit, and for the release delay after that.",
+                            )
+                        } else {
+                            tr_static(
+                                "The delay holds the comparison back until it has held that long. Once it \
+                                 counts, it keeps counting for the release delay after it stops holding.",
+                            )
+                        }));
                     }
                     RuleCondition::Process { name, need } => {
                         rules.push(text_row(&key("name"), &inner(&tr("Programs")), name));
@@ -1398,6 +1445,15 @@ impl Controller {
             self.send_profiles();
             return;
         }
+        if key == "when-none" {
+            self.play.profiles.when_none = if choice == Some(1) {
+                WhenNone::Keep
+            } else {
+                WhenNone::Default
+            };
+            self.send_profiles();
+            return;
+        }
         if key == "rule-add" {
             rules.push(AutoRule {
                 profile: 1,
@@ -1474,6 +1530,8 @@ impl Controller {
                                 than: 0.0,
                                 to: 0.0,
                                 delay: 0,
+                                band: 0.0,
+                                release: 0,
                             },
                             Some(2) => RuleCondition::Time {
                                 from: 0,
@@ -1507,6 +1565,13 @@ impl Controller {
                         (RuleCondition::Compare { delay, .. }, "delay") => {
                             *delay = number
                                 .map_or(*delay, |seconds| seconds.clamp(0.0, 86_400.0) as u32);
+                        }
+                        (RuleCondition::Compare { band, .. }, "band") => {
+                            *band = number.map_or(*band, |v| (v / 100.0).clamp(0.0, 1.0e6));
+                        }
+                        (RuleCondition::Compare { release, .. }, "release") => {
+                            *release = number
+                                .map_or(*release, |seconds| seconds.clamp(0.0, 86_400.0) as u32);
                         }
                         (RuleCondition::Process { name, .. }, "name") => {
                             *name = text.trim().chars().take(200).collect()

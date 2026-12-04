@@ -10,8 +10,8 @@ use coldplate_device::hidraw;
 use coldplate_device::quadro::{Quadro, SAVE_DELAY};
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_proto::quadro::{
-    Difference, Fan, NameSlot, Names, PumpRisk, STATUS_REPORT_ID, Setting, Settings, Status,
-    pump_risk,
+    Coolant, Difference, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, NameSlot, Names, PumpRisk,
+    STATUS_REPORT_ID, Setting, Settings, Status, pump_risk,
 };
 use coldplate_proto::{aquaero, devices, versions};
 
@@ -238,6 +238,61 @@ fn shown(setting: Setting, raw: i32) -> String {
     }
 }
 
+fn known_flow_sensor(pulses: i32) -> Option<FlowSensorChoice> {
+    u16::try_from(pulses)
+        .ok()
+        .and_then(|pulses| FlowSensorChoice::from_pulses(pulses, false))
+}
+
+fn flow_sensor(pulses: i32) -> String {
+    let Some(choice) = known_flow_sensor(pulses) else {
+        if pulses == i32::from(FACTORY_FLOW_PULSES) {
+            // i18n: coldplatectl quadro get, the value of flow.sensor when the flow pulses per litre are the factory value
+            return tr("factory value");
+        }
+        // i18n: coldplatectl quadro get, the value of flow.sensor when the flow pulses per litre match no flow sensor Coldplate knows
+        return tr("not a known sensor's rate");
+    };
+    let coolant = match choice.coolant {
+        Coolant::DpUltra => String::from("DP Ultra"),
+        // i18n: a coolant; "DP Ultra" is the name of another one
+        Coolant::Water => tr("Water"),
+    };
+    let mut text = format!("{}, {coolant}", choice.sensor.name());
+    if choice.sensor.minds_fittings() {
+        let fittings = if choice.small_fittings {
+            // i18n: fittings of the flow sensor
+            tr("Inner diameter of 7 mm or less")
+        } else {
+            // i18n: fittings of the flow sensor
+            tr("Inner diameter over 7 mm")
+        };
+        text.push_str(", ");
+        text.push_str(&fittings);
+    }
+    text
+}
+
+fn note_unknown_flow_rate(differences: &[Difference]) -> CommandResult {
+    let Some(difference) = differences
+        .iter()
+        .find(|difference| difference.setting == Setting::FlowPulsesPerLitre)
+    else {
+        return Ok(());
+    };
+    let pulses = difference.to;
+    if known_flow_sensor(pulses).is_some() || pulses == i32::from(FACTORY_FLOW_PULSES) {
+        return Ok(());
+    }
+    // i18n: coldplatectl quadro set, before writing; {0} is a number of flow sensor pulses per litre
+    let text = trf(
+        "Note: {0} pulses per litre belongs to none of the flow sensors the Windows software \
+         offers on an OCTO. It is written all the same.",
+        &[&pulses],
+    );
+    print(&format!("{text}\n"))
+}
+
 fn get(filter: Option<&str>) -> CommandResult {
     let device = open(Access::ReadOnly)?;
     let settings = device.read_settings()?;
@@ -248,6 +303,10 @@ fn get(filter: Option<&str>) -> CommandResult {
         if wanted(&key) {
             writeln!(text, "{key} = {}", shown(setting, settings.get(setting)))?;
         }
+    }
+    if wanted("flow.sensor") {
+        let pulses = settings.get(Setting::FlowPulsesPerLitre);
+        writeln!(text, "flow.sensor = {}", flow_sensor(pulses))?;
     }
     if wanted("aquabus.address") {
         writeln!(text, "aquabus.address = {}", settings.aquabus_address())?;
@@ -436,6 +495,7 @@ fn set(changes: &[String], save: bool, force: bool, keep: Keep) -> CommandResult
         return print("The device already holds these values. Nothing written.\n");
     }
     print(&list_differences(&differences))?;
+    note_unknown_flow_rate(&differences)?;
     print(UNTESTED)?;
     before_write_notice(device.path(), true)?;
     warn_if_aquaero_present()?;

@@ -1081,9 +1081,15 @@ export component AppWindow inherits Window {
                             padding: 18px;
                             spacing: 10px;
                             alarm-heading := Text {
-                                text: Octo.alarm-question-switches
+                                text: Octo.alarm-question-kind == 1
                                     // i18n: the heading of a question before a device profile is switched; the reasons follow
                                     ? @tr("This profile would act on the signal output at once.")
+                                    : Octo.alarm-question-kind == 2
+                                    // i18n: the heading of a question before an alarm is switched off for a moment so the device forgets it was raised; the reasons follow
+                                    ? @tr("Forgetting this alarm switches it off for a moment.")
+                                    : Octo.alarm-question-kind == 3
+                                    // i18n: the heading of a question before a fan output's settings are stored into other device profiles; what changes follows
+                                    ? @tr("Copy this output's settings into the other device profiles?")
                                     // i18n: the heading of a question before an alarm setting is changed; the reasons follow
                                     : @tr("This change would act on the signal output at once.");
                                 font-size: 13px;
@@ -1113,9 +1119,15 @@ export component AppWindow inherits Window {
                                 }
 
                                 alarm-anyway := Button {
-                                    text: Octo.alarm-question-switches
+                                    text: Octo.alarm-question-kind == 1
                                         // i18n: a button: switch the device profile although it acts on the device's signal output at once
                                         ? @tr("Switch Anyway")
+                                        : Octo.alarm-question-kind == 2
+                                        // i18n: a button: switch an alarm off for a moment although the question named a risk
+                                        ? @tr("Forget Anyway")
+                                        : Octo.alarm-question-kind == 3
+                                        // i18n: a button: store a fan output's settings into the other device profiles
+                                        ? @tr("Copy")
                                         // i18n: a button: write an alarm change although it acts on the device's signal output at once
                                         : @tr("Change Anyway");
                                     clicked => {

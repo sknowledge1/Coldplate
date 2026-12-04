@@ -652,6 +652,20 @@ impl Compare {
             Self::Range => (than.min(to)..=than.max(to)).contains(&value),
         }
     }
+
+    pub fn holds_within(self, value: f64, than: f64, to: f64, band: f64) -> bool {
+        let band = if band.is_finite() { band.max(0.0) } else { 0.0 };
+        match self {
+            Self::Less | Self::LessOrEqual => self.holds(value, than + band, to),
+            Self::GreaterOrEqual | Self::Greater => self.holds(value, than - band, to),
+            Self::Range => (than.min(to) - band..=than.max(to) + band).contains(&value),
+            Self::Equal | Self::NotEqual => self.holds(value, than, to),
+        }
+    }
+
+    pub fn has_band(self) -> bool {
+        !matches!(self, Self::Equal | Self::NotEqual)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -667,6 +681,10 @@ pub enum RuleCondition {
         to: f64,
         #[serde(default)]
         delay: u32,
+        #[serde(default, skip_serializing_if = "is_default")]
+        band: f64,
+        #[serde(default, skip_serializing_if = "is_default")]
+        release: u32,
     },
     Process {
         name: String,
@@ -893,12 +911,22 @@ impl GlobalProfile {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WhenNone {
+    #[default]
+    Default,
+    Keep,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default)]
 pub struct GlobalProfiles {
     pub automatic: bool,
     #[serde(alias = "fallback")]
     pub default_profile: u8,
+    #[serde(skip_serializing_if = "is_default")]
+    pub when_none: WhenNone,
     pub restore: bool,
     pub tray: bool,
     pub profiles: Vec<GlobalProfile>,
@@ -948,6 +976,7 @@ impl Default for GlobalProfiles {
         Self {
             automatic: false,
             default_profile: 1,
+            when_none: WhenNone::Default,
             restore: false,
             tray: true,
             profiles: (1..=Self::COUNT)

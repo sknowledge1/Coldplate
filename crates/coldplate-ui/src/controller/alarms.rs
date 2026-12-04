@@ -1,5 +1,6 @@
-use coldplate_ipc::Request;
-use coldplate_proto::octo::{AlarmRisk, Setting, Settings, alarms_raised_at_once};
+use coldplate_ipc::i18n::trf;
+use coldplate_ipc::{CopyFloor, Request};
+use coldplate_proto::octo::{AlarmRisk, Fan, NameSlot, Setting, Settings, alarms_raised_at_once};
 use slint::ComponentHandle;
 
 use super::{Awaiting, Controller};
@@ -11,6 +12,8 @@ pub enum AlarmWait {
         flow_before: Option<(bool, bool)>,
     },
     Profile(u8),
+    Forget(u16),
+    CopyFan(u8),
 }
 
 pub fn risk_lines(risks: &[AlarmRisk]) -> String {
@@ -62,7 +65,12 @@ impl Controller {
             return;
         };
         let octo = window.global::<Octo>();
-        octo.set_alarm_question_switches(matches!(wait, AlarmWait::Profile(_)));
+        octo.set_alarm_question_kind(match wait {
+            AlarmWait::Change { .. } => 0,
+            AlarmWait::Profile(_) => 1,
+            AlarmWait::Forget(_) => 2,
+            AlarmWait::CopyFan(_) => 3,
+        });
         octo.set_alarm_question(lines.into());
         self.alarm_wait = Some(wait);
     }
@@ -81,8 +89,73 @@ impl Controller {
                     Awaiting::Other,
                 );
             }
+            Some(AlarmWait::Forget(alarms)) => self.forget_alarms(alarms, true),
+            Some(AlarmWait::CopyFan(fan)) => self.copy_fan(fan, true),
             None => {}
         }
+    }
+
+    pub(super) fn copy_fan(&mut self, fan: u8, confirmed: bool) {
+        self.send_pending();
+        self.send(
+            Request::CopyFanToProfiles { fan, confirmed },
+            Awaiting::Other,
+        );
+    }
+
+    pub(super) fn ask_about_copy(
+        &mut self,
+        fan: u8,
+        profiles: &[u8],
+        lowered: &[CopyFloor],
+        skipped: &[u8],
+    ) {
+        let name = |fan: u8| match (&self.names, Fan::from_number(usize::from(fan))) {
+            (Some(names), Some(fan)) => names.get(NameSlot::Fan(fan)),
+            // i18n: {0} is the number of a fan output, when its name is not known
+            _ => trf("output {0}", &[&fan]),
+        };
+        let listed: Vec<String> = profiles.iter().map(ToString::to_string).collect();
+        // i18n: the first line of the question before a copy; {0} numbers of device profiles such as "2, 3, 4", {1} the name of a fan output
+        let mut lines = vec![trf(
+            "Device profiles {0} get the settings of {1}. Nothing is written to the device until one of them is loaded.",
+            &[&listed.join(", "), &name(fan)],
+        )];
+        for row in lowered {
+            let percent = |hundredths: i32| format!("{:.1}", f64::from(hundredths) / 100.0);
+            let names: [&dyn std::fmt::Display; 4] = [
+                &row.profile,
+                &name(row.fan),
+                &percent(row.lowest),
+                &percent(row.kept),
+            ];
+            lines.push(if row.pump {
+                // i18n: a line of the question before a copy; {0} a device profile's number, {1} the name of an output taken for a pump, {2} and {3} percentages
+                trf(
+                    "Profile {0}: the pump {1} could then run at {2} % instead of {3} %.",
+                    &names,
+                )
+            } else {
+                // i18n: a line of the question before a copy; {0} a device profile's number, {1} the name of a fan output, {2} and {3} percentages
+                trf(
+                    "Profile {0}: {1} could then run at {2} % instead of {3} %.",
+                    &names,
+                )
+            });
+        }
+        for profile in skipped {
+            // i18n: a line of the question before a copy; {0} a device profile's number
+            lines.push(trf(
+                "Profile {0} has no stored copy and is left as it is.",
+                &[profile],
+            ));
+        }
+        self.ask_about_alarms(AlarmWait::CopyFan(fan), &lines.join("\n"));
+    }
+
+    pub(super) fn forget_alarms(&mut self, alarms: u16, confirmed: bool) {
+        self.send_pending();
+        self.send(Request::ForgetAlarms { alarms, confirmed }, Awaiting::Other);
     }
 
     pub(super) fn cancel_alarm_change(&mut self) {

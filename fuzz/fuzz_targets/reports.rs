@@ -232,6 +232,7 @@ fn descriptor(body: &[u8]) {
     for kind in [ReportKind::Input, ReportKind::Output, ReportKind::Feature] {
         let _ = hid_descriptor::report_len(descriptor, kind, id);
     }
+    let _ = hid_descriptor::applications(descriptor);
 }
 
 fuzz_target!(|data: &[u8]| {

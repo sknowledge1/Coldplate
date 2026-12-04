@@ -20,6 +20,17 @@ pub struct Stored {
     pub shutdown_times: Vec<u64>,
     pub software_units: Vec<Option<Unit>>,
     pub devices: BTreeMap<String, DeviceSeen>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub running_boot: Option<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub alarms_off: BTreeMap<String, AlarmsOff>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AlarmsOff {
+    pub alarms: u16,
+    pub checksum: u16,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -84,4 +95,10 @@ impl State {
         self.changed = None;
         Ok(())
     }
+}
+
+pub fn boot_id() -> Option<String> {
+    let id = fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?;
+    let id = id.trim();
+    (!id.is_empty()).then(|| id.to_string())
 }

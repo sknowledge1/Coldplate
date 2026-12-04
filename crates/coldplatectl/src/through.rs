@@ -1,0 +1,319 @@
+use std::error::Error;
+use std::fmt::Write as _;
+use std::io::{self, BufRead, BufReader};
+use std::os::unix::net::UnixStream;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::time::Instant;
+
+use coldplate_i18n::{tr, trf};
+use coldplate_ipc::values::{self, Source, ValueInfo};
+use coldplate_ipc::{
+    APP_ID, DeviceInfo, Event, GlobalProfiles, HostSensorInfo, InputValue, Request, Sample, hex,
+    write_message,
+};
+use coldplate_proto::octo::{Names, Status};
+
+use crate::{CommandResult, SERVICE_TIMEOUT, Service, print, refusal};
+
+type Socket = Service<BufReader<UnixStream>, UnixStream>;
+
+fn connect() -> io::Result<Option<(Socket, PathBuf)>> {
+    for path in coldplate_ipc::socket_paths() {
+        let Ok(stream) = UnixStream::connect(&path) else {
+            continue;
+        };
+        stream.set_read_timeout(Some(SERVICE_TIMEOUT))?;
+        let writer = stream.try_clone()?;
+        let service = Service {
+            reader: BufReader::new(stream),
+            writer,
+        };
+        return Ok(Some((service, path)));
+    }
+    Ok(None)
+}
+
+fn needed() -> Result<Socket, Box<dyn Error>> {
+    match connect()? {
+        Some((service, _)) => Ok(service),
+        // i18n: error printed by coldplatectl when a command that goes through the service finds none
+        None => Err(tr("the Coldplate service is not running. Start it with the window.").into()),
+    }
+}
+
+#[derive(Default)]
+struct Seen {
+    version: Option<String>,
+    host: Vec<HostSensorInfo>,
+    fed_by: Vec<Option<String>>,
+    device: Option<Option<DeviceInfo>>,
+    problem: Option<String>,
+    names: Option<Names>,
+    description: String,
+    profiles: Option<(GlobalProfiles, u8)>,
+    inputs: Option<Vec<InputValue>>,
+}
+
+impl Seen {
+    fn take(&mut self, event: Event) -> Result<Option<Sample>, Box<dyn Error>> {
+        match event {
+            Event::Hello { version, .. } => self.version = Some(version),
+            Event::HostSensors { sensors } => self.host = sensors,
+            Event::SoftwareSensors { sources, .. } => self.fed_by = sources,
+            Event::Device { device } => {
+                if device.is_none() {
+                    self.names = None;
+                    self.description.clear();
+                } else {
+                    self.problem = None;
+                }
+                self.device = Some(device);
+            }
+            Event::DeviceProblem { message, .. } => self.problem = Some(message),
+            Event::Names { report } => {
+                self.names =
+                    hex::decode(&report).and_then(|report| Names::from_report(&report).ok());
+            }
+            Event::DeviceDescription { description } => self.description = description,
+            Event::GlobalProfiles { profiles, active } => self.profiles = Some((profiles, active)),
+            Event::Inputs { inputs } => self.inputs = Some(inputs),
+            Event::History { samples } => return Ok(samples.into_iter().last()),
+            Event::Sample(sample) => return Ok(Some(sample)),
+            Event::Failed { message } => return Err(refusal(&message)),
+            _ => {}
+        }
+        Ok(None)
+    }
+
+    fn catalogue(&self) -> Vec<ValueInfo> {
+        let folder = self
+            .device
+            .as_ref()
+            .and_then(Option::as_ref)
+            .map(|device| values::device_folder(&device.serial, &self.description));
+        let named = match (folder.as_deref(), &self.names) {
+            (Some(folder), Some(names)) => Some((folder, names)),
+            _ => None,
+        };
+        values::catalogue(&self.host, named, &self.fed_by)
+    }
+
+    fn read(&self, info: &ValueInfo, sample: &Sample) -> Option<f64> {
+        let status = sample
+            .report
+            .as_deref()
+            .and_then(hex::decode)
+            .and_then(|report| Status::parse(&report).ok());
+        Source::parse(&info.id, &self.host, &self.fed_by)?.read(status.as_ref(), &sample.host)
+    }
+}
+
+fn subscribed() -> Result<(Socket, Seen), Box<dyn Error>> {
+    let mut service = needed()?;
+    write_message(&mut service.writer, &Request::Subscribe)?;
+    Ok((service, Seen::default()))
+}
+
+fn until<R: BufRead, W: io::Write>(
+    service: &mut Service<R, W>,
+    seen: &mut Seen,
+    mut done: impl FnMut(&Seen, Option<&Sample>) -> bool,
+) -> Result<Option<Sample>, Box<dyn Error>> {
+    let until = Instant::now() + SERVICE_TIMEOUT;
+    loop {
+        let sample = seen.take(service.next(until)?)?;
+        if done(seen, sample.as_ref()) {
+            return Ok(sample);
+        }
+    }
+}
+
+pub fn profile(number: Option<u8>) -> CommandResult {
+    let mut service = needed()?;
+    if let Some(profile) = number {
+        service.ask(&Request::SwitchGlobalProfile {
+            profile,
+            again: false,
+        })?;
+        // i18n: printed by coldplatectl profile; {0} is the number of a global profile
+        let line = trf("Global profile {0} is the active one now.", &[&profile]);
+        return print(&format!("{line}\n"));
+    }
+    write_message(&mut service.writer, &Request::Subscribe)?;
+    let mut seen = Seen::default();
+    until(&mut service, &mut seen, |seen, _| seen.profiles.is_some())?;
+    let Some((profiles, active)) = seen.profiles else {
+        return Ok(());
+    };
+    let chosen = active
+        .checked_sub(1)
+        .and_then(|place| profiles.profiles.get(usize::from(place)));
+    let mut text = match chosen {
+        Some(chosen) => format!("{active} {}\n", chosen.name),
+        // i18n: printed by coldplatectl profile
+        None => format!("{}\n", tr("No global profile is active.")),
+    };
+    if profiles.automatic {
+        // i18n: printed by coldplatectl profile, after the active global profile
+        writeln!(text, "{}", tr("The rules choose the global profile."))?;
+    }
+    print(&text)
+}
+
+pub fn input(wanted: &str) -> CommandResult {
+    if let Some((id, value)) = wanted.split_once('=') {
+        let value: f64 = value.trim().parse().map_err(|_| {
+            // i18n: error printed by coldplatectl input; {0} is what was typed after the =
+            trf("{0} is not a number.", &[&format!("{value:?}")])
+        })?;
+        let mut service = needed()?;
+        service.ask(&Request::SetInput {
+            id: id.to_string(),
+            value,
+        })?;
+        return Ok(());
+    }
+    let (mut service, mut seen) = subscribed()?;
+    let sample = until(&mut service, &mut seen, |seen, sample| {
+        seen.inputs.is_some() && sample.is_some()
+    })?;
+    let inputs = seen.inputs.as_deref().unwrap_or_default();
+    let Some(input) = inputs.iter().find(|input| input.id == wanted) else {
+        // i18n: error printed by coldplatectl input; {0} is the ID typed
+        return Err(trf("There is no input value {0}.", &[&format!("{wanted:?}")]).into());
+    };
+    let id = format!("host/{}", input.host_id());
+    let value = seen
+        .catalogue()
+        .into_iter()
+        .find(|info| info.id == id)
+        .zip(sample.as_ref())
+        .and_then(|(info, sample)| seen.read(&info, sample));
+    let line = format!("{} {}", shown(value), input.unit.symbol());
+    print(&format!("{}\n", line.trim_end()))
+}
+
+pub fn hotkey(name: &str) -> CommandResult {
+    needed()?.ask(&Request::PressHotkey {
+        hotkey: name.to_string(),
+    })
+}
+
+fn shown(value: Option<f64>) -> String {
+    value.map_or_else(|| "-".to_string(), |value| value.to_string())
+}
+
+pub fn values(filter: Option<&str>, json: bool, watch: bool) -> CommandResult {
+    let (mut service, mut seen) = subscribed()?;
+    loop {
+        let Some(sample) = until(&mut service, &mut seen, |_, sample| sample.is_some())? else {
+            continue;
+        };
+        let wanted = |info: &ValueInfo| {
+            filter.is_none_or(|filter| info.id.contains(filter) || info.title.contains(filter))
+        };
+        let read: Vec<(ValueInfo, Option<f64>)> = seen
+            .catalogue()
+            .into_iter()
+            .filter(wanted)
+            .map(|info| {
+                let value = seen.read(&info, &sample);
+                (info, value)
+            })
+            .collect();
+        let text = if json {
+            let listed: Vec<serde_json::Value> = read
+                .iter()
+                .map(|(info, value)| {
+                    serde_json::json!({
+                        "id": info.id,
+                        "name": info.title,
+                        "unit": info.unit,
+                        "value": value,
+                    })
+                })
+                .collect();
+            let object = serde_json::json!({ "time": sample.time, "values": listed });
+            format!("{object}\n")
+        } else {
+            let mut text = String::new();
+            for (info, value) in &read {
+                let line = format!("{} {} {}", info.id, shown(*value), info.unit);
+                writeln!(text, "{}", line.trim_end())?;
+            }
+            if watch {
+                text.push('\n');
+            }
+            text
+        };
+        print(&text)?;
+        if !watch {
+            return Ok(());
+        }
+    }
+}
+
+pub fn state() -> ExitCode {
+    let reached = connect().map_err(|error| error.to_string());
+    let (mut service, path) = match reached {
+        Ok(Some(found)) => found,
+        Ok(None) => {
+            // i18n: printed by coldplatectl service
+            println!("{}", tr("The Coldplate service is not running."));
+            return ExitCode::from(2);
+        }
+        Err(error) => {
+            eprintln!("coldplatectl: {error}");
+            return ExitCode::from(2);
+        }
+    };
+    let mut seen = Seen::default();
+    let heard = write_message(&mut service.writer, &Request::Subscribe)
+        .map_err(Box::<dyn Error>::from)
+        .and_then(|()| until(&mut service, &mut seen, |seen, _| seen.device.is_some()));
+    if let Err(error) = heard {
+        eprintln!("coldplatectl: {error}");
+        return ExitCode::from(2);
+    }
+    if matches!(seen.device, Some(None)) {
+        let _ = service
+            .next(Instant::now() + SERVICE_TIMEOUT)
+            .and_then(|event| seen.take(event));
+    }
+    let version = seen.version.unwrap_or_default();
+    let flatpak = path.ends_with(PathBuf::from("app").join(APP_ID).join("engine.sock"));
+    let running = if flatpak {
+        // i18n: printed by coldplatectl service; {0} is a version such as 0.9.0
+        trf(
+            "The Coldplate service {0} of the Flatpak is running.",
+            &[&version],
+        )
+    } else {
+        // i18n: printed by coldplatectl service; {0} is a version such as 0.9.0
+        trf("The Coldplate service {0} is running.", &[&version])
+    };
+    let mut lines = vec![running];
+    let code = match seen.device.flatten() {
+        Some(device) => {
+            // i18n: printed by coldplatectl service; {0} is the device's firmware version
+            lines.push(trf(
+                "It has the OCTO open, firmware {0}.",
+                &[&device.firmware],
+            ));
+            0
+        }
+        None => {
+            // i18n: printed by coldplatectl service
+            lines.push(tr("It has no OCTO open."));
+            lines.extend(seen.problem);
+            1
+        }
+    };
+    if let Err(error) = print(&format!("{}\n", lines.join("\n")))
+        && !error.is::<crate::OutputClosed>()
+    {
+        eprintln!("coldplatectl: {error}");
+    }
+    ExitCode::from(code)
+}
