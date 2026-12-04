@@ -35,6 +35,7 @@ sensors, runs the automation, and goes to the data logs and exports.
 | a firmware number neither tested nor known from other projects (`coldplate-proto/src/versions.rs`) | an event log line when it differs from the one kept. The System page names the tested number; `coldplatectl status` of the OCTO, QUADRO, D5 NEXT, high flow NEXT and farbwerk 360, and the aquaero's `get`, name the known ones. Nothing is refused |
 | a bulk interface that cannot be claimed, or a query with no answer | the window's reason names the bulk USB interface and the system's error. "Busy", a missing permission, a missing device and an odd answer keep their own words |
 | a loss within 30 s of opening, three times in a row | one event log line says that it keeps dropping out. Its "connected" and "lost" lines are left out until it stays for a minute; then the "connected" line follows. It is tried again every 3 s |
+| no device for more than 30 s after such a line | the loss is still logged, with its age and reason |
 
 ## Data logs and exports
 
