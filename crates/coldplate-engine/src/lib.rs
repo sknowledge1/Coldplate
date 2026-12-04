@@ -2,10 +2,12 @@
 
 pub mod audio;
 pub mod config;
+pub mod curve;
 pub mod datalog;
 pub mod desktop;
 pub mod effects;
 pub mod events;
+pub mod fans;
 pub mod guard;
 pub mod host;
 pub mod hotkeys;
@@ -24,4 +26,5 @@ pub mod sleep;
 pub mod sounds;
 pub mod state;
 mod tray;
+pub mod web;
 mod wifi;

@@ -10,6 +10,7 @@ mod controller;
 mod demo;
 mod desktop;
 mod files;
+mod firewall;
 mod firmware;
 mod icon;
 mod instance;
@@ -211,6 +212,7 @@ enum StartPage {
     Hotkeys,
     Settings,
     Service,
+    Remote,
     AudioVideo,
     Accounts,
     Help,
@@ -660,6 +662,7 @@ fn main() -> Result<(), slint::PlatformError> {
         Some(StartPage::Hotkeys) => window.set_page(Page::Hotkeys),
         Some(StartPage::Settings) => window.set_page(Page::Settings),
         Some(StartPage::Service) => window.set_page(Page::Service),
+        Some(StartPage::Remote) => window.set_page(Page::Remote),
         Some(StartPage::AudioVideo) => window.set_page(Page::AudioVideo),
         Some(StartPage::Accounts) => window.set_page(Page::Accounts),
         Some(StartPage::Help) => window.set_page(Page::Help),

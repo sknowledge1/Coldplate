@@ -211,6 +211,7 @@ pub enum Request {
     SetPageValues {
         pages: Vec<PageValues>,
     },
+    NewWebPassword,
     Quit,
 }
 
@@ -401,6 +402,16 @@ pub enum Event {
     Tray {
         shown: bool,
     },
+    WebPage {
+        on: bool,
+        port: u16,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        addresses: Vec<String>,
+        #[serde(default)]
+        password: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        problem: Option<String>,
+    },
     Stopping,
     Done,
     Failed {
@@ -555,6 +566,26 @@ pub struct ServiceSettings {
     pub log_service: bool,
     pub log_outputs: bool,
     pub restart: RestartChoice,
+    pub web: WebPage,
+}
+
+pub const WEB_PORT: u16 = 3184;
+pub const LOWEST_WEB_PORT: u16 = 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct WebPage {
+    pub on: bool,
+    pub port: u16,
+}
+
+impl Default for WebPage {
+    fn default() -> Self {
+        Self {
+            on: false,
+            port: WEB_PORT,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -581,6 +612,7 @@ impl Default for ServiceSettings {
             log_service: true,
             log_outputs: true,
             restart: RestartChoice::Ask,
+            web: WebPage::default(),
         }
     }
 }

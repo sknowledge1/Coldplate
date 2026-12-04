@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0b1016" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eef1f4" media="(prefers-color-scheme: light)">
+<meta name="robots" content="noindex">
+<title>Coldplate</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/page.css">
+</head>
+<body>
+<div id="app" hidden>
+  <header class="bar">
+    <img class="bar-icon" src="/icon.svg" alt="" width="26" height="26">
+    <div class="bar-names">
+      <span class="bar-title">Coldplate</span>
+      <span class="bar-device" id="device-name"></span>
+    </div>
+    <span class="link" id="link" role="status"></span>
+  </header>
+  <nav class="nav" id="nav"></nav>
+  <main class="main" id="main" tabindex="-1"></main>
+</div>
+<form id="gate" class="gate" hidden autocomplete="off">
+  <img src="/icon.svg" alt="" width="72" height="72">
+  <h1>Coldplate</h1>
+  <p id="gate-text"></p>
+  <label id="gate-label" for="gate-password"></label>
+  <input id="gate-password" name="password" type="text" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="40">
+  <p id="gate-problem" class="gate-problem" role="alert"></p>
+  <button id="gate-button" type="submit" class="button accent"></button>
+</form>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<div id="dialog" class="dialog-back" hidden></div>
+<noscript>Coldplate's web page needs JavaScript.</noscript>
+<script src="/page.js"></script>
+</body>
+</html>
