@@ -417,118 +417,6 @@ export component ServicePage inherits Rectangle {
         }
 
         if App.service-connected: Panel {
-            title: @tr("Web Page");
-            Label {
-                color: Theme.text-dim;
-                text: @tr("Shows the sensors, fans, profiles and global profiles in a browser, on a phone or another computer in the same network, and lets them be changed there. Nothing has to be installed.");
-            }
-
-            PropList {
-                height: self.needed;
-                settings: Play.web-settings;
-                label-width: 460px;
-                set(key, value) => {
-                    Play.set-service-setting(key, value);
-                }
-            }
-
-            if Play.web-problem != "": Notice {
-                warning: true;
-                text: Play.web-problem;
-            }
-
-            if Play.web-on && Play.web-address == "" && Play.web-problem == "": Label {
-                text: @tr("This computer has no address in a home or office network right now.");
-            }
-
-            if Play.web-address != "": HorizontalLayout {
-                alignment: start;
-                spacing: 20px;
-                Rectangle {
-                    width: 180px;
-                    height: 180px;
-                    background: white;
-                    border-radius: Theme.radius;
-                    Image {
-                        width: 172px;
-                        height: 172px;
-                        source: Play.web-code;
-                        accessible-role: AccessibleRole.image;
-                        // i18n: what a screen reader says for the QR code that opens the web page
-                        accessible-label: @tr("Code that opens the web page on a phone");
-                    }
-                }
-
-                VerticalLayout {
-                    alignment: start;
-                    spacing: 8px;
-                    Label {
-                        width: Math.max(200px, root.width - 2 * Theme.page-margin - 240px);
-                        text: @tr("Scan the code with a phone in the same network. It opens the page and carries the password.");
-                    }
-
-                    Fact {
-                        // i18n: label; the address of the web page follows
-                        name: @tr("Address");
-                        value: Play.web-address;
-                    }
-
-                    Fact {
-                        name: @tr("Password");
-                        value: Play.web-password;
-                    }
-
-                    HorizontalLayout {
-                        alignment: start;
-                        new-web-password := Button {
-                            text: @tr("New Password");
-                            clicked => {
-                                Play.new-web-password();
-                            }
-                        }
-                    }
-
-                    Label {
-                        width: Math.max(200px, root.width - 2 * Theme.page-margin - 240px);
-                        color: Theme.text-dim;
-                        text: @tr("A new password ends the access of every phone and computer that has the old one.");
-                    }
-                }
-            }
-
-            if Play.web-on: Label {
-                color: Theme.text-dim;
-                text: @tr("The password is never sent over the network: every request is signed with it. The page itself is not encrypted, so others in this network can read the values it shows. Use it only in a network you trust.");
-            }
-
-            if Play.web-on && Play.web-firewall != "" && Play.web-firewall-closed: Notice {
-                warning: true;
-                text: Play.web-firewall;
-            }
-
-            if Play.web-on && Play.web-firewall != "" && !Play.web-firewall-closed: Label {
-                color: Theme.text-dim;
-                text: Play.web-firewall;
-            }
-
-            if Play.web-on && Play.web-firewall-closed: HorizontalLayout {
-                alignment: start;
-                open-web-port := Button {
-                    // i18n: a button: lets the web page's port through the computer's firewall
-                    text: Play.web-firewall-opening ? @tr("Waiting for the password…") : @tr("Open the Port");
-                    enabled: !Play.web-firewall-opening;
-                    clicked => {
-                        Play.open-web-port();
-                    }
-                }
-            }
-
-            if Play.web-on && Play.web-firewall-note != "": Label {
-                text: Play.web-firewall-note;
-            }
-        }
-
-        if App.service-connected: Panel {
             title: @tr("Service Administration");
             PropList {
                 height: self.needed;
@@ -728,6 +616,129 @@ component LevelBar inherits Rectangle {
         width: parent.width * Math.clamp(root.level, 0, 1);
         border-radius: 2px;
         background: Theme.accent;
+    }
+}
+
+export component RemotePage inherits Rectangle {
+    clip: true;
+
+    PageScroll {
+        if !App.service-connected: Banner {
+            title: @tr("No connection to the Coldplate service.");
+            text: @tr("Make sure that the service is running.");
+        }
+
+        if App.service-connected: Panel {
+            title: @tr("Web Page");
+            Label {
+                color: Theme.text-dim;
+                text: @tr("Shows the sensors, fans, profiles and global profiles in a browser, on a phone or another computer in the same network, and lets them be changed there. Nothing has to be installed.");
+            }
+
+            PropList {
+                height: self.needed;
+                settings: Play.web-settings;
+                label-width: 460px;
+                set(key, value) => {
+                    Play.set-service-setting(key, value);
+                }
+            }
+
+            if Play.web-problem != "": Notice {
+                warning: true;
+                text: Play.web-problem;
+            }
+
+            if Play.web-on && Play.web-address == "" && Play.web-problem == "": Label {
+                text: @tr("This computer has no address in a home or office network right now.");
+            }
+
+            if Play.web-address != "": HorizontalLayout {
+                alignment: start;
+                spacing: 20px;
+                Rectangle {
+                    width: 180px;
+                    height: 180px;
+                    background: white;
+                    border-radius: Theme.radius;
+                    Image {
+                        width: 172px;
+                        height: 172px;
+                        source: Play.web-code;
+                        accessible-role: AccessibleRole.image;
+                        // i18n: what a screen reader says for the QR code that opens the web page
+                        accessible-label: @tr("Code that opens the web page on a phone");
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    Label {
+                        width: Math.max(200px, root.width - 2 * Theme.page-margin - 240px);
+                        text: @tr("Scan the code with a phone in the same network. It opens the page and carries the password.");
+                    }
+
+                    Fact {
+                        // i18n: label; the address of the web page follows
+                        name: @tr("Address");
+                        value: Play.web-address;
+                    }
+
+                    Fact {
+                        name: @tr("Password");
+                        value: Play.web-password;
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        new-web-password := Button {
+                            text: @tr("New Password");
+                            clicked => {
+                                Play.new-web-password();
+                            }
+                        }
+                    }
+
+                    Label {
+                        width: Math.max(200px, root.width - 2 * Theme.page-margin - 240px);
+                        color: Theme.text-dim;
+                        text: @tr("A new password ends the access of every phone and computer that has the old one.");
+                    }
+                }
+            }
+
+            if Play.web-on: Label {
+                color: Theme.text-dim;
+                text: @tr("The password is never sent over the network: every request is signed with it. The page itself is not encrypted, so others in this network can read the values it shows. Use it only in a network you trust.");
+            }
+
+            if Play.web-on && Play.web-firewall != "" && Play.web-firewall-closed: Notice {
+                warning: true;
+                text: Play.web-firewall;
+            }
+
+            if Play.web-on && Play.web-firewall != "" && !Play.web-firewall-closed: Label {
+                color: Theme.text-dim;
+                text: Play.web-firewall;
+            }
+
+            if Play.web-on && Play.web-firewall-closed: HorizontalLayout {
+                alignment: start;
+                open-web-port := Button {
+                    // i18n: a button: lets the web page's port through the computer's firewall
+                    text: Play.web-firewall-opening ? @tr("Waiting for the password…") : @tr("Open the Port");
+                    enabled: !Play.web-firewall-opening;
+                    clicked => {
+                        Play.open-web-port();
+                    }
+                }
+            }
+
+            if Play.web-on && Play.web-firewall-note != "": Label {
+                text: Play.web-firewall-note;
+            }
+        }
     }
 }
 

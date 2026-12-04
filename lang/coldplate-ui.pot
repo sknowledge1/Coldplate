@@ -5152,6 +5152,11 @@ msgstr ""
 msgid "Reload Chart Data"
 msgstr ""
 
+#. a navigation entry: the page that sets up the web page for phones
+#: crates/coldplate-ui/ui/app.slint
+msgid "Remote"
+msgstr ""
+
 #. the tools of the log chart: zoom into a frame, move what is shown, put a line across or down, put a note, remove a line or note
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Remove"
@@ -5424,7 +5429,7 @@ msgid "Sawtooth wave"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
-msgid "Scan the code on the Service page of the Coldplate window, or type the password shown there."
+msgid "Scan the code on the Remote page of the Coldplate window, or type the password shown there."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint

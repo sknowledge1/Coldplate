@@ -207,14 +207,14 @@ open.
 
 | Part | How it works |
 |---|---|
-| Switching it on | "Serve the web page in this network" on the Service page. Nothing is installed on the phone, and no account or cloud service is used. |
-| Opening it | Scan the code on the Service page with a phone. It holds the address and the password. Or type both into a browser; they stand beside the code. The browser keeps the password. |
+| Switching it on | "Serve the web page in this network" on the Remote page. Nothing is installed on the phone, and no account or cloud service is used. |
+| Opening it | Scan the code on the Remote page with a phone. It holds the address and the password. Or type both into a browser; they stand beside the code. The browser keeps the password. |
 | What it shows | The values, live, and the settings of the window's Sensors, Fans, Profiles and Global Profiles pages. Temperatures are in °C. |
 | What it changes | What those pages change in the window, pump outputs included, with the window's warnings and questions. Of a global profile: its name, its colour and the device profile it loads. Rules, hotkeys and other actions stay in the window. |
 | Who reaches it | Computers with an address of a private network: 10.x, 172.16 to 172.31, 192.168.x and 169.254.x. All others are refused. |
 | Password | Coldplate makes it: 16 letters and digits. "New Password" makes another and ends the access of everything that has the old one. It is kept as typed in `accounts.json`. It is never sent over the network: the page signs each request with it. |
 | Port | 3184 unless changed, never below 1024. |
-| Firewall | Where firewalld keeps the port shut, the Service page says so. "Open the Port" lets it in and keeps it open; the system may ask for the administrator's password first. With ufw switched on the button does the same. With another firewall, let TCP in on the port yourself. A Flatpak cannot see ufw, and without the permission for firewalld it only names the port. |
+| Firewall | Where firewalld keeps the port shut, the Remote page says so. "Open the Port" lets it in and keeps it open; the system may ask for the administrator's password first. With ufw switched on the button does the same. With another firewall, let TCP in on the port yourself. A Flatpak cannot see ufw, and without the permission for firewalld it only names the port. |
 | No encryption | The page is plain HTTP. Others in the network can read the values it shows, but not the password. Someone who can change the traffic on its way could still take the page over. Use it only in a network you trust. |
 
 ## The Flatpak

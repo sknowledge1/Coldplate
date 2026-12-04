@@ -1628,7 +1628,7 @@ function tidy(typed) {
 function showGate(problem) {
   $("app").hidden = true;
   $("gate").hidden = false;
-  $("gate-text").textContent = tr("Scan the code on the Service page of the Coldplate window, or type the password shown there.");
+  $("gate-text").textContent = tr("Scan the code on the Remote page of the Coldplate window, or type the password shown there.");
   $("gate-label").textContent = tr("Password");
   // i18n: a button: opens the web page with the password typed above it
   $("gate-button").textContent = trc("web page", "Open");
