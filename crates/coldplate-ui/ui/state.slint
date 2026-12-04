@@ -723,7 +723,12 @@ export global Play {
     in property <string> web-password;
     in property <string> web-problem;
     in property <image> web-code;
+    in property <string> web-firewall;
+    in property <bool> web-firewall-closed;
+    in property <bool> web-firewall-opening;
+    in property <string> web-firewall-note;
     callback new-web-password();
+    callback open-web-port();
 }
 
 export global Updates {

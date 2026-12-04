@@ -10,6 +10,7 @@ mod controller;
 mod demo;
 mod desktop;
 mod files;
+mod firewall;
 mod firmware;
 mod icon;
 mod instance;

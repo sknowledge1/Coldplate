@@ -498,8 +498,33 @@ export component ServicePage inherits Rectangle {
 
             if Play.web-on: Label {
                 color: Theme.text-dim;
-                // i18n: {0} is the number of a network port
-                text: @tr("The page is sent without encryption. Whoever has the password can change fans and pumps from anywhere in this network, so use it only in a network you trust. A firewall on this computer has to let TCP port {0} in.", Play.web-port);
+                text: @tr("The password is never sent over the network: every request is signed with it. The page itself is not encrypted, so others in this network can read the values it shows. Use it only in a network you trust.");
+            }
+
+            if Play.web-on && Play.web-firewall != "" && Play.web-firewall-closed: Notice {
+                warning: true;
+                text: Play.web-firewall;
+            }
+
+            if Play.web-on && Play.web-firewall != "" && !Play.web-firewall-closed: Label {
+                color: Theme.text-dim;
+                text: Play.web-firewall;
+            }
+
+            if Play.web-on && Play.web-firewall-closed: HorizontalLayout {
+                alignment: start;
+                open-web-port := Button {
+                    // i18n: a button: lets the web page's port through the computer's firewall
+                    text: Play.web-firewall-opening ? @tr("Waiting for the password…") : @tr("Open the Port");
+                    enabled: !Play.web-firewall-opening;
+                    clicked => {
+                        Play.open-web-port();
+                    }
+                }
+            }
+
+            if Play.web-on && Play.web-firewall-note != "": Label {
+                text: Play.web-firewall-note;
             }
         }
 

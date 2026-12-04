@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::{self, tr, trc};
 use coldplate_ipc::{Event, WebPage};
+use ring::hmac;
 use serde_json::{Value, json};
 
 use crate::session::{Ask, Asked};
@@ -21,6 +22,8 @@ pub const THREAD: &str = "coldplate-web";
 const PAGE: &str = include_str!("web/page.html");
 const STYLE: &str = include_str!("web/page.css");
 const SCRIPT: &str = include_str!("web/page.js");
+const REGULAR: &[u8] = include_bytes!("web/NotoSans-Regular.woff2");
+const SEMIBOLD: &[u8] = include_bytes!("web/NotoSans-SemiBold.woff2");
 const ICONS: &str = include_str!("../../coldplate-ui/ui/icons.slint");
 const ICON: &str = include_str!(
     "../../../assets/icons/flow-window/copper/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg"
@@ -29,6 +32,10 @@ const PASSWORD_LETTERS: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const PASSWORD_GROUPS: usize = 4;
 const GROUP_LEN: usize = 4;
 const MOST_CONNECTIONS: usize = 32;
+const MOST_SESSIONS: usize = 64;
+const SESSION_BYTES: usize = 16;
+const SIGNED: &str = "Coldplate ";
+const REPLAY_WINDOW: u64 = 64;
 const MOST_HEAD: u64 = 8 * 1024;
 const MOST_BODY: usize = 16 * 1024;
 const VIEWER_QUEUE: usize = 256;
@@ -48,10 +55,14 @@ pub struct Asking {
 
 pub type Hand = Arc<dyn Fn(Asking) -> bool + Send + Sync>;
 
-pub fn new_password() -> io::Result<String> {
-    let mut random = [0u8; PASSWORD_GROUPS * GROUP_LEN];
+fn random<const N: usize>() -> io::Result<[u8; N]> {
+    let mut random = [0u8; N];
     File::open("/dev/urandom")?.read_exact(&mut random)?;
-    let letters: Vec<char> = random
+    Ok(random)
+}
+
+pub fn new_password() -> io::Result<String> {
+    let letters: Vec<char> = random::<{ PASSWORD_GROUPS * GROUP_LEN }>()?
         .iter()
         .map(|byte| char::from(PASSWORD_LETTERS[usize::from(byte & 31)]))
         .collect();
@@ -81,13 +92,54 @@ fn refusal(message: &str) -> String {
     json!({ "ok": false, "error": message }).to_string()
 }
 
-fn same(given: &[u8], held: &[u8]) -> bool {
-    given.len() == held.len()
-        && given
-            .iter()
-            .zip(held)
-            .fold(0u8, |differing, (a, b)| differing | (a ^ b))
-            == 0
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn from_hex(text: &str) -> Option<Vec<u8>> {
+    if !text.len().is_multiple_of(2) || !text.is_ascii() {
+        return None;
+    }
+    (0..text.len())
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&text[at..at + 2], 16).ok())
+        .collect()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Allowed {
+    Yes,
+    NewSession,
+    No,
+}
+
+#[derive(Default)]
+struct Session {
+    top: u64,
+    seen: u64,
+    used: u64,
+}
+
+impl Session {
+    fn takes(&mut self, count: u64) -> bool {
+        if count > self.top {
+            let ahead = count - self.top;
+            self.seen = if ahead >= REPLAY_WINDOW {
+                0
+            } else {
+                self.seen << ahead
+            };
+            self.seen |= 1;
+            self.top = count;
+            return true;
+        }
+        let behind = self.top - count;
+        if count == 0 || behind >= REPLAY_WINDOW || self.seen & (1 << behind) != 0 {
+            return false;
+        }
+        self.seen |= 1 << behind;
+        true
+    }
 }
 
 pub fn near(peer: IpAddr) -> bool {
@@ -191,6 +243,8 @@ struct Shown {
     frames: HashMap<&'static str, Arc<str>>,
     viewers: Vec<SyncSender<Arc<str>>>,
     password: String,
+    sessions: HashMap<String, Session>,
+    uses: u64,
     live: bool,
 }
 
@@ -260,15 +314,64 @@ impl Board {
         let mut shown = self.lock();
         shown.password = password.to_string();
         shown.viewers.clear();
+        shown.sessions.clear();
     }
 
-    fn allows(&self, authorization: Option<&str>) -> bool {
-        let given = authorization
-            .and_then(|value| value.strip_prefix("Bearer "))
-            .unwrap_or_default()
-            .trim();
-        let shown = self.lock();
-        !shown.password.is_empty() && same(given.as_bytes(), shown.password.as_bytes())
+    fn open(&self) -> io::Result<String> {
+        let session = hex(&random::<SESSION_BYTES>()?);
+        let mut shown = self.lock();
+        if shown.sessions.len() >= MOST_SESSIONS {
+            let oldest = shown
+                .sessions
+                .iter()
+                .min_by_key(|(_, session)| session.used)
+                .map(|(name, _)| name.clone());
+            if let Some(oldest) = oldest {
+                shown.sessions.remove(&oldest);
+            }
+        }
+        shown.uses += 1;
+        let used = shown.uses;
+        shown.sessions.insert(
+            session.clone(),
+            Session {
+                used,
+                ..Session::default()
+            },
+        );
+        Ok(session)
+    }
+
+    fn allows(&self, request: &Request) -> Allowed {
+        let signed = request
+            .authorization
+            .as_deref()
+            .and_then(|value| value.strip_prefix(SIGNED))
+            .map(|value| value.trim().splitn(3, '.').collect::<Vec<_>>());
+        let Some([name, count, signature]) = signed.as_deref() else {
+            return Allowed::No;
+        };
+        let (Ok(count), Some(signature)) = (count.parse::<u64>(), from_hex(signature)) else {
+            return Allowed::No;
+        };
+        let mut shown = self.lock();
+        if shown.password.is_empty() {
+            return Allowed::No;
+        }
+        let key = hmac::Key::new(hmac::HMAC_SHA256, shown.password.as_bytes());
+        shown.uses += 1;
+        let used = shown.uses;
+        let Some(session) = shown.sessions.get_mut(*name) else {
+            return Allowed::NewSession;
+        };
+        let mut message =
+            format!("{name}\n{count}\n{}\n{}\n", request.method, request.path).into_bytes();
+        message.extend_from_slice(&request.body);
+        if hmac::verify(&key, &message, &signature).is_err() || !session.takes(count) {
+            return Allowed::No;
+        }
+        session.used = used;
+        Allowed::Yes
     }
 
     fn join(&self, viewer: SyncSender<Arc<str>>) -> Vec<Arc<str>> {
@@ -472,6 +575,12 @@ impl Server {
                 stream,
             ),
             "/icon.svg" if get => open("image/svg+xml", "max-age=86400", ICON.as_bytes(), stream),
+            "/NotoSans-Regular.woff2" if get => {
+                open("font/woff2", "max-age=86400", REGULAR, stream)
+            }
+            "/NotoSans-SemiBold.woff2" if get => {
+                open("font/woff2", "max-age=86400", SEMIBOLD, stream)
+            }
             "/icons" if get => open(
                 "application/json",
                 "max-age=3600",
@@ -479,10 +588,28 @@ impl Server {
                 stream,
             ),
             "/texts" if get => open("application/json", "no-store", texts().as_bytes(), stream),
+            "/begin" if request.method == "POST" => match self.board.open() {
+                Ok(session) => {
+                    let body = json!({ "session": session }).to_string();
+                    respond_json(stream, "200 OK", &body).map(|()| false)
+                }
+                Err(error) => {
+                    let body = refusal(&error.to_string());
+                    respond_json(stream, "503 Service Unavailable", &body).map(|()| false)
+                }
+            },
             "/check" | "/events" | "/ask" => {
-                if !self.board.allows(request.authorization.as_deref()) {
-                    thread::sleep(WRONG_PASSWORD_WAIT);
-                    return respond_json(stream, "401 Unauthorized", &refusal("")).map(|()| false);
+                match self.board.allows(request) {
+                    Allowed::Yes => {}
+                    Allowed::NewSession => {
+                        let body = json!({ "ok": false, "session": false }).to_string();
+                        return respond_json(stream, "401 Unauthorized", &body).map(|()| false);
+                    }
+                    Allowed::No => {
+                        thread::sleep(WRONG_PASSWORD_WAIT);
+                        return respond_json(stream, "401 Unauthorized", &refusal(""))
+                            .map(|()| false);
+                    }
                 }
                 match (request.method.as_str(), request.path.as_str()) {
                     ("GET", "/check") => respond_json(stream, "200 OK", "{}").map(|()| false),
@@ -657,5 +784,62 @@ impl Web {
         if self.serving.is_some() {
             self.board.tell(events);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PASSWORD: &str = "ABCD-EFGH-JKLM-NPQR";
+    const CHANGE: &[u8] = br#"{"do":"fan","fan":8,"key":"power","value":500}"#;
+
+    fn signed(password: &str, session: &str, count: u64, body: &[u8]) -> Request {
+        let key = hmac::Key::new(hmac::HMAC_SHA256, password.as_bytes());
+        let mut message = format!("{session}\n{count}\nPOST\n/ask\n").into_bytes();
+        message.extend_from_slice(CHANGE);
+        let signature = hex(hmac::sign(&key, &message).as_ref());
+        Request {
+            method: "POST".into(),
+            path: "/ask".into(),
+            authorization: Some(format!("{SIGNED}{session}.{count}.{signature}")),
+            body: body.to_vec(),
+            close: false,
+        }
+    }
+
+    #[test]
+    fn a_change_is_let_through_once_and_only_when_signed_with_the_password() {
+        let board = Board::default();
+        board.set_password(PASSWORD);
+        let session = board.open().unwrap();
+        let allows = |password: &str, session: &str, count: u64, body: &[u8]| {
+            board.allows(&signed(password, session, count, body))
+        };
+
+        assert_eq!(allows(PASSWORD, &session, 1, CHANGE), Allowed::Yes);
+        assert_eq!(allows(PASSWORD, &session, 1, CHANGE), Allowed::No);
+        assert_eq!(allows(PASSWORD, &session, 3, CHANGE), Allowed::Yes);
+        assert_eq!(allows(PASSWORD, &session, 2, CHANGE), Allowed::Yes);
+        assert_eq!(allows(PASSWORD, &session, 2, CHANGE), Allowed::No);
+        assert_eq!(allows(PASSWORD, &session, 0, CHANGE), Allowed::No);
+        assert_eq!(
+            allows("ABCD-EFGH-JKLM-NPQS", &session, 4, CHANGE),
+            Allowed::No
+        );
+        let other = br#"{"do":"fan","fan":8,"key":"power","value":9900}"#;
+        assert_eq!(allows(PASSWORD, &session, 4, other), Allowed::No);
+        assert_eq!(allows(PASSWORD, &session, 4, CHANGE), Allowed::Yes);
+
+        let unknown = "00".repeat(SESSION_BYTES);
+        assert_eq!(allows(PASSWORD, &unknown, 1, CHANGE), Allowed::NewSession);
+        let mut bearer = signed(PASSWORD, &session, 5, CHANGE);
+        bearer.authorization = Some(format!("Bearer {PASSWORD}"));
+        assert_eq!(board.allows(&bearer), Allowed::No);
+
+        board.set_password("STUV-WXYZ-2345-6789");
+        assert_eq!(allows(PASSWORD, &session, 6, CHANGE), Allowed::NewSession);
+        let session = board.open().unwrap();
+        assert_eq!(allows(PASSWORD, &session, 1, CHANGE), Allowed::No);
     }
 }

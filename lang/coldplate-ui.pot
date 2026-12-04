@@ -199,6 +199,11 @@ msgstr ""
 msgid "A divided by B; 0 when B is 0."
 msgstr ""
 
+#. {0} is the number of a network port
+#: crates/coldplate-ui/src/controller/web.rs
+msgid "A firewall on this computer has to let TCP port {0} in."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "A global profile is taken away on its own, not with others."
 msgstr ""
@@ -4388,6 +4393,11 @@ msgstr ""
 msgid "Open the Log Folder"
 msgstr ""
 
+#. a button: lets the web page's port through the computer's firewall
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Open the Port"
+msgstr ""
+
 #: crates/coldplate-ui/src/update.rs
 msgid "Open the Release Page"
 msgstr ""
@@ -6085,6 +6095,11 @@ msgstr ""
 msgid "System uptime"
 msgstr ""
 
+#. {0} is the number of a network port
+#: crates/coldplate-ui/src/controller/web.rs
+msgid "TCP port {0} is open in the firewall now."
+msgstr ""
+
 #. a kind of block: it looks a number up in a table of points
 #. a kind of file in a file dialog: values in rows and columns
 #: crates/coldplate-ipc/src/graph.rs
@@ -6591,6 +6606,16 @@ msgstr ""
 msgid "The file with the overview pages, {0}, cannot be read, and no copy of it could be kept: {1}. It is replaced when a page is changed."
 msgstr ""
 
+#. ufw is the name of a firewall; {0} is the number of a network port
+#: crates/coldplate-ui/src/controller/web.rs
+msgid "The firewall (ufw) is on. If a phone cannot open the page, let TCP port {0} in."
+msgstr ""
+
+#. {0} is the number of a network port, {1} the name of a zone of the firewall
+#: crates/coldplate-ui/src/controller/web.rs
+msgid "The firewall does not let TCP port {0} in, so a phone cannot open the page. Its zone is “{1}”."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "The first four global profiles stay."
 msgstr ""
@@ -6745,9 +6770,8 @@ msgstr ""
 msgid "The page file has nothing on it that Coldplate can show."
 msgstr ""
 
-#. {0} is the number of a network port
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "The page is sent without encryption. Whoever has the password can change fans and pumps from anywhere in this network, so use it only in a network you trust. A firewall on this computer has to let TCP port {0} in."
+msgid "The password is never sent over the network: every request is signed with it. The page itself is not encrypted, so others in this network can read the values it shows. Use it only in a network you trust."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -6755,7 +6779,13 @@ msgid "The password is no longer right."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs
+#: crates/coldplate-ui/src/controller/web.rs
 msgid "The password prompt was closed. Nothing was changed."
+msgstr ""
+
+#. {0} is what the system said went wrong
+#: crates/coldplate-ui/src/controller/web.rs
+msgid "The port could not be opened: {0}"
 msgstr ""
 
 #. {0} and {1} are the lowest and the highest port number
@@ -7259,6 +7289,11 @@ msgstr ""
 msgid "This system has no pkexec to ask for the password. Install the udev rule as the README shows."
 msgstr ""
 
+#. {0} is a command to type
+#: crates/coldplate-ui/src/controller/web.rs
+msgid "This system has no pkexec to ask for the password. Run this in a terminal: {0}"
+msgstr ""
+
 #. {0} is this kind of installation, {1} the other one: "AppImage" or "Flatpak"
 #: crates/coldplate-ui/src/choice.rs
 msgid "This {0} does not start its service or touch the device while the {1} is chosen, so the two never control it at the same time. Use Coldplate from the {1}, or switch to this {0}: the service of the {1} then stops and this one takes over."
@@ -7711,6 +7746,8 @@ msgstr ""
 msgid "Waiting for the device"
 msgstr ""
 
+#. a button: lets the web page's port through the computer's firewall
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 msgid "Waiting for the password…"
 msgstr ""

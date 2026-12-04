@@ -203,9 +203,10 @@ open.
 | What it shows | The values, live, and the settings of the window's Sensors, Fans, Profiles and Global Profiles pages. Temperatures are in °C. |
 | What it changes | What those pages change in the window, pump outputs included, with the window's warnings and questions. Of a global profile: its name, its colour and the device profile it loads. Rules, hotkeys and other actions stay in the window. |
 | Who reaches it | Computers with an address of a private network: 10.x, 172.16 to 172.31, 192.168.x and 169.254.x. All others are refused. |
-| Password | Coldplate makes it: 16 letters and digits. "New Password" makes another and ends the access of everything that has the old one. It is kept as typed in `accounts.json`. |
-| Port | 3184 unless changed, never below 1024. A firewall on the computer has to let TCP in on it. |
-| No encryption | The page is sent as plain HTTP. Whoever listens in the network can read the password, and with it change fans and pumps. Use it only in a network you trust. |
+| Password | Coldplate makes it: 16 letters and digits. "New Password" makes another and ends the access of everything that has the old one. It is kept as typed in `accounts.json`. It is never sent over the network: the page signs each request with it. |
+| Port | 3184 unless changed, never below 1024. |
+| Firewall | Where firewalld keeps the port shut, the Service page says so. "Open the Port" lets it in, after the administrator's password, and keeps it open. With ufw switched on the button does the same. With another firewall, let TCP in on the port yourself. The Flatpak cannot ask the firewall and only names the port. |
+| No encryption | The page is plain HTTP. Others in the network can read the values it shows, but not the password. Someone who can change the traffic on its way could still take the page over. Use it only in a network you trust. |
 
 ## The Flatpak
 

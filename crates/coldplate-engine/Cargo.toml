@@ -26,6 +26,7 @@ ksni = { version = "0.3.7", default-features = false, features = ["async-io", "b
 libloading = "0.9"
 png = "0.18"
 resvg = { version = "0.50", default-features = false }
+ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

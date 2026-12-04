@@ -12,6 +12,7 @@ const S = {
   language: "",
   icons: {},
   password: "",
+  session: null,
   topics: {},
   history: [],
   page: "fans",
@@ -156,15 +157,125 @@ function question(title, lines, confirm, then) {
   cancel.focus();
 }
 
-function headers() {
-  return { Authorization: "Bearer " + S.password, "Content-Type": "application/json" };
+const ROUND = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+// crypto.subtle is missing on a page that came over plain HTTP, so SHA-256 is written out here.
+function sha256(bytes) {
+  const turned = (word, by) => (word >>> by) | (word << (32 - by));
+  const state = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  const padded = new Uint8Array((((bytes.length + 8) >> 6) + 1) << 6);
+  padded.set(bytes);
+  padded[bytes.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  view.setUint32(padded.length - 8, Math.floor(bytes.length / 0x20000000));
+  view.setUint32(padded.length - 4, (bytes.length << 3) >>> 0);
+  const words = new Uint32Array(64);
+  for (let block = 0; block < padded.length; block += 64) {
+    for (let at = 0; at < 16; at += 1) {
+      words[at] = view.getUint32(block + 4 * at);
+    }
+    for (let at = 16; at < 64; at += 1) {
+      const early = words[at - 15];
+      const late = words[at - 2];
+      words[at] =
+        words[at - 16] +
+        (turned(early, 7) ^ turned(early, 18) ^ (early >>> 3)) +
+        words[at - 7] +
+        (turned(late, 17) ^ turned(late, 19) ^ (late >>> 10));
+    }
+    let [a, b, c, d, e, f, g, h] = state;
+    for (let at = 0; at < 64; at += 1) {
+      const first = (h + (turned(e, 6) ^ turned(e, 11) ^ turned(e, 25)) + ((e & f) ^ (~e & g)) + ROUND[at] + words[at]) >>> 0;
+      const second = ((turned(a, 2) ^ turned(a, 13) ^ turned(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+      h = g;
+      g = f;
+      f = e;
+      e = (d + first) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (first + second) >>> 0;
+    }
+    [a, b, c, d, e, f, g, h].forEach((word, at) => {
+      state[at] += word;
+    });
+  }
+  const hash = new Uint8Array(32);
+  state.forEach((word, at) => new DataView(hash.buffer).setUint32(4 * at, word));
+  return hash;
+}
+
+function joined(first, second) {
+  const both = new Uint8Array(first.length + second.length);
+  both.set(first);
+  both.set(second, first.length);
+  return both;
+}
+
+function signature(password, message) {
+  const text = new TextEncoder();
+  let key = text.encode(password);
+  if (key.length > 64) {
+    key = sha256(key);
+  }
+  const inner = new Uint8Array(64).fill(0x36);
+  const outer = new Uint8Array(64).fill(0x5c);
+  key.forEach((byte, at) => {
+    inner[at] ^= byte;
+    outer[at] ^= byte;
+  });
+  const signed = sha256(joined(outer, sha256(joined(inner, text.encode(message)))));
+  return [...signed].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function session() {
+  if (!S.session) {
+    S.session = fetch("/begin", { method: "POST", cache: "no-store" })
+      .then((response) => response.json())
+      .then((begun) => ({ name: begun.session, count: 0 }));
+    S.session.catch(() => {
+      S.session = null;
+    });
+  }
+  return S.session;
+}
+
+async function call(method, path, body, signal) {
+  for (let turn = 0; ; turn += 1) {
+    const now = await session();
+    now.count += 1;
+    const signed = signature(S.password, [now.name, now.count, method, path, body].join("\n"));
+    const sent = { method, cache: "no-store", signal, headers: { Authorization: `Coldplate ${now.name}.${now.count}.${signed}` } };
+    if (method !== "GET") {
+      sent.body = body;
+      sent.headers["Content-Type"] = "application/json";
+    }
+    const response = await fetch(path, sent);
+    if (response.status !== 401 || turn > 0) {
+      return response;
+    }
+    const refused = await response.json().catch(() => ({}));
+    if (refused.session !== false) {
+      return new Response("{}", { status: 401 });
+    }
+    S.session = null;
+  }
 }
 
 async function ask(body) {
   S.asking += 1;
   let answer = null;
   try {
-    const response = await fetch("/ask", { method: "POST", headers: headers(), body: JSON.stringify(body), cache: "no-store" });
+    const response = await call("POST", "/ask", JSON.stringify(body));
     if (response.status === 401) {
       signOut(tr("The password is no longer right."));
       return null;
@@ -1454,7 +1565,7 @@ async function listen() {
     const stop = new AbortController();
     let quiet = setTimeout(() => stop.abort(), QUIET_FOR);
     try {
-      const response = await fetch("/events", { headers: headers(), cache: "no-store", signal: stop.signal });
+      const response = await call("GET", "/events", "", stop.signal);
       if (response.status === 401) {
         clearTimeout(quiet);
         signOut(tr("The password is no longer right."));
@@ -1542,7 +1653,7 @@ async function enter(password) {
   S.password = password;
   let response = null;
   try {
-    response = await fetch("/check", { headers: headers(), cache: "no-store" });
+    response = await call("GET", "/check", "");
   } catch (error) {
     showGate(tr("No connection to the Coldplate service."));
     return;

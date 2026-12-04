@@ -617,6 +617,7 @@ impl Controller {
         connect!(c, play, on_set_autostart, |this, enabled| this
             .set_autostart(enabled));
         connect!(c, play, on_new_web_password, |this| this.new_web_password());
+        connect!(c, play, on_open_web_port, |this| this.open_web_port());
         {
             let mut this = controller.borrow_mut();
             this.show_design();
@@ -892,11 +893,15 @@ impl Controller {
             Event::LogExported { path, problem } => self.source_exported(&path, problem),
             Event::Tray { shown } => self.tray_arrived(shown),
             Event::WebPage {
+                on,
+                port,
                 addresses,
                 password,
                 problem,
-                ..
-            } => self.web_arrived(addresses, password, problem),
+            } => {
+                self.web_arrived(addresses, password, problem);
+                self.look_at_firewall(on, port);
+            }
             Event::Stopping => {
                 let _ = slint::quit_event_loop();
             }

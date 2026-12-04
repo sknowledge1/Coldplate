@@ -1,3 +1,17 @@
+@font-face {
+  font-family: "Noto Sans";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/NotoSans-Regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Noto Sans";
+  font-weight: 600 700;
+  font-display: swap;
+  src: url("/NotoSans-SemiBold.woff2") format("woff2");
+}
+
 :root {
   color-scheme: dark;
   --window: #0b1016;
