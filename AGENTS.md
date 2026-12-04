@@ -48,6 +48,8 @@ rules add to it.
 - Tags, releases and making the repository public need the owner's word.
 - No real serial numbers or personal details in tracked files.
 - Say in a pull request which AI model wrote part of it.
+- Open nothing public for a fix that [SECURITY.md](SECURITY.md) keeps
+  private. Tell the owner.
 - Never write, draft or edit the Flathub manifest, its pull request or
   replies there: Flathub accepts no AI help with them. A person writes
   them.
