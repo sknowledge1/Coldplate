@@ -973,6 +973,7 @@ fn changed(
         return Ok(None);
     }
     print(&list_differences(&differences))?;
+    warn_octo_if_aquaero_present()?;
     Ok(Some(after))
 }
 
@@ -1373,6 +1374,7 @@ fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> 
             return print("The device already matches this file. Nothing written.\n");
         }
         print(&text)?;
+        warn_octo_if_aquaero_present()?;
         check_limits(&wanted, &current)?;
         if let (Some(pumps), Some(names)) = (&pumps, names) {
             pumps.check(&serial, &current, &names, &touched(&current, &wanted))?;
@@ -1400,6 +1402,7 @@ fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> 
             "Nothing written. Add --apply to write these {count} differences.\n"
         ));
     }
+    warn_octo_if_aquaero_present()?;
     check_limits(&wanted, &current)?;
     if let Some(pumps) = &pumps {
         pumps.check_on(&mut device, &current, &touched(&current, &wanted))?;
@@ -2108,6 +2111,34 @@ fn warn_aquabus(report: &mut String, found: &[Found]) {
              but does not act on them (issue 113 of the out-of-tree kernel driver).\n",
         );
     }
+    let d5_next = coldplate_proto::d5next::USB_PRODUCT_ID;
+    for (product, article, name) in [(USB_PRODUCT_ID, "An", "OCTO"), (d5_next, "A", "D5 NEXT")] {
+        if present(product) && present(AQUAERO) {
+            let _ = write!(
+                report,
+                "\n== {article} {name} and an aquaero ==\nIf the {name} is connected to the aquaero by \
+                 aquabus, the aquaero controls its outputs. Settings written over USB then have \
+                 no effect on them (the maker's product page).\n",
+            );
+        }
+    }
+}
+
+pub(crate) fn aquaero_present() -> bool {
+    coldplate_device::hidraw::nodes(coldplate_proto::devices::USB_VENDOR_ID)
+        .is_ok_and(|found| found.iter().any(|device| device.product_id == AQUAERO))
+}
+
+fn warn_octo_if_aquaero_present() -> CommandResult {
+    if !aquaero_present() {
+        return Ok(());
+    }
+    // i18n: coldplatectl set, restore and override of the OCTO, before writing; aquabus is the name of a connection between devices
+    let text = tr(
+        "Warning: an aquaero is connected too. If the OCTO is connected to it by aquabus, the \
+         aquaero controls the OCTO's outputs, and what is written here has no effect on them.",
+    );
+    print(&format!("{text}\n"))
 }
 
 struct Seen {
@@ -2481,6 +2512,7 @@ fn override_fans(
         let settings = device.read_settings()?;
         pumps.check_on(&mut device, &settings, &overridden)?;
     }
+    warn_octo_if_aquaero_present()?;
     let bulk = open_bulk(&device)?;
     let stop = Arc::new(AtomicBool::new(false));
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {

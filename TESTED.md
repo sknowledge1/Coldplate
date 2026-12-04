@@ -33,6 +33,8 @@ Tested something? See [Updating this file](#updating-this-file).
 | An import offer from another firmware names both numbers | 🧪 | |
 | A bulk interface that fails to open or answer for another reason than busy, permission, a missing device or an odd answer is named as such in the window | 🧪 | |
 | A device lost within 30 s of opening three times in a row: one event log line until it stays for a minute | 🧪 | |
+| Firmware below 1019 named in the event log, once per service start | 🧪 | This OCTO runs 1021 |
+| An aquaero on USB too: an event log line; `set`, `restore --apply` and `override` warn | 🧪 | No aquaero here. The effect of a bus link is from the maker's product page |
 
 ## OCTO: settings
 
@@ -112,7 +114,7 @@ The window shows their kernel readings, but no settings pages yet.
 | aquaero `dump` prints the status and settings reports, serial number set to zero | 🧪 | | |
 | aquaero `speed` sets an output's power directly; `--unrecorded` for every value, `--force` below 100 % | 🧪 | Whether a held speed lasts after a restart is open | pyaquaero |
 | VISION (`0c70:f00c`) and aquaero 4 (`0c70:f0b0`) recognised by USB ID | 🧪 | | visioncli, aerotools |
-| LEAKSHIELD `status`: firmware version, pressure, its limits and changes, two temperatures, the pump speed and flow sent, the reservoir | 🧪 | Firmware offset taken from the kernel driver | kernel driver, lnleakshield |
+| LEAKSHIELD `status`: firmware version, pressure, its limits and changes, two electronics temperatures, the pump speed and flow sent, the reservoir | 🧪 | Firmware offset taken from the kernel driver | kernel driver, lnleakshield |
 | LEAKSHIELD `feed` sends pump speed and flow to bulk endpoint 2; refused when the device lists none, or for `--rpm` below 1000 without `--force`; warns when the status report does not show the values sent | 🧪 | | kernel driver repository, aquacomputer_leakshield-update |
 | LEAKSHIELD `feed` listens first: refused on firmware version 1, no status report or a short one; another number below 1000 only warns | 🧪 | | kernel driver |
 | aquaero, LEAKSHIELD and others: the kernel's readings in the window, in a folder named after the device | 🧪 | Never tried with the real device | |
@@ -131,7 +133,7 @@ The window shows their kernel readings, but no settings pages yet.
 | A refused control read is tried once more after 200 ms (QUADRO 1 s); a write refused with EPIPE or EAGAIN is sent once more, then read back | 🧪 | The OCTO refused none of 112 requests that overlapped the kernel driver's | acm-quadro |
 | `coldplatectl probe` asks high flow USB, aquastream XT and poweradjust 3 once for their feature report | 🧪 | | kernel driver, LibreHardwareMonitor |
 | QUADRO, high flow NEXT, farbwerk 360 and aquaero writes take the device lock the OCTO takes, so two Coldplate programs never write at once | 🧪 | | aquapx |
-| `coldplatectl probe` reports the kernel driver (in-tree or out-of-tree), hwmon chips with `pwmN_enable`, fan programs, other holders of device nodes, and a QUADRO with an aquaero | 🧪 | In-tree driver, the OCTO's hwmon chip, stand-in fan programs and holders right; out-of-tree driver and a QUADRO with an aquaero not tried. Inside the Flatpak it says it cannot see programs outside, and reads "none seen" | kernel driver repository |
+| `coldplatectl probe` reports the kernel driver (in-tree or out-of-tree), hwmon chips with `pwmN_enable`, fan programs, other holders of device nodes, and a QUADRO, OCTO or D5 NEXT with an aquaero | 🧪 | In-tree driver, the OCTO's hwmon chip, stand-in fan programs and holders right; out-of-tree driver and an aquaero not tried. Inside the Flatpak it says it cannot see programs outside, and reads "none seen" | kernel driver repository |
 | `coldplatectl probe` prints each hwmon reading's label and raw value, what kind each HID interface is, and the USB power state | 🧪 | Not run on a device yet | |
 | `coldplatectl record` writes every input report with its time into a new file, serial bytes set to zero; `--changes` prints the bytes that change. Status report serial bytes from 3 (aquaero: 7) set to zero; without them or a readable serial number it refuses | 🧪 | Not run on a device yet | kernel driver |
 | `coldplatectl` keeps the settings or names report it read before each direct write, the newest 20 of each; a copy that cannot be written stops the write unless `--no-keep` is given | 🧪 | | |

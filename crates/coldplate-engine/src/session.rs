@@ -940,6 +940,10 @@ impl Session {
         }]
     }
 
+    pub fn sees(&self, product: u16) -> bool {
+        self.seen.iter().any(|device| device.product == product)
+    }
+
     pub fn set_hotkeys_bound(&mut self, bound: bool) -> Vec<Event> {
         if self.hotkeys_bound == bound {
             return Vec::new();
