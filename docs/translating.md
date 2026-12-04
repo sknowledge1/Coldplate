@@ -313,3 +313,5 @@ i18n::set_language("de");
 
 To check a catalogue's text without setting anything:
 `i18n::catalogue("de").unwrap().get("Language")`.
+
+A line to try the checks with. This pull request is thrown away.
