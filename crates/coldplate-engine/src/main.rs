@@ -145,7 +145,12 @@ fn run(
         .or_else(coldplate_ipc::socket_path)
         .ok_or("cannot tell where to listen: XDG_RUNTIME_DIR is not set")?;
 
-    let sensors = host::discover_all(config.service.monitor);
+    let mut sensors = host::discover_all(config.service.monitor);
+    coldplate_engine::session::offered(
+        &mut sensors,
+        &config,
+        &coldplate_engine::session::saved_pages(Some(&config_path)),
+    );
     for (index, source) in config.software_sensors.iter().enumerate() {
         let Some(id) = source else {
             continue;

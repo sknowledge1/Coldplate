@@ -23,11 +23,16 @@ Tested something? See [Updating this file](#updating-this-file).
 | Flow reading and flow alarm | 🧪 | No flow sensor attached |
 | Temperatures below 0 °C | 🧪 | A software sensor at −5 °C reads back as −5 °C; no real sensor has been below 0 °C. The in-tree kernel driver reads that value as 650.36 °C ([driver issue 116](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/116)) |
 | Status reports longer than 327 bytes read alike; shorter ones named in the window, and nothing sent | 🧪 | |
-| The service only listens until a status report shows firmware 1000 or more; three odd reports in a row let the device go | 🧪 | Not tried on a device that reports another number |
+| The service only listens until a status report shows firmware 1000 or more; three odd reports in a row let the device go | ✅ | It heard 1021 and connected; settings and names reports unchanged byte for byte after a 90 s run. Not tried on a device that reports another number |
 | `coldplatectl` listens before a change and refuses a device that sends no status report, a short one, or firmware below 1000, for every device; the LEAKSHIELD's row is below | 🧪 | |
 | No override packets below firmware 1017; the window and `override` refuse one | 🧪 | |
 | A firmware change is named in the event log | 🧪 | |
 | A device of the vendor without a HID interface is named in the window and by `probe` | 🧪 | |
+| Software sensor values missing from 20 status reports in a row: an event log warning and a notification | 🧪 | This OCTO always showed the values sent |
+| A firmware other than 1020 and 1021: an event log line, a line on the System page and in `status`; `status` of the other devices names their known numbers | 🧪 | |
+| An import offer from another firmware names both numbers | 🧪 | |
+| A bulk interface that fails to open or answer for another reason than busy, permission, a missing device or an odd answer is named as such in the window | 🧪 | |
+| A device lost within 30 s of opening three times in a row: one event log line until it stays for a minute | 🧪 | |
 
 ## OCTO: settings
 
@@ -37,6 +42,7 @@ Tested something? See [Updating this file](#updating-this-file).
 | Minimum, maximum and fallback power, start boost, hold minimum | ✅ | |
 | Controller speeds (P, I, D, reset time, hysteresis) | ✅ | |
 | Names, kept after a power cut | ✅ | |
+| The service marks an unmarked fan whose name holds "pump" as a pump, so it stays one if the device loses its names | ✅ | Fan 7 got its mark when the service started; nothing was written to the device. Not tried with a fan marked as no pump |
 | Saving, so settings survive a power cut | ✅ | Twice the device still started with older settings; the service puts the profile back |
 | Saving and restoring all settings (`dump`, `restore`) | ✅ | |
 | Reading the Windows software's backup files | ✅ | |
@@ -102,6 +108,8 @@ The window shows their kernel readings, but no settings pages yet.
 | LEAKSHIELD `feed` sends pump speed and flow to bulk endpoint 2; refused when the device lists none, or for `--rpm` below 1000 without `--force` | 🧪 | | kernel driver repository, aquacomputer_leakshield-update |
 | LEAKSHIELD `feed` listens first: refused on firmware version 1, no status report or a short one; another number below 1000 only warns | 🧪 | | kernel driver |
 | aquaero, LEAKSHIELD and others: the kernel's readings in the window | 🧪 | Never tried with the real device | |
+| QUADRO, aquaero and high flow NEXT flow from the kernel also in l/h, as `…/flowN`; the old `…/fanN` listed only while something uses it | 🧪 | Never tried with the real device | kernel driver |
+| high flow NEXT power from the kernel without the external sensor: no reading, where it was 4294.97 W | 🧪 | Never tried with the real device | aqdctl |
 | Settings pages in the window for these devices | 🚧 | The service handles one OCTO for now | |
 
 ## All devices

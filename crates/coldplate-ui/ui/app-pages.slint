@@ -863,6 +863,11 @@ export component OtherDevicePage inherits Rectangle {
                 color: Theme.text-dim;
                 text: @tr("No Linux driver has taken this device, so its sensors cannot be read. The report of the command below says why and what helps.");
             }
+
+            if root.device.note != "": Label {
+                color: Theme.text-dim;
+                text: root.device.note;
+            }
         }
 
         Panel {

@@ -13,7 +13,7 @@ export component SystemPage inherits Rectangle {
     property <string> export-title;
     property <string> export-comment;
     property <length> label-width: Math.max(150px, firmware-label.preferred-width + 16px, hardware-label.preferred-width + 16px, description-label.preferred-width + 16px);
-    property <length> second-label-width: Math.max(150px, serial-label.preferred-width + 16px, supply-label.preferred-width + 16px);
+    property <length> second-label-width: Math.max(150px, serial-label.preferred-width + 16px, supply-label.preferred-width + 16px, total-power-label.preferred-width + 16px);
     property <length> inner-width: root.width - 2 * Theme.page-margin - 30px;
     property <length> value-width: Math.clamp(root.inner-width - root.label-width - root.second-label-width - 100px, 80px, 300px);
 
@@ -45,6 +45,21 @@ export component SystemPage inherits Rectangle {
                 }
             }
 
+            if Octo.firmware-tested != "": HorizontalLayout {
+                alignment: start;
+                Rectangle {
+                    width: root.label-width;
+                }
+
+                Label {
+                    width: root.value-width;
+                    color: Theme.text-dim;
+                    // i18n: under the device's firmware version, shown only for a version Coldplate does not know; {0} lists version numbers such as "1021"
+                    text: @tr("Coldplate was tested on firmware {0}.", Octo.firmware-tested);
+                    wrap: word-wrap;
+                }
+            }
+
             HorizontalLayout {
                 alignment: start;
                 height: 20px;
@@ -66,6 +81,24 @@ export component SystemPage inherits Rectangle {
 
                 Label {
                     text: Octo.supply;
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                height: 20px;
+                Rectangle {
+                    width: root.label-width + root.value-width;
+                }
+
+                total-power-label := Label {
+                    width: root.second-label-width;
+                    // i18n: label; the power that all fan outputs of the device draw together follows, in watts
+                    text: @tr("Power of all fans");
+                }
+
+                Label {
+                    text: Octo.total-power;
                 }
             }
 
@@ -291,6 +324,13 @@ export component SystemPage inherits Rectangle {
                         Label {
                             text: Octo.import-offer.firmware;
                         }
+                    }
+
+                    if Octo.import-offer.other-firmware: Label {
+                        color: Theme.text-dim;
+                        // i18n: {0} is the firmware version a backup file was made on, {1} the one the connected device runs
+                        text: @tr("Made on firmware {0}; this OCTO runs {1}.", Octo.import-offer.firmware, Octo.firmware);
+                        wrap: word-wrap;
                     }
 
                     HorizontalLayout {

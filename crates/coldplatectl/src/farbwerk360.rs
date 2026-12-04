@@ -7,10 +7,11 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 use coldplate_device::farbwerk360::{Farbwerk360, SAVE_DELAY};
 use coldplate_proto::farbwerk360::{Controller, Difference, Setting, Settings};
+use coldplate_proto::versions;
 
 use crate::{
-    Access, CommandResult, Keep, STATUS_TIMEOUT, before_write_notice, keep_before_write, print,
-    save_after, save_file,
+    Access, CommandResult, Keep, STATUS_TIMEOUT, before_write_notice, firmware_note,
+    keep_before_write, print, save_after, save_file,
 };
 
 const UNTESTED: &str = "Coldplate's farbwerk 360 support is not yet tested on real hardware.\n";
@@ -108,9 +109,10 @@ fn status() -> CommandResult {
     let mut text = String::new();
     writeln!(
         text,
-        "farbwerk 360 on {}, firmware {}",
+        "farbwerk 360 on {}, firmware {}{}",
         device.path().display(),
-        status.firmware
+        status.firmware,
+        firmware_note(&versions::FARBWERK_360, status.firmware)
     )?;
     for (index, sensor) in status.temperatures.iter().enumerate() {
         if let Some(temperature) = sensor {

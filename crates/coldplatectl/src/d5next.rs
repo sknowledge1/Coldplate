@@ -8,8 +8,9 @@ use clap::Subcommand;
 use coldplate_device::d5next::D5Next;
 use coldplate_i18n::trf;
 use coldplate_proto::d5next::{Channel, Settings, Status};
+use coldplate_proto::versions;
 
-use crate::{CommandResult, STATUS_TIMEOUT, print, save_file};
+use crate::{CommandResult, STATUS_TIMEOUT, firmware_note, print, save_file};
 
 #[derive(Subcommand)]
 pub enum Command {
@@ -70,9 +71,10 @@ fn status() -> CommandResult {
     let mut text = String::new();
     writeln!(
         text,
-        "D5 NEXT on {}, firmware {}",
+        "D5 NEXT on {}, firmware {}{}",
         device.path().display(),
-        status.firmware
+        status.firmware,
+        firmware_note(&versions::D5_NEXT, status.firmware)
     )?;
     if let Some(coolant) = status.coolant_centidegrees {
         writeln!(text, "Coolant:           {:>7} °C", centi(coolant))?;

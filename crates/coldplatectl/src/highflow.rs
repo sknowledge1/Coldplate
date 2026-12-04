@@ -12,14 +12,15 @@ use clap::Subcommand;
 use coldplate_device::highflow::{HighFlow, SAVE_DELAY};
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_proto::highflow::{
-    Alarms, Difference, FIRMWARE_REPORTED, NameSlot, Names, STATUS_REPORT_ID, Setting, Settings,
-    Status, alarms_firing_at_once,
+    Alarms, Difference, NameSlot, Names, STATUS_REPORT_ID, Setting, Settings, Status,
+    alarms_firing_at_once,
 };
+use coldplate_proto::versions;
 
 use crate::{
     Access, CommandResult, Keep, STATUS_FILE, STATUS_TIMEOUT, aquabus_address_warning,
-    before_write_notice, keep_before_write, own_dump, print, refuse_foreign_bytes, save_after,
-    save_file, unknown_bytes,
+    before_write_notice, firmware_note, keep_before_write, own_dump, print, refuse_foreign_bytes,
+    save_after, save_file, unknown_bytes,
 };
 
 const UNTESTED: &str = "Note: Coldplate's high flow NEXT support is not yet tested on real \
@@ -247,16 +248,13 @@ fn status() -> CommandResult {
     };
 
     let mut text = String::new();
-    write!(
+    writeln!(
         text,
-        "high flow NEXT on {}, firmware {}",
+        "high flow NEXT on {}, firmware {}{}",
         device.path().display(),
-        status.firmware
+        status.firmware,
+        firmware_note(&versions::HIGH_FLOW_NEXT, status.firmware)
     )?;
-    if status.firmware != FIRMWARE_REPORTED {
-        write!(text, " (aqdctl's work was done on {FIRMWARE_REPORTED})")?;
-    }
-    text.push('\n');
     writeln!(
         text,
         "Flow:                  {}",

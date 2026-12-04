@@ -38,6 +38,10 @@ export struct FanLive {
     source-value: string,
     no-speed: bool,
     boosting: bool,
+    on-fallback: bool,
+    fallback-power: int,
+    waiting: bool,
+    waiting-power: int,
     input-offset: int,
     output-offset: int,
     output-scale: int,
@@ -100,6 +104,7 @@ export struct ImportOffer {
     firmware: string,
     made-with: string,
     other-device: bool,
+    other-firmware: bool,
     lowers: string,
     alarms: string,
 }
@@ -333,6 +338,7 @@ export struct OtherDevice {
     serial: string,
     kernel-driver: bool,
     unreachable: bool,
+    note: string,
 }
 
 export global App {
@@ -371,6 +377,7 @@ export global Octo {
     callback allow-access();
     in property <string> serial;
     in property <string> firmware;
+    in property <string> firmware-tested;
     in property <string> hardware;
 
     in property <[FanLive]> fans-live;

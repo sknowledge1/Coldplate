@@ -48,6 +48,9 @@ const LOOK_INTERVAL: Duration = Duration::from_secs(5);
 const CHOICE_INTERVAL: Duration = Duration::from_secs(1);
 const DESKTOP_INTERVAL: Duration = Duration::from_millis(200);
 const CLIENT_QUEUE: usize = 1024;
+const DROPPED_SOON: Duration = Duration::from_secs(30);
+const DROPPED_IN_A_ROW: u8 = 3;
+const STAYED: Duration = Duration::from_secs(60);
 
 pub enum Command {
     Joined {
@@ -246,6 +249,61 @@ struct Listen {
     silent: u8,
 }
 
+#[derive(Default)]
+struct Dropouts {
+    opened: Option<Instant>,
+    soon: u8,
+    quiet: bool,
+    held: Option<String>,
+}
+
+enum Lost {
+    Say,
+    Dropping,
+    Quiet,
+}
+
+impl Dropouts {
+    fn opened(&mut self, now: Instant, line: String) -> Option<String> {
+        self.opened = Some(now);
+        if self.quiet {
+            self.held = Some(line);
+            None
+        } else {
+            Some(line)
+        }
+    }
+
+    fn lost(&mut self, now: Instant) -> Lost {
+        let soon = self
+            .opened
+            .take()
+            .is_some_and(|opened| now.saturating_duration_since(opened) < DROPPED_SOON);
+        self.soon = if soon { self.soon.saturating_add(1) } else { 0 };
+        self.held = None;
+        if self.quiet {
+            Lost::Quiet
+        } else if self.soon >= DROPPED_IN_A_ROW {
+            self.quiet = true;
+            Lost::Dropping
+        } else {
+            Lost::Say
+        }
+    }
+
+    fn stayed(&mut self, now: Instant) -> Option<String> {
+        let stayed = self
+            .opened
+            .is_some_and(|opened| now.saturating_duration_since(opened) >= STAYED);
+        if !self.quiet || !stayed {
+            return None;
+        }
+        self.quiet = false;
+        self.soon = 0;
+        self.held.take()
+    }
+}
+
 struct Refused {
     node: PathBuf,
     heard: Option<u16>,
@@ -260,8 +318,8 @@ impl OctoPort {
             return Ok(None);
         }
         let octo = Octo::open_read_write(node)?;
-        let bulk = OctoBulk::open(node)?;
-        let info = bulk.query()?;
+        let bulk = OctoBulk::open(node).map_err(bulk_silent)?;
+        let info = bulk.query().map_err(bulk_silent)?;
         let carried = hidraw::list(USB_VENDOR_ID)
             .ok()
             .and_then(|found| {
@@ -349,6 +407,7 @@ pub struct Service {
     other_identity_noted: bool,
     identity_dropping: bool,
     identity_losses: u8,
+    dropouts: Dropouts,
     keys: Option<Keys>,
     work_from: Instant,
     audio: Option<(Capture, Audio)>,
@@ -434,6 +493,7 @@ impl Service {
             other_identity_noted: false,
             identity_dropping: false,
             identity_losses: 0,
+            dropouts: Dropouts::default(),
             keys: None,
             work_from: now,
             audio: None,
@@ -766,10 +826,13 @@ impl Service {
                     ));
                 }
                 // i18n: a line of the event log; {0} is "…" and the last three digits of a serial number, {1} a version
-                self.session.note(&trf(
+                let line = trf(
                     "OCTO {0} connected (firmware {1})",
                     &[&end_of(&info.serial), &info.firmware],
-                ));
+                );
+                if let Some(line) = self.dropouts.opened(now, line) {
+                    self.session.note(&line);
+                }
                 if self.octo_node.as_ref() != Some(&port.node) {
                     self.octo_node = Some(port.node.clone());
                     self.rediscover_due = true;
@@ -837,8 +900,16 @@ impl Service {
     }
 
     fn lose_device(&mut self, why: &dyn std::fmt::Display) {
-        // i18n: a line of the event log; {0} says why the device is gone
-        self.session.note(&trf("Lost the OCTO: {0}", &[why]));
+        match self.dropouts.lost(Instant::now()) {
+            // i18n: a line of the event log; {0} says why the device is gone
+            Lost::Say => self.session.note(&trf("Lost the OCTO: {0}", &[why])),
+            // i18n: a line of the event log; {0} says why the device is gone, as after "Lost the OCTO:"
+            Lost::Dropping => self.session.note(&trf(
+                "The OCTO keeps dropping out: {0}. Coldplate keeps trying, and notes it connected again once it stays for a minute.",
+                &[why],
+            )),
+            Lost::Quiet => {}
+        }
         self.port = None;
         self.next_connect = Instant::now() + RECONNECT_INTERVAL;
         self.next_host_sample = Instant::now() + HOST_INTERVAL;
@@ -856,6 +927,9 @@ impl Service {
             {
                 self.last_status = Instant::now();
                 self.sample(Some(&report));
+                if let Some(line) = self.dropouts.stayed(self.last_status) {
+                    self.session.note(&line);
+                }
                 if self.session.take_reopen() {
                     self.reopen();
                 }
@@ -1005,6 +1079,7 @@ impl Service {
         if let Some(node) = own {
             self.host.retain(|sensor| !sensor.on_hidraw(&node));
         }
+        self.session.offer(&mut self.host);
         if let Some((capture, audio)) = &self.audio {
             self.host
                 .extend(crate::host::audio_sensors(audio, &capture.levels));
@@ -1176,6 +1251,23 @@ pub struct SocketFile(pub PathBuf);
 impl Drop for SocketFile {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.0);
+    }
+}
+
+fn bulk_silent(error: io::Error) -> io::Error {
+    match error.kind() {
+        io::ErrorKind::ResourceBusy
+        | io::ErrorKind::PermissionDenied
+        | io::ErrorKind::NotFound
+        | io::ErrorKind::InvalidData => error,
+        kind => io::Error::new(
+            kind,
+            // i18n: why the OCTO cannot be used; {0} is the system's error message
+            trf(
+                "its bulk USB interface, which takes software sensor values, does not answer ({0})",
+                &[&error],
+            ),
+        ),
     }
 }
 

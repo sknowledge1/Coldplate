@@ -90,7 +90,7 @@ pub fn look(
     Some((seen, worth_keeping))
 }
 
-fn leader(settings: &Settings, fan: Fan) -> Option<(Fan, FanMode)> {
+pub fn leader(settings: &Settings, fan: Fan) -> Option<(Fan, FanMode)> {
     let mut fan = fan;
     for _ in 0..=Fan::COUNT {
         match settings.mode(fan) {

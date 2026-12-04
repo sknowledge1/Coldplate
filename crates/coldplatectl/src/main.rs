@@ -482,6 +482,12 @@ fn only_reads(look: &package::Look) -> String {
     )
 }
 
+fn firmware_note(known: &versions::Known, firmware: u16) -> String {
+    known
+        .note(firmware)
+        .map_or_else(String::new, |note| format!(" {note}"))
+}
+
 fn print(text: &str) -> CommandResult {
     match io::stdout().lock().write_all(text.as_bytes()) {
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Err(OutputClosed.into()),
@@ -710,9 +716,10 @@ fn status() -> CommandResult {
     let mut text = String::new();
     writeln!(
         text,
-        "OCTO on {}, firmware {}",
+        "OCTO on {}, firmware {}{}",
         device.path().display(),
-        status.firmware
+        status.firmware,
+        firmware_note(&versions::OCTO, status.firmware)
     )?;
     if let Look::Not(not) = look {
         // i18n: printed by coldplatectl status; {0} says why Coldplate sends the device nothing

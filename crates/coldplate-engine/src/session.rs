@@ -61,6 +61,7 @@ const FOREIGN_NOTE_GAP: Duration = Duration::from_secs(60);
 const REFRESH_TRIES: u8 = 3;
 const VIRTUAL_LIMIT: f64 = 9.0e15;
 const SOFTWARE_SOURCE_FIRST: i32 = 5;
+const NOT_TAKEN_AFTER: u8 = 20;
 
 pub trait Port {
     fn read_settings(&mut self) -> Result<Settings, DeviceError>;
@@ -134,6 +135,10 @@ pub struct Session {
     problems_noted: HashSet<(PathBuf, std::mem::Discriminant<ProblemKind>)>,
     listening: Listening,
     overrides_held_noted: bool,
+    sent_software: [bool; SoftwareSensor::COUNT],
+    not_taken: [u8; SoftwareSensor::COUNT],
+    not_taken_noted: bool,
+    flow_uses_noted: HashSet<(String, String)>,
     history: VecDeque<Sample>,
     save_at: Option<Instant>,
     save_owed: Option<SaveOwed>,
@@ -319,6 +324,89 @@ fn renamed_sensors(config: &Config, hardware: &[HostSensorInfo]) -> Option<(Conf
     (any || play_changed).then_some((changed, play_changed))
 }
 
+pub fn saved_pages(config_path: Option<&std::path::Path>) -> Vec<serde_json::Value> {
+    let text = config_path
+        .and_then(|path| fs::read_to_string(path.with_file_name("pages.json")).ok())
+        .unwrap_or_default();
+    match serde_json::from_str::<serde_json::Value>(&text) {
+        Ok(serde_json::Value::Object(mut file)) => match file.remove("pages") {
+            Some(serde_json::Value::Array(pages)) => pages,
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
+fn uses_of(config: &Config, pages: &[serde_json::Value], id: &str) -> Vec<String> {
+    let used = |saved: &str| {
+        saved.strip_prefix("host/").unwrap_or(saved) == id
+            || crate::host::renamed(saved, &[id]).is_some()
+    };
+    let mut places = Vec::new();
+    for (index, saved) in config.software_sensors.iter().enumerate() {
+        if saved.as_deref().is_some_and(used) {
+            // i18n: where a value is used, in a line of the event log; {0} is a number
+            places.push(trf("Software sensor {0}", &[&(index + 1)]));
+        }
+    }
+    for log in &config.logs {
+        if log.values.iter().any(|saved| used(saved)) {
+            // i18n: where a value is used, in a line of the event log; {0} is the name of a data log
+            places.push(trf("The log {0}", &[&in_quotes(&log.name)]));
+        }
+    }
+    for export in &config.exports {
+        if export.values.iter().any(|saved| used(saved)) {
+            // i18n: where a value is used, in a line of the event log; {0} is the name of an export
+            places.push(trf("The export {0}", &[&in_quotes(&export.name)]));
+        }
+    }
+    let found = std::cell::Cell::new(false);
+    let mut play = serde_json::to_value(&config.play).unwrap_or_default();
+    crate::host::rename_in_json(&mut play, &|saved| {
+        found.set(found.get() || used(saved));
+        None
+    });
+    if found.get() {
+        // i18n: where a value is used, in a line of the event log: virtual sensors, output actions or global profiles
+        places.push(tr("The automation"));
+    }
+    for page in pages {
+        let found = std::cell::Cell::new(false);
+        crate::host::rename_in_json(&mut page.clone(), &|saved| {
+            found.set(found.get() || used(saved));
+            None
+        });
+        if found.get() {
+            let name = page
+                .get("name")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default();
+            places.push(if name.is_empty() {
+                // i18n: where a value is used, in a line of the event log
+                tr("An overview page")
+            } else {
+                // i18n: where a value is used, in a line of the event log; {0} is the name of an overview page
+                trf("The overview page {0}", &[&in_quotes(name)])
+            });
+        }
+    }
+    places
+}
+
+pub fn offered(
+    host: &mut Vec<crate::host::HostSensor>,
+    config: &Config,
+    pages: &[serde_json::Value],
+) {
+    let ids: Vec<String> = host.iter().map(|sensor| sensor.id.clone()).collect();
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    host.retain(|sensor| {
+        crate::host::flow_of(&sensor.id, &ids).is_none()
+            || !uses_of(config, pages, &sensor.id).is_empty()
+    });
+}
+
 fn plain_number(value: f64) -> String {
     let text = format!("{value:.2}");
     text.trim_end_matches('0').trim_end_matches('.').to_string()
@@ -437,6 +525,10 @@ impl Session {
             problems_noted: HashSet::new(),
             listening: Listening::default(),
             overrides_held_noted: false,
+            sent_software: [false; SoftwareSensor::COUNT],
+            not_taken: [0; SoftwareSensor::COUNT],
+            not_taken_noted: false,
+            flow_uses_noted: HashSet::new(),
             config,
             config_path,
             newer_settings: None,
@@ -480,7 +572,47 @@ impl Session {
             web_told: None,
         };
         session.remember_software_units(Instant::now());
+        session.note_flow_uses();
         session
+    }
+
+    fn flows_in_hardware(&self) -> Vec<(HostSensorInfo, HostSensorInfo)> {
+        let ids: Vec<&str> = self
+            .hardware
+            .iter()
+            .map(|sensor| sensor.id.as_str())
+            .collect();
+        self.hardware
+            .iter()
+            .filter_map(|old| {
+                let flow = crate::host::flow_of(&old.id, &ids)?;
+                let flow = self.hardware.iter().find(|sensor| sensor.id == flow)?;
+                Some((old.clone(), flow.clone()))
+            })
+            .collect()
+    }
+
+    fn note_flow_uses(&mut self) {
+        let pages = saved_pages(self.config_path.as_deref());
+        for (old, flow) in self.flows_in_hardware() {
+            for place in uses_of(&self.config, &pages, &old.id) {
+                if self.flow_uses_noted.insert((place.clone(), old.id.clone())) {
+                    // i18n: a line of the event log; {0} says where: a software sensor, a log, an export or the automation; {1} and {2} are names of values of the computer
+                    let line = trf(
+                        "{0} uses {1}, a flow in tenths of l/h read as rpm. {2} is the same flow in l/h; choose that instead.",
+                        &[&place, &in_quotes(&old.name), &in_quotes(&flow.name)],
+                    );
+                    self.events.note(&line);
+                }
+            }
+        }
+    }
+
+    fn unused_flow_listed(&self) -> bool {
+        let pages = saved_pages(self.config_path.as_deref());
+        self.flows_in_hardware()
+            .iter()
+            .any(|(old, _)| uses_of(&self.config, &pages, &old.id).is_empty())
     }
 
     fn starting_inputs(inputs: &[InputValue], state: &State) -> Vec<f64> {
@@ -607,6 +739,14 @@ impl Session {
         self.config.service.start_delay
     }
 
+    pub fn offer(&self, host: &mut Vec<crate::host::HostSensor>) {
+        offered(
+            host,
+            &self.config,
+            &saved_pages(self.config_path.as_deref()),
+        );
+    }
+
     pub fn take_rediscover(&mut self) -> bool {
         std::mem::take(&mut self.rediscover)
     }
@@ -637,6 +777,7 @@ impl Session {
                 Err(message) => self.events.note(&message),
             }
         }
+        self.note_flow_uses();
         let mut changed = self.sensors_changed();
         changed.extend(events);
         changed
@@ -816,7 +957,10 @@ impl Session {
     fn commit(&mut self, changed: Config) -> Result<Config, String> {
         let previous = std::mem::replace(&mut self.config, changed);
         match self.save_config() {
-            Ok(()) => Ok(previous),
+            Ok(()) => {
+                self.rediscover |= self.unused_flow_listed();
+                Ok(previous)
+            }
             Err(message) => {
                 self.config = previous;
                 Err(message)
@@ -2520,6 +2664,9 @@ impl Session {
         self.problems_noted.clear();
         self.listening = Listening::default();
         self.overrides_held_noted = false;
+        self.sent_software = [false; SoftwareSensor::COUNT];
+        self.not_taken = [0; SoftwareSensor::COUNT];
+        self.not_taken_noted = false;
         self.device = Some(Device {
             info,
             settings,
@@ -2540,6 +2687,8 @@ impl Session {
     pub fn disconnected(&mut self) -> Vec<Event> {
         let device = self.device.take();
         self.reopen = false;
+        self.sent_software = [false; SoftwareSensor::COUNT];
+        self.not_taken = [0; SoftwareSensor::COUNT];
         if let (Some(due), Some(device)) = (self.save_at.take(), device) {
             self.save_owed = Some(SaveOwed {
                 serial: device.info.serial,
@@ -2794,6 +2943,7 @@ impl Session {
         };
         let serial = device.info.serial.clone();
         let mut last = self.state.stored.devices.get(&serial).cloned();
+        let kept_firmware = last.as_ref().map(|last| last.firmware);
         let Some((seen, keep)) =
             guard::look(&mut last, &mut self.restart_pending, status, &|checksum| {
                 device.written.contains(&checksum)
@@ -2846,10 +2996,57 @@ impl Session {
                 &[&from, &to],
             ));
         }
+        if kept_firmware != Some(status.firmware) && !versions::OCTO.knows(status.firmware) {
+            // i18n: a line of the event log; {0} lists firmware version numbers such as "1021", {1} is a firmware version number
+            self.events.note(&trf(
+                "Coldplate was tested on firmware {0}; this OCTO runs {1}. Its settings layout was checked and fits.",
+                &[&versions::OCTO.tested_text(), &status.firmware],
+            ));
+        }
         if seen.other_settings {
             events.extend(self.compare_with_profile(seen, status, port, now));
         }
         Ok(events)
+    }
+
+    fn watch_taken(&mut self, status: &Status) {
+        for ((count, sent), shown) in self
+            .not_taken
+            .iter_mut()
+            .zip(self.sent_software)
+            .zip(&status.software_sensors)
+        {
+            *count = if sent && shown.is_none() {
+                count.saturating_add(1)
+            } else {
+                0
+            };
+        }
+        if self.not_taken_noted || self.not_taken.iter().all(|count| *count < NOT_TAKEN_AFTER) {
+            return;
+        }
+        self.not_taken_noted = true;
+        let sensors: Vec<String> = (1..=SoftwareSensor::COUNT)
+            .zip(self.not_taken)
+            .filter(|(_, count)| *count >= NOT_TAKEN_AFTER)
+            .map(|(number, _)| number.to_string())
+            .collect();
+        // i18n: a line of the event log; {0} is a number of status reports, about one a second; {1} lists software sensor numbers such as "1, 4"
+        let line = trf(
+            "The last {0} status reports of the OCTO show no value for software sensors Coldplate sends values to ({1}). Fans that follow them run at fallback power.",
+            &[&NOT_TAKEN_AFTER, &sensors.join(", ")],
+        );
+        self.events
+            .note_as(coldplate_ipc::Category::Warning.name(), &line);
+        self.doer.notify(&Note {
+            source: "device-state",
+            // i18n: the title of a notification
+            title: &tr("The OCTO does not take software sensor values"),
+            text: &line,
+            category: coldplate_ipc::Category::Warning,
+            marked: false,
+            shown: Shown::Stays,
+        });
     }
 
     fn read_again(&mut self, port: &mut dyn Port) -> Result<Vec<Event>, DeviceError> {
@@ -3863,11 +4060,18 @@ impl Session {
         if let (Some(port), Some(status)) = (port.as_deref_mut(), status.as_ref()) {
             watched = self.watch_device(status, port, now)?;
         }
+        if let (Some(status), true) = (status.as_ref(), port.is_some() && self.device.is_some()) {
+            self.watch_taken(status);
+        }
+        let mut sent = [false; SoftwareSensor::COUNT];
         if let Some(port) = port.as_deref_mut()
             && self.feeds_software_sensors()
         {
-            port.send_software_sensors(&self.software_sensor_values(&device_host))?;
+            let values = self.software_sensor_values(&device_host);
+            port.send_software_sensors(&values)?;
+            sent = values.map(|value| value.is_some());
         }
+        self.sent_software = sent;
         if let (Some(port), Some(status), true) =
             (port.as_deref_mut(), status.as_ref(), self.device.is_some())
         {
@@ -5071,6 +5275,39 @@ mod tests {
     }
 
     #[test]
+    fn software_sensor_values_the_status_report_never_shows_are_noted_and_nothing_more_is_written()
+    {
+        let mut f = fixture();
+        feed(&mut f, 1, "hwmon/cpu/temp1");
+        let written = f.port.log.clone();
+        let mut status = Status::parse(&before_restart()).unwrap();
+        status.software_sensors = [None; SoftwareSensor::COUNT];
+        let report = status.to_report();
+        let samples = 2 * u64::from(NOT_TAKEN_AFTER);
+        for second in 0..samples {
+            sample_report(&mut f, 1 + second, &later(&report, second as u32, None));
+            let noted = usize::from(second >= u64::from(NOT_TAKEN_AFTER));
+            assert_eq!(f.done.borrow().len(), noted, "after sample {second}");
+        }
+        assert_eq!(f.port.log, written);
+        assert!(f.port.overrides.is_empty());
+        assert_eq!(f.port.sent.len() as u64, samples);
+        assert!(f.port.sent.iter().all(|sent| sent[0].is_some()));
+        assert!(
+            f.port
+                .sent
+                .iter()
+                .all(|sent| sent.iter().skip(1).all(Option::is_none))
+        );
+        let done = f.done.borrow();
+        assert!(done[0].starts_with("notify Warning stays from device-state"));
+        assert!(
+            done[0].contains("Coldplate sends values to (1)."),
+            "{done:?}"
+        );
+    }
+
+    #[test]
     fn software_sensors_are_fed_while_a_log_is_being_read() {
         use std::os::unix::ffi::OsStrExt;
 
@@ -5217,6 +5454,39 @@ mod tests {
         assert_eq!(scaled(10_000, Unit::Fahrenheit, 1.0, 12.0), celsius(4444));
         assert_eq!(scaled(30_000, Unit::Kelvin, 1.0, 0.0), celsius(2685));
         assert_eq!(scaled(0, Unit::Kelvin, 1.0, 0.0), celsius(-27315));
+    }
+
+    #[test]
+    fn a_kernel_flow_in_tenths_is_sent_as_flow_and_its_rpm_value_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let chip = dir.path().join("hwmon0");
+        fs::create_dir_all(&chip).unwrap();
+        for (file, text) in [
+            ("name", "quadro\n"),
+            ("fan5_input", "1500\n"),
+            ("fan5_label", "Flow speed [dL/h]\n"),
+            ("power1_input", "4294967235\n"),
+        ] {
+            fs::write(chip.join(file), text).unwrap();
+        }
+        let roots = crate::host::Roots {
+            block: dir.path().join("block"),
+            net: dir.path().join("net"),
+            board: None,
+        };
+        let sensors = crate::host::discover_in(dir.path(), &roots);
+        let sensor = |id: &str| sensors.iter().find(|sensor| sensor.id == id).unwrap();
+        let sent = |id: &str| {
+            let sensor = sensor(id);
+            software_sensor_value(sensor.read().unwrap(), sensor.unit, SensorScaling::NONE)
+        };
+        assert_eq!(sensor("hwmon/quadro/flow5").read().unwrap(), 15_000);
+        assert_eq!(sent("hwmon/quadro/flow5"), SoftwareSensorValue::Flow(1500));
+        assert_eq!(sent("hwmon/quadro/fan5"), SoftwareSensorValue::Rpm(1500));
+        assert!(
+            sensor("hwmon/quadro/power1").read().is_err(),
+            "an error number read as unsigned feeds nothing"
+        );
     }
 
     #[test]

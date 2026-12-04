@@ -16,7 +16,7 @@ use coldplate_ipc::i18n::tr;
 use coldplate_ipc::{
     Accounts, Action, Category, ControlKind, DeviceInfo, Event, HostSensorInfo, InputControl,
     InputValue, LogSet, MailAccount, MqttAccount, OutputAction, Power, Press, ProblemKind, Request,
-    Unit, VirtualSensor,
+    SeenDevice, Unit, VirtualSensor,
 };
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::octo::{
@@ -378,6 +378,20 @@ fn host_sensors() -> Vec<HostSensorInfo> {
     .collect()
 }
 
+fn other_devices() -> Vec<SeenDevice> {
+    let product = coldplate_proto::leakshield::USB_PRODUCT_ID;
+    vec![SeenDevice {
+        product,
+        name: coldplate_proto::devices::shown_name(product, ""),
+        kind: coldplate_proto::devices::lookup(product)
+            .map_or_else(String::new, |known| tr(known.kind)),
+        serial: "00000-00002".into(),
+        supported: false,
+        kernel_driver: true,
+        unreachable: false,
+    }]
+}
+
 const FACTORY_LED_RECORDS: [&str; CONTROLLERS_PER_STRIP] = [
     "00000f030000ffff0f19000003e80164000003e801ff0032006400000000000000000000000000000000000000000000ffff0000ffff0000ffff0000ffff0000ffff0000ffff",
     "000f0f080000ffff0f19000003e80164000003e801ff0019002800140000000000000000000000000000000000000000000f03e7ffff00feffff0000ffff0000ffff0000ffff",
@@ -652,6 +666,7 @@ impl Device {
                 },
             )
             .expect("the made-up device answers");
+        session.set_seen(other_devices());
         let mut device = Self {
             session,
             hardware,

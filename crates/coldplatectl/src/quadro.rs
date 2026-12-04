@@ -13,12 +13,12 @@ use coldplate_proto::quadro::{
     Difference, Fan, NameSlot, Names, PumpRisk, STATUS_REPORT_ID, Setting, Settings, Status,
     pump_risk,
 };
-use coldplate_proto::{aquaero, devices};
+use coldplate_proto::{aquaero, devices, versions};
 
 use crate::{
     Access, CommandResult, Keep, STATUS_FILE, STATUS_TIMEOUT, aquabus_address_warning,
-    before_write_notice, keep_before_write, own_dump, print, refuse_foreign_bytes, save_after,
-    save_file, unknown_bytes,
+    before_write_notice, firmware_note, keep_before_write, own_dump, print, refuse_foreign_bytes,
+    save_after, save_file, unknown_bytes,
 };
 
 const UNTESTED: &str = "Note: Coldplate's QUADRO support is not yet tested on real hardware.\n";
@@ -164,9 +164,10 @@ fn status() -> CommandResult {
     let mut text = String::new();
     writeln!(
         text,
-        "QUADRO on {}, firmware {}",
+        "QUADRO on {}, firmware {}{}",
         device.path().display(),
-        status.firmware
+        status.firmware,
+        firmware_note(&versions::QUADRO, status.firmware)
     )?;
     for (index, sensor) in status.temperatures.iter().enumerate() {
         if let Some(temperature) = sensor {

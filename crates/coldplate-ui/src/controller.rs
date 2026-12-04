@@ -28,8 +28,9 @@ use coldplate_ipc::{
     SensorScaling, SettingChange, Unit, hex, is_pump,
 };
 use coldplate_proto::octo::{
-    Coolant, Fan, FanMode, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN, NameSlot, Names,
-    Setting, Settings, SoftwareSensor, Status, TemperatureSensor, is_alarm_setting,
+    Coolant, CurvePoint, Fan, FanMode, FanStatus, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN,
+    NameSlot, Names, Setting, Settings, SoftwareSensor, Status, TemperatureSensor,
+    is_alarm_setting,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -1458,6 +1459,48 @@ impl Controller {
         fans::source_reading(self.latest()?, raw)
     }
 
+    fn fallback_now(&self, settings: &Settings, fan: Fan) -> Option<i32> {
+        let (leader, mode) = guard::leader(settings, fan)?;
+        let source = settings.get(Setting::Source(leader));
+        let waits_for_value = matches!(mode, FanMode::TargetTemperature | FanMode::Curve)
+            && matches!(source, 0..=3 | 5..=20)
+            && self.source_raw(source).is_none()
+            && !(leader == fan && self.source_unfed(source));
+        waits_for_value.then(|| settings.get(Setting::FallbackPower(leader)))
+    }
+
+    fn waiting_power(&self, settings: &Settings, fan: Fan, measured: &FanStatus) -> Option<i32> {
+        let get = |setting: Setting| settings.get(setting);
+        let source = get(Setting::Source(fan));
+        if settings.mode(fan) != FanMode::Curve || !matches!(source, 0..=3 | 5..=20) {
+            return None;
+        }
+        let value = i32::from(self.source_raw(source)?);
+        let degrees = |hundredths: i32| hundredths as f32 / 100.0;
+        let points: Vec<(f32, f32)> = CurvePoint::all()
+            .map(|point| {
+                (
+                    degrees(get(Setting::CurveTemperature(fan, point))),
+                    degrees(get(Setting::CurvePower(fan, point))),
+                )
+            })
+            .collect();
+        let neutral = measured.input_offset == 0
+            && measured.output_offset == 0
+            && measured.output_scale == 1000;
+        let waits = neutral
+            && measured.controller_centipercent == 0
+            && value < get(Setting::StartupTemperature(fan))
+            && crate::firmware::on_curve(&points, degrees(value)) > 0.0;
+        waits.then(|| {
+            if get(Setting::HoldMinimumPower(fan)) == 0 {
+                0
+            } else {
+                get(Setting::MinimumPower(fan))
+            }
+        })
+    }
+
     fn source_value(&self, raw: i32) -> String {
         match usize::try_from(raw) {
             Ok(index @ 5..=20) => SoftwareSensor::new(index - 5)
@@ -1556,6 +1599,12 @@ impl Controller {
         };
         octo.set_serial(device.serial.as_str().into());
         octo.set_firmware(device.firmware.to_string().into());
+        let known = &coldplate_proto::versions::OCTO;
+        octo.set_firmware_tested(if known.knows(device.firmware) {
+            "".into()
+        } else {
+            known.tested_text().into()
+        });
         octo.set_hardware(device.hardware.to_string().into());
 
         let fans: Vec<FanConfig> = Fan::all()
@@ -1779,6 +1828,8 @@ impl Controller {
             let live: Vec<FanLive> = Fan::all()
                 .map(|fan| {
                     let measured = status.fans[fan.index()];
+                    let fallback = self.fallback_now(settings, fan);
+                    let waiting = self.waiting_power(settings, fan, &measured);
                     FanLive {
                         rpm: i32::from(measured.rpm),
                         output: i32::from(measured.power_centipercent),
@@ -1789,6 +1840,10 @@ impl Controller {
                         source_value: self.source_value(settings.get(Setting::Source(fan))).into(),
                         no_speed: measured.no_speed,
                         boosting: measured.boosting,
+                        on_fallback: fallback.is_some(),
+                        fallback_power: fallback.unwrap_or_default(),
+                        waiting: waiting.is_some(),
+                        waiting_power: waiting.unwrap_or_default(),
                         input_offset: i32::from(measured.input_offset),
                         output_offset: i32::from(measured.output_offset),
                         output_scale: i32::from(measured.output_scale),

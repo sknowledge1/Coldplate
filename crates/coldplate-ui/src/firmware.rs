@@ -137,7 +137,7 @@ pub struct Firmware {
     alarms_seen: u16,
 }
 
-fn on_curve(points: &[(f32, f32)], at: f32) -> f32 {
+pub(crate) fn on_curve(points: &[(f32, f32)], at: f32) -> f32 {
     let (Some(first), Some(last)) = (points.first(), points.last()) else {
         return 0.0;
     };
