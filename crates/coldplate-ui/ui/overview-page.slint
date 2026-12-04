@@ -1,6 +1,6 @@
 import { Theme, Card } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, FocusRing, KeyFocus, TextField } from "widgets.slint";
+import { Button, FocusRing, KeyFocus, SelectableText, TextField } from "widgets.slint";
 import { PropList } from "props.slint";
 import { PageElement, Pages, Data } from "state.slint";
 import { ValueTree } from "value-tree.slint";
@@ -441,8 +441,9 @@ export component OverviewPage inherits Rectangle {
         }
     }
 
-    if Pages.elements.length == 0 && !Pages.editing && !root.shown-on-desktop: Text {
+    if Pages.elements.length == 0 && !Pages.editing && !root.shown-on-desktop: SelectableText {
         width: parent.width;
+        height: self.preferred-height;
         text: @tr("This page is empty. Unlock it with the lock next to its name to add elements.");
         font-size: 15px;
         color: Card.text-disabled;
@@ -454,7 +455,7 @@ export component OverviewPage inherits Rectangle {
         alignment: center;
         spacing: 14px;
         padding: 40px;
-        desktop-notice := Text {
+        desktop-notice := SelectableText {
             text: @tr("This page is shown on the desktop. Take it off the desktop to see and arrange it here.");
             font-size: 15px;
             color: Theme.text-dim;
@@ -704,7 +705,7 @@ export component OverviewPage inherits Rectangle {
         if Pages.selected-count == 0: VerticalLayout {
             padding: 12px;
             spacing: 8px;
-            Text {
+            SelectableText {
                 text: @tr("Edit Page");
                 font-size: 15px;
                 color: Theme.text;
@@ -713,7 +714,7 @@ export component OverviewPage inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 height: 25px;
-                Text {
+                SelectableText {
                     text: @tr("Name");
                     font-size: 12px;
                     color: Theme.text;
@@ -799,13 +800,13 @@ export component OverviewPage inherits Rectangle {
                 background: Theme.line;
             }
 
-            Text {
+            SelectableText {
                 text: @tr("Add an Element");
                 font-size: 13px;
                 color: Theme.text;
             }
 
-            Text {
+            SelectableText {
                 text: @tr("Choose how a value is shown, then press + next to the value.");
                 font-size: 11px;
                 color: Theme.text-dim;
@@ -917,7 +918,7 @@ export component OverviewPage inherits Rectangle {
                 }
             }
 
-            Text {
+            SelectableText {
                 text: @tr("Or something that shows no value:");
                 font-size: 11px;
                 color: Theme.text-dim;
@@ -976,7 +977,7 @@ export component OverviewPage inherits Rectangle {
                 }
             }
 
-            Text {
+            SelectableText {
                 text: @tr("Elements written in layout code come with imported page files and become drawings of these kinds.");
                 font-size: 11px;
                 color: Theme.text-dim;
@@ -992,7 +993,7 @@ export component OverviewPage inherits Rectangle {
             padding: 12px;
             spacing: 8px;
             HorizontalLayout {
-                Text {
+                SelectableText {
                     // i18n: how many elements of an overview page are selected; shown for two or more
                     text: Pages.selected-count > 1 ? @tr("{n} element" | "{n} elements" % Pages.selected-count) : Pages.selected-kind;
                     font-size: 15px;
@@ -1069,7 +1070,7 @@ export component OverviewPage inherits Rectangle {
             if Pages.selected-bound && Pages.selected-count == 1: HorizontalLayout {
                 spacing: 8px;
                 height: 25px;
-                Text {
+                SelectableText {
                     // i18n: label; the name of the value the selected element shows follows it
                     text: @tr("Shows");
                     font-size: 12px;
@@ -1113,7 +1114,7 @@ export component OverviewPage inherits Rectangle {
                     }
                 }
             }
-            if !Pages.picking && Pages.selected-count > 1: Text {
+            if !Pages.picking && Pages.selected-count > 1: SelectableText {
                 text: @tr("Drag to move them together, or use the arrow keys. Settings are shown for one element at a time.");
                 font-size: 12px;
                 color: Theme.text-dim;
