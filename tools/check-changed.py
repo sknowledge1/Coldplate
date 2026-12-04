@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Runs the checks for what changed, and only those.
 
-    tools/check-changed.py [REF] [--list]
+    tools/check-changed.py [REF] [--list | --jobs]
 
-Uncommitted and untracked files count. A changed crate brings the lints and
+--jobs prints which jobs of the CI workflow the change needs, and runs
+nothing. Uncommitted and untracked files count. A changed crate brings the lints and
 tests of every crate that uses it; lang/ counts as coldplate-i18n, and
 Cargo.toml, Cargo.lock or clippy.toml bring every crate. fuzz/ and the
 code it reads bring the lints of the fuzz targets. Cargo runs in the
@@ -20,6 +21,8 @@ ROOT = Path(__file__).resolve().parent.parent
 EVERY_CRATE = {"Cargo.toml", "Cargo.lock", "clippy.toml", "rust-toolchain.toml", "rust-toolchain"}
 FUZZ = ROOT / "fuzz" / "Cargo.toml"
 FUZZ_ALSO = ("fuzz/", "crates/coldplate-ui/src/pages/")
+EVERY_JOB = {".github/workflows/ci.yml", "tools/check-changed.py"}
+NO_RUST = ("docs/", ".github/", "packaging/", "tools/")
 
 
 def git(*arguments):
@@ -138,10 +141,29 @@ def plan(files):
     return touched, affected, commands
 
 
+def jobs(files):
+    everything = bool(EVERY_JOB & set(files))
+    rust = any(not file.endswith(".md") and not file.startswith(NO_RUST) for file in files)
+    return {
+        "rust": everything or rust,
+        "texts": everything or rust or "tools/extract-texts.py" in files,
+        "docs": everything
+        or any(file.endswith(".md") for file in files)
+        or bool({"tools/lint-docs.py", "tools/lint-changelog.py"} & set(files)),
+        "packaging": everything
+        or "rust-toolchain.toml" in files
+        or any(file.startswith(("packaging/", "tools/")) for file in files),
+        "workflows": everything
+        or "tools/zizmor.sh" in files
+        or any(file.startswith(".github/") for file in files),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description="Runs the checks for what changed, and only those.")
     parser.add_argument("ref", nargs="?", help="compare with the merge base with this; origin/main if left out")
     parser.add_argument("--list", action="store_true", help="print the commands and run nothing")
+    parser.add_argument("--jobs", action="store_true", help="print the CI jobs the change needs and run nothing")
     arguments = parser.parse_args()
 
     try:
@@ -149,6 +171,10 @@ def main():
     except subprocess.CalledProcessError as error:
         print(f"check-changed: git failed: {error.stderr.strip()}", file=sys.stderr)
         return 2
+    if arguments.jobs:
+        for name, needed in jobs(files).items():
+            print(f"{name}={'true' if needed else 'false'}")
+        return 0
     touched, affected, commands = plan(files)
     print(f"{len(files)} files changed")
     if affected:
