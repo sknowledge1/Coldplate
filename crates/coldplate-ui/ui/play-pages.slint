@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, KeyFocus, PlotPath, Slider, TextField } from "widgets.slint";
+import { Button, KeyFocus, PlotPath, SelectableText, Slider, TextField } from "widgets.slint";
 import { PropList } from "props.slint";
 import { Play, BlockRow, ItemRow } from "state.slint";
 import { ValueTree } from "value-tree.slint";
@@ -41,9 +41,11 @@ export component InputValuesPage inherits Rectangle {
                 height: 86px;
                 background: Theme.panel;
                 border-radius: Theme.radius;
-                Text {
+                SelectableText {
                     x: 12px;
                     y: 8px;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
                     text: @tr("Current Value");
                     font-size: 13px;
                     color: Theme.text;
@@ -63,9 +65,10 @@ export component InputValuesPage inherits Rectangle {
                     }
                 }
 
-                Text {
+                SelectableText {
                     x: input-slider.x + input-slider.width + 16px;
                     y: 40px;
+                    width: self.preferred-width;
                     height: 28px;
                     text: Play.input-text;
                     font-size: 18px;
@@ -467,7 +470,7 @@ component BlockEditor inherits Rectangle {
         background: Theme.panel;
         border-radius: Theme.radius;
         property <length> file-x: add-item.x - 8px - Math.max(import-item.width, export-item.width);
-        if root.items.length == 0: Text {
+        if root.items.length == 0: SelectableText {
             x: 12px;
             width: parent.file-x - 22px;
             text: root.empty-text;
@@ -780,7 +783,7 @@ component BlockEditor inherits Rectangle {
                 alignment: start;
                 for entry[index] in Play.block-kinds: VerticalLayout {
                     spacing: 4px;
-                    if entry.group != "": Text {
+                    if entry.group != "": SelectableText {
                         text: entry.group;
                         font-size: 13px;
                         font-weight: 600;
@@ -856,13 +859,13 @@ component BlockEditor inherits Rectangle {
         if root.side == 2: VerticalLayout {
             padding: 12px;
             spacing: 6px;
-            Text {
+            SelectableText {
                 text: Play.block-title;
                 font-size: 14px;
                 color: Theme.text;
             }
 
-            Text {
+            SelectableText {
                 text: Play.block-description;
                 font-size: 11px;
                 color: Theme.text-dim;
@@ -886,7 +889,7 @@ component BlockEditor inherits Rectangle {
             padding: 12px;
             spacing: 6px;
             HorizontalLayout {
-                Text {
+                SelectableText {
                     text: @tr("Choose a Value");
                     font-size: 14px;
                     color: Theme.text;
@@ -953,9 +956,11 @@ export component GlobalProfilesPage inherits Rectangle {
             height: Math.min(94px + self.tiles-height + profile-list.needed, root.height * 0.64);
             background: Theme.panel;
             border-radius: Theme.radius;
-            Text {
+            SelectableText {
                 x: 12px;
                 y: 8px;
+                width: self.preferred-width;
+                height: self.preferred-height;
                 text: @tr("Profile Settings");
                 font-size: 14px;
                 color: Theme.text;
@@ -1076,9 +1081,11 @@ export component GlobalProfilesPage inherits Rectangle {
         Rectangle {
             background: Theme.panel;
             border-radius: Theme.radius;
-            Text {
+            SelectableText {
                 x: 12px;
                 y: 8px;
+                width: self.preferred-width;
+                height: self.preferred-height;
                 // i18n: heading: the conditions that make a global profile the active one
                 text: @tr("Rules");
                 font-size: 14px;
@@ -1103,7 +1110,7 @@ export component GlobalProfilesPage inherits Rectangle {
                 height: parent.height - 42px;
                 spacing: 6px;
                 HorizontalLayout {
-                    Text {
+                    SelectableText {
                         text: @tr("Choose the value the condition looks at");
                         font-size: 12px;
                         color: Theme.text;
@@ -1138,9 +1145,11 @@ export component HotkeysPage inherits Rectangle {
         Rectangle {
             background: Theme.panel;
             border-radius: Theme.radius;
-            Text {
+            SelectableText {
                 x: 12px;
                 y: 8px;
+                width: self.preferred-width;
+                height: self.preferred-height;
                 text: @tr("Hotkeys");
                 font-size: 14px;
                 color: Theme.text;

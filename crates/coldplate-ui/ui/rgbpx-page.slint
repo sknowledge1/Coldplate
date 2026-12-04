@@ -1,10 +1,10 @@
 import { Theme } from "theme.slint";
-import { Toggle, Slider, Button, PageScroll, Numbers, FocusRing } from "widgets.slint";
+import { Toggle, Slider, Button, PageScroll, Numbers, FocusRing, SelectableText } from "widgets.slint";
 import { PropList } from "props.slint";
 import { ValueTree } from "value-tree.slint";
 import { Octo, LedBar } from "state.slint";
 
-component Label inherits Text {
+component Label inherits SelectableText {
     font-size: 12px;
     color: Theme.text;
     vertical-alignment: center;

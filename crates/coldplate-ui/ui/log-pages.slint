@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, DialogKeys, FocusRing, KeyFocus, ListKeys, TextField } from "widgets.slint";
+import { Button, DialogKeys, FocusRing, KeyFocus, ListKeys, SelectableText, TextField } from "widgets.slint";
 import { PropList } from "props.slint";
 import { Data, ItemRow, LogLine } from "state.slint";
 import { PrimView } from "elements.slint";
@@ -67,8 +67,9 @@ export component ItemList inherits Rectangle {
         y: 0px;
         height: 30px;
         background: Theme.panel-header;
-        Text {
+        SelectableText {
             x: 12px;
+            width: self.preferred-width;
             height: parent.height;
             text: root.title;
             font-size: 14px;
@@ -105,10 +106,11 @@ export component ItemList inherits Rectangle {
         }
     }
 
-    if root.items.length == 0: Text {
+    if root.items.length == 0: SelectableText {
         x: 12px;
         y: 40px;
         width: parent.width - 24px;
+        height: self.preferred-height;
         text: root.empty-text;
         font-size: 12px;
         color: Theme.text-dim;
@@ -257,9 +259,11 @@ export component LogSettingsPage inherits Rectangle {
             Rectangle {
                 background: Theme.panel;
                 border-radius: Theme.radius;
-                Text {
+                SelectableText {
                     x: 12px;
                     y: 8px;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
                     text: @tr("Data Sources");
                     font-size: 13px;
                     color: Theme.text;
@@ -331,15 +335,6 @@ component PickList inherits Rectangle {
     property <int> count: root.lines.length > 0 ? root.lines.length : root.items.length;
     accessible-role: list;
     accessible-delegate-focus: Math.max(0, pick-keys.cursor);
-    if root.count == 0: Text {
-        x: 10px;
-        y: 8px;
-        width: parent.width - 20px;
-        text: root.empty-text;
-        font-size: 11px;
-        color: Theme.text-dim;
-        wrap: word-wrap;
-    }
     pick-flick := Flickable {
         interactive: true;
         content-height: root.count * 38px;
@@ -417,6 +412,17 @@ component PickList inherits Rectangle {
         }
     }
 
+    if root.count == 0: SelectableText {
+        x: 10px;
+        y: 8px;
+        width: parent.width - 20px;
+        height: self.preferred-height;
+        text: root.empty-text;
+        font-size: 11px;
+        color: Theme.text-dim;
+        wrap: word-wrap;
+    }
+
     pick-keys := ListKeys {
         count: root.count;
         selected: root.selected;
@@ -443,8 +449,10 @@ export component AnalyzePage inherits Rectangle {
         height: 50px;
         background: Theme.panel;
         border-radius: Theme.radius;
-        Text {
+        SelectableText {
             x: 12px;
+            width: parent.width - 24px;
+            height: parent.height;
             text: @tr("Nothing is logged yet.\nMake a data log under Log Settings.");
             font-size: 12px;
             color: Theme.text;
@@ -839,10 +847,11 @@ export component AnalyzePage inherits Rectangle {
             if root.tab == 3: Rectangle {
                 y: 36px;
                 height: parent.height - 40px;
-                chart-note := Text {
+                chart-note := SelectableText {
                     x: 14px;
                     y: 0px;
                     width: parent.width - 28px;
+                    height: self.preferred-height;
                     // i18n: "Log chart" is the element the editor of an overview page offers for it
                     text: @tr("A saved chart keeps its series with the stretch each reads, their looks, the setup of the chart and its axes, and the lines and notes put on it. Loading it reads the data again. Saved charts can be put on overview pages as \"Log chart\".");
                     font-size: 11px;
@@ -968,10 +977,11 @@ export component AnalyzePage inherits Rectangle {
             border-color: Theme.frame;
             accessible-role: groupbox;
             accessible-label: Data.question;
-            question-text := Text {
+            question-text := SelectableText {
                 x: 20px;
                 y: 20px;
                 width: parent.width - 40px;
+                height: self.preferred-height;
                 text: Data.question;
                 font-size: 13px;
                 color: Theme.text;
@@ -1059,9 +1069,11 @@ export component ExportPage inherits Rectangle {
             Rectangle {
                 background: Theme.panel;
                 border-radius: Theme.radius;
-                Text {
+                SelectableText {
                     x: 12px;
                     y: 8px;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
                     text: @tr("Data Sources");
                     font-size: 13px;
                     color: Theme.text;

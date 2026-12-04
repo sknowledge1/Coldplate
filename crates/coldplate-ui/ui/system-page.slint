@@ -1,8 +1,8 @@
 import { Theme } from "theme.slint";
-import { Panel, Button, PageScroll, TextField } from "widgets.slint";
+import { Panel, Button, PageScroll, TextField, SelectableText } from "widgets.slint";
 import { Octo } from "state.slint";
 
-component Label inherits Text {
+component Label inherits SelectableText {
     font-size: 12px;
     color: Theme.text;
     vertical-alignment: center;
@@ -163,7 +163,7 @@ export component SystemPage inherits Rectangle {
                 export-form := VerticalLayout {
                     padding: 10px;
                     spacing: 8px;
-                    Text {
+                    SelectableText {
                         // i18n: heading of the part of the page that asks what an exported file of settings is called
                         text: @tr("Export Settings");
                         font-size: 14px;
@@ -253,7 +253,7 @@ export component SystemPage inherits Rectangle {
                 import-form := VerticalLayout {
                     padding: 10px;
                     spacing: 8px;
-                    Text {
+                    SelectableText {
                         // i18n: heading of the part of the page that shows a backup file before it is imported
                         text: @tr("Import Device Data");
                         font-size: 14px;

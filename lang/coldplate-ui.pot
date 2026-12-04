@@ -1472,7 +1472,7 @@ msgid "Coldplate is in maintenance mode."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Coldplate is independent Linux fan and pump control for compatible Aqua Computer hardware. It is not made, endorsed or supported by Aqua Computer GmbH & Co. KG. Aqua Computer and OCTO are their trademarks."
+msgid "Coldplate is independent Linux fan and pump control for compatible Aqua Computer hardware. It is not made, endorsed or supported by Aqua Computer GmbH & Co. KG."
 msgstr ""
 
 #. a line of the event log; {0} is "AppImage" or "Flatpak"
@@ -4384,10 +4384,6 @@ msgstr ""
 msgid "Not"
 msgstr ""
 
-#: crates/coldplate-ui/ui/app-pages.slint
-msgid "Not available yet: RGBpx effects that follow sound or the screen. Left out on purpose: firmware updates, resetting a device to factory defaults."
-msgstr ""
-
 #. beside a fan's controller source when it is the flow sensor; 10 l/h as 1 °C: a flow of 10 l/h compares as a temperature of 1 °C
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -6404,10 +6400,6 @@ msgstr ""
 #. coldplatectl quadro status; {0} is the voltage of the 12 V supply, such as " 12.05". Keep the spaces: they line the values up
 #: crates/coldplatectl/src/quadro.rs
 msgid "Supply:            {0} V"
-msgstr ""
-
-#: crates/coldplate-ui/ui/app-pages.slint
-msgid "Supported device: OCTO fan controller over USB."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs

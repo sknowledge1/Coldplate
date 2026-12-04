@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, DialogKeys, IconButton, KeyFocus, NavHeader, NavItem, Numbers, TextLimit, TypedNumber, Units } from "widgets.slint";
+import { Button, DialogKeys, IconButton, KeyFocus, NavHeader, NavItem, Numbers, SelectableText, TextLimit, TypedNumber, Units } from "widgets.slint";
 import { FansPage } from "fans-page.slint";
 import { SensorsPage } from "sensors-page.slint";
 import { AlarmsPage } from "alarms-page.slint";
@@ -62,7 +62,7 @@ component EmptyState inherits Rectangle {
         alignment: center;
         spacing: 12px;
         padding: 16px;
-        Text {
+        SelectableText {
             text: root.text;
             font-size: 15px;
             color: Theme.text-disabled;
@@ -79,7 +79,7 @@ component EmptyState inherits Rectangle {
                 }
             }
         }
-        if root.note != "": Text {
+        if root.note != "": SelectableText {
             text: root.note;
             font-size: 13px;
             color: Theme.text-disabled;
@@ -176,7 +176,7 @@ component ModuleOff inherits Rectangle {
                 padding: 12px;
                 padding-left: 14px;
                 spacing: 8px;
-                Text {
+                SelectableText {
                     text: root.text;
                     font-size: 14px;
                     font-weight: 600;
@@ -184,7 +184,7 @@ component ModuleOff inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                Text {
+                SelectableText {
                     text: @tr("Switch them on in the service settings, or end maintenance mode.");
                     font-size: 12px;
                     color: Theme.on-warning;
@@ -697,7 +697,7 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                    Text {
+                    SelectableText {
                         text: "Coldplate \{root.version}";
                         font-size: 11px;
                         color: Theme.text-disabled;
@@ -829,7 +829,7 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        Text {
+                        SelectableText {
                             text: @tr("Coldplate is in maintenance mode.");
                             font-size: 12px;
                             color: Theme.on-warning;
@@ -946,7 +946,7 @@ export component AppWindow inherits Window {
                         width: parent.width - 24px;
                         height: parent.height - 16px;
                         spacing: 2px;
-                        notice-title := Text {
+                        notice-title := SelectableText {
                             text: App.notice-kind == 1 ? @tr("Readings exported") : App.notice-kind == 2 ? @tr("Zoom") : @tr("Screenshot");
                             font-size: 13px;
                             font-weight: 600;
@@ -978,7 +978,7 @@ export component AppWindow inherits Window {
                         height: parent.height - 16px;
                         spacing: 6px;
                         HorizontalLayout {
-                            Text {
+                            SelectableText {
                                 // i18n: the heading of a note that a new version of Coldplate is downloaded
                                 text: @tr("Update Downloaded");
                                 font-size: 13px;
@@ -995,7 +995,7 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        Text {
+                        SelectableText {
                             text: Updates.toast;
                             font-size: 12px;
                             color: Theme.notice-text;
@@ -1037,7 +1037,7 @@ export component AppWindow inherits Window {
                         width: parent.width - 24px;
                         spacing: 6px;
                         HorizontalLayout {
-                            Text {
+                            SelectableText {
                                 // i18n: the heading of a note that the desktop shows no tray icon for Coldplate
                                 text: @tr("No Tray Icon");
                                 font-size: 13px;
@@ -1054,7 +1054,7 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        Text {
+                        SelectableText {
                             text: App.tray-note;
                             font-size: 12px;
                             color: Theme.notice-text;
@@ -1079,7 +1079,7 @@ export component AppWindow inherits Window {
                         height: parent.height - 16px;
                         spacing: 6px;
                         HorizontalLayout {
-                            star-heading := Text {
+                            star-heading := SelectableText {
                                 // i18n: the heading of a note shown once, after Coldplate was used on five days
                                 text: @tr("Is Coldplate Working Well for You?");
                                 font-size: 13px;
@@ -1096,7 +1096,7 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        Text {
+                        SelectableText {
                             // i18n: stars are GitHub's way to bookmark and recommend a project
                             text: @tr("If so, a star on GitHub helps other Linux users find it. Coldplate asks only this once.");
                             font-size: 12px;
@@ -1138,7 +1138,7 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        Text {
+                        SelectableText {
                             text: Octo.changed-notice;
                             font-size: 12px;
                             color: Theme.notice-text;
@@ -1225,7 +1225,7 @@ export component AppWindow inherits Window {
                         alarm-layout := VerticalLayout {
                             padding: 18px;
                             spacing: 10px;
-                            alarm-heading := Text {
+                            alarm-heading := SelectableText {
                                 text: Octo.alarm-question-kind == 1
                                     // i18n: the heading of a question before a device profile is switched; the reasons follow
                                     ? @tr("This profile would act on the signal output at once.")
@@ -1243,7 +1243,7 @@ export component AppWindow inherits Window {
                                 wrap: word-wrap;
                             }
 
-                            Text {
+                            SelectableText {
                                 text: Octo.alarm-question;
                                 font-size: 12px;
                                 color: Theme.warning;
@@ -1303,7 +1303,7 @@ export component AppWindow inherits Window {
                         ask-layout := VerticalLayout {
                             padding: 18px;
                             spacing: 14px;
-                            Text {
+                            SelectableText {
                                 text: Updates.question;
                                 font-size: 13px;
                                 color: Theme.text;
@@ -1354,7 +1354,7 @@ export component AppWindow inherits Window {
             choice-layout := VerticalLayout {
                 padding: 18px;
                 spacing: 14px;
-                Text {
+                SelectableText {
                     text: Choice.heading;
                     font-size: 15px;
                     font-weight: 600;
@@ -1362,7 +1362,7 @@ export component AppWindow inherits Window {
                     wrap: word-wrap;
                 }
 
-                Text {
+                SelectableText {
                     text: Choice.text;
                     font-size: 13px;
                     color: Theme.text;
