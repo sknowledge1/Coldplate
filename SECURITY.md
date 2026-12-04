@@ -13,6 +13,14 @@ Leave out serial numbers and other personal details.
 
 Only the latest release gets fixes.
 
+## How a fix lands
+
+A problem that exposes a secret, or lets someone else change a device, is
+fixed in the advisory's private fork. The fix and the advisory become
+public with the release that carries it.
+
+Any other fix is an ordinary pull request.
+
 ## In scope
 
 - Writes to a device, and the rules that keep a pump running.
