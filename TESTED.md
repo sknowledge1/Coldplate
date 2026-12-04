@@ -182,6 +182,7 @@ The window shows their kernel readings, but no settings pages yet.
 | Alert actions wait the alert delay (15 s, set on the Service page) after each service start | 🧪 | Unit tests |
 | Rules: a comparison's hysteresis and release delay; "When no rule holds" can keep the active profile | 🧪 | Settings looked at in a demo run |
 | Blocks: rate limit and hysteresis | 🧪 | Looked at in a demo run |
+| Virtual sensor files of the Windows software imported: blocks, settings, wires, unit, clock sources | 🧪 | Read back from files the Windows software wrote in a VM, where each block was compared on test inputs; no file from a real setup tried |
 | A data source set to give no value: the virtual sensor on it sends its software sensor nothing while the source is missing | 🧪 | Unit test; looked at in a demo run |
 | Values for the time since the service started, since waking, and whether the OCTO is open | 🧪 | |
 | `coldplatectl profile`, `input`, `hotkey`, `values` and `service` through the running service | 🧪 | Tried against a stand-in socket |

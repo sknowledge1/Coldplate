@@ -650,6 +650,8 @@ export global Play {
     callback delete-item(kind: int);
     callback export-item(kind: int);
     callback import-item(kind: int);
+    in property <string> notice;
+    callback dismiss-notice();
     callback run-action();
 
     in property <[BlockRow]> blocks;

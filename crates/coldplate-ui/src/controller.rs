@@ -585,6 +585,8 @@ impl Controller {
             .play_selection_changed());
         connect!(c, play, on_add_item, |this, kind| this.add_item(kind));
         connect!(c, play, on_delete_item, |this, kind| this.delete_item(kind));
+        connect!(c, play, on_dismiss_notice, |this| this
+            .dismiss_play_notice());
         connect!(c, play, on_run_action, |this| this.run_action());
         connect!(c, play, on_add_block, |this, kind| this.add_block(kind));
         connect!(c, play, on_select_block, |this, id| this.select_block(id));

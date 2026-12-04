@@ -1333,6 +1333,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/overview-page.slint
+#: crates/coldplate-ui/ui/play-pages.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Close"
 msgstr ""
@@ -3172,7 +3173,9 @@ msgstr ""
 
 #. after a page file was read; {0} is what there is to say about it,
 #. one or more remarks with "; " between them
+#. also after a virtual sensor file was read
 #: crates/coldplate-ui/src/pages/page_import.rs
+#: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "Imported. {0}."
 msgstr ""
 
@@ -6773,6 +6776,10 @@ msgstr ""
 msgid "The file is not a page file: {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/pages/sensor_import.rs
+msgid "The file is not a virtual sensor file."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "The file is not an Coldplate page."
 msgstr ""
@@ -9278,6 +9285,11 @@ msgstr ""
 msgid "{0} is out of range: at most {1} can be sent"
 msgstr ""
 
+#. {0} and {1} are units, such as "°F" and "°C"
+#: crates/coldplate-ui/src/pages/sensor_import.rs
+msgid "{0} is shown as {1}, so the number goes on unchanged"
+msgstr ""
+
 #. {0} is a file name, {1} a version number
 #: crates/coldplate-ui/src/update.rs
 msgid "{0} is signed for another version than {1}. The update was refused."
@@ -9437,6 +9449,18 @@ msgstr ""
 msgid "{0}: {1}, output {2}"
 msgstr ""
 
+#: crates/coldplate-ui/src/pages/sensor_import.rs
+msgid "{n} block is of a kind or setting Coldplate does not have and was left out; inputs wired to it get no value"
+msgid_plural "{n} blocks are of a kind or setting Coldplate does not have and were left out; inputs wired to them get no value"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/coldplate-ui/src/pages/sensor_import.rs
+msgid "{n} block, a low pass over 2 s or less or a trend over exactly 2 s, works out its result differently in the Windows software and was left out; inputs wired to it get no value"
+msgid_plural "{n} blocks, low passes over 2 s or less or trends over exactly 2 s, work out their result differently in the Windows software and were left out; inputs wired to them get no value"
+msgstr[0] ""
+msgstr[1] ""
+
 #. coldplatectl restore and diff, before one line per byte such as "0x1a3: 40 -> 00"; {n} is a count of bytes
 #: crates/coldplatectl/src/main.rs
 msgid "{n} byte outside the known settings differs:"
@@ -9447,6 +9471,12 @@ msgstr[1] ""
 #: crates/coldplate-ui/src/pages/page_import.rs
 msgid "{n} control has to be given one of its input value's controls in its settings"
 msgid_plural "{n} controls have to be given one of their input value's controls in their settings"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/coldplate-ui/src/pages/sensor_import.rs
+msgid "{n} data source reads a value this computer does not have; choose one in its settings"
+msgid_plural "{n} data sources read values this computer does not have; choose them in their settings"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -9508,9 +9538,21 @@ msgid_plural "{n} saved chart elements have no chart yet; choose one in their se
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/coldplate-ui/src/pages/sensor_import.rs
+msgid "{n} setting cannot be read and takes its preset"
+msgid_plural "{n} settings cannot be read and take their presets"
+msgstr[0] ""
+msgstr[1] ""
+
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "{n} value"
 msgid_plural "{n} values"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/coldplate-ui/src/pages/sensor_import.rs
+msgid "{n} wire joins pins Coldplate cannot place and was left out; the input it led to keeps its preset"
+msgid_plural "{n} wires join pins Coldplate cannot place and were left out; the inputs they led to keep their preset"
 msgstr[0] ""
 msgstr[1] ""
 
