@@ -2243,9 +2243,10 @@ msgctxt "renderer"
 msgid "Drawing"
 msgstr ""
 
-#. a note under the switch for drives on the Service page
+#. a note under the switch for drives on the Service page; drivetemp is the name of a
+#. kernel driver, kept as it is
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "Drive temperatures are read every second."
+msgid "Drive temperatures are read every second. The kernel's drivetemp documentation says such reads can keep some hard disks from going to sleep."
 msgstr ""
 
 #: crates/coldplate-engine/src/host.rs
