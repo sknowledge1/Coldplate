@@ -519,6 +519,11 @@ msgstr ""
 msgid "Address"
 msgstr ""
 
+#. a screen reader's name for the box with the address of Coldplate's page on GitHub
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Address of the Project Page"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Adds the device's starting page at the end of the list of overview pages and keeps the pages that are there. A device Coldplate has seen before need not be plugged in."
 msgstr ""
@@ -1789,6 +1794,7 @@ msgid "Copper"
 msgstr ""
 
 #. a button: store a fan output's settings into the other device profiles
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Copy"
@@ -4325,6 +4331,11 @@ msgstr ""
 #. read out for a fan's controller source that is shown with a red frame
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "No value comes from this source."
+msgstr ""
+
+#. shown on the Help page when "Open Project Page" found no web browser; the address follows below
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "No web browser could be opened. The project page is at this address:"
 msgstr ""
 
 #. what an output action does: nothing

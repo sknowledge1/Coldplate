@@ -1904,7 +1904,18 @@ impl Controller {
     }
 
     pub(super) fn open_project_page(&mut self) {
-        crate::update::open(env!("CARGO_PKG_REPOSITORY"));
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        window.global::<crate::App>().set_unopened_page("".into());
+        let weak = window.as_weak();
+        crate::update::open_or(env!("CARGO_PKG_REPOSITORY"), move || {
+            let _ = weak.upgrade_in_event_loop(|window| {
+                window
+                    .global::<crate::App>()
+                    .set_unopened_page(env!("CARGO_PKG_REPOSITORY").into());
+            });
+        });
     }
 
     pub fn set_installation(&mut self, installation: &Installation) {
