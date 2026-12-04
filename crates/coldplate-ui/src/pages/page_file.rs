@@ -81,13 +81,13 @@ pub fn connection(value: &str) -> String {
     format!("coldplate:0:{value}")
 }
 
-struct Writer {
-    out: String,
-    depth: usize,
+pub(super) struct Writer {
+    pub(super) out: String,
+    pub(super) depth: usize,
 }
 
 impl Writer {
-    fn line(&mut self, text: &str) {
+    pub(super) fn line(&mut self, text: &str) {
         for _ in 0..self.depth {
             self.out.push_str("  ");
         }
@@ -95,17 +95,17 @@ impl Writer {
         self.out.push_str("\r\n");
     }
 
-    fn open(&mut self, tag: &str) {
+    pub(super) fn open(&mut self, tag: &str) {
         self.line(&format!("<{tag}>"));
         self.depth += 1;
     }
 
-    fn close(&mut self, tag: &str) {
+    pub(super) fn close(&mut self, tag: &str) {
         self.depth -= 1;
         self.line(&format!("</{tag}>"));
     }
 
-    fn value(&mut self, tag: &str, value: &str) {
+    pub(super) fn value(&mut self, tag: &str, value: &str) {
         if value.is_empty() {
             self.line(&format!("<{tag} />"));
         } else {
@@ -113,7 +113,7 @@ impl Writer {
         }
     }
 
-    fn flag(&mut self, tag: &str, on: bool) {
+    pub(super) fn flag(&mut self, tag: &str, on: bool) {
         self.value(tag, if on { "true" } else { "false" });
     }
 
