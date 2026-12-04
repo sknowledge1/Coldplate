@@ -1091,6 +1091,11 @@ msgstr ""
 msgid "Cannot delete the log's data: {0}"
 msgstr ""
 
+#. {0} is the name of a file, {1} why it was not written, a sentence of its own
+#: crates/coldplate-ui/src/files.rs
+msgid "Cannot export {0}: {1}"
+msgstr ""
+
 #. {0} is the name of a file, {1} what is wrong with it, a sentence of its own
 #: crates/coldplate-ui/src/files.rs
 msgid "Cannot import {0}: {1}"
@@ -2508,6 +2513,12 @@ msgstr ""
 #: crates/coldplate-engine/src/session.rs
 msgid "Export {0} writes again."
 msgstr ""
+
+#: crates/coldplate-ui/src/pages/sensor_import.rs
+msgid "Exported. In the Windows software, choose the value of {n} data source again."
+msgid_plural "Exported. In the Windows software, choose the values of {n} data sources again."
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/log-pages.slint
@@ -6823,6 +6834,11 @@ msgstr ""
 msgid "The OCTO's status report still does not show the checksum of the settings saved {0} s ago. They may not survive a power cut."
 msgstr ""
 
+#. {0} is the name of a block or the title of its kind, such as "Hysteresis"
+#: crates/coldplate-ui/src/pages/sensor_import.rs
+msgid "The Windows software has no block like {0}."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "The accounts are not set up sensibly."
 msgstr ""
@@ -8281,6 +8297,11 @@ msgstr ""
 msgid "Virtual sensor files"
 msgstr ""
 
+#. a kind of file in a file dialog
+#: crates/coldplate-ui/src/files.rs
+msgid "Virtual sensor files of the Windows software"
+msgstr ""
+
 #. a value of a fan
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
@@ -8514,6 +8535,12 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Window: show page {0}"
 msgstr ""
+
+#: crates/coldplate-ui/src/pages/sensor_import.rs
+msgid "With a constant block for each number set at an input, the file would hold more than {n} block."
+msgid_plural "With a constant block for each number set at an input, the file would hold more than {n} blocks."
+msgstr[0] ""
+msgstr[1] ""
 
 #. {0} is the name of a pump output, {1} and {2} powers in percent, {3} the number of a device profile
 #: crates/coldplate-ipc/src/lib.rs
@@ -9613,6 +9640,16 @@ msgstr ""
 msgid "{0} for {1}"
 msgstr ""
 
+#. {0} is the name of a block or the title of its kind, such as "Data source"
+#: crates/coldplate-ui/src/pages/sensor_import.rs
+msgid "{0} gives its fallback value always at a fallback time of 0. A constant block does that in the Windows software."
+msgstr ""
+
+#. {0} is the name of a block or the title of its kind, such as "Data source"
+#: crates/coldplate-ui/src/pages/sensor_import.rs
+msgid "{0} gives no value when its reading is missing; the Windows software has only a fallback value."
+msgstr ""
+
 #. {0} is the title of a kind of block, such as "Addition"
 #: crates/coldplate-ipc/src/graph.rs
 msgid "{0} has more inputs than it can take."
@@ -9730,6 +9767,16 @@ msgstr ""
 #. {0} is the name of a fan; together they name one of its values
 #: crates/coldplate-ipc/src/values.rs
 msgid "{0} voltage"
+msgstr ""
+
+#. {0} is the name of a block or the title of its kind, such as "Low pass"
+#: crates/coldplate-ui/src/pages/sensor_import.rs
+msgid "{0} works out its result differently in the Windows software over 2 s or less."
+msgstr ""
+
+#. {0} is the name of a block or the title of its kind, such as "Trend"
+#: crates/coldplate-ui/src/pages/sensor_import.rs
+msgid "{0} works out its result differently in the Windows software over exactly 2 s."
 msgstr ""
 
 #. error; {0} is a list of outputs such as "output1, output3"

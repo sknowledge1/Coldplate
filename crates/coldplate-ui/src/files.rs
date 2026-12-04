@@ -200,23 +200,49 @@ async fn export_item(controller: Weak<RefCell<Controller>>, kind: i32) {
     let Some((name, text)) = exported else {
         return;
     };
-    let chosen = rfd::AsyncFileDialog::new()
+    let windows = (kind == 1)
+        .then(|| {
+            controller
+                .upgrade()
+                .and_then(|controller| controller.borrow().sensor_file_export())
+        })
+        .flatten();
+    let mut dialog = rfd::AsyncFileDialog::new()
         .set_title(if kind == 1 {
             tr("Export Virtual Sensor")
         } else {
             tr("Export Output Action")
         })
         .set_file_name(name)
-        .add_filter(item_filter(kind), &["json"])
-        .save_file()
-        .await;
-    if let Some(file) = chosen
-        && let Err(error) = file.write(text.as_bytes()).await
-    {
+        .add_filter(item_filter(kind), &["json"]);
+    if windows.is_some() {
+        // i18n: a kind of file in a file dialog
+        dialog = dialog.add_filter(tr("Virtual sensor files of the Windows software"), &["xml"]);
+    }
+    let Some(file) = dialog.save_file().await else {
+        return;
+    };
+    let (text, exported) = match windows {
+        Some(windows) if file.file_name().to_lowercase().ends_with(".xml") => match windows {
+            Ok(exported) => (exported.text.clone(), Some(exported)),
+            Err(problem) => {
+                report(
+                    &controller,
+                    // i18n: {0} is the name of a file, {1} why it was not written, a sentence of its own
+                    &trf("Cannot export {0}: {1}", &[&file.file_name(), &problem]),
+                );
+                return;
+            }
+        },
+        _ => (text, None),
+    };
+    if let Err(error) = file.write(text.as_bytes()).await {
         report(
             &controller,
             &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
         );
+    } else if let (Some(exported), Some(controller)) = (exported, controller.upgrade()) {
+        controller.borrow_mut().sensor_file_exported(&exported);
     }
 }
 

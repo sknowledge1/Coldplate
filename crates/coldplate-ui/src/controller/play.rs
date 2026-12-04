@@ -1100,6 +1100,41 @@ impl Controller {
         Some((format!("{stem}.json"), text + "\n"))
     }
 
+    pub fn sensor_file_export(&self) -> Option<Result<sensor_import::ExportedSensor, String>> {
+        use ring::rand::SecureRandom as _;
+        let sensor = &self.play.sensors[self.selected_sensor()?];
+        let catalogue = &self.catalogue;
+        let title = |value: &str| {
+            catalogue
+                .iter()
+                .find(|info| info.id == value)
+                .map(|info| info.title.clone())
+        };
+        let random = ring::rand::SystemRandom::new();
+        let started = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos() as u64);
+        let mut count = 0u64;
+        let mut bytes = || {
+            let mut bytes = [0u8; 16];
+            if random.fill(&mut bytes).is_err() {
+                count += 1;
+                bytes[..8].copy_from_slice(&count.to_le_bytes());
+                bytes[8..].copy_from_slice(&started.to_le_bytes());
+            }
+            bytes
+        };
+        Some(sensor_import::export(sensor, &title, &mut bytes))
+    }
+
+    pub fn sensor_file_exported(&mut self, exported: &sensor_import::ExportedSensor) {
+        if let Some(window) = self.play_global() {
+            window
+                .global::<Play>()
+                .set_notice(exported.remarks().unwrap_or_default().into());
+        }
+    }
+
     fn import_sensor_file(&mut self, text: &str) -> Result<(), String> {
         let known = page_import::Known {
             inputs: &self.play.inputs,
