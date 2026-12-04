@@ -1,6 +1,8 @@
 # Draws every page of the window with the demo device when a pull request
 # changes the window, before and after, and keeps the pictures as an artifact
 # (tools/page-pictures.sh). A push to main draws them once and saves the cache.
+# The display is a Wayland one without a screen: under Xvfb without a window
+# manager the pictures are cut off at the right.
 name: Pictures
 
 on:
@@ -45,8 +47,7 @@ jobs:
           sudo apt-get update -o Acquire::Languages=none
           sudo apt-get install --yes --no-install-recommends \
             libfontconfig-dev libxkbcommon-dev libwayland-dev libgl-dev libudev-dev \
-            xvfb xauth mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri libegl1 libgles2 \
-            libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 libx11-xcb1
+            weston mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri libegl1 libgles2
 
       - run: rustup toolchain install
 
@@ -54,42 +55,29 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      - name: Start a Wayland display without a screen
+        run: |
+          runtime="$RUNNER_TEMP/runtime"
+          mkdir -p -m 700 "$runtime"
+          XDG_RUNTIME_DIR="$runtime" weston --backend=headless --width=2560 --height=1600 \
+            --socket=pictures > "$RUNNER_TEMP/weston.log" 2>&1 &
+          for _ in $(seq 50); do test -S "$runtime/pictures" && break; sleep 0.2; done
+          test -S "$runtime/pictures" || { cat "$RUNNER_TEMP/weston.log"; exit 1; }
+          echo "XDG_RUNTIME_DIR=$runtime" >> "$GITHUB_ENV"
+          echo "WAYLAND_DISPLAY=pictures" >> "$GITHUB_ENV"
+
       - name: Draw the pages after the change
         run: |
           cp tools/page-pictures.sh "$RUNNER_TEMP/page-pictures.sh"
           cargo build --locked -p coldplate-ui
-          if ! xvfb-run --auto-servernum "$RUNNER_TEMP/page-pictures.sh" target/debug/coldplate "$RUNNER_TEMP/pictures/after"; then
-            echo "::warning::The default renderer drew nothing here. Trying femtovg."
-            echo "SLINT_BACKEND=winit-femtovg" >> "$GITHUB_ENV"
-            SLINT_BACKEND=winit-femtovg xvfb-run --auto-servernum \
-              "$RUNNER_TEMP/page-pictures.sh" target/debug/coldplate "$RUNNER_TEMP/pictures/after"
-          fi
-
-      - name: "Trial: which display draws the whole window"
-        env:
-          PAGES: fans
-        run: |
-          sudo apt-get install --yes --no-install-recommends weston openbox
-          draw="$RUNNER_TEMP/page-pictures.sh"
-          out="$RUNNER_TEMP/pictures/trial"
-          xvfb-run --auto-servernum --server-args="-screen 0 2560x1600x24" \
-            "$draw" target/debug/coldplate "$out-large-screen" || echo "::warning::large screen failed"
-          xvfb-run --auto-servernum --server-args="-screen 0 2560x1600x24" \
-            sh -c 'openbox & sleep 2; exec "$@"' _ "$draw" target/debug/coldplate "$out-window-manager" ||
-            echo "::warning::window manager failed"
-          export XDG_RUNTIME_DIR="$RUNNER_TEMP/runtime"
-          mkdir -p -m 700 "$XDG_RUNTIME_DIR"
-          weston --backend=headless --width=2560 --height=1600 --socket=pictures > "$RUNNER_TEMP/weston.log" 2>&1 &
-          sleep 3
-          env -u DISPLAY WAYLAND_DISPLAY=pictures "$draw" target/debug/coldplate "$out-wayland" ||
-            { echo "::warning::wayland failed"; tail -20 "$RUNNER_TEMP/weston.log"; }
+          "$RUNNER_TEMP/page-pictures.sh" target/debug/coldplate "$RUNNER_TEMP/pictures/after"
 
       - name: Draw the pages before the change
-        if: false
+        if: github.event_name == 'pull_request'
         run: |
           git checkout --quiet 'HEAD^1'
           if cargo build --locked -p coldplate-ui; then
-            xvfb-run --auto-servernum "$RUNNER_TEMP/page-pictures.sh" target/debug/coldplate "$RUNNER_TEMP/pictures/before" ||
+            "$RUNNER_TEMP/page-pictures.sh" target/debug/coldplate "$RUNNER_TEMP/pictures/before" ||
               echo "::warning::Some pages could not be drawn before the change."
           else
             echo "::warning::The base of this pull request does not build; no pictures from before."
