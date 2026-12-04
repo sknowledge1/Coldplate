@@ -1070,6 +1070,12 @@ impl Service {
                     "The drive {0} took longer than half a second to tell how full it is; its space values are left out for {1} s.",
                     &[drive, seconds],
                 ),
+                // i18n: a line of the event log; {0} is the name of a graphics card, such as
+                // i18n: NVIDIA GeForce RTX 4080, {1} a number of seconds
+                Stalled::Gpu(card) => trf(
+                    "The graphics card {0} took longer than half a second to answer; its values are left out for {1} s.",
+                    &[card, seconds],
+                ),
             };
             self.session.note(&line);
         }
@@ -1162,6 +1168,7 @@ impl Service {
             }
             Command::Sleep(Sleep::Woke) => {
                 self.session.woke();
+                crate::nvidia::forget();
                 self.rediscover_due = true;
             }
             Command::Desktop(asked) => self.asked(asked),
