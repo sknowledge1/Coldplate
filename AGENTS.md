@@ -82,7 +82,9 @@ calling one done, say which of these it touched.
 - Commit or push only when asked. Push only the branch you were asked to
   push, never with `--all` or `--mirror`.
 - A commit title names the area, then what holds now: `Service: waits at a
-  start`.
+  start`. So does a pull request's, in at most 72 characters.
+- A pull request's text follows `.github/pull_request_template.md`. It says
+  what holds after the merge, not which commits led there.
 - Plans, notes and snapshots stay outside the tree.
 - Tags, releases and making the repository public need the owner's word.
 - No real serial numbers or personal details in tracked files.

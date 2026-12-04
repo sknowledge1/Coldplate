@@ -204,8 +204,11 @@ tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you chan
   device; `--snapshot file.png --page fans --zoom 150 --design light`
   saves a page as a picture and exits. Without `--demo` the window uses
   the real device. Stop a Flatpak service first, or a second one starts.
-- **In the pull request**, say what you tested on real hardware and what
+- **In the pull request**, say why, and what holds after the merge, not
+  the steps that led there. Say what you tested on real hardware and what
   you couldn't. Name any AI model or other tool that wrote part of it.
+- **Its title** names the area, then what holds now, in at most 72
+  characters. A list of things in a title means several pull requests.
 - **Pictures:** for a change to the window, add `--demo` pictures from
   before and after to the pull request. Upload them there; commit none.
 - **Flathub:** a person writes its manifest, its pull request and the
