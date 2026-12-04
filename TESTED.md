@@ -163,7 +163,7 @@ The window shows their kernel readings, but no settings pages yet.
 | Flatpak: automatic exports in Coldplate's own folder, or a folder chosen through the file dialog, still written after a reboot | 🧪 | |
 | Flatpak: drive space of the home drive | 🧪 | |
 | Help → Open Project Page opens the browser from the AppImage and the Flatpak | 🧪 | |
-| The star note: days counted, shown once when calm, every close final | 🧪 | Seen only with `--demo-star-ask` |
+| The star note: days counted, shown once when calm, every close final | 🧪 | The look only, with `--demo-star-ask`; the trigger not run outside a test build |
 | The tray icon from the service: menu, "Open Coldplate" with the click's activation token, "Quit Coldplate" | 🧪 | D-Bus calls answered as meant on KDE Plasma, without the device; not tried from the packages |
 | Flatpak: the stop button of KDE Plasma's and GNOME's background apps stops the service cleanly; one tray icon on KDE Plasma; the status line | 🧪 | |
 | GNOME without tray icons: the note in Settings and the notice | 🧪 | |

@@ -2190,7 +2190,12 @@ impl Controller {
         };
         path.parent().map_or(Ok(()), fs::create_dir_all)?;
         let text = serde_json::to_string_pretty(&self.play.ui).map_err(std::io::Error::other)?;
-        fs::write(path, text)
+        let temporary = path.with_extension("json.tmp");
+        if let Err(error) = fs::write(&temporary, text) {
+            let _ = fs::remove_file(&temporary);
+            return Err(error);
+        }
+        fs::rename(temporary, path)
     }
 
     pub(super) fn save_ui(&mut self) {

@@ -187,6 +187,7 @@ pub struct Controller {
     notice_timer: slint::Timer,
     capturing: Option<crate::shortcuts::Action>,
     text_scale: f32,
+    zoom_once: Option<u32>,
     overrides: Vec<FanOverride>,
     override_links: [bool; 3],
     override_pick: Option<usize>,
@@ -205,6 +206,7 @@ pub struct Controller {
     pages: pages::PagesState,
     play: play::PlayState,
     opened_at: std::time::Instant,
+    star_showing: bool,
 }
 
 macro_rules! connect {
@@ -322,6 +324,7 @@ impl Controller {
             notice_timer: slint::Timer::default(),
             capturing: None,
             text_scale: 1.0,
+            zoom_once: None,
             overrides: Vec::new(),
             override_links: [false, true, false],
             override_pick: None,
@@ -343,6 +346,7 @@ impl Controller {
             ),
             play: play::PlayState::install(&window.global::<Play>(), folder),
             opened_at: std::time::Instant::now(),
+            star_showing: false,
         }));
 
         controller.borrow().rgbpx.attach(&octo);

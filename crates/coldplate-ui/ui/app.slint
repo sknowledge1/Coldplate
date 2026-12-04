@@ -1063,13 +1063,15 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                if App.star-ask && Updates.toast == "" && App.tray-note == "": star-toast := Rectangle {
+                if App.star-ask && Updates.toast == "" && App.tray-note == "" && Data.question == "": star-toast := Rectangle {
                     x: parent.width - self.width - 12px;
                     y: App.notice != "" && App.notice-kind != 2 ? 70px : 4px;
                     width: Math.min(parent.width - 24px, 420px);
                     height: star-column.preferred-height + 16px;
                     border-radius: 4px;
                     background: Theme.notice;
+                    accessible-role: groupbox;
+                    accessible-label: star-heading.text;
                     star-column := VerticalLayout {
                         x: 12px;
                         y: 8px;
@@ -1077,7 +1079,7 @@ export component AppWindow inherits Window {
                         height: parent.height - 16px;
                         spacing: 6px;
                         HorizontalLayout {
-                            Text {
+                            star-heading := Text {
                                 // i18n: the heading of a note shown once, after Coldplate was used on five days
                                 text: @tr("Is Coldplate Working Well for You?");
                                 font-size: 13px;
