@@ -98,6 +98,7 @@ enum Awaiting {
     Play,
     Query(u32),
     AccountTest(coldplate_ipc::AccountKind, String),
+    PageValues,
     Other,
 }
 
@@ -702,6 +703,7 @@ impl Controller {
                 self.set_service_connected(true);
             }
             Incoming::Disconnected => {
+                self.service_takes_page_values(false);
                 self.forget_requests();
                 self.forget_device();
                 self.history.clear();
@@ -859,6 +861,7 @@ impl Controller {
             }
             Event::Hello {
                 version,
+                protocol,
                 newer_settings,
             } => {
                 if let Some(window) = self.window.upgrade() {
@@ -870,7 +873,11 @@ impl Controller {
                     self.problem(&coldplate_ipc::newer_settings_text(&folder));
                 }
                 let own = env!("CARGO_PKG_VERSION");
-                match version_numbers(&version).cmp(&version_numbers(own)) {
+                let order = version_numbers(&version).cmp(&version_numbers(own));
+                self.service_takes_page_values(
+                    order.is_ge() && protocol >= coldplate_ipc::PAGE_VALUES_SINCE,
+                );
+                match order {
                     std::cmp::Ordering::Less => self.send(Request::Quit, Awaiting::Other),
                     // i18n: {0} and {1} are version numbers
                     std::cmp::Ordering::Greater => self.problem(&trf(
@@ -1073,6 +1080,7 @@ impl Controller {
                     self.account_test_refused(kind, name, message);
                 }
             }
+            Some(Awaiting::PageValues) => self.page_values_answered(),
             Some(Awaiting::Other) | None => {}
         }
     }
