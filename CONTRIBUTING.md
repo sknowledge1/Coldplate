@@ -25,6 +25,11 @@ devices. Own one of those? Help in three ways, easiest first.
    shows where everything goes. Another project's working code can stand
    in for the device; it stays 🧪 until an owner tests it.
 
+With any of these devices you can also try a 🧪 row of
+[`TESTED.md`](TESTED.md): something built, but not yet checked on real
+hardware. Read [Testing on a real device](#testing-on-a-real-device) first.
+Then say in an issue what happened, or change the row.
+
 ### Let your AI assistant do it
 
 An AI assistant that runs commands can do the first two steps with this
@@ -114,7 +119,8 @@ Rules for every step:
    docs/devices/adding-a-device.md, then help me make a pull request,
    instead of or after the issue. It follows
    .github/pull_request_template.md, says that an AI assistant helped, and
-   never contains recordings, dumps, screenshots or serial numbers.
+   never contains recordings, dumps, screenshots of my device or serial
+   numbers.
 ````
 
 </details>
@@ -181,6 +187,11 @@ python3 tools/lint-docs.py          # if you changed a .md file
 tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you changed a parser
 ```
 
+- **One problem** per pull request, with every change it needs: code,
+  tests, texts and docs. Cleanup goes in its own.
+- **Ask first,** in an issue, before a large change.
+- **Left out on purpose:** firmware updates and factory reset. A pull
+  request that adds either will not be merged.
 - **Tests** only for what is written to the device, recorded protocol
   bytes, and the pump and restart safety rules; changing those needs one.
   Tests use a stand-in device, not hardware.
@@ -195,29 +206,16 @@ tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you chan
   the real device. Stop a Flatpak service first, or a second one starts.
 - **In the pull request**, say what you tested on real hardware and what
   you couldn't. Name any AI model or other tool that wrote part of it.
+- **Pictures:** for a change to the window, add `--demo` pictures from
+  before and after to the pull request. Upload them there; commit none.
+- **Flathub:** a person writes its manifest, its pull request and the
+  replies there. Flathub accepts no AI help with them.
 - **Docs:** short sentences; each thing once.
 - **The changelog:** leave `CHANGELOG.md` alone. It is written at release
-  time, in [Common Changelog](https://common-changelog.org) form: one
-  short imperative line per change, with its pull request or commit.
+  time ([docs/releasing.md](docs/releasing.md)). Its form is
+  [Common Changelog](https://common-changelog.org): one short imperative
+  line per change, with its pull request or commit.
   `python3 tools/lint-changelog.py` checks it.
-
-## Releasing
-
-```sh
-# after the translation pass, docs/translating.md:
-python3 tools/extract-texts.py --check --sync --lint --complete all
-# commit and tag; the AppImage is built from that commit:
-tools/build-appimage.sh
-tools/build-flatpak.sh
-tools/sign-release.sh               # asks for the key's password
-python3 tools/release-notes.py VERSION > notes.md
-```
-
-Upload the packages, the AppImage's SBOM (`.cdx.json`), `dist/SHA256SUMS`
-and `dist/SHA256SUMS.minisig`. From the version after 0.2.0, the updater
-refuses a release without a valid signature. The signature names the
-version, so it fits only that release. The private key stays outside the
-repository; `packaging/release-key.pub` is its public half.
 
 ## Looks, words and keys
 
