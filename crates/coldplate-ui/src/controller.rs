@@ -49,8 +49,6 @@ const SOURCE_NONE: i32 = 0xFFFF;
 const CURVE_TOP: f32 = 105.0;
 const CURRENT_TOP: f32 = 2000.0;
 const NO_VALUE: &str = "- - -";
-const FOLLOWER_MINIMUM: i32 = 300;
-const FOLLOWER_CHART_SPEED: i32 = 2000;
 const CONTROLLER_SPEEDS: [(i32, i32, i32, i32, i32); 5] = [
     (4000, 3500, 1000, 5, 10),
     (2500, 2000, 500, 10, 10),
@@ -1112,14 +1110,12 @@ impl Controller {
             Ok(Setting::Mode(fan))
                 if matches!(FanMode::try_from(value), Ok(FanMode::Follows(_))) =>
             {
-                self.change_settings(&[
-                    (Setting::Mode(fan), value),
-                    (Setting::HoldMinimumPower(fan), 0),
-                    (Setting::StartBoost(fan), 0),
-                    (Setting::MinimumPower(fan), FOLLOWER_MINIMUM),
-                    (Setting::MaximumPower(fan), 10_000),
-                    (Setting::ChartMaximumSpeed(fan), FOLLOWER_CHART_SPEED),
-                ])
+                let Some(settings) = &self.shown else {
+                    return;
+                };
+                let pump = |other| known_or_pump(&self.pump_marks, self.names.as_ref(), other);
+                let changes = follow_changes(settings, fan, value, pump);
+                self.change_settings(&changes);
             }
             Ok(Setting::CurveTemperature(fan, point)) => {
                 let Some(settings) = &self.shown else {
@@ -2341,4 +2337,111 @@ fn history_ticks() -> Vec<AxisTick> {
             text: format!("-{minute:02}:00").into(),
         })
         .collect()
+}
+
+fn known_or_pump(marks: &[Option<bool>], names: Option<&Names>, fan: Fan) -> bool {
+    match names {
+        Some(names) if !marks.is_empty() => is_pump(
+            marks.get(fan.index()).copied().flatten(),
+            &names.get(NameSlot::Fan(fan)),
+        ),
+        _ => true,
+    }
+}
+
+fn follow_changes(
+    settings: &Settings,
+    fan: Fan,
+    mode: i32,
+    pump: impl Fn(Fan) -> bool,
+) -> Vec<(Setting, i32)> {
+    let Ok(FanMode::Follows(leader)) = FanMode::try_from(mode) else {
+        return Vec::new();
+    };
+    let copied: [fn(Fan) -> Setting; 5] = [
+        Setting::HoldMinimumPower,
+        Setting::StartBoost,
+        Setting::MinimumPower,
+        Setting::MaximumPower,
+        Setting::ChartMaximumSpeed,
+    ];
+    let mut changes = vec![(Setting::Mode(fan), mode)];
+    for other in Fan::all() {
+        let follows = settings.mode(other) == FanMode::Follows(leader);
+        if other == fan || (follows && !pump(other)) {
+            changes.extend(copied.map(|make| (make(other), settings.get(make(leader)))));
+        }
+    }
+    changes
+}
+
+#[cfg(test)]
+mod tests {
+    use coldplate_proto::checksum::seal_report;
+    use coldplate_proto::octo::{
+        NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
+    };
+
+    use super::*;
+
+    #[test]
+    fn a_new_follower_and_the_leaders_other_followers_get_its_limits_but_no_pump() {
+        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[2] = 2;
+        seal_report(&mut report);
+        let mut settings = Settings::from_report(&report).unwrap();
+        let fan = |number| Fan::from_number(number).unwrap();
+        let (leader, other, pump, new) = (fan(3), fan(6), fan(7), fan(8));
+        for (setting, value) in [
+            (Setting::HoldMinimumPower(leader), 1),
+            (Setting::StartBoost(leader), 0),
+            (Setting::MinimumPower(leader), 400),
+            (Setting::MaximumPower(leader), 9900),
+            (Setting::ChartMaximumSpeed(leader), 2200),
+            (Setting::StartBoost(new), 1),
+            (Setting::MinimumPower(new), 700),
+            (Setting::FallbackPower(new), 5500),
+        ] {
+            settings.set(setting, value).unwrap();
+        }
+        settings.set_mode(other, FanMode::Follows(leader)).unwrap();
+        settings.set_mode(pump, FanMode::Follows(leader)).unwrap();
+
+        let mode = i32::from(FanMode::Follows(leader));
+        let changes = follow_changes(&settings, new, mode, |fan| fan == pump);
+
+        let copied = |fan| {
+            [
+                (Setting::HoldMinimumPower(fan), 1),
+                (Setting::StartBoost(fan), 0),
+                (Setting::MinimumPower(fan), 400),
+                (Setting::MaximumPower(fan), 9900),
+                (Setting::ChartMaximumSpeed(fan), 2200),
+            ]
+        };
+        let mut expected = vec![(Setting::Mode(new), mode)];
+        expected.extend(copied(other));
+        expected.extend(copied(new));
+        assert_eq!(changes, expected);
+        assert!(follow_changes(&settings, new, i32::from(FanMode::Curve), |_| false).is_empty());
+    }
+
+    #[test]
+    fn a_follower_counts_as_a_pump_until_names_and_pump_marks_are_known() {
+        let mut report = vec![0u8; NAMES_REPORT_LEN];
+        report[0] = NAMES_REPORT_ID;
+        seal_report(&mut report);
+        let mut names = Names::from_report(&report).unwrap();
+        let fan = |number| Fan::from_number(number).unwrap();
+        names.set(NameSlot::Fan(fan(7)), "Pump").unwrap();
+        let mut marks = vec![None; Fan::COUNT];
+        marks[fan(5).index()] = Some(true);
+
+        assert!(known_or_pump(&[], Some(&names), fan(6)));
+        assert!(known_or_pump(&marks, None, fan(6)));
+        assert!(!known_or_pump(&marks, Some(&names), fan(6)));
+        assert!(known_or_pump(&marks, Some(&names), fan(5)));
+        assert!(known_or_pump(&marks, Some(&names), fan(7)));
+    }
 }
