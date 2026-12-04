@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use coldplate_ipc::graph::{Block, Graph, Group, Input, Kind, Rounding};
+use coldplate_ipc::graph::{Block, Graph, Group, Input, Kind, Missing, Rounding};
 use coldplate_ipc::i18n::{tr, tr_static, trc, trc_static, trf};
 use coldplate_ipc::{
     AccountKind, Accounts, Action, Category, ControlKind, GlobalProfiles, Hotkey, InputControl,
@@ -206,13 +206,15 @@ fn kind_colour(kind: &Kind) -> Colour {
         | Kind::Average { .. }
         | Kind::LowPass { .. }
         | Kind::Trend { .. }
-        | Kind::Limit { .. } => 0x7D_4F9A,
+        | Kind::Limit { .. }
+        | Kind::Rate { .. } => 0x7D_4F9A,
         Kind::Less
         | Kind::LessOrEqual
         | Kind::Equal
         | Kind::GreaterOrEqual
         | Kind::Greater
         | Kind::NotEqual
+        | Kind::Hysteresis { .. }
         | Kind::And
         | Kind::Or
         | Kind::Not
@@ -1435,19 +1437,42 @@ impl Controller {
                 fallback,
                 test_value,
                 test_seconds,
+                missing,
             } => {
                 let name = self
                     .info(value)
                     // i18n: in place of the name of the value a data source block reads, while none is chosen
                     .map_or_else(|| tr("nothing yet"), |info| info.title.clone());
                 rows.push(value_row("source", &tr("Data source"), &name));
-                // i18n: "greater than 60" and "less than 30" are example comparisons of the Greater and Less blocks with a limit, not block names
-                rows.push(note_row(&tr(
-                    "The fallback value is used while the value cannot be read: at the \
-                     start, and after it has been missing for the fallback time. At 0 s it \
-                     is always used. Choose it on purpose: a fallback of 100 makes \
-                     \"greater than 60\" hold and \"less than 30\" fail.",
-                )));
+                let no_value = *missing == Missing::NoValue;
+                rows.push(choice_row(
+                    "missing",
+                    // i18n: the label of what a data source block gives while its value cannot be read
+                    &tr("While it cannot be read"),
+                    &[
+                        // i18n: a choice for "While it cannot be read"
+                        tr_static("The fallback value"),
+                        // i18n: a choice for "While it cannot be read"
+                        tr_static("No value"),
+                    ],
+                    usize::from(no_value),
+                ));
+                if no_value {
+                    rows.push(note_row(&tr(
+                        "While the value cannot be read, at the start and after it has been missing \
+                         for the fallback time, the block gives no value, and nor does a block wired \
+                         after it. A virtual sensor then has no value, and an output action stays \
+                         silent while its source is missing.",
+                    )));
+                } else {
+                    // i18n: "greater than 60" and "less than 30" are example comparisons of the Greater and Less blocks with a limit, not block names
+                    rows.push(note_row(&tr(
+                        "The fallback value is used while the value cannot be read: at the \
+                         start, and after it has been missing for the fallback time. At 0 s it \
+                         is always used. Choose it on purpose: a fallback of 100 makes \
+                         \"greater than 60\" hold and \"less than 30\" fail.",
+                    )));
+                }
                 rows.push(number_row(
                     "fallback-seconds",
                     &tr("Fallback time in s"),
@@ -1456,14 +1481,16 @@ impl Controller {
                     0,
                     (0.0, 3600.0),
                 ));
-                rows.push(number_row(
-                    "fallback",
-                    &tr("Fallback value"),
-                    *fallback,
-                    1000,
-                    3,
-                    (-1.0e6, 1.0e6),
-                ));
+                if !no_value {
+                    rows.push(number_row(
+                        "fallback",
+                        &tr("Fallback value"),
+                        *fallback,
+                        1000,
+                        3,
+                        (-1.0e6, 1.0e6),
+                    ));
+                }
                 // i18n: a heading in the settings of a data source block
                 rows.push(heading_row(&tr("Test")));
                 rows.push(note_row(&tr(
@@ -1619,6 +1646,26 @@ impl Controller {
             | Kind::Lowest { seconds: span }
             | Kind::Average { seconds: span }
             | Kind::Trend { seconds: span } => rows.push(seconds(*span)),
+            Kind::Rate { rise, fall } => {
+                for (key, label, number) in [
+                    // i18n: how much a rate limit block's output may rise each second
+                    ("rise", tr("Rise per second"), *rise),
+                    // i18n: how much a rate limit block's output may fall each second
+                    ("fall", tr("Fall per second"), *fall),
+                ] {
+                    rows.push(number_row(key, &label, number, 1000, 3, (0.0, 1.0e6)));
+                }
+            }
+            Kind::Hysteresis { on, off } => {
+                for (key, label, number) in [
+                    // i18n: the input at which a hysteresis block turns 1
+                    ("on", tr("On threshold"), *on),
+                    // i18n: the input at which a hysteresis block turns 0 again
+                    ("off", tr("Off threshold"), *off),
+                ] {
+                    rows.push(number_row(key, &label, number, 1000, 3, (-1.0e6, 1.0e6)));
+                }
+            }
             Kind::LowPass {
                 seconds: span,
                 damping,
@@ -2148,6 +2195,21 @@ impl Controller {
             (Kind::Source { fallback, .. }, "fallback") => {
                 *fallback = thousandths.unwrap_or(*fallback);
             }
+            (Kind::Source { missing, .. }, "missing") => {
+                *missing = if text == "1" {
+                    Missing::NoValue
+                } else {
+                    Missing::Fallback
+                };
+            }
+            (Kind::Rate { rise, .. }, "rise") => {
+                *rise = thousandths.map_or(*rise, |value| value.clamp(0.0, 1.0e6));
+            }
+            (Kind::Rate { fall, .. }, "fall") => {
+                *fall = thousandths.map_or(*fall, |value| value.clamp(0.0, 1.0e6));
+            }
+            (Kind::Hysteresis { on, .. }, "on") => *on = thousandths.unwrap_or(*on),
+            (Kind::Hysteresis { off, .. }, "off") => *off = thousandths.unwrap_or(*off),
             (Kind::Source { test_value, .. }, "test-value") => {
                 *test_value = thousandths.unwrap_or(*test_value);
             }

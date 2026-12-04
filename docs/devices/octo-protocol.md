@@ -329,6 +329,7 @@ settings change or when its window closes.
 |---|---|---|
 | power cut, the last names write not followed by a save | settings intact, but other names: `Fan 5 `, `Fan 6 `, `Fan 7 `, `Fan 8 ` with a trailing space, `Sensor 1`, a single space in slot 25 | seen; that these are the factory names is **assumed**: the device fell back to them, and its factory state was never read |
 | the same cut | names earlier saves should have covered were lost too, so a names write makes the stored names invalid until the next save | **assumed** from the order of writes and saves before the cut, not tested |
+| whether a names save was taken | not shown: `0x0F` of the status report follows the settings only, and no field is known to follow the names | open |
 | a save straight after the names write | enough: names so saved survived a second power cut byte for byte | seen |
 | the Windows software connected to a device in that state | showed the factory names and wrote nothing, so it keeps no copy to put back (**assumed**). Its next names write strips trailing spaces from every slot | seen |
 

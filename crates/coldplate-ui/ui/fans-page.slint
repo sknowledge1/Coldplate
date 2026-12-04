@@ -1536,6 +1536,17 @@ export component FansPage inherits Rectangle {
                 }
             }
 
+            HorizontalLayout {
+                alignment: start;
+                copy-button := Button {
+                    // i18n: a button on the page of a fan output; it asks first, naming the profiles and any output that could run lower
+                    text: @tr("Copy to the Other Device Profiles\u{2026}");
+                    clicked => {
+                        Octo.copy-fan-to-profiles(root.index);
+                    }
+                }
+            }
+
             if root.fan.mode < 3: HorizontalLayout {
                 alignment: start;
                 spacing: 15px;

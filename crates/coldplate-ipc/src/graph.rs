@@ -20,6 +20,14 @@ pub enum Input {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+pub enum Missing {
+    #[default]
+    Fallback,
+    NoValue,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum Rounding {
     #[default]
     Nearest,
@@ -57,6 +65,8 @@ pub enum Kind {
         test_value: f64,
         #[serde(default = "two", skip_serializing_if = "is_two")]
         test_seconds: u32,
+        #[serde(default, skip_serializing_if = "is_default")]
+        missing: Missing,
     },
     Constant {
         #[serde(default)]
@@ -141,6 +151,12 @@ pub enum Kind {
         #[serde(default = "hundred")]
         maximum: f64,
     },
+    Rate {
+        #[serde(default = "one_per_second")]
+        rise: f64,
+        #[serde(default = "one_per_second")]
+        fall: f64,
+    },
 
     Less,
     LessOrEqual,
@@ -148,6 +164,12 @@ pub enum Kind {
     GreaterOrEqual,
     Greater,
     NotEqual,
+    Hysteresis {
+        #[serde(default = "sixty")]
+        on: f64,
+        #[serde(default = "fifty")]
+        off: f64,
+    },
     And,
     Or,
     Not,
@@ -177,6 +199,18 @@ fn hundred() -> f64 {
 
 fn minus_hundred() -> f64 {
     -100.0
+}
+
+fn one_per_second() -> f64 {
+    1.0
+}
+
+fn sixty() -> f64 {
+    60.0
+}
+
+fn fifty() -> f64 {
+    50.0
 }
 
 fn damping() -> f64 {
@@ -251,6 +285,7 @@ impl Kind {
             fallback: hundred(),
             test_value: hundred(),
             test_seconds: two(),
+            missing: Missing::Fallback,
         }
     }
 
@@ -310,12 +345,20 @@ impl Kind {
                 minimum: -100.0,
                 maximum: 100.0,
             },
+            Self::Rate {
+                rise: one_per_second(),
+                fall: one_per_second(),
+            },
             Self::Less,
             Self::LessOrEqual,
             Self::Equal,
             Self::GreaterOrEqual,
             Self::Greater,
             Self::NotEqual,
+            Self::Hysteresis {
+                on: sixty(),
+                off: fifty(),
+            },
             Self::And,
             Self::Or,
             Self::Not,
@@ -361,13 +404,15 @@ impl Kind {
             | Self::Average { .. }
             | Self::LowPass { .. }
             | Self::Trend { .. }
-            | Self::Limit { .. } => Group::Filters,
+            | Self::Limit { .. }
+            | Self::Rate { .. } => Group::Filters,
             Self::Less
             | Self::LessOrEqual
             | Self::Equal
             | Self::GreaterOrEqual
             | Self::Greater
             | Self::NotEqual
+            | Self::Hysteresis { .. }
             | Self::And
             | Self::Or
             | Self::Not
@@ -415,12 +460,14 @@ impl Kind {
             Self::LowPass { .. } => "X=lp(t)",
             Self::Trend { .. } => "X=trend",
             Self::Limit { .. } => "X=lim(min,max)",
+            Self::Rate { .. } => "X=rate(A)",
             Self::Less => "X=(A<B)",
             Self::LessOrEqual => "X=(A≤B)",
             Self::Equal => "X=(A=B)",
             Self::GreaterOrEqual => "X=(A≥B)",
             Self::Greater => "X=(A>B)",
             Self::NotEqual => "X=(A≠B)",
+            Self::Hysteresis { .. } => "X=hyst(A)",
             Self::And => "X=A&B",
             Self::Or => "X=A||B",
             Self::Not => "X=!A",
@@ -472,6 +519,8 @@ impl Kind {
             Self::LowPass { .. } => tr_static("Low pass filter"),
             Self::Trend { .. } => tr_static("Trend"),
             Self::Limit { .. } => tr_static("Limiter"),
+            // i18n: a kind of block: it lets its output rise and fall only so fast
+            Self::Rate { .. } => tr_static("Rate limit"),
             // i18n: a kind of block: whether A is less than B
             Self::Less => tr_static("Less"),
             Self::LessOrEqual => tr_static("Less or equal"),
@@ -481,6 +530,8 @@ impl Kind {
             // i18n: a kind of block: whether A is greater than B
             Self::Greater => tr_static("Greater"),
             Self::NotEqual => tr_static("Not equal"),
+            // i18n: a kind of block: it switches on at one threshold and off at another
+            Self::Hysteresis { .. } => tr_static("Hysteresis"),
             // i18n: a kind of block: the logical and
             Self::And => tr_static("And"),
             // i18n: a kind of block: the logical or
@@ -571,12 +622,18 @@ impl Kind {
             Self::Limit { .. } => tr_static(
                 "The input, held between a lower and an upper limit. Should the lower limit be above the upper one, the upper one wins.",
             ),
+            Self::Rate { .. } => tr_static(
+                "Follows the input, but each second rises at most by the rise and falls at most by the fall. A rise or fall of 0 follows at once that way. The first value is taken whole.",
+            ),
             Self::Less => tr_static("1 when A is below B, otherwise 0."),
             Self::LessOrEqual => tr_static("1 when A is below B or the same, otherwise 0."),
             Self::Equal => tr_static("1 when A and B are the same, otherwise 0."),
             Self::GreaterOrEqual => tr_static("1 when A is above B or the same, otherwise 0."),
             Self::Greater => tr_static("1 when A is above B, otherwise 0."),
             Self::NotEqual => tr_static("1 when A and B differ, otherwise 0."),
+            Self::Hysteresis { .. } => tr_static(
+                "Turns 1 once A reaches the on threshold and back to 0 once it reaches the off threshold; in between it keeps what it gave. With the on threshold below the off threshold, it works the other way round. It starts at 0.",
+            ),
             Self::And => tr_static("1 when A and B are both above 0, otherwise 0."),
             Self::Or => tr_static("1 when at least one of A and B is above 0, otherwise 0."),
             Self::Not => tr_static("0 when A is above 0, otherwise 1."),
@@ -646,6 +703,8 @@ impl Kind {
             | Self::LowPass { .. }
             | Self::Trend { .. }
             | Self::Limit { .. }
+            | Self::Rate { .. }
+            | Self::Hysteresis { .. }
             | Self::Not
             | Self::Trigger
             | Self::OnDelay { .. }
@@ -756,6 +815,7 @@ impl Graph {
                 value,
                 fallback_seconds,
                 fallback,
+                missing,
                 ..
             } => Kind::Source {
                 value: value.clone(),
@@ -763,6 +823,7 @@ impl Graph {
                 fallback: *fallback,
                 test_value: 0.0,
                 test_seconds: 0,
+                missing: *missing,
             },
             other => other.clone(),
         };
@@ -844,6 +905,10 @@ impl Graph {
                 Kind::Random { minimum, maximum } | Kind::Limit { minimum, maximum } => {
                     minimum.is_finite() && maximum.is_finite()
                 }
+                Kind::Rate { rise, fall } => {
+                    rise.is_finite() && fall.is_finite() && *rise >= 0.0 && *fall >= 0.0
+                }
+                Kind::Hysteresis { on, off } => on.is_finite() && off.is_finite(),
                 Kind::Constant { value } => value.is_finite(),
                 Kind::Table { points, .. } => {
                     !points.is_empty()
@@ -978,6 +1043,7 @@ pub struct Runner {
     unread: Option<String>,
     memories: Vec<Memory>,
     outputs: Vec<f64>,
+    missing: Vec<bool>,
     inputs: Vec<Vec<f64>>,
 }
 
@@ -1106,6 +1172,7 @@ impl Runner {
                 })
                 .collect(),
             outputs: vec![f64::NAN; graph.blocks.len()],
+            missing: vec![false; graph.blocks.len()],
             inputs: graph
                 .blocks
                 .iter()
@@ -1152,6 +1219,10 @@ impl Runner {
         &self.inputs
     }
 
+    pub fn missing(&self) -> &[bool] {
+        &self.missing
+    }
+
     pub fn unread(&self) -> Option<&str> {
         self.unread.as_deref()
     }
@@ -1164,18 +1235,32 @@ impl Runner {
                 continue;
             };
             let ports = block.kind.ports();
+            let wired = |port: usize| match block.input(port) {
+                Input::Fixed(_) => None,
+                Input::From { from } => graph.blocks.iter().position(|other| other.id == from),
+            };
             let read = |port: usize, outputs: &[f64]| match block.input(port) {
                 Input::Fixed(number) => number,
-                Input::From { from } => graph
-                    .blocks
-                    .iter()
-                    .position(|other| other.id == from)
-                    .map_or(f64::NAN, |position| outputs[position]),
+                Input::From { .. } => wired(port).map_or(f64::NAN, |position| outputs[position]),
             };
+            let gone: Vec<bool> = (0..ports.len())
+                .map(|port| wired(port).is_some_and(|position| self.missing[position]))
+                .collect();
             let taken: Vec<f64> = (0..ports.len())
-                .map(|port| read(port, &self.outputs))
+                .map(|port| {
+                    if gone[port] {
+                        f64::NAN
+                    } else {
+                        read(port, &self.outputs)
+                    }
+                })
                 .collect();
             let input = |port: usize| taken.get(port).copied().unwrap_or(f64::NAN);
+            let lost = |port: usize| gone.get(port).copied().unwrap_or(false);
+            let mut marked = match block.kind {
+                Kind::Switch if !lost(2) => lost(if high(input(2)) { 1 } else { 0 }),
+                _ => gone.contains(&true),
+            };
             let memory = &mut self.memories[index];
             let (a, b) = (input(0), input(1));
 
@@ -1184,6 +1269,7 @@ impl Runner {
                     value,
                     fallback_seconds,
                     fallback,
+                    missing,
                     ..
                 } => {
                     if unread.is_none()
@@ -1207,6 +1293,10 @@ impl Runner {
                     } else {
                         match memory.held {
                             Some(last) if memory.seconds < f64::from(*fallback_seconds) => last,
+                            held if *missing == Missing::NoValue => {
+                                marked = true;
+                                held.unwrap_or(0.0)
+                            }
                             _ => *fallback,
                         }
                     }
@@ -1301,6 +1391,32 @@ impl Runner {
                     }
                 }
                 Kind::Limit { minimum, maximum } => a.max(*minimum).min(*maximum),
+                Kind::Rate { rise, fall } => {
+                    if a.is_finite() {
+                        let next = match memory.held {
+                            Some(last) if a > last && *rise > 0.0 => a.min(last + rise),
+                            Some(last) if a < last && *fall > 0.0 => a.max(last - fall),
+                            _ => a,
+                        };
+                        memory.held = Some(next);
+                    }
+                    memory.held.unwrap_or(f64::NAN)
+                }
+                Kind::Hysteresis { on, off } => {
+                    if a.is_finite() {
+                        let (reaches_on, reaches_off) = if on >= off {
+                            (a >= *on, a <= *off && a < *on)
+                        } else {
+                            (a <= *on, a >= *off)
+                        };
+                        if reaches_on {
+                            memory.was_high = true;
+                        } else if reaches_off {
+                            memory.was_high = false;
+                        }
+                    }
+                    truth(memory.was_high)
+                }
                 Kind::Less => truth(a < b),
                 Kind::LessOrEqual => truth(a <= b),
                 Kind::Equal => truth(a == b),
@@ -1363,7 +1479,7 @@ impl Runner {
                     }
                 }
                 Kind::Out => {
-                    result = a;
+                    result = if marked { f64::NAN } else { a };
                     f64::NAN
                 }
             };
@@ -1375,6 +1491,7 @@ impl Runner {
             };
             self.inputs[index] = taken;
             self.outputs[index] = output;
+            self.missing[index] = marked;
         }
         self.unread = unread;
         result.is_finite().then_some(result)

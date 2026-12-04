@@ -315,7 +315,7 @@ pub fn unlisted_software_sensors(
 }
 
 pub fn measured_decimals(id: &str, unit: Unit) -> usize {
-    if unit == Unit::Number || id.starts_with("time/") {
+    if unit == Unit::Number || id.starts_with("time/") || id.starts_with("coldplate/") {
         0
     } else {
         1

@@ -15,8 +15,8 @@ For the OCTO. What each setting does on the device is measured in
 | Fans | Live readings and history. Modes: power preset, target temperature, curve, or "use settings of" another fan. Curves by dragged points, table or generator. Your own controller speeds or factors; minimum, maximum and fallback power; start boost; names. Each mode shows only its own settings, and warns when a fan has power but no speed. The page says when a fan gets its fallback power, when its curve waits for the startup temperature, and when the start boost holds a fan without a speed signal at full power. |
 | Controller override | Input offset, output offset and output scale, fixed or following any value. |
 | Sensors | Names, temperature offsets, flow calibration, and the computer value behind each software sensor. |
-| Alarms | Temperature, flow and fan speed, current or earlier. Outside the speed signal mode, an alarm change that would act on the signal output at once is asked about first. |
-| Profiles | The four device profiles, with names. Each holds every setting of the device, sensor offsets, flow calibration, alarms and the signal output too. Fan and sensor names are not part of it. |
+| Alarms | Temperature, flow and fan speed, current or earlier. Forget clears an earlier mark. Outside the speed signal mode, an alarm change that would act on the signal output at once is asked about first. |
+| Profiles | The four device profiles, with names. Each holds every setting of the device, sensor offsets, flow calibration, alarms and the signal output too. Fan and sensor names are not part of it. A fan output's settings, alarm switch aside, can be copied into the other stored profiles from Fan Setup on the Fans page; the question first names any output that could then run lower, pumps first. |
 | RGBpx | Twelve LED controllers dragged into place on their strips, each with effect, colours and data source; a brightness per strip. |
 | All settings | Export and import, as device backup files. |
 
@@ -33,10 +33,11 @@ For the OCTO. What each setting does on the device is measured in
 | Part | What Coldplate does |
 |---|---|
 | Input values | Numbers set by hand with sliders, dials, numeric inputs, buttons and actions, on overview pages and in the tray menu. Buttons and actions set, step, step round the range, or reset. |
-| Virtual sensors and output actions | Built in a block editor from 47 kinds of block. Arrow keys move the focused block. Space on an output's dot and then on an input's dot draws a wire. |
+| Virtual sensors and output actions | Built in a block editor from 49 kinds of block. Arrow keys move the focused block. Space on an output's dot and then on an input's dot draws a wire. |
 | Output actions | Sound, message, notification, event log, system log, load a global profile, set an input value, run a command, start a systemd unit, shut down or suspend, e-mail, MQTT. Each can be delayed, limited and repeated. After three shutdowns in a row, actions rest in a maintenance mode. |
 | Global profiles | Four or more, each with a colour and actions run on load: load a device profile, run an input value's action, put a page on the desktop or take it away, bring a page up. Switched by hand, hotkey, or rules: a running program, time of day, a value against a number. Each rule shows whether it is met. |
 | Hotkeys | A name, a key with Super, Alt, Shift and Ctrl, and actions: load a global profile, run an input value's action, show or hide a desktop page. |
+| Recipes | Common wishes built step by step: [automation-recipes.md](automation-recipes.md). |
 
 ### The window
 
@@ -178,6 +179,12 @@ through the driver also saves every second. Readings through the driver, as
   then and after each service start (15 s, the alert delay on the Service
   page); see [automation-behaviour.md](automation-behaviour.md).
 
+| How the service ended | What Coldplate does |
+|---|---|
+| Stopped: Quit, `systemctl --user stop`, SIGTERM, SIGINT, or SIGHUP from a closed terminal | Tells the device to keep its settings and notes the stop in the event log |
+| Otherwise, in the same boot: a crash, a hang, SIGKILL | At its next start, an event log line and a notification: fans that follow computer values may have run at their fallback power meanwhile |
+| Otherwise, before the computer last went off | At its next start, an event log line |
+
 | A fan that follows a flow, a speed or a percentage | How |
 |---|---|
 | Turn the value into degrees | A virtual sensor with a Table block, given the unit °C |
@@ -284,7 +291,18 @@ coldplatectl probe                        # what every connected device says abo
 coldplatectl record reports.txt --seconds 300       # every report sent, only reads
 coldplatectl record --node /dev/hidraw3 --changes   # which bytes change
 coldplated sensors                        # what this computer can measure
+coldplatectl profile 2                    # global profile 2, as the window does
+coldplatectl input fan-boost=30           # set an input value; without =, print it
+coldplatectl hotkey "Quiet"               # what that hotkey does
+coldplatectl values --json --watch        # every value the service has, each second
+coldplatectl service                      # exit 0: runs with the OCTO, 1: without, 2: not running
 ```
+
+| Command | What it does |
+|---|---|
+| `profile`, `input`, `hotkey` | Only through the service, as the window, the tray or a hotkey would. The pump marks do not apply to them |
+| `values`, `service` | Only read from the service, also while it has no device open |
+| For other programs | An automatic export in shared memory, or `coldplatectl values --json`. The socket's own messages may change between versions |
 
 Changes take effect at once. `set`, `name` and `restore` also keep them
 across power loss unless `--no-save` is given. While the service runs, it

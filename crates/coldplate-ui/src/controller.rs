@@ -409,6 +409,11 @@ impl Controller {
         connect!(c, octo, on_switch_profile, |this, profile| this
             .profile_request(profile, true));
         connect!(c, octo, on_set_pump, |this, fan, on| this.set_pump(fan, on));
+        connect!(c, octo, on_copy_fan_to_profiles, |this, fan| {
+            if let Some(fan) = fan_at(fan) {
+                this.copy_fan(fan.number() as u8, false);
+            }
+        });
         connect!(c, octo, on_put_profile_back, |this| {
             if let Some(notice) = &this.changed_notice {
                 let profile = i32::from(notice.profile);
@@ -425,6 +430,13 @@ impl Controller {
             .confirm_alarm_change());
         connect!(c, octo, on_cancel_alarm_change, |this| this
             .cancel_alarm_change());
+        connect!(c, octo, on_forget_alarm, |this, alarm| {
+            if let Ok(alarm) = u32::try_from(alarm)
+                && let Some(alarms) = 1u16.checked_shl(alarm)
+            {
+                this.forget_alarms(alarms, false);
+            }
+        });
         connect!(c, octo, on_cancel_import, |this| this.cancel_import());
         connect!(c, octo, on_rename_profile, |this, profile, name| {
             if let Ok(profile) = u8::try_from(profile) {
@@ -958,6 +970,17 @@ impl Controller {
             }
             Event::ProfileAlarms { profile, risks } => {
                 self.ask_about_alarms(alarms::AlarmWait::Profile(profile), &risks.join("\n"));
+            }
+            Event::FanCopy {
+                fan,
+                profiles,
+                lowered,
+                skipped,
+                stored: false,
+            } => self.ask_about_copy(fan, &profiles, &lowered, &skipped),
+            Event::FanCopy { .. } => {}
+            Event::ForgetAlarmRisks { alarms, risks } => {
+                self.ask_about_alarms(alarms::AlarmWait::Forget(alarms), &risks.join("\n"));
             }
             Event::Done => self.answered(None),
             Event::Failed { message } => self.answered(Some(message)),

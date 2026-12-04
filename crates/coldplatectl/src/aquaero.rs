@@ -38,6 +38,10 @@ pub enum Command {
         /// signal can stop in DC mode
         #[arg(long)]
         force: bool,
+        /// Do not send report 0x06 after the write. Whether the aquaero
+        /// keeps the change through a power-off is then not known
+        #[arg(long)]
+        no_save: bool,
         /// Write without first keeping a copy of the settings read from
         /// the device in Coldplate's data folder
         #[arg(long)]
@@ -69,8 +73,9 @@ pub fn run(command: Command) -> CommandResult {
         Command::Set {
             changes,
             force,
+            no_save,
             no_keep,
-        } => set(&changes, force, Keep::unless(no_keep)),
+        } => set(&changes, force, !no_save, Keep::unless(no_keep)),
         Command::Speed {
             output,
             value,
@@ -370,12 +375,19 @@ fn dc_allowed(to_dc: &[usize], force: bool) -> CommandResult {
     .into())
 }
 
-fn set(changes: &[String], force: bool, keep: Keep) -> CommandResult {
+fn set(changes: &[String], force: bool, save: bool, keep: Keep) -> CommandResult {
     let wanted = parse_changes(changes)?;
-    // i18n: printed by coldplatectl before it writes; aquacontrol is the name of a program
-    print(&tr(
-        "Not yet tested on real hardware: this writes an output's mode byte as 0x02 for PWM, or 0x00 for DC from PWM, as aquacontrol does. The save then goes out on report 0x06, with the bytes the kernel driver sends.\n",
-    ))?;
+    print(&if save {
+        // i18n: printed by coldplatectl before it writes; aquacontrol is the name of a program
+        tr(
+            "Not yet tested on real hardware: this writes an output's mode byte as 0x02 for PWM, or 0x00 for DC from PWM, as aquacontrol does. The save then goes out on report 0x06, with the bytes the kernel driver sends.\n",
+        )
+    } else {
+        // i18n: printed by coldplatectl before it writes with --no-save; aquacontrol is the name of a program
+        tr(
+            "Not yet tested on real hardware: this writes an output's mode byte as 0x02 for PWM, or 0x00 for DC from PWM, as aquacontrol does. Report 0x06 is not sent.\n",
+        )
+    })?;
 
     let (mut device, report) = open(Access::ReadWrite)?;
     before_write_notice(device.path(), true)?;
@@ -404,7 +416,7 @@ fn set(changes: &[String], force: bool, keep: Keep) -> CommandResult {
     keep_before_write(keep, "aquaero", device.path(), before.as_report(), false)?;
 
     let stored = device
-        .write_settings(&after, STATUS_TIMEOUT)
+        .write_settings(&after, save, STATUS_TIMEOUT)
         .map_err(|error| match error {
             DeviceError::NotSent(reason) => refused(reason),
             error => error.into(),
@@ -424,10 +436,17 @@ fn set(changes: &[String], force: bool, keep: Keep) -> CommandResult {
         text.push_str(&other_bytes(&others));
     }
     text.push(' ');
-    // i18n: printed by coldplatectl after a change
-    text.push_str(&tr(
-        "Feature report 0x06 followed, as the kernel driver sends it. It most likely saves the settings, but whether the aquaero keeps them after a power loss is not known.",
-    ));
+    text.push_str(&if save {
+        // i18n: printed by coldplatectl after a change
+        tr(
+            "Feature report 0x06 followed, as the kernel driver sends it. It most likely saves the settings, but whether the aquaero keeps them after a power loss is not known.",
+        )
+    } else {
+        // i18n: printed by coldplatectl after a change made with --no-save
+        tr(
+            "Report 0x06 was not sent: whether the aquaero keeps the change through a power-off is not known.",
+        )
+    });
     text.push('\n');
     print(&text)
 }

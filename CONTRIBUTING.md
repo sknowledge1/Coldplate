@@ -40,9 +40,9 @@ order, show me what you found, and post nothing before I say yes.
 
 Rules for every step:
 - Only read. Never run a Coldplate command that changes a device: no
-  `set`, `name`, `restore`, `feed`, `speed`, `reset-volume`, `override` or
-  `--force`, nothing that writes. `probe`, `status`, `get` and `info` only
-  read.
+  `set`, `name`, `restore`, `feed`, `speed`, `reset-volume`, `override`,
+  `profile`, `input`, `hotkey` or `--force`, nothing that writes.
+  `probe`, `status`, `get` and `info` only read.
 - Never use `--with-serial`. Leave serial numbers, user names, host names
   and home folder paths out of everything you post.
 - If a step needs my password (sudo), tell me the command and let me run

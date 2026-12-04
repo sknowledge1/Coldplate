@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use coldplate_ipc::graph::{Graph, Kind, Runner, World};
-use coldplate_ipc::{Action, GlobalProfiles, OutputAction, RuleCondition, VirtualSensor};
+use coldplate_ipc::{Action, GlobalProfiles, OutputAction, RuleCondition, VirtualSensor, WhenNone};
 
 use crate::config::Automation;
 use crate::session::SLEEP_GAP;
@@ -19,6 +19,13 @@ const FIRST_READ_WAIT: u64 = 10;
 pub struct Due {
     pub run: Vec<(usize, f64)>,
     pub unread: Vec<(usize, String)>,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct Hold {
+    since: Option<u64>,
+    counting: bool,
+    lost_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -94,7 +101,7 @@ pub struct Runtime {
     sensors: Vec<Runner>,
     actions: Vec<Runner>,
     action_states: Vec<ActionState>,
-    rule_since: Vec<Vec<Option<u64>>>,
+    rule_holds: Vec<Vec<Hold>>,
     rounds_from: Option<u64>,
     rules_from: Option<u64>,
     seen: Option<u64>,
@@ -116,11 +123,11 @@ impl Runtime {
                 .map(|action| Runner::new(&action.graph))
                 .collect(),
             action_states: vec![ActionState::default(); play.actions.len()],
-            rule_since: play
+            rule_holds: play
                 .profiles
                 .rules
                 .iter()
-                .map(|rule| vec![None; rule.conditions.len()])
+                .map(|rule| vec![Hold::default(); rule.conditions.len()])
                 .collect(),
             rounds_from: None,
             rules_from: None,
@@ -147,7 +154,10 @@ impl Runtime {
             earlier(&mut state.ran_at);
             earlier(&mut state.last_run);
         }
-        self.rule_since.iter_mut().flatten().for_each(earlier);
+        for hold in self.rule_holds.iter_mut().flatten() {
+            earlier(&mut hold.since);
+            earlier(&mut hold.lost_at);
+        }
         earlier(&mut self.rounds_from);
         earlier(&mut self.rules_from);
     }
@@ -194,7 +204,7 @@ impl Runtime {
             }
         }
         if old.profiles.rules == new.profiles.rules {
-            next.rule_since = self.rule_since;
+            next.rule_holds = self.rule_holds;
         }
         if old.profiles == new.profiles {
             next.rounds_from = self.rounds_from;
@@ -427,13 +437,14 @@ impl Runtime {
                         .outputs()
                         .iter()
                         .zip(runner.inputs())
-                        .map(|(output, inputs)| {
+                        .zip(runner.missing())
+                        .map(|((output, inputs), missing)| {
                             let value = if output.is_nan() {
                                 inputs.first().copied().unwrap_or(f64::NAN)
                             } else {
                                 *output
                             };
-                            value.is_finite().then_some(value as f32)
+                            (value.is_finite() && !missing).then_some(value as f32)
                         })
                         .collect()
                 })
@@ -449,7 +460,7 @@ impl Runtime {
         clock: Clock,
         read: &dyn Fn(&str) -> Option<f64>,
         processes: &HashSet<String>,
-        active: bool,
+        active: u8,
     ) -> (Option<u8>, Vec<Option<bool>>) {
         self.follow_clock(time);
         if !profiles.automatic {
@@ -460,29 +471,36 @@ impl Runtime {
         let mut unread = false;
         let mut wanted = None;
         let mut states = Vec::with_capacity(profiles.rules.len());
-        for (rule, since) in profiles.rules.iter().zip(self.rule_since.iter_mut()) {
+        for (rule, holds) in profiles.rules.iter().zip(self.rule_holds.iter_mut()) {
             let mut met = !rule.conditions.is_empty();
-            for (condition, since) in rule.conditions.iter().zip(since.iter_mut()) {
-                let (holds, delay) = match condition {
+            for (condition, hold) in rule.conditions.iter().zip(holds.iter_mut()) {
+                let (holds_now, delay, release) = match condition {
                     RuleCondition::Compare {
                         value,
                         test,
                         than,
                         to,
                         delay,
+                        band,
+                        release,
                     } => {
                         let reading = read(value);
                         unread |= reading.is_none() && wanted.is_none();
+                        let band = if hold.counting { *band } else { 0.0 };
                         (
-                            reading.is_some_and(|reading| test.holds(reading, *than, *to)),
+                            reading.is_some_and(|reading| {
+                                test.holds_within(reading, *than, *to, band)
+                            }),
                             *delay,
+                            if reading.is_some() { *release } else { 0 },
                         )
                     }
                     RuleCondition::Process { name, need } => {
-                        (need.holds(name, |name| processes.contains(name)), 0)
+                        (need.holds(name, |name| processes.contains(name)), 0, 0)
                     }
                     RuleCondition::Time { from, to, days } => (
                         RuleCondition::time_holds(*from, *to, *days, clock.seconds, clock.weekday),
+                        0,
                         0,
                     ),
                     RuleCondition::Interval {
@@ -497,15 +515,22 @@ impl Runtime {
                             time.saturating_sub(rounds_from),
                         ),
                         0,
+                        0,
                     ),
                 };
-                if !holds {
-                    *since = None;
-                    met = false;
-                    continue;
+                if holds_now {
+                    hold.lost_at = None;
+                    let since = *hold.since.get_or_insert(time);
+                    hold.counting |= time >= since + u64::from(delay);
+                } else if hold.counting && release > 0 {
+                    let lost_at = *hold.lost_at.get_or_insert(time);
+                    if time >= lost_at + u64::from(release) {
+                        *hold = Hold::default();
+                    }
+                } else {
+                    *hold = Hold::default();
                 }
-                let held_since = *since.get_or_insert(time);
-                met &= time >= held_since + u64::from(delay);
+                met &= hold.counting;
             }
             if wanted.is_some() {
                 states.push(None);
@@ -517,12 +542,13 @@ impl Runtime {
             }
         }
         states.resize(profiles.rules.len(), None);
-        if unread && !active && time < rules_from + FIRST_READ_WAIT {
+        if unread && active == 0 && time < rules_from + FIRST_READ_WAIT {
             return (None, states);
         }
-        (
-            Some(wanted.unwrap_or_else(|| profiles.default_or_first())),
-            states,
-        )
+        let none_holds = match profiles.when_none {
+            WhenNone::Keep if profiles.has(active) => active,
+            _ => profiles.default_or_first(),
+        };
+        (Some(wanted.unwrap_or(none_holds)), states)
     }
 }

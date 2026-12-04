@@ -26,7 +26,7 @@ use coldplate_proto::versions::{self, Listening, NotRunning};
 
 use crate::audio::Capture;
 use crate::desktop::{self, Asked, Desktop};
-use crate::host::{HWMON_ROOT, HostSensor, Reader};
+use crate::host::{HWMON_ROOT, HostSensor, Reader, Stalled};
 use crate::hotkeys::{Keys, Report};
 use crate::notify::Notify;
 use crate::session::{Port, Session, problem_kind, upper_first};
@@ -1042,13 +1042,22 @@ impl Service {
 
     fn read_host(&mut self) -> Vec<Option<i64>> {
         let readings = self.reader.read(&self.host);
-        for (chip, seconds) in &readings.stalled {
-            // i18n: a line of the event log; {0} is the name of a sensor chip of the computer, such as
-            // i18n: drivetemp, {1} a number of seconds
-            self.session.note(&trf(
-                "The sensor chip {0} took longer than half a second to answer; its values are left out for {1} s.",
-                &[chip, seconds],
-            ));
+        for (stalled, seconds) in &readings.stalled {
+            let line = match stalled {
+                // i18n: a line of the event log; {0} is the name of a sensor chip of the computer, such as
+                // i18n: drivetemp, {1} a number of seconds
+                Stalled::Chip(chip) => trf(
+                    "The sensor chip {0} took longer than half a second to answer; its values are left out for {1} s.",
+                    &[chip, seconds],
+                ),
+                // i18n: a line of the event log; {0} is the kernel's name of a drive, such as nvme0n1,
+                // i18n: {1} a number of seconds
+                Stalled::Drive(drive) => trf(
+                    "The drive {0} took longer than half a second to tell how full it is; its space values are left out for {1} s.",
+                    &[drive, seconds],
+                ),
+            };
+            self.session.note(&line);
         }
         self.rediscover_due |= readings.moved;
         readings.values
@@ -1131,8 +1140,9 @@ impl Service {
             Command::Hotkeys(Report::Note(text)) => self.session.note(&text),
             Command::Sleep(Sleep::Going(lock)) => {
                 let port = self.port.as_mut().map(|port| port as &mut dyn Port);
-                if let Err(error) = self.session.going_to_sleep(port) {
-                    self.lose_device(&error);
+                match self.session.going_to_sleep(port) {
+                    Ok(events) => self.hub.broadcast(&events),
+                    Err(error) => self.lose_device(&error),
                 }
                 drop(lock);
             }

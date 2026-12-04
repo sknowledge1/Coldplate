@@ -22,6 +22,7 @@ mod leakshield;
 mod listen;
 mod quadro;
 mod record;
+mod through;
 
 use clap::{Parser, Subcommand};
 use coldplate_device::hidraw::Found;
@@ -201,6 +202,36 @@ enum Command {
         #[arg(long)]
         with_serial: bool,
     },
+    /// Print the active global profile, or make the global profile of
+    /// this number the active one, as the window does. Pump marks do not
+    /// apply: the profile's actions run as set up
+    Profile { number: Option<u8> },
+    /// Print an input value, or set it, for example: fan-boost=30. The
+    /// service keeps it inside the input value's range. Pump marks do not
+    /// apply
+    Input {
+        #[arg(value_name = "ID[=VALUE]")]
+        input: String,
+    },
+    /// Do what the hotkey of this name does, as pressing it would. Pump
+    /// marks do not apply
+    Hotkey { name: String },
+    /// Print the values the Coldplate service has: one line each with ID,
+    /// value and unit, "-" for a value it cannot read
+    Values {
+        /// Only print values whose ID or name contains this text
+        filter: Option<String>,
+        /// Print one JSON object per reading instead
+        #[arg(long)]
+        json: bool,
+        /// Go on printing every new reading, once a second
+        #[arg(long)]
+        watch: bool,
+    },
+    /// Say whether the Coldplate service runs and has the OCTO open. Exit
+    /// status 0: it runs with the OCTO; 1: it runs without; 2: it does not
+    /// run or does not answer
+    Service,
     /// Commands for the QUADRO (not yet tested on real hardware)
     Quadro {
         #[command(subcommand)]
@@ -251,6 +282,9 @@ type CommandResult = Result<(), Box<dyn Error>>;
 fn main() -> ExitCode {
     coldplate_i18n::set_language(coldplate_i18n::system_language());
     let cli = Cli::parse();
+    if matches!(cli.command, Command::Service) {
+        return through::state();
+    }
     if writes(&cli.command)
         && let Some(look) = package::Look::read()
         && !look.standing().may_drive()
@@ -329,6 +363,15 @@ fn main() -> ExitCode {
             with_serial,
         } => probe(seconds, with_serial),
         Command::Dump { dir } => dump(&dir),
+        Command::Profile { number } => through::profile(number),
+        Command::Input { input } => through::input(&input),
+        Command::Hotkey { name } => through::hotkey(&name),
+        Command::Values {
+            filter,
+            json,
+            watch,
+        } => through::values(filter.as_deref(), json, watch),
+        Command::Service => Ok(()),
         Command::Record {
             file,
             node,
@@ -365,7 +408,10 @@ fn writes(command: &Command) -> bool {
         | Command::Name { .. }
         | Command::Feed { .. }
         | Command::Override { .. }
-        | Command::Restore { apply: true, .. } => true,
+        | Command::Restore { apply: true, .. }
+        | Command::Profile { number: Some(_) }
+        | Command::Hotkey { .. } => true,
+        Command::Input { input } => input.contains('='),
         Command::Quadro { command } => matches!(
             command,
             quadro::Command::Set { .. }
@@ -459,7 +505,10 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         | Command::Name { .. }
         | Command::Feed { .. }
         | Command::Override { .. }
-        | Command::Restore { apply: true, .. } => octo,
+        | Command::Restore { apply: true, .. }
+        | Command::Profile { number: Some(_) }
+        | Command::Hotkey { .. } => octo,
+        Command::Input { input } if input.contains('=') => octo,
         Command::Quadro { command } => match command {
             quadro::Command::Get { .. }
             | quadro::Command::Dump { .. }

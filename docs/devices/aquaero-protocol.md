@@ -138,6 +138,7 @@ speed lasts after a restart or power loss is **open**.
 | `coldplatectl aquaero get` | prints model, firmware, structure version, and each output's mode, mode byte and flags. Only reads |
 | `coldplatectl aquaero dump` | prints reports `0x01` and `0x0B` as hex, each line with its offset, the serial number set to zero. Only reads |
 | `coldplatectl aquaero set output1=pwm` | writes report `0x0B` and then `0x06` |
+| `coldplatectl aquaero set --no-save output1=pwm` | writes report `0x0B` only, then reads back and checks as `set` does |
 | `coldplatectl aquaero speed --unrecorded 1 60` | sends the speed command for outputs 1 to 4; `auto` gives an output back. It says so when the output regulates speed |
 
 | `set` and `speed` refuse when | Why |

@@ -430,6 +430,7 @@ export global Octo {
     callback stop-picking-override();
 
     callback set-pump(fan: int, on: bool);
+    callback copy-fan-to-profiles(fan: int);
 
     in property <string> changed-notice;
     in property <int> changed-profile;
@@ -483,9 +484,10 @@ export global Octo {
     callback confirm-import(alarms-shown: bool);
     callback cancel-import();
     in property <string> alarm-question;
-    in property <bool> alarm-question-switches;
+    in property <int> alarm-question-kind;
     callback confirm-alarm-change();
     callback cancel-alarm-change();
+    callback forget-alarm(alarm: int);
 }
 
 export global Pages {

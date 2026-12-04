@@ -218,8 +218,9 @@ notices such a start; see `docs/architecture.md`.
 
 The status report has two words of alarm bits: raised now, and raised since
 the device started. An alarm stays in the second until its switch is
-turned off. No alarm changed any fan's or the pump's output; an alarm
-drives the signal output.
+turned off. The Forget button on the Alarms page uses this; see
+`docs/architecture.md`. No alarm changed any fan's or the pump's output;
+an alarm drives the signal output.
 
 Apart from alarms, the device marks a fan with output but no speed signal.
 Coldplate shows a warning on its page and colours its tile, whether or not
