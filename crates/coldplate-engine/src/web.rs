@@ -791,7 +791,6 @@ impl Web {
 mod tests {
     use super::*;
 
-    const PASSWORD: &str = "ABCD-EFGH-JKLM-NPQR";
     const CHANGE: &[u8] = br#"{"do":"fan","fan":8,"key":"power","value":500}"#;
 
     fn signed(password: &str, session: &str, count: u64, body: &[u8]) -> Request {
@@ -810,36 +809,35 @@ mod tests {
 
     #[test]
     fn a_change_is_let_through_once_and_only_when_signed_with_the_password() {
+        let password = new_password().unwrap();
+        let wrong = new_password().unwrap();
         let board = Board::default();
-        board.set_password(PASSWORD);
+        board.set_password(&password);
         let session = board.open().unwrap();
         let allows = |password: &str, session: &str, count: u64, body: &[u8]| {
             board.allows(&signed(password, session, count, body))
         };
 
-        assert_eq!(allows(PASSWORD, &session, 1, CHANGE), Allowed::Yes);
-        assert_eq!(allows(PASSWORD, &session, 1, CHANGE), Allowed::No);
-        assert_eq!(allows(PASSWORD, &session, 3, CHANGE), Allowed::Yes);
-        assert_eq!(allows(PASSWORD, &session, 2, CHANGE), Allowed::Yes);
-        assert_eq!(allows(PASSWORD, &session, 2, CHANGE), Allowed::No);
-        assert_eq!(allows(PASSWORD, &session, 0, CHANGE), Allowed::No);
-        assert_eq!(
-            allows("ABCD-EFGH-JKLM-NPQS", &session, 4, CHANGE),
-            Allowed::No
-        );
+        assert_eq!(allows(&password, &session, 1, CHANGE), Allowed::Yes);
+        assert_eq!(allows(&password, &session, 1, CHANGE), Allowed::No);
+        assert_eq!(allows(&password, &session, 3, CHANGE), Allowed::Yes);
+        assert_eq!(allows(&password, &session, 2, CHANGE), Allowed::Yes);
+        assert_eq!(allows(&password, &session, 2, CHANGE), Allowed::No);
+        assert_eq!(allows(&password, &session, 0, CHANGE), Allowed::No);
+        assert_eq!(allows(&wrong, &session, 4, CHANGE), Allowed::No);
         let other = br#"{"do":"fan","fan":8,"key":"power","value":9900}"#;
-        assert_eq!(allows(PASSWORD, &session, 4, other), Allowed::No);
-        assert_eq!(allows(PASSWORD, &session, 4, CHANGE), Allowed::Yes);
+        assert_eq!(allows(&password, &session, 4, other), Allowed::No);
+        assert_eq!(allows(&password, &session, 4, CHANGE), Allowed::Yes);
 
         let unknown = "00".repeat(SESSION_BYTES);
-        assert_eq!(allows(PASSWORD, &unknown, 1, CHANGE), Allowed::NewSession);
-        let mut bearer = signed(PASSWORD, &session, 5, CHANGE);
-        bearer.authorization = Some(format!("Bearer {PASSWORD}"));
+        assert_eq!(allows(&password, &unknown, 1, CHANGE), Allowed::NewSession);
+        let mut bearer = signed(&password, &session, 5, CHANGE);
+        bearer.authorization = Some(format!("Bearer {password}"));
         assert_eq!(board.allows(&bearer), Allowed::No);
 
-        board.set_password("STUV-WXYZ-2345-6789");
-        assert_eq!(allows(PASSWORD, &session, 6, CHANGE), Allowed::NewSession);
+        board.set_password(&wrong);
+        assert_eq!(allows(&password, &session, 6, CHANGE), Allowed::NewSession);
         let session = board.open().unwrap();
-        assert_eq!(allows(PASSWORD, &session, 1, CHANGE), Allowed::No);
+        assert_eq!(allows(&password, &session, 1, CHANGE), Allowed::No);
     }
 }
