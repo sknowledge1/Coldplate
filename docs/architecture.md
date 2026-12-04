@@ -35,7 +35,10 @@ sensors, runs the automation, and goes to the data logs and exports.
 | another firmware number than the one kept for its serial number | an event log line; a settings notice from the same start names it. The choice on the Service page holds as set |
 | a firmware number neither tested nor known from other projects (`coldplate-proto/src/versions.rs`) | an event log line when it differs from the one kept. The System page names the tested number; `coldplatectl status` of the OCTO, QUADRO, D5 NEXT, high flow NEXT and farbwerk 360, and the aquaero's `get`, name the known ones. Nothing is refused |
 | a bulk interface that cannot be claimed, or a query with no answer | the window's reason names the bulk USB interface and the system's error. "Busy", a missing permission, a missing device and an odd answer keep their own words |
+| firmware below 1019 | an event log line once per service start: the maker's firmware changelog lists a fix for USB connection issues in 1018 and 1019. Nothing else changes |
+| an aquaero on USB too | an event log line once while both are connected; again only after the aquaero has gone and come back ([user guide](user-guide.md#running-alongside-other-fan-programs)). Nothing is refused |
 | a loss within 30 s of opening, three times in a row | one event log line says that it keeps dropping out. Its "connected" and "lost" lines are left out until it stays for a minute; then the "connected" line follows. It is tried again every 3 s |
+| no device for more than 30 s after such a line | the loss is still logged, with its age and reason |
 
 ## Data logs and exports
 
@@ -362,8 +365,8 @@ The device facts behind these are in `docs/devices/octo-protocol.md`.
 temperatures, percentages, rpm, flow and watts. Scale and offset apply in
 the source's own unit, before converting. Sources are offered only in the
 units of that table, K, mbar and plain numbers. K is sent as 0.01 °C, unit
-3, as °F is. Plain numbers and mbar are sent whole, with unit 0, as is a
-source with another unit from an older configuration.
+3, as °F is. Other units, also from an older configuration, are sent whole,
+with unit 0.
 
 A sensor that is the source of a fan's controller, in any mode, is sent
 `0x7FFF` while fed anything but a temperature or a percentage. Else the
@@ -433,7 +436,7 @@ Service page, taking effect at once:
 | Graphics cards | their sensors; for NVIDIA also clocks and memory in use |
 | Memory | RAM alone and with swap: share used, GB used and available; each module's temperature |
 | Mainboard | its sensor chips; also the chips of Aqua Computer devices the kernel driver reads |
-| Drives (off by default) | file system fill; temperatures, read every second like every chip |
+| Drives (off by default) | file system fill; temperatures, read every second like every chip. Such a read can keep some hard disks from going to sleep (the kernel's `Documentation/hwmon/drivetemp.rst`) |
 | Network (off by default) | per interface: speed and data each way since up, link utilization, card chip temperature |
 | Power supplies (off by default) | chips such as `corsairpsu`, batteries |
 | Always there | local and UTC time, Unix time, uptime, and the active global profile (-1 for none). Under Coldplate: seconds since the service started (`coldplate/running`) and since the computer woke, else since the start (`coldplate/awake`); 1 while the OCTO is open, else 0 (`coldplate/device`) |
@@ -441,7 +444,7 @@ Service page, taking effect at once:
 | Topic | How |
 |---|---|
 | hwmon chips | temperatures, fans, power, energy counters (as power), voltages and currents |
-| Kernel readings that are no fan speed | the kernel gives them as `fanN`. Flow of a QUADRO, aquaero, high flow NEXT or LEAKSHIELD comes in tenths of l/h under a `[dL/h]` label; a second value `…/flowN` gives it in l/h. A LEAKSHIELD's pressure comes in µbar, and `…/pressure1` gives it in mbar. Its reservoir volume and fill come in ml; `…/volume4` and `…/filled5` give them as plain numbers. These three take only the kernel's label word for word, so a changed label gets no second value. Each second value is named by the label without its bracketed unit. `…/fanN` keeps the kernel's number. It is listed only while a software sensor, a log, an export, the automation or an overview page uses it. The event log names each such use once per start, with the value to choose |
+| Kernel readings that are no fan speed | the kernel gives them as `fanN`. Flow of a QUADRO, aquaero, high flow NEXT or LEAKSHIELD comes in tenths of l/h under a `[dL/h]` label; a second value `…/flowN` gives it in l/h. A LEAKSHIELD's pressure comes in µbar, and `…/pressure1` gives it in mbar. Its reservoir volume and fill come in ml; `…/volume4` and `…/filled5` give them as plain numbers. These three take only the kernel's label word for word, so a changed label gets no second value. Each second value is named by the label without its bracketed unit. `…/fanN` keeps the kernel's number. It is listed only while a software sensor, a log, an export, the automation or an overview page uses it. The event log names each such use once per start, with the value to choose. The service reads no page file. A page use counts once a window has sent it (`set-page-values`, on connecting and after a change, to a service whose `hello` names protocol 1 or later and is not older). It counts while that window stays connected |
 | Error numbers | a raw value in the top 4095 of the 32-bit range is a driver's negative error number read as unsigned: no reading. A high flow NEXT gives one for its power without the external sensor |
 | IDs of USB chips | `name@usb-VID:PID-sn` and a short hash of the HID serial (`HID_UNIQ`), else `…-port` and the USB port, else the kernel's HID name. That name's counter changes with each plug-in (fan2go issue 273); CoolerControl keys hwmon devices by serial, then path, too |
 | IDs of the older form | in the settings and on overview pages, moved to the new form when exactly one chip of that name and vendor:product is there |
@@ -646,6 +649,12 @@ choice keeps a second service away.
 The version in `automation.json` covers all three files. While it is
 newer than this build knows, a save first refreshes `newer-settings`, or
 fails. The window does the same for `pages.json` (`config.rs`).
+
+`ui.json` counts up to five days the window ran (`star-days`,
+`star-day`). It sets `star-asked` just before the star note shows, or at a
+click on Open Project Page. A save of `ui.json` first merges these keys
+from the file, so no second process writes back older values. It writes a
+temporary file and renames it.
 
 In the Flatpak the files are under
 `~/.var/app/io.github.sknowledge1.Coldplate/`. The sockets are in
