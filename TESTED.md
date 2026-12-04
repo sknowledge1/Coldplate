@@ -117,7 +117,7 @@ The window shows their kernel readings, but no settings pages yet.
 | LEAKSHIELD `feed` listens first: refused on firmware version 1, no status report or a short one; another number below 1000 only warns | 🧪 | | kernel driver |
 | aquaero, LEAKSHIELD and others: the kernel's readings in the window, in a folder named after the device | 🧪 | Never tried with the real device | |
 | QUADRO, aquaero and high flow NEXT flow from the kernel also in l/h, as `…/flowN`; the old `…/fanN` listed only while something uses it | 🧪 | Never tried with the real device | kernel driver |
-| LEAKSHIELD readings from the kernel also in their units: pressure in mbar, flow sent in l/h, reservoir in ml as a plain number; the old flow and reservoir `…/fanN` listed only while something uses it | 🧪 | Never tried with the real device | kernel driver |
+| LEAKSHIELD readings from the kernel also in their units: pressure in mbar, flow sent in l/h, reservoir in ml as a plain number; a software sensor takes the pressure as whole mbar; the old pressure, flow and reservoir `…/fanN` listed only while something uses it | 🧪 | Never tried with the real device | kernel driver |
 | high flow NEXT power from the kernel without the external sensor: no reading, where it was 4294.97 W | 🧪 | Never tried with the real device | aqdctl |
 | Settings pages in the window for these devices | 🚧 | The service handles one OCTO for now | |
 
