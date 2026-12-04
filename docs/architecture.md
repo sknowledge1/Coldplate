@@ -647,6 +647,11 @@ The version in `automation.json` covers all three files. While it is
 newer than this build knows, a save first refreshes `newer-settings`, or
 fails. The window does the same for `pages.json` (`config.rs`).
 
+`ui.json` counts the days the window ran (`star-days`, `star-day`) and
+notes `star-asked` once the star note showed. A save of `ui.json` first
+merges these keys from the file, so no second process writes back older
+values.
+
 In the Flatpak the files are under
 `~/.var/app/io.github.sknowledge1.Coldplate/`. The sockets are in
 `$XDG_RUNTIME_DIR/app/io.github.sknowledge1.Coldplate/`, the folder a

@@ -11,6 +11,7 @@ mod play;
 mod props;
 mod rgbpx;
 mod settings;
+mod star;
 mod web;
 
 use std::cell::RefCell;
@@ -203,6 +204,7 @@ pub struct Controller {
     data: data::DataState,
     pages: pages::PagesState,
     play: play::PlayState,
+    opened_at: std::time::Instant,
 }
 
 macro_rules! connect {
@@ -340,6 +342,7 @@ impl Controller {
                 folder.as_ref().map(|folder| folder.join("pages.json")),
             ),
             play: play::PlayState::install(&window.global::<Play>(), folder),
+            opened_at: std::time::Instant::now(),
         }));
 
         controller.borrow().rgbpx.attach(&octo);
@@ -482,6 +485,7 @@ impl Controller {
         connect!(c, app, on_stop_service, |this| this.stop_service());
         connect!(c, app, on_open_project_page, |this| this
             .open_project_page());
+        connect!(c, app, on_dismiss_star_ask, |this| this.star_ask_ended());
         connect!(c, app, on_start_service, |this, safe_mode| this
             .start_service(safe_mode));
 

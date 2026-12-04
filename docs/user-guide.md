@@ -60,6 +60,7 @@ For the OCTO. What each setting does on the device is measured in
 | Language | English, German, or the system's language. Translations are made with an AI assistant; [corrections are welcome](translating.md#correcting-a-translation). [translating.md](translating.md) adds more. |
 | Audio analysis | Off by default: what the computer plays in 24 bands, as values to show, log and use. No sound is kept. |
 | Screenshots | A camera button saves a picture of the window. |
+| Project page | Help → Open Project Page opens Coldplate's page on GitHub. After the window has run on five days, a note asks once for a star there, while nothing needs attention. Coldplate sends nothing and never checks for a star. Every close of the note is final, and so is Open Project Page. `"star-asked": true` in `ui.json` switches the note off. |
 | Drawing | At the display's refresh rate: 240 frames a second at 3840×2160 in the project's frame-time test. |
 
 GNOME shows no tray icons without the extension "AppIndicator and

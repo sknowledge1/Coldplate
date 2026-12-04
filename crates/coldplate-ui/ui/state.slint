@@ -370,6 +370,8 @@ export global App {
     callback close-window();
     callback open-project-page();
     in property <string> unopened-page;
+    in property <bool> star-ask;
+    callback dismiss-star-ask();
 }
 
 export global Octo {
