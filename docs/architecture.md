@@ -364,9 +364,9 @@ The device facts behind these are in `docs/devices/octo-protocol.md`.
 **Software sensors.** The packet is filled by the unit table for
 temperatures, percentages, rpm, flow and watts. Scale and offset apply in
 the source's own unit, before converting. Sources are offered only in the
-units of that table and K. K is sent as 0.01 °C, unit 3, as °F is. A source
-with another unit from an older configuration is still sent whole, with
-unit 0.
+units of that table, K, mbar and plain numbers. K is sent as 0.01 °C, unit
+3, as °F is. Other units, also from an older configuration, are sent whole,
+with unit 0.
 
 A sensor that is the source of a fan's controller, in any mode, is sent
 `0x7FFF` while fed anything but a temperature or a percentage. Else the
@@ -444,7 +444,7 @@ Service page, taking effect at once:
 | Topic | How |
 |---|---|
 | hwmon chips | temperatures, fans, power, energy counters (as power), voltages and currents |
-| Kernel readings that are no fan speed | the kernel gives them as `fanN`. Flow of a QUADRO, aquaero, high flow NEXT or LEAKSHIELD comes in tenths of l/h under a `[dL/h]` label; a second value `…/flowN` gives it in l/h. A LEAKSHIELD's pressure comes in µbar, and `…/pressure1` gives it in mbar. Its reservoir volume and fill come in ml; `…/volume4` and `…/filled5` give them as plain numbers. These three take only the kernel's label word for word, so a changed label gets no second value. Each second value is named by the label without its bracketed unit. `…/fanN` keeps the kernel's number. Except for the pressure, which software sensors do not take in mbar, it is listed only while a software sensor, a log, an export, the automation or an overview page uses it. The event log names each such use once per start, with the value to choose. The service reads no page file. A page use counts once a window has sent it (`set-page-values`, on connecting and after a change, to a service whose `hello` names protocol 1 or later and is not older). It counts while that window stays connected |
+| Kernel readings that are no fan speed | the kernel gives them as `fanN`. Flow of a QUADRO, aquaero, high flow NEXT or LEAKSHIELD comes in tenths of l/h under a `[dL/h]` label; a second value `…/flowN` gives it in l/h. A LEAKSHIELD's pressure comes in µbar, and `…/pressure1` gives it in mbar. Its reservoir volume and fill come in ml; `…/volume4` and `…/filled5` give them as plain numbers. These three take only the kernel's label word for word, so a changed label gets no second value. Each second value is named by the label without its bracketed unit. `…/fanN` keeps the kernel's number. It is listed only while a software sensor, a log, an export, the automation or an overview page uses it. The event log names each such use once per start, with the value to choose. The service reads no page file. A page use counts once a window has sent it (`set-page-values`, on connecting and after a change, to a service whose `hello` names protocol 1 or later and is not older). It counts while that window stays connected |
 | Error numbers | a raw value in the top 4095 of the 32-bit range is a driver's negative error number read as unsigned: no reading. A high flow NEXT gives one for its power without the external sensor |
 | IDs of USB chips | `name@usb-VID:PID-sn` and a short hash of the HID serial (`HID_UNIQ`), else `…-port` and the USB port, else the kernel's HID name. That name's counter changes with each plug-in (fan2go issue 273); CoolerControl keys hwmon devices by serial, then path, too |
 | IDs of the older form | in the settings and on overview pages, moved to the new form when exactly one chip of that name and vendor:product is there |
