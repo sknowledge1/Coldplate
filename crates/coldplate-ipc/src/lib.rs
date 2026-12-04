@@ -208,8 +208,20 @@ pub enum Request {
     SetIcon {
         finish: Finish,
     },
+    SetPageValues {
+        pages: Vec<PageValues>,
+    },
     NewWebPassword,
     Quit,
+}
+
+pub const PROTOCOL: u32 = 1;
+pub const PAGE_VALUES_SINCE: u32 = 1;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PageValues {
+    pub name: String,
+    pub values: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -250,6 +262,8 @@ pub enum ProblemKind {
 pub enum Event {
     Hello {
         version: String,
+        #[serde(default)]
+        protocol: u32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         newer_settings: Option<PathBuf>,
     },

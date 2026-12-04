@@ -165,6 +165,13 @@ struct Cli {
         help = "With --demo: show the OCTO as unusable for this reason, for a look at the text"
     )]
     demo_problem: Option<DemoProblem>,
+    #[arg(
+        long,
+        requires = "demo",
+        hide = true,
+        help = "With --demo: show the note that asks for a star on GitHub, for a look at it"
+    )]
+    demo_star_ask: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -707,6 +714,9 @@ fn main() -> Result<(), slint::PlatformError> {
         Some(StartPage::MenuOrder) => window.set_page(Page::Sorting),
         None => {}
     }
+    if cli.demo_star_ask {
+        window.global::<App>().set_star_ask(true);
+    }
     if let Some(fan) = cli.fan {
         let octo = window.global::<Octo>();
         octo.set_selected_fan(i32::from(fan) - 1);
@@ -897,6 +907,19 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     let remembers = attended && !demo;
+    let star = slint::Timer::default();
+    if remembers {
+        controller.borrow_mut().star_tick();
+        star.start(slint::TimerMode::Repeated, Duration::from_secs(15), || {
+            CONTROLLER.with(|slot| {
+                if let Some(controller) = slot.borrow().as_ref()
+                    && let Ok(mut controller) = controller.try_borrow_mut()
+                {
+                    controller.star_tick();
+                }
+            });
+        });
+    }
     if let Some(zoom) = cli.zoom {
         controller.borrow_mut().show_zoom_once(zoom);
     }

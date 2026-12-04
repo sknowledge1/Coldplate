@@ -1,5 +1,6 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::tr;
 use slint::winit_030::winit::event::{ElementState, KeyEvent, MouseScrollDelta, WindowEvent};
@@ -182,6 +183,29 @@ thread_local! {
     static CAPTURING: Cell<bool> = const { Cell::new(false) };
     static SCALE: Cell<f32> = const { Cell::new(1.0) };
     static OBSERVER: RefCell<Option<Observer>> = const { RefCell::new(None) };
+    static LAST_INPUT: Cell<Option<Instant>> = const { Cell::new(None) };
+    static FOCUSED: Cell<bool> = const { Cell::new(false) };
+}
+
+fn note_input(event: &WindowEvent) {
+    match event {
+        WindowEvent::Focused(on) => {
+            FOCUSED.set(*on);
+            LAST_INPUT.set(Some(Instant::now()));
+        }
+        WindowEvent::KeyboardInput { .. }
+        | WindowEvent::MouseInput { .. }
+        | WindowEvent::MouseWheel { .. }
+        | WindowEvent::Touch(_)
+        | WindowEvent::CursorMoved { .. } => LAST_INPUT.set(Some(Instant::now())),
+        _ => {}
+    }
+}
+
+pub fn idle_for() -> Option<Duration> {
+    FOCUSED
+        .get()
+        .then(|| LAST_INPUT.get().map_or(Duration::ZERO, |at| at.elapsed()))
 }
 
 pub fn observe(observer: impl Fn(&WindowEvent) + 'static) {
@@ -292,6 +316,7 @@ pub fn install(window: &slint::Window, heard: impl Fn(Heard) + 'static) {
             }
         });
         crate::taskbar::heard(window, event);
+        note_input(event);
         let wanted = SCALE.with(Cell::get);
         let system = window
             .with_winit_window(|winit| winit.scale_factor() as f32)

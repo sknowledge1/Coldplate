@@ -146,11 +146,7 @@ fn run(
         .ok_or("cannot tell where to listen: XDG_RUNTIME_DIR is not set")?;
 
     let mut sensors = host::discover_all_at_start(config.service.monitor);
-    coldplate_engine::session::offered(
-        &mut sensors,
-        &config,
-        &coldplate_engine::session::saved_pages(Some(&config_path)),
-    );
+    coldplate_engine::session::offered(&mut sensors, &config, &[]);
     for (index, source) in config.software_sensors.iter().enumerate() {
         let Some(id) = source else {
             continue;

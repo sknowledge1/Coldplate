@@ -68,14 +68,15 @@ fn refusal(code: u16, lines: &[String]) -> String {
     // i18n: what went wrong with sending an e-mail; {0} is the server's own answer, a number and words in its language
     trf(
         "the server said: {0}",
-        &[&format!("{code} {}", lines.join(" "))],
+        &[&format!("{code} {}", lines.join(" ")).trim_end()],
     )
 }
 
-fn command(
+fn asked(
     stream: &mut (impl Read + Write),
     line: &str,
     expected: u16,
+    holds_secret: bool,
 ) -> Result<Vec<String>, String> {
     stream
         .write_all(format!("{line}\r\n").as_bytes())
@@ -84,9 +85,27 @@ fn command(
     let (code, lines) = answer(stream)?;
     if code / 100 == expected {
         Ok(lines)
+    } else if holds_secret {
+        Err(refusal(code, &[]))
     } else {
         Err(refusal(code, &lines))
     }
+}
+
+fn command(
+    stream: &mut (impl Read + Write),
+    line: &str,
+    expected: u16,
+) -> Result<Vec<String>, String> {
+    asked(stream, line, expected, false)
+}
+
+fn secret_command(
+    stream: &mut (impl Read + Write),
+    line: &str,
+    expected: u16,
+) -> Result<Vec<String>, String> {
+    asked(stream, line, expected, true)
 }
 
 fn offers(abilities: &[String], ability: &str) -> bool {
@@ -322,15 +341,15 @@ pub fn deliver(
             .any(|method| method.eq_ignore_ascii_case("PLAIN"))
         {
             let secret = format!("\0{}\0{}", account.user, account.password);
-            command(
+            secret_command(
                 stream,
                 &format!("AUTH PLAIN {}", base64(secret.as_bytes())),
                 2,
             )
         } else {
             command(stream, "AUTH LOGIN", 3)?;
-            command(stream, &base64(account.user.as_bytes()), 3)?;
-            command(stream, &base64(account.password.as_bytes()), 2)
+            secret_command(stream, &base64(account.user.as_bytes()), 3)?;
+            secret_command(stream, &base64(account.password.as_bytes()), 2)
         }
         // i18n: what went wrong with sending an e-mail; {0} says why
         .map_err(|error| trf("logging in failed; {0}", &[&error]))?;

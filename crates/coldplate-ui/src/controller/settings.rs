@@ -257,6 +257,16 @@ pub struct UiSettings {
     pub zoom: u32,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub own_title_bar: bool,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub star_days: u32,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub star_day: String,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub star_asked: bool,
+}
+
+fn is_zero(number: &u32) -> bool {
+    *number == 0
 }
 
 impl Default for UiSettings {
@@ -280,6 +290,9 @@ impl Default for UiSettings {
             shortcuts: BTreeMap::new(),
             zoom: 100,
             own_title_bar: false,
+            star_days: 0,
+            star_day: String::new(),
+            star_asked: false,
         }
     }
 }
@@ -291,10 +304,16 @@ fn other_note(product: u16) -> String {
         coldplate_proto::leakshield::USB_PRODUCT_ID => {
             // i18n: on the LEAKSHIELD's page; "coldplatectl leakshield feed" is a command and stays as it is
             tr(
-                "The service sends this device neither the pump speed nor the flow. Only \"coldplatectl leakshield feed\" sends them, while it runs.",
+                "The service sends this device neither the pump speed nor the flow. Only \"coldplatectl leakshield feed\" sends them, while it runs. Its two temperatures are measured on its electronics.",
             )
         }
-        coldplate_proto::aquaero::USB_PRODUCT_ID | AQUAERO_4 => {
+        coldplate_proto::aquaero::USB_PRODUCT_ID => {
+            // i18n: on an aquaero's page; aquabus is the name of a connection between devices
+            tr(
+                "An OCTO, QUADRO or D5 NEXT connected to an aquaero by aquabus is controlled by the aquaero. What is written to it over USB then has no effect on its outputs.",
+            )
+        }
+        AQUAERO_4 => {
             // i18n: on an aquaero's page; aquabus is the name of a connection between devices
             tr(
                 "A QUADRO connected to an aquaero by aquabus stores what is written to it over USB, but does not act on it.",
@@ -1904,6 +1923,7 @@ impl Controller {
     }
 
     pub(super) fn open_project_page(&mut self) {
+        self.star_ask_ended();
         let Some(window) = self.window.upgrade() else {
             return;
         };
@@ -1914,6 +1934,7 @@ impl Controller {
                 window
                     .global::<crate::App>()
                     .set_unopened_page(env!("CARGO_PKG_REPOSITORY").into());
+                window.set_page(crate::Page::Help);
             });
         });
     }
@@ -2150,19 +2171,42 @@ impl Controller {
         sync_props(&self.play.app_settings, rows);
     }
 
-    pub(super) fn save_ui(&mut self) {
-        let Some(path) = &self.play.ui_path else {
+    pub(super) fn merge_star(&mut self) {
+        let Some(stored) = self
+            .play
+            .ui_path
+            .as_ref()
+            .and_then(|path| fs::read_to_string(path).ok())
+            .and_then(|text| serde_json::from_str::<UiSettings>(&text).ok())
+        else {
             return;
         };
-        let written = path
-            .parent()
-            .map_or(Ok(()), fs::create_dir_all)
-            .and_then(|()| {
-                serde_json::to_string_pretty(&self.play.ui)
-                    .map_err(std::io::Error::other)
-                    .and_then(|text| fs::write(path, text))
-            });
-        if let Err(error) = written {
+        let ui = &mut self.play.ui;
+        ui.star_asked |= stored.star_asked;
+        if stored.star_days > ui.star_days {
+            ui.star_days = stored.star_days;
+            ui.star_day = stored.star_day;
+        }
+    }
+
+    pub(super) fn try_save_ui(&mut self) -> std::io::Result<()> {
+        self.merge_star();
+        let Some(path) = &self.play.ui_path else {
+            return Ok(());
+        };
+        path.parent().map_or(Ok(()), fs::create_dir_all)?;
+        let text = serde_json::to_string_pretty(&self.play.ui).map_err(std::io::Error::other)?;
+        let temporary = path.with_extension("json.tmp");
+        if let Err(error) = fs::write(&temporary, text) {
+            let _ = fs::remove_file(&temporary);
+            return Err(error);
+        }
+        fs::rename(temporary, path)
+    }
+
+    pub(super) fn save_ui(&mut self) {
+        if let Err(error) = self.try_save_ui() {
+            let path = self.play.ui_path.clone().unwrap_or_default();
             // i18n: {0} is a file, {1} what the system said went wrong
             let message = trf("Cannot save {0}: {1}", &[&path.display(), &error]);
             self.problem(&message);
@@ -2732,8 +2776,11 @@ impl Controller {
                 &tr("Drives: how full, temperature"),
                 monitor.drives,
             ),
-            // i18n: a note under the switch for drives on the Service page
-            note_row(&tr("Drive temperatures are read every second.")),
+            // i18n: a note under the switch for drives on the Service page; drivetemp is the name of a
+            // i18n: kernel driver, kept as it is
+            note_row(&tr(
+                "Drive temperatures are read every second. The kernel's drivetemp documentation says such reads can keep some hard disks from going to sleep.",
+            )),
         ];
         if crate::screenshot::sandboxed() {
             rows.push(note_row(&tr(

@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { AreaChart } from "widgets.slint";
+import { AreaChart, SelectableText } from "widgets.slint";
 import { Data } from "state.slint";
 import { ValueTree } from "value-tree.slint";
 
@@ -28,7 +28,7 @@ export component QuickViewPage inherits Rectangle {
             background: Theme.panel;
             border-radius: Theme.radius;
 
-            if Data.selected == "": Text {
+            if Data.selected == "": SelectableText {
                 text: @tr("Pick a value above to see its last ten minutes.");
                 font-size: 13px;
                 color: Theme.text-disabled;
@@ -36,28 +36,32 @@ export component QuickViewPage inherits Rectangle {
                 vertical-alignment: center;
             }
             if Data.selected != "": Rectangle {
-                Text {
-                    x: 14px;
-                    y: 8px;
-                    text: Data.selected-title;
-                    font-size: 15px;
-                    color: Theme.text;
-                }
-
-                Text {
+                SelectableText {
                     x: 0px;
                     y: 8px;
                     width: parent.width - 14px;
+                    height: self.preferred-height;
                     text: Data.selected-value;
                     font-size: 15px;
                     color: Theme.text;
                     horizontal-alignment: right;
                 }
 
-                for tick in Data.chart-ticks: Text {
+                SelectableText {
+                    x: 14px;
+                    y: 8px;
+                    width: self.preferred-width;
+                    height: self.preferred-height;
+                    text: Data.selected-title;
+                    font-size: 15px;
+                    color: Theme.text;
+                }
+
+                for tick in Data.chart-ticks: SelectableText {
                     x: 0px;
                     y: 36px + tick.position * plot.height - 6px;
                     width: 54px;
+                    height: self.preferred-height;
                     text: tick.text;
                     font-size: 9px;
                     color: Theme.text;

@@ -243,7 +243,10 @@ pub fn is_flow(unit: Unit) -> bool {
 pub fn offered_to_software_sensors(unit: Unit) -> bool {
     is_temperature(unit)
         || is_flow(unit)
-        || matches!(unit, Unit::Percent | Unit::Rpm | Unit::Watt | Unit::Number)
+        || matches!(
+            unit,
+            Unit::Percent | Unit::Rpm | Unit::Watt | Unit::Number | Unit::Millibar
+        )
 }
 
 pub fn difference_in_held_unit(value: f64, unit: Unit) -> f64 {

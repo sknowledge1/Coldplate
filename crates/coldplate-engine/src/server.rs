@@ -51,6 +51,7 @@ const CLIENT_QUEUE: usize = 1024;
 const DROPPED_SOON: Duration = Duration::from_secs(30);
 const DROPPED_IN_A_ROW: u8 = 3;
 const STAYED: Duration = Duration::from_secs(60);
+const GONE_LONG: Duration = Duration::from_secs(30);
 
 pub enum Command {
     Joined {
@@ -255,6 +256,7 @@ struct Dropouts {
     soon: u8,
     quiet: bool,
     held: Option<String>,
+    gone: Option<(Instant, String)>,
 }
 
 enum Lost {
@@ -266,6 +268,7 @@ enum Lost {
 impl Dropouts {
     fn opened(&mut self, now: Instant, line: String) -> Option<String> {
         self.opened = Some(now);
+        self.gone = None;
         if self.quiet {
             self.held = Some(line);
             None
@@ -274,7 +277,7 @@ impl Dropouts {
         }
     }
 
-    fn lost(&mut self, now: Instant) -> Lost {
+    fn lost(&mut self, now: Instant, why: String) -> Lost {
         let soon = self
             .opened
             .take()
@@ -282,13 +285,24 @@ impl Dropouts {
         self.soon = if soon { self.soon.saturating_add(1) } else { 0 };
         self.held = None;
         if self.quiet {
+            self.gone = Some((now, why));
             Lost::Quiet
         } else if self.soon >= DROPPED_IN_A_ROW {
             self.quiet = true;
+            self.gone = Some((now, why));
             Lost::Dropping
         } else {
             Lost::Say
         }
+    }
+
+    fn away(&mut self, now: Instant) -> Option<(Duration, String)> {
+        let away = now.saturating_duration_since(self.gone.as_ref()?.0);
+        if away <= GONE_LONG {
+            return None;
+        }
+        let (_, why) = self.gone.take()?;
+        Some((away, why))
     }
 
     fn stayed(&mut self, now: Instant) -> Option<String> {
@@ -408,6 +422,8 @@ pub struct Service {
     identity_dropping: bool,
     identity_losses: u8,
     dropouts: Dropouts,
+    aquaero_noted: bool,
+    usb_fix_noted: bool,
     keys: Option<Keys>,
     work_from: Instant,
     audio: Option<(Capture, Audio)>,
@@ -494,6 +510,8 @@ impl Service {
             identity_dropping: false,
             identity_losses: 0,
             dropouts: Dropouts::default(),
+            aquaero_noted: false,
+            usb_fix_noted: false,
             keys: None,
             work_from: now,
             audio: None,
@@ -599,6 +617,7 @@ impl Service {
                     self.handle(command);
                 }
             } else {
+                self.note_long_loss(now);
                 self.listen();
                 self.wait_without_device();
             }
@@ -830,8 +849,18 @@ impl Service {
                     "OCTO {0} connected (firmware {1})",
                     &[&end_of(&info.serial), &info.firmware],
                 );
+                self.note_long_loss(Instant::now());
                 if let Some(line) = self.dropouts.opened(now, line) {
                     self.session.note(&line);
+                }
+                if info.firmware < versions::OCTO_USB_FIX
+                    && !std::mem::replace(&mut self.usb_fix_noted, true)
+                {
+                    // i18n: a line of the event log; {0} is the firmware version the OCTO reports, {1} and {2} are version numbers such as 1018
+                    self.session.note(&trf(
+                        "This OCTO runs firmware {0}. The maker's firmware changelog lists a fix for USB connection issues in firmware {1} and {2}.",
+                        &[&info.firmware, &(versions::OCTO_USB_FIX - 1), &versions::OCTO_USB_FIX],
+                    ));
                 }
                 if self.octo_node.as_ref() != Some(&port.node) {
                     self.octo_node = Some(port.node.clone());
@@ -845,6 +874,7 @@ impl Service {
                 self.identity_dropping = false;
                 self.next_refresh = now + REFRESH_INTERVAL;
                 self.hub.broadcast(&events);
+                self.note_aquaero();
                 return;
             }
             Ok(None) => {
@@ -899,8 +929,22 @@ impl Service {
         self.tell_waiting(reason, ProblemKind::Other);
     }
 
+    fn note_aquaero(&mut self) {
+        if !self.session.sees(coldplate_proto::aquaero::USB_PRODUCT_ID) {
+            self.aquaero_noted = false;
+            return;
+        }
+        if self.port.is_none() || std::mem::replace(&mut self.aquaero_noted, true) {
+            return;
+        }
+        // i18n: a line of the event log; aquabus is the name of a connection between devices
+        self.session.note(&tr(
+            "An aquaero is connected too. If the OCTO is connected to it by aquabus, the aquaero controls the OCTO's outputs, and what Coldplate writes over USB has no effect on them.",
+        ));
+    }
+
     fn lose_device(&mut self, why: &dyn std::fmt::Display) {
-        match self.dropouts.lost(Instant::now()) {
+        match self.dropouts.lost(Instant::now(), why.to_string()) {
             // i18n: a line of the event log; {0} says why the device is gone
             Lost::Say => self.session.note(&trf("Lost the OCTO: {0}", &[why])),
             // i18n: a line of the event log; {0} says why the device is gone, as after "Lost the OCTO:"
@@ -915,6 +959,19 @@ impl Service {
         self.next_host_sample = Instant::now() + HOST_INTERVAL;
         let events = self.session.disconnected();
         self.hub.broadcast(&events);
+    }
+
+    fn note_long_loss(&mut self, now: Instant) {
+        if let Some((away, why)) = self.dropouts.away(now) {
+            let seconds = away.as_secs();
+            // i18n: a line of the event log; {n} is a number of seconds, {0} says why the device is gone, as after "Lost the OCTO:"
+            self.session.note(&trn(
+                "Lost the OCTO {n} second ago: {0}",
+                "Lost the OCTO {n} seconds ago: {0}",
+                usize::try_from(seconds).unwrap_or(usize::MAX),
+                &[&why],
+            ));
+        }
     }
 
     fn read_device(&mut self) {
@@ -1214,6 +1271,7 @@ impl Service {
             self.next_look = now + LOOK_INTERVAL;
             let events = self.session.set_seen(seen_devices());
             self.hub.broadcast(&events);
+            self.note_aquaero();
             let layout = crate::host::hwmon_layout(Path::new(HWMON_ROOT));
             if layout != self.hwmon_layout {
                 self.hwmon_layout = layout;

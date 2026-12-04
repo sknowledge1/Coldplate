@@ -62,7 +62,7 @@ restarts.
 | `0x45` + 2n | 2 | software sensor n (0..15), same encoding: the value last supplied by the host, whatever its unit |
 | `0x75` | 2 | supply voltage, 0.01 V (**seen**: 12.17 V while the fans reported 12.17 V) |
 | `0x77` | 2 | current of all fans, mA (**seen**: the sum of the fans' currents in 87 % of recorded reports, 1 to 4 mA off in the rest) |
-| `0x79` | 2 | electrical power of all fans, 0.01 W (**seen**: the sum of the fans' powers in 86 %, 1 to 4 off in the rest) |
+| `0x79` | 2 | electrical power of all fans, 0.01 W (**seen**: the sum of the fans' powers in 86 %, 1 to 4 off in the rest). The maker's product page allows at most 100 W for all fans together and 25 W per fan output; the System and fan pages name these limits |
 | `0x7B` | 2 | flow (**assumed**: the one word left before the first fan, 0 in every report while the Windows software showed 0.0 l/h). The unit 0.1 l/h is not confirmed here: no flow sensor is fitted, so only 0 was read; open-aqua reads it so (**reported**) |
 | fan base | 13 each | fans 1 to 8 at `0x7D 0x8A 0x97 0xA4 0xB1 0xBE 0xCB 0xD8` |
 | fan base + 0, 2, 4, 6, 8 | 2 each | output power 0.01 %, voltage 0.01 V, current mA, electrical power 0.01 W, speed rpm |

@@ -60,6 +60,7 @@ For the OCTO. What each setting does on the device is measured in
 | Language | English, German, or the system's language. Translations are made with an AI assistant; [corrections are welcome](translating.md#correcting-a-translation). [translating.md](translating.md) adds more. |
 | Audio analysis | Off by default: what the computer plays in 24 bands, as values to show, log and use. No sound is kept. |
 | Screenshots | A camera button saves a picture of the window. |
+| Project page | Help → Open Project Page opens Coldplate's page on GitHub. After the window has run on five days, a note asks once for a star there, while nothing needs attention. Coldplate sends nothing and never checks for a star. Every close of the note is final, and so is Open Project Page. `"star-asked": true` in `ui.json` switches the note off. |
 | Drawing | At the display's refresh rate: 240 frames a second at 3840×2160 in the project's frame-time test. |
 
 GNOME shows no tray icons without the extension "AppIndicator and
@@ -146,7 +147,8 @@ the whole settings report and saves it on the device. With
 | The profile is put back | At most three times in ten minutes; then Coldplate asks instead, so two programs do not take turns. Set it on the Service page. |
 | Programs it names | `coolercontrold`, `fan2go`, `fancontrol` and `liquidctl` by process name, and programs of your own user holding the OCTO's `hidraw` node. |
 | `coldplatectl` writes to a device other than the OCTO | It first names these programs, and those holding that device. From the Flatpak it says that programs outside cannot be seen. It never refuses for them. |
-| Another program sets a QUADRO, D5 NEXT or aquaero fan through the driver | The service does not see it: it handles one OCTO. On a QUADRO or D5 NEXT the driver sends the same save as on the OCTO. On an aquaero it sends report `0x06` instead, and whether the settings last through a power cut is open. There the driver also puts the output on a preset, with minimum power 0 % and maximum 100 % (`aqc_write`). |
+| Another program sets a QUADRO, D5 NEXT or aquaero fan through the driver | The service does not see it: it handles one OCTO. On a QUADRO or D5 NEXT the driver sends the same save as on the OCTO. On an aquaero it sends report `0x06` instead, and whether the settings last through a power cut is open. There the driver also puts the output on a preset, with minimum power 0 % and maximum 100 %. This is read in `aqc_write` in the driver's source, not seen on a device. |
+| An aquaero is connected too | An OCTO or D5 NEXT linked to it by aquabus is controlled by the aquaero; what is written over USB then has no effect on its outputs (the maker's product page). The event log says so. `coldplatectl` warns before an OCTO's `set`, `restore --apply` and `override`. `probe` names an OCTO or D5 NEXT next to an aquaero. Nothing is refused. The QUADRO is in [its protocol page](devices/quadro-protocol.md#aquabus). |
 | `sensors` does not show a device | `coldplatectl probe` says whether the driver is loaded, in-tree or out-of-tree. It lists each device's hwmon chips and their `pwm` files. A device without a chip may be unknown to the running kernel. |
 
 Let one program own each device. A program that sets a fan every second

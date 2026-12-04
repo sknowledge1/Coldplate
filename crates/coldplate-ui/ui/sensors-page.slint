@@ -1,10 +1,10 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { NumberField, TextField, Slider, PageScroll, KeyFocus, ListKeys } from "widgets.slint";
+import { NumberField, TextField, Slider, PageScroll, KeyFocus, ListKeys, SelectableText } from "widgets.slint";
 import { Octo, SensorInfo } from "state.slint";
 import { Picker } from "props.slint";
 
-component Label inherits Text {
+component Label inherits SelectableText {
     font-size: 12px;
     color: Theme.text;
     vertical-alignment: center;
@@ -286,13 +286,13 @@ export component SensorsPage inherits Rectangle {
                 HorizontalLayout {
                     alignment: start;
                     spacing: 24px;
-                    Text {
+                    SelectableText {
                         text: root.sensor.name;
                         font-size: 19px;
                         color: Theme.text;
                     }
 
-                    Text {
+                    SelectableText {
                         text: root.sensor.value;
                         font-size: 19px;
                         color: Theme.text;

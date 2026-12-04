@@ -43,9 +43,9 @@ Interrupt IN, 820 bytes (lnleakshield). The kernel needs at least 315.
 | 13 | 2 | firmware version | kernel | |
 | 101 | 2 | pump speed the computer sent, rpm; `0x7FFF` = none | kernel | `fan2_input` "User-Provided Pump Speed", as sent; no data for `0x7FFF` |
 | 111 | 2 | flow the computer sent, 0.1 l/h; `0x7FFF` = none | kernel | `fan3_input` "User-Provided Flow [dL/h]", as sent; no data for `0x7FFF` |
-| 265 | 2 | temperature 1, 0.01 °C | kernel | `temp1_input`, × 10 (m°C) |
+| 265 | 2 | temperature 1, measured on the electronics, 0.01 °C | kernel; the electronics: the maker's product page | `temp1_input`, × 10 (m°C) |
 | 285 | 2 | pressure, corrected for air pressure, 0.1 mbar, signed | both | `fan1_input` "Pressure [ubar]", × 100: µbar, as the label says; signed |
-| 287 | 2 | temperature 2, 0.01 °C | both | `temp2_input`, × 10 (m°C) |
+| 287 | 2 | temperature 2, measured on the electronics, 0.01 °C | both; the electronics: the maker's product page | `temp2_input`, × 10 (m°C) |
 | 291, 293, 295 | 2 each | pressure minimum, target, maximum, 0.1 mbar | kernel | `fan1_min`, `fan1_target`, `fan1_max`, × 100 (µbar) |
 | 305 | 2 | pressure change, 0.1 mbar/min, signed | lnleakshield | |
 | 307 | 2 | volume change, ml/h, signed | lnleakshield | |
