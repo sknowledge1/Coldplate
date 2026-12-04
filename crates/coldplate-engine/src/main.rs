@@ -146,11 +146,7 @@ fn run(
         .ok_or("cannot tell where to listen: XDG_RUNTIME_DIR is not set")?;
 
     let mut sensors = host::discover_all(config.service.monitor);
-    coldplate_engine::session::offered(
-        &mut sensors,
-        &config,
-        &coldplate_engine::session::saved_pages(Some(&config_path)),
-    );
+    coldplate_engine::session::offered(&mut sensors, &config, &[]);
     for (index, source) in config.software_sensors.iter().enumerate() {
         let Some(id) = source else {
             continue;
@@ -212,6 +208,7 @@ fn run(
         let sender = sender.clone();
         move |told| sender.send(server::Command::Sleep(told)).is_ok()
     });
+    let web = sender.clone();
     let ask: Ask = Arc::new(move |asked| {
         let _ = sender.send(server::Command::Desktop(asked));
     });
@@ -220,6 +217,7 @@ fn run(
         .with_hotkeys(keys)
         .with_desktop(desktop)
         .with_notify(notify)
+        .with_web(web)
         .with_release(move || {
             if !watch.changed() {
                 return None;

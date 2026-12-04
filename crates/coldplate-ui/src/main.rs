@@ -10,6 +10,7 @@ mod controller;
 mod demo;
 mod desktop;
 mod files;
+mod firewall;
 mod firmware;
 mod icon;
 mod instance;
@@ -164,6 +165,13 @@ struct Cli {
         help = "With --demo: show the OCTO as unusable for this reason, for a look at the text"
     )]
     demo_problem: Option<DemoProblem>,
+    #[arg(
+        long,
+        requires = "demo",
+        hide = true,
+        help = "With --demo: show the note that asks for a star on GitHub, for a look at it"
+    )]
+    demo_star_ask: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -211,6 +219,7 @@ enum StartPage {
     Hotkeys,
     Settings,
     Service,
+    Remote,
     AudioVideo,
     Accounts,
     Help,
@@ -327,6 +336,38 @@ fn hear(heard: shortcuts::Heard) {
             Heard::Action(action) => controller.borrow_mut().act(action),
             Heard::Captured(binding) => controller.borrow_mut().captured(binding),
             Heard::Zoom(steps) => controller.borrow_mut().zoom_by(steps),
+        }
+    });
+}
+
+fn window_controls(window: &AppWindow) {
+    use slint::winit_030::WinitWindowAccessor as _;
+    use slint::winit_030::winit::dpi::PhysicalPosition;
+    let weak = window.as_weak();
+    window.global::<App>().on_window_menu(move |x, y| {
+        let Some(window) = weak.upgrade() else {
+            return;
+        };
+        let scale = f64::from(window.window().scale_factor());
+        let at = PhysicalPosition::new(f64::from(x) * scale, f64::from(y) * scale);
+        window
+            .window()
+            .with_winit_window(|winit| winit.show_window_menu(at));
+    });
+    let weak = window.as_weak();
+    window.global::<App>().on_minimise_window(move || {
+        if let Some(window) = weak.upgrade() {
+            window
+                .window()
+                .with_winit_window(|winit| winit.set_minimized(true));
+        }
+    });
+    let weak = window.as_weak();
+    window.global::<App>().on_close_window(move || {
+        if let Some(window) = weak.upgrade() {
+            window
+                .window()
+                .dispatch_event(slint::platform::WindowEvent::CloseRequested);
         }
     });
 }
@@ -660,6 +701,7 @@ fn main() -> Result<(), slint::PlatformError> {
         Some(StartPage::Hotkeys) => window.set_page(Page::Hotkeys),
         Some(StartPage::Settings) => window.set_page(Page::Settings),
         Some(StartPage::Service) => window.set_page(Page::Service),
+        Some(StartPage::Remote) => window.set_page(Page::Remote),
         Some(StartPage::AudioVideo) => window.set_page(Page::AudioVideo),
         Some(StartPage::Accounts) => window.set_page(Page::Accounts),
         Some(StartPage::Help) => window.set_page(Page::Help),
@@ -671,6 +713,9 @@ fn main() -> Result<(), slint::PlatformError> {
         Some(StartPage::System) => window.set_page(Page::System),
         Some(StartPage::MenuOrder) => window.set_page(Page::Sorting),
         None => {}
+    }
+    if cli.demo_star_ask {
+        window.global::<App>().set_star_ask(true);
     }
     if let Some(fan) = cli.fan {
         let octo = window.global::<Octo>();
@@ -862,6 +907,19 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
     let remembers = attended && !demo;
+    let star = slint::Timer::default();
+    if remembers {
+        controller.borrow_mut().star_tick();
+        star.start(slint::TimerMode::Repeated, Duration::from_secs(15), || {
+            CONTROLLER.with(|slot| {
+                if let Some(controller) = slot.borrow().as_ref()
+                    && let Ok(mut controller) = controller.try_borrow_mut()
+                {
+                    controller.star_tick();
+                }
+            });
+        });
+    }
     if let Some(zoom) = cli.zoom {
         controller.borrow_mut().show_zoom_once(zoom);
     }
@@ -887,6 +945,7 @@ fn main() -> Result<(), slint::PlatformError> {
             let _ = slint::invoke_from_event_loop(move || hear(heard));
         });
     }
+    window_controls(&window);
     window.window().on_close_requested({
         let window = window.as_weak();
         move || {

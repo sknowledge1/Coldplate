@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, DialogKeys, IconButton, KeyFocus, NavHeader, NavItem, Numbers, TextLimit, TypedNumber, Units } from "widgets.slint";
+import { Button, DialogKeys, IconButton, KeyFocus, NavHeader, NavItem, Numbers, SelectableText, TextLimit, TypedNumber, Units } from "widgets.slint";
 import { FansPage } from "fans-page.slint";
 import { SensorsPage } from "sensors-page.slint";
 import { AlarmsPage } from "alarms-page.slint";
@@ -11,7 +11,7 @@ import { OverviewPage } from "overview-page.slint";
 import { QuickViewPage } from "quick-view-page.slint";
 import { LogSettingsPage, AnalyzePage, ExportPage } from "log-pages.slint";
 import { VirtualSensorsPage, InputValuesPage, OutputActionsPage, GlobalProfilesPage, HotkeysPage } from "play-pages.slint";
-import { SettingsPage, ServicePage, AudioVideoPage, AccountsPage, HelpPage, OtherDevicePage, SortingPage } from "app-pages.slint";
+import { SettingsPage, ServicePage, RemotePage, AudioVideoPage, AccountsPage, HelpPage, OtherDevicePage, SortingPage } from "app-pages.slint";
 import { RingStretch, RingFace, Updates, Choice } from "state.slint";
 import { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow } from "state.slint";
 import { App, OtherDevice, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow } from "state.slint";
@@ -42,6 +42,7 @@ export enum Page {
     hotkeys,
     settings,
     service,
+    remote,
     audio-video,
     accounts,
     help,
@@ -61,7 +62,7 @@ component EmptyState inherits Rectangle {
         alignment: center;
         spacing: 12px;
         padding: 16px;
-        Text {
+        SelectableText {
             text: root.text;
             font-size: 15px;
             color: Theme.text-disabled;
@@ -78,7 +79,7 @@ component EmptyState inherits Rectangle {
                 }
             }
         }
-        if root.note != "": Text {
+        if root.note != "": SelectableText {
             text: root.note;
             font-size: 13px;
             color: Theme.text-disabled;
@@ -175,7 +176,7 @@ component ModuleOff inherits Rectangle {
                 padding: 12px;
                 padding-left: 14px;
                 spacing: 8px;
-                Text {
+                SelectableText {
                     text: root.text;
                     font-size: 14px;
                     font-weight: 600;
@@ -183,7 +184,7 @@ component ModuleOff inherits Rectangle {
                     wrap: word-wrap;
                 }
 
-                Text {
+                SelectableText {
                     text: @tr("Switch them on in the service settings, or end maintenance mode.");
                     font-size: 12px;
                     color: Theme.on-warning;
@@ -204,10 +205,51 @@ component ModuleOff inherits Rectangle {
     }
 }
 
+component WindowButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> closes;
+    callback clicked;
+
+    width: 24px;
+    height: 24px;
+    border-radius: self.width / 2;
+    background: touch.has-hover ? (root.closes ? Theme.not-met : Theme.tile-hover) : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        root.clicked();
+    }
+
+    Icon {
+        x: root.closes ? 0px : 3px;
+        y: self.x;
+        width: root.width - 2 * self.x;
+        height: self.width;
+        icon: root.icon;
+        colour: touch.has-hover && root.closes ? Theme.window : Theme.text-dim;
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+
+    KeyFocus {
+        ring-radius: root.width / 2;
+        activate => {
+            root.clicked();
+        }
+    }
+}
+
 export component AppWindow inherits Window {
     in property <string> version;
     in-out property <Page> page: Page.overview;
     in property <bool> desktop-mode;
+    in property <bool> own-title-bar;
+    property <length> window-buttons-width: root.own-title-bar ? 3 * 24px + 2 * 6px + 16px : 0px;
     changed page => {
         Play.selection-changed();
         Octo.stop-picking-override();
@@ -248,6 +290,7 @@ export component AppWindow inherits Window {
         if page == Page.hotkeys { return @tr("Hotkeys"); }
         if page == Page.settings { return @tr("Settings"); }
         if page == Page.service { return @tr("Service"); }
+        if page == Page.remote { return @tr("Remote"); }
         if page == Page.audio-video { return @tr("Audio and Video"); }
         if page == Page.accounts { return @tr("Accounts"); }
         if page == Page.other-device { return App.other-devices[App.other-selected].name; }
@@ -255,7 +298,8 @@ export component AppWindow inherits Window {
     }
 
     title: root.desktop-mode ? @tr("Coldplate Desktop Page") : "Coldplate";
-    no-frame: root.desktop-mode;
+    no-frame: root.desktop-mode || root.own-title-bar;
+    resize-border-width: root.own-title-bar && !root.desktop-mode && !root.maximized ? 6px : 0px;
     min-width: 1100px;
     min-height: 700px;
     preferred-width: 1600px;
@@ -603,6 +647,16 @@ export component AppWindow inherits Window {
                                 }
 
                                 NavItem {
+                                    // i18n: a navigation entry: the page that sets up the web page for phones
+                                    text: @tr("Remote");
+                                    icon: Icons.remote;
+                                    selected: root.page == Page.remote;
+                                    clicked => {
+                                        root.page = Page.remote;
+                                    }
+                                }
+
+                                NavItem {
                                     text: @tr("Audio and Video");
                                     icon: Icons.bars;
                                     selected: root.page == Page.audio-video;
@@ -643,7 +697,7 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                    Text {
+                    SelectableText {
                         text: "Coldplate \{root.version}";
                         font-size: 11px;
                         color: Theme.text-disabled;
@@ -657,9 +711,22 @@ export component AppWindow inherits Window {
             if !root.desktop-mode: Rectangle {
                 height: 36px;
                 background: Theme.window;
+                if root.own-title-bar: WindowMoveArea {
+                    TouchArea {
+                        double-clicked => {
+                            root.maximized = !root.maximized;
+                        }
+                        pointer-event(event) => {
+                            if event.button == PointerEventButton.right && event.kind == PointerEventKind.up {
+                                App.window-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                            }
+                        }
+                    }
+                }
+
                 Text {
                     x: 15px;
-                    width: parent.width - 100px;
+                    width: parent.width - 100px - root.window-buttons-width;
                     height: parent.height;
                     text: root.page-title(root.page);
                     font-size: 20px;
@@ -670,7 +737,7 @@ export component AppWindow inherits Window {
                 }
 
                 HorizontalLayout {
-                    x: parent.width - self.width - 12px;
+                    x: parent.width - self.width - 12px - root.window-buttons-width;
                     y: 6px;
                     height: 24px;
                     spacing: 10px;
@@ -697,8 +764,43 @@ export component AppWindow inherits Window {
                     }
                 }
 
+                if root.own-title-bar: HorizontalLayout {
+                    x: parent.width - self.width - 8px;
+                    y: 6px;
+                    width: 3 * 24px + 2 * 6px;
+                    height: 24px;
+                    spacing: 6px;
+                    WindowButton {
+                        icon: Icons.chevron-down;
+                        // i18n: a screen reader's name for the button at the top right that minimises the window
+                        label: @tr("Minimise");
+                        clicked => {
+                            App.minimise-window();
+                        }
+                    }
+
+                    WindowButton {
+                        icon: root.maximized ? Icons.diamond : Icons.chevron-up;
+                        // i18n: a screen reader's name for the button at the top right that maximises the window, or gives it back its size
+                        label: root.maximized ? @tr("Restore") : @tr("Maximise");
+                        clicked => {
+                            root.maximized = !root.maximized;
+                        }
+                    }
+
+                    WindowButton {
+                        icon: Icons.close;
+                        closes: true;
+                        // i18n: a screen reader's name for the button at the top right that closes the window
+                        label: @tr("Close");
+                        clicked => {
+                            App.close-window();
+                        }
+                    }
+                }
+
                 if Play.maintenance: maintenance-note := Rectangle {
-                    x: parent.width - self.width - 15px;
+                    x: parent.width - self.width - 15px - root.window-buttons-width;
                     y: 5px;
                     width: maintenance-row.preferred-width + 16px;
                     height: parent.height - 10px;
@@ -727,7 +829,7 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        Text {
+                        SelectableText {
                             text: @tr("Coldplate is in maintenance mode.");
                             font-size: 12px;
                             color: Theme.on-warning;
@@ -818,6 +920,7 @@ export component AppWindow inherits Window {
                     version: root.version;
                 }
                 if root.page == Page.service: ServicePage { }
+                if root.page == Page.remote: RemotePage { }
                 if root.page == Page.audio-video: AudioVideoPage { }
                 if root.page == Page.accounts: AccountsPage { }
                 if root.page == Page.other-device: OtherDevicePage { }
@@ -843,7 +946,7 @@ export component AppWindow inherits Window {
                         width: parent.width - 24px;
                         height: parent.height - 16px;
                         spacing: 2px;
-                        notice-title := Text {
+                        notice-title := SelectableText {
                             text: App.notice-kind == 1 ? @tr("Readings exported") : App.notice-kind == 2 ? @tr("Zoom") : @tr("Screenshot");
                             font-size: 13px;
                             font-weight: 600;
@@ -875,7 +978,7 @@ export component AppWindow inherits Window {
                         height: parent.height - 16px;
                         spacing: 6px;
                         HorizontalLayout {
-                            Text {
+                            SelectableText {
                                 // i18n: the heading of a note that a new version of Coldplate is downloaded
                                 text: @tr("Update Downloaded");
                                 font-size: 13px;
@@ -892,7 +995,7 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        Text {
+                        SelectableText {
                             text: Updates.toast;
                             font-size: 12px;
                             color: Theme.notice-text;
@@ -934,7 +1037,7 @@ export component AppWindow inherits Window {
                         width: parent.width - 24px;
                         spacing: 6px;
                         HorizontalLayout {
-                            Text {
+                            SelectableText {
                                 // i18n: the heading of a note that the desktop shows no tray icon for Coldplate
                                 text: @tr("No Tray Icon");
                                 font-size: 13px;
@@ -951,11 +1054,66 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        Text {
+                        SelectableText {
                             text: App.tray-note;
                             font-size: 12px;
                             color: Theme.notice-text;
                             wrap: word-wrap;
+                        }
+                    }
+                }
+
+                if App.star-ask && Updates.toast == "" && App.tray-note == "" && Data.question == "": star-toast := Rectangle {
+                    x: parent.width - self.width - 12px;
+                    y: App.notice != "" && App.notice-kind != 2 ? 70px : 4px;
+                    width: Math.min(parent.width - 24px, 420px);
+                    height: star-column.preferred-height + 16px;
+                    border-radius: 4px;
+                    background: Theme.notice;
+                    accessible-role: groupbox;
+                    accessible-label: star-heading.text;
+                    star-column := VerticalLayout {
+                        x: 12px;
+                        y: 8px;
+                        width: parent.width - 24px;
+                        height: parent.height - 16px;
+                        spacing: 6px;
+                        HorizontalLayout {
+                            star-heading := SelectableText {
+                                // i18n: the heading of a note shown once, after Coldplate was used on five days
+                                text: @tr("Is Coldplate Working Well for You?");
+                                font-size: 13px;
+                                font-weight: 600;
+                                color: Theme.notice-text;
+                            }
+
+                            CloseButton {
+                                width: 20px;
+                                colour: Theme.notice-text;
+                                clicked => {
+                                    App.dismiss-star-ask();
+                                }
+                            }
+                        }
+
+                        SelectableText {
+                            // i18n: stars are GitHub's way to bookmark and recommend a project
+                            text: @tr("If so, a star on GitHub helps other Linux users find it. Coldplate asks only this once.");
+                            font-size: 12px;
+                            color: Theme.notice-text;
+                            wrap: word-wrap;
+                        }
+
+                        HorizontalLayout {
+                            alignment: start;
+                            Button {
+                                // i18n: opens Coldplate's page on GitHub in the web browser
+                                text: @tr("Open GitHub");
+                                clicked => {
+                                    App.dismiss-star-ask();
+                                    App.open-project-page();
+                                }
+                            }
                         }
                     }
                 }
@@ -980,7 +1138,7 @@ export component AppWindow inherits Window {
                             }
                         }
 
-                        Text {
+                        SelectableText {
                             text: Octo.changed-notice;
                             font-size: 12px;
                             color: Theme.notice-text;
@@ -1067,7 +1225,7 @@ export component AppWindow inherits Window {
                         alarm-layout := VerticalLayout {
                             padding: 18px;
                             spacing: 10px;
-                            alarm-heading := Text {
+                            alarm-heading := SelectableText {
                                 text: Octo.alarm-question-kind == 1
                                     // i18n: the heading of a question before a device profile is switched; the reasons follow
                                     ? @tr("This profile would act on the signal output at once.")
@@ -1085,7 +1243,7 @@ export component AppWindow inherits Window {
                                 wrap: word-wrap;
                             }
 
-                            Text {
+                            SelectableText {
                                 text: Octo.alarm-question;
                                 font-size: 12px;
                                 color: Theme.warning;
@@ -1145,7 +1303,7 @@ export component AppWindow inherits Window {
                         ask-layout := VerticalLayout {
                             padding: 18px;
                             spacing: 14px;
-                            Text {
+                            SelectableText {
                                 text: Updates.question;
                                 font-size: 13px;
                                 color: Theme.text;
@@ -1196,7 +1354,7 @@ export component AppWindow inherits Window {
             choice-layout := VerticalLayout {
                 padding: 18px;
                 spacing: 14px;
-                Text {
+                SelectableText {
                     text: Choice.heading;
                     font-size: 15px;
                     font-weight: 600;
@@ -1204,7 +1362,7 @@ export component AppWindow inherits Window {
                     wrap: word-wrap;
                 }
 
-                Text {
+                SelectableText {
                     text: Choice.text;
                     font-size: 13px;
                     color: Theme.text;

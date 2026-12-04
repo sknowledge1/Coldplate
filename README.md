@@ -146,6 +146,9 @@ refresh at 240 Hz and 4K, none when nothing changes
   [device support issue](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
 - 🐛 **Report a bug** in the
   [issues](https://github.com/sknowledge1/Coldplate/issues).
+- ⭐ **Like it?**
+  [Star the repository](https://github.com/sknowledge1/Coldplate);
+  it helps others find Coldplate.
 - 🛠️ **Send a pull request:** [CONTRIBUTING.md](CONTRIBUTING.md).
 - 🔒 **Security problem?** Report it privately: [SECURITY.md](SECURITY.md).
 

@@ -33,6 +33,7 @@ Tested something? See [Updating this file](#updating-this-file).
 | An import offer from another firmware names both numbers | 🧪 | |
 | A bulk interface that fails to open or answer for another reason than busy, permission, a missing device or an odd answer is named as such in the window | 🧪 | |
 | A device lost within 30 s of opening three times in a row: one event log line until it stays for a minute | 🧪 | |
+| A device that then stays away for more than 30 s: its loss is logged too | 🧪 | |
 | Firmware below 1019 named in the event log, once per service start | 🧪 | This OCTO runs 1021 |
 | An aquaero on USB too: an event log line; `set`, `restore --apply` and `override` warn | 🧪 | No aquaero here. The effect of a bus link is from the maker's product page |
 
@@ -164,6 +165,8 @@ The window shows their kernel readings, but no settings pages yet.
 | Flatpak: screenshots in Coldplate's own folder, or a folder chosen in Settings | 🧪 | |
 | Flatpak: automatic exports in Coldplate's own folder, or a folder chosen through the file dialog, still written after a reboot | 🧪 | |
 | Flatpak: drive space of the home drive | 🧪 | |
+| Help → Open Project Page opens the browser from the AppImage and the Flatpak | 🧪 | |
+| The star note: days counted, shown once when calm, every close final | 🧪 | The look only, with `--demo-star-ask`; the trigger not run outside a test build |
 | The tray icon from the service: menu, "Open Coldplate" with the click's activation token, "Quit Coldplate" | 🧪 | D-Bus calls answered as meant on KDE Plasma, without the device; not tried from the packages |
 | Flatpak: the stop button of KDE Plasma's and GNOME's background apps stops the service cleanly; one tray icon on KDE Plasma; the status line | 🧪 | |
 | GNOME without tray icons: the note in Settings and the notice | 🧪 | |
@@ -189,6 +192,8 @@ The window shows their kernel readings, but no settings pages yet.
 | Values for the time since the service started, since waking, and whether the OCTO is open | 🧪 | |
 | `coldplatectl profile`, `input`, `hotkey`, `values` and `service` through the running service | 🧪 | Tried against a stand-in socket |
 | A service that ended without a stop: an event log line and a notification at the next start in the same boot, a line after a reboot | 🧪 | |
+| Web page: sensors, fans, profiles and global profiles in a browser in the same network, opened by the code on the Remote page; requests signed with the password | 🧪 | Tried in Chrome against the demo device, also served out of the Flatpak; not with a phone or the OCTO |
+| Web page: the window finds a port firewalld keeps shut; "Open the Port" opens it | 🧪 | firewalld on Fedora: a test program opened port 1024 and it was removed again. The button, a password prompt and ufw not tried |
 
 ## Ideas from other projects
 

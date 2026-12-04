@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Panel, FanTile, ValueBar, ModeTile, NumberField, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, ListKeys, FocusRing } from "widgets.slint";
+import { Panel, FanTile, ValueBar, ModeTile, NumberField, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, ListKeys, FocusRing, SelectableText } from "widgets.slint";
 import { Octo, FanConfig, FanLive } from "state.slint";
 import { Picker, PropList } from "props.slint";
 import { ValueTree } from "value-tree.slint";
@@ -10,7 +10,7 @@ component Separator inherits Rectangle {
     background: Theme.line;
 }
 
-component Label inherits Text {
+component Label inherits SelectableText {
     font-size: 12px;
     color: Theme.text;
     vertical-alignment: center;
@@ -324,9 +324,12 @@ component Expander inherits Rectangle {
             colour: root.open ? Theme.accent-line : Theme.text;
         }
 
-        Label {
+        Text {
             text: root.text;
+            font-size: 12px;
             font-weight: root.open ? 600 : 400;
+            color: Theme.text;
+            vertical-alignment: center;
             accessible-role: none;
         }
     }
@@ -605,8 +608,9 @@ export component FansPage inherits Rectangle {
             height: 26px;
             border-radius: Theme.radius;
             background: Theme.warning;
-            Text {
+            SelectableText {
                 x: 12px;
+                width: parent.width - 12px;
                 text: "\u{2022} " + @tr("No speed signal although the fan has power");
                 font-size: 12px;
                 color: Theme.on-warning;
@@ -732,7 +736,7 @@ export component FansPage inherits Rectangle {
                     }
                 }
 
-                if root.fan.source-unfed: Text {
+                if root.fan.source-unfed: SelectableText {
                     // i18n: beside a fan's controller source: the software sensor it follows is fed with a value that is not a temperature, so the device is sent no value for it
                     text: @tr("Not fed with a temperature: the fan runs at its fallback power");
                     font-size: 13px;
@@ -945,7 +949,7 @@ export component FansPage inherits Rectangle {
                     }
                 }
 
-                if root.fan.source-unfed: Text {
+                if root.fan.source-unfed: SelectableText {
                     // i18n: beside a fan's controller source: the software sensor it follows is fed with a value that is not a temperature, so the device is sent no value for it
                     text: @tr("Not fed with a temperature: the fan runs at its fallback power");
                     font-size: 13px;

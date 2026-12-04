@@ -6,13 +6,14 @@
 Reads every @tr(...) in crates/coldplate-ui/ui/*.slint and every call of
 tr, trf, trn, trc, tr_static, trc_static and tr_later with the text
 written out as its first argument in crates/*/src/**/*.rs. Tests are left out.
-Writes the template; with --sync also the catalogues, where a reworded text
-keeps its old translation as a guess. docs/translating.md says how texts
-are marked and when --sync runs. Needs Python 3.
+The web page's script is read for tr, trf and trc with a text in double quotes.
+Writes the template; with --sync also the catalogues, where a reworded text keeps
+its old translation as a guess. docs/translating.md has the rest. Needs Python 3.
 """
 
 import argparse
 import difflib
+import json
 import re
 import sys
 import unicodedata
@@ -29,6 +30,9 @@ COUNTED = "trn"
 WITH_CONTEXT = {"trc", "trc_static"}
 
 NOTE = "i18n:"
+SCRIPT = "crates/coldplate-engine/src/web/page.js"
+SCRIPT_CALL = re.compile(r"(?<![\w.])(trc|trf|tr)\(")
+SCRIPT_NOTE = re.compile(r"^\s*//\s*i18n:\s*(.*?)\s*$")
 
 TWO_FORMS = "nplurals=2; plural=(n != 1);"
 PLURAL_FORMS = {
@@ -354,8 +358,35 @@ def read_slint(where, source, texts):
         texts.add(place, context, text, many, notes_above(notes, line))
 
 
+def read_script(where, source, texts):
+    notes = {}
+    for line, row in enumerate(source.split("\n"), 1):
+        found = SCRIPT_NOTE.match(row)
+        if found:
+            notes[line] = found.group(1)
+    reader = json.JSONDecoder()
+    for call in SCRIPT_CALL.finditer(source):
+        at = call.end()
+        read = []
+        for _ in range(2 if call.group(1) == "trc" else 1):
+            while at < len(source) and source[at] in ", \n":
+                at += 1
+            try:
+                text, at = reader.raw_decode(source, at)
+            except json.JSONDecodeError:
+                break
+            if not isinstance(text, str):
+                break
+            read.append(text)
+        else:
+            line = source.count("\n", 0, call.start()) + 1
+            context = read[0] if len(read) == 2 else ""
+            texts.add(f"{where}:{line}", context, read[-1], None, notes_above(notes, line))
+
+
 def collect():
     texts = Texts()
+    read_script(SCRIPT, (ROOT / SCRIPT).read_text("utf-8"), texts)
     for path in sorted((ROOT / "crates/coldplate-ui/ui").glob("*.slint")):
         read_slint(path.relative_to(ROOT).as_posix(), path.read_text("utf-8"), texts)
     read = {}
@@ -751,6 +782,17 @@ export component Sample {
 }
 """
 
+SCRIPT_SAMPLE = r"""
+const tr = (text) => texts[text] || text;
+function sample(name) {
+  // i18n: a button
+  const open = trc("web page", "Open");
+  const told = trf(
+    "Fan {0}: \u22122 \"quoted\"", name);
+  return [tr("Plain"), tr(name), tr('single'), other.tr("a method"), str("not a call")];
+}
+"""
+
 PO_SAMPLE = r"""# Kept: what stands above the header.
 
 msgid ""
@@ -815,6 +857,15 @@ def self_test():
         ("", "{n} fan"): ("{n} fans", []),
         ("", "Value: {}"): (None, []),
         ("", 'Line\nbreak "quoted"'): (None, []),
+    }, found
+
+    script = Texts()
+    read_script("sample.js", SCRIPT_SAMPLE, script)
+    found = {key: (entry["many"], entry["notes"]) for key, entry in script.found.items()}
+    assert found == {
+        ("web page", "Open"): (None, ["a button"]),
+        ("", 'Fan {0}: \u22122 "quoted"'): (None, []),
+        ("", "Plain"): (None, []),
     }, found
 
     catalogue = Catalogue.read("sample.po", PO_SAMPLE)

@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Button, KeyFocus, Notice, PageScroll, TextField } from "widgets.slint";
+import { Button, KeyFocus, Notice, PageScroll, SelectableText, TextField } from "widgets.slint";
 import { Icon, Icons } from "icons.slint";
 import { Octo, ProfileInfo } from "state.slint";
 
@@ -166,7 +166,7 @@ component ProfilePanel inherits Rectangle {
                 alignment: start;
                 spacing: 8px;
                 height: 25px;
-                Text {
+                SelectableText {
                     width: 150px;
                     // i18n: label of the field in which a profile of the device is given a name
                     text: @tr("Name");
@@ -202,7 +202,7 @@ component ProfilePanel inherits Rectangle {
                 }
             }
 
-            if root.renaming: Text {
+            if root.renaming: SelectableText {
                 text: @tr("Without a name the profile is called by its number.");
                 font-size: 12px;
                 color: Theme.text-dim;
@@ -211,14 +211,14 @@ component ProfilePanel inherits Rectangle {
             HorizontalLayout {
                 alignment: start;
                 spacing: 15px;
-                Text {
+                SelectableText {
                     // i18n: label; when the device's settings were last saved into this profile follows. Not an update of software
                     text: @tr("Last update");
                     font-size: 12px;
                     color: Theme.text;
                 }
 
-                Text {
+                SelectableText {
                     text: root.profile.saved;
                     font-size: 12px;
                     color: Theme.text;
@@ -251,7 +251,7 @@ export component ProfilesPage inherits Rectangle {
             selection := VerticalLayout {
                 padding: 12px;
                 spacing: 8px;
-                Text {
+                SelectableText {
                     text: @tr("Profile Selection");
                     font-size: 15px;
                     color: Theme.text;

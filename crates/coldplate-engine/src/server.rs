@@ -32,6 +32,7 @@ use crate::notify::Notify;
 use crate::session::{Port, Session, problem_kind, upper_first};
 use crate::sleep::Sleep;
 use crate::tray::Shown;
+use crate::web::{Asking, Web};
 
 const POLL: Duration = Duration::from_millis(20);
 const RECONNECT_INTERVAL: Duration = Duration::from_secs(3);
@@ -50,6 +51,7 @@ const CLIENT_QUEUE: usize = 1024;
 const DROPPED_SOON: Duration = Duration::from_secs(30);
 const DROPPED_IN_A_ROW: u8 = 3;
 const STAYED: Duration = Duration::from_secs(60);
+const GONE_LONG: Duration = Duration::from_secs(30);
 
 pub enum Command {
     Joined {
@@ -67,6 +69,7 @@ pub enum Command {
     Hotkeys(Report),
     Sleep(Sleep),
     Desktop(Asked),
+    Web(Asking),
 }
 
 pub fn bind(path: &Path) -> io::Result<UnixListener> {
@@ -164,9 +167,9 @@ struct Client {
     subscribed: bool,
 }
 
-#[derive(Default)]
 struct Hub {
     clients: HashMap<u64, Client>,
+    web: Web,
 }
 
 impl Hub {
@@ -213,6 +216,7 @@ impl Hub {
     }
 
     fn broadcast(&mut self, events: &[Event]) {
+        self.web.tell(events);
         let mut stalled = Vec::new();
         for event in events {
             let line = line_of(event);
@@ -252,6 +256,7 @@ struct Dropouts {
     soon: u8,
     quiet: bool,
     held: Option<String>,
+    gone: Option<(Instant, String)>,
 }
 
 enum Lost {
@@ -263,6 +268,7 @@ enum Lost {
 impl Dropouts {
     fn opened(&mut self, now: Instant, line: String) -> Option<String> {
         self.opened = Some(now);
+        self.gone = None;
         if self.quiet {
             self.held = Some(line);
             None
@@ -271,7 +277,7 @@ impl Dropouts {
         }
     }
 
-    fn lost(&mut self, now: Instant) -> Lost {
+    fn lost(&mut self, now: Instant, why: String) -> Lost {
         let soon = self
             .opened
             .take()
@@ -279,13 +285,24 @@ impl Dropouts {
         self.soon = if soon { self.soon.saturating_add(1) } else { 0 };
         self.held = None;
         if self.quiet {
+            self.gone = Some((now, why));
             Lost::Quiet
         } else if self.soon >= DROPPED_IN_A_ROW {
             self.quiet = true;
+            self.gone = Some((now, why));
             Lost::Dropping
         } else {
             Lost::Say
         }
+    }
+
+    fn away(&mut self, now: Instant) -> Option<(Duration, String)> {
+        let away = now.saturating_duration_since(self.gone.as_ref()?.0);
+        if away <= GONE_LONG {
+            return None;
+        }
+        let (_, why) = self.gone.take()?;
+        Some((away, why))
     }
 
     fn stayed(&mut self, now: Instant) -> Option<String> {
@@ -467,7 +484,10 @@ impl Service {
         reader.set(&host);
         Self {
             session,
-            hub: Hub::default(),
+            hub: Hub {
+                clients: HashMap::new(),
+                web: Web::none(),
+            },
             commands,
             host,
             reader,
@@ -534,6 +554,14 @@ impl Service {
     }
 
     #[must_use]
+    pub fn with_web(mut self, commands: Sender<Command>) -> Self {
+        self.hub.web = Web::new(Arc::new(move |asking| {
+            commands.send(Command::Web(asking)).is_ok()
+        }));
+        self
+    }
+
+    #[must_use]
     pub fn with_notify(mut self, notify: Notify) -> Self {
         self.notify = notify;
         self
@@ -589,6 +617,7 @@ impl Service {
                     self.handle(command);
                 }
             } else {
+                self.note_long_loss(now);
                 self.listen();
                 self.wait_without_device();
             }
@@ -820,6 +849,7 @@ impl Service {
                     "OCTO {0} connected (firmware {1})",
                     &[&end_of(&info.serial), &info.firmware],
                 );
+                self.note_long_loss(Instant::now());
                 if let Some(line) = self.dropouts.opened(now, line) {
                     self.session.note(&line);
                 }
@@ -914,7 +944,7 @@ impl Service {
     }
 
     fn lose_device(&mut self, why: &dyn std::fmt::Display) {
-        match self.dropouts.lost(Instant::now()) {
+        match self.dropouts.lost(Instant::now(), why.to_string()) {
             // i18n: a line of the event log; {0} says why the device is gone
             Lost::Say => self.session.note(&trf("Lost the OCTO: {0}", &[why])),
             // i18n: a line of the event log; {0} says why the device is gone, as after "Lost the OCTO:"
@@ -929,6 +959,19 @@ impl Service {
         self.next_host_sample = Instant::now() + HOST_INTERVAL;
         let events = self.session.disconnected();
         self.hub.broadcast(&events);
+    }
+
+    fn note_long_loss(&mut self, now: Instant) {
+        if let Some((away, why)) = self.dropouts.away(now) {
+            let seconds = away.as_secs();
+            // i18n: a line of the event log; {n} is a number of seconds, {0} says why the device is gone, as after "Lost the OCTO:"
+            self.session.note(&trn(
+                "Lost the OCTO {n} second ago: {0}",
+                "Lost the OCTO {n} seconds ago: {0}",
+                usize::try_from(seconds).unwrap_or(usize::MAX),
+                &[&why],
+            ));
+        }
     }
 
     fn read_device(&mut self) {
@@ -1179,7 +1222,24 @@ impl Service {
                 self.rediscover_due = true;
             }
             Command::Desktop(asked) => self.asked(asked),
+            Command::Web(Asking { ask, reply }) => {
+                let port = self.port.as_mut().map(|port| port as &mut dyn Port);
+                let asked = self.session.asked(ask, port, Instant::now());
+                self.hub.broadcast(&asked.outcome.broadcast);
+                let _ = reply.send(crate::web::answer(&asked));
+            }
         }
+    }
+
+    fn follow_web(&mut self, now: Instant) {
+        let (wanted, password) = self.session.web_wanted();
+        let session = &self.session;
+        let (addresses, problem) = self
+            .hub
+            .web
+            .follow(wanted, &password, now, || session.snapshot());
+        let events = self.session.web_is(addresses, problem);
+        self.hub.broadcast(&events);
     }
 
     fn follow_audio(&mut self) {
@@ -1199,6 +1259,7 @@ impl Service {
 
     fn do_what_is_due(&mut self) {
         let now = Instant::now();
+        self.follow_web(now);
         if now >= self.next_look {
             self.next_look = now + LOOK_INTERVAL;
             let events = self.session.set_seen(seen_devices());

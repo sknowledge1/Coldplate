@@ -365,6 +365,13 @@ export global App {
     in property <string> tray-note;
     callback dismiss-tray-note();
     in property <bool> demo;
+    callback window-menu(x: length, y: length);
+    callback minimise-window();
+    callback close-window();
+    callback open-project-page();
+    in property <string> unopened-page;
+    in property <bool> star-ask;
+    callback dismiss-star-ask();
 }
 
 export global Octo {
@@ -729,6 +736,19 @@ export global Play {
     in property <bool> autostart;
     in property <bool> autostart-possible;
     callback set-autostart(enabled: bool);
+    in property <[PropRow]> web-settings;
+    in property <bool> web-on;
+    in property <int> web-port;
+    in property <string> web-address;
+    in property <string> web-password;
+    in property <string> web-problem;
+    in property <image> web-code;
+    in property <string> web-firewall;
+    in property <bool> web-firewall-closed;
+    in property <bool> web-firewall-opening;
+    in property <string> web-firewall-note;
+    callback new-web-password();
+    callback open-web-port();
 }
 
 export global Updates {

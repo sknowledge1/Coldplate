@@ -6,6 +6,7 @@ flowchart LR
     service <-->|JSON lines,<br/>Unix socket| window["coldplate<br/>(the window)"]
     ctl["coldplatectl"] <-->|USB: reads, and writes<br/>without the service| octo
     ctl -->|writes, while<br/>the service runs| service
+    browser["a browser in<br/>the same network"] <-->|HTTP, when<br/>switched on| service
 ```
 
 ## The service owns the device
@@ -37,6 +38,7 @@ sensors, runs the automation, and goes to the data logs and exports.
 | firmware below 1019 | an event log line once per service start: the maker's firmware changelog lists a fix for USB connection issues in 1018 and 1019. Nothing else changes |
 | an aquaero on USB too | an event log line once while both are connected; again only after the aquaero has gone and come back ([user guide](user-guide.md#running-alongside-other-fan-programs)). Nothing is refused |
 | a loss within 30 s of opening, three times in a row | one event log line says that it keeps dropping out. Its "connected" and "lost" lines are left out until it stays for a minute; then the "connected" line follows. It is tried again every 3 s |
+| no device for more than 30 s after such a line | the loss is still logged, with its age and reason |
 
 ## Data logs and exports
 
@@ -442,7 +444,7 @@ Service page, taking effect at once:
 | Topic | How |
 |---|---|
 | hwmon chips | temperatures, fans, power, energy counters (as power), voltages and currents |
-| Kernel readings that are no fan speed | the kernel gives them as `fanN`. Flow of a QUADRO, aquaero, high flow NEXT or LEAKSHIELD comes in tenths of l/h under a `[dL/h]` label; a second value `…/flowN` gives it in l/h. A LEAKSHIELD's pressure comes in µbar, and `…/pressure1` gives it in mbar. Its reservoir volume and fill come in ml; `…/volume4` and `…/filled5` give them as plain numbers. These three take only the kernel's label word for word, so a changed label gets no second value. Each second value is named by the label without its bracketed unit. `…/fanN` keeps the kernel's number. Except for the pressure, which software sensors do not take in mbar, it is listed only while a software sensor, a log, an export, the automation or an overview page uses it. The event log names each such use once per start, with the value to choose |
+| Kernel readings that are no fan speed | the kernel gives them as `fanN`. Flow of a QUADRO, aquaero, high flow NEXT or LEAKSHIELD comes in tenths of l/h under a `[dL/h]` label; a second value `…/flowN` gives it in l/h. A LEAKSHIELD's pressure comes in µbar, and `…/pressure1` gives it in mbar. Its reservoir volume and fill come in ml; `…/volume4` and `…/filled5` give them as plain numbers. These three take only the kernel's label word for word, so a changed label gets no second value. Each second value is named by the label without its bracketed unit. `…/fanN` keeps the kernel's number. Except for the pressure, which software sensors do not take in mbar, it is listed only while a software sensor, a log, an export, the automation or an overview page uses it. The event log names each such use once per start, with the value to choose. The service reads no page file. A page use counts once a window has sent it (`set-page-values`, on connecting and after a change, to a service whose `hello` names protocol 1 or later and is not older). It counts while that window stays connected |
 | Error numbers | a raw value in the top 4095 of the 32-bit range is a driver's negative error number read as unsigned: no reading. A high flow NEXT gives one for its power without the external sensor |
 | IDs of USB chips | `name@usb-VID:PID-sn` and a short hash of the HID serial (`HID_UNIQ`), else `…-port` and the USB port, else the kernel's HID name. That name's counter changes with each plug-in (fan2go issue 273); CoolerControl keys hwmon devices by serial, then path, too |
 | IDs of the older form | in the settings and on overview pages, moved to the new form when exactly one chip of that name and vendor:product is there |
@@ -506,6 +508,37 @@ window's files, `tr("...")` in Rust (`crates/coldplate-i18n`, also
 `coldplate_ipc::i18n`). Catalogues in `lang/` are built into the programs;
 an untranslated text shows in English. The window passes the chosen
 language to the service. See `docs/translating.md`.
+
+## The web page is served by the service
+
+| Part | How |
+|---|---|
+| Server | `crates/coldplate-engine/src/web.rs`, on the standard library's sockets: a thread per connection, 32 at most. It runs only while switched on |
+| Page | `web/page.html`, `page.css` and `page.js` beside it, built into the service and sent as they are. No build step, no script from elsewhere |
+| Fonts | the window's Noto Sans in two weights, cut down to Latin letters by `tools/web-fonts.py`: about 21 KB each. Other letters are drawn in the browser's font |
+| Device logic | none in the page. Curves, controller speeds and follower settings are in the service's `curve.rs` and `fans.rs`, which the window uses too |
+| Demo | `coldplate --demo` serves the page for its made-up device |
+
+| Request | Answer |
+|---|---|
+| `GET /`, `/page.css`, `/page.js`, `/icon.svg`, `/NotoSans-*.woff2` | the page, without a password |
+| `GET /icons` | the window's icons as SVG paths, read from `ui/icons.slint` |
+| `GET /texts` | the page's texts in the service's language. They are found by reading `page.js` for `tr("...")`, `trf("...")` and `trc("...", "...")` |
+| `POST /begin` | the name of a new session: 16 random bytes. No password is needed. 64 sessions are kept; the one unused longest goes |
+| `GET /check` | 200 when signed with the right password, 401 otherwise |
+| `GET /events` | what the service broadcasts, as server-sent events, one topic per page part. A new viewer first gets the last state of each topic and the history |
+| `POST /ask` | one change as JSON (`Ask` in `session/asks.rs`). The answer says whether it was done, or carries the alarm question to confirm |
+
+| Rule | How |
+|---|---|
+| Who may connect | loopback, private and link-local addresses; every other peer gets 403 |
+| Password | 16 characters from `/dev/urandom`. It is never sent: it is the key of an HMAC-SHA256 over session, count, method, path and body. The header is `Authorization: Coldplate <session>.<count>.<signature>` |
+| Replays | a session takes each count once, within the last 64. A wrong signature is answered after 300 ms. An unknown session is answered at once, and the page begins a new one |
+| Signing in the page | `crypto.subtle` is missing on plain HTTP, so `page.js` carries its own SHA-256 |
+| Firewall | `crates/coldplate-ui/src/firewall.rs`. The window asks firewalld, on the system bus, for the zone of the default route's interface and that zone's ports. "Open the Port" calls `addPort` for the kept and the running settings; polkit asks for the password. With ufw switched on it runs `pkexec ufw allow` |
+| In the code | the address is `http://<address>:<port>/#<password>`. A browser sends no fragment, and the page takes it out of the address bar |
+| What a change may be | an `Ask` becomes the `Request` the window would send, and takes the same path on the service's thread. Settings the four pages do not show are refused |
+| Content | a `Content-Security-Policy` of `default-src 'self'`; nothing is framed, nothing loaded from elsewhere |
 
 ## Running without hardware
 
@@ -597,7 +630,7 @@ choice keeps a second service away.
 |---|---|
 | Service configuration | `~/.config/coldplate/engine.toml` |
 | Automation (inputs, graphs, global profiles, hotkeys), with the settings version | `~/.config/coldplate/automation.json` |
-| E-mail and MQTT accounts, readable by the user only | `~/.config/coldplate/accounts.json` |
+| E-mail and MQTT accounts and the web page's password, readable by the user only | `~/.config/coldplate/accounts.json` |
 | An untouched copy of settings from a newer Coldplate | `~/.config/coldplate/newer-settings/` |
 | Overview pages, saved charts, the window's settings | `~/.config/coldplate/pages.json`, `charts.json`, `ui.json` |
 | Profiles, a folder per device serial number: a settings report, and a name file beside a named one | `~/.local/share/coldplate/profiles/` |
@@ -616,6 +649,12 @@ choice keeps a second service away.
 The version in `automation.json` covers all three files. While it is
 newer than this build knows, a save first refreshes `newer-settings`, or
 fails. The window does the same for `pages.json` (`config.rs`).
+
+`ui.json` counts up to five days the window ran (`star-days`,
+`star-day`). It sets `star-asked` just before the star note shows, or at a
+click on Open Project Page. A save of `ui.json` first merges these keys
+from the file, so no second process writes back older values. It writes a
+temporary file and renames it.
 
 In the Flatpak the files are under
 `~/.var/app/io.github.sknowledge1.Coldplate/`. The sockets are in

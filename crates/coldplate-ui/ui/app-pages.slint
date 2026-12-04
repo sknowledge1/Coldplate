@@ -1,11 +1,10 @@
 import { Theme } from "theme.slint";
-import { Panel, Button, DialogKeys, Toggle, PageScroll } from "widgets.slint";
+import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText } from "widgets.slint";
 import { PropList } from "props.slint";
 import { App, Octo, Play, OtherDevice, PropRow, Updates } from "state.slint";
 
-component Label inherits Text {
+component Label inherits SelectableText {
     font-size: 12px;
-    color: Theme.text;
     vertical-alignment: center;
     wrap: word-wrap;
 }
@@ -119,6 +118,7 @@ export component SettingsPage inherits Rectangle {
                         y: 6px;
                         width: parent.width - 16px;
                         height: parent.height - 12px;
+                        interactive: false;
                         content-height: max(self.height, log-text.preferred-height);
                         init => {
                             self.content-y = min(0px, self.height - self.content-height);
@@ -126,8 +126,9 @@ export component SettingsPage inherits Rectangle {
                         changed content-height => {
                             self.content-y = min(0px, self.height - self.content-height);
                         }
-                        log-text := Text {
+                        log-text := SelectableText {
                             width: parent.width;
+                            height: self.preferred-height;
                             text: Play.event-log;
                             font-size: 11px;
                             color: Theme.text;
@@ -306,7 +307,7 @@ component Banner inherits Rectangle {
         padding: 12px;
         padding-left: 14px;
         spacing: 8px;
-        Text {
+        SelectableText {
             text: root.title;
             font-size: 14px;
             font-weight: 600;
@@ -314,7 +315,7 @@ component Banner inherits Rectangle {
             wrap: word-wrap;
         }
 
-        Text {
+        SelectableText {
             text: root.text;
             font-size: 12px;
             color: Theme.on-warning;
@@ -427,7 +428,7 @@ export component ServicePage inherits Rectangle {
                 }
             }
 
-            Text {
+            SelectableText {
                 // i18n: a heading on the Service page, above the maintenance mode button
                 text: @tr("Maintenance Mode");
                 font-size: 12px;
@@ -507,7 +508,7 @@ export component ServicePage inherits Rectangle {
                     overflow: elide;
                 }
 
-                Text {
+                SelectableText {
                     x: 350px;
                     width: 100px;
                     height: parent.height;
@@ -518,8 +519,9 @@ export component ServicePage inherits Rectangle {
                     vertical-alignment: center;
                 }
 
-                Text {
+                SelectableText {
                     x: 480px;
+                    width: self.preferred-width;
                     height: parent.height;
                     text: sensor.id;
                     font-size: 11px;
@@ -554,7 +556,7 @@ export component ServicePage inherits Rectangle {
             safe-dialog := VerticalLayout {
                 padding: 18px;
                 spacing: 10px;
-                Text {
+                SelectableText {
                     text: @tr("Start the Service in Safe Mode");
                     font-size: 15px;
                     color: Theme.text;
@@ -616,6 +618,129 @@ component LevelBar inherits Rectangle {
         width: parent.width * Math.clamp(root.level, 0, 1);
         border-radius: 2px;
         background: Theme.accent;
+    }
+}
+
+export component RemotePage inherits Rectangle {
+    clip: true;
+
+    PageScroll {
+        if !App.service-connected: Banner {
+            title: @tr("No connection to the Coldplate service.");
+            text: @tr("Make sure that the service is running.");
+        }
+
+        if App.service-connected: Panel {
+            title: @tr("Web Page");
+            Label {
+                color: Theme.text-dim;
+                text: @tr("Shows the sensors, fans, profiles and global profiles in a browser, on a phone or another computer in the same network, and lets them be changed there. Nothing has to be installed.");
+            }
+
+            PropList {
+                height: self.needed;
+                settings: Play.web-settings;
+                label-width: 460px;
+                set(key, value) => {
+                    Play.set-service-setting(key, value);
+                }
+            }
+
+            if Play.web-problem != "": Notice {
+                warning: true;
+                text: Play.web-problem;
+            }
+
+            if Play.web-on && Play.web-address == "" && Play.web-problem == "": Label {
+                text: @tr("This computer has no address in a home or office network right now.");
+            }
+
+            if Play.web-address != "": HorizontalLayout {
+                alignment: start;
+                spacing: 20px;
+                Rectangle {
+                    width: 180px;
+                    height: 180px;
+                    background: white;
+                    border-radius: Theme.radius;
+                    Image {
+                        width: 172px;
+                        height: 172px;
+                        source: Play.web-code;
+                        accessible-role: AccessibleRole.image;
+                        // i18n: what a screen reader says for the QR code that opens the web page
+                        accessible-label: @tr("Code that opens the web page on a phone");
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    Label {
+                        width: Math.max(200px, root.width - 2 * Theme.page-margin - 240px);
+                        text: @tr("Scan the code with a phone in the same network. It opens the page and carries the password.");
+                    }
+
+                    Fact {
+                        // i18n: label; the address of the web page follows
+                        name: @tr("Address");
+                        value: Play.web-address;
+                    }
+
+                    Fact {
+                        name: @tr("Password");
+                        value: Play.web-password;
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        new-web-password := Button {
+                            text: @tr("New Password");
+                            clicked => {
+                                Play.new-web-password();
+                            }
+                        }
+                    }
+
+                    Label {
+                        width: Math.max(200px, root.width - 2 * Theme.page-margin - 240px);
+                        color: Theme.text-dim;
+                        text: @tr("A new password ends the access of every phone and computer that has the old one.");
+                    }
+                }
+            }
+
+            if Play.web-on: Label {
+                color: Theme.text-dim;
+                text: @tr("The password is never sent over the network: every request is signed with it. The page itself is not encrypted, so others in this network can read the values it shows. Use it only in a network you trust.");
+            }
+
+            if Play.web-on && Play.web-firewall != "" && Play.web-firewall-closed: Notice {
+                warning: true;
+                text: Play.web-firewall;
+            }
+
+            if Play.web-on && Play.web-firewall != "" && !Play.web-firewall-closed: Label {
+                color: Theme.text-dim;
+                text: Play.web-firewall;
+            }
+
+            if Play.web-on && Play.web-firewall-closed: HorizontalLayout {
+                alignment: start;
+                open-web-port := Button {
+                    // i18n: a button: lets the web page's port through the computer's firewall
+                    text: Play.web-firewall-opening ? @tr("Waiting for the password…") : @tr("Open the Port");
+                    enabled: !Play.web-firewall-opening;
+                    clicked => {
+                        Play.open-web-port();
+                    }
+                }
+            }
+
+            if Play.web-on && Play.web-firewall-note != "": Label {
+                text: Play.web-firewall-note;
+            }
+        }
     }
 }
 
@@ -690,9 +815,12 @@ export component AudioVideoPage inherits Rectangle {
             for filter in Play.audio-filters: HorizontalLayout {
                 spacing: 10px;
                 height: 16px;
-                Label {
+                Text {
                     width: 120px;
                     text: filter.name;
+                    font-size: 12px;
+                    color: Theme.text;
+                    vertical-alignment: center;
                     overflow: elide;
                 }
 
@@ -834,15 +962,67 @@ export component HelpPage inherits Rectangle {
             // i18n: heading of the Help page; {} is the version
             title: @tr("About Coldplate {}", root.version);
             Label {
-                text: @tr("Coldplate is independent Linux fan and pump control for compatible Aqua Computer hardware. It is not made, endorsed or supported by Aqua Computer GmbH & Co. KG. Aqua Computer and OCTO are their trademarks.");
+                text: @tr("Coldplate is independent Linux fan and pump control for compatible Aqua Computer hardware. It is not made, endorsed or supported by Aqua Computer GmbH & Co. KG.");
             }
 
             Label {
-                text: @tr("Supported device: OCTO fan controller over USB.");
+                color: Theme.text-dim;
+                // i18n: stars are GitHub's way to bookmark and recommend a project
+                text: @tr("Coldplate is developed openly on GitHub. Questions, bug reports and stars are welcome there.");
             }
 
-            Label {
-                text: @tr("Not available yet: RGBpx effects that follow sound or the screen. Left out on purpose: firmware updates, resetting a device to factory defaults.");
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    // i18n: opens Coldplate's page on GitHub in the web browser
+                    text: @tr("Open Project Page");
+                    clicked => {
+                        App.open-project-page();
+                    }
+                }
+            }
+
+            if App.unopened-page != "": Label {
+                color: Theme.text-dim;
+                // i18n: shown on the Help page when "Open Project Page" found no web browser; the address follows below
+                text: @tr("No web browser could be opened. The project page is at this address:");
+            }
+
+            if App.unopened-page != "": HorizontalLayout {
+                alignment: start;
+                spacing: 8px;
+                Rectangle {
+                    preferred-width: page-text.preferred-width + 16px;
+                    min-width: 120px;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: Theme.field-border;
+                    background: Theme.field;
+                    page-text := TextInput {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        height: parent.height;
+                        text: App.unopened-page;
+                        read-only: true;
+                        single-line: true;
+                        vertical-alignment: center;
+                        font-size: 12px;
+                        color: Theme.text;
+                        selection-background-color: Theme.selection;
+                        selection-foreground-color: Theme.selection-text;
+                        // i18n: a screen reader's name for the box with the address of Coldplate's page on GitHub
+                        accessible-label: @tr("Address of the Project Page");
+                    }
+                }
+
+                Button {
+                    text: @tr("Copy");
+                    clicked => {
+                        page-text.select-all();
+                        page-text.copy();
+                        page-text.clear-selection();
+                    }
+                }
             }
         }
 

@@ -27,7 +27,11 @@ impl Controller {
     }
 
     pub fn show_zoom_once(&mut self, zoom: u32) {
-        self.play.ui.zoom = zoom;
+        self.zoom_once = Some(zoom);
+    }
+
+    fn shown_zoom(&self) -> u32 {
+        self.zoom_once.unwrap_or(self.play.ui.zoom)
     }
 
     fn zoom_room(&self) -> u32 {
@@ -49,7 +53,7 @@ impl Controller {
     }
 
     fn apply_zoom(&mut self) {
-        let zoom = self.play.ui.zoom.clamp(LEAST_ZOOM, MOST_ZOOM);
+        let zoom = self.shown_zoom().clamp(LEAST_ZOOM, MOST_ZOOM);
         let scale = zoom as f32 / 100.0 * self.text_scale;
         shortcuts::set_scale(scale);
         if let Some(window) = self.window.upgrade() {
@@ -76,13 +80,14 @@ impl Controller {
     }
 
     pub fn zoom_by(&mut self, steps: i32) {
-        let room = self.zoom_room().max(self.play.ui.zoom.min(MOST_ZOOM));
-        let wanted = i64::from(self.play.ui.zoom) + i64::from(steps) * i64::from(ZOOM_STEP);
+        let room = self.zoom_room().max(self.shown_zoom().min(MOST_ZOOM));
+        let wanted = i64::from(self.shown_zoom()) + i64::from(steps) * i64::from(ZOOM_STEP);
         let zoom = wanted.clamp(i64::from(LEAST_ZOOM), i64::from(room)) as u32;
         self.set_zoom(zoom);
     }
 
     pub fn set_zoom(&mut self, zoom: u32) {
+        self.zoom_once = None;
         self.play.ui.zoom = zoom;
         self.save_ui();
         self.apply_zoom();
@@ -161,7 +166,7 @@ impl Controller {
                 "Everything in the window is drawn at {0} % of the size the desktop asks for. Ctrl and \
                  the mouse wheel zoom as well. The window keeps its size: the zoom \
                  goes only as far as everything still fits in it, so make the window larger to zoom in further.",
-                &[&self.play.ui.zoom],
+                &[&self.shown_zoom()],
             )),
         ]
     }

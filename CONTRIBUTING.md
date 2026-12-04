@@ -240,6 +240,8 @@ Against KDE's guidelines on purpose:
   closed.
 - The window has its own Light and Dark choice besides "Follow the system".
 - The typeface stays Noto Sans whatever font the desktop uses.
+- Hidden title bar: its own buttons ignore Plasma's decoration theme and button
+  order.
 
 ## Licence
 
