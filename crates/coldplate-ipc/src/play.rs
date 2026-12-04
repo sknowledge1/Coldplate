@@ -1116,7 +1116,7 @@ pub struct MqttAccount {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(rename_all = "kebab-case", default)]
 pub struct Accounts {
     pub mail: Vec<MailAccount>,
     pub mqtt: Vec<MqttAccount>,
