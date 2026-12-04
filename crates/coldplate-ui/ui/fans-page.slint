@@ -446,7 +446,8 @@ export component FansPage inherits Rectangle {
                     power-bar := ValueBar {
                         label-width: parent.label-width;
                         bar-width: parent.bar-width;
-                        label: @tr("Power consumption");
+                        // i18n: the electrical power a fan output draws; 25 W is the most one output of the OCTO allows
+                        label: @tr("Power (limit 25 W)");
                         value: "\{(root.live.watts / 100).to-fixed(1)} W";
                         fraction: root.live.watts / 2500;
                         maximum: "25";

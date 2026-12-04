@@ -304,10 +304,16 @@ fn other_note(product: u16) -> String {
         coldplate_proto::leakshield::USB_PRODUCT_ID => {
             // i18n: on the LEAKSHIELD's page; "coldplatectl leakshield feed" is a command and stays as it is
             tr(
-                "The service sends this device neither the pump speed nor the flow. Only \"coldplatectl leakshield feed\" sends them, while it runs.",
+                "The service sends this device neither the pump speed nor the flow. Only \"coldplatectl leakshield feed\" sends them, while it runs. Its two temperatures are measured on its electronics.",
             )
         }
-        coldplate_proto::aquaero::USB_PRODUCT_ID | AQUAERO_4 => {
+        coldplate_proto::aquaero::USB_PRODUCT_ID => {
+            // i18n: on an aquaero's page; aquabus is the name of a connection between devices
+            tr(
+                "An OCTO, QUADRO or D5 NEXT connected to an aquaero by aquabus is controlled by the aquaero. What is written to it over USB then has no effect on its outputs.",
+            )
+        }
+        AQUAERO_4 => {
             // i18n: on an aquaero's page; aquabus is the name of a connection between devices
             tr(
                 "A QUADRO connected to an aquaero by aquabus stores what is written to it over USB, but does not act on it.",

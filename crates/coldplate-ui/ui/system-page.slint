@@ -98,7 +98,8 @@ export component SystemPage inherits Rectangle {
                 }
 
                 Label {
-                    text: Octo.total-power;
+                    // i18n: {0} is the power all fan outputs draw together, such as "12.3 W"; 100 W is the most the OCTO allows for all of them
+                    text: Octo.total-power == "" ? "" : @tr("{0} of 100 W", Octo.total-power);
                 }
             }
 

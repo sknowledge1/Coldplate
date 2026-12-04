@@ -422,6 +422,8 @@ pub struct Service {
     identity_dropping: bool,
     identity_losses: u8,
     dropouts: Dropouts,
+    aquaero_noted: bool,
+    usb_fix_noted: bool,
     keys: Option<Keys>,
     work_from: Instant,
     audio: Option<(Capture, Audio)>,
@@ -508,6 +510,8 @@ impl Service {
             identity_dropping: false,
             identity_losses: 0,
             dropouts: Dropouts::default(),
+            aquaero_noted: false,
+            usb_fix_noted: false,
             keys: None,
             work_from: now,
             audio: None,
@@ -849,6 +853,15 @@ impl Service {
                 if let Some(line) = self.dropouts.opened(now, line) {
                     self.session.note(&line);
                 }
+                if info.firmware < versions::OCTO_USB_FIX
+                    && !std::mem::replace(&mut self.usb_fix_noted, true)
+                {
+                    // i18n: a line of the event log; {0} is the firmware version the OCTO reports, {1} and {2} are version numbers such as 1018
+                    self.session.note(&trf(
+                        "This OCTO runs firmware {0}. The maker's firmware changelog lists a fix for USB connection issues in firmware {1} and {2}.",
+                        &[&info.firmware, &(versions::OCTO_USB_FIX - 1), &versions::OCTO_USB_FIX],
+                    ));
+                }
                 if self.octo_node.as_ref() != Some(&port.node) {
                     self.octo_node = Some(port.node.clone());
                     self.rediscover_due = true;
@@ -861,6 +874,7 @@ impl Service {
                 self.identity_dropping = false;
                 self.next_refresh = now + REFRESH_INTERVAL;
                 self.hub.broadcast(&events);
+                self.note_aquaero();
                 return;
             }
             Ok(None) => {
@@ -913,6 +927,20 @@ impl Service {
             }
         };
         self.tell_waiting(reason, ProblemKind::Other);
+    }
+
+    fn note_aquaero(&mut self) {
+        if !self.session.sees(coldplate_proto::aquaero::USB_PRODUCT_ID) {
+            self.aquaero_noted = false;
+            return;
+        }
+        if self.port.is_none() || std::mem::replace(&mut self.aquaero_noted, true) {
+            return;
+        }
+        // i18n: a line of the event log; aquabus is the name of a connection between devices
+        self.session.note(&tr(
+            "An aquaero is connected too. If the OCTO is connected to it by aquabus, the aquaero controls the OCTO's outputs, and what Coldplate writes over USB has no effect on them.",
+        ));
     }
 
     fn lose_device(&mut self, why: &dyn std::fmt::Display) {
@@ -1236,6 +1264,7 @@ impl Service {
             self.next_look = now + LOOK_INTERVAL;
             let events = self.session.set_seen(seen_devices());
             self.hub.broadcast(&events);
+            self.note_aquaero();
             let layout = crate::host::hwmon_layout(Path::new(HWMON_ROOT));
             if layout != self.hwmon_layout {
                 self.hwmon_layout = layout;
