@@ -139,6 +139,13 @@ struct Cli {
         long,
         value_name = "FILE",
         requires = "demo",
+        help = "With --demo: bring this virtual sensor file in, as \"Import…\" on the Virtual Sensors page does, for a look at it"
+    )]
+    import_sensor: Option<PathBuf>,
+    #[arg(
+        long,
+        value_name = "FILE",
+        requires = "demo",
         help = "With --demo: show this backup file as \"Import settings from file\" does before anything is written, for a look at it"
     )]
     import_backup: Option<PathBuf>,
@@ -683,6 +690,18 @@ fn main() -> Result<(), slint::PlatformError> {
             let read = std::fs::read_to_string(&path).map_err(|error| error.to_string());
             if let Err(error) =
                 read.and_then(|text| controller.borrow_mut().import_page_text(&text, true))
+            {
+                eprintln!("coldplate: cannot import {}: {error}", path.display());
+            }
+        });
+    }
+
+    if let Some(path) = cli.import_sensor.clone() {
+        let controller = Rc::clone(&controller);
+        slint::Timer::single_shot(Duration::from_millis(1000), move || {
+            let read = std::fs::read_to_string(&path).map_err(|error| error.to_string());
+            if let Err(error) =
+                read.and_then(|text| controller.borrow_mut().import_item_text(1, &text))
             {
                 eprintln!("coldplate: cannot import {}: {error}", path.display());
             }

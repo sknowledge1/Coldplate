@@ -124,10 +124,13 @@ output and output. Its own minimum, maximum, "hold minimum power" and
 controller override are ignored; only its own start boost still acts.
 Chains work; a fan following itself keeps the output it had. Coldplate
 offers only fans with settings of their own and shows only a follower's
-name. Choosing the mode sets back the follower's flags, minimum (3 %),
-maximum (100 %) and chart speed (2000 rpm). The device ignores a follower's
-limits, and its start boost would act unseen. The Windows software
-copies the followed fan's values instead; see `docs/devices/octo-protocol.md`.
+name. Choosing the mode in the window or on the web page copies the
+followed fan's flags, minimum, maximum and chart speed. The Windows
+software does the same (see `docs/devices/octo-protocol.md`). Other followers of that fan get them
+too, except pumps, and none before the window knows names and pump marks.
+A pump set to follow gets them and keeps that maximum afterwards.
+`coldplatectl set` writes only the mode. The fallback stays the
+follower's own.
 
 ## What applies in every mode
 

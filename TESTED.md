@@ -59,6 +59,7 @@ Tested something? See [Updating this file](#updating-this-file).
 | Outside the speed signal mode, an alarm change, import or switch on the Profiles page that would act on the signal output at once is asked about first; `coldplatectl` needs `--alarm-now` | 🧪 | |
 | Forget on an alarm raised earlier: switched off unsaved, back on when the mark is gone or after 5 s; a pump's speed alarm, the flow alarm and a pulsing signal output asked about first | 🧪 | Unit tests; the button looked at in a demo run |
 | A fan output's settings copied into the other stored device profiles, after a question naming outputs that could run lower | 🧪 | Unit tests |
+| Choosing to follow a fan copies its flags, minimum, maximum and chart speed to the follower and to that fan's other followers that are not pumps | 🧪 | Unit test; looked at in a demo run |
 | RGBpx effects that follow sound or the screen | 🚧 | |
 | Writing backup files for the Windows software | 🚧 | Its checksum is unknown |
 | Firmware updates and factory reset | — | |
@@ -181,6 +182,7 @@ The window shows their kernel readings, but no settings pages yet.
 | Alert actions wait the alert delay (15 s, set on the Service page) after each service start | 🧪 | Unit tests |
 | Rules: a comparison's hysteresis and release delay; "When no rule holds" can keep the active profile | 🧪 | Settings looked at in a demo run |
 | Blocks: rate limit and hysteresis | 🧪 | Looked at in a demo run |
+| Virtual sensor files of the Windows software imported: blocks, settings, wires, unit, clock sources | 🧪 | Read back from files the Windows software wrote in a VM, where each block was compared on test inputs; no file from a real setup tried |
 | A data source set to give no value: the virtual sensor on it sends its software sensor nothing while the source is missing | 🧪 | Unit test; looked at in a demo run |
 | Values for the time since the service started, since waking, and whether the OCTO is open | 🧪 | |
 | `coldplatectl profile`, `input`, `hotkey`, `values` and `service` through the running service | 🧪 | Tried against a stand-in socket |

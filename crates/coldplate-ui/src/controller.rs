@@ -578,6 +578,8 @@ impl Controller {
             .play_selection_changed());
         connect!(c, play, on_add_item, |this, kind| this.add_item(kind));
         connect!(c, play, on_delete_item, |this, kind| this.delete_item(kind));
+        connect!(c, play, on_dismiss_notice, |this| this
+            .dismiss_play_notice());
         connect!(c, play, on_run_action, |this| this.run_action());
         connect!(c, play, on_add_block, |this, kind| this.add_block(kind));
         connect!(c, play, on_select_block, |this, id| this.select_block(id));
@@ -1115,7 +1117,12 @@ impl Controller {
             Ok(Setting::Mode(fan))
                 if matches!(FanMode::try_from(value), Ok(FanMode::Follows(_))) =>
             {
-                self.change_settings(&fans::follow_changes(fan, value))
+                let Some(settings) = &self.shown else {
+                    return;
+                };
+                let pump = |other| known_or_pump(&self.pump_marks, self.names.as_ref(), other);
+                let changes = fans::follow_changes(settings, fan, value, pump);
+                self.change_settings(&changes);
             }
             Ok(Setting::CurveTemperature(fan, point)) => {
                 let Some(settings) = &self.shown else {
@@ -2267,4 +2274,40 @@ fn history_ticks() -> Vec<AxisTick> {
             text: format!("-{minute:02}:00").into(),
         })
         .collect()
+}
+
+fn known_or_pump(marks: &[Option<bool>], names: Option<&Names>, fan: Fan) -> bool {
+    match names {
+        Some(names) if !marks.is_empty() => is_pump(
+            marks.get(fan.index()).copied().flatten(),
+            &names.get(NameSlot::Fan(fan)),
+        ),
+        _ => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use coldplate_proto::checksum::seal_report;
+    use coldplate_proto::octo::{NAMES_REPORT_ID, NAMES_REPORT_LEN};
+
+    use super::*;
+
+    #[test]
+    fn a_follower_counts_as_a_pump_until_names_and_pump_marks_are_known() {
+        let mut report = vec![0u8; NAMES_REPORT_LEN];
+        report[0] = NAMES_REPORT_ID;
+        seal_report(&mut report);
+        let mut names = Names::from_report(&report).unwrap();
+        let fan = |number| Fan::from_number(number).unwrap();
+        names.set(NameSlot::Fan(fan(7)), "Pump").unwrap();
+        let mut marks = vec![None; Fan::COUNT];
+        marks[fan(5).index()] = Some(true);
+
+        assert!(known_or_pump(&[], Some(&names), fan(6)));
+        assert!(known_or_pump(&marks, None, fan(6)));
+        assert!(!known_or_pump(&marks, Some(&names), fan(6)));
+        assert!(known_or_pump(&marks, Some(&names), fan(5)));
+        assert!(known_or_pump(&marks, Some(&names), fan(7)));
+    }
 }

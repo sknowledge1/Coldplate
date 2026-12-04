@@ -1,9 +1,7 @@
-use coldplate_proto::octo::{CurvePoint, Fan, Setting, Settings, Status};
+use coldplate_proto::octo::{CurvePoint, Fan, FanMode, Setting, Settings, Status};
 
 use crate::curve;
 
-pub const FOLLOWER_MINIMUM: i32 = 300;
-pub const FOLLOWER_CHART_SPEED: i32 = 2000;
 pub const CONTROLLER_SPEEDS: [(i32, i32, i32, i32, i32); 5] = [
     (4000, 3500, 1000, 5, 10),
     (2500, 2000, 500, 10, 10),
@@ -38,15 +36,30 @@ pub fn speed_choice(settings: &Settings, fan: Fan) -> usize {
         .unwrap_or(CONTROLLER_SPEEDS.len())
 }
 
-pub fn follow_changes(fan: Fan, mode: i32) -> [(Setting, i32); 6] {
-    [
-        (Setting::Mode(fan), mode),
-        (Setting::HoldMinimumPower(fan), 0),
-        (Setting::StartBoost(fan), 0),
-        (Setting::MinimumPower(fan), FOLLOWER_MINIMUM),
-        (Setting::MaximumPower(fan), 10_000),
-        (Setting::ChartMaximumSpeed(fan), FOLLOWER_CHART_SPEED),
-    ]
+pub fn follow_changes(
+    settings: &Settings,
+    fan: Fan,
+    mode: i32,
+    pump: impl Fn(Fan) -> bool,
+) -> Vec<(Setting, i32)> {
+    let Ok(FanMode::Follows(leader)) = FanMode::try_from(mode) else {
+        return Vec::new();
+    };
+    let copied: [fn(Fan) -> Setting; 5] = [
+        Setting::HoldMinimumPower,
+        Setting::StartBoost,
+        Setting::MinimumPower,
+        Setting::MaximumPower,
+        Setting::ChartMaximumSpeed,
+    ];
+    let mut changes = vec![(Setting::Mode(fan), mode)];
+    for other in Fan::all() {
+        let follows = settings.mode(other) == FanMode::Follows(leader);
+        if other == fan || (follows && !pump(other)) {
+            changes.extend(copied.map(|make| (make(other), settings.get(make(leader)))));
+        }
+    }
+    changes
 }
 
 pub fn curve_of(settings: &Settings, fan: Fan) -> Vec<(i32, i32)> {
@@ -97,5 +110,56 @@ pub fn source_reading(status: &Status, raw: i32) -> Option<i16> {
         4 => Some(i16::try_from(status.flow_decilitres_per_hour).unwrap_or(i16::MAX)),
         index @ 5..=20 => status.software_sensors[index - 5].map(|value| value.0),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use coldplate_proto::checksum::seal_report;
+    use coldplate_proto::octo::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+
+    use super::*;
+
+    #[test]
+    fn a_new_follower_and_the_leaders_other_followers_get_its_limits_but_no_pump() {
+        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[2] = 2;
+        seal_report(&mut report);
+        let mut settings = Settings::from_report(&report).unwrap();
+        let fan = |number| Fan::from_number(number).unwrap();
+        let (leader, other, pump, new) = (fan(3), fan(6), fan(7), fan(8));
+        for (setting, value) in [
+            (Setting::HoldMinimumPower(leader), 1),
+            (Setting::StartBoost(leader), 0),
+            (Setting::MinimumPower(leader), 400),
+            (Setting::MaximumPower(leader), 9900),
+            (Setting::ChartMaximumSpeed(leader), 2200),
+            (Setting::StartBoost(new), 1),
+            (Setting::MinimumPower(new), 700),
+            (Setting::FallbackPower(new), 5500),
+        ] {
+            settings.set(setting, value).unwrap();
+        }
+        settings.set_mode(other, FanMode::Follows(leader)).unwrap();
+        settings.set_mode(pump, FanMode::Follows(leader)).unwrap();
+
+        let mode = i32::from(FanMode::Follows(leader));
+        let changes = follow_changes(&settings, new, mode, |fan| fan == pump);
+
+        let copied = |fan| {
+            [
+                (Setting::HoldMinimumPower(fan), 1),
+                (Setting::StartBoost(fan), 0),
+                (Setting::MinimumPower(fan), 400),
+                (Setting::MaximumPower(fan), 9900),
+                (Setting::ChartMaximumSpeed(fan), 2200),
+            ]
+        };
+        let mut expected = vec![(Setting::Mode(new), mode)];
+        expected.extend(copied(other));
+        expected.extend(copied(new));
+        assert_eq!(changes, expected);
+        assert!(follow_changes(&settings, new, i32::from(FanMode::Curve), |_| false).is_empty());
     }
 }

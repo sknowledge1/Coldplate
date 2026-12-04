@@ -32,13 +32,13 @@ pub struct Known<'a> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-enum Automation {
+pub(super) enum Automation {
     Input,
     Virtual,
 }
 
 impl Known<'_> {
-    fn value(&self, kind: Automation, names: &[String]) -> Option<String> {
+    pub(super) fn value(&self, kind: Automation, names: &[String]) -> Option<String> {
         let all: Vec<(&str, String)> = match kind {
             Automation::Input => self
                 .inputs
@@ -68,7 +68,7 @@ impl Known<'_> {
         self.inputs.iter().find(|input| input.id == id)
     }
 
-    fn input_by_id(&self, id: &str) -> Option<String> {
+    pub(super) fn input_by_id(&self, id: &str) -> Option<String> {
         let wanted = id_key(id);
         self.inputs
             .iter()
@@ -76,7 +76,7 @@ impl Known<'_> {
             .map(|input| format!("host/{}", input.host_id()))
     }
 
-    fn own(&self, value: &str, names: &[String]) -> Option<String> {
+    pub(super) fn own(&self, value: &str, names: &[String]) -> Option<String> {
         let kind = if value.starts_with("host/input/") {
             Automation::Input
         } else if value.starts_with("host/virtual/") {
@@ -98,14 +98,14 @@ impl Known<'_> {
     }
 }
 
-fn id_key(id: &str) -> String {
+pub(super) fn id_key(id: &str) -> String {
     id.chars()
         .filter(|c| *c != '-')
         .collect::<String>()
         .to_ascii_lowercase()
 }
 
-fn automation_value(connection: &str) -> Option<(Automation, String)> {
+pub(super) fn automation_value(connection: &str) -> Option<(Automation, String)> {
     let rest = connection.strip_prefix("service_data:")?;
     let (_, path) = rest.split_once(':')?;
     let path = path.strip_suffix("\\Name").unwrap_or(path);
@@ -214,12 +214,12 @@ impl Imported {
     }
 }
 
-fn child<'a>(node: Xml<'a, 'a>, name: &str) -> Option<Xml<'a, 'a>> {
+pub(super) fn child<'a>(node: Xml<'a, 'a>, name: &str) -> Option<Xml<'a, 'a>> {
     node.children()
         .find(|child| child.is_element() && child.tag_name().name() == name)
 }
 
-fn text<'a>(node: Xml<'a, 'a>, name: &str) -> Option<&'a str> {
+pub(super) fn text<'a>(node: Xml<'a, 'a>, name: &str) -> Option<&'a str> {
     child(node, name)
         .and_then(|child| child.text())
         .map(str::trim)

@@ -16,6 +16,7 @@ use super::props::{
 use super::settings::UiSettings;
 use super::{Awaiting, Controller, sync, sync_props};
 use crate::pages::palette::Colour;
+use crate::pages::{page_import, sensor_import};
 use crate::{BlockKindRow, BlockRow, ItemRow, Play, PortRow, ProfileRow, PropRow, WireRow};
 
 const BLOCK_WIDTH: f32 = 180.0;
@@ -913,6 +914,7 @@ impl Controller {
         let play = window.global::<Play>();
         self.play.picking = None;
         play.set_picking(false);
+        play.set_notice(SharedString::new());
         match kind {
             0 => {
                 let taken: Vec<&str> = self
@@ -983,6 +985,7 @@ impl Controller {
         let play = window.global::<Play>();
         self.play.picking = None;
         play.set_picking(false);
+        play.set_notice(SharedString::new());
         match kind {
             0 => {
                 let Some(index) = self.selected_input() else {
@@ -1097,7 +1100,55 @@ impl Controller {
         Some((format!("{stem}.json"), text + "\n"))
     }
 
+    fn import_sensor_file(&mut self, text: &str) -> Result<(), String> {
+        let known = page_import::Known {
+            inputs: &self.play.inputs,
+            sensors: &self.play.sensors,
+        };
+        let catalogue = &self.catalogue;
+        let titled = |title: &str| {
+            catalogue
+                .iter()
+                .find(|info| info.title == title)
+                .map(|info| info.id.clone())
+        };
+        let imported = sensor_import::import(text, known, &titled)?;
+        let Some(window) = self.play_global() else {
+            return Ok(());
+        };
+        let play = window.global::<Play>();
+        self.play.picking = None;
+        play.set_picking(false);
+        let mut sensor = imported.sensor.clone();
+        sensor.id = self.free_sensor_id(&sensor.graph);
+        if sensor.name.trim().is_empty() {
+            // i18n: the name a new virtual sensor starts with; {0} is a number
+            sensor.name = trf("Sensor {0}", &[&(self.play.sensors.len() + 1)]);
+        }
+        self.play.sensors.push(sensor);
+        play.set_selected_sensor(self.play.sensors.len() as i32 - 1);
+        play.set_editing(1);
+        self.select_output();
+        self.send_sensors();
+        play.set_notice(imported.remarks().unwrap_or_default().into());
+        Ok(())
+    }
+
+    pub(super) fn dismiss_play_notice(&mut self) {
+        if let Some(window) = self.play_global() {
+            window.global::<Play>().set_notice(SharedString::new());
+        }
+    }
+
     pub fn import_item_text(&mut self, kind: i32, text: &str) -> Result<(), String> {
+        if kind == 1
+            && text
+                .trim_start_matches('\u{feff}')
+                .trim_start()
+                .starts_with('<')
+        {
+            return self.import_sensor_file(text);
+        }
         let (mark, wrong) = if kind == 1 {
             // i18n: what is wrong with a file chosen for import, a sentence of its own
             (SENSOR_MARK, tr("This file holds no virtual sensor."))
@@ -1123,6 +1174,7 @@ impl Controller {
         let play = window.global::<Play>();
         self.play.picking = None;
         play.set_picking(false);
+        play.set_notice(SharedString::new());
         if kind == 1 {
             let mut sensor: VirtualSensor = serde_json::from_value(value).map_err(unreadable)?;
             if let Some(problem) = sensor.graph.problem() {
@@ -1198,6 +1250,7 @@ impl Controller {
     }
 
     pub(super) fn play_selection_changed(&mut self) {
+        self.dismiss_play_notice();
         self.play.chose_no_block = false;
         self.select_output();
         self.play.picking = None;
@@ -2283,7 +2336,9 @@ impl Controller {
         let whole = |from: f64, to: f64| number.map(|value| value.clamp(from, to));
         match (&mut block.kind, key) {
             (Kind::Constant { value }, "value") => *value = thousandths.unwrap_or(*value),
-            (Kind::Process { name }, "process") => *name = text.trim().chars().take(100).collect(),
+            (Kind::Process { name }, "process") => {
+                *name = sensor_import::cut(text.trim(), 100, 200)
+            }
             (Kind::Random { minimum, .. } | Kind::Limit { minimum, .. }, "minimum") => {
                 *minimum = thousandths.unwrap_or(*minimum);
             }
@@ -2291,7 +2346,7 @@ impl Controller {
                 *maximum = thousandths.unwrap_or(*maximum);
             }
             (Kind::Comment { text: comment, .. }, "comment") => {
-                *comment = text.chars().take(1000).collect()
+                *comment = sensor_import::cut(text, 1000, 2000)
             }
             (Kind::Comment { width, .. }, "width") => {
                 *width = whole(60.0, 800.0).map_or(*width, |w| w as f32)

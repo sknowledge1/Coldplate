@@ -6,4 +6,5 @@ pub mod page_import;
 pub mod palette;
 pub mod render;
 pub mod ring;
+pub mod sensor_import;
 pub mod xaml;

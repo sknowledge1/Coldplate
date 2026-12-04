@@ -141,6 +141,62 @@ the restart, gives 42, then 100, the fallback. A sensor on a short average
 starts it afresh. The value is saved 3.8 s after it changes and when the
 service stops.
 
+### Virtual sensor files
+
+| Import step | What Coldplate does |
+| --- | --- |
+| File | Root `VirtualSoftwareSensorItem` with an `Item` that holds one `Output` block; anything else is refused, as is a graph the editor would refuse |
+| Blocks | One per `VirtualSoftwareSensorNodeSettings`, at its `X` and `Y`, kinds as below. Any other kind, a `CurveMatch` mode other than 0 and 1, a `ProcessInput` mode other than 0, a `RoundNumber` mode other than 0 to 2, a `CurveMatch` table Coldplate cannot read, or a low pass or trend at a `time` that differs is left out and counted. A data source set to no value takes its place, so inputs wired to it get no value |
+| Settings | A `time`, `fallbacktime` or `test_data_time` of 0 becomes 1, so a data source passes its readings rather than the fallback always; other settings are kept within the editor's limits. A `Value` that cannot be read takes the preset and is counted |
+| Wires | Each `VirtualConnection` by its pins' names: `Enable` is EN, `Reset` RES, `Time` T, `Count` CNT, `In` the output block's input. A wire from the output block's `Out` comes from what feeds its `In`. Any other wire is left out and counted, unless what feeds `In` is already counted; its input keeps its preset |
+| Data sources | In this order: an OCTO value read as in page files (not tried); an input value by its ID in `path`, then by `name`; a virtual sensor by `name`; a clock value by `path`; any value titled `name`. Otherwise none, counted |
+| The sensor | Named after the output block, its unit from `unit`. `IsEnabled` and `storage` are not read |
+| Notice | Counts the blocks left out, the sources to choose, the wires left out and the settings that cannot be read, and names a unit shown differently |
+
+| `ElementType` | Parameters | Pins | Block | Same result in the Windows software |
+| --- | --- | --- | --- | --- |
+| `Output` | `unit`; `storage`: 1 keeps its value | `In`; `Out` | Output | yes; `unit` only changes how the value is shown |
+| `Source` | `device`, `serial`, `path`, `name`, `fallbacktime`, `fallback`, `test_data_value`, `test_data_time` | `X` | Data source | yes; the hold before the fallback not tried |
+| `Constant` | `value` | `X` | Constant | yes |
+| `ProcessInput` | `process`, `mode` | `X` | Process | yes, `mode` 0 |
+| `Random` | `min`, `max` | `X` | Random number | yes; decimals not tried |
+| `GeneratorLinear`, `GeneratorTriangle`, `GeneratorRectangle`, `GeneratorSawtooth`, `GeneratorSine` | none | `X`; `Enable`, `Reset`, `Time` | Ramp, triangle, square, sawtooth, sine | yes |
+| `GeneratorCount` | none | `X`; `Count`, `Enable`, `Reset`, `Time` | Counter | yes |
+| `Comment` | `comment`, `width`, `height` | none | Comment | yes |
+| `Sum`, `Subtract`, `Multiply`, `Divide`, `Min`, `Max`, `Average`, `Log`, `Pow` | none | `X`; `A`, `B` | Addition, subtraction, multiplication, division, minimum, maximum, average, logarithm, power | yes |
+| `Sin`, `Cos`, `Tan`, `Sqrt` | none | `X`; `A` | Sine, cosine, tangent, square root | yes |
+| `RoundNumber` | `digits`, `mode`: 0 nearest, 1 down, 2 up | `X`; `A` | Round | yes |
+| `CurveMatch` | `settings`: JSON, `Mode` 0 line or 1 steps, `Items` of `InputValue` and `OutputValue` | `X`; `A` | Table | yes |
+| `FilterPeakHold`, `FilterMinHold`, `FilterLowPassMovingAverage` | `time` | `X`; `A` | Peak, lowest, average | yes |
+| `FilterLowPassDynamic` | `time`, `damping` | `X`; `A` | Low pass | from a `time` of 3; at 2 or less the plain mean of the last two readings, damping ignored, so left out |
+| `Trend` | `time` | `X`; `A` | Trend | yes, but 0 at a `time` of 2, so left out there |
+| `Limiter` | `min`, `max` | `X`; `A` | Limit | yes |
+| `CompareLess`, `CompareLessOrEqual`, `CompareEqual`, `CompareBiggerOrEqual`, `CompareBigger`, `CompareNotEqual`, `LogicAnd`, `LogicOr` | none | `X`; `A`, `B` | Less to not equal, and, or | yes |
+| `LogicNot`, `Trigger` | none | `X`; `A` | Not, trigger | yes |
+| `Switch` | none | `X`; `A`, `B`, `S` | Switch | yes |
+| `SampleHold`, `Memory` | none | `X`; `A`, `S` | Memory, persistent storage | yes; across a restart not tried |
+| `DelayOn`, `DelayOff` | `delay` | `X`; `A` | On delay, off delay | yes |
+| none | | | Rate limit, hysteresis | no such block |
+
+| `unit` | Unit |
+| --- | --- |
+| 0, 1 | Integer, rational number |
+| 24 to 30 | rpm, %, fps, mA, A, mV, V |
+| 31, 32, 66 | °C; °F and K are shown as °C, so the number goes on unchanged |
+| 33 to 36 | l/h; l/min, gal/h and gal/min are shown as l/h, so the number goes on unchanged |
+| 37 to 40 | Hz, kHz, MHz, GHz |
+| 41 to 43 | mW, W, kW |
+| 44 to 48 | ms, s, min, h, d |
+| 53, 54 | mbar, bar |
+| 55, 56, 57, 64 | x, MB, GB, MB/s |
+| Any other | Rational number |
+
+| `path` of a clock value | Value |
+| --- | --- |
+| `data\sensor\systemtime/` and `sec`, `min`, `hour`, `day`, `dayofweek`, `dayofyear`, `month`, `year` | The local ones |
+| The same with `utc/` before the last part | The UTC ones |
+| `data\sensor\systemtime/timestamp`, `/sysuptime` | Unix time, system uptime |
+
 ## Output actions
 
 ### When one runs

@@ -13,6 +13,8 @@ mod page_import;
 mod palette;
 #[path = "../../crates/coldplate-ui/src/pages/ring.rs"]
 mod ring;
+#[path = "../../crates/coldplate-ui/src/pages/sensor_import.rs"]
+mod sensor_import;
 #[path = "../../crates/coldplate-ui/src/pages/xaml.rs"]
 mod xaml;
 
@@ -125,6 +127,9 @@ fuzz_target!(|input: (&str, u8, &str, &str)| {
         return;
     }
     import(trimmed);
+    if let Ok(imported) = sensor_import::import(trimmed, known(), &|_| None) {
+        let _ = imported.remarks();
+    }
     if let Ok(translated) = xaml::translate(
         trimmed,
         xaml::Defaults {

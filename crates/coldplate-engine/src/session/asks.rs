@@ -203,7 +203,15 @@ impl Session {
             .ok_or_else(|| tr("No device is connected."))?;
         Ok(match setting {
             Setting::Mode(fan) if matches!(FanMode::try_from(value), Ok(FanMode::Follows(_))) => {
-                (changes_of(&fans::follow_changes(fan, value)), None)
+                let marks = self.config.pump_marks.get(&device.info.serial);
+                let pump = |other: Fan| {
+                    let mark = marks
+                        .and_then(|marks| marks.get(&(other.number() as u8)))
+                        .copied();
+                    is_pump(mark, &device.names.get(NameSlot::Fan(other)))
+                };
+                let changes = fans::follow_changes(&device.settings, fan, value, pump);
+                (changes_of(&changes), None)
             }
             Setting::CurveTemperature(fan, point) => {
                 let curve = fans::curve_of(&device.settings, fan);

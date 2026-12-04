@@ -68,7 +68,7 @@ calling one done, say which of these it touched.
 
 - Never name the manufacturer's Windows software. Say "the Windows
   software" or "the manufacturer's software". Only the XML names needed to
-  read page and backup files stay in the code.
+  read page, backup and virtual sensor files stay in the code.
 - Describe Coldplate as "independent Linux fan and pump control for
   compatible Aqua Computer hardware".
 - Where the KDE and GNOME guidelines disagree, follow KDE. The window need

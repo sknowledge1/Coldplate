@@ -227,7 +227,14 @@ async fn import_item(controller: Weak<RefCell<Controller>>, kind: i32) {
         } else {
             tr("Import Output Action")
         })
-        .add_filter(item_filter(kind), &["json"])
+        .add_filter(
+            item_filter(kind),
+            if kind == 1 {
+                &["json", "xml"]
+            } else {
+                &["json"]
+            },
+        )
         .add_filter(tr("All files"), &["*"])
         .pick_file()
         .await;
