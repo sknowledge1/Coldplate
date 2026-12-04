@@ -1,0 +1,83 @@
+# Draws every page of the window with the demo device when a pull request
+# changes the window, before and after, and keeps the pictures as an artifact
+# (tools/page-pictures.sh). A push to main draws them once and saves the cache.
+name: Pictures
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/coldplate-ui/**"
+      - tools/page-pictures.sh
+      - .github/workflows/pictures.yml
+  pull_request:
+    paths:
+      - "crates/coldplate-ui/**"
+      - tools/page-pictures.sh
+      - .github/workflows/pictures.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pictures-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  pictures:
+    name: Pictures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Install what the window needs to build and to draw without a screen
+        run: |
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo apt-get update -o Acquire::Languages=none
+          sudo apt-get install --yes --no-install-recommends \
+            libfontconfig-dev libxkbcommon-dev libwayland-dev libgl-dev libudev-dev \
+            xvfb xauth mesa-vulkan-drivers libvulkan1 libgl1-mesa-dri libegl1 libgles2 \
+            libxkbcommon-x11-0 libxcursor1 libxi6 libxrandr2 libx11-xcb1
+
+      - run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Draw the pages after the change
+        run: |
+          cp tools/page-pictures.sh "$RUNNER_TEMP/page-pictures.sh"
+          cargo build --locked -p coldplate-ui
+          if ! xvfb-run --auto-servernum "$RUNNER_TEMP/page-pictures.sh" target/debug/coldplate "$RUNNER_TEMP/pictures/after"; then
+            echo "::warning::The default renderer drew nothing here. Trying femtovg."
+            echo "SLINT_BACKEND=winit-femtovg" >> "$GITHUB_ENV"
+            SLINT_BACKEND=winit-femtovg xvfb-run --auto-servernum \
+              "$RUNNER_TEMP/page-pictures.sh" target/debug/coldplate "$RUNNER_TEMP/pictures/after"
+          fi
+
+      - name: Draw the pages before the change
+        if: github.event_name == 'pull_request'
+        run: |
+          git checkout --quiet 'HEAD^1'
+          if cargo build --locked -p coldplate-ui; then
+            xvfb-run --auto-servernum "$RUNNER_TEMP/page-pictures.sh" target/debug/coldplate "$RUNNER_TEMP/pictures/before" ||
+              echo "::warning::Some pages could not be drawn before the change."
+          else
+            echo "::warning::The base of this pull request does not build; no pictures from before."
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: error
