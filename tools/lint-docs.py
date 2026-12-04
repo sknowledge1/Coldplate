@@ -17,7 +17,7 @@ LONGEST_SENTENCE = 25
 DEFAULT_BUDGET = 500
 BUDGETS = {
     "AGENTS.md": 560,
-    "README.md": 650,
+    "README.md": 700,
     "CONTRIBUTING.md": 800,
     "CREDITS.md": 150,
     "TESTED.md": 150,

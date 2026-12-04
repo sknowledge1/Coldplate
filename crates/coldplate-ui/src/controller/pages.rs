@@ -7,7 +7,7 @@ use std::rc::Rc;
 use coldplate_engine::config::Config;
 use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc_static, trf};
 use coldplate_ipc::values::{FanValue, Source, ValueInfo};
-use coldplate_ipc::{ControlKind, InputControl};
+use coldplate_ipc::{ControlKind, InputControl, PageValues, Request};
 use coldplate_proto::octo::Setting;
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -17,7 +17,7 @@ use super::props::{
     button_row, choice_row, colour_row, heading_row, number_row, picker_row, refusing, switch_row,
     text_row,
 };
-use super::{Controller, sync, sync_props};
+use super::{Awaiting, Controller, sync, sync_props};
 use crate::chart;
 use crate::pages::drawing::{
     self, Align, Bound, Brush, Kind as NodeKind, Motion, Node, Paint, Part, Shape,
@@ -75,6 +75,9 @@ pub(super) struct PagesState {
     property_model: Rc<VecModel<PropRow>>,
     clipboard: Vec<Element>,
     page_settings: Rc<VecModel<PropRow>>,
+    service_takes_values: bool,
+    values_sent: Option<Vec<PageValues>>,
+    values_unanswered: usize,
 }
 
 fn color(colour: Colour) -> Color {
@@ -226,6 +229,9 @@ impl PagesState {
             property_model: Rc::default(),
             clipboard: Vec::new(),
             page_settings: Rc::default(),
+            service_takes_values: false,
+            values_sent: None,
+            values_unanswered: 0,
         };
         pages.set_pages(ModelRc::from(state.page_model.clone()));
         pages.set_page_settings(ModelRc::from(state.page_settings.clone()));
@@ -1455,6 +1461,9 @@ impl Controller {
     }
 
     pub(super) fn follow_renamed_sensors(&mut self) {
+        if self.pages.values_unanswered > 0 {
+            return;
+        }
         let current: Vec<&str> = self
             .host_sensors
             .iter()
@@ -1481,6 +1490,54 @@ impl Controller {
     fn save_pages(&mut self) {
         if let Err(error) = self.pages.save() {
             self.problem(&trf("Cannot save the overview pages: {0}", &[&error]));
+        }
+        self.send_page_values();
+    }
+
+    pub(super) fn service_takes_page_values(&mut self, takes: bool) {
+        self.pages.service_takes_values = takes;
+        self.pages.values_sent = None;
+        self.pages.values_unanswered = 0;
+        self.send_page_values();
+    }
+
+    pub(super) fn page_values_answered(&mut self) {
+        self.pages.values_unanswered = self.pages.values_unanswered.saturating_sub(1);
+    }
+
+    fn send_page_values(&mut self) {
+        if !self.pages.service_takes_values {
+            return;
+        }
+        let values: Vec<PageValues> = self
+            .pages
+            .pages
+            .iter()
+            .map(|page| {
+                let found = std::cell::RefCell::new(std::collections::BTreeSet::new());
+                if let Ok(mut page) = serde_json::to_value(page) {
+                    coldplate_engine::host::rename_in_json(&mut page, &|text| {
+                        if text.starts_with("host/") {
+                            found.borrow_mut().insert(text.to_string());
+                        }
+                        None
+                    });
+                }
+                PageValues {
+                    name: page.name.clone(),
+                    values: found.into_inner().into_iter().collect(),
+                }
+            })
+            .collect();
+        if self.pages.values_sent.as_ref() != Some(&values) {
+            self.send(
+                Request::SetPageValues {
+                    pages: values.clone(),
+                },
+                Awaiting::PageValues,
+            );
+            self.pages.values_unanswered += 1;
+            self.pages.values_sent = Some(values);
         }
     }
 
@@ -2090,6 +2147,7 @@ impl Controller {
         }
         self.apply_lock();
         self.refresh_pages();
+        self.send_page_values();
     }
 
     pub(super) fn refresh_elements(&mut self) {

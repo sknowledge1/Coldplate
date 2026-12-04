@@ -817,15 +817,22 @@ pub fn show(window: &crate::AppWindow, status: &Status) {
 }
 
 pub fn open(page: &str) {
-    let opened = Command::new("xdg-open")
-        .arg(page)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn();
-    if let Ok(mut child) = opened {
-        thread::spawn(move || child.wait());
-    } else {
-        eprintln!("coldplate: cannot open {page}");
-    }
+    open_or(page, || {});
+}
+
+pub fn open_or(page: &str, failed: impl FnOnce() + Send + 'static) {
+    let page = page.to_owned();
+    thread::spawn(move || {
+        let opened = Command::new("xdg-open")
+            .arg(&page)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success());
+        if !opened {
+            eprintln!("coldplate: cannot open {page}");
+            failed();
+        }
+    });
 }

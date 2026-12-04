@@ -519,6 +519,11 @@ msgstr ""
 msgid "Address"
 msgstr ""
 
+#. a screen reader's name for the box with the address of Coldplate's page on GitHub
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Address of the Project Page"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Adds the device's starting page at the end of the list of overview pages and keeps the pages that are there. A device Coldplate has seen before need not be plugged in."
 msgstr ""
@@ -621,6 +626,11 @@ msgid ""
 "The udev rule that comes with Coldplate allows it, but from this Flatpak Coldplate cannot install it itself. Run these commands in a terminal, then unplug the OCTO and plug it in again."
 msgstr ""
 
+#. on an aquaero's page; aquabus is the name of a connection between devices
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "An OCTO, QUADRO or D5 NEXT connected to an aquaero by aquabus is controlled by the aquaero. What is written to it over USB then has no effect on its outputs."
+msgstr ""
+
 #. an answer to a request to forget an alarm
 #: crates/coldplate-engine/src/session.rs
 msgid "An alarm is being switched back on. Try again in a moment."
@@ -629,6 +639,11 @@ msgstr ""
 #. the title of a notification
 #: crates/coldplate-engine/src/session.rs
 msgid "An alarm is still off"
+msgstr ""
+
+#. a line of the event log; aquabus is the name of a connection between devices
+#: crates/coldplate-engine/src/server.rs
+msgid "An aquaero is connected too. If the OCTO is connected to it by aquabus, the aquaero controls the OCTO's outputs, and what Coldplate writes over USB has no effect on them."
 msgstr ""
 
 #. error; {0} is an output's number
@@ -1452,6 +1467,11 @@ msgstr ""
 msgid "Coldplate is already running as the {0}"
 msgstr ""
 
+#. stars are GitHub's way to bookmark and recommend a project
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Coldplate is developed openly on GitHub. Questions, bug reports and stars are welcome there."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate is free software under the GNU General Public License, version 3 or later, and comes without any warranty."
 msgstr ""
@@ -1462,7 +1482,7 @@ msgid "Coldplate is in maintenance mode."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Coldplate is independent Linux fan and pump control for compatible Aqua Computer hardware. It is not made, endorsed or supported by Aqua Computer GmbH & Co. KG. Aqua Computer and OCTO are their trademarks."
+msgid "Coldplate is independent Linux fan and pump control for compatible Aqua Computer hardware. It is not made, endorsed or supported by Aqua Computer GmbH & Co. KG."
 msgstr ""
 
 #. a line of the event log; {0} is "AppImage" or "Flatpak"
@@ -1784,6 +1804,7 @@ msgid "Copper"
 msgstr ""
 
 #. a button: store a fan output's settings into the other device profiles
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Copy"
@@ -2326,6 +2347,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Effect {0}"
+msgstr ""
+
+#. {0} is the number of one of the LEAKSHIELD's two temperature sensors, both on its electronics
+#: crates/coldplatectl/src/leakshield.rs
+msgid "Electronics temperature {0}"
 msgstr ""
 
 #. a screen reader's name for an element of an overview page that has no title; {} is its number
@@ -3188,6 +3214,11 @@ msgstr ""
 msgid "If Something Is Wrong"
 msgstr ""
 
+#. stars are GitHub's way to bookmark and recommend a project
+#: crates/coldplate-ui/ui/app.slint
+msgid "If so, a star on GitHub helps other Linux users find it. Coldplate asks only this once."
+msgstr ""
+
 #. a kind of element to put on an overview page
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/overview-page.slint
@@ -3403,6 +3434,11 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Irons out spikes: of the readings in the stretch of time, the middle third is averaged, so single outliers never get through. Damping, from 0 to 100, then slows the result down further."
+msgstr ""
+
+#. the heading of a note shown once, after Coldplate was used on five days
+#: crates/coldplate-ui/ui/app.slint
+msgid "Is Coldplate Working Well for You?"
 msgstr ""
 
 #. printed by coldplatectl service
@@ -3799,6 +3835,13 @@ msgstr ""
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Looks the input up in a table of points. Between points it reads off a straight line, or, set to steps, keeps the output of the point below."
 msgstr ""
+
+#. a line of the event log; {n} is a number of seconds, {0} says why the device is gone, as after "Lost the OCTO:"
+#: crates/coldplate-engine/src/server.rs
+msgid "Lost the OCTO {n} second ago: {0}"
+msgid_plural "Lost the OCTO {n} seconds ago: {0}"
+msgstr[0] ""
+msgstr[1] ""
 
 #. a line of the event log; {0} says why the device is gone
 #: crates/coldplate-engine/src/server.rs
@@ -4323,6 +4366,11 @@ msgstr ""
 msgid "No value comes from this source."
 msgstr ""
 
+#. shown on the Help page when "Open Project Page" found no web browser; the address follows below
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "No web browser could be opened. The project page is at this address:"
+msgstr ""
+
 #. what an output action does: nothing
 #. a keyboard shortcut's action has no keys
 #: crates/coldplate-engine/src/web/page.js
@@ -4357,10 +4405,6 @@ msgstr ""
 #. a kind of block: the logical not
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Not"
-msgstr ""
-
-#: crates/coldplate-ui/ui/app-pages.slint
-msgid "Not available yet: RGBpx effects that follow sound or the screen. Left out on purpose: firmware updates, resetting a device to factory defaults."
 msgstr ""
 
 #. beside a fan's controller source when it is the flow sensor; 10 l/h as 1 °C: a flow of 10 l/h compares as a temperature of 1 °C
@@ -4655,6 +4699,16 @@ msgstr ""
 #. the first entry of the tray icon's menu
 #: crates/coldplate-engine/src/tray.rs
 msgid "Open Coldplate"
+msgstr ""
+
+#. opens Coldplate's page on GitHub in the web browser
+#: crates/coldplate-ui/ui/app.slint
+msgid "Open GitHub"
+msgstr ""
+
+#. opens Coldplate's page on GitHub in the web browser
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Open Project Page"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -5060,9 +5114,13 @@ msgstr ""
 msgid "Power #{0}"
 msgstr ""
 
+#. the electrical power a fan output draws; 25 W is the most one output of the OCTO allows
+#: crates/coldplate-ui/ui/fans-page.slint
+msgid "Power (limit 25 W)"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
-#: crates/coldplate-ui/ui/fans-page.slint
 msgid "Power consumption"
 msgstr ""
 
@@ -6371,10 +6429,6 @@ msgstr ""
 msgid "Supply:            {0} V"
 msgstr ""
 
-#: crates/coldplate-ui/ui/app-pages.slint
-msgid "Supported device: OCTO fan controller over USB."
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Suspend"
 msgstr ""
@@ -6539,11 +6593,6 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/values.rs
 msgid "Temperature sensors"
-msgstr ""
-
-#. {0} is the number of one of the LEAKSHIELD's two temperature sensors
-#: crates/coldplatectl/src/leakshield.rs
-msgid "Temperature {0}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -7310,7 +7359,7 @@ msgstr ""
 
 #. on the LEAKSHIELD's page; "coldplatectl leakshield feed" is a command and stays as it is
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "The service sends this device neither the pump speed nor the flow. Only \"coldplatectl leakshield feed\" sends them, while it runs."
+msgid "The service sends this device neither the pump speed nor the flow. Only \"coldplatectl leakshield feed\" sends them, while it runs. Its two temperatures are measured on its electronics."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs
@@ -7617,6 +7666,11 @@ msgstr ""
 #. {0} is the firmware version the OCTO reports, {1} a version number such as 1017
 #: crates/coldplate-engine/src/session.rs
 msgid "This OCTO reports firmware {0}. Coldplate sends override packets only from firmware {1} on."
+msgstr ""
+
+#. a line of the event log; {0} is the firmware version the OCTO reports, {1} and {2} are version numbers such as 1018
+#: crates/coldplate-engine/src/server.rs
+msgid "This OCTO runs firmware {0}. The maker's firmware changelog lists a fix for USB connection issues in firmware {1} and {2}."
 msgstr ""
 
 #. {0} is a number of bytes, {1} the firmware version the device reports; coldplatectl probe is a command, keep it as it is
@@ -8282,6 +8336,11 @@ msgstr ""
 #. coldplatectl quadro set and restore, before writing; aquabus is the name of a connection between devices
 #: crates/coldplatectl/src/quadro.rs
 msgid "Warning: an aquaero is connected too. A QUADRO connected to an aquaero by aquabus stores what is written, but does not act on it."
+msgstr ""
+
+#. coldplatectl set, restore and override of the OCTO, before writing; aquabus is the name of a connection between devices
+#: crates/coldplatectl/src/main.rs
+msgid "Warning: an aquaero is connected too. If the OCTO is connected to it by aquabus, the aquaero controls the OCTO's outputs, and what is written here has no effect on them."
 msgstr ""
 
 #. coldplatectl quadro set, a few seconds after a fan's power was changed; {0} is the fan's number, {1} its power in %
@@ -9625,6 +9684,11 @@ msgstr ""
 #. how long the statistics look back; m is short for minutes
 #: crates/coldplate-ui/src/pages/render.rs
 msgid "{0} m"
+msgstr ""
+
+#. {0} is the power all fan outputs draw together, such as "12.3 W"; 100 W is the most the OCTO allows for all of them
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "{0} of 100 W"
 msgstr ""
 
 #. {0} is the name of a fan; together they name one of its values

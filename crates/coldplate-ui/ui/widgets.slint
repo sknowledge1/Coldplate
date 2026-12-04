@@ -240,6 +240,53 @@ export component IconButton inherits Rectangle {
     }
 }
 
+// Enabled only under the pointer or while focused: else every read-only TextInput is a Tab stop.
+export component SelectableText inherits TouchArea {
+    in property <string> text;
+    in property <length> font-size;
+    in property <int> font-weight;
+    in property <bool> font-italic;
+    in property <brush> color: Theme.text;
+    in property <TextHorizontalAlignment> horizontal-alignment: left;
+    in property <TextVerticalAlignment> vertical-alignment: top;
+    in property <TextWrap> wrap: no-wrap;
+    in property <string> font-family;
+    in property <length> letter-spacing;
+    mouse-cursor: MouseCursor.text;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    min-width: input.min-width;
+    preferred-width: input.preferred-width;
+    min-height: input.min-height;
+    preferred-height: input.preferred-height;
+
+    input := TextInput {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        read-only: true;
+        single-line: false;
+        enabled: root.has-hover || self.has-focus;
+        font-size: root.font-size;
+        font-weight: root.font-weight;
+        font-italic: root.font-italic;
+        font-family: root.font-family;
+        letter-spacing: root.letter-spacing;
+        color: root.color;
+        horizontal-alignment: root.horizontal-alignment;
+        vertical-alignment: root.vertical-alignment;
+        wrap: root.wrap;
+        selection-background-color: Theme.selection;
+        selection-foreground-color: Theme.selection-text;
+        accessible-role: none;
+        changed has-focus => {
+            if !self.has-focus {
+                self.clear-selection();
+            }
+        }
+    }
+}
+
 export component Panel inherits Rectangle {
     in property <string> title;
     background: Theme.panel;
@@ -252,8 +299,9 @@ export component Panel inherits Rectangle {
         Rectangle {
             height: 30px;
             background: Theme.panel-header;
-            Text {
+            SelectableText {
                 x: 15px;
+                width: self.preferred-width;
                 height: parent.height;
                 text: root.title;
                 font-size: 15px;
@@ -667,7 +715,7 @@ export component ValueBar inherits Rectangle {
     accessible-value-minimum: 0;
     accessible-value-maximum: 1;
 
-    label-text := Text {
+    label-text := SelectableText {
         x: 0px;
         width: root.label-width;
         height: parent.height;
@@ -678,7 +726,7 @@ export component ValueBar inherits Rectangle {
         accessible-role: none;
     }
 
-    Text {
+    SelectableText {
         x: root.label-width + 6px;
         width: 70px;
         height: parent.height;
@@ -689,7 +737,7 @@ export component ValueBar inherits Rectangle {
         accessible-role: none;
     }
 
-    Text {
+    SelectableText {
         x: root.label-width + 76px;
         width: 16px;
         height: parent.height;
@@ -717,8 +765,9 @@ export component ValueBar inherits Rectangle {
         }
     }
 
-    Text {
+    SelectableText {
         x: root.label-width + root.bar-width + 101px;
+        width: self.preferred-width;
         height: parent.height;
         text: root.maximum;
         font-size: 9px;
@@ -1443,7 +1492,7 @@ export component Notice inherits Rectangle {
         colour: Theme.notice-text;
     }
 
-    label := Text {
+    label := SelectableText {
         x: root.warning ? 40px : 10px;
         width: parent.width - self.x - 10px;
         text: root.text;

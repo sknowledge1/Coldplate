@@ -368,6 +368,10 @@ export global App {
     callback window-menu(x: length, y: length);
     callback minimise-window();
     callback close-window();
+    callback open-project-page();
+    in property <string> unopened-page;
+    in property <bool> star-ask;
+    callback dismiss-star-ask();
 }
 
 export global Octo {

@@ -11,6 +11,7 @@ mod play;
 mod props;
 mod rgbpx;
 mod settings;
+mod star;
 mod web;
 
 use std::cell::RefCell;
@@ -97,6 +98,7 @@ enum Awaiting {
     Play,
     Query(u32),
     AccountTest(coldplate_ipc::AccountKind, String),
+    PageValues,
     Other,
 }
 
@@ -186,6 +188,7 @@ pub struct Controller {
     notice_timer: slint::Timer,
     capturing: Option<crate::shortcuts::Action>,
     text_scale: f32,
+    zoom_once: Option<u32>,
     overrides: Vec<FanOverride>,
     override_links: [bool; 3],
     override_pick: Option<usize>,
@@ -203,6 +206,8 @@ pub struct Controller {
     data: data::DataState,
     pages: pages::PagesState,
     play: play::PlayState,
+    opened_at: std::time::Instant,
+    star_showing: bool,
 }
 
 macro_rules! connect {
@@ -320,6 +325,7 @@ impl Controller {
             notice_timer: slint::Timer::default(),
             capturing: None,
             text_scale: 1.0,
+            zoom_once: None,
             overrides: Vec::new(),
             override_links: [false, true, false],
             override_pick: None,
@@ -340,6 +346,8 @@ impl Controller {
                 folder.as_ref().map(|folder| folder.join("pages.json")),
             ),
             play: play::PlayState::install(&window.global::<Play>(), folder),
+            opened_at: std::time::Instant::now(),
+            star_showing: false,
         }));
 
         controller.borrow().rgbpx.attach(&octo);
@@ -480,6 +488,9 @@ impl Controller {
         connect!(c, app, on_dismiss_tray_note, |this| this
             .tray_note_dismissed());
         connect!(c, app, on_stop_service, |this| this.stop_service());
+        connect!(c, app, on_open_project_page, |this| this
+            .open_project_page());
+        connect!(c, app, on_dismiss_star_ask, |this| this.star_ask_ended());
         connect!(c, app, on_start_service, |this, safe_mode| this
             .start_service(safe_mode));
 
@@ -692,6 +703,7 @@ impl Controller {
                 self.set_service_connected(true);
             }
             Incoming::Disconnected => {
+                self.service_takes_page_values(false);
                 self.forget_requests();
                 self.forget_device();
                 self.history.clear();
@@ -849,6 +861,7 @@ impl Controller {
             }
             Event::Hello {
                 version,
+                protocol,
                 newer_settings,
             } => {
                 if let Some(window) = self.window.upgrade() {
@@ -860,7 +873,11 @@ impl Controller {
                     self.problem(&coldplate_ipc::newer_settings_text(&folder));
                 }
                 let own = env!("CARGO_PKG_VERSION");
-                match version_numbers(&version).cmp(&version_numbers(own)) {
+                let order = version_numbers(&version).cmp(&version_numbers(own));
+                self.service_takes_page_values(
+                    order.is_ge() && protocol >= coldplate_ipc::PAGE_VALUES_SINCE,
+                );
+                match order {
                     std::cmp::Ordering::Less => self.send(Request::Quit, Awaiting::Other),
                     // i18n: {0} and {1} are version numbers
                     std::cmp::Ordering::Greater => self.problem(&trf(
@@ -1063,6 +1080,7 @@ impl Controller {
                     self.account_test_refused(kind, name, message);
                 }
             }
+            Some(Awaiting::PageValues) => self.page_values_answered(),
             Some(Awaiting::Other) | None => {}
         }
     }

@@ -3,6 +3,7 @@ use coldplate_i18n::trf;
 pub const UPDATE_MODE: u16 = 1;
 pub const FIRST_RUNNING: u16 = 1000;
 pub const OCTO_OVERRIDE_FROM: u16 = 1017;
+pub const OCTO_USB_FIX: u16 = 1019;
 const ODD_IN_A_ROW: u8 = 3;
 
 pub struct Known {
