@@ -2648,6 +2648,21 @@ impl Controller {
             )),
         ]);
         sync_props(&self.play.monitor_settings, rows);
+        let web = self.play.service.web;
+        let web_rows = vec![
+            switch_row("web-on", &tr("Serve the web page in this network"), web.on),
+            number_row(
+                "web-port",
+                // i18n: label; the number of the network port the web page is served at follows
+                &tr("Port"),
+                f64::from(web.port),
+                1,
+                0,
+                (f64::from(coldplate_ipc::LOWEST_WEB_PORT), 65_535.0),
+            ),
+        ];
+        sync_props(&self.play.web_settings, web_rows);
+        self.refresh_web();
         self.refresh_audio_settings();
         self.refresh_event_log();
     }
@@ -2695,6 +2710,15 @@ impl Controller {
             "network" => service.monitor.network = on,
             "boards" => service.monitor.boards = on,
             "power-supplies" => service.monitor.power_supplies = on,
+            "web-on" => service.web.on = on,
+            "web-port" => {
+                let Ok(port) = text.trim().parse::<f64>() else {
+                    self.refresh_service_settings();
+                    return;
+                };
+                service.web.port =
+                    port.clamp(f64::from(coldplate_ipc::LOWEST_WEB_PORT), 65_535.0) as u16;
+            }
             _ => return,
         }
         self.send_service();

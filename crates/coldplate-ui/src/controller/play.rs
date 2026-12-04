@@ -151,6 +151,8 @@ pub(super) struct PlayState {
     pub(super) guard_settings: Rc<VecModel<PropRow>>,
     pub(super) module_settings: Rc<VecModel<PropRow>>,
     pub(super) monitor_settings: Rc<VecModel<PropRow>>,
+    pub(super) web_settings: Rc<VecModel<PropRow>>,
+    pub(super) web_shown: super::web::WebShown,
     pub(super) account_settings: Rc<VecModel<PropRow>>,
 }
 
@@ -306,6 +308,8 @@ impl PlayState {
             guard_settings: Rc::default(),
             module_settings: Rc::default(),
             monitor_settings: Rc::default(),
+            web_settings: Rc::default(),
+            web_shown: super::web::WebShown::default(),
             account_settings: Rc::default(),
         };
         play.set_inputs(ModelRc::from(state.input_rows.clone()));
@@ -324,6 +328,7 @@ impl PlayState {
         play.set_guard_settings(ModelRc::from(state.guard_settings.clone()));
         play.set_module_settings(ModelRc::from(state.module_settings.clone()));
         play.set_monitor_settings(ModelRc::from(state.monitor_settings.clone()));
+        play.set_web_settings(ModelRc::from(state.web_settings.clone()));
         play.set_account_settings(ModelRc::from(state.account_settings.clone()));
         play.set_block_kinds(block_kinds());
         state

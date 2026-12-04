@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Panel, Button, DialogKeys, Toggle, PageScroll } from "widgets.slint";
+import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice } from "widgets.slint";
 import { PropList } from "props.slint";
 import { App, Octo, Play, OtherDevice, PropRow, Updates } from "state.slint";
 
@@ -413,6 +413,93 @@ export component ServicePage inherits Rectangle {
             if !Play.autostart-possible: Label {
                 color: Theme.text-dim;
                 text: @tr("This copy of Coldplate cannot add itself to the programs started at login. The service still starts with this window.");
+            }
+        }
+
+        if App.service-connected: Panel {
+            title: @tr("Web Page");
+            Label {
+                color: Theme.text-dim;
+                text: @tr("Shows the sensors, fans, profiles and global profiles in a browser, on a phone or another computer in the same network, and lets them be changed there. Nothing has to be installed.");
+            }
+
+            PropList {
+                height: self.needed;
+                settings: Play.web-settings;
+                label-width: 460px;
+                set(key, value) => {
+                    Play.set-service-setting(key, value);
+                }
+            }
+
+            if Play.web-problem != "": Notice {
+                warning: true;
+                text: Play.web-problem;
+            }
+
+            if Play.web-on && Play.web-address == "" && Play.web-problem == "": Label {
+                text: @tr("This computer has no address in a home or office network right now.");
+            }
+
+            if Play.web-address != "": HorizontalLayout {
+                alignment: start;
+                spacing: 20px;
+                Rectangle {
+                    width: 180px;
+                    height: 180px;
+                    background: white;
+                    border-radius: Theme.radius;
+                    Image {
+                        width: 172px;
+                        height: 172px;
+                        source: Play.web-code;
+                        accessible-role: AccessibleRole.image;
+                        // i18n: what a screen reader says for the QR code that opens the web page
+                        accessible-label: @tr("Code that opens the web page on a phone");
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    Label {
+                        width: Math.max(200px, root.width - 2 * Theme.page-margin - 240px);
+                        text: @tr("Scan the code with a phone in the same network. It opens the page and carries the password.");
+                    }
+
+                    Fact {
+                        // i18n: label; the address of the web page follows
+                        name: @tr("Address");
+                        value: Play.web-address;
+                    }
+
+                    Fact {
+                        name: @tr("Password");
+                        value: Play.web-password;
+                    }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        new-web-password := Button {
+                            text: @tr("New Password");
+                            clicked => {
+                                Play.new-web-password();
+                            }
+                        }
+                    }
+
+                    Label {
+                        width: Math.max(200px, root.width - 2 * Theme.page-margin - 240px);
+                        color: Theme.text-dim;
+                        text: @tr("A new password ends the access of every phone and computer that has the old one.");
+                    }
+                }
+            }
+
+            if Play.web-on: Label {
+                color: Theme.text-dim;
+                // i18n: {0} is the number of a network port
+                text: @tr("The page is sent without encryption. Whoever has the password can change fans and pumps from anywhere in this network, so use it only in a network you trust. A firewall on this computer has to let TCP port {0} in.", Play.web-port);
             }
         }
 

@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
@@ -9,6 +10,7 @@ use coldplate_engine::config::{Automation, Config};
 use coldplate_engine::effects::{Delivery, Doer, Errand, Mail, Message, Note};
 use coldplate_engine::play::Clock;
 use coldplate_engine::session::{Port, Session};
+use coldplate_engine::web::{self, Asking, Web};
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
 use coldplate_ipc::i18n::tr;
 use coldplate_ipc::{
@@ -40,6 +42,7 @@ enum Asked {
     Request(Request),
     Stop,
     Start { safe_mode: bool },
+    Web(Asking),
 }
 
 impl Backend for Demo {
@@ -63,8 +66,37 @@ pub fn start(
     problem: Option<ProblemKind>,
 ) -> Demo {
     let (requests, queue) = mpsc::channel();
-    thread::spawn(move || run(&queue, &deliver, live && problem.is_none(), seed, problem));
+    let asks = requests.clone();
+    let web = Web::new(Arc::new(move |asking| {
+        asks.send(Asked::Web(asking)).is_ok()
+    }));
+    thread::spawn(move || {
+        run(
+            &queue,
+            &deliver,
+            live && problem.is_none(),
+            seed,
+            problem,
+            web,
+        );
+    });
     Demo { requests }
+}
+
+fn pass(web: &Web, deliver: &Deliver, events: Vec<Event>) {
+    web.tell(&events);
+    for event in events {
+        deliver(Incoming::Event(event));
+    }
+}
+
+fn follow_web(web: &mut Web, device: &mut Device, deliver: &Deliver, running: bool) {
+    let (mut wanted, password) = device.session.web_wanted();
+    wanted.on &= running;
+    let session = &device.session;
+    let (addresses, problem) = web.follow(wanted, &password, Instant::now(), || session.snapshot());
+    let events = device.session.web_is(addresses, problem);
+    pass(web, deliver, events);
 }
 
 fn run(
@@ -73,6 +105,7 @@ fn run(
     live: bool,
     seed: Option<Config>,
     problem: Option<ProblemKind>,
+    mut web: Web,
 ) {
     let mut device = Device::new(seed);
     let connect = |device: &mut Device| {
@@ -92,13 +125,21 @@ fn run(
     let mut running = true;
     let mut next = Instant::now() + Duration::from_secs(1);
     loop {
+        follow_web(&mut web, &mut device, deliver, running);
         match queue.recv_timeout(next.saturating_duration_since(Instant::now())) {
             Ok(Asked::Request(request)) if running => {
-                for event in device.handle(request) {
-                    deliver(Incoming::Event(event));
-                }
+                let events = device.handle(request);
+                pass(&web, deliver, events);
             }
-            Ok(Asked::Request(_)) => {}
+            Ok(Asked::Web(Asking { ask, reply })) if running => {
+                let asked = device
+                    .session
+                    .asked(ask, Some(&mut device.hardware), Instant::now());
+                let answer = web::answer(&asked);
+                pass(&web, deliver, asked.outcome.broadcast);
+                let _ = reply.send(answer);
+            }
+            Ok(Asked::Request(_) | Asked::Web(_)) => {}
             Ok(Asked::Stop) => {
                 if std::mem::take(&mut running) {
                     deliver(Incoming::Disconnected);
@@ -116,9 +157,8 @@ fn run(
             Err(RecvTimeoutError::Timeout) => {
                 next += Duration::from_secs(1);
                 if live && running {
-                    for event in device.sample(now()) {
-                        deliver(Incoming::Event(event));
-                    }
+                    let events = device.sample(now());
+                    pass(&web, deliver, events);
                 }
             }
             Err(RecvTimeoutError::Disconnected) => return,
@@ -484,6 +524,7 @@ fn accounts() -> Accounts {
             sender_name: "Coldplate".into(),
             ..MailAccount::default()
         }],
+        web_password: String::new(),
         mqtt: vec![MqttAccount {
             name: "Home broker".into(),
             server: "broker.local".into(),

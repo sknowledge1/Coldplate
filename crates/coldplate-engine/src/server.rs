@@ -32,6 +32,7 @@ use crate::notify::Notify;
 use crate::session::{Port, Session, problem_kind, upper_first};
 use crate::sleep::Sleep;
 use crate::tray::Shown;
+use crate::web::{Asking, Web};
 
 const POLL: Duration = Duration::from_millis(20);
 const RECONNECT_INTERVAL: Duration = Duration::from_secs(3);
@@ -64,6 +65,7 @@ pub enum Command {
     Hotkeys(Report),
     Sleep(Sleep),
     Desktop(Asked),
+    Web(Asking),
 }
 
 pub fn bind(path: &Path) -> io::Result<UnixListener> {
@@ -161,9 +163,9 @@ struct Client {
     subscribed: bool,
 }
 
-#[derive(Default)]
 struct Hub {
     clients: HashMap<u64, Client>,
+    web: Web,
 }
 
 impl Hub {
@@ -210,6 +212,7 @@ impl Hub {
     }
 
     fn broadcast(&mut self, events: &[Event]) {
+        self.web.tell(events);
         let mut stalled = Vec::new();
         for event in events {
             let line = line_of(event);
@@ -406,7 +409,10 @@ impl Service {
         reader.set(&host);
         Self {
             session,
-            hub: Hub::default(),
+            hub: Hub {
+                clients: HashMap::new(),
+                web: Web::none(),
+            },
             commands,
             host,
             reader,
@@ -466,6 +472,14 @@ impl Service {
     #[must_use]
     pub fn with_desktop(mut self, desktop: Desktop) -> Self {
         self.desktop = Some(desktop);
+        self
+    }
+
+    #[must_use]
+    pub fn with_web(mut self, commands: Sender<Command>) -> Self {
+        self.hub.web = Web::new(Arc::new(move |asking| {
+            commands.send(Command::Web(asking)).is_ok()
+        }));
         self
     }
 
@@ -1066,7 +1080,24 @@ impl Service {
                 self.rediscover_due = true;
             }
             Command::Desktop(asked) => self.asked(asked),
+            Command::Web(Asking { ask, reply }) => {
+                let port = self.port.as_mut().map(|port| port as &mut dyn Port);
+                let asked = self.session.asked(ask, port, Instant::now());
+                self.hub.broadcast(&asked.outcome.broadcast);
+                let _ = reply.send(crate::web::answer(&asked));
+            }
         }
+    }
+
+    fn follow_web(&mut self, now: Instant) {
+        let (wanted, password) = self.session.web_wanted();
+        let session = &self.session;
+        let (addresses, problem) = self
+            .hub
+            .web
+            .follow(wanted, &password, now, || session.snapshot());
+        let events = self.session.web_is(addresses, problem);
+        self.hub.broadcast(&events);
     }
 
     fn follow_audio(&mut self) {
@@ -1086,6 +1117,7 @@ impl Service {
 
     fn do_what_is_due(&mut self) {
         let now = Instant::now();
+        self.follow_web(now);
         if now >= self.next_look {
             self.next_look = now + LOOK_INTERVAL;
             let events = self.session.set_seen(seen_devices());

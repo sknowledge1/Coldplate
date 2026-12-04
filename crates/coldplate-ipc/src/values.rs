@@ -4,6 +4,7 @@ use crate::i18n::{tr, tr_static, trc_static, trf};
 use crate::{HostSensorInfo, Unit};
 
 pub const STATE_PREFIX: &str = "state/";
+pub const NO_VALUE: &str = "- - -";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
@@ -187,7 +188,7 @@ impl ValueInfo {
     pub fn text(&self, value: Option<f64>) -> String {
         let number = match value {
             Some(value) => format!("{value:.*}", self.decimals),
-            None => "- - -".to_string(),
+            None => NO_VALUE.to_string(),
         };
         if self.unit.is_empty() {
             number
@@ -320,6 +321,27 @@ pub fn measured_decimals(id: &str, unit: Unit) -> usize {
     } else {
         1
     }
+}
+
+pub fn host_text(hundredths: Option<i64>, unit: Unit) -> String {
+    let decimals = match unit {
+        Unit::Percent => 1,
+        other => other.presentation().0,
+    };
+    let number = match hundredths {
+        Some(value) => format!("{:.decimals$}", value as f64 / 100.0),
+        None => NO_VALUE.to_string(),
+    };
+    format!("{number} {}", unit.symbol()).trim_end().to_string()
+}
+
+pub fn measured_text(hundredths: Option<i64>, id: &str, unit: Unit) -> String {
+    let decimals = measured_decimals(id, unit);
+    let number = match hundredths {
+        Some(value) => format!("{:.decimals$}", value as f64 / 100.0),
+        None => NO_VALUE.to_string(),
+    };
+    format!("{number} {}", unit.symbol()).trim_end().to_string()
 }
 
 pub fn catalogue(

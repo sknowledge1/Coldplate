@@ -7,7 +7,7 @@ with its own copyright lines above it. This file is written by
 
 ## Crates by licence
 
-- MIT License (MIT): 368
+- MIT License (MIT): 369
 - Unicode License v3 (Unicode-3.0): 26
 - ISC License (ISC): 25
 - Apache License 2.0 (Apache-2.0): 20
@@ -1290,6 +1290,7 @@ Used by, under each copyright line:
   - proc-macro-crate 3.5.0, https://github.com/bkchr/proc-macro-crate
   - proc-macro2 1.0.107, https://github.com/dtolnay/proc-macro2
   - profiling 1.0.18, https://github.com/aclysma/profiling
+  - qrcodegen 1.8.0, https://github.com/nayuki/QR-Code-generator
   - quote 1.0.47, https://github.com/dtolnay/quote
   - rowan 0.17.0, https://github.com/rust-analyzer/rowan
   - rspolib 0.1.2, https://github.com/mondeja/rspolib

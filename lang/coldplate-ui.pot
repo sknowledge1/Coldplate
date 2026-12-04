@@ -30,6 +30,7 @@ msgstr ""
 msgid "--rpm {0} is below {1}. Nothing was sent. If the pump really runs this slowly, repeat with --force"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "0 is a straight line. Above 0 the curve rises late and steeply, below 0 early."
 msgstr ""
@@ -237,6 +238,10 @@ msgstr ""
 msgid "A new number each second, somewhere between the two limits, with three decimals."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "A new password ends the access of every phone and computer that has the old one."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "A note for whoever reads the graph. It works nothing out."
 msgstr ""
@@ -353,6 +358,7 @@ msgstr ""
 msgid "Action {0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Active"
 msgstr ""
@@ -362,6 +368,7 @@ msgid "Active Automation Modules"
 msgstr ""
 
 #. read out for the global profile that is active now
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Active now"
 msgstr ""
@@ -485,6 +492,11 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Addition"
+msgstr ""
+
+#. label; the address of the web page follows
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Address"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -772,6 +784,7 @@ msgstr ""
 msgid "Automatic"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Automatic Setup"
 msgstr ""
@@ -1000,6 +1013,7 @@ msgstr ""
 msgid "CSV Log File"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/profiles-page.slint
@@ -1041,6 +1055,11 @@ msgstr ""
 #. {0} is what the system said went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "Cannot keep the state: {0}"
+msgstr ""
+
+#. {0} is what the system said went wrong
+#: crates/coldplate-engine/src/session/asks.rs
+msgid "Cannot make a password: {0}"
 msgstr ""
 
 #. {0} is what went wrong
@@ -1134,6 +1153,7 @@ msgid "Centre"
 msgstr ""
 
 #. a button: write an alarm change although it acts on the device's signal output at once
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "Change Anyway"
 msgstr ""
@@ -1294,6 +1314,7 @@ msgstr ""
 #. a screen reader's name for the × that closes a note
 #. one button: "Set Up…" opens the settings of the controller override, "Close" hides them again
 #. one button: "Set Up…" opens the settings of a strip's brightness override, "Close" hides them again
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -1305,6 +1326,11 @@ msgstr ""
 #. a keyboard shortcut's action, like the window's close button
 #: crates/coldplate-ui/src/shortcuts.rs
 msgid "Close Window"
+msgstr ""
+
+#. what a screen reader says for the QR code that opens the web page
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Code that opens the web page on a phone"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
@@ -1378,6 +1404,7 @@ msgstr ""
 msgid "Coldplate is free software under the GNU General Public License, version 3 or later, and comes without any warranty."
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "Coldplate is in maintenance mode."
 msgstr ""
@@ -1493,6 +1520,12 @@ msgstr ""
 msgid "Coldplate {0} is the newest version."
 msgstr ""
 
+#: crates/coldplate-engine/src/web.rs
+#: crates/coldplate-engine/src/web/page.js
+msgid "Coldplate's service did not answer."
+msgstr ""
+
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -1627,18 +1660,22 @@ msgstr ""
 msgid "Control the speed by the data source"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Controller output"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Controller override"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Controller source"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Controller speed"
 msgstr ""
@@ -1654,6 +1691,7 @@ msgid "Controlling the fans and pump · Profile: {0}"
 msgstr ""
 
 #. what flows through the flow sensor
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Coolant"
 msgstr ""
@@ -1703,6 +1741,7 @@ msgid "Cores (Average)"
 msgstr ""
 
 #. by how many percent the reading of the flow sensor is corrected
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Correction"
 msgstr ""
@@ -1748,6 +1787,7 @@ msgstr ""
 
 #. electric current
 #. a value of a fan: the electric current
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Current"
@@ -1768,14 +1808,17 @@ msgstr ""
 msgid "Current Value"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Curve controller"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Curve shape"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "D reset time"
 msgstr ""
@@ -1832,6 +1875,7 @@ msgid "Data gaps"
 msgstr ""
 
 #. where an override's values come from: typed in here, or taken from a value
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/graph.rs
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/play.rs
@@ -1978,6 +2022,11 @@ msgstr ""
 #. label of a field where the user describes the device in own words
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Device description"
+msgstr ""
+
+#. label; the device profile that a global profile loads when it becomes active follows
+#: crates/coldplate-engine/src/web/page.js
+msgid "Device profile it loads"
 msgstr ""
 
 #. a device whose name is not known; {0} is its USB product ID
@@ -2331,14 +2380,17 @@ msgstr ""
 msgid "Export…"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Factor D"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Factor I"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Factor P"
 msgstr ""
@@ -2359,6 +2411,7 @@ msgstr ""
 msgid "Fade the parts"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Fallback power in %"
 msgstr ""
@@ -2390,6 +2443,7 @@ msgstr ""
 msgid "Fan #{0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Fan Setup"
 msgstr ""
@@ -2399,6 +2453,7 @@ msgid "Fan and pump control for water-cooled computers"
 msgstr ""
 
 #. a screen reader's name for the chart of a fan curve
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Fan curve: controller output over the temperature of the source"
 msgstr ""
@@ -2414,6 +2469,7 @@ msgid "Fan output {0} has no power and no speed now and its settings would chang
 msgstr ""
 
 #. a screen reader's name for the tiles of the fan outputs at the top of the Fans page
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Fan outputs"
 msgstr ""
@@ -2428,17 +2484,20 @@ msgstr ""
 msgid "Fan {0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Fans"
 msgstr ""
 
 #. a speed a controller reacts at, one step above normal
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Faster (+1)"
 msgstr ""
 
 #. the fastest of five speeds a controller reacts at; +2 counts the steps above normal
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Fastest (+2)"
 msgstr ""
@@ -2529,6 +2588,7 @@ msgid "First LED"
 msgstr ""
 
 #. the fittings the flow sensor is connected with
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Fittings"
 msgstr ""
@@ -2569,7 +2629,9 @@ msgstr ""
 msgid "Flow: {0} l/h"
 msgstr ""
 
+#. a mode of a fan output: it does what the fan named after the colon does
 #. stands above the fans whose controller this output can follow
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Follow"
 msgstr ""
@@ -2665,6 +2727,7 @@ msgstr ""
 msgid "From: {0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Full power until it turns"
 msgstr ""
@@ -2759,6 +2822,7 @@ msgid "Gives 1 for one second each time A rises above 0."
 msgstr ""
 
 #: crates/coldplate-engine/src/tray.rs
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Global Profiles"
@@ -2940,6 +3004,7 @@ msgid "How fast the input rises or falls, per second, judged over the chosen str
 msgstr ""
 
 #. K is the unit kelvin
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Hysteresis, K"
 msgstr ""
@@ -3029,6 +3094,7 @@ msgstr ""
 msgid "Import…"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Impulses per liter"
 msgstr ""
@@ -3085,11 +3151,13 @@ msgid "Information (system)"
 msgstr ""
 
 #. fittings of the flow sensor
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Inner diameter of 7 mm or less"
 msgstr ""
 
 #. fittings of the flow sensor
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Inner diameter over 7 mm"
 msgstr ""
@@ -3109,6 +3177,7 @@ msgid "Input Values"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Input offset"
@@ -3216,6 +3285,7 @@ msgid "June"
 msgstr ""
 
 #. a button: leave the device with the settings it has now
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "Keep"
 msgstr ""
@@ -3298,6 +3368,7 @@ msgid "Laser"
 msgstr ""
 
 #. label; when the device's settings were last saved into this profile follows. Not an update of software
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/profiles-page.slint
 msgid "Last update"
 msgstr ""
@@ -3421,6 +3492,7 @@ msgstr ""
 msgid "Load"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Load It Again"
 msgstr ""
@@ -3577,6 +3649,7 @@ msgstr ""
 msgid "Make Input Values and Link Them"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Make It the Active Profile"
 msgstr ""
@@ -3587,6 +3660,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Make sure that the service is running."
+msgstr ""
+
+#. a button: makes the curve from the values typed above it
+#: crates/coldplate-engine/src/web/page.js
+msgid "Make the Curve"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -3643,6 +3721,7 @@ msgstr ""
 msgid "Maximum power"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Maximum power in %"
 msgstr ""
@@ -3651,6 +3730,7 @@ msgstr ""
 msgid "Maximum pressure"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Maximum temperature"
 msgstr ""
@@ -3739,6 +3819,7 @@ msgstr ""
 msgid "Minimum"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Minimum power in %"
 msgstr ""
@@ -3747,6 +3828,7 @@ msgstr ""
 msgid "Minimum pressure"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Minimum temperature"
 msgstr ""
@@ -3766,6 +3848,7 @@ msgid "Minutes since midnight"
 msgstr ""
 
 #. how a fan output is driven
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Mode"
@@ -3815,6 +3898,7 @@ msgid "Multiplication"
 msgstr ""
 
 #. what the value that feeds a software sensor is multiplied by
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Multiplier"
 msgstr ""
@@ -3828,6 +3912,7 @@ msgstr ""
 #. label of the field in which a profile of the device is given a name
 #. the name of an LED controller
 #. a kind of page element: the name of the value it is bound to
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/audio.rs
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
@@ -3894,8 +3979,13 @@ msgstr ""
 msgid "Never"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Never go below the minimum"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "New Password"
 msgstr ""
 
 #. the name a chart is saved under until it is given another
@@ -3912,6 +4002,7 @@ msgid "New versions of Coldplate come through the software centre it was install
 msgstr ""
 
 #. a screen reader's name for the button ">" that shows the next curve point
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Next Point"
 msgstr ""
@@ -3930,11 +4021,15 @@ msgid "No Linux driver has taken this device, so its sensors cannot be read. The
 msgstr ""
 
 #. {0} is the reason as the service or the system gives it
+#: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
 msgid "No OCTO can be used right now: {0}."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/ui/state.slint
 msgid "No OCTO is connected."
@@ -3945,11 +4040,13 @@ msgstr ""
 msgid "No Tray Icon"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "No connection to the Coldplate service."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/asks.rs
 msgid "No device is connected."
 msgstr ""
 
@@ -3962,10 +4059,12 @@ msgstr ""
 msgid "No sound"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
 msgid "No source"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "No speed signal although the fan has power"
@@ -3983,6 +4082,7 @@ msgstr ""
 
 #. what an output action does: nothing
 #. a keyboard shortcut's action has no keys
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ui/src/controller/keys.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -3990,6 +4090,7 @@ msgid "None"
 msgstr ""
 
 #. no sensor of the computer feeds this software sensor
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgctxt "data source"
 msgid "None"
@@ -4005,6 +4106,7 @@ msgid "Normal"
 msgstr ""
 
 #. the middle one of five speeds a controller reacts at
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Normal speed"
 msgstr ""
@@ -4019,6 +4121,7 @@ msgid "Not available yet: RGBpx effects that follow sound or the screen. Left ou
 msgstr ""
 
 #. beside a fan's controller source when it is the flow sensor; 10 l/h as 1 °C: a flow of 10 l/h compares as a temperature of 1 °C
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Not confirmed on a device: Coldplate assumes the flow is read as a temperature, 10 l/h as 1 °C. Coldplate offers the flow as a source only while a fan uses it."
 msgstr ""
@@ -4028,6 +4131,7 @@ msgid "Not equal"
 msgstr ""
 
 #. beside a fan's controller source: the software sensor it follows is fed with a value that is not a temperature, so the device is sent no value for it
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Not fed with a temperature: the fan runs at its fallback power"
 msgstr ""
@@ -4204,6 +4308,7 @@ msgstr ""
 
 #. what is added to the reading of a temperature sensor to correct it
 #. what is added to the value that feeds a software sensor
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Offset"
 msgstr ""
@@ -4265,6 +4370,12 @@ msgstr ""
 #. opens the file of an event log in the desktop's viewer for text
 #: crates/coldplate-ui/ui/app-pages.slint
 msgctxt "event log"
+msgid "Open"
+msgstr ""
+
+#. a button: opens the web page with the password typed above it
+#: crates/coldplate-engine/src/web/page.js
+msgctxt "web page"
 msgid "Open"
 msgstr ""
 
@@ -4333,6 +4444,7 @@ msgid "Outline width"
 msgstr ""
 
 #. how much power a fan is given
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Output"
@@ -4431,6 +4543,7 @@ msgid "Output actions that alert wait {0} s after the service started."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Output offset"
@@ -4440,6 +4553,7 @@ msgstr ""
 msgid "Output offset in %"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Output power"
 msgstr ""
@@ -4450,6 +4564,7 @@ msgstr ""
 msgid "Output scale"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Output scale factor"
@@ -4521,6 +4636,11 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Passes A on while S is 0 or below, and B while S is above 0."
+msgstr ""
+
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Password"
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
@@ -4612,6 +4732,7 @@ msgid "Point speed"
 msgstr ""
 
 #. {0} is the number of the curve point shown, {1} how many there are
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Point {0} of {1}"
 msgstr ""
@@ -4623,6 +4744,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Points of light sparkle here and there."
+msgstr ""
+
+#. label; the number of the network port the web page is served at follows
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Port"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -4651,11 +4777,13 @@ msgstr ""
 msgid "Power #{0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Power consumption"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Power preset"
 msgstr ""
@@ -4691,6 +4819,7 @@ msgid "Pressure change"
 msgstr ""
 
 #. a screen reader's name for the button "<" that shows the curve point before
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Previous Point"
 msgstr ""
@@ -4721,10 +4850,12 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/profiles-page.slint
 msgid "Profile Selection"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Profile Settings"
 msgstr ""
@@ -4732,6 +4863,8 @@ msgstr ""
 #. the name a global profile has until it is given one
 #. the name a new global profile starts with
 #. {0} is the number of a profile, 1 to 4
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -4758,6 +4891,7 @@ msgstr ""
 msgid "Profile: {0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "Profiles"
 msgstr ""
@@ -4808,6 +4942,7 @@ msgid "Pump speed received"
 msgstr ""
 
 #. a button: write the device's stored profile, given by its number, back to it
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "Put Profile {0} Back"
 msgstr ""
@@ -5018,6 +5153,7 @@ msgid "Remove {}"
 msgstr ""
 
 #. a button: gives the profile the name typed beside it
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/profiles-page.slint
 msgid "Rename"
 msgstr ""
@@ -5055,6 +5191,7 @@ msgstr ""
 msgid "Reset All Shortcuts"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Reset the Override"
@@ -5121,6 +5258,7 @@ msgstr ""
 msgid "Rotation"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Rotation speed"
 msgstr ""
@@ -5156,6 +5294,11 @@ msgstr ""
 #. heading: the conditions that make a global profile the active one
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Rules"
+msgstr ""
+
+#. on the web page, below the list of global profiles
+#: crates/coldplate-engine/src/web/page.js
+msgid "Rules, hotkeys and the other actions of a global profile are set up in the Coldplate window."
 msgstr ""
 
 #. button: runs the selected output action once, whatever its blocks say
@@ -5195,6 +5338,7 @@ msgstr ""
 msgid "Save Chart as Picture"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/profiles-page.slint
 msgid "Save Device Settings Into This Profile"
 msgstr ""
@@ -5217,6 +5361,14 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Sawtooth wave"
+msgstr ""
+
+#: crates/coldplate-engine/src/web/page.js
+msgid "Scan the code on the Service page of the Coldplate window, or type the password shown there."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Scan the code with a phone in the same network. It opens the page and carries the password."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -5301,6 +5453,7 @@ msgid "Sensor data"
 msgstr ""
 
 #. which flow sensor is connected
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Sensor type"
 msgstr ""
@@ -5310,6 +5463,7 @@ msgstr ""
 msgid "Sensor {0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Sensors"
@@ -5357,6 +5511,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Serial number"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Serve the web page in this network"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -5524,6 +5682,10 @@ msgstr ""
 msgid "Shows"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Shows the sensors, fans, profiles and global profiles in a browser, on a phone or another computer in the same network, and lets them be changed there. Nothing has to be installed."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Shut down"
 msgstr ""
@@ -5567,11 +5729,13 @@ msgid "Slider"
 msgstr ""
 
 #. a speed a controller reacts at, one step below normal
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Slower (−1)"
 msgstr ""
 
 #. the slowest of five speeds a controller reacts at
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Slowest (−2)"
 msgstr ""
@@ -5630,6 +5794,7 @@ msgid "Source"
 msgstr ""
 
 #. a source of a fan's controller that has no name: {0} is its number
+#: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
 msgid "Source {0}"
 msgstr ""
@@ -5692,6 +5857,7 @@ msgid "Start a systemd unit"
 msgstr ""
 
 #. shown while the device gives a fan full power because it shows no speed signal although it has power
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Start boost: full power until the fan shows a speed signal"
 msgstr ""
@@ -5742,6 +5908,7 @@ msgstr ""
 msgid "Starts at (°)"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Startup temperature"
 msgstr ""
@@ -5880,6 +6047,7 @@ msgid "Switch"
 msgstr ""
 
 #. a button: switch the device profile although it acts on the device's signal output at once
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "Switch Anyway"
 msgstr ""
@@ -5980,10 +6148,12 @@ msgstr ""
 msgid "Target pressure"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Target temperature"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Temperature"
 msgstr ""
@@ -6080,6 +6250,10 @@ msgstr ""
 msgid "That is not a stretch of the log."
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
+msgid "That is not the password."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller.rs
 msgid "The Coldplate service did not start."
 msgstr ""
@@ -6137,6 +6311,10 @@ msgstr ""
 #. a line of the event log; {0} is the number of a device profile
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO has settings Coldplate did not write; they are those of profile {0}."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/asks.rs
+msgid "The OCTO has the settings of its profile."
 msgstr ""
 
 #. a line of the event log; {n} is a number of settings
@@ -6278,12 +6456,21 @@ msgstr ""
 msgid "The computer woke up. Output actions that alert wait {0} s."
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "The controller's 0 to 100 % is spread over the range between the minimum and the maximum power."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "The cosine of A; A is an angle in radians."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/asks.rs
+msgid "The curve ends below where it begins."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/asks.rs
+msgid "The curve has no such point."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -6333,6 +6520,7 @@ msgstr ""
 msgid "The device already holds these names. Nothing written."
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "The device is sent the value times the multiplier, plus the offset. Temperatures and percentages keep two decimals; other values are sent as whole numbers."
 msgstr ""
@@ -6342,6 +6530,7 @@ msgid "The device works with (controller(source + input offset) + output offset)
 msgstr ""
 
 #. {} is the number of a profile, 1 to 4
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/profiles-page.slint
 msgid "The device's settings differ from what is stored as profile {}. Switching to another profile discards the difference unless it is saved into a profile first."
 msgstr ""
@@ -6420,6 +6609,7 @@ msgid "The global profiles are not set up sensibly."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "The global profiles are switched off."
 msgstr ""
@@ -6555,8 +6745,22 @@ msgstr ""
 msgid "The page file has nothing on it that Coldplate can show."
 msgstr ""
 
+#. {0} is the number of a network port
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "The page is sent without encryption. Whoever has the password can change fans and pumps from anywhere in this network, so use it only in a network you trust. A firewall on this computer has to let TCP port {0} in."
+msgstr ""
+
+#: crates/coldplate-engine/src/web/page.js
+msgid "The password is no longer right."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller.rs
 msgid "The password prompt was closed. Nothing was changed."
+msgstr ""
+
+#. {0} and {1} are the lowest and the highest port number
+#: crates/coldplate-engine/src/session.rs
+msgid "The port has to be between {0} and {1}."
 msgstr ""
 
 #. a line of the event log; {0} is a file, {1} what went wrong
@@ -6586,6 +6790,7 @@ msgstr ""
 msgid "The rules choose the global profile while they switch profiles."
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "The rules choose the profile while they switch profiles."
 msgstr ""
@@ -6740,6 +6945,16 @@ msgstr ""
 msgid "The wait holds for the window only. For fan control and the tray icon without the window, switch on \"Start the service when I log in\" on the Service page: the service starts at once and then waits its own start delay, set there."
 msgstr ""
 
+#. a line of the event log; {0} says what went wrong
+#: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-ui/src/controller/web.rs
+msgid "The web page cannot be served: {0}"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/asks.rs
+msgid "The web page does not change this setting."
+msgstr ""
+
 #. the event log of what went wrong in Coldplate's window
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The window"
@@ -6804,10 +7019,12 @@ msgid "There is no e-mail account {0}."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/asks.rs
 msgid "There is no fan {0}."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/asks.rs
 msgid "There is no global profile {0}."
 msgstr ""
 
@@ -6914,6 +7131,7 @@ msgid "This backup was made from another device, serial number {}."
 msgstr ""
 
 #. the heading of a question before an alarm setting is changed; the reasons follow
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "This change would act on the signal output at once."
 msgstr ""
@@ -6925,6 +7143,10 @@ msgstr ""
 #. the folder of the values that are measured in the computer itself
 #: crates/coldplate-ipc/src/values.rs
 msgid "This computer"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "This computer has no address in a home or office network right now."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -6969,21 +7191,25 @@ msgid "This machine has no sensor {0}."
 msgstr ""
 
 #. on the page of a fan output whose minimum is below {0}, the power below which Coldplate shows this note, in whole percent
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "This minimum is below {0} %. At low powers it depends on the fan or pump what happens: some stop, others run at full power."
 msgstr ""
 
 #. on the page of a fan output marked as a pump whose minimum is below {0}, the power below which Coldplate shows this note, in whole percent
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "This minimum is below {0} %. At low powers it depends on the fan or pump what happens: some stop, others run at full power. A power is a PWM duty, not a pump speed."
 msgstr ""
 
 #. on the page of a fan output with a power preset of 0 %, or one that follows a fan that can get 0 %
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "This output can get 0 %. At 0 % some fans and pumps stop and others run at full power."
 msgstr ""
 
 #. on the page of a fan output in target temperature or curve mode; "Never go below the minimum" is the name of the switch below
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid ""
 "This output can get 0 %. At 0 % some fans and pumps stop and others run at full power.\n"
@@ -6991,6 +7217,7 @@ msgid ""
 msgstr ""
 
 #. on the page of a fan output in curve mode; "Never go below the minimum" is the name of the switch below
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid ""
 "This output can get 0 %: Coldplate counts a curve as giving 0 % after the device starts, until its source reaches the startup temperature. At 0 % some fans and pumps stop and others run at full power.\n"
@@ -6998,13 +7225,20 @@ msgid ""
 msgstr ""
 
 #. {} is the name of a fan
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "This output does what {} does: it follows that fan's controller."
 msgstr ""
 
 #. a switch on the page of a fan output; an output whose name says "pump" counts as one until it is switched off
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "This output drives a pump"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/web/page.js
+msgid "This override follows values of the automation. Change it in the Coldplate window."
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
@@ -7016,6 +7250,7 @@ msgid "This page is shown on the desktop. Take it off the desktop to see and arr
 msgstr ""
 
 #. the heading of a question before a device profile is switched; the reasons follow
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "This profile would act on the signal output at once."
 msgstr ""
@@ -7154,6 +7389,7 @@ msgstr ""
 msgid "Top left, outside"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Top of the speed scale"
 msgstr ""
@@ -7354,6 +7590,7 @@ msgid "User Controls"
 msgstr ""
 
 #. the last of the controller speeds: the factors P, I and D, the reset time and the hysteresis are typed in
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "User defined"
 msgstr ""
@@ -7434,6 +7671,7 @@ msgid "Virtual Sensors"
 msgstr ""
 
 #. a value of a fan
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Voltage"
@@ -7518,6 +7756,7 @@ msgid "Watch this limit"
 msgstr ""
 
 #. a coolant; "DP Ultra" is the name of another one
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Water"
 msgstr ""
@@ -7528,6 +7767,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Waves of colour roll along the LEDs."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Web Page"
 msgstr ""
 
 #. a day of the week, shortened, like "Mon"
@@ -7544,6 +7787,7 @@ msgstr ""
 msgid "What arrives here is the result of the graph."
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid ""
 "What the output is given while its source has no value:\n"
@@ -7588,6 +7832,7 @@ msgid "When the service runs again, switch them on one by one on this page to na
 msgstr ""
 
 #. {0} is a temperature difference in kelvin; above it the device's own arithmetic overflows
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "When the source is more than {0} K away from the target, the device's calculation overflows: the fan can then drop to 0 %."
 msgstr ""
@@ -7637,6 +7882,7 @@ msgstr ""
 msgid "With them {0} can run at {1} %, below the {2} % that profile {3} keeps it at."
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/profiles-page.slint
 msgid "Without a name the profile is called by its number."
 msgstr ""
@@ -7809,6 +8055,11 @@ msgstr ""
 #. coldplatectl highflow restore, after a byte that differs; HighFlowNext is the name of another project and stays as it is
 #: crates/coldplatectl/src/highflow.rs
 msgid "conductivity offset, from HighFlowNext's notes"
+msgstr ""
+
+#. the state of the link between the web page and the Coldplate service
+#: crates/coldplate-engine/src/web/page.js
+msgid "connected"
 msgstr ""
 
 #. the state of the device; {0} is its serial number, {1} its firmware version
@@ -8015,6 +8266,7 @@ msgid "mode byte {0}, {1}"
 msgstr ""
 
 #. when a profile of the device was last saved: not yet
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller.rs
 msgid "never"
 msgstr ""
@@ -8044,7 +8296,9 @@ msgstr ""
 msgid "no value"
 msgstr ""
 
+#. the state of the link between the web page and the Coldplate service
 #. the state of the device; {0} is its serial number, {1} its firmware version
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "not connected"
 msgstr ""
@@ -8102,6 +8356,7 @@ msgid "output"
 msgstr ""
 
 #. {0} is the number of a fan output, when its name is not known
+#: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
 msgid "output {0}"
 msgstr ""
@@ -8854,6 +9109,7 @@ msgstr ""
 #. a heading: {0} is a kind of control, such as "Slider", {1} the name the user gave the control
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/tray.rs
+#: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/src/controller/play.rs

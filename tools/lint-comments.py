@@ -35,6 +35,7 @@ BUDGETS = {
     "crates/coldplate-engine/src/server.rs": 1,
     "crates/coldplate-engine/src/session.rs": 2,
     "crates/coldplate-engine/src/tray.rs": 1,
+    "crates/coldplate-engine/src/web.rs": 2,
     "crates/coldplate-proto/src/hid_descriptor.rs": 1,
     "crates/coldplate-proto/src/highflow/setting.rs": 1,
     "crates/coldplate-ui/Cargo.toml": 1,

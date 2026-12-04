@@ -27,6 +27,7 @@ For the OCTO. What each setting does on the device is measured in
 | Service (`coldplated`) | Measures temperatures, processor load and frequency, graphics cards, memory, drives, network, fans and power (AMD, Intel and NVIDIA). Feeds chosen values to the device's software sensors. Parts can be switched off. |
 | Data logs | Any number, each with its own values, interval and time to keep, as CSV files. |
 | Automatic exports | Any number of XML, JSON or CSV files, on disk or in shared memory. |
+| Web page | Sensors, Fans, Profiles and Global Profiles in a browser, on a phone or another computer in the same network, to read and to change. Off until switched on; see [Web page](#web-page). |
 
 ### Automation
 
@@ -192,6 +193,19 @@ desktop's shortcut settings. Where a desktop cannot be asked, bind
 `coldplate --hotkey "NAME"` or `coldplate --switch-profile N` by hand; the
 page shows the commands. Hotkeys that show desktop pages need the window
 open.
+
+## Web page
+
+| Part | How it works |
+|---|---|
+| Switching it on | "Serve the web page in this network" on the Service page. Nothing is installed on the phone, and no account or cloud service is used. |
+| Opening it | Scan the code on the Service page with a phone. It holds the address and the password. Or type both into a browser; they stand beside the code. The browser keeps the password. |
+| What it shows | The values, live, and the settings of the window's Sensors, Fans, Profiles and Global Profiles pages. Temperatures are in °C. |
+| What it changes | What those pages change in the window, pump outputs included, with the window's warnings and questions. Of a global profile: its name, its colour and the device profile it loads. Rules, hotkeys and other actions stay in the window. |
+| Who reaches it | Computers with an address of a private network: 10.x, 172.16 to 172.31, 192.168.x and 169.254.x. All others are refused. |
+| Password | Coldplate makes it: 16 letters and digits. "New Password" makes another and ends the access of everything that has the old one. It is kept as typed in `accounts.json`. |
+| Port | 3184 unless changed, never below 1024. A firewall on the computer has to let TCP in on it. |
+| No encryption | The page is sent as plain HTTP. Whoever listens in the network can read the password, and with it change fans and pumps. Use it only in a network you trust. |
 
 ## The Flatpak
 

@@ -1,0 +1,661 @@
+mod view;
+
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
+use std::net::{IpAddr, Ipv4Addr, Shutdown, TcpListener, TcpStream, UdpSocket};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender, SyncSender};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use coldplate_ipc::i18n::{self, tr, trc};
+use coldplate_ipc::{Event, WebPage};
+use serde_json::{Value, json};
+
+use crate::session::{Ask, Asked};
+use view::{Seen, TOPICS};
+
+pub const THREAD: &str = "coldplate-web";
+const PAGE: &str = include_str!("web/page.html");
+const STYLE: &str = include_str!("web/page.css");
+const SCRIPT: &str = include_str!("web/page.js");
+const ICONS: &str = include_str!("../../coldplate-ui/ui/icons.slint");
+const ICON: &str = include_str!(
+    "../../../assets/icons/flow-window/copper/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg"
+);
+const PASSWORD_LETTERS: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const PASSWORD_GROUPS: usize = 4;
+const GROUP_LEN: usize = 4;
+const MOST_CONNECTIONS: usize = 32;
+const MOST_HEAD: u64 = 8 * 1024;
+const MOST_BODY: usize = 16 * 1024;
+const VIEWER_QUEUE: usize = 256;
+const IDLE: Duration = Duration::from_secs(20);
+const WRITE_WAIT: Duration = Duration::from_secs(10);
+const KEEP_ALIVE: Duration = Duration::from_secs(15);
+const ANSWER_WAIT: Duration = Duration::from_secs(10);
+const WRONG_PASSWORD_WAIT: Duration = Duration::from_millis(300);
+const RETRY: Duration = Duration::from_secs(5);
+const LOOK: Duration = Duration::from_secs(5);
+const SECURITY: &str = "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n";
+
+pub struct Asking {
+    pub ask: Ask,
+    pub reply: Sender<String>,
+}
+
+pub type Hand = Arc<dyn Fn(Asking) -> bool + Send + Sync>;
+
+pub fn new_password() -> io::Result<String> {
+    let mut random = [0u8; PASSWORD_GROUPS * GROUP_LEN];
+    File::open("/dev/urandom")?.read_exact(&mut random)?;
+    let letters: Vec<char> = random
+        .iter()
+        .map(|byte| char::from(PASSWORD_LETTERS[usize::from(byte & 31)]))
+        .collect();
+    let groups: Vec<String> = letters
+        .chunks(GROUP_LEN)
+        .map(|group| group.iter().collect())
+        .collect();
+    Ok(groups.join("-"))
+}
+
+pub fn answer(asked: &Asked) -> String {
+    let error = asked.outcome.reply.iter().find_map(|event| match event {
+        Event::Failed { message } => Some(message.as_str()),
+        _ => None,
+    });
+    json!({
+        "ok": asked.outcome.reply.contains(&Event::Done),
+        "error": error,
+        "point": asked.point,
+        "question": asked.question,
+        "switches": asked.switches,
+    })
+    .to_string()
+}
+
+fn refusal(message: &str) -> String {
+    json!({ "ok": false, "error": message }).to_string()
+}
+
+fn same(given: &[u8], held: &[u8]) -> bool {
+    given.len() == held.len()
+        && given
+            .iter()
+            .zip(held)
+            .fold(0u8, |differing, (a, b)| differing | (a ^ b))
+            == 0
+}
+
+pub fn near(peer: IpAddr) -> bool {
+    let peer = match peer {
+        IpAddr::V4(peer) => peer,
+        IpAddr::V6(peer) => match peer.to_ipv4_mapped() {
+            Some(peer) => peer,
+            None => return peer.is_loopback(),
+        },
+    };
+    peer.is_loopback() || peer.is_private() || peer.is_link_local()
+}
+
+fn lan_addresses() -> Vec<String> {
+    // Connecting a UDP socket sends nothing; it only asks the kernel which address leaves the machine.
+    let found = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).and_then(|socket| {
+        socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9))?;
+        socket.local_addr()
+    });
+    match found {
+        Ok(address) if near(address.ip()) && !address.ip().is_loopback() => {
+            vec![address.ip().to_string()]
+        }
+        _ => Vec::new(),
+    }
+}
+
+fn literals(script: &str, call: &str, count: usize) -> Vec<Vec<String>> {
+    let mut found = Vec::new();
+    let mut rest = script;
+    while let Some(at) = rest.find(call) {
+        let named = rest[..at]
+            .chars()
+            .next_back()
+            .is_some_and(|before| before.is_alphanumeric() || before == '_' || before == '.');
+        rest = &rest[at + call.len()..];
+        if named {
+            continue;
+        }
+        let mut texts = Vec::new();
+        let mut after = rest;
+        for _ in 0..count {
+            after = after.trim_start_matches([',', ' ', '\n']);
+            let mut read = serde_json::Deserializer::from_str(after).into_iter::<String>();
+            let Some(Ok(text)) = read.next() else {
+                break;
+            };
+            after = &after[read.byte_offset()..];
+            texts.push(text);
+        }
+        if texts.len() == count {
+            found.push(texts);
+        }
+    }
+    found
+}
+
+fn texts() -> String {
+    let mut plain = serde_json::Map::new();
+    for call in ["tr(", "trf("] {
+        for text in literals(SCRIPT, call, 1) {
+            plain.insert(text[0].clone(), Value::String(tr(&text[0])));
+        }
+    }
+    let mut contexts = serde_json::Map::new();
+    for text in literals(SCRIPT, "trc(", 2) {
+        contexts.insert(
+            format!("{}\u{4}{}", text[0], text[1]),
+            Value::String(trc(&text[0], &text[1])),
+        );
+    }
+    json!({ "language": i18n::language(), "texts": plain, "contexts": contexts }).to_string()
+}
+
+fn icons() -> String {
+    let mut drawn: serde_json::Map<String, Value> = ICONS
+        .lines()
+        .filter_map(|line| {
+            let (name, path) = line
+                .trim()
+                .strip_prefix("out property <string> ")?
+                .split_once(": \"")?;
+            Some((name.to_string(), Value::from(path.strip_suffix("\";")?)))
+        })
+        .collect();
+    for name in crate::icons::names() {
+        drawn
+            .entry(name)
+            .or_insert_with(|| Value::from(crate::icons::commands(name)));
+    }
+    Value::Object(drawn).to_string()
+}
+
+fn frame(topic: &str, data: &Value) -> Arc<str> {
+    format!("event: {topic}\ndata: {data}\n\n").into()
+}
+
+#[derive(Default)]
+struct Shown {
+    seen: Seen,
+    frames: HashMap<&'static str, Arc<str>>,
+    viewers: Vec<SyncSender<Arc<str>>>,
+    password: String,
+    live: bool,
+}
+
+impl Shown {
+    fn send(&mut self, frame: &Arc<str>) {
+        self.viewers
+            .retain(|viewer| viewer.try_send(Arc::clone(frame)).is_ok());
+    }
+
+    fn renew(&mut self, topics: &[&'static str]) {
+        for &topic in topics {
+            let now = frame(topic, &self.seen.topic(topic));
+            if self.frames.get(topic) != Some(&now) {
+                self.frames.insert(topic, Arc::clone(&now));
+                self.send(&now);
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct Board {
+    shown: Mutex<Shown>,
+}
+
+impl Board {
+    fn lock(&self) -> MutexGuard<'_, Shown> {
+        self.shown.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn begin(&self, events: &[Event]) {
+        let mut shown = self.lock();
+        shown.seen = Seen::default();
+        shown.frames.clear();
+        for event in events {
+            shown.seen.take(event);
+        }
+        shown.live = true;
+        shown.renew(&TOPICS);
+    }
+
+    fn end(&self) {
+        let mut shown = self.lock();
+        shown.live = false;
+        shown.viewers.clear();
+        shown.frames.clear();
+        shown.seen = Seen::default();
+    }
+
+    fn tell(&self, events: &[Event]) {
+        let mut shown = self.lock();
+        if !shown.live {
+            return;
+        }
+        let mut changed: Vec<&'static str> = Vec::new();
+        for event in events {
+            for &topic in shown.seen.take(event) {
+                if !changed.contains(&topic) {
+                    changed.push(topic);
+                }
+            }
+        }
+        shown.renew(&changed);
+    }
+
+    fn set_password(&self, password: &str) {
+        let mut shown = self.lock();
+        shown.password = password.to_string();
+        shown.viewers.clear();
+    }
+
+    fn allows(&self, authorization: Option<&str>) -> bool {
+        let given = authorization
+            .and_then(|value| value.strip_prefix("Bearer "))
+            .unwrap_or_default()
+            .trim();
+        let shown = self.lock();
+        !shown.password.is_empty() && same(given.as_bytes(), shown.password.as_bytes())
+    }
+
+    fn join(&self, viewer: SyncSender<Arc<str>>) -> Vec<Arc<str>> {
+        let mut shown = self.lock();
+        if !shown.live {
+            return Vec::new();
+        }
+        let mut first: Vec<Arc<str>> = TOPICS
+            .iter()
+            .filter_map(|topic| shown.frames.get(topic).cloned())
+            .collect();
+        first.push(frame("history", &shown.seen.history()));
+        shown.viewers.push(viewer);
+        first
+    }
+}
+
+struct Request {
+    method: String,
+    path: String,
+    authorization: Option<String>,
+    body: Vec<u8>,
+    close: bool,
+}
+
+fn read_request(reader: &mut BufReader<TcpStream>) -> io::Result<Option<Request>> {
+    let too_long = || io::Error::new(io::ErrorKind::InvalidData, "the request is too long");
+    let mut head = reader.by_ref().take(MOST_HEAD);
+    let mut line = String::new();
+    if head.read_line(&mut line)? == 0 {
+        return Ok(None);
+    }
+    let mut words = line.split_whitespace();
+    let (Some(method), Some(target), Some(version)) = (words.next(), words.next(), words.next())
+    else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "no request line",
+        ));
+    };
+    let mut request = Request {
+        method: method.to_string(),
+        path: target
+            .split(['?', '#'])
+            .next()
+            .unwrap_or(target)
+            .to_string(),
+        authorization: None,
+        body: Vec::new(),
+        close: version != "HTTP/1.1",
+    };
+    let mut length = 0usize;
+    loop {
+        let mut line = String::new();
+        if head.read_line(&mut line)? == 0 || !line.ends_with('\n') {
+            return Err(too_long());
+        }
+        let line = line.trim_end();
+        if line.is_empty() {
+            break;
+        }
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
+        let value = value.trim();
+        match name.to_ascii_lowercase().as_str() {
+            "authorization" => request.authorization = Some(value.to_string()),
+            "content-length" => {
+                length = value
+                    .parse()
+                    .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "no length"))?;
+            }
+            "connection" => request.close |= value.eq_ignore_ascii_case("close"),
+            "transfer-encoding" => return Err(too_long()),
+            _ => {}
+        }
+    }
+    if length > MOST_BODY {
+        return Err(too_long());
+    }
+    request.body = vec![0; length];
+    reader.read_exact(&mut request.body)?;
+    Ok(Some(request))
+}
+
+fn respond(
+    stream: &mut TcpStream,
+    status: &str,
+    kind: &str,
+    caching: &str,
+    body: &[u8],
+) -> io::Result<()> {
+    let head = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: {caching}\r\n{SECURITY}\r\n",
+        body.len()
+    );
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(body)?;
+    stream.flush()
+}
+
+fn respond_json(stream: &mut TcpStream, status: &str, body: &str) -> io::Result<()> {
+    respond(
+        stream,
+        status,
+        "application/json",
+        "no-store",
+        body.as_bytes(),
+    )
+}
+
+struct Server {
+    board: Arc<Board>,
+    hand: Hand,
+    stop: AtomicBool,
+    connections: AtomicUsize,
+}
+
+struct Connection<'a>(&'a AtomicUsize);
+
+impl Drop for Connection<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+impl Server {
+    fn accept(self: &Arc<Self>, listener: &TcpListener) {
+        for stream in listener.incoming() {
+            if self.stop.load(Ordering::Relaxed) {
+                return;
+            }
+            let Ok(stream) = stream else {
+                thread::sleep(Duration::from_millis(100));
+                continue;
+            };
+            if self.connections.fetch_add(1, Ordering::Relaxed) >= MOST_CONNECTIONS {
+                self.connections.fetch_sub(1, Ordering::Relaxed);
+                continue;
+            }
+            let server = Arc::clone(self);
+            let spawned = thread::Builder::new()
+                .name(THREAD.to_string())
+                .spawn(move || {
+                    let _connection = Connection(&server.connections);
+                    let _ = server.serve(stream);
+                });
+            if spawned.is_err() {
+                self.connections.fetch_sub(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    fn serve(&self, mut stream: TcpStream) -> io::Result<()> {
+        stream.set_read_timeout(Some(IDLE))?;
+        stream.set_write_timeout(Some(WRITE_WAIT))?;
+        if !near(stream.peer_addr()?.ip()) {
+            return respond(
+                &mut stream,
+                "403 Forbidden",
+                "text/plain; charset=utf-8",
+                "no-store",
+                b"Coldplate answers only to the network it is in.\n",
+            );
+        }
+        let mut reader = BufReader::new(stream.try_clone()?);
+        while !self.stop.load(Ordering::Relaxed) {
+            let Some(request) = read_request(&mut reader)? else {
+                break;
+            };
+            let close = request.close;
+            if self.route(&mut stream, &request)? || close {
+                break;
+            }
+        }
+        stream.shutdown(Shutdown::Both)
+    }
+
+    fn route(&self, stream: &mut TcpStream, request: &Request) -> io::Result<bool> {
+        let open = |kind: &str, caching: &str, body: &[u8], stream: &mut TcpStream| {
+            respond(stream, "200 OK", kind, caching, body).map(|()| false)
+        };
+        let get = request.method == "GET";
+        match request.path.as_str() {
+            "/" if get => open(
+                "text/html; charset=utf-8",
+                "no-cache",
+                PAGE.as_bytes(),
+                stream,
+            ),
+            "/page.css" if get => open(
+                "text/css; charset=utf-8",
+                "no-cache",
+                STYLE.as_bytes(),
+                stream,
+            ),
+            "/page.js" if get => open(
+                "text/javascript; charset=utf-8",
+                "no-cache",
+                SCRIPT.as_bytes(),
+                stream,
+            ),
+            "/icon.svg" if get => open("image/svg+xml", "max-age=86400", ICON.as_bytes(), stream),
+            "/icons" if get => open(
+                "application/json",
+                "max-age=3600",
+                icons().as_bytes(),
+                stream,
+            ),
+            "/texts" if get => open("application/json", "no-store", texts().as_bytes(), stream),
+            "/check" | "/events" | "/ask" => {
+                if !self.board.allows(request.authorization.as_deref()) {
+                    thread::sleep(WRONG_PASSWORD_WAIT);
+                    return respond_json(stream, "401 Unauthorized", &refusal("")).map(|()| false);
+                }
+                match (request.method.as_str(), request.path.as_str()) {
+                    ("GET", "/check") => respond_json(stream, "200 OK", "{}").map(|()| false),
+                    ("GET", "/events") => self.events(stream).map(|()| true),
+                    ("POST", "/ask") => self.ask(stream, &request.body).map(|()| false),
+                    _ => {
+                        respond_json(stream, "405 Method Not Allowed", &refusal("")).map(|()| false)
+                    }
+                }
+            }
+            _ => respond(
+                stream,
+                "404 Not Found",
+                "text/plain; charset=utf-8",
+                "no-store",
+                b"Not here.\n",
+            )
+            .map(|()| false),
+        }
+    }
+
+    fn events(&self, stream: &mut TcpStream) -> io::Result<()> {
+        let (viewer, frames) = mpsc::sync_channel(VIEWER_QUEUE);
+        let first = self.board.join(viewer);
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: close\r\n{SECURITY}\r\n"
+        );
+        stream.write_all(head.as_bytes())?;
+        for frame in first {
+            stream.write_all(frame.as_bytes())?;
+        }
+        stream.flush()?;
+        loop {
+            match frames.recv_timeout(KEEP_ALIVE) {
+                Ok(frame) => stream.write_all(frame.as_bytes())?,
+                Err(RecvTimeoutError::Timeout) => stream.write_all(b": still here\n\n")?,
+                Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            }
+            stream.flush()?;
+        }
+    }
+
+    fn ask(&self, stream: &mut TcpStream, body: &[u8]) -> io::Result<()> {
+        let ask: Ask = match serde_json::from_slice(body) {
+            Ok(ask) => ask,
+            Err(error) => {
+                return respond_json(stream, "400 Bad Request", &refusal(&error.to_string()));
+            }
+        };
+        let (reply, answered) = mpsc::channel();
+        let answer = (self.hand)(Asking { ask, reply })
+            .then(|| answered.recv_timeout(ANSWER_WAIT).ok())
+            .flatten();
+        match answer {
+            Some(answer) => respond_json(stream, "200 OK", &answer),
+            None => respond_json(
+                stream,
+                "503 Service Unavailable",
+                &refusal(&tr("Coldplate's service did not answer.")),
+            ),
+        }
+    }
+}
+
+struct Serving {
+    port: u16,
+    server: Arc<Server>,
+}
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        self.server.stop.store(true, Ordering::Relaxed);
+        self.server.board.end();
+        // The listener's thread waits in accept until one more connection comes.
+        let _ = TcpStream::connect_timeout(
+            &(Ipv4Addr::LOCALHOST, self.port).into(),
+            Duration::from_millis(200),
+        );
+    }
+}
+
+pub struct Web {
+    hand: Hand,
+    board: Arc<Board>,
+    serving: Option<Serving>,
+    password: String,
+    shown: (Vec<String>, Option<String>),
+    next_try: Instant,
+    next_look: Instant,
+}
+
+impl Web {
+    pub fn new(hand: Hand) -> Self {
+        let now = Instant::now();
+        Self {
+            hand,
+            board: Arc::new(Board::default()),
+            serving: None,
+            password: String::new(),
+            shown: (Vec::new(), None),
+            next_try: now,
+            next_look: now,
+        }
+    }
+
+    pub fn none() -> Self {
+        Self::new(Arc::new(|_| false))
+    }
+
+    fn start(&mut self, port: u16, snapshot: &[Event]) -> io::Result<()> {
+        let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))?;
+        let server = Arc::new(Server {
+            board: Arc::clone(&self.board),
+            hand: Arc::clone(&self.hand),
+            stop: AtomicBool::new(false),
+            connections: AtomicUsize::new(0),
+        });
+        self.board.begin(snapshot);
+        let accepting = Arc::clone(&server);
+        let spawned = thread::Builder::new()
+            .name(THREAD.to_string())
+            .spawn(move || accepting.accept(&listener));
+        self.serving = Some(Serving { port, server });
+        if let Err(error) = spawned {
+            self.serving = None;
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    pub fn follow(
+        &mut self,
+        wanted: WebPage,
+        password: &str,
+        now: Instant,
+        snapshot: impl FnOnce() -> Vec<Event>,
+    ) -> (Vec<String>, Option<String>) {
+        let on = wanted.on && !password.is_empty();
+        if self
+            .serving
+            .as_ref()
+            .is_some_and(|serving| !on || serving.port != wanted.port)
+        {
+            self.serving = None;
+            self.next_try = now;
+        }
+        if password != self.password {
+            self.password = password.to_string();
+            self.board.set_password(password);
+        }
+        if !on {
+            self.shown = (Vec::new(), None);
+            self.next_try = now;
+            return self.shown.clone();
+        }
+        if self.serving.is_none() && now >= self.next_try {
+            self.next_try = now + RETRY;
+            self.next_look = now;
+            self.shown.1 = self
+                .start(wanted.port, &snapshot())
+                .err()
+                .map(|error| error.to_string());
+        }
+        if self.serving.is_some() && now >= self.next_look {
+            self.next_look = now + LOOK;
+            self.shown.0 = lan_addresses();
+        }
+        self.shown.clone()
+    }
+
+    pub fn tell(&self, events: &[Event]) {
+        if self.serving.is_some() {
+            self.board.tell(events);
+        }
+    }
+}
