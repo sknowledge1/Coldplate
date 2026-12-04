@@ -33,6 +33,7 @@ Tested something? See [Updating this file](#updating-this-file).
 | An import offer from another firmware names both numbers | 🧪 | |
 | A bulk interface that fails to open or answer for another reason than busy, permission, a missing device or an odd answer is named as such in the window | 🧪 | |
 | A device lost within 30 s of opening three times in a row: one event log line until it stays for a minute | 🧪 | |
+| A device that then stays away for more than 30 s: its loss is logged too | 🧪 | |
 
 ## OCTO: settings
 

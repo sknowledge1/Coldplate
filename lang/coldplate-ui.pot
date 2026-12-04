@@ -3820,6 +3820,13 @@ msgstr ""
 msgid "Looks the input up in a table of points. Between points it reads off a straight line, or, set to steps, keeps the output of the point below."
 msgstr ""
 
+#. a line of the event log; {n} is a number of seconds, {0} says why the device is gone, as after "Lost the OCTO:"
+#: crates/coldplate-engine/src/server.rs
+msgid "Lost the OCTO {n} second ago: {0}"
+msgid_plural "Lost the OCTO {n} seconds ago: {0}"
+msgstr[0] ""
+msgstr[1] ""
+
 #. a line of the event log; {0} says why the device is gone
 #: crates/coldplate-engine/src/server.rs
 msgid "Lost the OCTO: {0}"
