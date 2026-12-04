@@ -4,16 +4,48 @@ Coldplate is independent Linux fan and pump control for compatible Aqua
 Computer hardware. Read [CONTRIBUTING.md](CONTRIBUTING.md) first; these
 rules add to it.
 
+The rules under Devices and under Git and publishing always hold. If
+another rule fights the task, say so and ask before breaking it.
+
 ## Devices
 
 - Write to a real device only when asked. Before any write, save a
-  baseline; afterwards restore it byte for byte.
+  baseline outside the tree; afterwards restore it byte for byte.
 - Never set a minimum pump speed in a test. Never test on the output that
   drives a pump.
 - Never run a firmware update or a factory reset.
 - Alarms only on an output nothing depends on. Stop if an alarm changes an
   output.
+- Stop only a process you started, never one found by its name. A service
+  may already be running, and the fans may depend on it.
 - Try the window with `--demo`. It uses a made-up device.
+
+## Read first
+
+| Before work on | Read |
+|---|---|
+| Any crate | [docs/architecture.md](docs/architecture.md) |
+| A device's reports | `docs/devices/<device>-protocol.md` |
+| What the OCTO does with a setting | [docs/devices/octo-behaviour.md](docs/devices/octo-behaviour.md) |
+| A device without support yet | [docs/devices/adding-a-device.md](docs/devices/adding-a-device.md) |
+| Automation, logs and exports | [docs/automation-behaviour.md](docs/automation-behaviour.md) |
+| Overview pages and page files | [docs/page-editing.md](docs/page-editing.md) |
+
+## The whole change
+
+A change often works where it was tried and is missing elsewhere. Before
+calling one done, say which of these it touched.
+
+| Where | Ask |
+|---|---|
+| Each device | Does it hold there, or is it refused? |
+| The window and `coldplatectl` | Do both follow it? |
+| A restore, an import and a profile switch | Do they follow it too? |
+| The demo device | Does `--demo` answer it as the device would? |
+| The way back | Can what is switched on be seen and switched off? |
+| The Flatpak | Does it work in the sandbox, or say what to do instead? |
+| Texts | Are they marked, and is `lang/coldplate-ui.pot` in step? |
+| `TESTED.md` and the docs | Are they still true? |
 
 ## Code
 
@@ -26,6 +58,8 @@ rules add to it.
 - Mark every new text the window shows for translation
   ([docs/translating.md](docs/translating.md)). Add no translation with a
   feature: leave `lang/<code>/` alone until the pass before a release.
+- After a change to the window, take a `--snapshot` of the changed page,
+  light and dark, and look at both.
 - Cargo runs in the dev container: `tools/dev cargo …`.
 - While working, run `tools/check-changed.py`. Before a push or a package
   build, run the full suite from CONTRIBUTING.md.
@@ -40,11 +74,16 @@ rules add to it.
 - Where the KDE and GNOME guidelines disagree, follow KDE. The window need
   not fit a 1024×600 screen.
 - Docs in short sentences, each thing once; `tools/lint-docs.py` checks
-  them. Leave `CHANGELOG.md` alone.
+  them. When something changes, rewrite its text; add no second account.
+  Leave `CHANGELOG.md` alone.
 
 ## Git and publishing
 
-- Commit or push only when asked. Push only `main`, never with `--mirror`.
+- Commit or push only when asked. Push only the branch you were asked to
+  push, never with `--all` or `--mirror`.
+- A commit title names the area, then what holds now: `Service: waits at a
+  start`.
+- Plans, notes and snapshots stay outside the tree.
 - Tags, releases and making the repository public need the owner's word.
 - No real serial numbers or personal details in tracked files.
 - Say in a pull request which AI model wrote part of it.
