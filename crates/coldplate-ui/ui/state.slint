@@ -648,6 +648,8 @@ export global Play {
     callback selection-changed();
     callback add-item(kind: int);
     callback delete-item(kind: int);
+    callback export-item(kind: int);
+    callback import-item(kind: int);
     callback run-action();
 
     in property <[BlockRow]> blocks;

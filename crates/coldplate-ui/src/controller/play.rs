@@ -26,6 +26,9 @@ const GRID: f32 = 5.0;
 
 const MOST_CONTROLS: usize = 16;
 
+const SENSOR_MARK: &str = "virtual-sensor";
+const ACTION_MARK: &str = "output-action";
+
 fn sound_names() -> [&'static str; 13] {
     [
         // i18n: the first choice of the sound an output action plays
@@ -932,13 +935,7 @@ impl Controller {
                 self.send_inputs();
             }
             1 => {
-                let taken: Vec<&str> = self
-                    .play
-                    .sensors
-                    .iter()
-                    .map(|sensor| sensor.id.as_str())
-                    .collect();
-                let id = free_id("sensor", &taken);
+                let id = self.free_sensor_id(&Graph::empty());
                 self.play.sensors.push(VirtualSensor {
                     id,
                     // i18n: the name a new virtual sensor starts with; {0} is a number
@@ -1024,6 +1021,129 @@ impl Controller {
                 Awaiting::Other,
             );
         }
+    }
+
+    fn free_sensor_id(&self, graph: &Graph) -> String {
+        let named = serde_json::to_string(&(
+            &self.play.inputs,
+            &self.play.sensors,
+            &self.play.actions,
+            &self.play.profiles,
+            &self.play.hotkeys,
+            &self.overrides,
+            &self.host_sources,
+            graph,
+        ))
+        .unwrap_or_default();
+        let taken: Vec<&str> = self
+            .play
+            .sensors
+            .iter()
+            .map(|sensor| sensor.id.as_str())
+            .chain(named.split("virtual/").skip(1).map(|rest| {
+                rest.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+                    .next()
+                    .unwrap_or_default()
+            }))
+            .collect();
+        free_id("sensor", &taken)
+    }
+
+    pub fn item_export(&self, kind: i32) -> Option<(String, String)> {
+        let (mark, name, fallback, value) = if kind == 1 {
+            let sensor = &self.play.sensors[self.selected_sensor()?];
+            (
+                SENSOR_MARK,
+                &sensor.name,
+                sensor.id.as_str(),
+                serde_json::to_value(sensor).ok()?,
+            )
+        } else {
+            let action = &self.play.actions[self.selected_action()?];
+            (
+                ACTION_MARK,
+                &action.name,
+                "action",
+                serde_json::to_value(action).ok()?,
+            )
+        };
+        let serde_json::Value::Object(fields) = value else {
+            return None;
+        };
+        let mut file = serde_json::Map::new();
+        file.insert("coldplate".to_string(), mark.into());
+        file.extend(fields);
+        let text = serde_json::to_string_pretty(&file).ok()?;
+        let stem: String = name
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let stem = if stem.chars().all(|c| c == '_') {
+            fallback
+        } else {
+            &stem
+        };
+        Some((format!("{stem}.json"), text + "\n"))
+    }
+
+    pub fn import_item_text(&mut self, kind: i32, text: &str) -> Result<(), String> {
+        let (mark, wrong) = if kind == 1 {
+            // i18n: what is wrong with a file chosen for import, a sentence of its own
+            (SENSOR_MARK, tr("This file holds no virtual sensor."))
+        } else {
+            // i18n: what is wrong with a file chosen for import, a sentence of its own
+            (ACTION_MARK, tr("This file holds no output action."))
+        };
+        let mut value: serde_json::Value =
+            serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| wrong.clone())?;
+        let found = value
+            .as_object_mut()
+            .and_then(|fields| fields.remove("coldplate"));
+        if found.as_ref().and_then(serde_json::Value::as_str) != Some(mark) {
+            return Err(wrong);
+        }
+        let unreadable = |error: serde_json::Error| {
+            // i18n: what is wrong with a file chosen for import; {0} is what the reader found
+            trf("Its content cannot be read: {0}.", &[&error])
+        };
+        let Some(window) = self.play_global() else {
+            return Ok(());
+        };
+        let play = window.global::<Play>();
+        self.play.picking = None;
+        play.set_picking(false);
+        if kind == 1 {
+            let mut sensor: VirtualSensor = serde_json::from_value(value).map_err(unreadable)?;
+            if let Some(problem) = sensor.graph.problem() {
+                return Err(problem);
+            }
+            sensor.id = self.free_sensor_id(&sensor.graph);
+            sensor.active = false;
+            sensor.keep = false;
+            self.play.sensors.push(sensor);
+            play.set_selected_sensor(self.play.sensors.len() as i32 - 1);
+            play.set_editing(1);
+            self.select_output();
+            self.send_sensors();
+        } else {
+            let mut action: OutputAction = serde_json::from_value(value).map_err(unreadable)?;
+            if let Some(problem) = action.graph.problem() {
+                return Err(problem);
+            }
+            action.active = false;
+            self.play.actions.push(action);
+            play.set_selected_action(self.play.actions.len() as i32 - 1);
+            play.set_editing(2);
+            self.select_output();
+            self.send_actions();
+        }
+        Ok(())
     }
 
     pub(super) fn test_block(&mut self, id: i32) {

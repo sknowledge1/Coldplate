@@ -2365,6 +2365,10 @@ msgid "Export Folder"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
+msgid "Export Output Action"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
 msgid "Export Page"
 msgstr ""
 
@@ -2392,6 +2396,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
 msgid "Export Shown Data"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Export Virtual Sensor"
 msgstr ""
 
 #: crates/coldplate-ui/ui/log-pages.slint
@@ -2423,7 +2431,9 @@ msgstr ""
 msgid "Exports"
 msgstr ""
 
+#. button: writes something to a file
 #: crates/coldplate-ui/ui/overview-page.slint
+#: crates/coldplate-ui/ui/play-pages.slint
 msgid "Export…"
 msgstr ""
 
@@ -3131,6 +3141,10 @@ msgid "Import Items…"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
+msgid "Import Output Action"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
 msgid "Import Page"
 msgstr ""
 
@@ -3141,6 +3155,10 @@ msgstr ""
 #: crates/coldplate-ui/src/files.rs
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Import Settings From File"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Import Virtual Sensor"
 msgstr ""
 
 #. a button: writes the backup although it gives fans less power
@@ -3162,7 +3180,9 @@ msgstr ""
 msgid "Importing puts the backup's settings and names on the device in place of everything it holds now."
 msgstr ""
 
+#. button: reads something from a file
 #: crates/coldplate-ui/ui/overview-page.slint
+#: crates/coldplate-ui/ui/play-pages.slint
 msgid "Import…"
 msgstr ""
 
@@ -3310,6 +3330,11 @@ msgstr ""
 #. printed by coldplatectl service; {0} is the device's firmware version
 #: crates/coldplatectl/src/through.rs
 msgid "It has the OCTO open, firmware {0}."
+msgstr ""
+
+#. what is wrong with a file chosen for import; {0} is what the reader found
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "Its content cannot be read: {0}."
 msgstr ""
 
 #. {0} and {1} are firmware version numbers
@@ -4572,6 +4597,11 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Output Actions"
+msgstr ""
+
+#. a kind of file in a file dialog
+#: crates/coldplate-ui/src/files.rs
+msgid "Output action files"
 msgstr ""
 
 #. a line of the event log; {0} is the name of the action
@@ -7358,6 +7388,16 @@ msgstr ""
 msgid "This effect follows what the computer's screen shows, which Coldplate cannot send to the device. It stays on the device as it is."
 msgstr ""
 
+#. what is wrong with a file chosen for import, a sentence of its own
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "This file holds no output action."
+msgstr ""
+
+#. what is wrong with a file chosen for import, a sentence of its own
+#: crates/coldplate-ui/src/controller/play.rs
+msgid "This file holds no virtual sensor."
+msgstr ""
+
 #: crates/coldplate-ui/src/files.rs
 msgid "This file is not text."
 msgstr ""
@@ -7865,6 +7905,11 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Virtual Sensors"
+msgstr ""
+
+#. a kind of file in a file dialog
+#: crates/coldplate-ui/src/files.rs
+msgid "Virtual sensor files"
 msgstr ""
 
 #. a value of a fan

@@ -69,10 +69,23 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
         }
     });
 
-    window.global::<Play>().on_choose_screenshot_folder({
+    let play = window.global::<Play>();
+    play.on_choose_screenshot_folder({
         let controller = Rc::downgrade(controller);
         move || {
             let _ = slint::spawn_local(choose_screenshot_folder(controller.clone()));
+        }
+    });
+    play.on_export_item({
+        let controller = Rc::downgrade(controller);
+        move |kind| {
+            let _ = slint::spawn_local(export_item(controller.clone(), kind));
+        }
+    });
+    play.on_import_item({
+        let controller = Rc::downgrade(controller);
+        move |kind| {
+            let _ = slint::spawn_local(import_item(controller.clone(), kind));
         }
     });
 
@@ -165,6 +178,72 @@ async fn import_page(controller: Weak<RefCell<Controller>>, replace: bool) {
         report(
             &controller,
             // i18n: {0} is the name of a file, {1} what is wrong with it, a sentence of its own
+            &trf("Cannot import {0}: {1}", &[&file.file_name(), &error]),
+        );
+    }
+}
+
+fn item_filter(kind: i32) -> String {
+    if kind == 1 {
+        // i18n: a kind of file in a file dialog
+        tr("Virtual sensor files")
+    } else {
+        // i18n: a kind of file in a file dialog
+        tr("Output action files")
+    }
+}
+
+async fn export_item(controller: Weak<RefCell<Controller>>, kind: i32) {
+    let exported = controller
+        .upgrade()
+        .and_then(|controller| controller.borrow().item_export(kind));
+    let Some((name, text)) = exported else {
+        return;
+    };
+    let chosen = rfd::AsyncFileDialog::new()
+        .set_title(if kind == 1 {
+            tr("Export Virtual Sensor")
+        } else {
+            tr("Export Output Action")
+        })
+        .set_file_name(name)
+        .add_filter(item_filter(kind), &["json"])
+        .save_file()
+        .await;
+    if let Some(file) = chosen
+        && let Err(error) = file.write(text.as_bytes()).await
+    {
+        report(
+            &controller,
+            &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
+        );
+    }
+}
+
+async fn import_item(controller: Weak<RefCell<Controller>>, kind: i32) {
+    let chosen = rfd::AsyncFileDialog::new()
+        .set_title(if kind == 1 {
+            tr("Import Virtual Sensor")
+        } else {
+            tr("Import Output Action")
+        })
+        .add_filter(item_filter(kind), &["json"])
+        .add_filter(tr("All files"), &["*"])
+        .pick_file()
+        .await;
+    let Some(file) = chosen else {
+        return;
+    };
+    let result = String::from_utf8(file.read().await)
+        .map_err(|_| tr("This file is not text."))
+        .and_then(|text| {
+            controller.upgrade().map_or(Ok(()), |controller| {
+                controller.borrow_mut().import_item_text(kind, &text)
+            })
+        });
+    if let Err(error) = result {
+        report(
+            &controller,
             &trf("Cannot import {0}: {1}", &[&file.file_name(), &error]),
         );
     }

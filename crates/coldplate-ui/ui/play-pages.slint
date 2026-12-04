@@ -466,9 +466,10 @@ component BlockEditor inherits Rectangle {
         height: 62px;
         background: Theme.panel;
         border-radius: Theme.radius;
+        property <length> file-x: add-item.x - 8px - Math.max(import-item.width, export-item.width);
         if root.items.length == 0: Text {
             x: 12px;
-            width: parent.width - 120px;
+            width: parent.file-x - 22px;
             text: root.empty-text;
             font-size: 12px;
             color: Theme.text-dim;
@@ -478,7 +479,7 @@ component BlockEditor inherits Rectangle {
         item-strip := Flickable {
             property <length> tile-width: Math.clamp(self.width / Math.max(1, root.items.length) - 6px, 150px, 300px);
             x: 6px;
-            width: parent.width - 110px;
+            width: parent.file-x - 12px;
             interactive: false;
             content-width: root.items.length * (self.tile-width + 6px);
             for item[index] in root.items: item-tile := Rectangle {
@@ -538,6 +539,29 @@ component BlockEditor inherits Rectangle {
                         root.select(index);
                     }
                 }
+            }
+        }
+
+        import-item := Button {
+            x: parent.file-x;
+            y: 6px;
+            // i18n: button: reads something from a file
+            text: @tr("Import…");
+            clicked => {
+                root.adding = false;
+                Play.import-item(root.kind);
+            }
+        }
+
+        export-item := Button {
+            x: parent.file-x;
+            y: 33px;
+            // i18n: button: writes something to a file
+            text: @tr("Export…");
+            enabled: root.items.length > 0;
+            clicked => {
+                root.adding = false;
+                Play.export-item(root.kind);
             }
         }
 
