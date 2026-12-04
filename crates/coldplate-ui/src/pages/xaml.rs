@@ -482,9 +482,16 @@ impl<'a> Reader<'a> {
                 .children()
                 .find(|child| child.tag_name().name() == "Binding");
             if let Some(multi) = multi {
-                let decimals = attribute(multi, "ConverterParameter")
+                if attribute(multi, "Converter").and_then(resource) != Some("UnitConverter") {
+                    self.approximate = true;
+                }
+                let parameter = attribute(multi, "ConverterParameter");
+                let decimals = parameter
                     .and_then(|text| text.trim().parse::<u8>().ok())
-                    .filter(|decimals| *decimals <= 6);
+                    .map(|decimals| decimals.min(6));
+                if parameter.is_some() && decimals.is_none() {
+                    self.approximate = true;
+                }
                 parts = vec![
                     Part::Number { decimals },
                     Part::Words(vec![" ".to_string()]),
