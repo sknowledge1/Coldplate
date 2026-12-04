@@ -1452,6 +1452,11 @@ msgstr ""
 msgid "Coldplate is already running as the {0}"
 msgstr ""
 
+#. stars are GitHub's way to bookmark and recommend a project
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Coldplate is developed openly on GitHub. Questions, bug reports and stars are welcome there."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate is free software under the GNU General Public License, version 3 or later, and comes without any warranty."
 msgstr ""
@@ -4654,6 +4659,11 @@ msgstr ""
 #. the first entry of the tray icon's menu
 #: crates/coldplate-engine/src/tray.rs
 msgid "Open Coldplate"
+msgstr ""
+
+#. opens Coldplate's page on GitHub in the web browser
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Open Project Page"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint

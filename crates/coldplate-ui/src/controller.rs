@@ -480,6 +480,8 @@ impl Controller {
         connect!(c, app, on_dismiss_tray_note, |this| this
             .tray_note_dismissed());
         connect!(c, app, on_stop_service, |this| this.stop_service());
+        connect!(c, app, on_open_project_page, |this| this
+            .open_project_page());
         connect!(c, app, on_start_service, |this, safe_mode| this
             .start_service(safe_mode));
 

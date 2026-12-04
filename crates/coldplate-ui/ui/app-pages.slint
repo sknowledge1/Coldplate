@@ -967,6 +967,23 @@ export component HelpPage inherits Rectangle {
             Label {
                 text: @tr("Not available yet: RGBpx effects that follow sound or the screen. Left out on purpose: firmware updates, resetting a device to factory defaults.");
             }
+
+            Label {
+                color: Theme.text-dim;
+                // i18n: stars are GitHub's way to bookmark and recommend a project
+                text: @tr("Coldplate is developed openly on GitHub. Questions, bug reports and stars are welcome there.");
+            }
+
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    // i18n: opens Coldplate's page on GitHub in the web browser
+                    text: @tr("Open Project Page");
+                    clicked => {
+                        App.open-project-page();
+                    }
+                }
+            }
         }
 
         Panel {

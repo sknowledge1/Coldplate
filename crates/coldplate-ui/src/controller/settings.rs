@@ -1903,6 +1903,10 @@ impl Controller {
         }
     }
 
+    pub(super) fn open_project_page(&mut self) {
+        crate::update::open(env!("CARGO_PKG_REPOSITORY"));
+    }
+
     pub fn set_installation(&mut self, installation: &Installation) {
         self.events_folder.clone_from(&installation.events);
         self.login_folder.clone_from(&installation.login);
