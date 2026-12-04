@@ -519,6 +519,11 @@ msgstr ""
 msgid "Address"
 msgstr ""
 
+#. a screen reader's name for the box with the address of Coldplate's page on GitHub
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Address of the Project Page"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Adds the device's starting page at the end of the list of overview pages and keeps the pages that are there. A device Coldplate has seen before need not be plugged in."
 msgstr ""
@@ -1452,6 +1457,11 @@ msgstr ""
 msgid "Coldplate is already running as the {0}"
 msgstr ""
 
+#. stars are GitHub's way to bookmark and recommend a project
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Coldplate is developed openly on GitHub. Questions, bug reports and stars are welcome there."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate is free software under the GNU General Public License, version 3 or later, and comes without any warranty."
 msgstr ""
@@ -1784,6 +1794,7 @@ msgid "Copper"
 msgstr ""
 
 #. a button: store a fan output's settings into the other device profiles
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Copy"
@@ -4322,6 +4333,11 @@ msgstr ""
 msgid "No value comes from this source."
 msgstr ""
 
+#. shown on the Help page when "Open Project Page" found no web browser; the address follows below
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "No web browser could be opened. The project page is at this address:"
+msgstr ""
+
 #. what an output action does: nothing
 #. a keyboard shortcut's action has no keys
 #: crates/coldplate-engine/src/web/page.js
@@ -4654,6 +4670,11 @@ msgstr ""
 #. the first entry of the tray icon's menu
 #: crates/coldplate-engine/src/tray.rs
 msgid "Open Coldplate"
+msgstr ""
+
+#. opens Coldplate's page on GitHub in the web browser
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Open Project Page"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
