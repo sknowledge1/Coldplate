@@ -1352,6 +1352,7 @@ msgid "Climbs in a straight line from 0 to 1, taking T seconds, and stays at 1. 
 msgstr ""
 
 #. a screen reader's name for the × that closes a note
+#. a screen reader's name for the button at the top right that closes the window
 #. one button: "Set Up…" opens the settings of the controller override, "Close" hides them again
 #. one button: "Set Up…" opens the settings of a strip's brightness override, "Close" hides them again
 #: crates/coldplate-engine/src/web/page.js
@@ -3095,6 +3096,10 @@ msgstr ""
 msgid "Hide the Tabs"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/design.rs
+msgid "Hide the desktop's title bar"
+msgstr ""
+
 #. the name of the audio analysis's filter over the highest bands
 #: crates/coldplate-ipc/src/lib.rs
 msgctxt "audio filter"
@@ -3918,6 +3923,11 @@ msgstr ""
 msgid "Marker width"
 msgstr ""
 
+#. a screen reader's name for the button at the top right that maximises the window, or gives it back its size
+#: crates/coldplate-ui/ui/app.slint
+msgid "Maximise"
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/play.rs
@@ -4018,6 +4028,11 @@ msgstr ""
 #. a place of a chart's legend: right of the plot, halfway down
 #: crates/coldplate-ui/src/logchart.rs
 msgid "Middle right, outside"
+msgstr ""
+
+#. a screen reader's name for the button at the top right that minimises the window
+#: crates/coldplate-ui/ui/app.slint
+msgid "Minimise"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -5540,6 +5555,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
 msgid "Restarting…"
+msgstr ""
+
+#. a screen reader's name for the button at the top right that maximises the window, or gives it back its size
+#: crates/coldplate-ui/ui/app.slint
+msgid "Restore"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -7193,6 +7213,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/pages/page_import.rs
 msgid "The page file has nothing on it that Coldplate can show."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/design.rs
+msgid "The page heading then takes its place: the buttons at its right minimise, maximise and close the window; drag the heading to move the window, double-click it to maximise the window and, on Wayland, right-click it for the window menu. The edges still resize the window."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint

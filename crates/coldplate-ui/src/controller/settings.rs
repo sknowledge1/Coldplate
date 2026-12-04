@@ -255,6 +255,8 @@ pub struct UiSettings {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub shortcuts: BTreeMap<String, Vec<String>>,
     pub zoom: u32,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub own_title_bar: bool,
 }
 
 impl Default for UiSettings {
@@ -277,6 +279,7 @@ impl Default for UiSettings {
             tray_note_seen: false,
             shortcuts: BTreeMap::new(),
             zoom: 100,
+            own_title_bar: false,
         }
     }
 }
@@ -2161,6 +2164,10 @@ impl Controller {
             "design" => {
                 self.choose_design(text);
                 return;
+            }
+            "title-bar" => {
+                self.play.ui.own_title_bar = text == "1";
+                self.show_design();
             }
             "temperature" => {
                 self.play.ui.temperature = if text == "1" {
