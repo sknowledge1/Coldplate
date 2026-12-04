@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Saves a picture of every page of the window, light and dark, drawn with the
-# demo device. Needs a display; SLINT_BACKEND picks another renderer.
+# demo device. Needs a display; SLINT_BACKEND picks another renderer, and
+# PAGES="fans alarms" draws only those pages.
 #
 #   tools/page-pictures.sh target/release/coldplate <folder>
 set -euo pipefail
@@ -15,10 +16,10 @@ mkdir -p "$out"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-pages="$("$bin" --help | awk '
+pages="${PAGES:-$("$bin" --help | awk '
     /^ +--page / { on = 1; next }
     on && /^ +--/ { exit }
-    on && $1 == "-" { sub(/:$/, "", $2); print $2 }')"
+    on && $1 == "-" { sub(/:$/, "", $2); print $2 }')}"
 [ -n "$pages" ] || { echo "page-pictures: $bin --help names no pages" >&2; exit 1; }
 
 failed=0
