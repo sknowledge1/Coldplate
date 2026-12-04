@@ -3198,6 +3198,11 @@ msgstr ""
 msgid "If Something Is Wrong"
 msgstr ""
 
+#. stars are GitHub's way to bookmark and recommend a project
+#: crates/coldplate-ui/ui/app.slint
+msgid "If so, a star on GitHub helps other Linux users find it. Coldplate asks only this once."
+msgstr ""
+
 #. a kind of element to put on an overview page
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/overview-page.slint
@@ -3413,6 +3418,11 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Irons out spikes: of the readings in the stretch of time, the middle third is averaged, so single outliers never get through. Damping, from 0 to 100, then slows the result down further."
+msgstr ""
+
+#. the heading of a note shown once, after Coldplate was used on five days
+#: crates/coldplate-ui/ui/app.slint
+msgid "Is Coldplate Working Well for You?"
 msgstr ""
 
 #. printed by coldplatectl service
@@ -4670,6 +4680,11 @@ msgstr ""
 #. the first entry of the tray icon's menu
 #: crates/coldplate-engine/src/tray.rs
 msgid "Open Coldplate"
+msgstr ""
+
+#. opens Coldplate's page on GitHub in the web browser
+#: crates/coldplate-ui/ui/app.slint
+msgid "Open GitHub"
 msgstr ""
 
 #. opens Coldplate's page on GitHub in the web browser

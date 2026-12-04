@@ -11,6 +11,7 @@ mod play;
 mod props;
 mod rgbpx;
 mod settings;
+mod star;
 mod web;
 
 use std::cell::RefCell;
@@ -186,6 +187,7 @@ pub struct Controller {
     notice_timer: slint::Timer,
     capturing: Option<crate::shortcuts::Action>,
     text_scale: f32,
+    zoom_once: Option<u32>,
     overrides: Vec<FanOverride>,
     override_links: [bool; 3],
     override_pick: Option<usize>,
@@ -203,6 +205,8 @@ pub struct Controller {
     data: data::DataState,
     pages: pages::PagesState,
     play: play::PlayState,
+    opened_at: std::time::Instant,
+    star_showing: bool,
 }
 
 macro_rules! connect {
@@ -320,6 +324,7 @@ impl Controller {
             notice_timer: slint::Timer::default(),
             capturing: None,
             text_scale: 1.0,
+            zoom_once: None,
             overrides: Vec::new(),
             override_links: [false, true, false],
             override_pick: None,
@@ -340,6 +345,8 @@ impl Controller {
                 folder.as_ref().map(|folder| folder.join("pages.json")),
             ),
             play: play::PlayState::install(&window.global::<Play>(), folder),
+            opened_at: std::time::Instant::now(),
+            star_showing: false,
         }));
 
         controller.borrow().rgbpx.attach(&octo);
@@ -482,6 +489,7 @@ impl Controller {
         connect!(c, app, on_stop_service, |this| this.stop_service());
         connect!(c, app, on_open_project_page, |this| this
             .open_project_page());
+        connect!(c, app, on_dismiss_star_ask, |this| this.star_ask_ended());
         connect!(c, app, on_start_service, |this, safe_mode| this
             .start_service(safe_mode));
 
