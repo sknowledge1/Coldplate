@@ -1,23 +1,14 @@
-# Checks pushes to main and pull requests: the Rust code, its texts and its dependencies.
-# Each check has its own runner so they run side by side; the slowest one sets the wait.
+# Checks pushes to main and pull requests. On a pull request, Changes asks
+# tools/check-changed.py --jobs which jobs the change can affect, and the others
+# are skipped. A job runs unless Changes says "false", so a push to main, or a
+# Changes without an answer, runs them all. Check passes when every other job
+# passed or was skipped: it is the one check the ruleset for main requires.
 name: CI
 
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
-      - ".github/ISSUE_TEMPLATE/**"
-      - "packaging/**"
-      - "tools/**"
   pull_request:
-    paths-ignore:
-      - "**.md"
-      - "docs/**"
-      - ".github/ISSUE_TEMPLATE/**"
-      - "packaging/**"
-      - "tools/**"
 
 permissions:
   contents: read
@@ -32,8 +23,50 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
 
 jobs:
+  changes:
+    name: Changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ steps.detect.outputs.rust }}
+      texts: ${{ steps.detect.outputs.texts }}
+      docs: ${{ steps.detect.outputs.docs }}
+      packaging: ${{ steps.detect.outputs.packaging }}
+      workflows: ${{ steps.detect.outputs.workflows }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Find the jobs this change needs
+        id: detect
+        if: github.event_name == 'pull_request'
+        run: |
+          if python3 tools/check-changed.py --jobs 'HEAD^1' > "$RUNNER_TEMP/jobs"; then
+            tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/jobs"
+          else
+            echo "::warning::Could not tell what changed. Running every job."
+          fi
+
+      - name: Warn about a long title or a large change
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if [ "${#TITLE}" -gt 72 ]; then
+            echo "::warning title=Long title::The title has ${#TITLE} characters; 72 fit a commit's first line."
+          fi
+          lines="$(git diff --numstat 'HEAD^1' -- . ':(exclude)Cargo.lock' ':(exclude)lang' \
+            ':(exclude)THIRD-PARTY-NOTICES.md' | awk '$1 != "-" { n += $1 + $2 } END { print n + 0 }')"
+          if [ "$lines" -gt 1000 ]; then
+            echo "::warning title=Large change::$lines changed lines. One problem per pull request reviews best."
+          fi
+
   fmt:
     name: Format
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -45,6 +78,8 @@ jobs:
 
   build:
     name: ${{ matrix.name }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -105,16 +140,21 @@ jobs:
 
   texts:
     name: Texts
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.texts != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: python3 tools/extract-texts.py --self-test
       - run: python3 tools/extract-texts.py --check --lint
 
   deny:
     name: Dependencies
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.rust != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -124,3 +164,84 @@ jobs:
       - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
         with:
           command: check advisories bans licenses sources
+
+  comments:
+    name: Comments
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 tools/lint-comments.py --self-test
+      - run: python3 tools/lint-comments.py
+
+  docs:
+    name: Docs
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.docs != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 tools/lint-changelog.py
+      - run: python3 tools/lint-docs.py
+
+  packaging:
+    name: Packaging
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.packaging != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the validators
+        run: |
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo apt-get update -o Acquire::Languages=none
+          sudo apt-get install --yes --no-install-recommends appstream desktop-file-utils shellcheck
+      - run: appstreamcli validate --no-net packaging/io.github.sknowledge1.Coldplate.metainfo.xml
+      - run: desktop-file-validate packaging/io.github.sknowledge1.Coldplate.desktop
+      - name: Same Rust for the AppImage
+        run: |
+          rust="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
+          grep -qx "ARG RUST_VERSION=$rust" packaging/appimage/Containerfile
+      - name: shellcheck
+        run: |
+          git ls-files -z | while IFS= read -r -d '' file; do
+            if head -n 1 "$file" | grep -qE '^#!.*\b(ba)?sh\b'; then printf '%s\0' "$file"; fi
+          done | xargs -0 --no-run-if-empty shellcheck
+
+  workflows:
+    name: Workflows
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.workflows != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tools/zizmor.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  check:
+    name: Check
+    needs: [changes, fmt, build, texts, deny, comments, docs, packaging, workflows]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          case " $RESULTS " in
+            *" failure "* | *" cancelled "*) exit 1 ;;
+          esac
