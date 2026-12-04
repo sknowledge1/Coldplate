@@ -1,11 +1,10 @@
 import { Theme } from "theme.slint";
-import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice } from "widgets.slint";
+import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText } from "widgets.slint";
 import { PropList } from "props.slint";
 import { App, Octo, Play, OtherDevice, PropRow, Updates } from "state.slint";
 
-component Label inherits Text {
+component Label inherits SelectableText {
     font-size: 12px;
-    color: Theme.text;
     vertical-alignment: center;
     wrap: word-wrap;
 }
@@ -119,6 +118,7 @@ export component SettingsPage inherits Rectangle {
                         y: 6px;
                         width: parent.width - 16px;
                         height: parent.height - 12px;
+                        interactive: false;
                         content-height: max(self.height, log-text.preferred-height);
                         init => {
                             self.content-y = min(0px, self.height - self.content-height);
@@ -126,8 +126,9 @@ export component SettingsPage inherits Rectangle {
                         changed content-height => {
                             self.content-y = min(0px, self.height - self.content-height);
                         }
-                        log-text := Text {
+                        log-text := SelectableText {
                             width: parent.width;
+                            height: self.preferred-height;
                             text: Play.event-log;
                             font-size: 11px;
                             color: Theme.text;
@@ -306,7 +307,7 @@ component Banner inherits Rectangle {
         padding: 12px;
         padding-left: 14px;
         spacing: 8px;
-        Text {
+        SelectableText {
             text: root.title;
             font-size: 14px;
             font-weight: 600;
@@ -314,7 +315,7 @@ component Banner inherits Rectangle {
             wrap: word-wrap;
         }
 
-        Text {
+        SelectableText {
             text: root.text;
             font-size: 12px;
             color: Theme.on-warning;
@@ -427,7 +428,7 @@ export component ServicePage inherits Rectangle {
                 }
             }
 
-            Text {
+            SelectableText {
                 // i18n: a heading on the Service page, above the maintenance mode button
                 text: @tr("Maintenance Mode");
                 font-size: 12px;
@@ -507,7 +508,7 @@ export component ServicePage inherits Rectangle {
                     overflow: elide;
                 }
 
-                Text {
+                SelectableText {
                     x: 350px;
                     width: 100px;
                     height: parent.height;
@@ -518,8 +519,9 @@ export component ServicePage inherits Rectangle {
                     vertical-alignment: center;
                 }
 
-                Text {
+                SelectableText {
                     x: 480px;
+                    width: self.preferred-width;
                     height: parent.height;
                     text: sensor.id;
                     font-size: 11px;
@@ -554,7 +556,7 @@ export component ServicePage inherits Rectangle {
             safe-dialog := VerticalLayout {
                 padding: 18px;
                 spacing: 10px;
-                Text {
+                SelectableText {
                     text: @tr("Start the Service in Safe Mode");
                     font-size: 15px;
                     color: Theme.text;
@@ -813,9 +815,12 @@ export component AudioVideoPage inherits Rectangle {
             for filter in Play.audio-filters: HorizontalLayout {
                 spacing: 10px;
                 height: 16px;
-                Label {
+                Text {
                     width: 120px;
                     text: filter.name;
+                    font-size: 12px;
+                    color: Theme.text;
+                    vertical-alignment: center;
                     overflow: elide;
                 }
 
@@ -957,15 +962,7 @@ export component HelpPage inherits Rectangle {
             // i18n: heading of the Help page; {} is the version
             title: @tr("About Coldplate {}", root.version);
             Label {
-                text: @tr("Coldplate is independent Linux fan and pump control for compatible Aqua Computer hardware. It is not made, endorsed or supported by Aqua Computer GmbH & Co. KG. Aqua Computer and OCTO are their trademarks.");
-            }
-
-            Label {
-                text: @tr("Supported device: OCTO fan controller over USB.");
-            }
-
-            Label {
-                text: @tr("Not available yet: RGBpx effects that follow sound or the screen. Left out on purpose: firmware updates, resetting a device to factory defaults.");
+                text: @tr("Coldplate is independent Linux fan and pump control for compatible Aqua Computer hardware. It is not made, endorsed or supported by Aqua Computer GmbH & Co. KG.");
             }
 
             Label {

@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { Button, FocusRing, KeyFocus, ListKeys, NumberField, Slider, TextField, Toggle } from "widgets.slint";
+import { Button, FocusRing, KeyFocus, ListKeys, NumberField, SelectableText, Slider, TextField, Toggle } from "widgets.slint";
 import { PropRow, Pages } from "state.slint";
 
 export component Chips inherits Rectangle {
@@ -331,16 +331,18 @@ export component PropLine inherits Rectangle {
         border-color: setting.choice == 1 ? Theme.met : Theme.not-met;
         background: setting.choice == 1 ? Theme.met : transparent;
     }
-    if setting.kind == 0: Text {
+    if setting.kind == 0: SelectableText {
         x: setting.on ? 16px : 0px;
         y: 6px;
+        width: self.preferred-width;
+        height: self.preferred-height;
         text: setting.label;
         font-size: 12px;
         font-weight: 600;
         color: Theme.text;
         accessible-description: !setting.on ? "" : setting.choice == 1 ? @tr("The rule is met now.") : @tr("The rule is not met now.");
     }
-    label-text := Text {
+    label-text := SelectableText {
         visible: root.labelled;
         x: 0px;
         y: 0px;
@@ -502,7 +504,7 @@ export component PropLine inherits Rectangle {
             }
         }
     }
-    if setting.kind == 12: Text {
+    if setting.kind == 12: SelectableText {
         x: root.at;
         y: 0px;
         width: 40px;
@@ -563,11 +565,12 @@ export component PropLine inherits Rectangle {
             }
         }
     }
-    note := Text {
+    note := SelectableText {
         visible: setting.kind == 7;
         x: 0px;
         y: 2px;
         width: parent.width;
+        height: self.preferred-height;
         text: setting.kind == 7 ? setting.label : "";
         font-size: 11px;
         color: Theme.text-dim;

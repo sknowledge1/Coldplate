@@ -6,19 +6,18 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use clap::Subcommand;
-use coldplate_device::hidraw;
 use coldplate_device::quadro::{Quadro, SAVE_DELAY};
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_proto::quadro::{
     Coolant, Difference, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, NameSlot, Names, PumpRisk,
     STATUS_REPORT_ID, Setting, Settings, Status, pump_risk,
 };
-use coldplate_proto::{aquaero, devices, versions};
+use coldplate_proto::versions;
 
 use crate::{
     Access, CommandResult, Keep, STATUS_FILE, STATUS_TIMEOUT, aquabus_address_warning,
-    before_write_notice, firmware_note, keep_before_write, own_dump, print, refuse_foreign_bytes,
-    save_after, save_file, unknown_bytes,
+    aquaero_present, before_write_notice, firmware_note, keep_before_write, own_dump, print,
+    refuse_foreign_bytes, save_after, save_file, unknown_bytes,
 };
 
 const UNTESTED: &str = "Note: Coldplate's QUADRO support is not yet tested on real hardware.\n";
@@ -361,14 +360,6 @@ fn refuse_pump_risks(
     }
     text.push_str("Nothing written. If no pump is on these outputs, add --force.");
     Err(text.into())
-}
-
-fn aquaero_present() -> bool {
-    hidraw::nodes(devices::USB_VENDOR_ID).is_ok_and(|found| {
-        found
-            .iter()
-            .any(|device| device.product_id == aquaero::USB_PRODUCT_ID)
-    })
 }
 
 fn warn_if_aquaero_present() -> CommandResult {

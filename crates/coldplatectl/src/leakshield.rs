@@ -146,8 +146,8 @@ fn status() -> CommandResult {
     ];
     for (index, temperature) in status.temperatures_centidegrees.iter().enumerate() {
         rows.push((
-            // i18n: {0} is the number of one of the LEAKSHIELD's two temperature sensors
-            trf("Temperature {0}", &[&(index + 1)]),
+            // i18n: {0} is the number of one of the LEAKSHIELD's two temperature sensors, both on its electronics
+            trf("Electronics temperature {0}", &[&(index + 1)]),
             given(temperature.map(|raw| format!("{} °C", decimal(i32::from(raw), 2)))),
         ));
     }

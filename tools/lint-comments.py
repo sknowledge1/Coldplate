@@ -49,7 +49,7 @@ BUDGETS = {
     "crates/coldplate-ui/ui/elements.slint": 1,
     "crates/coldplate-ui/ui/fans-page.slint": 1,
     "crates/coldplate-ui/ui/overview-page.slint": 1,
-    "crates/coldplate-ui/ui/widgets.slint": 1,
+    "crates/coldplate-ui/ui/widgets.slint": 2,
     "deny.toml": 1,
     "packaging/appimage/AppRun": 2,
     "packaging/appimage/Containerfile": 2,

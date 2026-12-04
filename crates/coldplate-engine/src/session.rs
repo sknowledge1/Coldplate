@@ -13,9 +13,9 @@ use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
     AccountKind, Accounts, Action, ChangedNotice, Deed, DeviceInfo, Event, ExportFormat, ExportSet,
     FanOverride, GlobalProfiles, HostSensorInfo, Hotkey, InputControl, InputValue, LOG_INTERVAL,
-    LOG_KEEP, LogSet, LogState, OutputAction, Payload, Power, ProblemKind, PumpFloor, Request,
-    RestartChoice, Sample, SeenDevice, SensorScaling, ServiceSettings, Unit, VirtualSensor, hex,
-    i18n,
+    LOG_KEEP, LogSet, LogState, OutputAction, PageValues, Payload, Power, ProblemKind, PumpFloor,
+    Request, RestartChoice, Sample, SeenDevice, SensorScaling, ServiceSettings, Unit,
+    VirtualSensor, hex, i18n,
 };
 use coldplate_proto::octo::{
     AlarmRisk, CurvePoint, FIRST_STRIP_CHANNEL, Fan, MAX_NAME_LEN, NameSlot, Names,
@@ -141,6 +141,8 @@ pub struct Session {
     not_taken: [u8; SoftwareSensor::COUNT],
     not_taken_noted: bool,
     old_scale_uses_noted: HashSet<(String, String)>,
+    page_values: BTreeMap<u64, Vec<PageValues>>,
+    unlisted_old: Vec<String>,
     history: VecDeque<Sample>,
     save_at: Option<Instant>,
     saved: Option<(Instant, u16)>,
@@ -420,20 +422,7 @@ fn renamed_sensors(config: &Config, hardware: &[HostSensorInfo]) -> Option<(Conf
     (any || play_changed).then_some((changed, play_changed))
 }
 
-pub fn saved_pages(config_path: Option<&std::path::Path>) -> Vec<serde_json::Value> {
-    let text = config_path
-        .and_then(|path| fs::read_to_string(path.with_file_name("pages.json")).ok())
-        .unwrap_or_default();
-    match serde_json::from_str::<serde_json::Value>(&text) {
-        Ok(serde_json::Value::Object(mut file)) => match file.remove("pages") {
-            Some(serde_json::Value::Array(pages)) => pages,
-            _ => Vec::new(),
-        },
-        _ => Vec::new(),
-    }
-}
-
-fn uses_of(config: &Config, pages: &[serde_json::Value], id: &str) -> Vec<String> {
+fn uses_of(config: &Config, pages: &[&PageValues], id: &str) -> Vec<String> {
     let used = |saved: &str| {
         saved.strip_prefix("host/").unwrap_or(saved) == id
             || crate::host::renamed(saved, &[id]).is_some()
@@ -468,16 +457,8 @@ fn uses_of(config: &Config, pages: &[serde_json::Value], id: &str) -> Vec<String
         places.push(tr("The automation"));
     }
     for page in pages {
-        let found = std::cell::Cell::new(false);
-        crate::host::rename_in_json(&mut page.clone(), &|saved| {
-            found.set(found.get() || used(saved));
-            None
-        });
-        if found.get() {
-            let name = page
-                .get("name")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or_default();
+        if page.values.iter().any(|saved| used(saved)) {
+            let name = page.name.as_str();
             places.push(if name.is_empty() {
                 // i18n: where a value is used, in a line of the event log
                 tr("An overview page")
@@ -493,14 +474,20 @@ fn uses_of(config: &Config, pages: &[serde_json::Value], id: &str) -> Vec<String
 pub fn offered(
     host: &mut Vec<crate::host::HostSensor>,
     config: &Config,
-    pages: &[serde_json::Value],
-) {
+    pages: &[&PageValues],
+) -> Vec<String> {
     let ids: Vec<String> = host.iter().map(|sensor| sensor.id.clone()).collect();
     let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    let mut unlisted = Vec::new();
     host.retain(|sensor| {
-        crate::host::corrected_of(&sensor.id, &ids).is_none()
-            || !uses_of(config, pages, &sensor.id).is_empty()
+        let listed = crate::host::corrected_of(&sensor.id, &ids).is_none()
+            || !uses_of(config, pages, &sensor.id).is_empty();
+        if !listed {
+            unlisted.push(sensor.id.clone());
+        }
+        listed
     });
+    unlisted
 }
 
 fn plain_number(value: f64) -> String {
@@ -625,6 +612,8 @@ impl Session {
             not_taken: [0; SoftwareSensor::COUNT],
             not_taken_noted: false,
             old_scale_uses_noted: HashSet::new(),
+            page_values: BTreeMap::new(),
+            unlisted_old: Vec::new(),
             config,
             config_path,
             newer_settings: None,
@@ -730,7 +719,7 @@ impl Session {
     }
 
     fn note_old_scale_uses(&mut self) {
-        let pages = saved_pages(self.config_path.as_deref());
+        let pages: Vec<&PageValues> = self.page_values.values().flatten().collect();
         for (old, corrected) in self.corrected_in_hardware() {
             for place in uses_of(&self.config, &pages, &old.id) {
                 if self
@@ -760,10 +749,19 @@ impl Session {
     }
 
     fn unused_old_scale_listed(&self) -> bool {
-        let pages = saved_pages(self.config_path.as_deref());
+        let pages: Vec<&PageValues> = self.page_values.values().flatten().collect();
         self.corrected_in_hardware()
             .iter()
             .any(|(old, _)| uses_of(&self.config, &pages, &old.id).is_empty())
+    }
+
+    fn old_scale_listing_changes(&self) -> bool {
+        let pages: Vec<&PageValues> = self.page_values.values().flatten().collect();
+        self.unused_old_scale_listed()
+            || self
+                .unlisted_old
+                .iter()
+                .any(|id| !uses_of(&self.config, &pages, id).is_empty())
     }
 
     fn starting_inputs(inputs: &[InputValue], state: &State) -> Vec<f64> {
@@ -894,12 +892,9 @@ impl Session {
         self.config.service.start_delay
     }
 
-    pub fn offer(&self, host: &mut Vec<crate::host::HostSensor>) {
-        offered(
-            host,
-            &self.config,
-            &saved_pages(self.config_path.as_deref()),
-        );
+    pub fn offer(&mut self, host: &mut Vec<crate::host::HostSensor>) {
+        let pages: Vec<&PageValues> = self.page_values.values().flatten().collect();
+        self.unlisted_old = offered(host, &self.config, &pages);
     }
 
     pub fn take_rediscover(&mut self) -> bool {
@@ -946,6 +941,10 @@ impl Session {
         vec![Event::Devices {
             devices: self.seen.clone(),
         }]
+    }
+
+    pub fn sees(&self, product: u16) -> bool {
+        self.seen.iter().any(|device| device.product == product)
     }
 
     pub fn set_hotkeys_bound(&mut self, bound: bool) -> Vec<Event> {
@@ -1245,6 +1244,9 @@ impl Session {
 
     pub fn left(&mut self, client: u64) {
         self.reads.left(client);
+        if self.page_values.remove(&client).is_some() {
+            self.rediscover |= self.old_scale_listing_changes();
+        }
     }
 
     fn read_log(&mut self, client: u64, log: &str, read: Read, replaces: Option<u32>) -> Outcome {
@@ -2988,6 +2990,7 @@ impl Session {
         let mut events = vec![
             Event::Hello {
                 version: env!("CARGO_PKG_VERSION").to_string(),
+                protocol: coldplate_ipc::PROTOCOL,
                 newer_settings: self.newer_settings.clone(),
             },
             Event::HostSensors {
@@ -3639,6 +3642,23 @@ impl Session {
                 Outcome::done(Vec::new())
             }
             Request::SetIcon { .. } => Outcome::done(Vec::new()),
+            Request::SetPageValues { pages } => {
+                if self.page_values.get(&client) != Some(&pages) {
+                    self.page_values.insert(client, pages);
+                    self.rediscover |= self.old_scale_listing_changes();
+                    self.note_old_scale_uses();
+                }
+                let mut reply = vec![Event::Done];
+                if !self.rediscover {
+                    reply.push(Event::HostSensors {
+                        sensors: self.host_sensors.clone(),
+                    });
+                }
+                Outcome {
+                    broadcast: Vec::new(),
+                    reply,
+                }
+            }
             Request::NewWebPassword => self.new_web_password(),
             Request::SetSoftwareSensor { sensor, source } => {
                 self.set_software_sensor(sensor, source, port, now)

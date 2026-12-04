@@ -1,6 +1,6 @@
 import { Card, Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
-import { AreaChart, KeyFocus, NumberField, Slider } from "widgets.slint";
+import { AreaChart, KeyFocus, NumberField, SelectableText, Slider } from "widgets.slint";
 import { Prim, PageElement, Pages, RingStretch } from "state.slint";
 
 export component PrimView inherits Rectangle {
@@ -16,7 +16,7 @@ export component PrimView inherits Rectangle {
         border-width: prim.stroke-width;
         border-radius: prim.radius;
     }
-    if prim.kind == 2: Text {
+    if prim.kind == 2: SelectableText {
         property <bool> sideways: Math.mod(prim.turns, 2) == 1;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
@@ -221,14 +221,14 @@ export component RingElement inherits Rectangle {
         height: value-text.preferred-height;
         alignment: center;
         spacing: data.unit != "" && data.value != "" ? data.ring.unit-gap : 0px;
-        value-text := Text {
+        value-text := SelectableText {
             text: data.value;
             font-size: data.size;
             color: data.ring.value-colour;
             accessible-role: none;
         }
 
-        Text {
+        SelectableText {
             text: data.unit;
             font-size: data.ring.unit-size;
             color: data.ring.unit-colour;
@@ -240,7 +240,7 @@ export component RingElement inherits Rectangle {
         y: root.cy + data.ring.value-offset - value-line.preferred-height / 2;
         height: self.preferred-height;
         spacing: data.ring.unit-gap;
-        value-line := Text {
+        value-line := SelectableText {
             text: data.value;
             font-size: data.size;
             color: data.ring.value-colour;
@@ -248,7 +248,7 @@ export component RingElement inherits Rectangle {
             accessible-role: none;
         }
 
-        Text {
+        SelectableText {
             text: data.unit;
             font-size: data.ring.unit-size;
             color: data.ring.unit-colour;
@@ -257,7 +257,7 @@ export component RingElement inherits Rectangle {
         }
     }
 
-    if data.title != "": Text {
+    if data.title != "": SelectableText {
         y: root.cy + data.ring.title-offset - self.preferred-height / 2;
         width: root.width;
         height: self.preferred-height;
@@ -272,13 +272,13 @@ export component RingElement inherits Rectangle {
         height: self.preferred-height;
         alignment: center;
         spacing: data.ring.range-gap;
-        Text {
+        SelectableText {
             text: data.low;
             font-size: data.ring.range-size;
             color: data.ring.range-colour;
         }
 
-        Text {
+        SelectableText {
             text: data.high;
             font-size: data.ring.range-size;
             color: data.ring.range-colour;
