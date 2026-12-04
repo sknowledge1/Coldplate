@@ -436,7 +436,7 @@ Service page, taking effect at once:
 | Graphics cards | their sensors; for NVIDIA also clocks and memory in use |
 | Memory | RAM alone and with swap: share used, GB used and available; each module's temperature |
 | Mainboard | its sensor chips; also the chips of Aqua Computer devices the kernel driver reads |
-| Drives (off by default) | file system fill; temperatures, read every second like every chip |
+| Drives (off by default) | file system fill; temperatures, read every second like every chip. Such a read can keep some hard disks from going to sleep (the kernel's `Documentation/hwmon/drivetemp.rst`) |
 | Network (off by default) | per interface: speed and data each way since up, link utilization, card chip temperature |
 | Power supplies (off by default) | chips such as `corsairpsu`, batteries |
 | Always there | local and UTC time, Unix time, uptime, and the active global profile (-1 for none). Under Coldplate: seconds since the service started (`coldplate/running`) and since the computer woke, else since the start (`coldplate/awake`); 1 while the OCTO is open, else 0 (`coldplate/device`) |

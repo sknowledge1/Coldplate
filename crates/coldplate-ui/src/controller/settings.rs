@@ -2776,8 +2776,11 @@ impl Controller {
                 &tr("Drives: how full, temperature"),
                 monitor.drives,
             ),
-            // i18n: a note under the switch for drives on the Service page
-            note_row(&tr("Drive temperatures are read every second.")),
+            // i18n: a note under the switch for drives on the Service page; drivetemp is the name of a
+            // i18n: kernel driver, kept as it is
+            note_row(&tr(
+                "Drive temperatures are read every second. The kernel's drivetemp documentation says such reads can keep some hard disks from going to sleep.",
+            )),
         ];
         if crate::screenshot::sandboxed() {
             rows.push(note_row(&tr(
