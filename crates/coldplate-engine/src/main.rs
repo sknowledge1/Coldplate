@@ -78,7 +78,7 @@ fn main() -> ExitCode {
 
 fn sensors() -> Result<(), Box<dyn Error>> {
     let mut text = String::new();
-    for sensor in host::discover_all(coldplate_ipc::Monitor::default()) {
+    for sensor in host::discover_all_at_start(coldplate_ipc::Monitor::default()) {
         let reading = match sensor.read() {
             Ok(hundredths) => format!("{:.2} {}", hundredths as f64 / 100.0, sensor.unit.symbol()),
             Err(error) => format!("unreadable ({error})"),
@@ -145,7 +145,7 @@ fn run(
         .or_else(coldplate_ipc::socket_path)
         .ok_or("cannot tell where to listen: XDG_RUNTIME_DIR is not set")?;
 
-    let mut sensors = host::discover_all(config.service.monitor);
+    let mut sensors = host::discover_all_at_start(config.service.monitor);
     coldplate_engine::session::offered(&mut sensors, &config, &[]);
     for (index, source) in config.software_sensors.iter().enumerate() {
         let Some(id) = source else {

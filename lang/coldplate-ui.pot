@@ -7119,6 +7119,12 @@ msgstr ""
 msgid "The global profiles are switched off."
 msgstr ""
 
+#. a line of the event log; {0} is the name of a graphics card, such as
+#. NVIDIA GeForce RTX 4080, {1} a number of seconds
+#: crates/coldplate-engine/src/server.rs
+msgid "The graphics card {0} took longer than half a second to answer; its values are left out for {1} s."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "The hardware monitor, the automation and the audio and video analysis were switched off to find what keeps the service from running. Switch them on again one by one on this page, and end safe mode when the problem is solved. Ending it switches nothing on."
 msgstr ""

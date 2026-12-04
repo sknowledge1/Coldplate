@@ -42,7 +42,7 @@ enum Source {
         multiply: i64,
         divide: i64,
     },
-    Nvidia(nvidia::Gpu, nvidia::Reading),
+    Nvidia(u32, nvidia::Reading),
     ProcessorLoad {
         cpus: Vec<usize>,
         previous: Cell<Option<(u64, u64)>>,
@@ -321,6 +321,20 @@ fn cores_in(cpu_root: &Path) -> Vec<Vec<usize>> {
 }
 
 pub fn discover_all(monitor: Monitor) -> Vec<HostSensor> {
+    discover_waiting(monitor, nvidia::LIST_WAIT)
+}
+
+pub fn discover_all_at_start(monitor: Monitor) -> Vec<HostSensor> {
+    discover_waiting(monitor, STALE)
+}
+
+fn discover_waiting(monitor: Monitor, wait: Duration) -> Vec<HostSensor> {
+    let listing = if monitor.graphics {
+        Some(nvidia::list(wait))
+    } else {
+        nvidia::close();
+        None
+    };
     let mut sensors = Vec::new();
     let model = processor_model(&fs::read_to_string("/proc/cpuinfo").unwrap_or_default())
         .unwrap_or_else(|| group_folder(Group::Processor));
@@ -350,8 +364,8 @@ pub fn discover_all(monitor: Monitor) -> Vec<HostSensor> {
                 sensor
             }),
     );
-    if monitor.graphics {
-        for gpu in nvidia::gpus() {
+    if let Some(listing) = listing {
+        for gpu in listing.gpus() {
             let readings = [
                 (
                     nvidia::Reading::Temperature,
@@ -388,7 +402,7 @@ pub fn discover_all(monitor: Monitor) -> Vec<HostSensor> {
                 ),
             ];
             for (reading, key, unit, words) in readings {
-                if gpu.read(reading).is_err() {
+                if !gpu.readings.contains(&reading) {
                     continue;
                 }
                 let name = gpu_words(words);
@@ -397,7 +411,7 @@ pub fn discover_all(monitor: Monitor) -> Vec<HostSensor> {
                     name,
                     unit,
                     folder: vec![group_folder(Group::Graphics), gpu.name.clone()],
-                    source: Source::Nvidia(gpu.clone(), reading),
+                    source: Source::Nvidia(gpu.index, reading),
                     group: Group::Graphics,
                     drive: None,
                     hwmon: None,
@@ -1804,7 +1818,7 @@ impl HostSensor {
             Source::Hwmon { input: file, .. } | Source::Energy { counter: file, .. } => {
                 return self.read_text(&fs::read_to_string(file)?, Instant::now());
             }
-            Source::Nvidia(gpu, reading) => i64::from(gpu.read(*reading)?),
+            Source::Nvidia(index, reading) => i64::from(nvidia::read_one(*index, *reading)?),
             Source::ProcessorLoad { cpus, previous } => {
                 let stat = fs::read_to_string("/proc/stat")?;
                 let now = times_of(&stat, cpus).ok_or_else(|| not_a_number("/proc/stat"))?;
@@ -1883,7 +1897,7 @@ impl HostSensor {
     }
 }
 
-const READ_DEADLINE: Duration = Duration::from_millis(500);
+pub(crate) const READ_DEADLINE: Duration = Duration::from_millis(500);
 const FRESH_WAIT: Duration = Duration::from_millis(100);
 const FIRST_REST: Duration = Duration::from_secs(10);
 const LONGEST_REST: Duration = Duration::from_secs(600);
@@ -1922,6 +1936,7 @@ enum Job {
 pub enum Stalled {
     Chip(String),
     Drive(String),
+    Gpu(String),
 }
 
 struct ChipFiles {
@@ -1959,9 +1974,16 @@ impl ChipFiles {
 }
 
 type Link = Arc<(Mutex<Shared>, Condvar)>;
+type ChipTexts = (Vec<Option<(String, Instant)>>, Vec<(Stalled, u64)>, bool);
 
 fn lock(link: &Link) -> std::sync::MutexGuard<'_, Shared> {
     link.0.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+pub(crate) fn rest_for(timeouts: u32) -> Duration {
+    FIRST_REST
+        .saturating_mul(1 << timeouts.saturating_sub(1).min(6))
+        .min(LONGEST_REST)
 }
 
 fn rest(shared: &mut Shared, chip: &ChipFiles, now: Instant) {
@@ -1970,9 +1992,7 @@ fn rest(shared: &mut Shared, chip: &ChipFiles, now: Instant) {
         .get(&chip.key)
         .map_or(0, |rest| rest.timeouts)
         + 1;
-    let pause = FIRST_REST
-        .saturating_mul(1 << (timeouts - 1).min(6))
-        .min(LONGEST_REST);
+    let pause = rest_for(timeouts);
     shared.resting.insert(
         chip.key.clone(),
         Rest {
@@ -2070,6 +2090,7 @@ pub struct Reader {
     slots: Vec<Option<usize>>,
     last: Vec<(Option<Instant>, Option<i64>)>,
     threadless: bool,
+    gpus: Vec<(u32, nvidia::Reading)>,
 }
 
 impl Reader {
@@ -2101,6 +2122,13 @@ impl Reader {
         }
         self.slots = slots;
         self.last = vec![(None, None); sensors.len()];
+        self.gpus = sensors
+            .iter()
+            .filter_map(|sensor| match sensor.source {
+                Source::Nvidia(index, reading) => Some((index, reading)),
+                _ => None,
+            })
+            .collect();
         let old = std::mem::replace(&mut self.chips, Arc::new(chips));
         let generation = {
             let mut shared = lock(&self.link);
@@ -2153,18 +2181,58 @@ impl Reader {
         if self.slots.len() != sensors.len() {
             self.set(sensors);
         }
-        if self.threadless || self.chips.is_empty() {
-            return Readings {
-                values: sensors.iter().map(|sensor| sensor.read().ok()).collect(),
-                stalled: Vec::new(),
-                moved: false,
-            };
+        let until = Instant::now() + FRESH_WAIT;
+        let round = nvidia::ask(&self.gpus);
+        let threaded = !self.threadless && !self.chips.is_empty();
+        let (texts, mut stalled, moved) = if threaded {
+            self.chip_texts(until)
+        } else {
+            (Vec::new(), Vec::new(), false)
+        };
+        let mut cards = nvidia::take(round, until);
+        stalled.extend(
+            std::mem::take(&mut cards.stalled)
+                .into_iter()
+                .map(|(card, seconds)| (Stalled::Gpu(card), seconds)),
+        );
+        let now = Instant::now();
+        let fresh = |at: &Instant| now.saturating_duration_since(*at) <= STALE;
+        let values = sensors
+            .iter()
+            .zip(&self.slots)
+            .zip(&mut self.last)
+            .map(|((sensor, slot), last)| {
+                if let Source::Nvidia(index, reading) = sensor.source {
+                    return cards
+                        .get(index, reading)
+                        .filter(|(_, at)| fresh(at))
+                        .map(|(value, _)| i64::from(value));
+                }
+                let Some(slot) = slot.filter(|_| threaded) else {
+                    return sensor.read().ok();
+                };
+                let Some((text, at)) = texts[slot].as_ref().filter(|(_, at)| fresh(at)) else {
+                    *last = (None, None);
+                    return None;
+                };
+                if last.0 != Some(*at) {
+                    *last = (Some(*at), sensor.read_text(text, *at).ok());
+                }
+                last.1
+            })
+            .collect();
+        Readings {
+            values,
+            stalled,
+            moved: moved || cards.changed,
         }
+    }
+
+    fn chip_texts(&mut self, until: Instant) -> ChipTexts {
         let mut shared = lock(&self.link);
         shared.asked += 1;
         let round = shared.asked;
         self.link.1.notify_all();
-        let until = Instant::now() + FRESH_WAIT;
         while shared.done < round {
             let now = Instant::now();
             if now >= until {
@@ -2197,32 +2265,7 @@ impl Reader {
         if let Some(generation) = restart {
             self.start(generation);
         }
-        let values = sensors
-            .iter()
-            .zip(&self.slots)
-            .zip(&mut self.last)
-            .map(|((sensor, slot), last)| {
-                let Some(slot) = slot else {
-                    return sensor.read().ok();
-                };
-                let Some((text, at)) = texts[*slot]
-                    .as_ref()
-                    .filter(|(_, at)| now.saturating_duration_since(*at) <= STALE)
-                else {
-                    *last = (None, None);
-                    return None;
-                };
-                if last.0 != Some(*at) {
-                    *last = (Some(*at), sensor.read_text(text, *at).ok());
-                }
-                last.1
-            })
-            .collect();
-        Readings {
-            values,
-            stalled,
-            moved,
-        }
+        (texts, stalled, moved)
     }
 }
 

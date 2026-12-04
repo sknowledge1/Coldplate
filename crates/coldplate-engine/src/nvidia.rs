@@ -1,18 +1,27 @@
+use std::collections::BTreeMap;
 use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
-use std::fmt;
 use std::io;
-use std::rc::Rc;
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::trf;
 use libloading::Library;
+
+use crate::host::{READ_DEADLINE, rest_for};
 
 const LIBRARY_NAME: &str = "libnvidia-ml.so.1";
 const SUCCESS: c_int = 0;
 const TEMPERATURE_GPU: c_int = 0;
 const NAME_BUFFER_LEN: usize = 96;
+pub const LIST_WAIT: Duration = Duration::from_millis(500);
 
 type Handle = *mut c_void;
+type Init = unsafe extern "C" fn() -> c_int;
 type Shutdown = unsafe extern "C" fn() -> c_int;
+type GetCount = unsafe extern "C" fn(*mut c_uint) -> c_int;
+type GetHandle = unsafe extern "C" fn(c_uint, *mut Handle) -> c_int;
+type GetName = unsafe extern "C" fn(Handle, *mut c_char, c_uint) -> c_int;
 type GetTemperature = unsafe extern "C" fn(Handle, c_int, *mut c_uint) -> c_int;
 type GetNumber = unsafe extern "C" fn(Handle, *mut c_uint) -> c_int;
 type GetUtilization = unsafe extern "C" fn(Handle, *mut Utilization) -> c_int;
@@ -37,7 +46,7 @@ struct Utilization {
     memory: c_uint,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Reading {
     Temperature,
     Load,
@@ -49,8 +58,29 @@ pub enum Reading {
     MemoryTotal,
 }
 
-pub struct Nvml {
+const READINGS: [Reading; 8] = [
+    Reading::Temperature,
+    Reading::Load,
+    Reading::Fan,
+    Reading::Power,
+    Reading::CoreClock,
+    Reading::MemoryClock,
+    Reading::MemoryUsed,
+    Reading::MemoryTotal,
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gpu {
+    pub index: u32,
+    pub name: String,
+    pub readings: Vec<Reading>,
+}
+
+struct Nvml {
     shutdown: Shutdown,
+    get_count: GetCount,
+    get_handle: GetHandle,
+    get_name: GetName,
     get_temperature: GetTemperature,
     get_utilization: Option<GetUtilization>,
     get_fan_speed: Option<GetNumber>,
@@ -60,150 +90,539 @@ pub struct Nvml {
     _library: Library,
 }
 
-impl fmt::Debug for Nvml {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Nvml").finish_non_exhaustive()
+struct Card {
+    gpu: Gpu,
+    handle: Handle,
+}
+
+struct Busy {
+    index: u32,
+    name: String,
+    since: Instant,
+    rested: bool,
+}
+
+struct Shared {
+    lists_asked: u64,
+    lists_done: u64,
+    close: Option<u64>,
+    gpus: Vec<Gpu>,
+    handed: Vec<Gpu>,
+    changed: bool,
+    listing_since: Option<Instant>,
+    wanted: Vec<(u32, Reading)>,
+    asked: u64,
+    done: u64,
+    values: BTreeMap<(u32, Reading), (i32, Instant)>,
+    reading: Option<Busy>,
+    resting: BTreeMap<u32, (Instant, u32)>,
+    stalled: Vec<(String, u64)>,
+}
+
+static LINK: (Mutex<Shared>, Condvar) = (
+    Mutex::new(Shared {
+        lists_asked: 0,
+        lists_done: 0,
+        close: None,
+        gpus: Vec::new(),
+        handed: Vec::new(),
+        changed: false,
+        listing_since: None,
+        wanted: Vec::new(),
+        asked: 0,
+        done: 0,
+        values: BTreeMap::new(),
+        reading: None,
+        resting: BTreeMap::new(),
+        stalled: Vec::new(),
+    }),
+    Condvar::new(),
+);
+static STARTED: OnceLock<bool> = OnceLock::new();
+
+fn lock() -> MutexGuard<'static, Shared> {
+    LINK.0.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn wait_until(
+    mut shared: MutexGuard<'static, Shared>,
+    until: Instant,
+    done: impl Fn(&Shared) -> bool,
+) -> MutexGuard<'static, Shared> {
+    while !done(&shared) {
+        let now = Instant::now();
+        if now >= until {
+            break;
+        }
+        shared = LINK
+            .1
+            .wait_timeout(shared, until - now)
+            .map_or_else(|poisoned| poisoned.into_inner().0, |(shared, _)| shared);
+    }
+    shared
+}
+
+fn start() -> bool {
+    *STARTED.get_or_init(|| {
+        thread::Builder::new()
+            .name("nvidia".to_string())
+            .spawn(serve)
+            .is_ok()
+    })
+}
+
+fn running() -> bool {
+    STARTED.get().copied().unwrap_or(false)
+}
+
+fn stuck(shared: &Shared, now: Instant) -> bool {
+    let late = |since: Instant| now.saturating_duration_since(since) > READ_DEADLINE;
+    shared
+        .reading
+        .as_ref()
+        .is_some_and(|busy| busy.rested || late(busy.since))
+        || shared.listing_since.is_some_and(late)
+}
+
+fn unnamed(index: u32) -> String {
+    // i18n: what a graphics card is called that gives no name; {0} is its number
+    trf("NVIDIA GPU {0}", &[&index])
+}
+
+pub struct Listing {
+    asked: Option<u64>,
+    until: Instant,
+}
+
+pub fn list(wait: Duration) -> Listing {
+    let now = Instant::now();
+    if !start() {
+        return Listing {
+            asked: None,
+            until: now,
+        };
+    }
+    let mut shared = lock();
+    let stuck = shared.lists_done < shared.lists_asked || stuck(&shared, now);
+    shared.lists_asked += 1;
+    LINK.1.notify_all();
+    Listing {
+        asked: Some(shared.lists_asked),
+        until: if stuck { now } else { now + wait },
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct Gpu {
-    pub index: u32,
-    pub name: String,
-    handle: Handle,
-    nvml: Rc<Nvml>,
+impl Listing {
+    pub fn gpus(self) -> Vec<Gpu> {
+        let Some(asked) = self.asked else {
+            return Vec::new();
+        };
+        let mut shared = wait_until(lock(), self.until, |shared| shared.lists_done >= asked);
+        shared.handed = shared.gpus.clone();
+        shared.changed = false;
+        shared.handed.clone()
+    }
 }
 
-pub fn gpus() -> Vec<Gpu> {
-    load().unwrap_or_default()
+pub fn close() {
+    if !running() {
+        return;
+    }
+    let mut shared = lock();
+    shared.close = Some(shared.lists_asked);
+    shared.handed.clear();
+    LINK.1.notify_all();
 }
 
-fn load() -> Option<Vec<Gpu>> {
-    // SAFETY: loading NVIDIA's library runs its initialisers, which is what
-    // every program using NVML does. The signatures below are those of
-    // nvml.h; each function is called with valid pointers of the stated type.
-    unsafe {
-        let library = Library::new(LIBRARY_NAME).ok()?;
-        let init: unsafe extern "C" fn() -> c_int = *library.get(b"nvmlInit_v2\0").ok()?;
-        let shutdown: Shutdown = *library.get(b"nvmlShutdown\0").ok()?;
-        let get_count: unsafe extern "C" fn(*mut c_uint) -> c_int =
-            *library.get(b"nvmlDeviceGetCount_v2\0").ok()?;
-        let get_handle: unsafe extern "C" fn(c_uint, *mut Handle) -> c_int =
-            *library.get(b"nvmlDeviceGetHandleByIndex_v2\0").ok()?;
-        let get_name: unsafe extern "C" fn(Handle, *mut c_char, c_uint) -> c_int =
-            *library.get(b"nvmlDeviceGetName\0").ok()?;
-        let get_temperature: GetTemperature = *library.get(b"nvmlDeviceGetTemperature\0").ok()?;
-        let get_utilization = library
-            .get::<GetUtilization>(b"nvmlDeviceGetUtilizationRates\0")
-            .ok()
-            .map(|function| *function);
-        let get_fan_speed = library
-            .get::<GetNumber>(b"nvmlDeviceGetFanSpeed\0")
-            .ok()
-            .map(|function| *function);
-        let get_power_usage = library
-            .get::<GetNumber>(b"nvmlDeviceGetPowerUsage\0")
-            .ok()
-            .map(|function| *function);
-        let get_clock = library
-            .get::<GetClock>(b"nvmlDeviceGetClockInfo\0")
-            .ok()
-            .map(|function| *function);
-        let get_memory = library
-            .get::<GetMemory>(b"nvmlDeviceGetMemoryInfo\0")
-            .ok()
-            .map(|function| *function);
+pub fn forget() {
+    if running() {
+        lock().values.clear();
+    }
+}
 
-        if init() != SUCCESS {
-            return None;
+pub fn ask(wanted: &[(u32, Reading)]) -> Option<u64> {
+    if wanted.is_empty() || !running() {
+        return None;
+    }
+    let mut shared = lock();
+    if shared.wanted != wanted {
+        shared.wanted = wanted.to_vec();
+    }
+    shared.asked += 1;
+    LINK.1.notify_all();
+    Some(shared.asked)
+}
+
+#[derive(Default)]
+pub struct Values {
+    values: BTreeMap<(u32, Reading), (i32, Instant)>,
+    pub stalled: Vec<(String, u64)>,
+    pub changed: bool,
+}
+
+impl Values {
+    pub fn get(&self, index: u32, reading: Reading) -> Option<(i32, Instant)> {
+        self.values.get(&(index, reading)).copied()
+    }
+}
+
+pub fn take(asked: Option<u64>, until: Instant) -> Values {
+    if !running() {
+        return Values::default();
+    }
+    let mut shared = lock();
+    if let Some(asked) = asked
+        && !stuck(&shared, Instant::now())
+    {
+        shared = wait_until(shared, until, |shared| shared.done >= asked);
+    }
+    let now = Instant::now();
+    let late = shared.reading.as_mut().and_then(|busy| {
+        let late = !busy.rested && now.saturating_duration_since(busy.since) > READ_DEADLINE;
+        busy.rested |= late;
+        late.then(|| (busy.index, busy.name.clone()))
+    });
+    if let Some((index, name)) = late {
+        rest(&mut shared, index, name, now);
+    }
+    Values {
+        values: shared.values.clone(),
+        stalled: std::mem::take(&mut shared.stalled),
+        changed: std::mem::take(&mut shared.changed),
+    }
+}
+
+pub fn read_one(index: u32, reading: Reading) -> io::Result<i32> {
+    let asked = ask(&[(index, reading)])
+        .ok_or_else(|| io::Error::other("the NVIDIA library is not loaded"))?;
+    take(Some(asked), Instant::now() + READ_DEADLINE)
+        .get(index, reading)
+        .map(|(value, _)| value)
+        .ok_or_else(|| io::Error::other("the graphics card gave no value in time"))
+}
+
+fn rest(shared: &mut Shared, index: u32, name: String, now: Instant) {
+    let timeouts = shared
+        .resting
+        .get(&index)
+        .map_or(0, |(_, timeouts)| *timeouts)
+        + 1;
+    let pause = rest_for(timeouts);
+    shared.resting.insert(index, (now + pause, timeouts));
+    shared.values.retain(|(card, _), _| *card != index);
+    shared.stalled.push((name, pause.as_secs()));
+}
+
+fn serve() {
+    let mut nvml: Option<Nvml> = None;
+    let mut cards: Vec<Card> = Vec::new();
+    let (mut listed, mut done) = (0, 0);
+    loop {
+        let (list, round, close) = {
+            let mut shared = lock();
+            while shared.close.is_none() && shared.lists_asked == listed && shared.asked == done {
+                shared = LINK.1.wait(shared).unwrap_or_else(PoisonError::into_inner);
+            }
+            let close = shared.close.take();
+            if let Some(upto) = close {
+                shared.gpus.clear();
+                shared.values.clear();
+                shared.resting.clear();
+                shared.changed = false;
+                shared.lists_done = shared.lists_done.max(upto);
+                listed = listed.max(upto);
+                LINK.1.notify_all();
+            }
+            (shared.lists_asked, shared.asked, close.is_some())
+        };
+        if close {
+            cards.clear();
+            nvml = None;
+            continue;
         }
-        let nvml = Rc::new(Nvml {
-            shutdown,
-            get_temperature,
-            get_utilization,
-            get_fan_speed,
-            get_power_usage,
-            get_clock,
-            get_memory,
-            _library: library,
+        if list != listed {
+            lock().listing_since = Some(Instant::now());
+            if nvml.is_none() {
+                nvml = Nvml::load();
+            }
+            let found = nvml
+                .as_ref()
+                .and_then(list_cards)
+                .filter(|found| !found.is_empty());
+            if found.is_none() {
+                nvml = None;
+            }
+            cards = found.unwrap_or_default();
+            let gpus: Vec<Gpu> = cards.iter().map(|card| card.gpu.clone()).collect();
+            let mut shared = lock();
+            shared.listing_since = None;
+            shared.changed = gpus != shared.handed;
+            shared
+                .values
+                .retain(|(index, _), _| gpus.iter().any(|gpu| gpu.index == *index));
+            shared.gpus = gpus;
+            shared.lists_done = list;
+            listed = list;
+            LINK.1.notify_all();
+        }
+        if round != done {
+            if let Some(nvml) = &nvml {
+                read_round(nvml, &cards);
+            }
+            let mut shared = lock();
+            shared.done = round;
+            done = round;
+            LINK.1.notify_all();
+        }
+    }
+}
+
+fn list_cards(nvml: &Nvml) -> Option<Vec<Card>> {
+    let mut cards = Vec::new();
+    for (index, handle, name) in nvml.cards()? {
+        let (mut readings, probe) = {
+            let mut shared = lock();
+            let now = Instant::now();
+            let known = shared
+                .gpus
+                .iter()
+                .find(|gpu| gpu.index == index && gpu.name == name)
+                .map(|gpu| gpu.readings.clone())
+                .unwrap_or_default();
+            let resting = shared
+                .resting
+                .get(&index)
+                .is_some_and(|(until, _)| *until > now);
+            let probe = !resting && known.len() < READINGS.len();
+            if probe {
+                shared.reading = Some(Busy {
+                    index,
+                    name: name.clone(),
+                    since: now,
+                    rested: false,
+                });
+            }
+            (known, probe)
+        };
+        if probe {
+            let started = Instant::now();
+            let found: Vec<Reading> = READINGS
+                .into_iter()
+                .filter(|reading| !readings.contains(reading))
+                .filter(|reading| nvml.read(handle, *reading).is_ok())
+                .collect();
+            let took = started.elapsed();
+            let mut shared = lock();
+            let rested = shared.reading.take().is_some_and(|busy| busy.rested);
+            if !rested && took > READ_DEADLINE {
+                rest(&mut shared, index, name.clone(), Instant::now());
+            }
+            readings.extend(found);
+            readings.sort_unstable();
+        }
+        cards.push(Card {
+            gpu: Gpu {
+                index,
+                name,
+                readings,
+            },
+            handle,
         });
+    }
+    Some(cards)
+}
 
+fn read_round(nvml: &Nvml, cards: &[Card]) {
+    for card in cards {
+        let index = card.gpu.index;
+        let wanted: Vec<Reading> = {
+            let mut shared = lock();
+            let now = Instant::now();
+            if shared
+                .resting
+                .get(&index)
+                .is_some_and(|(until, _)| *until > now)
+            {
+                shared.values.retain(|(card, _), _| *card != index);
+                continue;
+            }
+            let wanted: Vec<Reading> = shared
+                .wanted
+                .iter()
+                .filter(|(card, _)| *card == index)
+                .map(|(_, reading)| *reading)
+                .collect();
+            if wanted.is_empty() {
+                continue;
+            }
+            shared.reading = Some(Busy {
+                index,
+                name: card.gpu.name.clone(),
+                since: now,
+                rested: false,
+            });
+            wanted
+        };
+        let started = Instant::now();
+        let read: Vec<(Reading, io::Result<i32>)> = wanted
+            .into_iter()
+            .map(|reading| (reading, nvml.read(card.handle, reading)))
+            .collect();
+        let took = started.elapsed();
+        let mut shared = lock();
+        if shared.reading.take().is_some_and(|busy| busy.rested) {
+            continue;
+        }
+        let at = Instant::now();
+        if took > READ_DEADLINE {
+            rest(&mut shared, index, card.gpu.name.clone(), at);
+            continue;
+        }
+        shared.resting.remove(&index);
+        for (reading, value) in read {
+            match value {
+                Ok(value) => {
+                    shared.values.insert((index, reading), (value, at));
+                }
+                Err(_) => {
+                    shared.values.remove(&(index, reading));
+                }
+            }
+        }
+    }
+}
+
+impl Nvml {
+    fn load() -> Option<Self> {
+        // SAFETY: loading NVIDIA's library runs its initialisers, which is what
+        // every program using NVML does. The signatures below are those of
+        // nvml.h. Only the thread that loads it calls it.
+        unsafe {
+            let library = Library::new(LIBRARY_NAME).ok()?;
+            let init: Init = *library.get(b"nvmlInit_v2\0").ok()?;
+            let shutdown: Shutdown = *library.get(b"nvmlShutdown\0").ok()?;
+            let get_count: GetCount = *library.get(b"nvmlDeviceGetCount_v2\0").ok()?;
+            let get_handle: GetHandle = *library.get(b"nvmlDeviceGetHandleByIndex_v2\0").ok()?;
+            let get_name: GetName = *library.get(b"nvmlDeviceGetName\0").ok()?;
+            let get_temperature: GetTemperature =
+                *library.get(b"nvmlDeviceGetTemperature\0").ok()?;
+            let get_utilization = library
+                .get::<GetUtilization>(b"nvmlDeviceGetUtilizationRates\0")
+                .ok()
+                .map(|function| *function);
+            let get_fan_speed = library
+                .get::<GetNumber>(b"nvmlDeviceGetFanSpeed\0")
+                .ok()
+                .map(|function| *function);
+            let get_power_usage = library
+                .get::<GetNumber>(b"nvmlDeviceGetPowerUsage\0")
+                .ok()
+                .map(|function| *function);
+            let get_clock = library
+                .get::<GetClock>(b"nvmlDeviceGetClockInfo\0")
+                .ok()
+                .map(|function| *function);
+            let get_memory = library
+                .get::<GetMemory>(b"nvmlDeviceGetMemoryInfo\0")
+                .ok()
+                .map(|function| *function);
+            if init() != SUCCESS {
+                return None;
+            }
+            Some(Self {
+                shutdown,
+                get_count,
+                get_handle,
+                get_name,
+                get_temperature,
+                get_utilization,
+                get_fan_speed,
+                get_power_usage,
+                get_clock,
+                get_memory,
+                _library: library,
+            })
+        }
+    }
+
+    fn cards(&self) -> Option<Vec<(u32, Handle, String)>> {
         let mut count: c_uint = 0;
-        if get_count(&mut count) != SUCCESS {
+        // SAFETY: the library is loaded and initialised while `self` lives;
+        // every pointer passed is to a live value of the type nvml.h states.
+        if unsafe { (self.get_count)(&mut count) } != SUCCESS {
             return None;
         }
-        let mut gpus = Vec::new();
+        let mut cards = Vec::new();
         for index in 0..count {
             let mut handle: Handle = std::ptr::null_mut();
-            if get_handle(index, &mut handle) != SUCCESS {
+            // SAFETY: as above; `handle` is written by the call.
+            if unsafe { (self.get_handle)(index, &mut handle) } != SUCCESS {
                 continue;
             }
             let mut buffer = [0 as c_char; NAME_BUFFER_LEN];
-            let name =
-                if get_name(handle, buffer.as_mut_ptr(), NAME_BUFFER_LEN as c_uint) == SUCCESS {
+            // SAFETY: as above; the buffer holds NAME_BUFFER_LEN bytes, and its
+            // last byte is set to 0 before it is read as a C string.
+            let name = unsafe {
+                if (self.get_name)(handle, buffer.as_mut_ptr(), NAME_BUFFER_LEN as c_uint)
+                    == SUCCESS
+                {
                     buffer[NAME_BUFFER_LEN - 1] = 0;
-                    CStr::from_ptr(buffer.as_ptr())
-                        .to_string_lossy()
-                        .into_owned()
+                    Some(
+                        CStr::from_ptr(buffer.as_ptr())
+                            .to_string_lossy()
+                            .into_owned(),
+                    )
                 } else {
-                    // i18n: what a graphics card is called that gives no name; {0} is its number
-                    trf("NVIDIA GPU {0}", &[&index])
-                };
-            gpus.push(Gpu {
-                index,
-                name,
-                handle,
-                nvml: Rc::clone(&nvml),
-            });
+                    None
+                }
+            };
+            cards.push((index, handle, name.unwrap_or_else(|| unnamed(index))));
         }
-        Some(gpus)
+        Some(cards)
     }
-}
 
-impl Gpu {
-    pub fn read(&self, reading: Reading) -> io::Result<i32> {
+    fn read(&self, handle: Handle, reading: Reading) -> io::Result<i32> {
         let missing = || io::Error::other("this NVIDIA library cannot report that");
         let mut number: c_uint = 0;
-        // SAFETY: the handle came from this library instance, which `nvml`
+        // SAFETY: the handle came from this library instance, which `self`
         // keeps loaded and initialised; every pointer passed is to a live
         // value of the type nvml.h states for the call.
         let (result, hundredths) = unsafe {
             match reading {
                 Reading::Temperature => {
-                    let result =
-                        (self.nvml.get_temperature)(self.handle, TEMPERATURE_GPU, &mut number);
+                    let result = (self.get_temperature)(handle, TEMPERATURE_GPU, &mut number);
                     (result, number.min(300) * 100)
                 }
                 Reading::Load => {
-                    let function = self.nvml.get_utilization.ok_or_else(missing)?;
+                    let function = self.get_utilization.ok_or_else(missing)?;
                     let mut utilization = Utilization::default();
-                    let result = function(self.handle, &mut utilization);
+                    let result = function(handle, &mut utilization);
                     (result, utilization.gpu.min(100) * 100)
                 }
                 Reading::Fan => {
-                    let function = self.nvml.get_fan_speed.ok_or_else(missing)?;
-                    let result = function(self.handle, &mut number);
+                    let function = self.get_fan_speed.ok_or_else(missing)?;
+                    let result = function(handle, &mut number);
                     (result, number.min(200) * 100)
                 }
                 Reading::Power => {
-                    let function = self.nvml.get_power_usage.ok_or_else(missing)?;
-                    let result = function(self.handle, &mut number);
+                    let function = self.get_power_usage.ok_or_else(missing)?;
+                    let result = function(handle, &mut number);
                     (result, number.min(10_000_000) / 10)
                 }
                 Reading::CoreClock | Reading::MemoryClock => {
-                    let function = self.nvml.get_clock.ok_or_else(missing)?;
+                    let function = self.get_clock.ok_or_else(missing)?;
                     let clock = if reading == Reading::CoreClock {
                         CLOCK_GRAPHICS
                     } else {
                         CLOCK_MEMORY
                     };
-                    let result = function(self.handle, clock, &mut number);
+                    let result = function(handle, clock, &mut number);
                     (result, number.min(1_000_000) * 100)
                 }
                 Reading::MemoryUsed | Reading::MemoryTotal => {
-                    let function = self.nvml.get_memory.ok_or_else(missing)?;
+                    let function = self.get_memory.ok_or_else(missing)?;
                     let mut memory = Memory::default();
-                    let result = function(self.handle, &mut memory);
+                    let result = function(handle, &mut memory);
                     let bytes = if reading == Reading::MemoryUsed {
                         memory.used
                     } else {

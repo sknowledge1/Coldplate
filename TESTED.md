@@ -151,6 +151,7 @@ The window shows their kernel readings, but no settings pages yet.
 | USB sensor chips keep their ID across replug and reboot; saved IDs of the older form are moved | 🧪 | |
 | A sensor chip slower than 0.5 s is left out and tried again later; software sensors are still sent | 🧪 | |
 | A drive whose fill takes over 0.5 s to read is left out the same way | 🧪 | Not tried with a slow drive |
+| NVIDIA readings on a thread of their own; a card slower than 0.5 s is left out the same way | 🧪 | Not tried on a card yet |
 | Sensor chips found again after waking and when chips come or go | ✅ | Come and go: `spd5118` unloaded and loaded, its chips left and came back with the same IDs. Waking: all 70 host sensors kept their IDs and read again within a second; no chip left during sleep |
 | Only the opened OCTO's kernel readings are hidden; a second OCTO's show | 🧪 | |
 | `install-udev-rule.sh --group NAME` for access without a local seat | 🧪 | Idea from liquidctl |
