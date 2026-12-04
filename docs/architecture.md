@@ -420,7 +420,7 @@ Service page, taking effect at once:
 | Processor | load (total, per core, busiest core); clocks; power from the kernel's energy counter, else `zenergy` or `amd_energy`; its sensor chips, with per-core power |
 | Graphics cards | their sensors; for NVIDIA also clocks and memory in use |
 | Memory | RAM alone and with swap: share used, GB used and available; each module's temperature |
-| Mainboard | its sensor chips |
+| Mainboard | its sensor chips; also the chips of Aqua Computer devices the kernel driver reads |
 | Drives (off by default) | file system fill; temperatures, read every second like every chip |
 | Network (off by default) | per interface: speed and data each way since up, link utilization, card chip temperature |
 | Power supplies (off by default) | chips such as `corsairpsu`, batteries |
@@ -429,7 +429,7 @@ Service page, taking effect at once:
 | Topic | How |
 |---|---|
 | hwmon chips | temperatures, fans, power, energy counters (as power), voltages and currents |
-| Flow of a QUADRO, aquaero or high flow NEXT through the kernel driver | the kernel gives it as `fanN`, in tenths of l/h under a `[dL/h]` label. A second value `…/flowN` gives it in l/h. `…/fanN` keeps the kernel's number and is listed only while a software sensor, a log, an export, the automation or an overview page uses it. The event log names each such use once per start, with the l/h value to choose |
+| Kernel readings that are no fan speed | the kernel gives them as `fanN`. Flow of a QUADRO, aquaero, high flow NEXT or LEAKSHIELD comes in tenths of l/h under a `[dL/h]` label; a second value `…/flowN` gives it in l/h. A LEAKSHIELD's pressure comes in µbar, and `…/pressure1` gives it in mbar. Its reservoir volume and fill come in ml; `…/volume4` and `…/filled5` give them as plain numbers. These three take only the kernel's label word for word, so a changed label gets no second value. Each second value is named by the label without its bracketed unit. `…/fanN` keeps the kernel's number. Except for the pressure, which software sensors do not take in mbar, it is listed only while a software sensor, a log, an export, the automation or an overview page uses it. The event log names each such use once per start, with the value to choose |
 | Error numbers | a raw value in the top 4095 of the 32-bit range is a driver's negative error number read as unsigned: no reading. A high flow NEXT gives one for its power without the external sensor |
 | IDs of USB chips | `name@usb-VID:PID-sn` and a short hash of the HID serial (`HID_UNIQ`), else `…-port` and the USB port, else the kernel's HID name. That name's counter changes with each plug-in (fan2go issue 273); CoolerControl keys hwmon devices by serial, then path, too |
 | IDs of the older form | in the settings and on overview pages, moved to the new form when exactly one chip of that name and vendor:product is there |
@@ -439,7 +439,7 @@ Service page, taking effect at once:
 | Wi-Fi utilization | from the bit rate the kernel last sent with (`crates/coldplate-engine/src/wifi.rs`, nl80211, as `iw dev <if> link` shows it). An unplugged cable has no speed and no utilization |
 | Power supplies in a configuration without that group | read with the mainboard's chips |
 | Samples | hundredths of the unit as 64-bit numbers, as Unix time in hundredths does not fit 32 bits. Lists show one decimal; counts, the time and the uptime none |
-| Folders | each value sits in the folders of its group and its hardware: the processor's model, a graphics card, a drive's model, a memory module (`DIMM #1`, by slot), a network interface or the mainboard. Two drives of one model add the kernel's name, `(nvme0n1)` |
+| Folders | each value sits in the folders of its group and its hardware: the processor's model, a graphics card, a drive's model, a memory module (`DIMM #1`, by slot), a network interface, an Aqua Computer device the kernel driver reads (`QUADRO`) or the mainboard. Two drives of one model add the kernel's name, `(nvme0n1)` |
 | Names | a chip measuring one piece of hardware names values by what they measure (`Core (Tctl/Tdie)`, `Temperature`). Mainboard chips share its folder, prefixed with the chip's name. IDs do not change with folders or names |
 | A group switched off | its values leave every list at once; readers get their fallback, other groups keep their past |
 | Drives in the Flatpak | those whose file systems the sandbox sees: the one holding the home folder, and the Flatpak installation. The Service page says so |

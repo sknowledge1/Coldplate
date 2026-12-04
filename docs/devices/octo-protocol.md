@@ -116,7 +116,7 @@ known; see `docs/devices/octo-behaviour.md`.
 | Offset | Size | Meaning | Evidence |
 |---|---|---|---|
 | `0x01` | 2 | `0x0002` on this device | seen; a structure version is **assumed**: the only value ever read |
-| `0x03` | 1 | `0x28`, unknown | open |
+| `0x03` | 1 | `0x28`, unknown. The QUADRO keeps its aquabus address at this offset ([quadro-protocol.md](quadro-protocol.md)) | open |
 | `0x06` | 2 | flow sensor pulses per litre. Coldplate takes 10 to 1000, the kernel driver's limits | seen; the limits **reported** |
 | `0x08` | 2 | flow correction factor, 0.01 %, signed | seen |
 | `0x0A` + 2n | 2 | offset of temperature sensor n (0..3), 0.01 °C, signed. Coldplate takes ±15.00 °C, the kernel driver's limits | seen for n = 0, 1, written signed; n = 2, 3 **assumed** from the position; read signed by the firmware **assumed**: never read with a negative offset in force |

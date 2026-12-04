@@ -3131,11 +3131,13 @@ msgstr ""
 
 #. fittings of the flow sensor
 #: crates/coldplate-ui/ui/sensors-page.slint
+#: crates/coldplatectl/src/quadro.rs
 msgid "Inner diameter of 7 mm or less"
 msgstr ""
 
 #. fittings of the flow sensor
 #: crates/coldplate-ui/ui/sensors-page.slint
+#: crates/coldplatectl/src/quadro.rs
 msgid "Inner diameter over 7 mm"
 msgstr ""
 
@@ -4130,6 +4132,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Note each run"
+msgstr ""
+
+#. coldplatectl quadro set, before writing; {0} is a number of flow sensor pulses per litre
+#: crates/coldplatectl/src/quadro.rs
+msgid "Note: {0} pulses per litre belongs to none of the flow sensors the Windows software offers on an OCTO. It is written all the same."
 msgstr ""
 
 #. coldplatectl quadro restore, after the line that the device keeps its aquabus address
@@ -7628,6 +7635,11 @@ msgstr ""
 msgid "Warning: output{0} goes to DC; a pump or fan that needs PWM can stop."
 msgstr ""
 
+#. printed by coldplatectl after "Sent. The LEAKSHIELD now has: …" when the pump speed or flow it reports differs from what was sent
+#: crates/coldplatectl/src/leakshield.rs
+msgid "Warning: the LEAKSHIELD does not show the values sent.\n"
+msgstr ""
+
 #. coldplatectl, before a write that changes the address; aquabus is the name of a connection between devices; {0} and {1} are addresses
 #: crates/coldplatectl/src/main.rs
 msgid "Warning: the aquabus address changes from {0} to {1}."
@@ -7644,6 +7656,7 @@ msgstr ""
 
 #. a coolant; "DP Ultra" is the name of another one
 #: crates/coldplate-ui/ui/sensors-page.slint
+#: crates/coldplatectl/src/quadro.rs
 msgid "Water"
 msgstr ""
 
@@ -8035,6 +8048,11 @@ msgstr ""
 msgid "external temperature"
 msgstr ""
 
+#. coldplatectl quadro get, the value of flow.sensor when the flow pulses per litre are the factory value
+#: crates/coldplatectl/src/quadro.rs
+msgid "factory value"
+msgstr ""
+
 #. a kind of device
 #: crates/coldplate-proto/src/devices.rs
 msgid "fan controller"
@@ -8189,6 +8207,11 @@ msgstr ""
 #. shown in place of a reading the LEAKSHIELD has not been given
 #: crates/coldplatectl/src/leakshield.rs
 msgid "no value"
+msgstr ""
+
+#. coldplatectl quadro get, the value of flow.sensor when the flow pulses per litre match no flow sensor Coldplate knows
+#: crates/coldplatectl/src/quadro.rs
+msgid "not a known sensor's rate"
 msgstr ""
 
 #. the state of the device; {0} is its serial number, {1} its firmware version
@@ -8911,6 +8934,11 @@ msgstr ""
 #. a line of the event log; {0} says where: a software sensor, a log, an export or the automation; {1} and {2} are names of values of the computer
 #: crates/coldplate-engine/src/session.rs
 msgid "{0} uses {1}, a flow in tenths of l/h read as rpm. {2} is the same flow in l/h; choose that instead."
+msgstr ""
+
+#. a line of the event log; {0} says where: a software sensor, a log, an export or the automation; {1} and {2} are names of values of the computer, such as a reservoir volume
+#: crates/coldplate-engine/src/session.rs
+msgid "{0} uses {1}, read as rpm though it is no speed. {2} is the same reading in its own unit; choose that instead."
 msgstr ""
 
 #. {0} is the name of a fan; together they name one of its values

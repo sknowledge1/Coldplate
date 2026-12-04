@@ -134,7 +134,7 @@ pub struct Session {
     sent_software: [bool; SoftwareSensor::COUNT],
     not_taken: [u8; SoftwareSensor::COUNT],
     not_taken_noted: bool,
-    flow_uses_noted: HashSet<(String, String)>,
+    old_scale_uses_noted: HashSet<(String, String)>,
     history: VecDeque<Sample>,
     save_at: Option<Instant>,
     save_owed: Option<SaveOwed>,
@@ -396,7 +396,7 @@ pub fn offered(
     let ids: Vec<String> = host.iter().map(|sensor| sensor.id.clone()).collect();
     let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
     host.retain(|sensor| {
-        crate::host::flow_of(&sensor.id, &ids).is_none()
+        crate::host::corrected_of(&sensor.id, &ids).is_none()
             || !uses_of(config, pages, &sensor.id).is_empty()
     });
 }
@@ -522,7 +522,7 @@ impl Session {
             sent_software: [false; SoftwareSensor::COUNT],
             not_taken: [0; SoftwareSensor::COUNT],
             not_taken_noted: false,
-            flow_uses_noted: HashSet::new(),
+            old_scale_uses_noted: HashSet::new(),
             config,
             config_path,
             newer_settings: None,
@@ -564,11 +564,11 @@ impl Session {
             reads: LogReads::default(),
         };
         session.remember_software_units(Instant::now());
-        session.note_flow_uses();
+        session.note_old_scale_uses();
         session
     }
 
-    fn flows_in_hardware(&self) -> Vec<(HostSensorInfo, HostSensorInfo)> {
+    fn corrected_in_hardware(&self) -> Vec<(HostSensorInfo, HostSensorInfo)> {
         let ids: Vec<&str> = self
             .hardware
             .iter()
@@ -577,32 +577,46 @@ impl Session {
         self.hardware
             .iter()
             .filter_map(|old| {
-                let flow = crate::host::flow_of(&old.id, &ids)?;
-                let flow = self.hardware.iter().find(|sensor| sensor.id == flow)?;
-                Some((old.clone(), flow.clone()))
+                let corrected = crate::host::corrected_of(&old.id, &ids)?;
+                let corrected = self.hardware.iter().find(|sensor| sensor.id == corrected)?;
+                Some((old.clone(), corrected.clone()))
             })
             .collect()
     }
 
-    fn note_flow_uses(&mut self) {
+    fn note_old_scale_uses(&mut self) {
         let pages = saved_pages(self.config_path.as_deref());
-        for (old, flow) in self.flows_in_hardware() {
+        for (old, corrected) in self.corrected_in_hardware() {
             for place in uses_of(&self.config, &pages, &old.id) {
-                if self.flow_uses_noted.insert((place.clone(), old.id.clone())) {
-                    // i18n: a line of the event log; {0} says where: a software sensor, a log, an export or the automation; {1} and {2} are names of values of the computer
-                    let line = trf(
-                        "{0} uses {1}, a flow in tenths of l/h read as rpm. {2} is the same flow in l/h; choose that instead.",
-                        &[&place, &in_quotes(&old.name), &in_quotes(&flow.name)],
-                    );
+                if self
+                    .old_scale_uses_noted
+                    .insert((place.clone(), old.id.clone()))
+                {
+                    let (old_name, corrected_name) =
+                        (in_quotes(&old.name), in_quotes(&corrected.name));
+                    let names: [&dyn std::fmt::Display; 3] = [&place, &old_name, &corrected_name];
+                    let line = if corrected.unit == Unit::LitrePerHour {
+                        // i18n: a line of the event log; {0} says where: a software sensor, a log, an export or the automation; {1} and {2} are names of values of the computer
+                        trf(
+                            "{0} uses {1}, a flow in tenths of l/h read as rpm. {2} is the same flow in l/h; choose that instead.",
+                            &names,
+                        )
+                    } else {
+                        // i18n: a line of the event log; {0} says where: a software sensor, a log, an export or the automation; {1} and {2} are names of values of the computer, such as a reservoir volume
+                        trf(
+                            "{0} uses {1}, read as rpm though it is no speed. {2} is the same reading in its own unit; choose that instead.",
+                            &names,
+                        )
+                    };
                     self.events.note(&line);
                 }
             }
         }
     }
 
-    fn unused_flow_listed(&self) -> bool {
+    fn unused_old_scale_listed(&self) -> bool {
         let pages = saved_pages(self.config_path.as_deref());
-        self.flows_in_hardware()
+        self.corrected_in_hardware()
             .iter()
             .any(|(old, _)| uses_of(&self.config, &pages, &old.id).is_empty())
     }
@@ -769,7 +783,7 @@ impl Session {
                 Err(message) => self.events.note(&message),
             }
         }
-        self.note_flow_uses();
+        self.note_old_scale_uses();
         let mut changed = self.sensors_changed();
         changed.extend(events);
         changed
@@ -950,7 +964,7 @@ impl Session {
         let previous = std::mem::replace(&mut self.config, changed);
         match self.save_config() {
             Ok(()) => {
-                self.rediscover |= self.unused_flow_listed();
+                self.rediscover |= self.unused_old_scale_listed();
                 Ok(previous)
             }
             Err(message) => {
@@ -5460,6 +5474,67 @@ mod tests {
         assert!(
             sensor("hwmon/quadro/power1").read().is_err(),
             "an error number read as unsigned feeds nothing"
+        );
+    }
+
+    #[test]
+    fn a_kernel_leakshield_reading_goes_out_in_its_unit_and_old_values_stay() {
+        let dir = tempfile::tempdir().unwrap();
+        let chip = dir.path().join("hwmon0");
+        fs::create_dir_all(&chip).unwrap();
+        for (file, text) in [
+            ("name", "leakshield\n"),
+            ("fan1_input", "-25000\n"),
+            ("fan1_label", "Pressure [ubar]\n"),
+            ("fan2_input", "2400\n"),
+            ("fan2_label", "User-Provided Pump Speed\n"),
+            ("fan3_input", "1500\n"),
+            ("fan3_label", "User-Provided Flow [dL/h]\n"),
+            ("fan4_input", "650\n"),
+            ("fan4_label", "Reservoir Volume [ml]\n"),
+            ("fan5_input", "400\n"),
+            ("fan5_label", "Reservoir Filled [ml]\n"),
+        ] {
+            fs::write(chip.join(file), text).unwrap();
+        }
+        let roots = crate::host::Roots {
+            block: dir.path().join("block"),
+            net: dir.path().join("net"),
+            board: None,
+        };
+        let sensors = crate::host::discover_in(dir.path(), &roots);
+        let sent = |id: &str| {
+            let sensor = sensors.iter().find(|sensor| sensor.id == id).unwrap();
+            software_sensor_value(sensor.read().unwrap(), sensor.unit, SensorScaling::NONE)
+        };
+        assert_eq!(
+            sent("hwmon/leakshield/flow3"),
+            SoftwareSensorValue::Flow(1500)
+        );
+        assert_eq!(
+            sent("hwmon/leakshield/fan3"),
+            SoftwareSensorValue::Rpm(1500)
+        );
+        assert_eq!(
+            sent("hwmon/leakshield/volume4"),
+            SoftwareSensorValue::Number(650)
+        );
+        assert_eq!(sent("hwmon/leakshield/fan4"), SoftwareSensorValue::Rpm(650));
+        assert_eq!(
+            sent("hwmon/leakshield/filled5"),
+            SoftwareSensorValue::Number(400)
+        );
+        assert_eq!(
+            sent("hwmon/leakshield/pressure1"),
+            SoftwareSensorValue::Number(-25)
+        );
+        assert_eq!(
+            sent("hwmon/leakshield/fan1"),
+            SoftwareSensorValue::Rpm(-25000)
+        );
+        assert_eq!(
+            sent("hwmon/leakshield/fan2"),
+            SoftwareSensorValue::Rpm(2400)
         );
     }
 

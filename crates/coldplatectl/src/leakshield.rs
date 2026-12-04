@@ -254,6 +254,14 @@ fn feed(rpm: Option<u16>, flow_lph: Option<f64>, seconds: u32, force: bool) -> C
                 &[&pump_text(&status), &flow_text(&status)]
             )
         ))?;
+        let shown = rpm.is_none_or(|rpm| status.pump_rpm == Some(rpm))
+            && flow.is_none_or(|flow| status.flow_decilitres_per_hour == Some(flow));
+        if !shown {
+            // i18n: printed by coldplatectl after "Sent. The LEAKSHIELD now has: …" when the pump speed or flow it reports differs from what was sent
+            print(&tr(
+                "Warning: the LEAKSHIELD does not show the values sent.\n",
+            ))?;
+        }
         if Instant::now() + FEED_INTERVAL > until {
             // i18n: printed by coldplatectl after the last packet of a feed
             return print(&tr("The LEAKSHIELD keeps a value for about 5 minutes.\n"));

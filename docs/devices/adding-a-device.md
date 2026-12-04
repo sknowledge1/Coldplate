@@ -84,7 +84,7 @@ what you built to `TESTED.md`: ✅ if tried on the device, 🧪 if not.
 |---|---|---|
 | VISION (`f00c`) | input report `0x01`; five temperatures from `0x34`, 0.01 °C; byte order unclear | visioncli (no licence, facts only) |
 | aquaero 4 (`f0b0`) | one interface; 552-byte status on interrupt endpoint `0x81`; 376-byte output report, byte 0 selects RAM (103) or a profile (107) | aerotools (GPL-3.0), descriptors from a real device |
-| aquastream ULTIMATE (`f00b`) | status report `0x01`, big-endian: temperatures from `0x2D`; flow `0x37`; pump voltage `0x3D`; fan block at `0x41` (current +0, voltage +2, power +4, speed +6); pump speed `0x51`, current `0x53`, power `0x55`; pressure `0x57` | kernel driver |
+| aquastream ULTIMATE (`f00b`) | status report `0x01`, big-endian: temperatures from `0x2D`; flow `0x37`; pump voltage `0x3D`; fan block at `0x41` (current +0, voltage +2, power +4, speed +6); pump speed `0x51`, current `0x53`, power `0x55`; pressure `0x57`. The kernel driver shows pressure as `fan3_input` "Pressure [mbar]" and flow as `fan4_input` "Flow speed [dL/h]", both as sent; whether the pressure is in mbar is **open** | kernel driver |
 | LEAKSHIELD (`f014`) | `docs/devices/leakshield-protocol.md` | |
 
 ## Safety

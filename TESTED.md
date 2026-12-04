@@ -80,6 +80,7 @@ The window shows their kernel readings, but no settings pages yet.
 | QUADRO refuses settings and names reports of a structure version other than 3 | 🧪 | | acm-quadro |
 | QUADRO names: `get` and `dump` read them; `name` writes, reads back and saves | 🧪 | acm-quadro wrote names on firmware 1034 | aquacontrol (stefanriegel), acm-quadro |
 | QUADRO flow pulses per litre limited to 10–1000 | 🧪 | | kernel driver |
+| QUADRO `get` names the flow sensor a pulse rate belongs to; `set` notes a rate of no sensor in the table, and writes it | 🧪 | The table is the OCTO's; that a QUADRO's rates match is assumed | |
 | QUADRO `restore` refuses a file's new out-of-range pulses or offsets; values the device holds are kept | 🧪 | | kernel driver |
 | QUADRO `restore` keeps the device's aquabus address; `--file-address` writes the file's; `get` shows the address byte | 🧪 | | kernel driver repository, leoratte |
 | QUADRO `restore --apply` needs `--unknown-bytes` for bytes Coldplate does not know, unless the file is the device's own dump | 🧪 | "Own": the `input-01.bin` beside it holds the device's serial number | |
@@ -106,10 +107,11 @@ The window shows their kernel readings, but no settings pages yet.
 | aquaero `speed` sets an output's power directly; `--unrecorded` for every value, `--force` below 100 % | 🧪 | Whether a held speed lasts after a restart is open | pyaquaero |
 | VISION (`0c70:f00c`) and aquaero 4 (`0c70:f0b0`) recognised by USB ID | 🧪 | | visioncli, aerotools |
 | LEAKSHIELD `status`: firmware version, pressure, its limits and changes, two temperatures, the pump speed and flow sent, the reservoir | 🧪 | Firmware offset taken from the kernel driver | kernel driver, lnleakshield |
-| LEAKSHIELD `feed` sends pump speed and flow to bulk endpoint 2; refused when the device lists none, or for `--rpm` below 1000 without `--force` | 🧪 | | kernel driver repository, aquacomputer_leakshield-update |
+| LEAKSHIELD `feed` sends pump speed and flow to bulk endpoint 2; refused when the device lists none, or for `--rpm` below 1000 without `--force`; warns when the status report does not show the values sent | 🧪 | | kernel driver repository, aquacomputer_leakshield-update |
 | LEAKSHIELD `feed` listens first: refused on firmware version 1, no status report or a short one; another number below 1000 only warns | 🧪 | | kernel driver |
-| aquaero, LEAKSHIELD and others: the kernel's readings in the window | 🧪 | Never tried with the real device | |
+| aquaero, LEAKSHIELD and others: the kernel's readings in the window, in a folder named after the device | 🧪 | Never tried with the real device | |
 | QUADRO, aquaero and high flow NEXT flow from the kernel also in l/h, as `…/flowN`; the old `…/fanN` listed only while something uses it | 🧪 | Never tried with the real device | kernel driver |
+| LEAKSHIELD readings from the kernel also in their units: pressure in mbar, flow sent in l/h, reservoir in ml as a plain number; the old flow and reservoir `…/fanN` listed only while something uses it | 🧪 | Never tried with the real device | kernel driver |
 | high flow NEXT power from the kernel without the external sensor: no reading, where it was 4294.97 W | 🧪 | Never tried with the real device | aqdctl |
 | Settings pages in the window for these devices | 🚧 | The service handles one OCTO for now | |
 

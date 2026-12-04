@@ -25,7 +25,7 @@ Ideas taken without their code:
 | Idea | From |
 |---|---|
 | Protected channels: `coldplatectl` asks for `--force` before changing a pump | aqdctl |
-| Sleep handling, and the alarm delay after waking | aquacontrol |
+| Sleep handling, and the alarm delay after waking | aquacontrol (raffaele-90) |
 | One-click udev rule install | open-aqua |
 | Group access in the udev rule for computers without a local seat | [liquidctl](https://github.com/liquidctl/liquidctl) |
 | Stable IDs for USB sensor chips from the HID serial; a read deadline that sets a stuck chip aside | [CoolerControl](https://gitlab.com/coolercontrol/coolercontrol) |

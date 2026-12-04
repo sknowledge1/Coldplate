@@ -5,7 +5,7 @@ been connected to one. The facts come from other projects:
 
 | Source | Licence | What |
 |---|---|---|
-| the kernel's `aquacomputer_d5next` driver | GPL-2.0-or-later | status report layout, the choice of interface |
+| the kernel's `aquacomputer_d5next` driver | GPL-2.0-or-later | status report layout, the choice of interface, the values it shows |
 | [aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon), the out-of-tree driver | GPL-2.0-or-later | the feed packet |
 | [lnleakshield](https://github.com/looncraz/lnleakshield) | none, so facts only | report length, pressure and volume change; read from its author's device |
 | [aquacomputer_leakshield-update](https://github.com/alexth4ef9/aquacomputer_leakshield-update) | MIT | how often a feed is sent |
@@ -23,6 +23,7 @@ byte.
 | `coldplatectl leakshield feed --rpm N --flow L` | listens for one status report, then sends the feed packet, once or every 10 s |
 | `feed` refuses when | `--rpm` is below 1000 without `--force`, no status report comes, it is too short, or it shows firmware version 1 |
 | `feed` only warns when | the firmware version is another number below 1000: offset 13 is not confirmed on a LEAKSHIELD |
+| `feed` warns after a packet when | the status report 1.5 s later does not show the pump speed or flow sent. It keeps sending |
 
 The service and the window do not use it.
 
@@ -36,20 +37,20 @@ same.
 
 Interrupt IN, 820 bytes (lnleakshield). The kernel needs at least 315.
 
-| Offset | Size | Meaning | Source |
-|---|---|---|---|
-| 3 | 4 | serial number | kernel |
-| 13 | 2 | firmware version | kernel |
-| 101 | 2 | pump speed the computer sent, rpm; `0x7FFF` = none | kernel |
-| 111 | 2 | flow the computer sent, 0.1 l/h; `0x7FFF` = none | kernel |
-| 265 | 2 | temperature 1, 0.01 °C | kernel |
-| 285 | 2 | pressure, corrected for air pressure, 0.1 mbar, signed | both |
-| 287 | 2 | temperature 2, 0.01 °C | both |
-| 291, 293, 295 | 2 each | pressure minimum, target, maximum, 0.1 mbar | kernel |
-| 305 | 2 | pressure change, 0.1 mbar/min, signed | lnleakshield |
-| 307 | 2 | volume change, ml/h, signed | lnleakshield |
-| 311 | 2 | reservoir filled, ml | both |
-| 313 | 2 | reservoir volume, ml | both |
+| Offset | Size | Meaning | Source | Kernel driver |
+|---|---|---|---|---|
+| 3 | 4 | serial number | kernel | |
+| 13 | 2 | firmware version | kernel | |
+| 101 | 2 | pump speed the computer sent, rpm; `0x7FFF` = none | kernel | `fan2_input` "User-Provided Pump Speed", as sent; no data for `0x7FFF` |
+| 111 | 2 | flow the computer sent, 0.1 l/h; `0x7FFF` = none | kernel | `fan3_input` "User-Provided Flow [dL/h]", as sent; no data for `0x7FFF` |
+| 265 | 2 | temperature 1, 0.01 °C | kernel | `temp1_input`, × 10 (m°C) |
+| 285 | 2 | pressure, corrected for air pressure, 0.1 mbar, signed | both | `fan1_input` "Pressure [ubar]", × 100: µbar, as the label says; signed |
+| 287 | 2 | temperature 2, 0.01 °C | both | `temp2_input`, × 10 (m°C) |
+| 291, 293, 295 | 2 each | pressure minimum, target, maximum, 0.1 mbar | kernel | `fan1_min`, `fan1_target`, `fan1_max`, × 100 (µbar) |
+| 305 | 2 | pressure change, 0.1 mbar/min, signed | lnleakshield | |
+| 307 | 2 | volume change, ml/h, signed | lnleakshield | |
+| 311 | 2 | reservoir filled, ml | both | `fan5_input` "Reservoir Filled [ml]", as sent |
+| 313 | 2 | reservoir volume, ml | both | `fan4_input` "Reservoir Volume [ml]", as sent |
 
 The kernel reads minimum, target and maximum unsigned. Coldplate reads them
 signed: the two agree below 3276.7 mbar.
@@ -74,6 +75,7 @@ them as USB bulk OUT to endpoint 2, not through hidraw. 51 bytes:
 |---|---|
 | A value sent as `0x7FFF` means none; the device keeps the last real one for 5 minutes | out-of-tree driver |
 | aquacomputer_leakshield-update sends pump speed and flow alternately every 10 s | its script |
+| The unit bytes `0x03` and `0x0C` differ from the OCTO's for a packet of the same shape: 4 for rpm, 6 for 0.1 l/h (**seen**, [octo-protocol.md](octo-protocol.md)). Which the LEAKSHIELD reads is **open** | out-of-tree driver |
 
 The checksum includes byte 0, unlike the OCTO's reports. Neither source
 names the USB interface that holds endpoint 2. Coldplate looks it up in the

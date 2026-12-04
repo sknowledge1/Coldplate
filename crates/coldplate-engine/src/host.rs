@@ -238,8 +238,34 @@ const HWMON_KINDS: [(&str, Unit, i64, i64); 6] = [
     ("curr", Unit::Ampere, 1, 10),
 ];
 
-const FLOW_IN_TENTHS: [&str; 3] = ["quadro", "aquaero", "highflownext"];
+const FLOW_IN_TENTHS: [&str; 4] = ["quadro", "aquaero", "highflownext", "leakshield"];
 const FLOW_LABEL_END: &str = "[dL/h]";
+const IN_OWN_UNITS: [(&str, &str, &str, Unit, i64, i64); 3] = [
+    (
+        "leakshield",
+        "Pressure [ubar]",
+        "pressure",
+        Unit::Millibar,
+        1,
+        10,
+    ),
+    (
+        "leakshield",
+        "Reservoir Volume [ml]",
+        "volume",
+        Unit::Number,
+        100,
+        1,
+    ),
+    (
+        "leakshield",
+        "Reservoir Filled [ml]",
+        "filled",
+        Unit::Number,
+        100,
+        1,
+    ),
+];
 const ERRNO_AS_U32: std::ops::RangeInclusive<i64> = (1 << 32) - 4095..=(1 << 32) - 1;
 
 fn text_of(path: &Path) -> Option<String> {
@@ -1132,12 +1158,24 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
             text_of(&chip.join("device/model"))
                 .or_else(|| text_of(&chip.join("device/product_name")))
         };
+        let cooling = device_path
+            .as_deref()
+            .and_then(Path::file_name)
+            .and_then(|device| device.to_str())
+            .and_then(usb_hid_parts)
+            .filter(|(vendor, _)| {
+                u16::from_str_radix(vendor, 16) == Ok(coldplate_proto::devices::USB_VENDOR_ID)
+            })
+            .and_then(|(_, product)| u16::from_str_radix(product, 16).ok())
+            .and_then(coldplate_proto::devices::lookup)
+            .map(|known| known.name.to_string());
         let (hardware, own) = match (group, &interface, module) {
             (Group::Network, Some(interface), _) => (Some(interface.clone()), true),
             // i18n: a memory module, as a folder of values; {0} is its number
             (Group::Memory, _, Some(module)) => (Some(trf("DIMM #{0}", &[&(module + 1)])), true),
             (Group::Drives | Group::Graphics, _, _) => (model(), true),
             (Group::Processor, _, _) => (None, true),
+            (Group::Boards, _, _) if cooling.is_some() => (cooling, true),
             (Group::Boards, _, _) => (roots.board.clone(), false),
             _ => (None, false),
         };
@@ -1168,19 +1206,38 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                     }
                 };
                 let input = chip.join(format!("{kind}{number}_input"));
-                let flow = label
+                let corrected = label
                     .as_deref()
-                    .and_then(|label| label.strip_suffix(FLOW_LABEL_END))
-                    .filter(|_| kind == "fan" && FLOW_IN_TENTHS.contains(&name))
-                    .map(|label| HostSensor {
-                        id: format!("hwmon/{chip_id}/flow{number}"),
-                        name: format!("{name} {}", label.trim_end()),
-                        unit: Unit::LitrePerHour,
+                    .filter(|_| kind == "fan")
+                    .and_then(|label| {
+                        if let Some(words) = label
+                            .strip_suffix(FLOW_LABEL_END)
+                            .filter(|_| FLOW_IN_TENTHS.contains(&name))
+                        {
+                            return Some(("flow", words.trim_end(), Unit::LitrePerHour, 10, 1));
+                        }
+                        IN_OWN_UNITS
+                            .iter()
+                            .find(|row| row.0 == name && row.1 == label)
+                            .map(|row| {
+                                let words =
+                                    row.1.split_once(" [").map_or(row.1, |(words, _)| words);
+                                (row.2, words, row.3, row.4, row.5)
+                            })
+                    })
+                    .map(|(stem, label, unit, multiply, divide)| HostSensor {
+                        id: format!("hwmon/{chip_id}/{stem}{number}"),
+                        name: if own {
+                            label.to_string()
+                        } else {
+                            format!("{name} {label}")
+                        },
+                        unit,
                         folder: folder.clone(),
                         source: Source::Hwmon {
                             input: input.clone(),
-                            multiply: 10,
-                            divide: 1,
+                            multiply,
+                            divide,
                         },
                         group,
                         drive: drive.clone(),
@@ -1214,18 +1271,25 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                         hidraw: hidraw.clone(),
                     }),
                 });
-                sensors.extend(flow);
+                sensors.extend(corrected);
             }
         }
     }
     sensors
 }
 
-pub fn flow_of(id: &str, ids: &[&str]) -> Option<String> {
+pub fn corrected_of(id: &str, ids: &[&str]) -> Option<String> {
     let (chip, input) = id.strip_prefix("hwmon/")?.rsplit_once('/')?;
     let number = input.strip_prefix("fan")?;
-    let flow = format!("hwmon/{chip}/flow{number}");
-    ids.contains(&flow.as_str()).then_some(flow)
+    std::iter::once("flow")
+        .chain(
+            IN_OWN_UNITS
+                .iter()
+                .filter(|row| coldplate_ipc::values::offered_to_software_sensors(row.3))
+                .map(|row| row.2),
+        )
+        .map(|stem| format!("hwmon/{chip}/{stem}{number}"))
+        .find(|corrected| ids.contains(&corrected.as_str()))
 }
 
 fn inputs(chip: &Path, kind: &str) -> Vec<u32> {

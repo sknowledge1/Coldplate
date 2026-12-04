@@ -16,7 +16,7 @@ For the OCTO. What each setting does on the device is measured in
 | Controller override | Input offset, output offset and output scale, fixed or following any value. |
 | Sensors | Names, temperature offsets, flow calibration, and the computer value behind each software sensor. |
 | Alarms | Temperature, flow and fan speed, current or earlier. Outside the speed signal mode, an alarm change that would act on the signal output at once is asked about first. |
-| Profiles | The four device profiles, with names. |
+| Profiles | The four device profiles, with names. Each holds every setting of the device, sensor offsets, flow calibration, alarms and the signal output too. Fan and sensor names are not part of it. |
 | RGBpx | Twelve LED controllers dragged into place on their strips, each with effect, colours and data source; a brightness per strip. |
 | All settings | Export and import, as device backup files. |
 
@@ -201,6 +201,11 @@ desktop's shortcut settings. Where a desktop cannot be asked, bind
 `coldplate --hotkey "NAME"` or `coldplate --switch-profile N` by hand; the
 page shows the commands. Hotkeys that show desktop pages need the window
 open.
+
+| Keys from a device | What is known |
+|---|---|
+| Interfaces | Each device's interfaces are listed in its protocol page: [OCTO](devices/octo-protocol.md#interfaces), [aquaero](devices/aquaero-protocol.md#interfaces), [LEAKSHIELD](devices/leakshield-protocol.md#interfaces). A system control interface can carry the power and sleep keys. Whether a device sends any key is not known. |
+| Coldplate | It opens no keyboard or system control interface, so it neither sends nor stops such keys. The desktop's power settings decide what a power key does. |
 
 ## The Flatpak
 
