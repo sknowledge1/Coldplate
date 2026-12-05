@@ -7630,6 +7630,11 @@ msgstr ""
 msgid "The settings of {0} were copied into device profiles {1}."
 msgstr ""
 
+#. a line of the event log; {0} is a folder, {1} says what went wrong
+#: crates/coldplate-ipc/src/taking.rs
+msgid "The settings, profiles and logs in {0} are used. What is left of them where they were before cannot be removed: {1}. Each start tries again."
+msgstr ""
+
 #. why forgetting an alarm is asked about first
 #: crates/coldplate-engine/src/session.rs
 msgid "The signal output pulses when an alarm is raised. Whether it pulses when an alarm is switched back on is not known."

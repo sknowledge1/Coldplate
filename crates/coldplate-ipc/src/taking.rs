@@ -1,10 +1,12 @@
+use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Read as _};
+use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::{Component, Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::folders::{Folders, Note, Place};
+use crate::folders::{Folders, Note, Place, own_mark, sync_dir, sync_folder, write_synced};
 use crate::i18n::trf;
 
 const SETTINGS: [&str; 7] = [
@@ -26,6 +28,7 @@ pub enum Taken {
     Nothing,
     Moved { files: usize },
     Kept { folder: PathBuf, files: usize },
+    Unfinished { error: String },
 }
 
 pub trait Service {
@@ -55,6 +58,11 @@ pub fn told(taken: &Taken, shared: &Folders) -> Option<String> {
         Taken::Kept { folder, .. } => Some(trf(
             "The settings in {0} are used. The ones this installation had before were moved to {1}, unchanged.",
             &[&shared.root.display(), &folder.display()],
+        )),
+        // i18n: a line of the event log; {0} is a folder, {1} says what went wrong
+        Taken::Unfinished { error } => Some(trf(
+            "The settings, profiles and logs in {0} are used. What is left of them where they were before cannot be removed: {1}. Each start tries again.",
+            &[&shared.root.display(), error],
         )),
     }
 }
@@ -189,7 +197,7 @@ fn move_old(
                 start.missing = Some(shared.root.clone());
                 break;
             }
-        } else if !may_take || !has_old(own, shared) {
+        } else if !may_take || !to_take(own, shared) {
             break;
         } else if blocked(own, shared, service, &mut going) {
             if Instant::now() >= leave {
@@ -208,7 +216,7 @@ fn move_old(
                     }
                     break;
                 }
-                (Ok(None), _) if !late => {}
+                (Ok(None), _) if !late && has_old(own, shared) => {}
                 (Err(error), _) => {
                     start.failed = Some((shared.lock.clone(), error));
                     break;
@@ -242,7 +250,7 @@ pub fn in_the_way(may_take: bool, service: &dyn Service) -> bool {
     };
     may_take
         && !shared.missing(&own)
-        && has_old(&own, &shared)
+        && to_take(&own, &shared)
         && blocked(&own, &shared, service, &mut false)
 }
 
@@ -275,11 +283,93 @@ fn items(old: &Folders, new: &Folders) -> Vec<(PathBuf, PathBuf)> {
     items
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mark {
+    Copying { ours: bool },
+    Copied { ours: bool },
+    Earlier { ours: bool },
+    Unknown,
+}
+
+fn mark_text(old: &Folders, copied: bool) -> Vec<u8> {
+    marked_by(old, &own_mark().unwrap_or_default(), copied)
+}
+
+fn marked_by(old: &Folders, machine: &str, copied: bool) -> Vec<u8> {
+    let mut text = old.settings.as_os_str().as_bytes().to_vec();
+    text.push(b'\n');
+    text.extend_from_slice(machine.as_bytes());
+    text.extend_from_slice(if copied { b"\ncopied\n" } else { b"\n" });
+    text
+}
+
+fn mark(old: Option<&Folders>, new: &Folders) -> Option<Mark> {
+    let text = match fs::read(new.taking_file()) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
+        read => read.unwrap_or_default(),
+    };
+    let ours = |from: &[u8]| {
+        old.is_some_and(|old| mark_text(old, false).strip_suffix(b"\n") == Some(from))
+    };
+    let path = |from: &[u8]| {
+        let mut lines = from.rsplitn(2, |byte| *byte == b'\n');
+        let machine = lines.next().unwrap_or_default();
+        machine.iter().all(u8::is_ascii_alphanumeric)
+            && lines
+                .next()
+                .is_some_and(|path| path.first() == Some(&b'/') && !path.contains(&b'\n'))
+    };
+    let flatpak = crate::package::Kind::own() == Some(crate::package::Kind::Flatpak);
+    Some(match text.as_slice() {
+        b"flatpak\n" => Mark::Earlier { ours: flatpak },
+        b"appimage\n" | b"source\n" => Mark::Earlier { ours: !flatpak },
+        _ => match (text.strip_suffix(b"\ncopied\n"), text.strip_suffix(b"\n")) {
+            (Some(copied), _) if path(copied) => Mark::Copied { ours: ours(copied) },
+            (_, Some(copying)) if path(copying) => Mark::Copying {
+                ours: ours(copying),
+            },
+            _ => Mark::Unknown,
+        },
+    })
+}
+
+fn ours(mark: Option<Mark>) -> bool {
+    matches!(
+        mark,
+        Some(
+            Mark::Copying { ours: true }
+                | Mark::Copied { ours: true }
+                | Mark::Earlier { ours: true }
+        )
+    )
+}
+
+fn copied(old: &Folders, new: &Folders) -> bool {
+    old.copied_file().exists() || mark(Some(old), new) == Some(Mark::Copied { ours: true })
+}
+
+fn to_take(old: &Folders, new: &Folders) -> bool {
+    old.copied_file().exists() || has_old(old, new) || ours(mark(Some(old), new))
+}
+
+pub fn own_first(own: Option<&Folders>, new: &Folders) -> bool {
+    own.is_some_and(|own| has_old(own, new))
+        || (!own.is_some_and(|own| own.copied_file().exists())
+            && !matches!(mark(own, new), None | Some(Mark::Copied { .. })))
+}
+
 pub fn has_old(old: &Folders, new: &Folders) -> bool {
     old.settings != new.settings
+        && !copied(old, new)
         && items(old, new)
             .iter()
             .any(|(from, _)| from.symlink_metadata().is_ok())
+}
+
+fn not_from(old: &Folders, new: &Folders) -> bool {
+    items(old, new)
+        .iter()
+        .any(|(from, to)| to.symlink_metadata().is_ok() && from.symlink_metadata().is_err())
 }
 
 pub fn has_settings(folders: &Folders) -> bool {
@@ -289,19 +379,29 @@ pub fn has_settings(folders: &Folders) -> bool {
 }
 
 pub fn older_exports() -> Vec<PathBuf> {
-    let under = |data: &str| {
-        let data = PathBuf::from(std::env::var_os("HOME")?)
-            .join(data)
-            .join("coldplate");
-        Some(Folders::apart(&data, &data, &data).exports)
+    let under = |config: &str, data: &str| {
+        let home = PathBuf::from(std::env::var_os("HOME")?);
+        let data = home.join(data).join("coldplate");
+        Some(Folders::apart(
+            &home.join(config).join("coldplate"),
+            &data,
+            &data,
+        ))
     };
+    let flatpak = format!(".var/app/{}", crate::APP_ID);
     [
-        Folders::own().map(|own| own.exports),
-        under(".local/share"),
-        under(&format!(".var/app/{}/data", crate::APP_ID)),
+        Folders::own(),
+        under(".config", ".local/share"),
+        under(&format!("{flatpak}/config"), &format!("{flatpak}/data")),
     ]
     .into_iter()
     .flatten()
+    .filter(|older| {
+        !older.exports.is_dir()
+            || older.copied_file().exists()
+            || Folders::shared().is_some_and(|shared| copied(older, &shared))
+    })
+    .map(|older| older.exports)
     .collect()
 }
 
@@ -315,17 +415,49 @@ pub fn within<'a>(file: &'a Path, folder: &Path) -> Option<&'a Path> {
 pub fn brought_along(file: &Path, older: &[PathBuf], now: &Path) -> Option<PathBuf> {
     older.iter().find_map(|folder| {
         let rest = within(file, folder)?;
-        (folder.as_path() != now && !folder.is_dir()).then(|| now.join(rest))
+        (folder.as_path() != now).then(|| now.join(rest))
     })
 }
 
 pub fn take(old: &Folders, new: &Folders, kind: &str) -> io::Result<Taken> {
-    if !has_old(old, new) {
-        return Ok(Taken::Nothing);
+    let copied = old.copied_file();
+    if copied.exists() {
+        let folder = PathBuf::from(OsString::from_vec(fs::read(&copied).unwrap_or_default()));
+        let taken = if folder.is_absolute() {
+            Taken::Kept { folder, files: 0 }
+        } else {
+            Taken::Moved { files: 0 }
+        };
+        return Ok(finish(old, new, kind, Some(&copied), taken));
     }
-    let mark = new.taking_file();
-    if has_settings(new) && !mark.exists() {
-        let folder = new.root.join("kept").join(format!("{}-{kind}", stamp()));
+    let marked = mark(Some(old), new);
+    if marked == Some(Mark::Copied { ours: true }) {
+        let mark = new.taking_file();
+        return Ok(finish(
+            old,
+            new,
+            kind,
+            Some(&mark),
+            Taken::Moved { files: 0 },
+        ));
+    }
+    if !has_old(old, new) {
+        return Ok(if ours(marked) {
+            finish(old, new, kind, None, Taken::Moved { files: 0 })
+        } else {
+            Taken::Nothing
+        });
+    }
+    let keep = has_settings(new)
+        && match marked {
+            None | Some(Mark::Copied { .. } | Mark::Earlier { ours: false } | Mark::Unknown) => {
+                true
+            }
+            Some(Mark::Earlier { ours: true }) => not_from(old, new),
+            Some(Mark::Copying { .. }) => false,
+        };
+    if keep {
+        let folder = kept_folder(new, kind)?;
         let kept = Folders::under(&folder);
         let files = copy_all(&items(old, &kept), false)?;
         for pick in [
@@ -335,15 +467,121 @@ pub fn take(old: &Folders, new: &Folders, kind: &str) -> io::Result<Taken> {
         ] {
             copy_all(&[(pick(old).clone(), pick(new).clone())], true)?;
         }
-        remove_all(old, new)?;
-        return Ok(Taken::Kept { folder, files });
+        sync_up(&items(old, &kept), new);
+        sync_up(&items(old, new), new);
+        fs::create_dir_all(&old.settings)?;
+        write_synced(&copied, folder.as_os_str().as_bytes())?;
+        return Ok(finish(old, new, kind, None, Taken::Kept { folder, files }));
     }
     fs::create_dir_all(&new.root)?;
-    fs::write(&mark, format!("{kind}\n"))?;
+    let mark = new.taking_file();
+    write_synced(&mark, &mark_text(old, false))?;
     let files = copy_all(&items(old, new), false)?;
+    sync_up(&items(old, new), new);
+    write_synced(&mark, &mark_text(old, true))?;
+    Ok(finish(old, new, kind, None, Taken::Moved { files }))
+}
+
+fn finish(old: &Folders, new: &Folders, kind: &str, whole: Option<&Path>, taken: Taken) -> Taken {
+    finished(old, new, kind, whole, taken).unwrap_or_else(|error| Taken::Unfinished {
+        error: error.to_string(),
+    })
+}
+
+fn finished(
+    old: &Folders,
+    new: &Folders,
+    kind: &str,
+    whole: Option<&Path>,
+    mut taken: Taken,
+) -> io::Result<Taken> {
+    if let Some(whole) = whole
+        && let Ok(since) = fs::metadata(whole).and_then(|mark| mark.modified())
+        && let Some(newest) = items(old, new)
+            .iter()
+            .filter_map(|(from, _)| newest(from))
+            .max()
+        && (newest > since || since > SystemTime::now())
+    {
+        let folder = kept_folder(new, kind)?;
+        let kept = Folders::under(&folder);
+        let files = copy_all(&items(old, &kept), false)?;
+        sync_up(&items(old, &kept), new);
+        write_synced(whole, &fs::read(whole)?)?;
+        if newest > SystemTime::now() {
+            let _ = File::options()
+                .write(true)
+                .open(whole)
+                .and_then(|mark| mark.set_modified(newest));
+        }
+        taken = Taken::Kept { folder, files };
+    }
     remove_all(old, new)?;
-    fs::remove_file(&mark)?;
-    Ok(Taken::Moved { files })
+    if ours(mark(Some(old), new)) {
+        let mark = new.taking_file();
+        fs::remove_file(&mark).map_err(at(&mark))?;
+        sync_folder(&mark);
+    }
+    let copied = old.copied_file();
+    match fs::remove_file(&copied) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        removed => removed.map_err(at(&copied))?,
+    }
+    Ok(taken)
+}
+
+fn newest(path: &Path) -> Option<SystemTime> {
+    use std::os::unix::fs::MetadataExt as _;
+
+    let metadata = path.symlink_metadata().ok()?;
+    if metadata.is_dir() {
+        return fs::read_dir(path)
+            .ok()?
+            .filter_map(|entry| newest(&entry.ok()?.path()))
+            .max();
+    }
+    let changed = UNIX_EPOCH
+        + Duration::new(
+            u64::try_from(metadata.ctime()).ok()?,
+            u32::try_from(metadata.ctime_nsec()).ok()?,
+        );
+    Some(
+        metadata
+            .modified()
+            .map_or(changed, |written| written.max(changed)),
+    )
+}
+
+fn kept_folder(new: &Folders, kind: &str) -> io::Result<PathBuf> {
+    let kept = new.root.join("kept");
+    fs::create_dir_all(&kept)?;
+    let name = format!("{}-{kind}", stamp());
+    let mut folder = kept.join(&name);
+    for count in 2.. {
+        match fs::create_dir(&folder) {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                folder = kept.join(format!("{name}-{count}"));
+            }
+            made => return made.map(|()| folder),
+        }
+    }
+    unreachable!()
+}
+
+fn at(path: &Path) -> impl FnOnce(io::Error) -> io::Error + '_ {
+    move |error| io::Error::new(error.kind(), format!("{}: {error}", path.display()))
+}
+
+fn sync_up(items: &[(PathBuf, PathBuf)], new: &Folders) {
+    let top = new.root.parent().unwrap_or(&new.root);
+    for (_, to) in items {
+        for folder in to.ancestors().skip(1) {
+            sync_dir(folder);
+            if folder == top {
+                break;
+            }
+        }
+    }
 }
 
 fn stamp() -> String {
@@ -395,6 +633,7 @@ fn copy_tree(from: &Path, to: &Path, keep_older: bool) -> io::Result<usize> {
             let name = entry?.file_name();
             files += copy_tree(&from.join(&name), &to.join(&name), keep_older)?;
         }
+        sync_dir(to);
         return Ok(files);
     }
     if !metadata.is_file() {
@@ -449,10 +688,11 @@ fn remove_all(old: &Folders, new: &Folders) -> io::Result<()> {
             continue;
         };
         if metadata.is_dir() {
-            fs::remove_dir_all(&from)?;
+            fs::remove_dir_all(&from)
         } else {
-            fs::remove_file(&from)?;
+            fs::remove_file(&from)
         }
+        .map_err(at(&from))?;
     }
     if old.lock != new.lock {
         let _ = fs::remove_file(&old.lock);
@@ -631,6 +871,161 @@ mod tests {
             Taken::Moved { files: 4 }
         );
         assert!(!new.taking_file().exists());
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn pump_marks_written_where_a_whole_copy_came_from_go_to_kept_and_the_copy_stays() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let theirs = "[pump_outputs.TEST0001]\nfan3 = true\n";
+        let later = "[pump_outputs.TEST0001]\nfan2 = true\n";
+        for there in [None, Some(theirs)] {
+            let (base, old, new) = folders("cut");
+            if let Some(there) = there {
+                fs::create_dir_all(&new.settings).unwrap();
+                fs::write(new.engine_file(), there).unwrap();
+            }
+            let stuck = old.profiles.join("TEST0001");
+            fs::set_permissions(&stuck, fs::Permissions::from_mode(0o555)).unwrap();
+            let Taken::Unfinished { error } = take(&old, &new, "appimage").unwrap() else {
+                panic!("not cut off");
+            };
+            assert!(error.contains(&*old.profiles.to_string_lossy()), "{error}");
+            let marks = there.unwrap_or(ENGINE);
+            assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), marks);
+            assert!(!has_old(&old, &new) && !own_first(Some(&old), &new));
+            let first = fs::read_dir(new.root.join("kept")).map_or(0, Iterator::count);
+
+            thread::sleep(Duration::from_millis(50));
+            fs::write(old.engine_file(), later).unwrap();
+            let kept = || -> Vec<PathBuf> {
+                fs::read_dir(new.root.join("kept")).map_or_else(
+                    |_| Vec::new(),
+                    |folders| folders.map(|folder| folder.unwrap().path()).collect(),
+                )
+            };
+            for _ in 0..2 {
+                let again = take(&old, &new, "appimage").unwrap();
+                assert!(matches!(again, Taken::Unfinished { .. }), "{again:?}");
+                assert_eq!(kept().len(), first + 1);
+                assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), marks);
+            }
+            fs::set_permissions(&stuck, fs::Permissions::from_mode(0o755)).unwrap();
+            let last = take(&old, &new, "appimage").unwrap();
+            assert!(
+                matches!(
+                    last,
+                    Taken::Moved { files: 0 } | Taken::Kept { files: 0, .. }
+                ),
+                "{last:?}"
+            );
+            assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), marks);
+            assert!(kept().iter().any(|folder| {
+                fs::read_to_string(folder.join("settings/engine.toml"))
+                    .is_ok_and(|text| text == later)
+            }));
+            assert_eq!(kept().len(), first + 1);
+            assert!(!old.engine_file().exists() && !old.profiles.exists());
+            assert!(!old.copied_file().exists() && !new.taking_file().exists());
+            assert_eq!(take(&old, &new, "appimage").unwrap(), Taken::Nothing);
+            fs::remove_dir_all(&base).unwrap();
+        }
+    }
+
+    #[test]
+    fn pump_marks_in_the_folder_stay_in_use_beside_an_older_set_without_settings() {
+        let (base, old, new) = folders("bare");
+        fs::remove_dir_all(&old.settings).unwrap();
+        fs::create_dir_all(&new.settings).unwrap();
+        fs::write(new.engine_file(), ENGINE).unwrap();
+        let taken = take(&old, &new, "appimage").unwrap();
+        assert!(matches!(taken, Taken::Kept { .. }), "{taken:?}");
+        assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), ENGINE);
+        assert!(!has_old(&old, &new) && !own_first(Some(&old), &new));
+        assert_eq!(take(&old, &new, "appimage").unwrap(), Taken::Nothing);
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn pump_marks_of_another_installations_copy_are_never_lost_or_used_half_made() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let engine = |folders: &Folders| fs::read_to_string(folders.engine_file()).unwrap();
+        let (base, old, new) = folders("other");
+        let flatpak = Folders::apart(
+            &base.join("flatpak/config"),
+            &base.join("flatpak/data"),
+            &base.join("flatpak/state"),
+        );
+        fs::create_dir_all(&new.settings).unwrap();
+        fs::write(new.engine_file(), "[pump_outputs.TEST0001]\n").unwrap();
+        fs::write(new.taking_file(), mark_text(&old, false)).unwrap();
+        assert_eq!(take(&flatpak, &new, "flatpak").unwrap(), Taken::Nothing);
+        assert_eq!(fs::read(new.taking_file()).unwrap(), mark_text(&old, false));
+        assert!(own_first(Some(&flatpak), &new));
+        assert_eq!(
+            take(&old, &new, "appimage").unwrap(),
+            Taken::Moved { files: 4 }
+        );
+        assert_eq!(engine(&new), ENGINE);
+        assert!(!new.root.join("kept").exists() && !new.taking_file().exists());
+        fs::remove_dir_all(&base).unwrap();
+
+        let (base, old, new) = folders("whole");
+        let stuck = old.profiles.join("TEST0001");
+        fs::set_permissions(&stuck, fs::Permissions::from_mode(0o555)).unwrap();
+        let cut = take(&old, &new, "appimage").unwrap();
+        assert!(matches!(cut, Taken::Unfinished { .. }), "{cut:?}");
+        fs::create_dir_all(&flatpak.settings).unwrap();
+        fs::write(flatpak.engine_file(), LATER).unwrap();
+        let Taken::Kept { folder, .. } = take(&flatpak, &new, "flatpak").unwrap() else {
+            panic!("not kept");
+        };
+        assert_eq!(engine(&new), ENGINE);
+        assert_eq!(engine(&Folders::under(&folder)), LATER);
+        assert!(!own_first(Some(&flatpak), &new));
+        fs::set_permissions(&stuck, fs::Permissions::from_mode(0o755)).unwrap();
+        let finished = take(&old, &new, "appimage").unwrap();
+        assert_eq!(finished, Taken::Moved { files: 0 });
+        assert_eq!(engine(&new), ENGINE);
+        assert!(!new.taking_file().exists() && !old.profiles.exists());
+        fs::remove_dir_all(&base).unwrap();
+
+        let (base, old, new) = folders("synced");
+        let theirs = "[pump_outputs.OTHER001]\nfan1 = true\n";
+        let elsewhere = marked_by(&old, "0000beef", true);
+        fs::create_dir_all(&new.settings).unwrap();
+        fs::write(new.engine_file(), theirs).unwrap();
+        fs::write(new.taking_file(), &elsewhere).unwrap();
+        assert!(has_old(&old, &new) && own_first(Some(&old), &new));
+        let Taken::Kept { folder, .. } = take(&old, &new, "appimage").unwrap() else {
+            panic!("not kept");
+        };
+        assert_eq!(engine(&new), theirs);
+        assert_eq!(engine(&Folders::under(&folder)), ENGINE);
+        assert_eq!(fs::read(new.taking_file()).unwrap(), elsewhere);
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn pump_marks_of_a_set_an_earlier_build_began_to_move_are_copied_while_the_folder_is_empty() {
+        let (base, old, new) = folders("earlier");
+        fs::create_dir_all(&new.root).unwrap();
+        fs::write(new.taking_file(), "appimage\n").unwrap();
+        assert_eq!(
+            take(&old, &new, "appimage").unwrap(),
+            Taken::Moved { files: 4 }
+        );
+        assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), ENGINE);
+        assert!(!new.root.join("kept").exists() && !new.taking_file().exists());
+
+        fs::write(new.taking_file(), "appimage\n").unwrap();
+        fs::write(old.engine_file(), "").unwrap();
+        let Taken::Kept { folder, .. } = take(&old, &new, "appimage").unwrap() else {
+            panic!("not kept");
+        };
+        assert!(folder.join("settings/engine.toml").exists());
+        assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), ENGINE);
+        assert!(!new.taking_file().exists() && !has_old(&old, &new));
         fs::remove_dir_all(&base).unwrap();
     }
 
