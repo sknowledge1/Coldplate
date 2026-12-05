@@ -217,8 +217,9 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 pub const PAGE_VALUES_SINCE: u32 = 1;
+pub const FOLDER_SINCE: u32 = 2;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PageValues {

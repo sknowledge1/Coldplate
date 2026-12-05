@@ -15,6 +15,8 @@ use crate::{AppWindow, Choice};
 
 const LOOK_AGAIN: Duration = Duration::from_secs(2);
 const UNINSTALL: &str = "flatpak uninstall io.github.sknowledge1.Coldplate";
+const END_SERVICE: &str = "pkill -x -u \"$USER\" coldplated";
+const END_FLATPAK: &str = "flatpak kill io.github.sknowledge1.Coldplate";
 
 thread_local! {
     static HELD_BACK: Cell<bool> = const { Cell::new(false) };
@@ -31,6 +33,7 @@ struct State {
     folders: Option<Folders>,
     from_elsewhere: bool,
     missing: Option<PathBuf>,
+    in_the_way: bool,
     offer: Option<Folders>,
 }
 
@@ -43,14 +46,17 @@ type Shared = (
 pub fn install(
     window: &AppWindow,
     controller: &Rc<RefCell<Controller>>,
-    missing: Option<PathBuf>,
+    start: &taking::Start,
 ) -> slint::Timer {
+    let missing = start.missing.clone();
+    let in_the_way = start.in_the_way;
     let state = Rc::new(RefCell::new(State {
         look: Look::now(),
         watch: Watch::new(),
         stopped: false,
         folders: Folders::current().filter(|_| missing.is_none()),
         from_elsewhere: false,
+        in_the_way,
         offer: Folders::current().filter(|folders| {
             missing.is_none()
                 && !taking::back_file(folders).exists()
@@ -88,6 +94,21 @@ pub fn install(
         }
     });
 
+    if in_the_way {
+        std::thread::spawn(|| {
+            while crate::service_in_the_way() {
+                std::thread::sleep(LOOK_AGAIN);
+            }
+            let _ = slint::invoke_from_event_loop(|| {
+                crate::CONTROLLER.with(|slot| {
+                    if let Some(controller) = slot.borrow().as_ref() {
+                        move_again(controller);
+                    }
+                });
+            });
+        });
+    }
+
     let timer = slint::Timer::default();
     timer.start(slint::TimerMode::Repeated, LOOK_AGAIN, move || {
         let changed = {
@@ -103,6 +124,15 @@ pub fn install(
         }
     });
     timer
+}
+
+fn move_again(controller: &Rc<RefCell<Controller>>) {
+    let error = crate::start_again();
+    // i18n: {0} says what went wrong
+    controller.borrow_mut().problem(&trf(
+        "Cannot start Coldplate again: {0}. Quit and start it yourself, so it moves its settings.",
+        &[&error],
+    ));
 }
 
 fn use_here(shared: &Shared) -> bool {
@@ -183,12 +213,7 @@ fn choose(shared: &Shared, pick: fn(Kind) -> Kind) {
             .borrow_mut()
             .problem(&trf("Cannot change {0}: {1}", &[&file.display(), &error]));
     } else if own && brings_settings() {
-        let error = crate::start_again();
-        // i18n: {0} says what went wrong
-        shared.1.borrow_mut().problem(&trf(
-            "Cannot start Coldplate again: {0}. Quit and start it yourself, so it moves its settings.",
-            &[&error],
-        ));
+        move_again(&shared.1);
     }
     follow(shared);
 }
@@ -205,7 +230,7 @@ fn follow(shared: &Shared) {
     let offered = state
         .offer
         .clone()
-        .filter(|_| standing.may_take() && state.missing.is_none() && !started);
+        .filter(|_| standing.may_take() && state.missing.is_none());
     if let Some(folder) = &state.missing {
         choice.set_asking(false);
         let note = Folders::own()
@@ -238,6 +263,43 @@ fn follow(shared: &Shared) {
                 .into(),
             );
         }
+        choice.set_this_button("".into());
+        choice.set_quit_button(tr("Quit Coldplate").into());
+        choice.set_logins_button("".into());
+        choice.set_shown(true);
+        HELD_BACK.with(|held| held.set(true));
+        return;
+    }
+    if state.in_the_way {
+        choice.set_asking(false);
+        // i18n: the heading of a notice at the start
+        choice.set_heading(tr("A Coldplate Service Is Still Running").into());
+        // i18n: {0} is a folder
+        let mut text = trf(
+            "It uses the settings, profiles and logs where an older version kept them, so they cannot be moved to {0} yet. Coldplate asks it to stop and goes on by itself once it has stopped.",
+            &[&Folders::shared_root().unwrap_or_default().display()],
+        );
+        text.push(' ');
+        text.push_str(&if Kind::own() == Some(Kind::Flatpak) {
+            // i18n: {0} is a command for a terminal
+            trf(
+                "If this notice stays, run this in a terminal and start Coldplate again:\n\n{0}",
+                &[&END_FLATPAK],
+            )
+        } else if let Some(pid) = crate::service_pid() {
+            // i18n: {0} and {1} are commands for a terminal
+            trf(
+                "If this notice stays, run this in a terminal:\n\n{0}\n\nIf it stays even then, this ends the service at once, without what it saves as it stops:\n\n{1}",
+                &[&format!("kill {pid}"), &format!("kill -KILL {pid}")],
+            )
+        } else {
+            // i18n: {0} is a command for a terminal
+            trf(
+                "If this notice stays, run this in a terminal:\n\n{0}",
+                &[&END_SERVICE],
+            )
+        });
+        choice.set_text(text.into());
         choice.set_this_button("".into());
         choice.set_quit_button(tr("Quit Coldplate").into());
         choice.set_logins_button("".into());
@@ -293,6 +355,11 @@ fn follow(shared: &Shared) {
         choice.set_logins_button("".into());
         choice.set_shown(true);
         HELD_BACK.with(|held| held.set(true));
+        if !started {
+            controller
+                .borrow_mut()
+                .set_backend(Box::new(crate::client::start(crate::deliverer())));
+        }
         return;
     }
     match (standing, state.look.as_ref()) {

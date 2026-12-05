@@ -162,7 +162,7 @@ and what is sent is in `docs/automation-behaviour.md`.
 | Tray icon | `crates/coldplate-engine/src/tray.rs` | a StatusNotifierItem of the service's process, there while the service runs, with or without the window. The window has none |
 | The desktop's stop button | `crates/coldplate-engine/src/desktop.rs` | the bus name `io.github.sknowledge1.Coldplate` (below) |
 | Desktop mode | `crates/coldplate-ui/src/desktop.rs` | the page as its own process with an empty input region, so clicks reach the desktop. A KWin script keeps it below other windows and over the whole screen. See `docs/page-editing.md` |
-| A second start of the window | `instance.rs` | handed to the first through a socket; the open window is shown |
+| A second start of the window | `instance.rs` | handed to the first through a socket, which the first opens before it looks at the settings; the open window is shown |
 | A stop that also ends the AppImage's mount: the login entry's, a logout, a shutdown | `package::leave_mount` in `crates/coldplate-ipc/src/package.rs` | `coldplated run` copies itself to a folder of its own in `$XDG_RUNTIME_DIR/coldplate/`, runs the copy and deletes both. From the mount it would die of a bus error before it had finished. Where the copy cannot run, it says so and stays on the mount |
 | Minimise to tray | none | Wayland does not tell a program its window was minimised. Closing the window quits the window; the service and its tray icon go on |
 
@@ -672,7 +672,13 @@ choice keeps a second service away.
 | An older set (`taking.rs`) | How |
 |---|---|
 | Where it is | `~/.config/coldplate`, `~/.local/share/coldplate` and `~/.local/state/coldplate`, where versions before this folder kept their files |
-| Who moves it | the service once it holds the folder's lock, or the window at its start when no service holds it, with the older folder's lock too. A start at login does so before it reads its switches; with the folder missing it starts the service alone. Only an installation that is alone or chosen moves its set |
+| Who moves it | the service once it holds the folder's lock, or the window at its start when no service holds it, with the older folder's lock too. A start at login moves nothing: it reads its switches where the set is, and the service or window it starts moves the set. With the folder missing it starts the service alone. Only an installation that is alone or chosen moves its set |
+| A service from before this folder still running, as after an update | holds no lock, so the window looks at the socket before it takes one (`taking::blocked`). A protocol number below 2 in the service's hello, or none, says it is from before (`FOLDER_SINCE`). On the same connection the window asks it to quit, and moves the set once the socket is silent. So the set holds what that service saved as it stopped. The window's client then finds no service and starts one |
+| A service that knows the folder and holds neither lock | uses another folder, so the window moves the set beside it |
+| Between that stop and the new service | no service runs; a fan that follows a computer value gets its fallback power meanwhile |
+| That service still there after five seconds, or one that says no hello | a notice holds the window back. It starts no service, takes no lock and leaves the update note. It asks again every two seconds and starts again once nothing is in the way (`taking::in_the_way`). The notice names `kill` with the PID the socket gives (`SO_PEERCRED`), then `kill -KILL`; the Flatpak's names `flatpak kill`. A window nobody attends, as for a snapshot, asks for a minute, then ends with a message |
+| A window that ends while such a service, asked to quit, has not gone | waits up to a minute out of sight. Its client starts the service once the socket is silent |
+| A start at login or a starting service beside such a service | asks nobody. The service ends when another answers its socket, before it moves anything (`server::bind`). The older one goes on until a window starts |
 | Until then | every program of that installation uses the older folders (`Folders::place`) |
 | The AppImage and the Flatpak both there, none chosen | nothing is moved. The question says whose settings stay. After "Keep This …" the window starts again and moves its set |
 | A window held back by a question or notice at its start | saves nothing: no `ui.json`, pages, charts, window size or event log line |
@@ -690,7 +696,7 @@ fails. The window does the same for `pages.json` (`config.rs`).
 | Settings a newer Coldplate left | How |
 |---|---|
 | The question which installation to keep or to switch to | says that this version keeps only what it knows, and where the newer ones stay |
-| A build that knows the version in `newer-settings`, while the files in use have an older one | its window offers once to bring them back (`Config::offers_back`) |
+| A build that knows the version in `newer-settings`, while the files in use have an older one | its window offers once to bring them back (`Config::offers_back`). Its client starts the service meanwhile, with the files in use |
 | "Bring Them Back" | writes `settings/bring-back` and starts the window again. Under the folder's lock the files in use go to `kept/<UTC time>-older/`, the newer ones take their place, each compared, and `newer-settings` goes (`taking::bring_back`). A running service is asked to stop first. A service that starts with the mark there does the same |
 | "Keep the Current Ones" | moves `newer-settings` to `kept/<UTC time>-newer/` |
 
