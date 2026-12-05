@@ -28,6 +28,18 @@ const HARDWARE_OFFSET: usize = 0x0F;
 pub const STRUCTURE_VERSION: u16 = 1200;
 const HARDWARE_AQUAERO_5: u16 = 5600;
 const HARDWARE_AQUAERO_6: u16 = 6000;
+pub const READINGS_STATUS_LEN: usize = 871;
+const TEMPERATURE_COUNT: usize = 8;
+const AMPLIFIER_COUNT: usize = 12;
+const FLOW_COUNT: usize = 14;
+const FAN_COUNT: usize = 12;
+const TEMPERATURE_START: usize = 0x65;
+const AMPLIFIER_START: usize = 0xBD;
+const FLOW_START: usize = 0xF9;
+const FAN_RECORD_START: usize = 0x167;
+const FAN_RECORD_LEN: usize = 12;
+const NO_SENSOR: u16 = 0x7FFF;
+const NO_FAN: u16 = 0xFFFF;
 
 pub const OUTPUT_COUNT: usize = 4;
 
@@ -159,6 +171,12 @@ pub enum SettingsError {
     UnknownHardware {
         found: u16,
     },
+    ReadingsLength {
+        found: usize,
+    },
+    ReadingsStructure {
+        found: u16,
+    },
     NoPwm {
         index: usize,
         model: Model,
@@ -248,6 +266,18 @@ impl fmt::Display for SettingsError {
                 "this aquaero gives hardware version {0}; Coldplate writes only to an aquaero 5 (5600) or aquaero 6 (6000)",
                 &[&found],
             ),
+            // i18n: error reason
+            Self::ReadingsLength { found } => trn(
+                "the aquaero sent a status report of {n} byte; Coldplate reads readings only from the 871-byte one of firmware 2007 to 2099",
+                "the aquaero sent a status report of {n} bytes; Coldplate reads readings only from the 871-byte one of firmware 2007 to 2099",
+                found,
+                &[],
+            ),
+            // i18n: error reason; {0} is a version number such as 1013
+            Self::ReadingsStructure { found } => trf(
+                "this aquaero's status report has structure version {0}; Coldplate reads readings only from structure version 1200",
+                &[&found],
+            ),
             // i18n: error reason; {0} is a model name such as "aquaero 5", {1} an output's number
             Self::NoPwm { index, model } => trf(
                 "the {0} can drive only output4 with PWM, so output{1} stays DC",
@@ -321,6 +351,59 @@ impl Status {
         }
         self.model().ok_or(SettingsError::UnknownHardware {
             found: self.hardware,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FanReading {
+    pub rpm: u16,
+    pub power_centipercent: u16,
+    pub voltage_centivolts: u16,
+    pub current_milliamps: u16,
+    pub power_centiwatts: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Readings {
+    pub temperatures: [Option<i16>; TEMPERATURE_COUNT],
+    pub amplifiers: [Option<i16>; AMPLIFIER_COUNT],
+    pub flows: [Option<u16>; FLOW_COUNT],
+    pub fans: [Option<FanReading>; FAN_COUNT],
+}
+
+impl Readings {
+    pub fn from_report(report: &[u8]) -> Result<Self, SettingsError> {
+        let status = Status::from_report(report)?;
+        if report.len() != READINGS_STATUS_LEN {
+            return Err(SettingsError::ReadingsLength {
+                found: report.len(),
+            });
+        }
+        if status.structure != STRUCTURE_VERSION {
+            return Err(SettingsError::ReadingsStructure {
+                found: status.structure,
+            });
+        }
+        let word = |offset: usize| u16::from_be_bytes([report[offset], report[offset + 1]]);
+        let sensor = |offset: usize| Some(word(offset)).filter(|&raw| raw != NO_SENSOR);
+        let temperature = |offset: usize| sensor(offset).map(|raw| raw as i16);
+        Ok(Self {
+            temperatures: std::array::from_fn(|n| temperature(TEMPERATURE_START + 2 * n)),
+            amplifiers: std::array::from_fn(|n| temperature(AMPLIFIER_START + 2 * n)),
+            flows: std::array::from_fn(|n| sensor(FLOW_START + 2 * n)),
+            fans: std::array::from_fn(|n| {
+                let record = FAN_RECORD_START + FAN_RECORD_LEN * n;
+                Some(word(record))
+                    .filter(|&rpm| rpm != NO_FAN)
+                    .map(|rpm| FanReading {
+                        rpm,
+                        power_centipercent: word(record + 2),
+                        voltage_centivolts: word(record + 4),
+                        current_milliamps: word(record + 6),
+                        power_centiwatts: word(record + 8),
+                    })
+            }),
         })
     }
 }
@@ -834,6 +917,86 @@ mod tests {
         assert_eq!(
             Settings::from_report(&report).unwrap().output_controls(),
             None
+        );
+    }
+
+    #[test]
+    fn issue_13_status_readings_hide_empty_slots() {
+        let mut report = vec![0u8; READINGS_STATUS_LEN];
+        report[0] = STATUS_REPORT_ID;
+        report[0x05..0x07].copy_from_slice(&hex("04b0"));
+        report[0x65..0x75].copy_from_slice(&hex("07ef7fff7fff7fff7fff7fff7fff7fff"));
+        report[0xBD..0xD5]
+            .copy_from_slice(&hex("08a308a3082b082b7fff7fff0ac87fff7fff7fff7fff7fff"));
+        report[0xF9..0x115].copy_from_slice(&hex(
+            "010f00007fff7fff00ea7fff7fff7fff7fff7fff7fff7fff7fff7fff",
+        ));
+        report[0x167..0x1F7].copy_from_slice(&hex(
+            "06321d4c038801db01ad0102039a12c00241000000000000\
+             07ba0bb8049f000000000000079b0bb804a0000000000000\
+             ffff27100000000000000000ffff27100000000000000000\
+             04511a9003310282020c01c5ffff27100000000000000000\
+             ffff27100000000000000000ffff27100000000000000000\
+             ffff27100000000000000000ffff27100000000000000000",
+        ));
+
+        let readings = Readings::from_report(&report).unwrap();
+
+        let none = None;
+        assert_eq!(
+            readings.temperatures,
+            [Some(2031), none, none, none, none, none, none, none]
+        );
+        assert_eq!(
+            readings.amplifiers,
+            [
+                Some(2211),
+                Some(2211),
+                Some(2091),
+                Some(2091),
+                none,
+                none,
+                Some(2760),
+                none,
+                none,
+                none,
+                none,
+                none
+            ]
+        );
+        let mut flows = [None; FLOW_COUNT];
+        flows[0] = Some(271);
+        flows[1] = Some(0);
+        flows[4] = Some(234);
+        assert_eq!(readings.flows, flows);
+        let fan =
+            |rpm, power_centipercent, voltage_centivolts, current_milliamps, power_centiwatts| {
+                Some(FanReading {
+                    rpm,
+                    power_centipercent,
+                    voltage_centivolts,
+                    current_milliamps,
+                    power_centiwatts,
+                })
+            };
+        let mut fans = [None; FAN_COUNT];
+        fans[0] = fan(1586, 7500, 904, 475, 429);
+        fans[1] = fan(922, 4800, 577, 0, 0);
+        fans[2] = fan(1978, 3000, 1183, 0, 0);
+        fans[3] = fan(1947, 3000, 1184, 0, 0);
+        fans[6] = fan(1105, 6800, 817, 642, 524);
+        assert_eq!(readings.fans, fans);
+
+        let mut longer = report.clone();
+        longer.resize(903, 0);
+        assert_eq!(
+            Readings::from_report(&longer),
+            Err(SettingsError::ReadingsLength { found: 903 })
+        );
+        report[0x05..0x07].copy_from_slice(&1013u16.to_be_bytes());
+        assert_eq!(
+            Readings::from_report(&report),
+            Err(SettingsError::ReadingsStructure { found: 1013 })
         );
     }
 

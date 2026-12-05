@@ -2716,6 +2716,11 @@ msgstr ""
 msgid "Fan Setup"
 msgstr ""
 
+#. printed by coldplatectl aquaero status; {0} is the slot's number, {1} a temperature such as 22.11
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Fan amplifier temperature {0}: {1} °C"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Fan and pump control for water-cooled computers"
 msgstr ""
@@ -2750,6 +2755,11 @@ msgstr ""
 #. what a fan output is called while it has no name
 #: crates/coldplate-engine/src/session.rs
 msgid "Fan {0}"
+msgstr ""
+
+#. printed by coldplatectl aquaero status; {0} is the fan's number, then its speed, output in %, voltage, current and power, such as 741, 38.32, 4.51, 0.232 and 1.04
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Fan {0}: {1} rpm, output {2} %, {3} V, {4} A, {5} W"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -2890,6 +2900,11 @@ msgstr ""
 #. the flow the computer last sent to the LEAKSHIELD
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Flow received"
+msgstr ""
+
+#. printed by coldplatectl aquaero status; {0} is the flow's number, {1} a flow such as 26.3, {2} the same in tenths, such as 263
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Flow {0}: {1} l/h ({2} dL/h)"
 msgstr ""
 
 #. printed by coldplatectl d5next status; {0} is a flow such as 120.5
@@ -6791,6 +6806,11 @@ msgstr ""
 msgid "Temperature in {}"
 msgstr ""
 
+#. printed by coldplatectl aquaero status; {0} is the input's number, {1} a temperature such as 21.67
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Temperature input {0}: {1} °C"
+msgstr ""
+
 #. {0} is the number of a temperature sensor
 #: crates/coldplate-proto/src/octo/alarm.rs
 msgid "Temperature sensor {0} reads nothing, so its alarm would be raised at once."
@@ -9508,6 +9528,13 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. error reason
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "the aquaero sent a status report of {n} byte; Coldplate reads readings only from the 871-byte one of firmware 2007 to 2099"
+msgid_plural "the aquaero sent a status report of {n} bytes; Coldplate reads readings only from the 871-byte one of firmware 2007 to 2099"
+msgstr[0] ""
+msgstr[1] ""
+
+#. error reason
 #: crates/coldplate-device/src/aquaero.rs
 msgid "the aquaero sent no status report in time"
 msgstr ""
@@ -9782,6 +9809,11 @@ msgstr ""
 msgid "this aquaero's report descriptor does not give output report 0x06 as 7 bytes"
 msgstr ""
 
+#. error reason; {0} is a version number such as 1013
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "this aquaero's status report has structure version {0}; Coldplate reads readings only from structure version 1200"
+msgstr ""
+
 #: crates/coldplate-proto/src/octo/backup.rs
 msgid "this file is not a device backup"
 msgstr ""
@@ -9936,6 +9968,11 @@ msgstr ""
 #. {0} is the name of a fan; together they name one of its values
 #: crates/coldplate-ipc/src/values.rs
 msgid "{0} current"
+msgstr ""
+
+#. {0} is a device file such as /dev/hidraw3, {1} the reason
+#: crates/coldplatectl/src/aquaero.rs
+msgid "{0} did not give report 0x01: {1}"
 msgstr ""
 
 #. {0} is a device file such as /dev/hidraw3, {1} the reason
