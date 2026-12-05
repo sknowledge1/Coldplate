@@ -505,6 +505,9 @@ fn main() -> Result<(), slint::PlatformError> {
     let cli = Cli::parse();
 
     if cli.login {
+        if package::Look::read().is_some_and(|look| !look.standing().may_drive()) {
+            return Ok(());
+        }
         let (service, window, delay) = if settled().missing.is_some() {
             (true, false, 0)
         } else {
@@ -726,6 +729,9 @@ fn main() -> Result<(), slint::PlatformError> {
         controller.borrow_mut().set_installation(&installation);
         if let Some(told) = &start.told {
             controller.borrow().note(told);
+        }
+        if !demo && start.folders.is_some() && !choice::held_back() && package::may_take() {
+            controller.borrow_mut().follow_login();
         }
     }
 

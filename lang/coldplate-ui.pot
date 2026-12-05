@@ -7918,6 +7918,11 @@ msgstr ""
 msgid "This file is not text."
 msgstr ""
 
+#. {0} is the file with its folder
+#: crates/coldplate-ui/src/controller/data.rs
+msgid "This folder was chosen in the Flatpak. The file is written to {0}."
+msgstr ""
+
 #: crates/coldplate-ui/src/choice.rs
 msgid "This is the AppImage, and the Flatpak of Coldplate is installed too."
 msgstr ""

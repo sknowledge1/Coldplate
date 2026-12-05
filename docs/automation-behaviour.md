@@ -511,7 +511,8 @@ or JSON is replaced each time; CSV gets a row added each time. See also
 | Path | Full, or starting with `~/`. A relative path is refused with an explanation and the previous one kept, since its place would depend on the folder the service started in |
 | Missing folder | Not made. Nothing is written and each due time tries again, so the file appears at the first time after the folder exists. The same goes for a file that cannot be written for another reason |
 | Failures | Noted once in the service's event log with the reason, and once on recovery ("Export "Panel" writes again."). Meanwhile the export list shows the reason in place of the file, in full below its settings |
-| In the Flatpak | A new export writes to `exports` in Coldplate's own data folder (`~/.var/app/io.github.sknowledge1.Coldplate/data/coldplate/`), its file name following the type. "Choose the Folder…" asks for another folder through the desktop's file dialog. The service then writes there through the document portal, at a path under `/run/user/<uid>/doc/`; the settings say where other programs find the file. Other folders cannot be written. Shared memory works as everywhere |
+| A new export | Writes to `exports` in Coldplate's folder, its file name following the type |
+| In the Flatpak | "Choose the Folder…" asks for another folder through the desktop's file dialog. The service then writes there through the document portal, at a path under `/run/user/<uid>/doc/`; the settings say where other programs find the file. Other folders cannot be written. The AppImage writes an export set up this way to the same place. Shared memory works as everywhere |
 
 ## Switching parts of the automation off
 

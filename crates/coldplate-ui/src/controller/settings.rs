@@ -251,6 +251,8 @@ pub struct UiSettings {
     pub login_service: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub login_window: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub login_by: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub tray_note_seen: bool,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -286,6 +288,7 @@ impl Default for UiSettings {
             screenshot_folder: String::new(),
             login_service: false,
             login_window: false,
+            login_by: String::new(),
             tray_note_seen: false,
             shortcuts: BTreeMap::new(),
             zoom: 100,
@@ -2021,6 +2024,47 @@ impl Controller {
         }
     }
 
+    pub fn follow_login(&mut self) {
+        let own = if self.login_portal.is_some() {
+            "portal"
+        } else {
+            "files"
+        };
+        let by = std::mem::replace(&mut self.play.ui.login_by, own.to_string());
+        let before = (self.play.ui.login_service, self.play.ui.login_window);
+        let moved = !by.is_empty() && by != own;
+        if let Some(ask) = &self.login_portal {
+            if moved {
+                ask(before.0 || before.1);
+            }
+        } else if self.login_folder.is_some() {
+            let delay = self.play.ui.start_delay;
+            let entries = [
+                (false, before.0.then(autostart_entry)),
+                (true, before.1.then(|| app_autostart_entry(delay))),
+            ];
+            for (window, entry) in entries {
+                if let (true, Some(file), Some(entry)) = (moved, self.login_file(window), entry)
+                    && let Err(error) = set_login_file(&file, Some(entry))
+                {
+                    self.problem(&trf("Cannot change {0}: {1}", &[&file.display(), &error]));
+                }
+            }
+            self.play.ui.login_service = self.starts_at_login(false);
+            self.play.ui.login_window = self.starts_at_login(true);
+        }
+        let ui = &self.play.ui;
+        if by != own || before != (ui.login_service, ui.login_window) {
+            self.save_ui();
+        }
+        if let Some(window) = self.window.upgrade() {
+            window
+                .global::<Play>()
+                .set_autostart(self.starts_at_login(false));
+        }
+        self.refresh_app_settings();
+    }
+
     fn choose_login(&mut self, window: bool, enabled: bool) {
         let ui = &mut self.play.ui;
         let before = ui.login_service || ui.login_window;
@@ -2079,6 +2123,8 @@ impl Controller {
             // i18n: {0} is a file, {1} what the system said went wrong
             self.problem(&trf("Cannot change {0}: {1}", &[&file.display(), &error]));
         }
+        self.play.ui.login_service = file.exists();
+        self.save_ui();
         if let Some(window) = self.window.upgrade() {
             window.global::<Play>().set_autostart(file.exists());
         }
@@ -2285,6 +2331,8 @@ impl Controller {
                 {
                     self.problem(&trf("Cannot change {0}: {1}", &[&file.display(), &error]));
                 }
+                self.play.ui.login_window = self.starts_at_login(true);
+                self.save_ui();
                 self.refresh_app_settings();
                 return;
             }

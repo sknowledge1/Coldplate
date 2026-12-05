@@ -2324,6 +2324,15 @@ impl Controller {
             } else {
                 settings.push(text_row("path", &tr("File"), &export.path));
                 settings.push(button_row("choose", &tr("Choose the File…")));
+                let file = export.file().unwrap_or_default();
+                let shown = crate::screenshot::shown(&file);
+                if shown != file {
+                    // i18n: {0} is the file with its folder
+                    settings.push(note_row(&trf(
+                        "This folder was chosen in the Flatpak. The file is written to {0}.",
+                        &[&shown.display()],
+                    )));
+                }
             }
             settings.push(number_row(
                 "interval",
@@ -2403,9 +2412,6 @@ impl Controller {
     }
 
     fn own_export_folder(&self) -> Option<PathBuf> {
-        if !crate::screenshot::sandboxed() {
-            return None;
-        }
         let folder = self.exports_folder.clone()?;
         fs::create_dir_all(&folder).ok()?;
         Some(folder)
