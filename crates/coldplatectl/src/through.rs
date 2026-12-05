@@ -163,10 +163,15 @@ pub fn profile(number: Option<u8>) -> CommandResult {
 
 pub fn input(wanted: &str) -> CommandResult {
     if let Some((id, value)) = wanted.split_once('=') {
-        let value: f64 = value.trim().parse().map_err(|_| {
-            // i18n: error printed by coldplatectl input; {0} is what was typed after the =
-            trf("{0} is not a number.", &[&format!("{value:?}")])
-        })?;
+        let value = value
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|value| value.is_finite())
+            .ok_or_else(|| {
+                // i18n: error printed by coldplatectl input; {0} is what was typed after the =
+                trf("{0} is not a number.", &[&format!("{value:?}")])
+            })?;
         let mut service = needed()?;
         service.ask(&Request::SetInput {
             id: id.to_string(),
