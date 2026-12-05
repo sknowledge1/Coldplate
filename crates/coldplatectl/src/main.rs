@@ -2249,6 +2249,14 @@ fn watched_nodes(hidraw: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
     watched
 }
 
+fn aquaero_chip() -> bool {
+    fs::read_dir("/sys/class/hwmon").is_ok_and(|entries| {
+        entries.filter_map(Result::ok).any(|entry| {
+            fs::read_to_string(entry.path().join("name")).is_ok_and(|name| name.trim() == "aquaero")
+        })
+    })
+}
+
 fn other_programs(found: &[Found]) -> String {
     let watched = watched_nodes(found.iter().filter_map(|f| f.node.clone()));
     let Some(seen) = look_around(&watched) else {
@@ -2273,6 +2281,13 @@ fn other_programs(found: &[Found]) -> String {
             (true, true) => "none seen".to_string(),
         }
     );
+    if !running.is_empty() && aquaero_chip() {
+        text.push_str(
+            "A fan program writing the aquaero's pwm files changes controller presets, and one \
+             preset can drive several outputs. From the driver's source, a fan program driving \
+             pwmN also points output N at preset N, with minimum power 0 %.\n",
+        );
+    }
     if seen.holding.is_empty() {
         text.push_str(if sandboxed {
             "No other program seen holding an Aqua Computer device node.\n"
