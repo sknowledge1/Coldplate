@@ -19,6 +19,7 @@ const SETTINGS: [&str; 7] = [
 const COUNT_AS_SETTINGS: usize = 5;
 const NEWER: &str = "newer-settings";
 const EVENTS: [&str; 3] = ["events.log", "events-outputs.log", "events-window.log"];
+const BACK: &str = "bring-back";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Taken {
@@ -53,7 +54,72 @@ pub fn told(taken: &Taken, shared: &Folders) -> Option<String> {
 
 const LOOK_AGAIN: Duration = Duration::from_millis(300);
 
-pub fn settle(kind: &str, patience: Duration, may_take: bool) -> Start {
+pub fn back_file(folders: &Folders) -> PathBuf {
+    folders.settings.join(BACK)
+}
+
+pub fn newer_folder(folders: &Folders) -> PathBuf {
+    folders.settings.join(NEWER)
+}
+
+pub fn ask_back(folders: &Folders) -> io::Result<()> {
+    fs::write(back_file(folders), "")
+}
+
+pub fn decline_back(folders: &Folders) -> io::Result<PathBuf> {
+    let folder = folders.root.join("kept").join(format!("{}-newer", stamp()));
+    fs::create_dir_all(&folder)?;
+    let kept = folder.join(NEWER);
+    fs::rename(newer_folder(folders), &kept)?;
+    Ok(kept)
+}
+
+pub fn bring_back(folders: &Folders) -> io::Result<Option<PathBuf>> {
+    let mark = back_file(folders);
+    if !mark.exists() {
+        return Ok(None);
+    }
+    let from = newer_folder(folders);
+    if !from.is_dir() {
+        fs::remove_file(&mark)?;
+        return Ok(None);
+    }
+    let kept = folders.root.join("kept").join(format!("{}-older", stamp()));
+    let mut names = Vec::new();
+    for entry in fs::read_dir(&from)? {
+        names.push(entry?.file_name());
+    }
+    let now: Vec<(PathBuf, PathBuf)> = names
+        .iter()
+        .map(|name| {
+            (
+                folders.settings.join(name),
+                kept.join("settings").join(name),
+            )
+        })
+        .collect();
+    copy_all(&now, false)?;
+    for name in &names {
+        let mut arriving = name.clone();
+        arriving.push(".arriving");
+        let arriving = folders.settings.join(arriving);
+        copy_tree(&from.join(name), &arriving, false)?;
+        fs::rename(&arriving, folders.settings.join(name))?;
+    }
+    fs::remove_dir_all(&from)?;
+    fs::remove_file(&mark)?;
+    Ok(Some(kept))
+}
+
+pub fn told_back(kept: &Path) -> String {
+    // i18n: a line of the event log; {0} is a folder
+    trf(
+        "Brought back the settings as a newer Coldplate left them. The ones used since are kept in {0}, unchanged.",
+        &[&kept.display()],
+    )
+}
+
+pub fn settle(kind: &str, patience: Duration, may_take: bool, stop: &dyn Fn()) -> Start {
     let own = Folders::own().filter(|_| Folders::place() != Place::Named);
     let (Some(own), Some(shared)) = (own, Folders::shared()) else {
         return Start {
@@ -97,8 +163,33 @@ pub fn settle(kind: &str, patience: Duration, may_take: bool) -> Start {
         }
         thread::sleep(LOOK_AGAIN);
     }
+    let folders = Folders::current();
+    if let Some(folders) = folders
+        .as_ref()
+        .filter(|folders| back_file(folders).exists())
+    {
+        let mut asked = false;
+        loop {
+            match folders.hold() {
+                Ok(Some(_held)) => {
+                    match bring_back(folders) {
+                        Ok(kept) => said = kept.as_deref().map(told_back).or(said),
+                        Err(error) => failed = Some((newer_folder(folders), error)),
+                    }
+                    break;
+                }
+                Ok(None) if Instant::now() < until + patience => {
+                    if !std::mem::replace(&mut asked, true) {
+                        stop();
+                    }
+                    thread::sleep(LOOK_AGAIN);
+                }
+                _ => break,
+            }
+        }
+    }
     Start {
-        folders: Folders::current(),
+        folders,
         missing: None,
         failed,
         told: said,
@@ -366,6 +457,26 @@ mod tests {
             Taken::Moved { files: 4 }
         );
         assert!(!new.taking_file().exists());
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn pump_marks_brought_back_are_the_newer_ones_and_the_ones_in_between_are_kept() {
+        let (base, _, new) = folders("back");
+        let newer = "[pump_outputs.TEST0001]\nfan7 = true\nlater = 1\n";
+        fs::create_dir_all(newer_folder(&new)).unwrap();
+        fs::write(new.engine_file(), ENGINE).unwrap();
+        fs::write(newer_folder(&new).join("engine.toml"), newer).unwrap();
+        assert_eq!(bring_back(&new).unwrap(), None);
+        assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), ENGINE);
+        ask_back(&new).unwrap();
+        let kept = bring_back(&new).unwrap().unwrap();
+        assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), newer);
+        assert_eq!(
+            fs::read_to_string(kept.join("settings/engine.toml")).unwrap(),
+            ENGINE
+        );
+        assert!(!newer_folder(&new).exists() && !back_file(&new).exists());
         fs::remove_dir_all(&base).unwrap();
     }
 

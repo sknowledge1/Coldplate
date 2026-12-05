@@ -544,15 +544,37 @@ impl Config {
         Self::load_from(path, &text)
     }
 
-    fn newer_version(path: &Path) -> Option<u32> {
+    fn version_in(file: &Path) -> Option<u32> {
         #[derive(Deserialize)]
         struct Stamp {
             #[serde(default)]
             version: u32,
         }
-        let text = fs::read_to_string(Self::automation_path(path)).ok()?;
+        let text = fs::read_to_string(file).ok()?;
         let stamp: Stamp = serde_json::from_str(&text).ok()?;
-        (stamp.version > SETTINGS_VERSION).then_some(stamp.version)
+        Some(stamp.version)
+    }
+
+    fn newer_version(path: &Path) -> Option<u32> {
+        Self::version_in(&Self::automation_path(path)).filter(|version| *version > SETTINGS_VERSION)
+    }
+
+    pub fn from_newer(path: &Path) -> bool {
+        Self::newer_version(path).is_some()
+    }
+
+    pub fn offers_back(path: &Path) -> bool {
+        let now = Self::automation_path(path);
+        let kept = now
+            .file_name()
+            .map(|name| Self::newer_copy(path).join(name));
+        match (
+            kept.as_deref().and_then(Self::version_in),
+            Self::version_in(&now),
+        ) {
+            (Some(kept), Some(now)) => now < kept && kept <= SETTINGS_VERSION,
+            _ => false,
+        }
     }
 
     fn load_from(path: &Path, text: &str) -> Result<Self, ConfigError> {

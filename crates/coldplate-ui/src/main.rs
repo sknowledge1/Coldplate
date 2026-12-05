@@ -474,6 +474,9 @@ fn settled() -> taking::Start {
         package::Kind::own().map_or("source", package::Kind::slug),
         FOLDER_PATIENCE,
         package::may_take(),
+        &|| {
+            let _ = ask_service(&coldplate_ipc::Request::Quit);
+        },
     )
 }
 
