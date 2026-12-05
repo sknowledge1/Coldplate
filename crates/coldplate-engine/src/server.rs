@@ -827,6 +827,7 @@ impl Service {
     }
 
     fn open(&mut self, node: &Path, now: Instant, refused_before: Option<Duration>) {
+        self.note_long_loss(Instant::now());
         let mut queried = None;
         let opened = OctoPort::open(node).and_then(|found| match found {
             Some((mut port, info)) => {
@@ -838,6 +839,7 @@ impl Service {
         });
         let reason = match opened {
             Ok(Some((port, info, events))) => {
+                self.note_long_loss(Instant::now());
                 if self.session.stand_by(false) {
                     // i18n: a line of the event log
                     self.session.note(&tr(
@@ -849,7 +851,6 @@ impl Service {
                     "OCTO {0} connected (firmware {1})",
                     &[&end_of(&info.serial), &info.firmware],
                 );
-                self.note_long_loss(Instant::now());
                 if let Some(line) = self.dropouts.opened(now, line) {
                     self.session.note(&line);
                 }
