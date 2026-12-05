@@ -627,28 +627,48 @@ choice keeps a second service away.
 
 ## Where things are kept
 
-| What | Where |
+`Coldplate` in the documents folder holds everything
+(`crates/coldplate-ipc/src/folders.rs`). The documents folder is the one
+`user-dirs.dirs` names, else `~/Documents`.
+
+| What | Where in `Documents/Coldplate` |
 |---|---|
-| Service configuration | `~/.config/coldplate/engine.toml` |
-| Automation (inputs, graphs, global profiles, hotkeys), with the settings version | `~/.config/coldplate/automation.json` |
-| E-mail and MQTT accounts and the web page's password, readable by the user only | `~/.config/coldplate/accounts.json` |
-| An untouched copy of settings from a newer Coldplate | `~/.config/coldplate/newer-settings/` |
-| Overview pages, saved charts, the window's settings | `~/.config/coldplate/pages.json`, `charts.json`, `ui.json` |
-| Profiles, a folder per device serial number: a settings report, and a name file beside a named one | `~/.local/share/coldplate/profiles/` |
-| The settings and names each device held at its first connection on each firmware, written once and never replaced; `coldplatectl restore` takes the settings file | `~/.local/share/coldplate/baselines/<serial>/firmware-<N>/feature-03.bin`, `feature-08.bin` |
-| Settings a device held that differed from its profile, kept before any put-back, the newest 20 per device | `~/.local/share/coldplate/found/<serial>/<UTC time>-feature-03.bin` |
-| Data logs, a folder of CSV per log | `~/.local/share/coldplate/log/` |
-| What `coldplatectl` read before a direct write, a folder per device, named by a short hash of its serial number, the newest 20 of each report, `<UTC time>-feature-<id>.bin` | `~/.local/share/coldplate/before-write/` |
-| Service state: input values, active global profile, last software sensor values, each device's last start and settings info, the boot ID while the service runs | `~/.local/share/coldplate/state.json` |
-| The lock a service holds from its start to its end | `~/.local/share/coldplate/service.lock` |
-| The mark of the computer that last used the settings | `~/.config/coldplate/machine` |
-| Event logs | `~/.local/share/coldplate/events-window.log`, `events.log`, `events-outputs.log` |
+| Service configuration | `settings/engine.toml` |
+| Automation (inputs, graphs, global profiles, hotkeys), with the settings version | `settings/automation.json` |
+| E-mail and MQTT accounts and the web page's password, readable by the user only | `settings/accounts.json` |
+| An untouched copy of settings from a newer Coldplate | `settings/newer-settings/` |
+| Overview pages, saved charts, the window's settings | `settings/pages.json`, `charts.json`, `ui.json` |
+| The mark of the computer that last used the settings | `settings/machine` |
+| Profiles, a folder per device serial number: a settings report, and a name file beside a named one | `profiles/` |
+| The settings and names each device held at its first connection on each firmware, written once and never replaced; `coldplatectl restore` takes the settings file | `baselines/<serial>/firmware-<N>/feature-03.bin`, `feature-08.bin` |
+| Settings a device held that differed from its profile, kept before any put-back, the newest 20 per device | `found/<serial>/<UTC time>-feature-03.bin` |
+| Data logs, a folder of CSV per log | `logs/` |
+| What `coldplatectl` read before a direct write, a folder per device, named by a short hash of its serial number, the newest 20 of each report, `<UTC time>-feature-<id>.bin` | `before-write/` |
+| Event logs | `events/events-window.log`, `events.log`, `events-outputs.log` |
+| Service state: input values, active global profile, last software sensor values, each device's last start and settings info, the boot ID while the service runs | `state/state.json` |
+| The window's size and place | `state/window.json` |
+| The lock a service holds from its start to its end | `state/service.lock` |
+| A mark while an older set is being moved in | `taking` |
+| An older set that found settings already there, whole | `kept/<UTC time>-<appimage, flatpak or source>/` |
+
+| Outside that folder | Where |
+|---|---|
+| That the folder is in use, with its path and since when | `~/.config/coldplate/folder.toml` |
 | Sockets of the service and the window | `$XDG_RUNTIME_DIR/coldplate/engine.sock`, `window.sock` |
 | A note of an update being installed, read once at the next start to tell whether it took effect | `~/.config/coldplate/update-installed.json` |
 | An update being downloaded, beside the AppImage | `.Coldplate-x86_64.AppImage.download`, then `.new` |
 | Which installation is chosen, and what the AppImage and the Flatpak last noted about themselves, for both | `~/.var/app/io.github.sknowledge1.Coldplate/config/coldplate/package.toml` |
 | Screenshots, `coldplate_<version>_<date>_<time>.png` | `Coldplate` in the pictures folder from `user-dirs.dirs`, else `~/Pictures/Coldplate` |
-| All of Coldplate's own files above, when `COLDPLATE_FOLDER` names a folder, as the test tools do (`crates/coldplate-ipc/src/folders.rs`) | that folder, sorted into `settings`, `profiles`, `baselines`, `found`, `before-write`, `logs`, `events`, `exports`, `screenshots` and `state` |
+| Everything of the first table, when `COLDPLATE_FOLDER` names a folder, as the test tools do | that folder |
+
+| An older set (`taking.rs`) | How |
+|---|---|
+| Where it is | `~/.config/coldplate`, `~/.local/share/coldplate` and `~/.local/state/coldplate`, where versions before this folder kept their files |
+| Who moves it | the service once it holds the folder's lock, or the window at its start when no service holds it. A start at login does so before it reads its switches; with the folder missing it starts the service alone |
+| The folder holds no settings yet | `taking` is written. Every file is copied with its time and mode, flushed and compared byte for byte. Then the old files are removed, `folder.toml` is written and `taking` removed. The event log says so |
+| The folder holds settings | the old set goes to `kept/` the same way, and the folder's settings are used. Baselines, `found` and `before-write` are also united with the folder's; of two baselines the older stays |
+| A copy fails | nothing is removed and `taking` stays. While it is there every program uses the older folders, and each start tries again. The event log and the window say so |
+| The folder is missing while `folder.toml` names it | the service waits as for the folder's lock and writes nothing; it notifies once. The window waits ten seconds, then says so, starts no service and saves nothing. `coldplatectl` refuses a write that needs the pump marks |
 
 The version in `automation.json` covers all three files. While it is
 newer than this build knows, a save first refreshes `newer-settings`, or
@@ -660,14 +680,17 @@ click on Open Project Page. A save of `ui.json` first merges these keys
 from the file, so no second process writes back older values. It writes a
 temporary file and renames it.
 
-In the Flatpak the files are under
-`~/.var/app/io.github.sknowledge1.Coldplate/`. The sockets are in
+The Flatpak keeps its own folders,
+`~/.var/app/io.github.sknowledge1.Coldplate/config/coldplate` for the
+settings and `data/coldplate` beside it for the rest. There the data logs
+are in `log`, and the event logs, state and lock lie beside the
+subfolders. The sockets are in
 `$XDG_RUNTIME_DIR/app/io.github.sknowledge1.Coldplate/`, the folder a
 Flatpak application's instances share. Screenshots go to `screenshots` in
-the logs' folder until a folder is chosen in Settings, through the file
+the data folder until a folder is chosen in Settings, through the file
 chooser portal. That folder's document portal path is kept in `ui.json` as
 `screenshot-folder`. A picture that cannot be written there goes to the
-logs' folder.
+data folder.
 
 ## Screenshots
 

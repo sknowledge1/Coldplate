@@ -19,7 +19,8 @@ use coldplate_engine::hotkeys::Keys;
 use coldplate_engine::notify::Notify;
 use coldplate_engine::server::{self, Service, SocketFile, Waiting};
 use coldplate_engine::session::{EXPORT_THREAD, LOG_READ_THREAD, Session};
-use coldplate_ipc::folders::{Folders, Held, Machine};
+use coldplate_ipc::folders::{self, Folders, Held, Machine, Place};
+use coldplate_ipc::taking::{self, Taken};
 use coldplate_ipc::{Finish, i18n, package};
 
 #[derive(Parser)]
@@ -35,7 +36,7 @@ enum Command {
     Run {
         #[arg(
             long,
-            help = "Configuration file; defaults to ~/.config/coldplate/engine.toml"
+            help = "Configuration file; defaults to settings/engine.toml in Coldplate's folder"
         )]
         config: Option<PathBuf>,
         #[arg(
@@ -117,103 +118,119 @@ fn chosen_finish(config_path: &Path) -> Finish {
         .icon
 }
 
-struct Folder {
-    _held: Option<Held>,
+struct Waits<'a> {
+    commands: &'a mpsc::Receiver<server::Command>,
+    stop: &'a AtomicBool,
+    notify: Notify,
+    watch: package::Watch,
     earlier: Vec<server::Command>,
-    waited: bool,
-    from_elsewhere: bool,
 }
 
-fn wait_for_a_yes(
-    folders: &Folders,
-    commands: &mpsc::Receiver<server::Command>,
-    stop: &AtomicBool,
-    notify: &mut Notify,
-    watch: &mut package::Watch,
-) -> Option<Vec<server::Command>> {
-    let reason = package::from_another_computer();
-    eprintln!("coldplated: waiting: {reason}");
-    notify.ready();
+impl Waits<'_> {
+    fn wait(&mut self, reason: &str, mut waiting: impl FnMut() -> bool) -> bool {
+        eprintln!("coldplated: waiting: {reason}");
+        self.notify.ready();
+        let (notify, watch, stop) = (&mut self.notify, &mut self.watch, self.stop);
+        let meanwhile = server::hold_back(self.commands, reason, || {
+            notify.alive(Instant::now());
+            if stop.load(Ordering::Relaxed) {
+                return Waiting::Leave;
+            }
+            if watch.changed()
+                && package::Look::read().is_some_and(|look| !look.standing().may_drive())
+            {
+                return Waiting::Leave;
+            }
+            if waiting() {
+                Waiting::Wait
+            } else {
+                Waiting::Go
+            }
+        });
+        match meanwhile {
+            Some(meanwhile) => {
+                self.earlier.extend(meanwhile);
+                true
+            }
+            None => {
+                self.notify.stopping();
+                false
+            }
+        }
+    }
+}
+
+fn tell(title: &str, text: &str) {
     System::default().notify(&Note {
         source: "service",
-        // i18n: the title of a notification
-        title: &i18n::tr("Coldplate waits for your answer"),
-        // i18n: the text of a notification
-        text: &i18n::tr(
-            "Its settings were last used on another computer. Open Coldplate to use them here; until then it leaves the device alone.",
-        ),
+        title,
+        text,
         category: coldplate_ipc::Category::Warning,
         marked: false,
         shown: Shown::Stays,
     });
-    server::hold_back(commands, &reason, || {
-        notify.alive(Instant::now());
-        if stop.load(Ordering::Relaxed) {
-            return Waiting::Leave;
-        }
-        if watch.changed() && package::Look::read().is_some_and(|look| !look.standing().may_drive())
-        {
-            return Waiting::Leave;
-        }
-        match folders.machine() {
-            Machine::Other => Waiting::Wait,
-            Machine::This | Machine::Unmarked => Waiting::Go,
-        }
-    })
 }
 
-fn hold_folder(
-    folders: &Folders,
-    commands: &mpsc::Receiver<server::Command>,
-    stop: &AtomicBool,
-    notify: &mut Notify,
-    watch: &mut package::Watch,
-) -> Option<Folder> {
-    let at_once = |held| Folder {
-        _held: held,
-        earlier: Vec::new(),
-        waited: false,
-        from_elsewhere: false,
-    };
+fn hold(folders: &Folders, waits: &mut Waits, notes: &mut Vec<String>) -> Option<Option<Held>> {
     match folders.hold() {
-        Ok(Some(held)) => return Some(at_once(Some(held))),
+        Ok(Some(held)) => return Some(Some(held)),
         Ok(None) => {}
         Err(error) => {
             eprintln!(
                 "coldplated: cannot lock {}: {error}",
                 folders.lock.display()
             );
-            return Some(at_once(None));
+            return Some(None);
         }
     }
-    let reason = package::settings_held();
-    eprintln!("coldplated: waiting: {reason}");
-    notify.ready();
     let mut held = None;
-    let earlier = server::hold_back(commands, &reason, || {
-        notify.alive(Instant::now());
-        if stop.load(Ordering::Relaxed) {
-            return Waiting::Leave;
+    let went_on = waits.wait(&package::settings_held(), || match folders.hold() {
+        Ok(None) => true,
+        Ok(lock) => {
+            held = lock;
+            false
         }
-        if watch.changed() && package::Look::read().is_some_and(|look| !look.standing().may_drive())
-        {
-            return Waiting::Leave;
+        Err(_) => false,
+    });
+    // i18n: a line of the event log
+    notes.push(i18n::tr(
+        "This service waited until another Coldplate service had stopped.",
+    ));
+    went_on.then_some(held)
+}
+
+fn take_old(own: &Folders, shared: &Folders, notes: &mut Vec<String>) -> bool {
+    let kind = package::Kind::own().map_or("source", package::Kind::slug);
+    let taken = taking::take(own, shared, kind).and_then(|taken| {
+        folders::Note::write(own, shared)?;
+        Ok(taken)
+    });
+    match taken {
+        Ok(Taken::Nothing) => {}
+        // i18n: a line of the event log; {0} is a folder
+        Ok(Taken::Moved { .. }) => notes.push(i18n::trf(
+            "Moved the settings, profiles and logs to {0}; the folders they were in hold none any more.",
+            &[&shared.root.display()],
+        )),
+        // i18n: a line of the event log; {0} and {1} are folders
+        Ok(Taken::Kept { folder, .. }) => notes.push(i18n::trf(
+            "The settings in {0} are used. The ones this installation had before were moved to {1}, unchanged.",
+            &[&shared.root.display(), &folder.display()],
+        )),
+        Err(error) => {
+            eprintln!(
+                "coldplated: cannot move the settings to {}: {error}",
+                shared.root.display()
+            );
+            // i18n: a line of the event log; {0} is a folder, {1} says what went wrong
+            notes.push(i18n::trf(
+                "Cannot move the settings to {0}: {1}. They stay where they were and are used from there.",
+                &[&shared.root.display(), &error],
+            ));
+            return false;
         }
-        match folders.hold() {
-            Ok(None) => Waiting::Wait,
-            Ok(lock) => {
-                held = lock;
-                Waiting::Go
-            }
-            Err(_) => Waiting::Go,
-        }
-    })?;
-    Some(Folder {
-        _held: held,
-        earlier,
-        waited: true,
-        from_elsewhere: false,
-    })
+    }
+    true
 }
 
 fn run(
@@ -221,13 +238,12 @@ fn run(
     socket: Option<PathBuf>,
     safe_mode: bool,
 ) -> Result<(), Box<dyn Error>> {
-    let config_path = config_path
-        .or_else(Config::default_path)
-        .ok_or("cannot tell where the configuration file is: HOME is not set")?;
-    let config = Config::load_or_default(&config_path)?;
-    i18n::set_language(i18n::language_for(&config.service.language));
-    let mut notify = Notify::from_env();
-    let mut watch = package::Watch::new();
+    const NO_HOME: &str = "cannot tell where to keep settings: HOME is not set";
+    let mut folders = Folders::current().ok_or(NO_HOME)?;
+    let language =
+        Config::load_or_default(&config_path.clone().unwrap_or_else(|| folders.engine_file()))?;
+    i18n::set_language(i18n::language_for(&language.service.language));
+    let notify = Notify::from_env();
     if let Some(look) = package::Look::now()
         && !look.standing().may_drive()
     {
@@ -237,8 +253,6 @@ fn run(
         notify.stopping();
         return Ok(());
     }
-    let folders =
-        Folders::current().ok_or("cannot tell where to keep profiles: HOME is not set")?;
     let socket = socket
         .or_else(coldplate_ipc::socket_path)
         .ok_or("cannot tell where to listen: XDG_RUNTIME_DIR is not set")?;
@@ -258,11 +272,57 @@ fn run(
     let (sender, commands) = mpsc::channel();
     server::accept_clients(listener, sender.clone());
 
-    let Some(mut folder) = hold_folder(&folders, &commands, &stop, &mut notify, &mut watch) else {
-        notify.ready();
-        notify.stopping();
+    let mut waits = Waits {
+        commands: &commands,
+        stop: &stop,
+        notify,
+        watch: package::Watch::new(),
+        earlier: Vec::new(),
+    };
+    let mut notes = Vec::new();
+    let own = Folders::own().filter(|_| Folders::place() != Place::Named);
+    let shared = Folders::shared().filter(|_| own.is_some() && !package::sandboxed());
+    if let (Some(own), Some(shared)) = (&own, &shared)
+        && shared.missing(own)
+    {
+        let folder = shared.root.display();
+        tell(
+            // i18n: the title of a notification
+            &i18n::tr("Coldplate waits for its settings folder"),
+            // i18n: the text of a notification; {0} is a folder
+            &i18n::trf(
+                "{0} is missing. Coldplate leaves the device alone until the folder is back.",
+                &[&folder],
+            ),
+        );
+        if !waits.wait(&package::folder_missing(&shared.root), || {
+            shared.missing(own)
+        }) {
+            return Ok(());
+        }
+        // i18n: a line of the event log; {0} is a folder
+        notes.push(i18n::trf(
+            "This service waited until the settings folder {0} was back.",
+            &[&folder],
+        ));
+    }
+    if let Some(shared) = &shared {
+        folders = shared.clone();
+    }
+    let Some(mut held) = hold(&folders, &mut waits, &mut notes) else {
         return Ok(());
     };
+    if let (Some(own), Some(shared)) = (&own, &shared)
+        && !take_old(own, shared, &mut notes)
+    {
+        folders = own.clone();
+        drop(held);
+        let Some(again) = hold(&folders, &mut waits, &mut notes) else {
+            return Ok(());
+        };
+        held = again;
+    }
+    let _held = held;
     loop {
         match folders.machine() {
             Machine::This => break,
@@ -276,19 +336,36 @@ fn run(
                 break;
             }
             Machine::Other => {
-                let Some(meanwhile) =
-                    wait_for_a_yes(&folders, &commands, &stop, &mut notify, &mut watch)
-                else {
-                    notify.stopping();
+                tell(
+                    // i18n: the title of a notification
+                    &i18n::tr("Coldplate waits for your answer"),
+                    // i18n: the text of a notification
+                    &i18n::tr(
+                        "Its settings were last used on another computer. Open Coldplate to use them here; until then it leaves the device alone.",
+                    ),
+                );
+                if !waits.wait(&package::from_another_computer(), || {
+                    folders.machine() == Machine::Other
+                }) {
                     return Ok(());
-                };
-                folder.earlier.extend(meanwhile);
-                folder.from_elsewhere = true;
+                }
+                // i18n: a line of the event log
+                notes.push(i18n::tr(
+                    "These settings were last used on another computer; they are used here now, as chosen in the window.",
+                ));
             }
         }
     }
+    let Waits {
+        notify,
+        mut watch,
+        earlier,
+        ..
+    } = waits;
 
+    let config_path = config_path.unwrap_or_else(|| folders.engine_file());
     let mut config = Config::load_or_default(&config_path)?;
+    i18n::set_language(i18n::language_for(&config.service.language));
     let kept =
         Config::keep_newer(&config_path).map_err(|error| (Config::newer_copy(&config_path), error));
     if safe_mode {
@@ -319,17 +396,8 @@ fn run(
         server::host_sensor_infos(&sensors),
         Box::new(coldplate_engine::effects::System::default()),
     );
-    if folder.from_elsewhere {
-        // i18n: a line of the event log
-        session.note(&i18n::tr(
-            "These settings were last used on another computer; they are used here now, as chosen in the window.",
-        ));
-    }
-    if folder.waited {
-        // i18n: a line of the event log
-        session.note(&i18n::tr(
-            "This service waited until another Coldplate service had stopped.",
-        ));
+    for note in &notes {
+        session.note(note);
     }
     if safe_mode {
         // i18n: a line of the event log
@@ -362,7 +430,7 @@ fn run(
     });
     let desktop = Desktop::start(&ask, finish);
     Service::new(session, sensors, commands, stop)
-        .with_earlier(folder.earlier)
+        .with_earlier(earlier)
         .with_hotkeys(keys)
         .with_desktop(desktop)
         .with_notify(notify)

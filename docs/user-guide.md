@@ -195,16 +195,16 @@ through the driver also saves every second. Readings through the driver, as
 | Follow it | Choose that software sensor as the fan's source |
 | While the service does not run | The fan gets its fallback power, as above |
 
-Files:
-
-- `~/.config/coldplate`: `engine.toml`, `automation.json`, `accounts.json`,
-  and the window's pages, saved charts and settings.
-- `~/.local/share/coldplate`: profiles, data logs, the event log.
-- Flatpak: both under `~/.var/app/io.github.sknowledge1.Coldplate`.
-
-| Settings | What Coldplate does |
+| Files | Where |
 |---|---|
+| Settings, automation, accounts, pages and charts | `Coldplate/settings` in your documents folder |
+| Profiles, and each device's settings as first found | `Coldplate/profiles` and `Coldplate/baselines` |
+| Data logs and event logs | `Coldplate/logs` and `Coldplate/events` |
+| The Flatpak | Its own folders under `~/.var/app/io.github.sknowledge1.Coldplate`. |
+| Files of a version that kept them in `~/.config/coldplate` and `~/.local/share/coldplate` | Moved into the folder at the first start, then removed there. A version from before then starts without settings. |
+| The folder is missing | Coldplate waits for it and leaves the device alone. The window says how to start without settings. |
 | Last used on another computer | The window asks before they are used here. Until then the service leaves the device alone. |
+| A program that syncs or backs up the documents folder | Carries the passwords in `accounts.json` with it. |
 
 E-mail and MQTT passwords are stored as typed in `accounts.json`. Only its
 owner can read the file, so anyone who can read that user's files can too.

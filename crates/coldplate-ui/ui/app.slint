@@ -1390,7 +1390,7 @@ export component AppWindow inherits Window {
                             Choice.use-other();
                         }
                     }
-                    Button {
+                    if Choice.this-button != "": Button {
                         text: Choice.this-button;
                         init => {
                             self.show-focus();

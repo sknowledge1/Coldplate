@@ -39,6 +39,13 @@ impl Kind {
             Self::Flatpak => "Flatpak",
         }
     }
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::AppImage => "appimage",
+            Self::Flatpak => "flatpak",
+        }
+    }
 }
 
 const OFF_MOUNT: &str = "COLDPLATE_OFF_MOUNT";
@@ -310,6 +317,18 @@ pub fn not_chosen(look: &Look) -> String {
     trf(
         "Coldplate is set to use the {0}, so the service of this {1} does not start.",
         &[&look.own.other().name(), &look.own.name()],
+    )
+}
+
+pub fn sandboxed() -> bool {
+    env::var_os("FLATPAK_ID").is_some()
+}
+
+pub fn folder_missing(folder: &Path) -> String {
+    // i18n: why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is a folder
+    trf(
+        "the settings folder {0} is missing, and Coldplate waits for it",
+        &[&folder.display()],
     )
 }
 

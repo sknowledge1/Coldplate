@@ -8,6 +8,7 @@ pub mod logfile;
 pub mod package;
 pub mod play;
 pub mod sandbox;
+pub mod taking;
 pub mod values;
 
 use std::collections::BTreeMap;

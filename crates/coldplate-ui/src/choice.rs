@@ -28,6 +28,7 @@ struct State {
     stopped: bool,
     folders: Option<Folders>,
     from_elsewhere: bool,
+    missing: Option<PathBuf>,
 }
 
 type Shared = (
@@ -36,13 +37,18 @@ type Shared = (
     Rc<RefCell<State>>,
 );
 
-pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) -> slint::Timer {
+pub fn install(
+    window: &AppWindow,
+    controller: &Rc<RefCell<Controller>>,
+    missing: Option<PathBuf>,
+) -> slint::Timer {
     let state = Rc::new(RefCell::new(State {
         look: Look::now(),
         watch: Watch::new(),
         stopped: false,
-        folders: Folders::current(),
+        folders: Folders::current().filter(|_| missing.is_none()),
         from_elsewhere: false,
+        missing,
     }));
     let shared: Shared = (window.as_weak(), Rc::clone(controller), state);
     follow(&shared);
@@ -143,6 +149,29 @@ fn follow(shared: &Shared) {
     let standing = state.look.as_ref().map_or(Standing::Alone, Look::standing);
     let choice = window.global::<Choice>();
     let started = controller.borrow().has_backend();
+    if let Some(folder) = &state.missing {
+        choice.set_asking(false);
+        // i18n: the heading of a notice at the start
+        choice.set_heading(tr("The Settings Folder Is Missing").into());
+        let note = Folders::own().map(|own| coldplate_ipc::folders::Note::file(&own));
+        choice.set_text(
+            // i18n: {0} is the missing folder, {1} a file
+            trf(
+                "Coldplate keeps its settings, profiles and logs in {0}, and that folder is not there. Nothing is changed and the device is left alone. Bring the folder back and start Coldplate again. To start without settings instead, delete {1} first.",
+                &[
+                    &folder.display(),
+                    &note.unwrap_or_default().display(),
+                ],
+            )
+            .into(),
+        );
+        choice.set_this_button("".into());
+        choice.set_quit_button(tr("Quit Coldplate").into());
+        choice.set_logins_button("".into());
+        choice.set_shown(true);
+        HELD_BACK.with(|held| held.set(true));
+        return;
+    }
     let elsewhere = state
         .folders
         .as_ref()

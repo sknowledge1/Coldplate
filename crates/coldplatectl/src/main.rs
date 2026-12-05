@@ -28,7 +28,7 @@ use clap::{Parser, Subcommand};
 use coldplate_device::hidraw::Found;
 use coldplate_device::octo::{Octo, OctoBulk, SAVE_DELAY};
 use coldplate_i18n::{tr, trf, trn};
-use coldplate_ipc::folders::Folders;
+use coldplate_ipc::folders::{Folders, Place};
 use coldplate_ipc::{
     Event, FAN_PROGRAMS, Request, SettingChange, hex, is_pump, package, read_message, write_message,
 };
@@ -939,7 +939,7 @@ fn set(changes: &[String], save: bool, force: bool, alarm_now: bool, keep: Keep)
         warn_flow_source();
     }
 
-    let pumps = Pumps::read(force, &engine_files())?;
+    let pumps = Pumps::read(force, &engine_files(force)?)?;
     if let Some(mut service) = service()? {
         saved_by_service(save)?;
         return set_through(&mut service, &wanted, pumps.as_ref(), alarm_now);
@@ -1033,7 +1033,7 @@ fn name(names: &[String], save: bool, force: bool, keep: Keep) -> CommandResult 
         }
         return written_by_service();
     }
-    let pumps = Pumps::read(force, &engine_files())?;
+    let pumps = Pumps::read(force, &engine_files(force)?)?;
     let mut device = open_octo(Access::ReadWrite)?;
     let before = device.read_names()?;
     let Some(after) = renamed(&before, &wanted)? else {
@@ -1096,17 +1096,42 @@ fn loses_pump_name(fan: Fan, mark: Option<bool>, before: &Names, after: &Names) 
     is_pump(mark, &before.get(slot)) && !is_pump(mark, &after.get(slot))
 }
 
-fn engine_files() -> Vec<PathBuf> {
-    let own = Folders::current().map(|folders| folders.engine_file());
+fn engine_files(skip: bool) -> Result<Vec<PathBuf>, Box<dyn Error>> {
+    if skip {
+        return Ok(Vec::new());
+    }
+    let own = Folders::own();
+    if let (Some(own), Some(shared)) = (&own, Folders::shared())
+        && Folders::place() == Place::Shared
+        && shared.missing(own)
+    {
+        return Err(format!(
+            "the settings folder {} is missing, so which fans are pumps is not known. \
+             Add --force to go on without",
+            shared.root.display()
+        )
+        .into());
+    }
     let flatpak = env::var_os("HOME").map(|home| {
         PathBuf::from(home)
             .join(".var/app")
             .join(APP_ID)
             .join("config/coldplate/engine.toml")
     });
-    let mut files: Vec<PathBuf> = [own, flatpak].into_iter().flatten().collect();
-    files.dedup();
-    files
+    let mut files = Vec::new();
+    for file in [
+        Folders::current().map(|folders| folders.engine_file()),
+        own.map(|folders| folders.engine_file()),
+        flatpak,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if !files.contains(&file) {
+            files.push(file);
+        }
+    }
+    Ok(files)
 }
 
 impl Pumps {
@@ -1358,7 +1383,10 @@ struct Lifted {
 
 fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> CommandResult {
     let wanted = load_settings(file)?;
-    let pumps = Pumps::read(lifted.pumps || !apply, &engine_files())?;
+    let pumps = Pumps::read(
+        lifted.pumps || !apply,
+        &engine_files(lifted.pumps || !apply)?,
+    )?;
     if apply && let Some(mut service) = service()? {
         saved_by_service(save)?;
         let (serial, current, names) = if pumps.is_some() {
@@ -2500,7 +2528,7 @@ fn override_fans(
         }
     }
 
-    let pumps = Pumps::read(force, &engine_files())?;
+    let pumps = Pumps::read(force, &engine_files(force)?)?;
     let mut device = open_octo(Access::ReadOnly)?;
     override_allowed(device.read_status(STATUS_TIMEOUT)?.firmware)?;
     if let Some(pumps) = &pumps {

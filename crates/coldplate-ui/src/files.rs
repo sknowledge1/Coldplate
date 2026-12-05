@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
+use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, tr_later, trf};
 use coldplate_proto::octo::Backup;
 use slint::ComponentHandle as _;
@@ -470,7 +471,7 @@ async fn choose_export_folder(controller: Weak<RefCell<Controller>>) {
     };
     // i18n: the title of a folder dialog: where an automatic export writes its file
     let mut dialog = rfd::AsyncFileDialog::new().set_title(tr("Export Folder"));
-    if let Some(folder) = crate::screenshot::documents() {
+    if let Some(folder) = coldplate_ipc::folders::documents() {
         dialog = dialog.set_directory(folder);
     }
     if let (Some(folder), Some(controller)) = (dialog.pick_folder().await, controller.upgrade()) {
@@ -492,7 +493,7 @@ async fn choose_export_file(controller: Weak<RefCell<Controller>>) {
         // i18n: the title of a file dialog: where an automatic export writes its file
         .set_title(tr("Export File"))
         .set_file_name(name);
-    if let Some(folder) = crate::screenshot::exports_folder()
+    if let Some(folder) = Folders::current().map(|folders| folders.exports)
         && std::fs::create_dir_all(&folder).is_ok()
     {
         dialog = dialog.set_directory(&folder);

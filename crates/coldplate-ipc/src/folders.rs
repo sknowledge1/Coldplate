@@ -4,6 +4,51 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub const NAMED: &str = "COLDPLATE_FOLDER";
+const SHARED: &str = "Coldplate";
+const TAKING: &str = "taking";
+const NOTE: &str = "folder.toml";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    Named,
+    Shared,
+    Own,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Note {
+    pub path: PathBuf,
+    #[serde(default)]
+    pub since: u64,
+}
+
+impl Note {
+    pub fn file(own: &Folders) -> PathBuf {
+        own.settings.join(NOTE)
+    }
+
+    pub fn read(own: &Folders) -> Option<Self> {
+        let text = fs::read_to_string(Self::file(own)).ok()?;
+        toml::from_str(&text).ok()
+    }
+
+    pub fn write(own: &Folders, shared: &Folders) -> io::Result<()> {
+        if Self::read(own).is_some_and(|note| note.path == shared.root) {
+            return Ok(());
+        }
+        let note = Self {
+            path: shared.root.clone(),
+            since: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs()),
+        };
+        fs::create_dir_all(&own.settings)?;
+        let file = Self::file(own);
+        let partial = file.with_extension(format!("toml.{}", std::process::id()));
+        fs::write(&partial, toml::to_string(&note).map_err(io::Error::other)?)?;
+        fs::rename(&partial, &file)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folders {
@@ -99,11 +144,36 @@ impl Folders {
         ))
     }
 
-    pub fn current() -> Option<Self> {
-        match named() {
-            Some(root) => Some(Self::under(&root)),
-            None => Self::own(),
+    pub fn shared() -> Option<Self> {
+        Some(Self::under(&documents()?.join(SHARED)))
+    }
+
+    pub fn place() -> Place {
+        if named().is_some() {
+            Place::Named
+        } else if env::var_os("FLATPAK_ID").is_some()
+            || Self::shared().is_none_or(|shared| shared.taking_file().exists())
+        {
+            Place::Own
+        } else {
+            Place::Shared
         }
+    }
+
+    pub fn current() -> Option<Self> {
+        match Self::place() {
+            Place::Named => Some(Self::under(&named()?)),
+            Place::Shared => Self::shared(),
+            Place::Own => Self::own(),
+        }
+    }
+
+    pub fn taking_file(&self) -> PathBuf {
+        self.root.join(TAKING)
+    }
+
+    pub fn missing(&self, own: &Self) -> bool {
+        Note::read(own).is_some() && !self.settings.is_dir()
     }
 
     pub fn engine_file(&self) -> PathBuf {
@@ -152,6 +222,37 @@ pub fn named() -> Option<PathBuf> {
         .filter(|path| path.is_absolute())
 }
 
+pub fn documents() -> Option<PathBuf> {
+    user_folder("XDG_DOCUMENTS_DIR", "Documents")
+}
+
+pub fn user_folder(key: &str, fallback: &str) -> Option<PathBuf> {
+    let home = PathBuf::from(env::var_os("HOME")?);
+    let config = base("XDG_CONFIG_HOME", ".config")?;
+    let folder = [config, home.join(".config")]
+        .iter()
+        .find_map(|folder| {
+            let text = fs::read_to_string(folder.join("user-dirs.dirs")).ok()?;
+            named_in(&text, key, &home)
+        })
+        .unwrap_or_else(|| home.join(fallback));
+    Some(folder)
+}
+
+fn named_in(text: &str, key: &str, home: &Path) -> Option<PathBuf> {
+    let prefix = format!("{key}=");
+    let line = text
+        .lines()
+        .map(str::trim)
+        .find_map(|line| line.strip_prefix(prefix.as_str()))?;
+    let value = line.trim().trim_matches('"');
+    let path = match value.strip_prefix("$HOME") {
+        Some(rest) => home.join(rest.trim_start_matches('/')),
+        None => PathBuf::from(value),
+    };
+    (path.is_absolute() && path != home).then_some(path)
+}
+
 pub fn base(key: &str, fallback: &str) -> Option<PathBuf> {
     env::var_os(key)
         .map(PathBuf::from)
@@ -177,6 +278,22 @@ mod tests {
             assert!(folders.hold().unwrap().is_some());
         }
         fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_folder_in_use_that_is_not_there_is_missing_and_never_taken_for_new() {
+        let base = env::temp_dir().join(format!("coldplate-missing-{}", std::process::id()));
+        let own = Folders::apart(&base.join("config"), &base.join("data"), &base);
+        let shared = Folders::under(&base.join("documents/Coldplate"));
+        assert!(!shared.missing(&own));
+        fs::create_dir_all(&shared.settings).unwrap();
+        Note::write(&own, &shared).unwrap();
+        assert!(!shared.missing(&own));
+        fs::remove_dir_all(&shared.root).unwrap();
+        assert!(shared.missing(&own));
+        fs::create_dir_all(&shared.root).unwrap();
+        assert!(shared.missing(&own));
+        fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

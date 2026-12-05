@@ -34,6 +34,7 @@ use std::time::Duration;
 use clap::{Parser, ValueEnum};
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{self, tr, trf};
+use coldplate_ipc::{package, taking};
 use slint::ComponentHandle as _;
 
 use crate::client::{Backend, Deliver, Incoming};
@@ -247,7 +248,7 @@ fn start_updates(
     let automatic = controller.borrow().checks_updates();
     let updates = window.global::<Updates>();
     updates.set_automatic(automatic);
-    let config = controller::config_folder().filter(|_| !demo);
+    let config = controller::own_folder().filter(|_| !demo);
     let updater = Rc::new(update::start(automatic, config, |status| {
         let _ = slint::invoke_from_event_loop(move || {
             WINDOW.with(|slot| {
@@ -426,6 +427,7 @@ fn choose_renderer() -> Result<String, slint::PlatformError> {
 }
 
 const SNAPSHOT_DELAY: Duration = Duration::from_millis(1500);
+const FOLDER_PATIENCE: Duration = Duration::from_secs(10);
 
 fn save_snapshot(window: &AppWindow, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let picture = window.window().take_snapshot()?;
@@ -467,6 +469,14 @@ fn ask_service(request: &coldplate_ipc::Request) -> Result<(), String> {
     }
 }
 
+fn settled() -> taking::Start {
+    taking::settle(
+        package::Kind::own().map_or("source", package::Kind::slug),
+        FOLDER_PATIENCE,
+        package::sandboxed(),
+    )
+}
+
 fn run_service() -> std::io::Error {
     use std::os::unix::process::CommandExt as _;
 
@@ -484,7 +494,11 @@ fn main() -> Result<(), slint::PlatformError> {
     let cli = Cli::parse();
 
     if cli.login {
-        let (service, window, delay) = controller::login_choices();
+        let (service, window, delay) = if settled().missing.is_some() {
+            (true, false, 0)
+        } else {
+            controller::login_choices()
+        };
         if service && !window {
             eprintln!("coldplate: cannot start the service: {}", run_service());
             std::process::exit(1);
@@ -557,12 +571,25 @@ fn main() -> Result<(), slint::PlatformError> {
     WINDOW.with(|slot| *slot.borrow_mut() = Some(window.as_weak()));
     let sandboxed = std::env::var_os("FLATPAK_ID").is_some();
 
-    let folder = if demo {
-        None
+    let start = if demo {
+        taking::Start::default()
     } else {
-        controller::config_folder()
+        settled()
     };
-    let controller = Controller::install(&window, folder);
+    let controller = Controller::install(
+        &window,
+        start
+            .folders
+            .as_ref()
+            .map(|folders| folders.settings.clone()),
+    );
+    if let Some((folder, error)) = &start.failed {
+        // i18n: {0} is a folder, {1} says what went wrong
+        controller.borrow_mut().problem(&trf(
+            "Cannot move the settings to {0}: {1}. They stay where they were and are used from there.",
+            &[&folder.display(), error],
+        ));
+    }
     CONTROLLER.with(|slot| *slot.borrow_mut() = Some(Rc::clone(&controller)));
     if let Some(code) = &cli.language {
         controller.borrow_mut().show_in(code);
@@ -621,7 +648,7 @@ fn main() -> Result<(), slint::PlatformError> {
         controller.borrow_mut().set_backend(backend);
         None
     } else if attended {
-        Some(choice::install(&window, &controller))
+        Some(choice::install(&window, &controller, start.missing.clone()))
     } else {
         controller
             .borrow_mut()
@@ -629,7 +656,7 @@ fn main() -> Result<(), slint::PlatformError> {
         None
     };
     {
-        let folders = Folders::current();
+        let folders = start.folders;
         let of =
             |pick: fn(&Folders) -> &PathBuf| folders.as_ref().map(|folders| pick(folders).clone());
         let by_portal = sandboxed && !demo;
