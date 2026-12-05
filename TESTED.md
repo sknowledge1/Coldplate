@@ -139,7 +139,7 @@ The window shows their kernel readings, but no settings pages yet.
 | `coldplatectl probe` prints each hwmon reading's label and raw value, what kind each HID interface is, and the USB power state | 🧪 | Not run on a device yet | |
 | `coldplatectl record` writes every input report with its time into a new file, serial bytes set to zero; `--changes` prints the bytes that change. Status report serial bytes from 3 (aquaero: 7) set to zero; without them or a readable serial number it refuses | 🧪 | Not run on a device yet | kernel driver |
 | `coldplatectl` keeps the settings or names report it read before each direct write, the newest 20 of each; a copy that cannot be written stops the write unless `--no-keep` is given | 🧪 | | |
-| Before a write to a device other than the OCTO, `coldplatectl` names running fan programs and programs holding that device; from the Flatpak it says it cannot see them | 🧪 | | |
+| Before a write to a device other than the OCTO, `coldplatectl` names running fan programs and programs holding that device; from the Flatpak it says it cannot see them. Before an aquaero's `set` or `speed` it then adds that a write to the driver's `pwm` files changes a controller preset | 🧪 | | kernel driver |
 
 ## The computer and the desktop
 
