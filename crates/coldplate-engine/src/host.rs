@@ -238,8 +238,9 @@ const HWMON_KINDS: [(&str, Unit, i64, i64); 6] = [
     ("curr", Unit::Ampere, 1, 10),
 ];
 
-const FLOW_IN_TENTHS: [&str; 5] = [
+const FLOW_IN_TENTHS: [&str; 6] = [
     "quadro",
+    "octo",
     "aquaero",
     "highflownext",
     "leakshield",
