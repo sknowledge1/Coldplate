@@ -4845,6 +4845,11 @@ msgstr ""
 msgid "On all the time, off while an alarm is raised"
 msgstr ""
 
+#. coldplatectl, before it writes to an aquaero; pwm is the name of the kernel driver's files
+#: crates/coldplatectl/src/main.rs
+msgid "On an aquaero, the driver's source shows that a write to its pwm files changes a controller preset, which may drive several outputs."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "On delay"
 msgstr ""

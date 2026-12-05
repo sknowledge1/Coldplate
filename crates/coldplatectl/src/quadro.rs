@@ -15,7 +15,7 @@ use coldplate_proto::quadro::{
 use coldplate_proto::versions;
 
 use crate::{
-    Access, CommandResult, Keep, STATUS_FILE, STATUS_TIMEOUT, aquabus_address_warning,
+    Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, aquabus_address_warning,
     aquaero_present, before_write_notice, firmware_note, keep_before_write, own_dump, print,
     refuse_foreign_bytes, save_after, save_file, unknown_bytes,
 };
@@ -488,7 +488,7 @@ fn set(changes: &[String], save: bool, force: bool, keep: Keep) -> CommandResult
     print(&list_differences(&differences))?;
     note_unknown_flow_rate(&differences)?;
     print(UNTESTED)?;
-    before_write_notice(device.path(), true)?;
+    before_write_notice(device.path(), DriverPwm::Outputs)?;
     warn_if_aquaero_present()?;
     let watched = fans_to_watch(&before, &after);
     let baseline = if watched.is_empty() {
@@ -548,7 +548,7 @@ fn name(names: &[String], keep: Keep) -> CommandResult {
     let Some(after) = renamed(&before, &wanted)? else {
         return Ok(());
     };
-    before_write_notice(device.path(), true)?;
+    before_write_notice(device.path(), DriverPwm::Outputs)?;
     keep_before_write(keep, "quadro", device.path(), before.as_report(), true)?;
     device.write_names(&after)?;
     finish_write(&device, true)
@@ -685,7 +685,7 @@ fn restore(file: &Path, flags: RestoreFlags) -> CommandResult {
         flags.force,
     )?;
     print(UNTESTED)?;
-    before_write_notice(device.path(), true)?;
+    before_write_notice(device.path(), DriverPwm::Outputs)?;
     warn_if_aquaero_present()?;
     keep_before_write(
         flags.keep,
