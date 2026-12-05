@@ -53,7 +53,7 @@ they go on while the window is closed. A row goes to disk when it is taken.
 | Pruning | every three minutes and when the logs are set up anew. Files holding only older rows go whole; the oldest file still needed is rewritten and named after its new first row. So the oldest row can be up to three minutes older than the span |
 | Deleting one value's readings over a stretch | leaves `-` in its fields. Runs on the device's thread, in order with new rows, and holds up sampling while it rewrites files |
 | Exports | write to a full path and do not make a missing folder; each is tried again at its next time. The event log notes once when one stops and once when it works again. The exports event carries the reason to the window |
-| Exports in the Flatpak | a new export's path is in `exports` in the data folder, made by the window. "Choose the Folder…" picks a folder through the file chooser portal (`rfd`), a persistent document of the document portal. The service has the same application ID, so it writes there at its `/run/user/<uid>/doc/` path, temporary file and rename included. The window shows the path on the computer from the attribute `user.document-portal.host-path` (`screenshot::shown`) |
+| Exports in the Flatpak | a new export's path is in `exports` of the folder Coldplate uses, made by the window, as outside the Flatpak. "Choose the Folder…" picks a folder through the file chooser portal (`rfd`), a persistent document of the document portal. The service has the same application ID, so it writes there at its `/run/user/<uid>/doc/` path, temporary file and rename included. The window shows the path on the computer from the attribute `user.document-portal.host-path`. A service outside the Flatpak writes to that path instead (`portal.rs`) |
 
 A query gives each value the steps in which it was written, so a deleted
 stretch is a gap of that value alone.
@@ -229,6 +229,13 @@ switched on or the last switched off, it calls `RequestBackground` with
 The portal cannot be asked what it holds, so the switches show what
 `ui.json` says. If its answer says no entry was made, both go off. The wait
 is read at login, so changing it asks the portal nothing.
+
+| After a switch between the AppImage and the Flatpak | How the start at login follows |
+|---|---|
+| `ui.json` | holds both switches, and in `login-by` who set them up last: `files` or `portal` |
+| The AppImage's window, alone or chosen, at its start | after the Flatpak it writes a login entry for each switch that is on. Then it sets the switches to the entries that exist. It removes no entry |
+| The Flatpak's window, alone or chosen, at its start | after the AppImage it asks the portal for what the switches say |
+| `--login` of an installation that is not chosen | starts nothing |
 
 **The icon's finish.** The tray icon is drawn from the 64 pixel PNG of the
 chosen finish. The finish is the window's setting (`icon` in `ui.json`).

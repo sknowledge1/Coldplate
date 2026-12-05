@@ -19,6 +19,7 @@ mod net;
 pub mod notify;
 mod nvidia;
 pub mod play;
+pub mod portal;
 pub mod profiles;
 pub mod server;
 pub mod session;

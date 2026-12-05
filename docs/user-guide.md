@@ -243,7 +243,7 @@ The sandbox changes a few things:
 | What | In the Flatpak |
 |---|---|
 | Drive space | Read only for the drive that holds the home folder. |
-| Automatic exports | Written to Coldplate's own data folder, or to a folder chosen in the file dialog. |
+| Automatic exports | Written to `exports` in Coldplate's folder, or to a folder chosen in the file dialog. |
 | Screenshots | Saved in Coldplate's own data folder until another folder is chosen in Settings. |
 | Black or white icon | Goes to the open window's icon in the task bar, where the desktop lets programs choose it (KDE Plasma does). The application menu keeps the copper icon. A copy an older Flatpak put into `~/.local/share/icons/hicolor/scalable/apps` stays until removed by hand. |
 | Start at login | Both switches ask the desktop's background portal, which may ask you once. The desktop keeps one login entry, and Coldplate starts from it what is switched on. If the desktop says no or cannot be asked, the switch goes back off, with a note why. |

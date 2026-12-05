@@ -4998,6 +4998,11 @@ impl Session {
                 tr("the path is not a full one, beginning with /"),
             ));
         }
+        let path = if std::env::var_os("FLATPAK_ID").is_some() {
+            path
+        } else {
+            crate::portal::outside(&path)
+        };
         let folder = self.device.as_ref().map(|device| {
             let serial = &device.info.serial;
             let description = self.config.descriptions.get(serial);
