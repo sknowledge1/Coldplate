@@ -606,21 +606,13 @@ file names the other installation, it stops as on SIGTERM. It tells the
 device to keep what it wrote, finishes the exports and saves its state. The
 window looks every two seconds and swaps to the notice.
 
-**The lock.** `Octo::open_read_write` also takes a non-blocking exclusive
-`flock` on the hidraw node. It is the same inode inside the sandbox
-(`--device=all`). So a second holder, from either installation, gets
-`ResourceBusy` before anything is written. The service then waits and names
-the other installation if it knows of one. It says "Coldplate is already
-running as the Flatpak", or "another Coldplate service" when the choice
-file is missing. `coldplatectl` refuses.
+**The locks.** Both are non-blocking exclusive `flock`s. Each file is the
+same inode inside the sandbox.
 
-The lock's error carries `HeldByColdplate`, so a service can tell another
-Coldplate from another program. While another Coldplate holds the device,
-the service stands by (`Session::stand_by`). Inputs, virtual sensors,
-output actions, global profiles, hotkeys and exports are held, as in
-maintenance mode. The event log says so once. The service takes over when
-it gets the device, and stops standing by when the reason changes (no OCTO,
-another error).
+| Lock | Taken | A second holder |
+|---|---|---|
+| The settings folder's, on `service.lock` (`Folders::hold`) | by a service once it has bound its socket, before it reads settings or state. It is held until the service has saved its state and ended | waits and reads nothing (`server::hold_back`). A window that subscribes is told "another Coldplate service is using the same settings", or the other installation by name. A `quit` request, a stop signal or a choice for the other installation ends the wait. Requests that came meanwhile are handled once it has the folder, and the event log says that it waited. A lock that cannot be taken for another reason is named on stderr, and the service goes on |
+| The hidraw node's (`Octo::open_read_write`) | at every open for writing | gets `ResourceBusy` before anything is written. The error carries `HeldByColdplate`, so a service can tell another Coldplate from another program. It stands by (`Session::stand_by`): inputs, virtual sensors, output actions, global profiles, hotkeys and exports are held, as in maintenance mode. The event log says so once. The window names the other installation if one is known. The service takes over when it gets the device, and stops standing by when the reason changes (no OCTO, another error). `coldplatectl` refuses |
 
 Claiming USB interface 0 for the bulk endpoint is exclusive too. Both go
 when the OCTO starts again with new device nodes; for that moment only the
@@ -641,6 +633,7 @@ choice keeps a second service away.
 | Data logs, a folder of CSV per log | `~/.local/share/coldplate/log/` |
 | What `coldplatectl` read before a direct write, a folder per device, named by a short hash of its serial number, the newest 20 of each report, `<UTC time>-feature-<id>.bin` | `~/.local/share/coldplate/before-write/` |
 | Service state: input values, active global profile, last software sensor values, each device's last start and settings info, the boot ID while the service runs | `~/.local/share/coldplate/state.json` |
+| The lock a service holds from its start to its end | `~/.local/share/coldplate/service.lock` |
 | Event logs | `~/.local/share/coldplate/events-window.log`, `events.log`, `events-outputs.log` |
 | Sockets of the service and the window | `$XDG_RUNTIME_DIR/coldplate/engine.sock`, `window.sock` |
 | A note of an update being installed, read once at the next start to tell whether it took effect | `~/.config/coldplate/update-installed.json` |

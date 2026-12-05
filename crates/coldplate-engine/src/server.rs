@@ -72,6 +72,71 @@ pub enum Command {
     Web(Asking),
 }
 
+pub enum Waiting {
+    Go,
+    Wait,
+    Leave,
+}
+
+const HOLD_INTERVAL: Duration = Duration::from_millis(250);
+
+pub fn hold_back(
+    commands: &Receiver<Command>,
+    reason: &str,
+    mut look: impl FnMut() -> Waiting,
+) -> Option<Vec<Command>> {
+    let told = line_of(&Event::DeviceProblem {
+        message: reason.to_string(),
+        kind: ProblemKind::Other,
+    });
+    let mut earlier = Vec::new();
+    let mut senders: HashMap<u64, SyncSender<Arc<str>>> = HashMap::new();
+    loop {
+        match look() {
+            Waiting::Go => return Some(earlier),
+            Waiting::Leave => return None,
+            Waiting::Wait => {}
+        }
+        let command = match commands.recv_timeout(HOLD_INTERVAL) {
+            Ok(command) => command,
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => {
+                thread::sleep(HOLD_INTERVAL);
+                continue;
+            }
+        };
+        match &command {
+            Command::Joined { client, sender, .. } => {
+                senders.insert(*client, sender.clone());
+            }
+            Command::Left { client } => {
+                senders.remove(client);
+            }
+            Command::Request {
+                request: Request::Quit,
+                ..
+            } => {
+                let stopping = line_of(&Event::Stopping);
+                for sender in senders.values() {
+                    let _ = sender.try_send(Arc::clone(&stopping));
+                }
+                thread::sleep(Duration::from_millis(150));
+                return None;
+            }
+            Command::Request {
+                client,
+                request: Request::Subscribe,
+            } => {
+                if let Some(sender) = senders.get(client) {
+                    let _ = sender.try_send(Arc::clone(&told));
+                }
+            }
+            _ => {}
+        }
+        earlier.push(command);
+    }
+}
+
 pub fn bind(path: &Path) -> io::Result<UnixListener> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)?;
@@ -431,6 +496,7 @@ pub struct Service {
     work_begun: bool,
     discover: Box<dyn Fn(coldplate_ipc::Monitor) -> Vec<HostSensor>>,
     released: Box<dyn FnMut() -> Option<String>>,
+    earlier: Vec<Command>,
     next_choice_check: Instant,
     desktop: Option<Desktop>,
     next_desktop: Instant,
@@ -519,6 +585,7 @@ impl Service {
             work_begun: false,
             discover: Box::new(crate::host::discover_all),
             released: Box::new(|| None),
+            earlier: Vec::new(),
             next_choice_check: now,
             desktop: None,
             next_desktop: now,
@@ -538,6 +605,12 @@ impl Service {
     #[must_use]
     pub fn with_release(mut self, released: impl FnMut() -> Option<String> + 'static) -> Self {
         self.released = Box::new(released);
+        self
+    }
+
+    #[must_use]
+    pub fn with_earlier(mut self, earlier: Vec<Command>) -> Self {
+        self.earlier = earlier;
         self
     }
 
@@ -586,6 +659,9 @@ impl Service {
         }
         if let Some(keys) = &self.keys {
             keys.want(self.session.hotkeys().to_vec(), false);
+        }
+        for command in std::mem::take(&mut self.earlier) {
+            self.handle(command);
         }
         while !self.stop.load(Ordering::Relaxed) && !self.session.quit_requested() {
             let now = Instant::now();

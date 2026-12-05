@@ -7868,6 +7868,11 @@ msgstr ""
 msgid "This profile would act on the signal output at once."
 msgstr ""
 
+#. a line of the event log
+#: crates/coldplate-engine/src/main.rs
+msgid "This service waited until another Coldplate service had stopped."
+msgstr ""
+
 #. on the page of a fan output whose controller reads a software sensor; {0} is the fallback power in whole percent
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "This source comes from the computer. After the computer starts or wakes, until Coldplate's service feeds it, and from 15 seconds after the service stops, this output gets its fallback power: {0} %."
@@ -8652,6 +8657,11 @@ msgstr ""
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"
 #: crates/coldplate-ipc/src/package.rs
 msgid "another Coldplate service is using the OCTO"
+msgstr ""
+
+#. why the OCTO cannot be used, after "No OCTO can be used right now:"
+#: crates/coldplate-ipc/src/package.rs
+msgid "another Coldplate service is using the same settings"
 msgstr ""
 
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"

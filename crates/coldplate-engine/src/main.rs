@@ -6,8 +6,9 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
+use std::time::Instant;
 
 use clap::{Parser, Subcommand};
 use coldplate_engine::config::Config;
@@ -15,9 +16,9 @@ use coldplate_engine::desktop::{Ask, Desktop};
 use coldplate_engine::host;
 use coldplate_engine::hotkeys::Keys;
 use coldplate_engine::notify::Notify;
-use coldplate_engine::server::{self, Service, SocketFile};
+use coldplate_engine::server::{self, Service, SocketFile, Waiting};
 use coldplate_engine::session::{EXPORT_THREAD, LOG_READ_THREAD, Session};
-use coldplate_ipc::folders::Folders;
+use coldplate_ipc::folders::{Folders, Held};
 use coldplate_ipc::{Finish, i18n, package};
 
 #[derive(Parser)]
@@ -115,6 +116,64 @@ fn chosen_finish(config_path: &Path) -> Finish {
         .icon
 }
 
+struct Folder {
+    _held: Option<Held>,
+    earlier: Vec<server::Command>,
+    waited: bool,
+}
+
+fn hold_folder(
+    folders: &Folders,
+    commands: &mpsc::Receiver<server::Command>,
+    stop: &AtomicBool,
+    notify: &mut Notify,
+    watch: &mut package::Watch,
+) -> Option<Folder> {
+    let at_once = |held| Folder {
+        _held: held,
+        earlier: Vec::new(),
+        waited: false,
+    };
+    match folders.hold() {
+        Ok(Some(held)) => return Some(at_once(Some(held))),
+        Ok(None) => {}
+        Err(error) => {
+            eprintln!(
+                "coldplated: cannot lock {}: {error}",
+                folders.lock.display()
+            );
+            return Some(at_once(None));
+        }
+    }
+    let reason = package::settings_held();
+    eprintln!("coldplated: waiting: {reason}");
+    notify.ready();
+    let mut held = None;
+    let earlier = server::hold_back(commands, &reason, || {
+        notify.alive(Instant::now());
+        if stop.load(Ordering::Relaxed) {
+            return Waiting::Leave;
+        }
+        if watch.changed() && package::Look::read().is_some_and(|look| !look.standing().may_drive())
+        {
+            return Waiting::Leave;
+        }
+        match folders.hold() {
+            Ok(None) => Waiting::Wait,
+            Ok(lock) => {
+                held = lock;
+                Waiting::Go
+            }
+            Err(_) => Waiting::Go,
+        }
+    })?;
+    Some(Folder {
+        _held: held,
+        earlier,
+        waited: true,
+    })
+}
+
 fn run(
     config_path: Option<PathBuf>,
     socket: Option<PathBuf>,
@@ -125,7 +184,7 @@ fn run(
         .ok_or("cannot tell where the configuration file is: HOME is not set")?;
     let config = Config::load_or_default(&config_path)?;
     i18n::set_language(i18n::language_for(&config.service.language));
-    let notify = Notify::from_env();
+    let mut notify = Notify::from_env();
     let mut watch = package::Watch::new();
     if let Some(look) = package::Look::now()
         && !look.standing().may_drive()
@@ -136,33 +195,11 @@ fn run(
         notify.stopping();
         return Ok(());
     }
-    let mut config = Config::load_or_default(&config_path)?;
-    let kept =
-        Config::keep_newer(&config_path).map_err(|error| (Config::newer_copy(&config_path), error));
-    if safe_mode {
-        config.service = config.service.clone().in_safe_mode();
-        config.save(&config_path)?;
-    }
     let folders =
         Folders::current().ok_or("cannot tell where to keep profiles: HOME is not set")?;
     let socket = socket
         .or_else(coldplate_ipc::socket_path)
         .ok_or("cannot tell where to listen: XDG_RUNTIME_DIR is not set")?;
-
-    let mut sensors = host::discover_all_at_start(config.service.monitor);
-    coldplate_engine::session::offered(&mut sensors, &config, &[]);
-    for (index, source) in config.software_sensors.iter().enumerate() {
-        let Some(id) = source else {
-            continue;
-        };
-        match sensors.iter().find(|sensor| &sensor.id == id) {
-            Some(sensor) => eprintln!("soft{} <- {} ({id})", index + 1, sensor.name),
-            None => eprintln!(
-                "soft{}: this machine has no sensor {id:?}; it stays without a value",
-                index + 1
-            ),
-        }
-    }
 
     let stop = Arc::new(AtomicBool::new(false));
     for signal in [
@@ -179,6 +216,35 @@ fn run(
     let (sender, commands) = mpsc::channel();
     server::accept_clients(listener, sender.clone());
 
+    let Some(folder) = hold_folder(&folders, &commands, &stop, &mut notify, &mut watch) else {
+        notify.ready();
+        notify.stopping();
+        return Ok(());
+    };
+
+    let mut config = Config::load_or_default(&config_path)?;
+    let kept =
+        Config::keep_newer(&config_path).map_err(|error| (Config::newer_copy(&config_path), error));
+    if safe_mode {
+        config.service = config.service.clone().in_safe_mode();
+        config.save(&config_path)?;
+    }
+
+    let mut sensors = host::discover_all_at_start(config.service.monitor);
+    coldplate_engine::session::offered(&mut sensors, &config, &[]);
+    for (index, source) in config.software_sensors.iter().enumerate() {
+        let Some(id) = source else {
+            continue;
+        };
+        match sensors.iter().find(|sensor| &sensor.id == id) {
+            Some(sensor) => eprintln!("soft{} <- {} ({id})", index + 1, sensor.name),
+            None => eprintln!(
+                "soft{}: this machine has no sensor {id:?}; it stays without a value",
+                index + 1
+            ),
+        }
+    }
+
     let finish = chosen_finish(&config_path);
     let mut session = Session::new(
         config,
@@ -187,6 +253,12 @@ fn run(
         server::host_sensor_infos(&sensors),
         Box::new(coldplate_engine::effects::System::default()),
     );
+    if folder.waited {
+        // i18n: a line of the event log
+        session.note(&i18n::tr(
+            "This service waited until another Coldplate service had stopped.",
+        ));
+    }
     if safe_mode {
         // i18n: a line of the event log
         session.note(&i18n::tr(
@@ -218,6 +290,7 @@ fn run(
     });
     let desktop = Desktop::start(&ask, finish);
     Service::new(session, sensors, commands, stop)
+        .with_earlier(folder.earlier)
         .with_hotkeys(keys)
         .with_desktop(desktop)
         .with_notify(notify)
