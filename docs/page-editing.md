@@ -160,7 +160,7 @@ has to be chosen again.
 | "Import Page" | Replaces the page's elements with the file's and takes the file's name and grid size |
 | "Import Items" | Adds the file's elements at their places in it; the page's name stays |
 | `.coldplate-page.json` | Older Coldplate exports, still read |
-| Layout code | Coldplate takes a value's decimals from the format in its binding, or from `ConverterParameter` of its `MultiBinding`: 0 to 6, more taken as 6. Decimals it cannot read, a `MultiBinding` with a converter other than `UnitConverter`, and other parts Coldplate leaves out are counted in the notice |
+| Layout code | Coldplate takes a value's decimals from the format in its binding, or from `ConverterParameter` of its `MultiBinding`: 0 to 6, more taken as 6. Decimals it cannot read, a `DataTrigger` value of NaN or infinity, a `MultiBinding` with a converter other than `UnitConverter`, and other parts Coldplate leaves out are counted in the notice |
 | Scale | One unit of the file is one logical pixel of the page, which grows with the desktop's scale. A page made at 200 % looks half as large unscaled; the notice after an import says so |
 
 ## The page on the desktop
