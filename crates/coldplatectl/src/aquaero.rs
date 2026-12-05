@@ -199,15 +199,17 @@ fn get() -> CommandResult {
             writeln!(text, "  {}", control_line(&controls[index]))?;
         }
     }
-    for group in controls.iter().flat_map(|c| aquaero::shared_controllers(c)) {
-        let outputs: Vec<String> = group.iter().map(|i| format!("output{}", i + 1)).collect();
-        let id = controls.map_or(0, |c| c[group[0]].id);
-        // i18n: printed by coldplatectl; {0} is a list of outputs such as "output3, output4", {1} a controller's id such as 0x005e
-        let line = trf(
-            "{0} follow the same controller ({1}): a change to it moves each of them.",
-            &[&outputs.join(", "), &format!("{id:#06x}")],
-        );
-        writeln!(text, "{line}")?;
+    if let Some(controls) = &controls {
+        for group in aquaero::shared_controllers(controls) {
+            let outputs: Vec<String> = group.iter().map(|i| format!("output{}", i + 1)).collect();
+            let id = format!("{:#06x}", controls[group[0]].id);
+            // i18n: printed by coldplatectl; {0} is a list of outputs such as "output3, output4", {1} a controller's id such as 0x005e
+            let line = trf(
+                "{0} follow the same controller ({1}): a change to it moves each of them.",
+                &[&outputs.join(", "), &id],
+            );
+            writeln!(text, "{line}")?;
+        }
     }
     let descriptor = device.report_descriptor().unwrap_or_default();
     if let Err(error) = aquaero::check_writable(&descriptor) {
