@@ -10,7 +10,7 @@ use coldplate_proto::farbwerk360::{Controller, Difference, Setting, Settings};
 use coldplate_proto::versions;
 
 use crate::{
-    Access, CommandResult, Keep, STATUS_TIMEOUT, before_write_notice, firmware_note,
+    Access, CommandResult, DriverPwm, Keep, STATUS_TIMEOUT, before_write_notice, firmware_note,
     keep_before_write, print, save_after, save_file,
 };
 
@@ -205,7 +205,7 @@ fn write_and_save(
     keep: Keep,
 ) -> CommandResult {
     print(UNTESTED)?;
-    before_write_notice(device.path(), false)?;
+    before_write_notice(device.path(), DriverPwm::Apart)?;
     keep_before_write(
         keep,
         "farbwerk360",
