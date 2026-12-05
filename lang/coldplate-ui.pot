@@ -573,6 +573,11 @@ msgstr ""
 msgid "Alert delay in seconds"
 msgstr ""
 
+#. a heading on the Service page, above the alert delay that holds after each service start and each wake from sleep
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Alerts After a Start or Waking From Sleep"
+msgstr ""
+
 #. a choice of how far back a chart reads: everything the log holds
 #: crates/coldplate-ui/src/logchart.rs
 msgid "All"
@@ -4877,12 +4882,7 @@ msgid "Output actions send e-mails and MQTT messages through the accounts set up
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "Output actions that alert (a message, notification, sound, log line, e-mail or MQTT message, shutting down or restarting) wait this long after the computer wakes, so that a pump still speeding up or a sensor not yet read again does not set them off. One still due afterwards runs then. Nothing that sets the device or its fans waits."
-msgstr ""
-
-#. a note under the start delay; the alert delay is set further down the same page
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Output actions that alert then wait the alert delay set below."
+msgid "Output actions that alert (a message, notification, sound, log line, e-mail or MQTT message, shutting down or restarting) wait this long after each start of the service, once its start delay is over, and after the computer wakes from sleep. So a pump still speeding up or a sensor not yet read does not set them off. One still due afterwards runs then. Nothing that sets the device or its fans waits."
 msgstr ""
 
 #. a line of the event log; {0} is a number of seconds
@@ -8461,11 +8461,6 @@ msgstr ""
 #. the label of what the rules do when none of them holds
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "When no rule holds"
-msgstr ""
-
-#. a heading on the Service page, above the alert delay after sleep
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "When the Computer Wakes From Sleep"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs

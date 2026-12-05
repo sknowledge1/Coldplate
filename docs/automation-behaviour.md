@@ -556,22 +556,22 @@ be within ten minutes of the service starting. The Service page lists the
 last three such times, kept in `state.json`. A command or a unit that shuts
 the computer down is not counted, and does not wait after a start or waking.
 
-## After the computer wakes
+## After a service start or waking
 
 Waking from sleep, a pump can take a few seconds to speed up again. A device
 that lost power is gone until it has started again and been opened anew;
-meanwhile its values stand in with their fallback. So output actions that
-alert wait after the computer wakes, and from the moment it starts going to
-sleep.
+meanwhile its values stand in with their fallback. After a service start,
+values may be unread too. So output actions that alert wait after each
+service start, after waking, and from the moment sleep begins.
 
 | Waits | Runs at once |
 | --- | --- |
 | A message, notification, sound, log line, system log line, e-mail, MQTT message, and shutting down or restarting | Loading a profile, setting an input value, running a command, starting a unit, overrides and putting a device profile back: they may be what keeps a pump going |
 
-- Alerting actions wait the same alert delay after a service start,
-  counted from the first second the automation is worked out. The event log
-  says so. The wait only puts alerts off: one on a value still unread by
-  then runs on the fallback, except as [Kinds](#kinds) says.
+- After a start, the wait counts from the first second the automation is
+  worked out, after the start delay. The event log says so. The wait only
+  puts alerts off: one on a value still unread by then runs on the
+  fallback, except as [Kinds](#kinds) says.
 - The wait is the alert delay on the Service page, kept in `engine.toml` as
   `wake-hold`: 15 s by default, 0 to 600. 15 s outlasts a data source's
   usual fallback time (10 s) and the service's 3 s between tries to open
