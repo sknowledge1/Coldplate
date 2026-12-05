@@ -30,7 +30,7 @@ Tested something? See [Updating this file](#updating-this-file).
 | A device of the vendor without a HID interface is named in the window and by `probe` | 🧪 | |
 | Software sensor values missing from 20 status reports in a row: an event log warning and a notification | 🧪 | This OCTO always showed the values sent |
 | A firmware other than 1020 and 1021: an event log line, a line on the System page and in `status`; `status` of the other devices names their known numbers | 🧪 | |
-| An import offer from another firmware names both numbers | 🧪 | |
+| An import offer from another firmware names both numbers | 🧪 | In a demo run, light and dark: exports changed to firmware 1020 and 1022 named both numbers; backups from 1021, 1 and 999 named none. Not tried on a connected OCTO |
 | A bulk interface that fails to open or answer for another reason than busy, permission, a missing device or an odd answer is named as such in the window | 🧪 | |
 | A device lost within 30 s of opening three times in a row: one event log line until it stays for a minute | 🧪 | |
 | A device that then stays away for more than 30 s: its loss is logged too | 🧪 | |
@@ -118,11 +118,11 @@ The window shows their kernel readings, but no settings pages yet.
 | LEAKSHIELD `status`: firmware version, pressure, its limits and changes, two electronics temperatures, the pump speed and flow sent, the reservoir | 🧪 | Firmware offset taken from the kernel driver | kernel driver, lnleakshield |
 | LEAKSHIELD `feed` sends pump speed and flow to bulk endpoint 2; refused when the device lists none, or for `--rpm` below 1000 without `--force`; warns when the status report does not show the values sent | 🧪 | | kernel driver repository, aquacomputer_leakshield-update |
 | LEAKSHIELD `feed` listens first: refused on firmware version 1, no status report or a short one; another number below 1000 only warns | 🧪 | | kernel driver |
-| aquaero, LEAKSHIELD and others: the kernel's readings in the window, in a folder named after the device | 🧪 | Never tried with the real device | |
-| QUADRO, OCTO, aquaero and high flow NEXT flow from the kernel also in l/h, as `…/flowN`; the old `…/fanN` listed only while something uses it | 🧪 | Never tried with the real device | kernel driver |
-| LEAKSHIELD readings from the kernel also in their units: pressure in mbar, flow sent in l/h, reservoir in ml as a plain number; a software sensor takes the pressure as whole mbar; the old pressure, flow and reservoir `…/fanN` listed only while something uses it | 🧪 | Never tried with the real device | kernel driver |
+| aquaero, LEAKSHIELD and others: the kernel's readings in the window, in a folder named after the device | 🧪 | Stand-in chips for the aquaero, LEAKSHIELD, QUADRO and high flow NEXT, each in its folder under Mainboard. The real OCTO's chip shows in an OCTO folder while Coldplate has the OCTO closed. Never tried with the other real devices | |
+| QUADRO, OCTO, aquaero and high flow NEXT flow from the kernel also in l/h, as `…/flowN`; the old `…/fanN` listed only while something uses it | 🧪 | Stand-in QUADRO, aquaero and high flow NEXT chips: flow in l/h. The QUADRO's and aquaero's old `…/fanN` listed at once when a log or export added while running used it, and gone within 3 s of the use going. The real OCTO's chip did the same, but read 0 with no flow sensor, so only the unit was seen. Never tried with a real QUADRO, aquaero or high flow NEXT | kernel driver |
+| LEAKSHIELD readings from the kernel also in their units: pressure in mbar, flow sent in l/h, reservoir in ml as a plain number; a software sensor takes the pressure as whole mbar; the old pressure, flow and reservoir `…/fanN` listed only while something uses it | 🧪 | A stand-in chip: each reading in its unit. The old pressure, flow and fill `…/fanN` listed only while a log, an export or a software sensor used them. Whole mbar sent only in a unit test, since no device received software sensor values. Never tried with the real device | kernel driver |
 | aquastream ULTIMATE flow from the kernel also in l/h, as `…/flow4`; the old `…/fan4` listed only while something uses it; the pressure stays `…/fan3` alone | 🧪 | Never tried with the real device | kernel driver |
-| high flow NEXT power from the kernel without the external sensor: no reading, where it was 4294.97 W | 🧪 | Never tried with the real device | aqdctl |
+| high flow NEXT power from the kernel without the external sensor: no reading, where it was 4294.97 W | 🧪 | A stand-in chip holding the kernel's error number: no reading in the window or `coldplatectl`, the other readings still there. Never tried with the real device | aqdctl |
 | Settings pages in the window for these devices | 🚧 | The service handles one OCTO for now | |
 
 ## All devices
@@ -147,9 +147,9 @@ The window shows their kernel readings, but no settings pages yet.
 |---|---|---|
 | AMD processor and graphics card temperatures | ✅ | |
 | NVIDIA graphics card temperatures | ✅ | RTX 5090, driver 620.73.04 (open kernel module), outside the Flatpak: temperature, load, fan, power, both clocks and memory read and moved. With the Graphics group off they left and the library was let go; on again, they were back within a second |
-| Intel processor and graphics temperatures | 🧪 | |
+| Intel processor and graphics temperatures | 🧪 | Stand-in coretemp and xe chips only: shown under Processor and Graphics card, gone with those groups off. Not tried on an Intel computer |
 | USB sensor chips keep their ID across replug and reboot; saved IDs of the older form are moved | 🧪 | |
-| A sensor chip slower than 0.5 s is left out and tried again later; software sensors are still sent | 🧪 | |
+| A sensor chip slower than 0.5 s is left out and tried again later; software sensors are still sent | 🧪 | A stand-in chip taking 0.8 s: left out for 10 s, then 20, 40 and on up to 600 s, while other values came every second. Fast again, it came back after the current rest, and the next rest started at 10 s. Software sensors during a rest not tried |
 | A drive whose fill takes over 0.5 s to read is left out the same way | 🧪 | Not tried with a slow drive |
 | NVIDIA readings on a thread of their own; a card slower than 0.5 s is left out the same way | ✅ | The thread on the RTX 5090. No real slow card: a stand-in library taking 0.7 s a call was left out for 10 s, then 20 s, and came back once fast; other values came every second. Without the library or the device nodes nothing waited |
 | Sensor chips found again after waking and when chips come or go | ✅ | Come and go: `spd5118` unloaded and loaded, its chips left and came back with the same IDs. Waking: all 70 host sensors kept their IDs and read again within a second; no chip left during sleep |
@@ -175,26 +175,26 @@ The window shows their kernel readings, but no settings pages yet.
 | GNOME without tray icons: the note in Settings and the notice | 🧪 | |
 | Tray icon asks for attention during a device alarm | ✅ | Its status over D-Bus on KDE Plasma; not looked at on screen |
 | Plasma colour scheme in "Follow the system", followed when it changes | ✅ | Breeze Dark, in a demo run |
-| High contrast and reduced motion from the desktop | 🧪 | |
+| High contrast and reduced motion from the desktop | 🧪 | A demo run with a private portal, KDE and GTK backends. Plasma's animation speed at Instant stilled the icons live, and raising it brought them back, also after a start at Instant. GNOME's high contrast through the GTK backend worked live, on and off. The GTK backend alone: reduced motion not followed. Not tried on a real desktop, with GNOME's portal or Plasma's high-contrast scheme, or in dark |
 | The desktop's font size, and the zoom as a scale on top of it | ✅ | Plasma with Noto Sans 11 pt; zoom by `--zoom` in a demo run |
-| Keyboard shortcuts, zoom by keys and by Ctrl with the mouse wheel, changing shortcuts in Settings | 🧪 | |
+| Keyboard shortcuts, zoom by keys and by Ctrl with the mouse wheel, changing shortcuts in Settings | ✅ | In a nested KWin 6.8 session on this desktop, UK and German layouts, without the OCTO: the keys, zoom by keys and wheel, rebinding and Reset. A new key and 130 % kept across a restart. Not tried in the desktop's own session |
 | A second start brings the window to the front with its activation token | 🧪 | The second start handed over and quit; the raise not checked on screen |
-| The window's size kept between starts | 🧪 | |
-| Every control by keyboard; roles, names and values for a screen reader | 🧪 | Not yet heard with Orca |
+| The window's size kept between starts | ✅ | In a nested KWin 6.8 session on this desktop at scale 1 and 1.25, at 100 % and 130 % zoom: a set size, a maximised window and its size before kept across starts. Not tried in the desktop's own session |
+| Every control reached and used by keyboard; roles and names passed to AT-SPI | 🧪 | A demo run on a private X display with no window manager, at 1600×1000 and 1900×1250. On eight pages Tab and Shift+Tab reached every control, scrolled into view, each with a role and a name. Arrows move through the Fans mode cards; Space or Return chooses. Esc closed pop-ups and a confirmation dialog; inline forms close with Done or Cancel. Screen readers are not supported ([why](docs/screen-readers.md)) |
 | AppImage and Flatpak both installed: Coldplate asks which one to use | ✅ | |
 | Switching between them while both run; only one service drives the device | ✅ | Settings unchanged byte for byte after each switch |
 | The package not chosen starts no service, and its `coldplatectl` refuses writes | ✅ | Start at login not tried |
 | A second service, with the choice file missing, never takes the device and runs no automation | ✅ | |
 | A shutdown or restart action waits until every value it reads has been read once since the service started; the event log and the action's page say so | 🧪 | Unit tests; not tried with the OCTO unplugged |
 | At a start the rules wait up to 10 s for a value they compare that is not read yet, so no other profile is loaded first | 🧪 | Unit tests |
-| Alert actions wait the alert delay (15 s, set on the Service page) after each service start | 🧪 | Unit tests |
-| Rules: a comparison's hysteresis and release delay; "When no rule holds" can keep the active profile | 🧪 | Settings looked at in a demo run |
-| Blocks: rate limit and hysteresis | 🧪 | Looked at in a demo run |
+| Alert actions wait the alert delay (15 s, set on the Service page) after each service start | ✅ | A service on this computer, without the OCTO: a log-line alert after 15 s at each of two starts, after 30, 5 or 0 s when set so, and after 20 s behind a 5 s start delay. A notification reached a stand-in server; a run-command action ran at once |
+| Rules: a comparison's hysteresis and release delay; "When no rule holds" can keep the active profile | ✅ | A service on this computer, without the OCTO, on an input and on Tctl under CPU load: the band held, a dip shorter than the release did not switch, and the release delayed the way back. "Keep" kept the active profile, also one chosen by hand. One event log line per switch, naming what chose it. Not tried from the tray, an output action or the web page |
+| Blocks: rate limit and hysteresis | ✅ | A service on this computer, without the OCTO, on an input and on Tctl under CPU load: the rate limit held each step to its rate up and down, and hysteresis switched at its two thresholds and held between them |
 | Virtual sensor files of the Windows software imported: blocks, settings, wires, unit, clock sources | 🧪 | Read back from files the Windows software wrote in a VM, where each block was compared on test inputs; no file from a real setup tried |
 | Virtual sensors exported for the Windows software: every kind it has, inputs set to numbers, unit, keeping the value, clock sources | 🧪 | The Windows software imported Coldplate's files in a VM and showed the same values on test inputs; the export button tried in a demo run; OCTO sources not tried |
 | A data source set to give no value: the virtual sensor on it sends its software sensor nothing while the source is missing | 🧪 | Unit test; looked at in a demo run |
 | Values for the time since the service started, since waking, and whether the OCTO is open | 🧪 | |
-| `coldplatectl profile`, `input`, `hotkey`, `values` and `service` through the running service | 🧪 | Tried against a stand-in socket |
+| `coldplatectl profile`, `input`, `hotkey`, `values` and `service` through the running service | 🧪 | A service on this computer, without the OCTO: each command, `values` also with a filter, `--json` and `--watch`. Input values held at the range's ends; unknown names, NaN, inf and 1e999 refused. `service` exited 1, and 2 with no service. Not tried with the OCTO open |
 | A service that ended without a stop: an event log line and a notification at the next start in the same boot, a line after a reboot | 🧪 | |
 | AppImage: a stop of the login entry lets the service finish, though it ends the AppImage's mount too | ✅ | Two restarts of the login entry's systemd unit: the stop noted in the event log each time, no core dump, the OCTO found again. A logout and a shutdown not tried |
 | Web page: sensors, fans, profiles and global profiles in a browser in the same network, opened by the code on the Remote page; requests signed with the password | 🧪 | Tried in Chrome against the demo device, also served out of the Flatpak; not with a phone or the OCTO |
