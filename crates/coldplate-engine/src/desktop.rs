@@ -223,16 +223,14 @@ fn tell_statuses(inbox: &Receiver<String>) {
 }
 
 fn window_program() -> PathBuf {
-    let exe = std::env::current_exe().ok();
-    if let (Some(mounted), Some(image), Some(exe)) = (
-        std::env::var_os("APPDIR"),
-        std::env::var_os("APPIMAGE"),
-        &exe,
-    ) && exe.starts_with(&mounted)
+    if coldplate_ipc::package::Kind::own() == Some(coldplate_ipc::package::Kind::AppImage)
+        && let Some(image) = std::env::var_os("APPIMAGE")
     {
         return image.into();
     }
-    exe.and_then(|exe| Some(exe.parent()?.join("coldplate")))
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join("coldplate")))
         .filter(|path| path.exists())
         .unwrap_or_else(|| "coldplate".into())
 }

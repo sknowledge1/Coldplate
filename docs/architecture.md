@@ -163,6 +163,7 @@ and what is sent is in `docs/automation-behaviour.md`.
 | The desktop's stop button | `crates/coldplate-engine/src/desktop.rs` | the bus name `io.github.sknowledge1.Coldplate` (below) |
 | Desktop mode | `crates/coldplate-ui/src/desktop.rs` | the page as its own process with an empty input region, so clicks reach the desktop. A KWin script keeps it below other windows and over the whole screen. See `docs/page-editing.md` |
 | A second start of the window | `instance.rs` | handed to the first through a socket; the open window is shown |
+| A stop that also ends the AppImage's mount: the login entry's, a logout, a shutdown | `package::leave_mount` in `crates/coldplate-ipc/src/package.rs` | `coldplated run` copies itself to a folder of its own in `$XDG_RUNTIME_DIR/coldplate/`, runs the copy and deletes both. From the mount it would die of a bus error before it had finished. Where the copy cannot run, it says so and stays on the mount |
 | Minimise to tray | none | Wayland does not tell a program its window was minimised. Closing the window quits the window; the service and its tray icon go on |
 
 **The tray menu.** The service builds it from the automation it holds and

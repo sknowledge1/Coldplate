@@ -23,10 +23,7 @@ impl Kind {
         }
         let mounted = env::var_os("APPDIR")?;
         env::var_os("APPIMAGE")?;
-        env::current_exe()
-            .ok()?
-            .starts_with(mounted)
-            .then_some(Self::AppImage)
+        (off_mount() || env::current_exe().ok()?.starts_with(mounted)).then_some(Self::AppImage)
     }
 
     pub fn other(self) -> Self {
@@ -42,6 +39,57 @@ impl Kind {
             Self::Flatpak => "Flatpak",
         }
     }
+}
+
+const OFF_MOUNT: &str = "COLDPLATE_OFF_MOUNT";
+
+fn off_mount() -> bool {
+    env::var(OFF_MOUNT).is_ok_and(|pid| pid == std::process::id().to_string())
+}
+
+fn forget(copy: &Path) {
+    let _ = fs::remove_file(copy);
+    if let Some(folder) = copy.parent() {
+        let _ = fs::remove_dir(folder);
+    }
+}
+
+pub fn leave_mount() {
+    use std::os::unix::process::CommandExt as _;
+
+    if off_mount() {
+        if let Ok(copy) = env::current_exe() {
+            forget(&copy);
+        }
+        return;
+    }
+    if Kind::own() != Some(Kind::AppImage) {
+        return;
+    }
+    let mut words = env::args_os();
+    let name = words.next().unwrap_or_else(|| "coldplated".into());
+    let moved = || -> io::Result<io::Error> {
+        let pid = std::process::id();
+        let folder = env::var_os("XDG_RUNTIME_DIR")
+            .map(|runtime| PathBuf::from(runtime).join(format!("coldplate/off-mount-{pid}")))
+            .ok_or_else(|| io::Error::other("XDG_RUNTIME_DIR is not set"))?;
+        fs::create_dir_all(&folder)?;
+        let copy = folder.join("coldplated");
+        let error = match fs::copy(env::current_exe()?, &copy) {
+            Ok(_) => std::process::Command::new(&copy)
+                .arg0(&name)
+                .args(words)
+                .env(OFF_MOUNT, pid.to_string())
+                .exec(),
+            Err(error) => error,
+        };
+        forget(&copy);
+        Ok(error)
+    };
+    let error = moved().unwrap_or_else(|error| error);
+    eprintln!(
+        "coldplated: runs from the AppImage's mount, so a stop may end it before it has finished: {error}"
+    );
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
