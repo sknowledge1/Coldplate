@@ -54,19 +54,7 @@ fn chosen(node: Option<&Path>) -> Result<(Found, PathBuf), Box<dyn Error>> {
 }
 
 fn opened(path: &Path) -> Result<Hidraw, Box<dyn Error>> {
-    Hidraw::open_read_only(path).map_err(|error| {
-        if error.kind() == io::ErrorKind::PermissionDenied {
-            // i18n: {0} is a device file such as /dev/hidraw3
-            trf(
-                "no permission to open {0}. Install the Coldplate udev rule (packaging/udev/install-udev-rule.sh) and try again",
-                &[&path.display()],
-            )
-            .into()
-        } else {
-            // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason
-            trf("cannot open {0}: {1}", &[&path.display(), &error]).into()
-        }
-    })
+    Hidraw::open_read_only(path).map_err(|error| hidraw::open_refused(path, &error).into())
 }
 
 fn each_report(

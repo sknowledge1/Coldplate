@@ -4,11 +4,11 @@
 use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use clap::Subcommand;
+use coldplate_device::hidraw;
 use coldplate_device::highflow::{HighFlow, SAVE_DELAY};
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_proto::highflow::{
@@ -153,18 +153,7 @@ fn open(access: Access) -> Result<HighFlow, Box<dyn Error>> {
         Access::ReadOnly => HighFlow::open_read_only(node),
         Access::ReadWrite => HighFlow::open_read_write(node),
     };
-    opened.map_err(|error| {
-        if error.kind() == io::ErrorKind::PermissionDenied {
-            format!(
-                "no permission to open {}. Install the Coldplate udev rule \
-                 (packaging/udev/install-udev-rule.sh) and try again",
-                node.display()
-            )
-            .into()
-        } else {
-            format!("cannot open {}: {error}", node.display()).into()
-        }
-    })
+    opened.map_err(|error| hidraw::open_refused(node, &error).into())
 }
 
 pub(crate) fn wrapped(text: &str) -> String {

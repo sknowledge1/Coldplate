@@ -25,7 +25,7 @@ mod record;
 mod through;
 
 use clap::{Parser, Subcommand};
-use coldplate_device::hidraw::Found;
+use coldplate_device::hidraw::{self, Found};
 use coldplate_device::octo::{Octo, OctoBulk, SAVE_DELAY};
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_ipc::folders::{self, Folders};
@@ -597,15 +597,8 @@ fn open_octo(access: Access) -> Result<Octo, Box<dyn Error>> {
     opened.map_err(|error| {
         if error.kind() == io::ErrorKind::ResourceBusy {
             busy(&error)
-        } else if error.kind() == io::ErrorKind::PermissionDenied {
-            format!(
-                "no permission to open {}. Install the Coldplate udev rule \
-                 (packaging/udev/install-udev-rule.sh) and try again",
-                node.display()
-            )
-            .into()
         } else {
-            format!("cannot open {}: {error}", node.display()).into()
+            hidraw::open_refused(node, &error).into()
         }
     })
 }
@@ -1850,10 +1843,19 @@ fn describe_device(
             }
         }
         Err(error) => {
+            let hint = match &node.node {
+                _ if error.kind() == io::ErrorKind::PermissionDenied => {
+                    " Is the udev rule installed?"
+                }
+                Some(path) if hidraw::hidden_from_dev(path, &error) => {
+                    " The kernel has the node, but this environment's /dev does not show it: \
+                     run coldplatectl probe from a normal terminal."
+                }
+                _ => "",
+            };
             let _ = writeln!(
                 report,
-                "Input reports: the node cannot be opened ({error}). \
-                 Is the udev rule installed?"
+                "Input reports: the node cannot be opened ({error}).{hint}"
             );
         }
     }
@@ -1972,7 +1974,7 @@ fn explain_unreachable(report: &mut String, found: &[Found]) {
 }
 
 fn probe(seconds: u64, with_serial: bool) -> CommandResult {
-    use coldplate_device::hidraw::{self, Hidraw};
+    use coldplate_device::hidraw::Hidraw;
     use coldplate_proto::devices;
 
     let nodes = hidraw::nodes(devices::USB_VENDOR_ID)?;

@@ -3,7 +3,7 @@ use std::io;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use coldplate_device::hidraw::Hidraw;
+use coldplate_device::hidraw::{self, Hidraw};
 use coldplate_i18n::trf;
 use coldplate_proto::versions::{self, FIRST_RUNNING, Look, NotRunning};
 
@@ -28,18 +28,8 @@ pub fn listen(heard: &Heard) -> Result<Listened, Box<dyn Error>> {
     let Some(node) = nodes.first() else {
         return Ok(Listened::NoDevice);
     };
-    let mut hid = Hidraw::open_read_only(node).map_err(|error| {
-        if error.kind() == io::ErrorKind::PermissionDenied {
-            // i18n: {0} is a device file such as /dev/hidraw3
-            trf(
-                "no permission to open {0}. Install the Coldplate udev rule (packaging/udev/install-udev-rule.sh) and try again",
-                &[&node.display()],
-            )
-        } else {
-            // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason
-            trf("cannot open {0}: {1}", &[&node.display(), &error])
-        }
-    })?;
+    let mut hid =
+        Hidraw::open_read_only(node).map_err(|error| hidraw::open_refused(node, &error))?;
     let until = Instant::now() + LISTEN;
     while let Some(left) = until.checked_duration_since(Instant::now()) {
         let Some(report) = hid.read_input_report(left)? else {
