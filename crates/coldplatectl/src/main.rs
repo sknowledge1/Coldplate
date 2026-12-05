@@ -1958,9 +1958,9 @@ fn explain_unreachable(report: &mut String, found: &[Found]) {
                  driver takes the one that carries the sensors and leaves the other two alone, \
                  so that one gets a hidraw node. Here the driver took none of them: since Linux \
                  7.3.5, 6.18.64, 6.12.118 and 6.6.163 it turns down the sensor interface of \
-                 some aquaero units as well. Linux 7.4-rc5 has the fix (commit 0fa2474dd3d0); \
-                 7.3.7, 6.18.66, 6.12.120, 6.6.163 and the releases before them do not. Until \
-                 your kernel has it, an earlier kernel or the driver from \
+                 some aquaero units as well. The fix, commit 0fa2474dd3d0, is in Linux 7.4 \
+                 from rc5 on; a stable release has it once its changelog names that commit. \
+                 Until your kernel has it, an earlier kernel or the driver from \
                  https://github.com/aleksamagicka/aquacomputer_d5next-hwmon brings the node, \
                  and the aquaero's sensors, back.\n",
             );
