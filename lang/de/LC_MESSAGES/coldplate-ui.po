@@ -164,6 +164,11 @@ msgstr "8 h"
 msgid "A CSV log file gets a new row each time. The other types are replaced, so the file always holds the newest values only."
 msgstr "Eine CSV-Aufzeichnungsdatei erhält jedes Mal eine neue Zeile. Bei den anderen Arten wird die Datei jedes Mal ersetzt; sie enthält also immer nur die neuesten Werte."
 
+#. the heading of a notice at the start
+#: crates/coldplate-ui/src/choice.rs
+msgid "A Coldplate Service Is Still Running"
+msgstr "Ein Coldplate-Dienst läuft noch"
+
 #. on an aquaero's page; aquabus is the name of a connection between devices
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "A QUADRO connected to an aquaero by aquabus stores what is written to it over USB, but does not act on it."
@@ -3367,6 +3372,47 @@ msgstr "Wenn etwas nicht stimmt"
 msgid "If so, a star on GitHub helps other Linux users find it. Coldplate asks only this once."
 msgstr "Falls ja, hilft ein Stern auf GitHub anderen Linux-Nutzern, es zu finden. Coldplate fragt nur dieses eine Mal."
 
+#. {0} is a command for a terminal
+#: crates/coldplate-ui/src/choice.rs
+msgid ""
+"If this notice stays, run this in a terminal and start Coldplate again:\n"
+"\n"
+"{0}"
+msgstr ""
+"Bleibt dieser Hinweis stehen, führen Sie dies in einem Terminal aus und starten Sie Coldplate erneut:\n"
+"\n"
+"{0}"
+
+#. {0} is a command for a terminal
+#: crates/coldplate-ui/src/choice.rs
+msgid ""
+"If this notice stays, run this in a terminal:\n"
+"\n"
+"{0}"
+msgstr ""
+"Bleibt dieser Hinweis stehen, führen Sie dies in einem Terminal aus:\n"
+"\n"
+"{0}"
+
+#. {0} and {1} are commands for a terminal
+#: crates/coldplate-ui/src/choice.rs
+msgid ""
+"If this notice stays, run this in a terminal:\n"
+"\n"
+"{0}\n"
+"\n"
+"If it stays even then, this ends the service at once, without what it saves as it stops:\n"
+"\n"
+"{1}"
+msgstr ""
+"Bleibt dieser Hinweis stehen, führen Sie dies in einem Terminal aus:\n"
+"\n"
+"{0}\n"
+"\n"
+"Bleibt er auch dann stehen, beendet dies den Dienst sofort, ohne das, was er beim Beenden speichert:\n"
+"\n"
+"{1}"
+
 #. {0} is "AppImage" or "Flatpak", {1} and {2} are folders
 #: crates/coldplate-ui/src/choice.rs
 msgid "If you keep this {0}, its settings, profiles and logs move to {1}, and Coldplate starts again with them. Both use that folder from then on; what the other one had is kept in {2}, unchanged, once it is used."
@@ -3613,6 +3659,11 @@ msgstr "Er hat das OCTO geöffnet, Firmware {0}."
 #: crates/coldplate-ui/src/choice.rs
 msgid "It kept only what it knew. The settings as the newer Coldplate left them are in {0}. Bring them back? The ones in use now are then kept in {1}, unchanged; what was changed since is only there."
 msgstr "Es hat nur behalten, was es kannte. Die Einstellungen, wie das neuere Coldplate sie hinterlassen hat, liegen in {0}. Sollen sie zurückgeholt werden? Die jetzt verwendeten bleiben dann unverändert in {1} erhalten; was seither geändert wurde, steht nur dort."
+
+#. {0} is a folder
+#: crates/coldplate-ui/src/choice.rs
+msgid "It uses the settings, profiles and logs where an older version kept them, so they cannot be moved to {0} yet. Coldplate asks it to stop and goes on by itself once it has stopped."
+msgstr "Er verwendet die Einstellungen, Profile und Aufzeichnungen dort, wo eine ältere Version sie abgelegt hat. Deshalb können sie noch nicht nach {0} verschoben werden. Coldplate fordert ihn auf, sich zu beenden, und macht von selbst weiter, sobald er beendet ist."
 
 #. what is wrong with a file chosen for import; {0} is what the reader found
 #: crates/coldplate-ui/src/controller/play.rs
@@ -7610,6 +7661,11 @@ msgstr "Die Einstellungen in {0} wurden zuletzt auf einem anderen Computer verwe
 #: crates/coldplate-engine/src/session.rs
 msgid "The settings of {0} were copied into device profiles {1}."
 msgstr "Die Einstellungen von {0} wurden in die Geräteprofile {1} kopiert."
+
+#. a line of the event log; {0} is a folder, {1} says what went wrong
+#: crates/coldplate-ipc/src/taking.rs
+msgid "The settings, profiles and logs in {0} are used. What is left of them where they were before cannot be removed: {1}. Each start tries again."
+msgstr "Die Einstellungen, Profile und Aufzeichnungen in {0} werden verwendet. Was davon am bisherigen Ort übrig ist, kann nicht entfernt werden: {1}. Jeder Start versucht es erneut."
 
 #. why forgetting an alarm is asked about first
 #: crates/coldplate-engine/src/session.rs
