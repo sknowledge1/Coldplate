@@ -2403,7 +2403,7 @@ impl Controller {
         if !crate::screenshot::sandboxed() {
             return None;
         }
-        let folder = self.events_folder.as_ref()?.join("exports");
+        let folder = self.exports_folder.clone()?;
         fs::create_dir_all(&folder).ok()?;
         Some(folder)
     }

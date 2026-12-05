@@ -33,6 +33,7 @@ case "${1:-}" in
         run() {
             env XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" \
                 XDG_STATE_HOME="$work/state" XDG_CACHE_HOME="$work/cache" TMPDIR="$work/tmp" \
+                COLDPLATE_FOLDER="$work/coldplate" \
                 timeout 60 "$package" "$@"
         }
         tool() { run "$@"; }
@@ -50,7 +51,8 @@ case "${1:-}" in
         run() {
             timeout 60 flatpak-builder --run --state-dir="$flatpak_dir/.flatpak-builder" \
                 "$socket" --share=ipc --device=dri --filesystem="$work" \
-                "$package" "$flatpak_dir/$app_id.yml" env "${shown[@]}" coldplate "$@"
+                "$package" "$flatpak_dir/$app_id.yml" \
+                env "${shown[@]}" COLDPLATE_FOLDER="$work/coldplate" coldplate "$@"
         }
         tool() {
             local name="$1"

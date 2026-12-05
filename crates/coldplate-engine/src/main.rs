@@ -17,6 +17,7 @@ use coldplate_engine::hotkeys::Keys;
 use coldplate_engine::notify::Notify;
 use coldplate_engine::server::{self, Service, SocketFile};
 use coldplate_engine::session::{EXPORT_THREAD, LOG_READ_THREAD, Session};
+use coldplate_ipc::folders::Folders;
 use coldplate_ipc::{Finish, i18n, package};
 
 #[derive(Parser)]
@@ -142,8 +143,8 @@ fn run(
         config.service = config.service.clone().in_safe_mode();
         config.save(&config_path)?;
     }
-    let data_dir =
-        Config::data_dir().ok_or("cannot tell where to keep profiles: HOME is not set")?;
+    let folders =
+        Folders::current().ok_or("cannot tell where to keep profiles: HOME is not set")?;
     let socket = socket
         .or_else(coldplate_ipc::socket_path)
         .ok_or("cannot tell where to listen: XDG_RUNTIME_DIR is not set")?;
@@ -182,7 +183,7 @@ fn run(
     let mut session = Session::new(
         config,
         Some(config_path),
-        data_dir,
+        folders,
         server::host_sensor_infos(&sensors),
         Box::new(coldplate_engine::effects::System::default()),
     );
