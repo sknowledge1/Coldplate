@@ -1112,7 +1112,7 @@ impl Session {
         let previous = std::mem::replace(&mut self.config, changed);
         match self.save_config() {
             Ok(()) => {
-                self.rediscover |= self.unused_old_scale_listed();
+                self.rediscover |= self.old_scale_listing_changes();
                 Ok(previous)
             }
             Err(message) => {
