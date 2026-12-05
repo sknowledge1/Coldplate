@@ -2127,10 +2127,15 @@ fn hwmon_lines(hid: &Path) -> Vec<(String, Vec<String>)> {
         let enable = files
             .iter()
             .any(|file| file.starts_with("pwm") && file.ends_with("_enable"));
+        let name = name.trim();
         let line = format!(
-            "{}, name \"{}\", {pwm} pwm outputs, pwmN_enable {}",
+            "{}, name \"{name}\", {pwm} pwm files{}, pwmN_enable {}",
             entry.file_name().to_string_lossy(),
-            name.trim(),
+            if name == "aquaero" {
+                " (pwmN is preset N, not output N)"
+            } else {
+                ""
+            },
             if enable {
                 "present (the out-of-tree driver)"
             } else {
