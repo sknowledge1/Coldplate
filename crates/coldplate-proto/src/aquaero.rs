@@ -39,6 +39,20 @@ pub const FLAG_HOLD_MINIMUM_POWER: u8 = 0x01;
 pub const FLAG_FUSE: u8 = 0x02;
 pub const FLAG_START_BOOST: u8 = 0x04;
 
+const SETTINGS_STRUCTURE_OFFSET: usize = 0x01;
+const FAN_BLOCK_START: usize = 0x20C;
+const FAN_BLOCK_LEN: usize = 20;
+const MIN_POWER_OFFSET: usize = 0x04;
+const MAX_POWER_OFFSET: usize = 0x06;
+const CONTROLLER_OFFSET: usize = 0x10;
+const PRESET_START: usize = 0x55C;
+const CONTROLLER_PID: u16 = 0x40;
+const CONTROLLER_TWO_POINT: u16 = 0x48;
+const CONTROLLER_CURVE: u16 = 0x58;
+const CONTROLLER_PRESET: u16 = 0x5C;
+const CONTROLLER_END: u16 = 0x7C;
+const CONTROLLER_NONE: u16 = 0xFFFF;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutputMode {
     Dc,
@@ -391,6 +405,78 @@ impl Settings {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Controller {
+    Preset { number: u16, hundredths: u16 },
+    Pid,
+    TwoPoint,
+    Curve,
+    None,
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OutputControl {
+    pub min_power: u16,
+    pub max_power: u16,
+    pub id: u16,
+    pub controller: Controller,
+}
+
+impl Settings {
+    fn word(&self, offset: usize) -> u16 {
+        u16::from_be_bytes([self.report[offset], self.report[offset + 1]])
+    }
+
+    pub fn output_controls(&self) -> Option<[OutputControl; OUTPUT_COUNT]> {
+        if self.word(SETTINGS_STRUCTURE_OFFSET) != STRUCTURE_VERSION {
+            return None;
+        }
+        Some(std::array::from_fn(|index| {
+            let block = FAN_BLOCK_START + index * FAN_BLOCK_LEN;
+            let id = self.word(block + CONTROLLER_OFFSET);
+            let controller = match id {
+                CONTROLLER_PID..CONTROLLER_TWO_POINT => Controller::Pid,
+                CONTROLLER_TWO_POINT..CONTROLLER_CURVE => Controller::TwoPoint,
+                CONTROLLER_CURVE..CONTROLLER_PRESET => Controller::Curve,
+                CONTROLLER_PRESET..CONTROLLER_END => {
+                    let slot = id - CONTROLLER_PRESET;
+                    Controller::Preset {
+                        number: slot + 1,
+                        hundredths: self.word(PRESET_START + 2 * usize::from(slot)),
+                    }
+                }
+                CONTROLLER_NONE => Controller::None,
+                _ => Controller::Unknown,
+            };
+            OutputControl {
+                min_power: self.word(block + MIN_POWER_OFFSET),
+                max_power: self.word(block + MAX_POWER_OFFSET),
+                id,
+                controller,
+            }
+        }))
+    }
+}
+
+pub fn shared_controllers(controls: &[OutputControl]) -> Vec<Vec<usize>> {
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for (index, control) in controls.iter().enumerate() {
+        if control.controller == Controller::None
+            || groups.iter().any(|group| group.contains(&index))
+        {
+            continue;
+        }
+        let group: Vec<usize> = (index..controls.len())
+            .filter(|&other| controls[other].id == control.id)
+            .collect();
+        if group.len() > 1 {
+            groups.push(group);
+        }
+    }
+    groups
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FanSpeed {
     Hundredths(u16),
     Auto,
@@ -705,6 +791,49 @@ mod tests {
         assert_eq!(
             known.with_modes(&[(4, OutputMode::Pwm)], Model::Aquaero6),
             Err(SettingsError::NoSuchOutput { index: 4 })
+        );
+    }
+
+    #[test]
+    fn issue_13_outputs_3_and_4_follow_preset_3() {
+        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
+        report[..3].copy_from_slice(&hex("0b04b0"));
+        report[0x20C..0x25C].copy_from_slice(&hex("01c20514000027102710000200020000005c03e8\
+             01c207d0000027102710000200020000005d03e8\
+             01c21770000027101770000200010002005e03e8\
+             01c21770000027101770000200010102005e03e8"));
+        report[0x55C..0x59C].copy_from_slice(&hex(
+            "0ef812c00bb80dac136927102710271027102710271027102710271027102710\
+             0000000000000000000000000000000000000000000000000000000000000000",
+        ));
+        let settings = Settings::from_report(&report).unwrap();
+
+        let controls = settings.output_controls().unwrap();
+        let preset = |number, hundredths| Controller::Preset { number, hundredths };
+        assert_eq!(
+            controls.map(|control| (control.min_power, control.max_power, control.id)),
+            [
+                (0, 10000, 0x5C),
+                (0, 10000, 0x5D),
+                (0, 10000, 0x5E),
+                (0, 10000, 0x5E)
+            ]
+        );
+        assert_eq!(
+            controls.map(|control| control.controller),
+            [
+                preset(1, 3832),
+                preset(2, 4800),
+                preset(3, 3000),
+                preset(3, 3000)
+            ]
+        );
+        assert_eq!(shared_controllers(&controls), [vec![2, 3]]);
+
+        report[1..3].copy_from_slice(&1013u16.to_be_bytes());
+        assert_eq!(
+            Settings::from_report(&report).unwrap().output_controls(),
+            None
         );
     }
 

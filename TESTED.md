@@ -108,6 +108,7 @@ The window shows their kernel readings, but no settings pages yet.
 | aquaero `get` reads PWM or DC per output | ✅ | aquaero 6 PRO, firmware 2009 (issue #13): fans on DC, D5 pumps on PWM | aquacontrol |
 | aquaero model, firmware and structure version from status report `0x01` | 🧪 | | pyquaero, kernel driver repository |
 | aquaero `get` prints each output's mode byte, whether it regulates speed or power, and its flags | 🧪 | | pyquaero, aerotools |
+| aquaero `get` prints each output's min and max power and controller, a preset with its value, and names outputs that follow the same controller | 🧪 | Parser checked against issue #13's settings report: outputs 3 and 4 follow preset 3. Not run on a device yet | kernel driver, kernel driver repository |
 | aquaero `set` writes the whole 2707-byte settings report, then feature report `06 00 02 00 00 00 00` as the kernel driver does, and reads back even if that report is refused | 🧪 | Whether that report saves through a power cut is open | kernel driver, pyquaero |
 | aquaero `set --no-save` writes the settings report and sends no report `0x06` | 🧪 | Whether the change lasts through a power-off is open | |
 | aquaero PWM switch writes mode byte `0x02` or `0x00`, and leaves `0x01` under DC; PWM refused on an output that regulates speed (`0x01`); refused on a mode byte other than `0x00` to `0x02`, on outputs 1–3 of an aquaero 5, and for a structure other than 1200 or unknown hardware | 🧪 | | pyquaero, kernel driver repository, aquacontrol |
