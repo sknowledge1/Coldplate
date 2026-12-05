@@ -3023,14 +3023,29 @@ msgstr ""
 msgid "Global profile {0}"
 msgstr ""
 
-#. a line of the event log; {0} is the number of the profile
+#. a line of the event log; {0} is the number of the global profile loaded when the service starts
 #: crates/coldplate-engine/src/session.rs
-msgid "Global profile {0} is active"
+msgid "Global profile {0} is active from the start"
+msgstr ""
+
+#. a line of the event log; {0} is the number of the global profile, chosen in the window, the tray, by a hotkey, an output action or the command line
+#: crates/coldplate-engine/src/session.rs
+msgid "Global profile {0} is active, chosen by hand"
+msgstr ""
+
+#. a line of the event log; {0} is the number of the global profile that the rules switched to
+#: crates/coldplate-engine/src/session.rs
+msgid "Global profile {0} is active, chosen by the rules"
 msgstr ""
 
 #. printed by coldplatectl profile; {0} is the number of a global profile
 #: crates/coldplatectl/src/through.rs
 msgid "Global profile {0} is the active one now."
+msgstr ""
+
+#. a line of the event log; {0} is the number of the global profile, loaded once more with "Load It Again"
+#: crates/coldplate-engine/src/session.rs
+msgid "Global profile {0} was loaded again"
 msgstr ""
 
 #. {0} is the name of a global profile

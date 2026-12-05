@@ -2159,6 +2159,24 @@ impl Session {
         if self.active_profile == profile && chosen != Chosen::Again {
             return Ok(Vec::new());
         }
+        let line = match chosen {
+            Chosen::Again if self.active_profile == profile => {
+                // i18n: a line of the event log; {0} is the number of the global profile, loaded once more with "Load It Again"
+                trf("Global profile {0} was loaded again", &[&profile])
+            }
+            Chosen::Hand | Chosen::Again => {
+                // i18n: a line of the event log; {0} is the number of the global profile, chosen in the window, the tray, by a hotkey, an output action or the command line
+                trf("Global profile {0} is active, chosen by hand", &[&profile])
+            }
+            // i18n: a line of the event log; {0} is the number of the global profile that the rules switched to
+            Chosen::Rule => trf(
+                "Global profile {0} is active, chosen by the rules",
+                &[&profile],
+            ),
+            // i18n: a line of the event log; {0} is the number of the global profile loaded when the service starts
+            Chosen::Start => trf("Global profile {0} is active from the start", &[&profile]),
+        };
+        self.events.note(&line);
         self.active_profile = profile;
         let mut events = vec![self.global_profiles_event()];
         events.extend(self.do_deeds(&loaded.actions, &loaded.name, port, now));
@@ -4770,11 +4788,7 @@ impl Session {
             && !self.config.play.profiles.automatic
         {
             match self.switch_global(start, Chosen::Start, lend(&mut port), now) {
-                Ok(changed) => {
-                    self.events
-                        .note(&trf("Global profile {0} is active", &[&start]));
-                    events.extend(changed);
-                }
+                Ok(changed) => events.extend(changed),
                 Err(message) => self
                     .events
                     // i18n: a line of the event log; the profile is a global profile, {0} says what went wrong
@@ -4839,12 +4853,7 @@ impl Session {
             }
             if let Some(profile) = wanted.filter(|profile| *profile != self.active_profile) {
                 match self.switch_global(profile, Chosen::Rule, lend(&mut port), now) {
-                    Ok(changed) => {
-                        self.events
-                            // i18n: a line of the event log; {0} is the number of the profile
-                            .note(&trf("Global profile {0} is active", &[&profile]));
-                        events.extend(changed);
-                    }
+                    Ok(changed) => events.extend(changed),
                     Err(message) => self
                         .events
                         // i18n: a line of the event log; the profile is a global profile, {0} says what went wrong

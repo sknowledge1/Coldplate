@@ -412,6 +412,7 @@ name, if any, and `OCTO <serial number>` or "any OCTO".
 | --- | --- |
 | A new profile, the first four included | Has no actions, so loading it puts nothing on a device unasked |
 | Loading the active profile | Does nothing, actions included. Its button on the Global Profiles page reads "Load It Again" and does run them |
+| A load carried out, "Load It Again" included | A line in the service's event log names the profile and what chose it: the start, the rules or a hand. After "Load It Again" it says the profile was loaded again |
 | A device profile the device is in already | Not written. Otherwise it is written with its number, and the device told to keep it 3.8 s later |
 | Taking a profile away | The later ones are renumbered; rules, hotkeys and output actions follow them. Those that loaded the removed one lose that action |
 
