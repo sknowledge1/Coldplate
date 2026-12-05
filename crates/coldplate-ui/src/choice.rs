@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+use coldplate_ipc::folders::{Folders, Machine};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::package::{self, Kind, Look, Standing, Watch};
 use slint::ComponentHandle as _;
@@ -25,6 +26,8 @@ struct State {
     look: Option<Look>,
     watch: Watch,
     stopped: bool,
+    folders: Option<Folders>,
+    from_elsewhere: bool,
 }
 
 type Shared = (
@@ -38,6 +41,8 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) -> slin
         look: Look::now(),
         watch: Watch::new(),
         stopped: false,
+        folders: Folders::current(),
+        from_elsewhere: false,
     }));
     let shared: Shared = (window.as_weak(), Rc::clone(controller), state);
     follow(&shared);
@@ -77,7 +82,7 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) -> slin
             if changed {
                 state.look = Look::read();
             }
-            changed
+            changed || state.from_elsewhere
         };
         if changed {
             follow(&shared);
@@ -86,7 +91,30 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) -> slin
     timer
 }
 
+fn use_here(shared: &Shared) -> bool {
+    let folders = {
+        let state = shared.2.borrow();
+        if !state.from_elsewhere {
+            return false;
+        }
+        state.folders.clone()
+    };
+    if let Some(folders) = folders
+        && let Err(error) = folders.mark_machine()
+    {
+        shared.1.borrow_mut().problem(&trf(
+            "Cannot change {0}: {1}",
+            &[&folders.machine_file().display(), &error],
+        ));
+    }
+    follow(shared);
+    true
+}
+
 fn choose(shared: &Shared, pick: fn(Kind) -> Kind) {
+    if use_here(shared) {
+        return;
+    }
     let failed = {
         let mut state = shared.2.borrow_mut();
         let Some(look) = state.look.as_mut() else {
@@ -115,6 +143,32 @@ fn follow(shared: &Shared) {
     let standing = state.look.as_ref().map_or(Standing::Alone, Look::standing);
     let choice = window.global::<Choice>();
     let started = controller.borrow().has_backend();
+    let elsewhere = state
+        .folders
+        .as_ref()
+        .filter(|folders| folders.machine() == Machine::Other);
+    if let Some(folders) = elsewhere {
+        choice.set_asking(false);
+        // i18n: the heading of a question at the start
+        choice.set_heading(tr("These Settings Come from Another Computer").into());
+        choice.set_text(
+            // i18n: {0} is a folder
+            trf(
+                "The settings in {0} were last used on another computer. Coldplate leaves the device alone until you decide. Use them here if they were made for the devices of this computer. Otherwise quit and move the folder away; Coldplate then starts without settings.",
+                &[&folders.settings.display()],
+            )
+            .into(),
+        );
+        // i18n: a button: use on this computer the settings last used on another one
+        choice.set_this_button(tr("Use Them Here").into());
+        choice.set_quit_button(tr("Quit Coldplate").into());
+        choice.set_logins_button("".into());
+        choice.set_shown(true);
+        HELD_BACK.with(|held| held.set(true));
+        state.from_elsewhere = true;
+        return;
+    }
+    state.from_elsewhere = false;
     match (standing, state.look.as_ref()) {
         (Standing::Undecided | Standing::NotChosen, Some(look)) => {
             let asking = standing == Standing::Undecided;

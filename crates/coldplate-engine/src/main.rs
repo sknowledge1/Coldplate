@@ -13,12 +13,13 @@ use std::time::Instant;
 use clap::{Parser, Subcommand};
 use coldplate_engine::config::Config;
 use coldplate_engine::desktop::{Ask, Desktop};
+use coldplate_engine::effects::{Doer as _, Note, Shown, System};
 use coldplate_engine::host;
 use coldplate_engine::hotkeys::Keys;
 use coldplate_engine::notify::Notify;
 use coldplate_engine::server::{self, Service, SocketFile, Waiting};
 use coldplate_engine::session::{EXPORT_THREAD, LOG_READ_THREAD, Session};
-use coldplate_ipc::folders::{Folders, Held};
+use coldplate_ipc::folders::{Folders, Held, Machine};
 use coldplate_ipc::{Finish, i18n, package};
 
 #[derive(Parser)]
@@ -120,6 +121,45 @@ struct Folder {
     _held: Option<Held>,
     earlier: Vec<server::Command>,
     waited: bool,
+    from_elsewhere: bool,
+}
+
+fn wait_for_a_yes(
+    folders: &Folders,
+    commands: &mpsc::Receiver<server::Command>,
+    stop: &AtomicBool,
+    notify: &mut Notify,
+    watch: &mut package::Watch,
+) -> Option<Vec<server::Command>> {
+    let reason = package::from_another_computer();
+    eprintln!("coldplated: waiting: {reason}");
+    notify.ready();
+    System::default().notify(&Note {
+        source: "service",
+        // i18n: the title of a notification
+        title: &i18n::tr("Coldplate waits for your answer"),
+        // i18n: the text of a notification
+        text: &i18n::tr(
+            "Its settings were last used on another computer. Open Coldplate to use them here; until then it leaves the device alone.",
+        ),
+        category: coldplate_ipc::Category::Warning,
+        marked: false,
+        shown: Shown::Stays,
+    });
+    server::hold_back(commands, &reason, || {
+        notify.alive(Instant::now());
+        if stop.load(Ordering::Relaxed) {
+            return Waiting::Leave;
+        }
+        if watch.changed() && package::Look::read().is_some_and(|look| !look.standing().may_drive())
+        {
+            return Waiting::Leave;
+        }
+        match folders.machine() {
+            Machine::Other => Waiting::Wait,
+            Machine::This | Machine::Unmarked => Waiting::Go,
+        }
+    })
 }
 
 fn hold_folder(
@@ -133,6 +173,7 @@ fn hold_folder(
         _held: held,
         earlier: Vec::new(),
         waited: false,
+        from_elsewhere: false,
     };
     match folders.hold() {
         Ok(Some(held)) => return Some(at_once(Some(held))),
@@ -171,6 +212,7 @@ fn hold_folder(
         _held: held,
         earlier,
         waited: true,
+        from_elsewhere: false,
     })
 }
 
@@ -216,11 +258,35 @@ fn run(
     let (sender, commands) = mpsc::channel();
     server::accept_clients(listener, sender.clone());
 
-    let Some(folder) = hold_folder(&folders, &commands, &stop, &mut notify, &mut watch) else {
+    let Some(mut folder) = hold_folder(&folders, &commands, &stop, &mut notify, &mut watch) else {
         notify.ready();
         notify.stopping();
         return Ok(());
     };
+    loop {
+        match folders.machine() {
+            Machine::This => break,
+            Machine::Unmarked => {
+                if let Err(error) = folders.mark_machine() {
+                    eprintln!(
+                        "coldplated: cannot write {}: {error}",
+                        folders.machine_file().display()
+                    );
+                }
+                break;
+            }
+            Machine::Other => {
+                let Some(meanwhile) =
+                    wait_for_a_yes(&folders, &commands, &stop, &mut notify, &mut watch)
+                else {
+                    notify.stopping();
+                    return Ok(());
+                };
+                folder.earlier.extend(meanwhile);
+                folder.from_elsewhere = true;
+            }
+        }
+    }
 
     let mut config = Config::load_or_default(&config_path)?;
     let kept =
@@ -253,6 +319,12 @@ fn run(
         server::host_sensor_infos(&sensors),
         Box::new(coldplate_engine::effects::System::default()),
     );
+    if folder.from_elsewhere {
+        // i18n: a line of the event log
+        session.note(&i18n::tr(
+            "These settings were last used on another computer; they are used here now, as chosen in the window.",
+        ));
+    }
     if folder.waited {
         // i18n: a line of the event log
         session.note(&i18n::tr(

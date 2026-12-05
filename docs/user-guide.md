@@ -202,6 +202,10 @@ Files:
 - `~/.local/share/coldplate`: profiles, data logs, the event log.
 - Flatpak: both under `~/.var/app/io.github.sknowledge1.Coldplate`.
 
+| Settings | What Coldplate does |
+|---|---|
+| Last used on another computer | The window asks before they are used here. Until then the service leaves the device alone. |
+
 E-mail and MQTT passwords are stored as typed in `accounts.json`. Only its
 owner can read the file, so anyone who can read that user's files can too.
 

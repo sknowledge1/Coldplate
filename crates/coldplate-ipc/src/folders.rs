@@ -26,6 +26,34 @@ pub struct Held {
     _file: File,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Machine {
+    This,
+    Unmarked,
+    Other,
+}
+
+const MACHINE_ID: &str = "/etc/machine-id";
+
+fn own_mark() -> Option<String> {
+    let id = fs::read_to_string(MACHINE_ID).ok()?;
+    let id = id.trim();
+    (!id.is_empty()).then(|| format!("{:08x}", crate::short_hash(id)))
+}
+
+fn compared(file: &Path, own: Option<&str>) -> Machine {
+    let Some(own) = own else {
+        return Machine::This;
+    };
+    match fs::read_to_string(file) {
+        Ok(mark) if mark.trim() == own => Machine::This,
+        Ok(mark) if !mark.trim().is_empty() => Machine::Other,
+        Ok(_) => Machine::Unmarked,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Machine::Unmarked,
+        Err(_) => Machine::This,
+    }
+}
+
 impl Folders {
     pub fn apart(settings: &Path, data: &Path, state: &Path) -> Self {
         Self {
@@ -82,6 +110,25 @@ impl Folders {
         self.settings.join("engine.toml")
     }
 
+    pub fn machine_file(&self) -> PathBuf {
+        self.settings.join("machine")
+    }
+
+    pub fn machine(&self) -> Machine {
+        compared(&self.machine_file(), own_mark().as_deref())
+    }
+
+    pub fn mark_machine(&self) -> io::Result<()> {
+        let Some(mark) = own_mark() else {
+            return Ok(());
+        };
+        fs::create_dir_all(&self.settings)?;
+        let file = self.machine_file();
+        let partial = file.with_extension(std::process::id().to_string());
+        fs::write(&partial, format!("{mark}\n"))?;
+        fs::rename(&partial, &file)
+    }
+
     pub fn hold(&self) -> io::Result<Option<Held>> {
         if let Some(folder) = self.lock.parent() {
             fs::create_dir_all(folder)?;
@@ -129,6 +176,19 @@ mod tests {
             drop(stopping);
             assert!(folders.hold().unwrap().is_some());
         }
+        fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn only_settings_marked_by_another_machine_are_held_back() {
+        let folder = env::temp_dir().join(format!("coldplate-machine-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("machine");
+        assert_eq!(compared(&file, Some("0a1b2c3d")), Machine::Unmarked);
+        fs::write(&file, "0a1b2c3d\n").unwrap();
+        assert_eq!(compared(&file, Some("0a1b2c3d")), Machine::This);
+        assert_eq!(compared(&file, Some("ffffffff")), Machine::Other);
+        assert_eq!(compared(&file, None), Machine::This);
         fs::remove_dir_all(&folder).unwrap();
     }
 }
