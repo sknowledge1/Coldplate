@@ -344,7 +344,7 @@ settings a pump uses. `--force` lifts this. The service marks an unmarked
 fan whose name holds "pump" as a pump, so it stays one if the device loses
 its names. While the service is stopped, `name` also keeps "pump" in the
 name of a pump you did not mark, without `--force`. The marks are read
-from `engine.toml`, the Flatpak's too. Outside the speed signal mode, a
+from `engine.toml` in Coldplate's folder, and from one not moved there yet. Outside the speed signal mode, a
 change that acts on the signal output at once needs `--alarm-now`.
 
 Before a change, `coldplatectl` listens for one status report. It sends

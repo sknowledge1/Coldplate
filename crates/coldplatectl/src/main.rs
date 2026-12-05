@@ -1103,14 +1103,8 @@ fn engine_files(skip: bool) -> Result<Vec<PathBuf>, Box<dyn Error>> {
     let own = Folders::own();
     if let (Some(own), Some(shared)) = (&own, Folders::shared())
         && Folders::place() == Place::Shared
-        && shared.missing(own)
     {
-        return Err(format!(
-            "the settings folder {} is missing, so which fans are pumps is not known. \
-             Add --force to go on without",
-            shared.root.display()
-        )
-        .into());
+        marks_reachable(own, &shared)?;
     }
     let flatpak = env::var_os("HOME").map(|home| {
         PathBuf::from(home)
@@ -1132,6 +1126,18 @@ fn engine_files(skip: bool) -> Result<Vec<PathBuf>, Box<dyn Error>> {
         }
     }
     Ok(files)
+}
+
+fn marks_reachable(own: &Folders, shared: &Folders) -> Result<(), Box<dyn Error>> {
+    if shared.missing(own) {
+        return Err(format!(
+            "the settings folder {} is missing, so which fans are pumps is not known. \
+             Add --force to go on without",
+            shared.root.display()
+        )
+        .into());
+    }
+    Ok(())
 }
 
 impl Pumps {
@@ -3080,6 +3086,21 @@ mod tests {
         let refused = Pumps::read(false, &[unreadable, file]).unwrap_err();
         assert!(refused.to_string().contains("--force"), "{refused}");
         fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_settings_folder_that_went_missing_stops_a_change_that_needs_the_pump_marks() {
+        let base = env::temp_dir().join(format!("coldplate-marks-{}", std::process::id()));
+        let own = Folders::apart(&base.join("config"), &base.join("data"), &base);
+        let shared = Folders::under(&base.join("documents/Coldplate"));
+        marks_reachable(&own, &shared).unwrap();
+        fs::create_dir_all(&shared.settings).unwrap();
+        coldplate_ipc::folders::Note::write(&own, &shared).unwrap();
+        marks_reachable(&own, &shared).unwrap();
+        fs::remove_dir_all(&shared.root).unwrap();
+        let refused = marks_reachable(&own, &shared).unwrap_err();
+        assert!(refused.to_string().contains("--force"), "{refused}");
+        fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]
