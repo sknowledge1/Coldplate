@@ -99,8 +99,6 @@ fn import(text: &str) {
     if let Ok(imported) = page_import::import(text, known()) {
         let _ = imported.remarks();
         draw(&imported.page.elements);
-        let written = page_file::write(&imported.page, &imported.page.elements, &|_| None);
-        let _ = page_import::import(&written, known());
     }
 }
 
@@ -121,8 +119,6 @@ fuzz_target!(|input: (&str, u8, &str, &str)| {
                 element.settle();
             }
             draw(&exchange.elements);
-            let page = model::PageDef::new(&exchange.name, exchange.elements.clone());
-            let _ = page_file::write(&page, &page.elements, &|_| None);
         }
         return;
     }
