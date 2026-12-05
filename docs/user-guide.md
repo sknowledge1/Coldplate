@@ -369,7 +369,7 @@ coldplatectl quadro status|get|set|name|dump|restore
 coldplatectl highflow status|get|set|name|dump|restore|reset-volume
 coldplatectl farbwerk360 status|get|set|dump|restore
 coldplatectl d5next status|get|dump          # only reads
-coldplatectl aquaero get|set|speed           # PWM or DC per output; speed is not stored
+coldplatectl aquaero status|get|set|speed    # status reads sensors and fans; set switches PWM or DC; speed is not stored
 coldplatectl leakshield status|feed          # feed sends pump speed and flow
 ```
 

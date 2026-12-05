@@ -9,7 +9,7 @@ use coldplate_i18n::{tr, trf, trn};
 use coldplate_ipc::package;
 use coldplate_proto::aquaero::{
     self, Controller, FLAG_FUSE, FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST, FanSpeed, OUTPUT_COUNT,
-    OutputControl, OutputMode, Settings, USB_PRODUCT_ID, USB_VENDOR_ID,
+    OutputControl, OutputMode, Readings, Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
 use coldplate_proto::versions;
 
@@ -22,6 +22,9 @@ const SHOWN_OFFSETS: usize = 16;
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Print the temperatures, flows and fans the connected aquaero reports,
+    /// each slot by its number and only when something is in it. Only reads
+    Status,
     /// Print the model, firmware and each output's PWM or DC mode, mode byte,
     /// flags, power limits and controller of the connected aquaero. Only
     /// reads
@@ -69,6 +72,7 @@ pub enum Command {
 
 pub fn run(command: Command) -> CommandResult {
     match command {
+        Command::Status => status(),
         Command::Get => get(),
         Command::Dump => dump(),
         Command::Set {
@@ -93,6 +97,21 @@ enum Access {
 }
 
 fn open(access: Access) -> Result<(Aquaero, Vec<u8>), Box<dyn Error>> {
+    open_reading(access, |device| {
+        device.read_settings_report().map_err(|error| {
+            // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason
+            trf(
+                "{0} did not give report 0x0b: {1}",
+                &[&device.path().display(), &error],
+            )
+        })
+    })
+}
+
+fn open_reading(
+    access: Access,
+    read: impl Fn(&mut Aquaero) -> Result<Vec<u8>, String>,
+) -> Result<(Aquaero, Vec<u8>), Box<dyn Error>> {
     let nodes = Aquaero::find()?;
     if nodes.is_empty() {
         if !hidraw::nodes(USB_VENDOR_ID)?
@@ -113,7 +132,7 @@ fn open(access: Access) -> Result<(Aquaero, Vec<u8>), Box<dyn Error>> {
             Access::ReadOnly => Aquaero::open_read_only(node),
             Access::ReadWrite => Aquaero::open_read_write(node),
         };
-        let device = match opened {
+        let mut device = match opened {
             Ok(device) => device,
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
                 // i18n: {0} is a device file such as /dev/hidraw3
@@ -129,15 +148,9 @@ fn open(access: Access) -> Result<(Aquaero, Vec<u8>), Box<dyn Error>> {
                 continue;
             }
         };
-        match device.read_settings_report() {
+        match read(&mut device) {
             Ok(report) => return Ok((device, report)),
-            Err(error) => {
-                // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason
-                failure = trf(
-                    "{0} did not give report 0x0b: {1}",
-                    &[&node.display(), &error],
-                );
-            }
+            Err(error) => failure = error,
         }
     }
     Err(failure.into())
@@ -171,21 +184,7 @@ fn get() -> CommandResult {
     let mut not_writable: Option<String> = None;
     match device.read_status(STATUS_TIMEOUT) {
         Ok(status) => {
-            let model = status.model().map_or_else(
-                // i18n: printed by coldplatectl; {0} is a number such as 5600
-                || trf("unknown hardware version {0}", &[&status.hardware]),
-                |model| model.name().to_string(),
-            );
-            // i18n: printed by coldplatectl; {0} is the model such as "aquaero 6", {1} and {2} are version numbers
-            let line = trf(
-                "{0}, firmware {1}, structure version {2}",
-                &[&model, &status.firmware, &status.structure],
-            );
-            writeln!(
-                text,
-                "{line}{}",
-                firmware_note(&versions::AQUAERO, status.firmware)
-            )?;
+            writeln!(text, "{}", model_line(&status))?;
             if let Err(error) = status.writable_model() {
                 not_writable = Some(error.to_string());
             }
@@ -222,6 +221,95 @@ fn get() -> CommandResult {
             &[&reason],
         );
         writeln!(text, "{line}")?;
+    }
+    print(&text)
+}
+
+fn model_line(status: &Status) -> String {
+    let model = status.model().map_or_else(
+        // i18n: printed by coldplatectl; {0} is a number such as 5600
+        || trf("unknown hardware version {0}", &[&status.hardware]),
+        |model| model.name().to_string(),
+    );
+    // i18n: printed by coldplatectl; {0} is the model such as "aquaero 6", {1} and {2} are version numbers
+    let line = trf(
+        "{0}, firmware {1}, structure version {2}",
+        &[&model, &status.firmware, &status.structure],
+    );
+    format!(
+        "{line}{}",
+        firmware_note(&versions::AQUAERO, status.firmware)
+    )
+}
+
+fn status() -> CommandResult {
+    let (device, report) = open_reading(Access::ReadOnly, |device| {
+        device.read_status_report(STATUS_TIMEOUT).map_err(|error| {
+            // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason
+            trf(
+                "{0} did not give report 0x01: {1}",
+                &[&device.path().display(), &error],
+            )
+        })
+    })?;
+    let status = Status::from_report(&report)?;
+    let readings = Readings::from_report(&report)?;
+    let centi = |raw: f64| format!("{:.2}", raw / 100.0);
+
+    // i18n: printed by coldplatectl; {0} is a device file such as /dev/hidraw3
+    let mut text = trf("aquaero on {0}", &[&device.path().display()]);
+    text.push('\n');
+    writeln!(text, "{}", model_line(&status))?;
+    for (index, value) in readings.temperatures.iter().enumerate() {
+        if let Some(value) = value {
+            // i18n: printed by coldplatectl aquaero status; {0} is the input's number, {1} a temperature such as 21.67
+            let line = trf(
+                "Temperature input {0}: {1} °C",
+                &[&(index + 1), &centi(f64::from(*value))],
+            );
+            writeln!(text, "{line}")?;
+        }
+    }
+    for (index, value) in readings.amplifiers.iter().enumerate() {
+        if let Some(value) = value {
+            // i18n: printed by coldplatectl aquaero status; {0} is the slot's number, {1} a temperature such as 22.11
+            let line = trf(
+                "Fan amplifier temperature {0}: {1} °C",
+                &[&(index + 1), &centi(f64::from(*value))],
+            );
+            writeln!(text, "{line}")?;
+        }
+    }
+    for (index, value) in readings.flows.iter().enumerate() {
+        if let Some(value) = value {
+            // i18n: printed by coldplatectl aquaero status; {0} is the flow's number, {1} a flow such as 26.3, {2} the same in tenths, such as 263
+            let line = trf(
+                "Flow {0}: {1} l/h ({2} dL/h)",
+                &[
+                    &(index + 1),
+                    &format!("{:.1}", f64::from(*value) / 10.0),
+                    value,
+                ],
+            );
+            writeln!(text, "{line}")?;
+        }
+    }
+    for (index, fan) in readings.fans.iter().enumerate() {
+        if let Some(fan) = fan {
+            // i18n: printed by coldplatectl aquaero status; {0} is the fan's number, then its speed, output in %, voltage, current and power, such as 741, 38.32, 4.51, 0.232 and 1.04
+            let line = trf(
+                "Fan {0}: {1} rpm, output {2} %, {3} V, {4} A, {5} W",
+                &[
+                    &(index + 1),
+                    &fan.rpm,
+                    &centi(f64::from(fan.power_centipercent)),
+                    &centi(f64::from(fan.voltage_centivolts)),
+                    &format!("{:.3}", f64::from(fan.current_milliamps) / 1000.0),
+                    &centi(f64::from(fan.power_centiwatts)),
+                ],
+            );
+            writeln!(text, "{line}")?;
+        }
     }
     print(&text)
 }
