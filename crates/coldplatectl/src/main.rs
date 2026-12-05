@@ -1843,15 +1843,15 @@ fn describe_device(
             }
         }
         Err(error) => {
-            let hint = match &node.node {
-                _ if error.kind() == io::ErrorKind::PermissionDenied => {
-                    " Is the udev rule installed?"
-                }
-                Some(path) if hidraw::hidden_from_dev(path, &error) => {
-                    " The kernel has the node, but this environment's /dev does not show it: \
-                     run coldplatectl probe from a normal terminal."
-                }
-                _ => "",
+            let hint = if error.kind() == io::ErrorKind::PermissionDenied {
+                " Is the udev rule installed?"
+            } else if (node.node.as_deref())
+                .is_some_and(|path| hidraw::hidden_from_dev(path, &error))
+            {
+                " The kernel has the node, but this environment's /dev does not show it: \
+                 run coldplatectl probe from a normal terminal."
+            } else {
+                ""
             };
             let _ = writeln!(
                 report,
