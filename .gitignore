@@ -1,7 +1,7 @@
 /target/
 /dist/
 
-/private/
+/internal_use/
 
 /.flatpak-builder/
 /packaging/flatpak/build/
@@ -13,5 +13,3 @@
 __pycache__/
 
 /.claude/
-
-/customer_uses/
