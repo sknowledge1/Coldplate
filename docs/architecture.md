@@ -614,6 +614,13 @@ same inode inside the sandbox.
 | The settings folder's, on `service.lock` (`Folders::hold`) | by a service once it has bound its socket, before it reads settings or state. It is held until the service has saved its state and ended | waits and reads nothing (`server::hold_back`). A window that subscribes is told "another Coldplate service is using the same settings", or the other installation by name. A `quit` request, a stop signal or a choice for the other installation ends the wait. Requests that came meanwhile are handled once it has the folder, and the event log says that it waited. A lock that cannot be taken for another reason is named on stderr, and the service goes on |
 | The hidraw node's (`Octo::open_read_write`) | at every open for writing | gets `ResourceBusy` before anything is written. The error carries `HeldByColdplate`, so a service can tell another Coldplate from another program. It stands by (`Session::stand_by`): inputs, virtual sensors, output actions, global profiles, hotkeys and exports are held, as in maintenance mode. The event log says so once. The window names the other installation if one is known. The service takes over when it gets the device, and stops standing by when the reason changes (no OCTO, another error). `coldplatectl` refuses |
 
+| Settings from another computer | How |
+|---|---|
+| The mark | `machine` in the settings folder holds a short hash of `/etc/machine-id`. A service writes it when it finds none (`Folders::mark_machine`) |
+| Another mark | the service waits as for the folder's lock: it reads no settings and opens no device. It notifies once and tells a window why |
+| The question | the window asks at its start, before it starts a service (`choice.rs`). "Use Them Here" writes this computer's mark, and the service goes on; the event log says so |
+| A folder synced between two computers | asks at each start after the other one used it |
+
 Claiming USB interface 0 for the bulk endpoint is exclusive too. Both go
 when the OCTO starts again with new device nodes; for that moment only the
 choice keeps a second service away.
@@ -634,6 +641,7 @@ choice keeps a second service away.
 | What `coldplatectl` read before a direct write, a folder per device, named by a short hash of its serial number, the newest 20 of each report, `<UTC time>-feature-<id>.bin` | `~/.local/share/coldplate/before-write/` |
 | Service state: input values, active global profile, last software sensor values, each device's last start and settings info, the boot ID while the service runs | `~/.local/share/coldplate/state.json` |
 | The lock a service holds from its start to its end | `~/.local/share/coldplate/service.lock` |
+| The mark of the computer that last used the settings | `~/.config/coldplate/machine` |
 | Event logs | `~/.local/share/coldplate/events-window.log`, `events.log`, `events-outputs.log` |
 | Sockets of the service and the window | `$XDG_RUNTIME_DIR/coldplate/engine.sock`, `window.sock` |
 | A note of an update being installed, read once at the next start to tell whether it took effect | `~/.config/coldplate/update-installed.json` |

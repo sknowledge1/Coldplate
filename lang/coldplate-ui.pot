@@ -1572,6 +1572,11 @@ msgstr ""
 msgid "Coldplate understands these bytes."
 msgstr ""
 
+#. the title of a notification
+#: crates/coldplate-engine/src/main.rs
+msgid "Coldplate waits for your answer"
+msgstr ""
+
 #. under the device's firmware version, shown only for a version Coldplate does not know; {0} lists version numbers such as "1021"
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Coldplate was tested on firmware {0}."
@@ -3494,6 +3499,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Its sensors are read by the Linux kernel's own driver. They are listed among this computer's sensors, so they can be put on overview pages, logged and used in the automation."
+msgstr ""
+
+#. the text of a notification
+#: crates/coldplate-engine/src/main.rs
+msgid "Its settings were last used on another computer. Open Coldplate to use them here; until then it leaves the device alone."
 msgstr ""
 
 #. what an MQTT message carries: an object in JSON with the action's name, the topic, the message and the values
@@ -7436,6 +7446,11 @@ msgstr ""
 msgid "The settings come from a newer Coldplate. This version keeps only what it knows; the newer settings are kept unchanged in {0}."
 msgstr ""
 
+#. {0} is a folder
+#: crates/coldplate-ui/src/choice.rs
+msgid "The settings in {0} were last used on another computer. Coldplate leaves the device alone until you decide. Use them here if they were made for the devices of this computer. Otherwise quit and move the folder away; Coldplate then starts without settings."
+msgstr ""
+
 #. a line of the event log; {0} is the name of a fan output, {1} numbers of device profiles such as "2, 3, 4"
 #: crates/coldplate-engine/src/session.rs
 msgid "The settings of {0} were copied into device profiles {1}."
@@ -7666,8 +7681,18 @@ msgstr ""
 msgid "There is no such sound."
 msgstr ""
 
+#. the heading of a question at the start
+#: crates/coldplate-ui/src/choice.rs
+msgid "These Settings Come from Another Computer"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "These parts are switched off to find what keeps the service from running:"
+msgstr ""
+
+#. a line of the event log
+#: crates/coldplate-engine/src/main.rs
+msgid "These settings were last used on another computer; they are used here now, as chosen in the window."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -8215,6 +8240,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/alarms-page.slint
 msgid "Upper limit"
+msgstr ""
+
+#. a button: use on this computer the settings last used on another one
+#: crates/coldplate-ui/src/choice.rs
+msgid "Use Them Here"
 msgstr ""
 
 #. a button; {0} is "AppImage" or "Flatpak"
@@ -9388,6 +9418,11 @@ msgstr ""
 #: crates/coldplate-proto/src/octo/settings.rs
 #: crates/coldplate-proto/src/quadro/settings.rs
 msgid "the settings use structure version {0}, but only version {1} is understood"
+msgstr ""
+
+#. why the OCTO cannot be used, after "No OCTO can be used right now:"
+#: crates/coldplate-ipc/src/package.rs
+msgid "the settings were last used on another computer, and Coldplate waits to be told to use them here"
 msgstr ""
 
 #. why the audio analysis cannot listen; {0} is the name of a source typed on the Audio and Video page

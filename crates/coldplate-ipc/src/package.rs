@@ -313,6 +313,13 @@ pub fn not_chosen(look: &Look) -> String {
     )
 }
 
+pub fn from_another_computer() -> String {
+    // i18n: why the OCTO cannot be used, after "No OCTO can be used right now:"
+    tr(
+        "the settings were last used on another computer, and Coldplate waits to be told to use them here",
+    )
+}
+
 pub fn settings_held() -> String {
     match Look::read() {
         // i18n: why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is "AppImage" or "Flatpak"
