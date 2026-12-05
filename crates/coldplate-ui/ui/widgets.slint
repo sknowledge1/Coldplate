@@ -291,7 +291,6 @@ export component Panel inherits Rectangle {
     in property <string> title;
     background: Theme.panel;
     border-radius: Theme.radius;
-    clip: true;
     accessible-role: groupbox;
     accessible-label: root.title;
 
@@ -299,6 +298,8 @@ export component Panel inherits Rectangle {
         Rectangle {
             height: 30px;
             background: Theme.panel-header;
+            border-top-left-radius: Theme.radius;
+            border-top-right-radius: Theme.radius;
             SelectableText {
                 x: 15px;
                 width: self.preferred-width;

@@ -109,7 +109,6 @@ component ProfilePanel inherits Rectangle {
 
     background: Theme.panel;
     border-radius: Theme.radius;
-    clip: true;
     height: column.preferred-height;
     accessible-role: groupbox;
     accessible-label: root.profile.name;
@@ -118,6 +117,10 @@ component ProfilePanel inherits Rectangle {
         Rectangle {
             height: 30px;
             background: Theme.panel-header;
+            border-top-left-radius: Theme.radius;
+            border-top-right-radius: Theme.radius;
+            border-bottom-left-radius: root.folded ? Theme.radius : 0px;
+            border-bottom-right-radius: root.folded ? Theme.radius : 0px;
             Text {
                 x: 15px;
                 width: parent.width - 90px;
