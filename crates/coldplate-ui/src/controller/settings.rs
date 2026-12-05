@@ -255,7 +255,6 @@ pub struct UiSettings {
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub shortcuts: BTreeMap<String, Vec<String>>,
     pub zoom: u32,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub own_title_bar: bool,
     #[serde(skip_serializing_if = "is_zero")]
     pub star_days: u32,
@@ -289,7 +288,7 @@ impl Default for UiSettings {
             tray_note_seen: false,
             shortcuts: BTreeMap::new(),
             zoom: 100,
-            own_title_bar: false,
+            own_title_bar: true,
             star_days: 0,
             star_day: String::new(),
             star_asked: false,
