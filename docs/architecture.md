@@ -685,6 +685,13 @@ The version in `automation.json` covers all three files. While it is
 newer than this build knows, a save first refreshes `newer-settings`, or
 fails. The window does the same for `pages.json` (`config.rs`).
 
+| Settings a newer Coldplate left | How |
+|---|---|
+| The question which installation to keep or to switch to | says that this version keeps only what it knows, and where the newer ones stay |
+| A build that knows the version in `newer-settings`, while the files in use have an older one | its window offers once to bring them back (`Config::offers_back`) |
+| "Bring Them Back" | writes `settings/bring-back` and starts the window again. Under the folder's lock the files in use go to `kept/<UTC time>-older/`, the newer ones take their place, each compared, and `newer-settings` goes (`taking::bring_back`). A running service is asked to stop first. A service that starts with the mark there does the same |
+| "Keep the Current Ones" | moves `newer-settings` to `kept/<UTC time>-newer/` |
+
 `ui.json` counts up to five days the window ran (`star-days`,
 `star-day`). It sets `star-asked` just before the star note shows, or at a
 click on Open Project Page. A save of `ui.json` first merges these keys

@@ -329,6 +329,15 @@ fn run(
         held = again;
     }
     let _held = held;
+    match taking::bring_back(&folders) {
+        Ok(Some(kept)) => notes.push(taking::told_back(&kept)),
+        Ok(None) => {}
+        // i18n: a line of the event log; {0} is a folder, {1} says what went wrong
+        Err(error) => notes.push(i18n::trf(
+            "Cannot bring back the settings in {0}: {1}. The current ones stay in use.",
+            &[&taking::newer_folder(&folders).display(), &error],
+        )),
+    }
     loop {
         match folders.machine() {
             Machine::This => break,

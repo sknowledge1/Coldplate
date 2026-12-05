@@ -636,6 +636,11 @@ msgstr ""
 msgid "An OCTO, QUADRO or D5 NEXT connected to an aquaero by aquabus is controlled by the aquaero. What is written to it over USB then has no effect on its outputs."
 msgstr ""
 
+#. the heading of a question at the start
+#: crates/coldplate-ui/src/choice.rs
+msgid "An Older Coldplate Used These Settings"
+msgstr ""
+
 #. an answer to a request to forget an alarm
 #: crates/coldplate-engine/src/session.rs
 msgid "An alarm is being switched back on. Try again in a moment."
@@ -1043,8 +1048,18 @@ msgstr ""
 msgid "Brightness there in %"
 msgstr ""
 
+#. a button: use the settings a newer version had saved
+#: crates/coldplate-ui/src/choice.rs
+msgid "Bring Them Back"
+msgstr ""
+
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Bring to Front"
+msgstr ""
+
+#. a line of the event log; {0} is a folder
+#: crates/coldplate-ipc/src/taking.rs
+msgid "Brought back the settings as a newer Coldplate left them. The ones used since are kept in {0}, unchanged."
 msgstr ""
 
 #. a kind of control an input value is set with
@@ -1094,6 +1109,11 @@ msgstr ""
 #. {0} is what went wrong
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Cannot ask the desktop to start Coldplate when you log in: {0}"
+msgstr ""
+
+#. a line of the event log; {0} is a folder, {1} says what went wrong
+#: crates/coldplate-engine/src/main.rs
+msgid "Cannot bring back the settings in {0}: {1}. The current ones stay in use."
 msgstr ""
 
 #. {0} is a file, {1} what the system said went wrong
@@ -1190,6 +1210,11 @@ msgstr ""
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Cannot save {0}: {1}"
+msgstr ""
+
+#. {0} says what went wrong
+#: crates/coldplate-ui/src/choice.rs
+msgid "Cannot start Coldplate again: {0}. Quit and start it yourself, so it brings the settings back."
 msgstr ""
 
 #. {0} says what went wrong
@@ -3559,6 +3584,11 @@ msgstr ""
 msgid "It has the OCTO open, firmware {0}."
 msgstr ""
 
+#. {0} and {1} are folders
+#: crates/coldplate-ui/src/choice.rs
+msgid "It kept only what it knew. The settings as the newer Coldplate left them are in {0}. Bring them back? The ones in use now are then kept in {1}, unchanged; what was changed since is only there."
+msgstr ""
+
 #. what is wrong with a file chosen for import; {0} is what the reader found
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Its content cannot be read: {0}."
@@ -3640,6 +3670,11 @@ msgstr ""
 #. a button; {0} is "AppImage" or "Flatpak"
 #: crates/coldplate-ui/src/choice.rs
 msgid "Keep This {0}"
+msgstr ""
+
+#. a button: go on with the settings as they are
+#: crates/coldplate-ui/src/choice.rs
+msgid "Keep the Current Ones"
 msgstr ""
 
 #. a choice for "When no rule holds"
