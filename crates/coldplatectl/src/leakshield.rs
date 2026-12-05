@@ -5,6 +5,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use clap::Subcommand;
+use coldplate_device::hidraw;
 use coldplate_device::leakshield::{LeakShield, LeakShieldFeed};
 use coldplate_i18n::{tr, trf};
 use coldplate_proto::leakshield::{
@@ -67,19 +68,7 @@ fn open() -> Result<LeakShield, Box<dyn Error>> {
         // i18n: error printed by coldplatectl
         return Err(tr("no LEAKSHIELD is connected").into());
     };
-    LeakShield::open_read_only(node).map_err(|error| {
-        if error.kind() == io::ErrorKind::PermissionDenied {
-            // i18n: {0} is a device file such as /dev/hidraw3
-            trf(
-                "no permission to open {0}. Install the Coldplate udev rule (packaging/udev/install-udev-rule.sh) and try again",
-                &[&node.display()],
-            )
-            .into()
-        } else {
-            // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason
-            trf("cannot open {0}: {1}", &[&node.display(), &error]).into()
-        }
-    })
+    LeakShield::open_read_only(node).map_err(|error| hidraw::open_refused(node, &error).into())
 }
 
 fn decimal(raw: i32, places: u32) -> String {

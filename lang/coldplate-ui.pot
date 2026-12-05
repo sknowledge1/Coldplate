@@ -8965,10 +8965,7 @@ msgid "cannot keep a copy of what the device holds now: {0}. Nothing written. To
 msgstr ""
 
 #. {0} is a device file such as /dev/hidraw3, {1} the reason
-#: crates/coldplatectl/src/aquaero.rs
-#: crates/coldplatectl/src/leakshield.rs
-#: crates/coldplatectl/src/listen.rs
-#: crates/coldplatectl/src/record.rs
+#: crates/coldplate-device/src/hidraw.rs
 msgid "cannot open {0}: {1}"
 msgstr ""
 
@@ -9260,10 +9257,7 @@ msgid "no file chosen yet"
 msgstr ""
 
 #. {0} is a device file such as /dev/hidraw3
-#: crates/coldplatectl/src/aquaero.rs
-#: crates/coldplatectl/src/leakshield.rs
-#: crates/coldplatectl/src/listen.rs
-#: crates/coldplatectl/src/record.rs
+#: crates/coldplate-device/src/hidraw.rs
 msgid "no permission to open {0}. Install the Coldplate udev rule (packaging/udev/install-udev-rule.sh) and try again"
 msgstr ""
 
@@ -9572,6 +9566,11 @@ msgstr[1] ""
 #. why a file could not be written, said after a sentence that ends in a colon
 #: crates/coldplate-ui/src/icon.rs
 msgid "the home folder is not known"
+msgstr ""
+
+#. {0} is a device file such as /dev/hidraw3; coldplatectl is a program name
+#: crates/coldplate-device/src/hidraw.rs
+msgid "the kernel has {0}, but this environment's /dev does not show it. Run coldplatectl from a normal terminal"
 msgstr ""
 
 #. how far back a series of a chart reads; {0} is a span such as "1h 30m"

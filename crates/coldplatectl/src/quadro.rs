@@ -1,11 +1,11 @@
 use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use clap::Subcommand;
+use coldplate_device::hidraw;
 use coldplate_device::quadro::{Quadro, SAVE_DELAY};
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_proto::quadro::{
@@ -142,18 +142,7 @@ fn open(access: Access) -> Result<Quadro, Box<dyn Error>> {
         Access::ReadOnly => Quadro::open_read_only(node),
         Access::ReadWrite => Quadro::open_read_write(node),
     };
-    opened.map_err(|error| {
-        if error.kind() == io::ErrorKind::PermissionDenied {
-            format!(
-                "no permission to open {}. Install the Coldplate udev rule \
-                 (packaging/udev/install-udev-rule.sh) and try again",
-                node.display()
-            )
-            .into()
-        } else {
-            format!("cannot open {}: {error}", node.display()).into()
-        }
-    })
+    opened.map_err(|error| hidraw::open_refused(node, &error).into())
 }
 
 fn status() -> CommandResult {
