@@ -385,6 +385,10 @@ export component FansPage inherits Rectangle {
     }
     property <bool> simulation-open;
     property <int> simulated: 5000;
+    property <int> mode-cursor: -1;
+    function step-mode(from: int, by: int) {
+        root.mode-cursor = Math.clamp(from + by, 0, 2 + Octo.follow-choices.length);
+    }
 
     clip: true;
 
@@ -629,6 +633,13 @@ export component FansPage inherits Rectangle {
                     text: @tr("Power preset");
                     icon: Icons.mode-preset;
                     selected: root.fan.mode == 0;
+                    cursor: root.mode-cursor == 0;
+                    step(by) => {
+                        root.step-mode(0, by);
+                    }
+                    focused => {
+                        root.mode-cursor = 0;
+                    }
                     clicked => {
                         Octo.set-fan(root.index, "mode", 0);
                     }
@@ -638,6 +649,13 @@ export component FansPage inherits Rectangle {
                     text: @tr("Target temperature");
                     icon: Icons.mode-target;
                     selected: root.fan.mode == 1;
+                    cursor: root.mode-cursor == 1;
+                    step(by) => {
+                        root.step-mode(1, by);
+                    }
+                    focused => {
+                        root.mode-cursor = 1;
+                    }
                     clicked => {
                         Octo.set-fan(root.index, "mode", 1);
                     }
@@ -647,6 +665,13 @@ export component FansPage inherits Rectangle {
                     text: @tr("Curve controller");
                     icon: Icons.mode-curve;
                     selected: root.fan.mode == 2;
+                    cursor: root.mode-cursor == 2;
+                    step(by) => {
+                        root.step-mode(2, by);
+                    }
+                    focused => {
+                        root.mode-cursor = 2;
+                    }
                     clicked => {
                         Octo.set-fan(root.index, "mode", 2);
                     }
@@ -672,6 +697,13 @@ export component FansPage inherits Rectangle {
                             text: choice.name;
                             icon: Icons.fan;
                             selected: root.fan.mode == choice.mode;
+                            cursor: root.mode-cursor == 3 + place;
+                            step(by) => {
+                                root.step-mode(3 + place, by);
+                            }
+                            focused => {
+                                root.mode-cursor = 3 + place;
+                            }
                             clicked => {
                                 Octo.set-fan(root.index, "mode", choice.mode);
                             }

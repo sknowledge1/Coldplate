@@ -783,7 +783,10 @@ export component ModeTile inherits Rectangle {
     in property <string> icon;
     in property <bool> selected;
     in property <bool> small;
+    in property <bool> cursor;
     callback clicked;
+    callback step(by: int);
+    callback focused();
 
     width: root.small ? 100px : 120px;
     height: root.small ? 70px : 90px;
@@ -793,6 +796,11 @@ export component ModeTile inherits Rectangle {
     accessible-checked: root.selected;
     accessible-action-default => {
         root.clicked();
+    }
+    changed cursor => {
+        if root.cursor {
+            keys.show-focus();
+        }
     }
 
     Rectangle {
@@ -832,10 +840,20 @@ export component ModeTile inherits Rectangle {
         }
     }
 
-    KeyFocus {
+    keys := KeyFocus {
+        arrows: true;
+        list-order: true;
         ring-radius: 8px;
+        changed has-focus => {
+            if self.has-focus {
+                root.focused();
+            }
+        }
         activate => {
             root.clicked();
+        }
+        step(by) => {
+            root.step(by);
         }
     }
 }
