@@ -157,7 +157,7 @@ service stops.
 | --- | --- |
 | File | "Export for the Windows Software…" writes this format, with a name ending in `.xml` offered; "Export…" writes Coldplate's own file |
 | Blocks | One `VirtualSoftwareSensorNodeSettings` per block, kinds as below, at its place in whole pixels. A number set at an input, other than the preset, comes from a `Constant` block, one per number |
-| Refused | A graph the editor refuses; a rate limit, a hysteresis, a low pass over 2 s or less, a trend over exactly 2 s, a data source set to no value or with a fallback time of 0, each named; more than 200 blocks with the constants |
+| Refused | A graph the editor refuses; a rate limit, a hysteresis, a low pass over 2 s or less, a trend over exactly 2 s, a data source set to no value or with a fallback time under 3 s (Coldplate's own margin), each named; more than 200 blocks with the constants |
 | Data sources | A clock value by its `path` as below; an input value or a virtual sensor by its ID after `data\sensor\inputs/` or `data\sensor\virtualsensors/`; any other value as in page files (not tried). `name` is the value's title |
 | The sensor | `Output` holds its name, `unit`, `storage` 1 when it keeps its value; `IsEnabled` when it is switched on |
 | Notice | Counts the data sources other than clock values; they are chosen again in the Windows software |
