@@ -29,7 +29,8 @@ use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use clap::{Parser, ValueEnum};
 use coldplate_ipc::folders::Folders;
@@ -243,12 +244,12 @@ thread_local! {
 fn start_updates(
     window: &AppWindow,
     controller: &Rc<RefCell<Controller>>,
-    demo: bool,
+    noted: bool,
 ) -> Rc<update::Updater> {
     let automatic = controller.borrow().checks_updates();
     let updates = window.global::<Updates>();
     updates.set_automatic(automatic);
-    let config = controller::own_folder().filter(|_| !demo);
+    let config = controller::own_folder().filter(|_| noted);
     let updater = Rc::new(update::start(automatic, config, |status| {
         let _ = slint::invoke_from_event_loop(move || {
             WINDOW.with(|slot| {
@@ -428,6 +429,9 @@ fn choose_renderer() -> Result<String, slint::PlatformError> {
 
 const SNAPSHOT_DELAY: Duration = Duration::from_millis(1500);
 const FOLDER_PATIENCE: Duration = Duration::from_secs(10);
+const VERSION_PATIENCE: Duration = Duration::from_secs(2);
+const QUIT_PATIENCE: Duration = Duration::from_secs(5);
+const UNATTENDED_PATIENCE: Duration = Duration::from_secs(60);
 
 fn save_snapshot(window: &AppWindow, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let picture = window.window().take_snapshot()?;
@@ -469,15 +473,113 @@ fn ask_service(request: &coldplate_ipc::Request) -> Result<(), String> {
     }
 }
 
-fn settled() -> taking::Start {
+struct Running;
+
+static ASKED_TO_QUIT: AtomicBool = AtomicBool::new(false);
+
+impl taking::Service for Running {
+    fn answers(&self) -> bool {
+        coldplate_ipc::socket_path()
+            .is_some_and(|path| std::os::unix::net::UnixStream::connect(path).is_ok())
+    }
+
+    fn stop_if_from_before(&self) -> Option<bool> {
+        use std::io::BufReader;
+        use std::os::unix::net::UnixStream;
+
+        use coldplate_ipc::{Event, Request, read_message, write_message};
+
+        let stream = UnixStream::connect(coldplate_ipc::socket_path()?).ok()?;
+        stream.set_read_timeout(Some(VERSION_PATIENCE)).ok()?;
+        write_message(&stream, &Request::Subscribe).ok()?;
+        let mut until = Instant::now() + VERSION_PATIENCE;
+        let mut asked = false;
+        let mut reader = BufReader::new(stream);
+        while Instant::now() < until {
+            match read_message::<Event>(&mut reader) {
+                Ok(Some(Event::Hello { protocol, .. }))
+                    if protocol >= coldplate_ipc::FOLDER_SINCE =>
+                {
+                    return Some(false);
+                }
+                Ok(Some(Event::Hello { .. })) if !asked => {
+                    write_message(reader.get_ref(), &Request::Quit).ok()?;
+                    reader
+                        .get_ref()
+                        .set_read_timeout(Some(QUIT_PATIENCE))
+                        .ok()?;
+                    asked = true;
+                    until = Instant::now() + QUIT_PATIENCE;
+                }
+                Ok(Some(Event::Done)) if asked => {
+                    ASKED_TO_QUIT.store(true, Ordering::Relaxed);
+                    return Some(true);
+                }
+                Ok(Some(Event::Failed { .. })) if asked => break,
+                Ok(Some(_)) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {}
+                _ => break,
+            }
+        }
+        None
+    }
+
+    fn stop(&self) -> bool {
+        ask_service(&coldplate_ipc::Request::Quit).is_ok()
+    }
+}
+
+pub fn service_pid() -> Option<u32> {
+    use std::os::fd::AsRawFd as _;
+
+    let stream = std::os::unix::net::UnixStream::connect(coldplate_ipc::socket_path()?).ok()?;
+    let mut peer = libc::ucred {
+        pid: 0,
+        uid: 0,
+        gid: 0,
+    };
+    let mut size = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    // SAFETY: the descriptor is open while the stream lives, and the buffer is a ucred of the size given.
+    let read = unsafe {
+        libc::getsockopt(
+            stream.as_raw_fd(),
+            libc::SOL_SOCKET,
+            libc::SO_PEERCRED,
+            (&raw mut peer).cast(),
+            &raw mut size,
+        )
+    };
+    u32::try_from(peer.pid)
+        .ok()
+        .filter(|pid| read == 0 && *pid > 0)
+}
+
+fn serve_after_quit() {
+    if !ASKED_TO_QUIT.load(Ordering::Relaxed) {
+        return;
+    }
+    let (told, heard) = std::sync::mpsc::channel();
+    let _client = client::start(Arc::new(move |incoming| {
+        if let Incoming::Event(coldplate_ipc::Event::Hello { protocol, .. }) = incoming
+            && protocol >= coldplate_ipc::FOLDER_SINCE
+        {
+            let _ = told.send(());
+        }
+    }));
+    let _ = heard.recv_timeout(UNATTENDED_PATIENCE);
+}
+
+fn settled(moves: bool) -> taking::Start {
     taking::settle(
         package::Kind::own().map_or("source", package::Kind::slug),
         FOLDER_PATIENCE,
-        package::may_take(),
-        &|| {
-            let _ = ask_service(&coldplate_ipc::Request::Quit);
-        },
+        moves && package::may_take(),
+        &Running,
     )
+}
+
+pub fn service_in_the_way() -> bool {
+    taking::in_the_way(package::may_take(), &Running)
 }
 
 pub fn start_again() -> std::io::Error {
@@ -511,7 +613,7 @@ fn main() -> Result<(), slint::PlatformError> {
         if package::Look::read().is_some_and(|look| !look.standing().may_drive()) {
             return Ok(());
         }
-        let (service, window, delay) = if settled().missing.is_some() {
+        let (service, window, delay) = if settled(false).missing.is_some() {
             (true, false, 0)
         } else {
             controller::login_choices()
@@ -586,13 +688,31 @@ fn main() -> Result<(), slint::PlatformError> {
     window.set_desktop_mode(cli.desktop.is_some());
     window.set_version(env!("CARGO_PKG_VERSION").into());
     WINDOW.with(|slot| *slot.borrow_mut() = Some(window.as_weak()));
+    if let Some(path) = &listen_at {
+        instance::listen(path, |token| {
+            let _ = slint::invoke_from_event_loop(move || raise_window(token));
+        });
+    }
     let sandboxed = std::env::var_os("FLATPAK_ID").is_some();
 
-    let start = if demo {
+    let mut start = if demo {
         taking::Start::default()
     } else {
-        settled()
+        settled(true)
     };
+    if !attended {
+        let until = Instant::now() + UNATTENDED_PATIENCE;
+        while start.in_the_way && Instant::now() < until {
+            start = settled(true);
+        }
+        if start.in_the_way {
+            eprintln!(
+                "coldplate: a Coldplate service that is still running uses the settings where they were; stop it and start Coldplate again"
+            );
+            serve_after_quit();
+            std::process::exit(1);
+        }
+    }
     let controller = Controller::install(
         &window,
         start
@@ -665,7 +785,7 @@ fn main() -> Result<(), slint::PlatformError> {
         controller.borrow_mut().set_backend(backend);
         None
     } else if attended {
-        Some(choice::install(&window, &controller, start.missing.clone()))
+        Some(choice::install(&window, &controller, &start))
     } else {
         controller
             .borrow_mut()
@@ -950,12 +1070,8 @@ fn main() -> Result<(), slint::PlatformError> {
     if attended && sandboxed {
         taskbar::follow(window.window(), controller.borrow().icon_finish());
     }
-    let _updater = attended.then(|| start_updates(&window, &controller, demo));
-    if let Some(path) = &listen_at {
-        instance::listen(path, |token| {
-            let _ = slint::invoke_from_event_loop(move || raise_window(token));
-        });
-    }
+    let _updater =
+        attended.then(|| start_updates(&window, &controller, !demo && !start.in_the_way));
     let remembers = attended && !demo;
     let star = slint::Timer::default();
     if remembers {
@@ -1015,6 +1131,9 @@ fn main() -> Result<(), slint::PlatformError> {
         placement::remember(window.window());
     }
     window.hide()?;
+    if start.in_the_way {
+        serve_after_quit();
+    }
 
     if let Some(bench) = bench {
         println!("{}", bench.report(&window, &renderer, cli.refresh));

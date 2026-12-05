@@ -162,6 +162,11 @@ msgstr ""
 msgid "A CSV log file gets a new row each time. The other types are replaced, so the file always holds the newest values only."
 msgstr ""
 
+#. the heading of a notice at the start
+#: crates/coldplate-ui/src/choice.rs
+msgid "A Coldplate Service Is Still Running"
+msgstr ""
+
 #. on an aquaero's page; aquabus is the name of a connection between devices
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "A QUADRO connected to an aquaero by aquabus stores what is written to it over USB, but does not act on it."
@@ -3352,6 +3357,34 @@ msgstr ""
 msgid "If so, a star on GitHub helps other Linux users find it. Coldplate asks only this once."
 msgstr ""
 
+#. {0} is a command for a terminal
+#: crates/coldplate-ui/src/choice.rs
+msgid ""
+"If this notice stays, run this in a terminal and start Coldplate again:\n"
+"\n"
+"{0}"
+msgstr ""
+
+#. {0} is a command for a terminal
+#: crates/coldplate-ui/src/choice.rs
+msgid ""
+"If this notice stays, run this in a terminal:\n"
+"\n"
+"{0}"
+msgstr ""
+
+#. {0} and {1} are commands for a terminal
+#: crates/coldplate-ui/src/choice.rs
+msgid ""
+"If this notice stays, run this in a terminal:\n"
+"\n"
+"{0}\n"
+"\n"
+"If it stays even then, this ends the service at once, without what it saves as it stops:\n"
+"\n"
+"{1}"
+msgstr ""
+
 #. {0} is "AppImage" or "Flatpak", {1} and {2} are folders
 #: crates/coldplate-ui/src/choice.rs
 msgid "If you keep this {0}, its settings, profiles and logs move to {1}, and Coldplate starts again with them. Both use that folder from then on; what the other one had is kept in {2}, unchanged, once it is used."
@@ -3597,6 +3630,11 @@ msgstr ""
 #. {0} and {1} are folders
 #: crates/coldplate-ui/src/choice.rs
 msgid "It kept only what it knew. The settings as the newer Coldplate left them are in {0}. Bring them back? The ones in use now are then kept in {1}, unchanged; what was changed since is only there."
+msgstr ""
+
+#. {0} is a folder
+#: crates/coldplate-ui/src/choice.rs
+msgid "It uses the settings, profiles and logs where an older version kept them, so they cannot be moved to {0} yet. Coldplate asks it to stop and goes on by itself once it has stopped."
 msgstr ""
 
 #. what is wrong with a file chosen for import; {0} is what the reader found

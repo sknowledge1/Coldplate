@@ -208,6 +208,11 @@ impl Folders {
         fs::rename(&partial, &file)
     }
 
+    pub fn held(&self) -> bool {
+        File::open(&self.lock)
+            .is_ok_and(|file| matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)))
+    }
+
     pub fn hold(&self) -> io::Result<Option<Held>> {
         if let Some(folder) = self.lock.parent() {
             fs::create_dir_all(folder)?;

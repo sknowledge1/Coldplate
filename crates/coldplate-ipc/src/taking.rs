@@ -28,12 +28,19 @@ pub enum Taken {
     Kept { folder: PathBuf, files: usize },
 }
 
+pub trait Service {
+    fn answers(&self) -> bool;
+    fn stop_if_from_before(&self) -> Option<bool>;
+    fn stop(&self) -> bool;
+}
+
 #[derive(Debug, Default)]
 pub struct Start {
     pub folders: Option<Folders>,
     pub missing: Option<PathBuf>,
     pub failed: Option<(PathBuf, io::Error)>,
     pub told: Option<String>,
+    pub in_the_way: bool,
 }
 
 pub fn told(taken: &Taken, shared: &Folders) -> Option<String> {
@@ -53,6 +60,8 @@ pub fn told(taken: &Taken, shared: &Folders) -> Option<String> {
 }
 
 const LOOK_AGAIN: Duration = Duration::from_millis(300);
+const GONE_YET: Duration = Duration::from_millis(50);
+const SERVICE_PATIENCE: Duration = Duration::from_secs(5);
 
 pub fn back_file(folders: &Folders) -> PathBuf {
     folders.settings.join(BACK)
@@ -119,7 +128,7 @@ pub fn told_back(kept: &Path) -> String {
     )
 }
 
-pub fn settle(kind: &str, patience: Duration, may_take: bool, stop: &dyn Fn()) -> Start {
+pub fn settle(kind: &str, patience: Duration, may_take: bool, service: &dyn Service) -> Start {
     let own = Folders::own().filter(|_| Folders::place() != Place::Named);
     let (Some(own), Some(shared)) = (own, Folders::shared()) else {
         return Start {
@@ -128,43 +137,13 @@ pub fn settle(kind: &str, patience: Duration, may_take: bool, stop: &dyn Fn()) -
         };
     };
     let until = Instant::now() + patience;
-    let mut failed = None;
-    let mut said = None;
-    loop {
-        let late = Instant::now() >= until;
-        if shared.missing(&own) {
-            if late {
-                return Start {
-                    missing: Some(shared.root),
-                    ..Start::default()
-                };
-            }
-        } else if !may_take || !has_old(&own, &shared) {
-            break;
-        } else {
-            match (shared.hold(), own.hold()) {
-                (Ok(Some(_held)), Ok(Some(_old))) => {
-                    match take(&own, &shared, kind).and_then(|taken| {
-                        Note::write(&own, &shared)?;
-                        Ok(taken)
-                    }) {
-                        Ok(taken) => said = told(&taken, &shared),
-                        Err(error) => failed = Some((shared.root.clone(), error)),
-                    }
-                    break;
-                }
-                (Ok(None), _) if !late => {}
-                (Err(error), _) => {
-                    failed = Some((shared.lock, error));
-                    break;
-                }
-                _ => break,
-            }
-        }
-        thread::sleep(LOOK_AGAIN);
+    let mut start = move_old(&own, &shared, kind, until, may_take, service);
+    if start.missing.is_some() {
+        return start;
     }
-    let folders = Folders::current();
-    if let Some(folders) = folders
+    start.folders = Folders::current();
+    if let Some(folders) = start
+        .folders
         .as_ref()
         .filter(|folders| back_file(folders).exists())
     {
@@ -173,14 +152,15 @@ pub fn settle(kind: &str, patience: Duration, may_take: bool, stop: &dyn Fn()) -
             match folders.hold() {
                 Ok(Some(_held)) => {
                     match bring_back(folders) {
-                        Ok(kept) => said = kept.as_deref().map(told_back).or(said),
-                        Err(error) => failed = Some((newer_folder(folders), error)),
+                        Ok(Some(kept)) => start.told = Some(told_back(&kept)),
+                        Ok(None) => {}
+                        Err(error) => start.failed = Some((newer_folder(folders), error)),
                     }
                     break;
                 }
                 Ok(None) if Instant::now() < until + patience => {
                     if !std::mem::replace(&mut asked, true) {
-                        stop();
+                        service.stop();
                     }
                     thread::sleep(LOOK_AGAIN);
                 }
@@ -188,12 +168,82 @@ pub fn settle(kind: &str, patience: Duration, may_take: bool, stop: &dyn Fn()) -
             }
         }
     }
-    Start {
-        folders,
-        missing: None,
-        failed,
-        told: said,
+    start
+}
+
+fn move_old(
+    own: &Folders,
+    shared: &Folders,
+    kind: &str,
+    until: Instant,
+    may_take: bool,
+    service: &dyn Service,
+) -> Start {
+    let mut start = Start::default();
+    let leave = until.min(Instant::now() + SERVICE_PATIENCE);
+    let mut going = false;
+    loop {
+        let late = Instant::now() >= until;
+        if shared.missing(own) {
+            if late {
+                start.missing = Some(shared.root.clone());
+                break;
+            }
+        } else if !may_take || !has_old(own, shared) {
+            break;
+        } else if blocked(own, shared, service, &mut going) {
+            if Instant::now() >= leave {
+                start.in_the_way = true;
+                break;
+            }
+        } else {
+            match (shared.hold(), own.hold()) {
+                (Ok(Some(_held)), Ok(Some(_old))) => {
+                    match take(own, shared, kind).and_then(|taken| {
+                        Note::write(own, shared)?;
+                        Ok(taken)
+                    }) {
+                        Ok(taken) => start.told = told(&taken, shared),
+                        Err(error) => start.failed = Some((shared.root.clone(), error)),
+                    }
+                    break;
+                }
+                (Ok(None), _) if !late => {}
+                (Err(error), _) => {
+                    start.failed = Some((shared.lock.clone(), error));
+                    break;
+                }
+                _ => break,
+            }
+        }
+        thread::sleep(if going { GONE_YET } else { LOOK_AGAIN });
     }
+    start
+}
+
+fn blocked(own: &Folders, shared: &Folders, service: &dyn Service, going: &mut bool) -> bool {
+    if shared.held() || own.held() || !service.answers() {
+        return false;
+    }
+    if !*going {
+        match service.stop_if_from_before() {
+            Some(true) => *going = true,
+            Some(false) => return false,
+            None => {}
+        }
+    }
+    true
+}
+
+pub fn in_the_way(may_take: bool, service: &dyn Service) -> bool {
+    let own = Folders::own().filter(|_| Folders::place() != Place::Named);
+    let (Some(own), Some(shared)) = (own, Folders::shared()) else {
+        return false;
+    };
+    may_take
+        && !shared.missing(&own)
+        && has_old(&own, &shared)
+        && blocked(&own, &shared, service, &mut false)
 }
 
 fn items(old: &Folders, new: &Folders) -> Vec<(PathBuf, PathBuf)> {
@@ -417,6 +467,8 @@ fn remove_all(old: &Folders, new: &Folders) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use super::*;
 
     const ENGINE: &str = "[pump_outputs.TEST0001]\nfan7 = true\nfan2 = false\n";
@@ -443,6 +495,97 @@ mod tests {
         .unwrap();
         fs::write(&old.state, "{}").unwrap();
         (base, old, new)
+    }
+
+    const LATER: &str = "[pump_outputs.TEST0001]\nfan7 = true\nfan2 = true\n";
+
+    struct Before<'a> {
+        old: &'a Folders,
+        says: Option<bool>,
+        deaf: Cell<u32>,
+        stops: Cell<u32>,
+        running: Cell<bool>,
+    }
+
+    impl<'a> Before<'a> {
+        fn new(old: &'a Folders, says: Option<bool>, deaf: u32) -> Self {
+            Self {
+                old,
+                says,
+                deaf: Cell::new(deaf),
+                stops: Cell::new(0),
+                running: Cell::new(true),
+            }
+        }
+    }
+
+    impl Service for Before<'_> {
+        fn answers(&self) -> bool {
+            self.running.get()
+        }
+
+        fn stop_if_from_before(&self) -> Option<bool> {
+            if self.says != Some(true) {
+                return self.says;
+            }
+            self.stops.set(self.stops.get() + 1);
+            if self.deaf.get() > 0 {
+                self.deaf.set(self.deaf.get() - 1);
+                return None;
+            }
+            fs::write(self.old.settings.join("engine.toml"), LATER).unwrap();
+            fs::write(&self.old.state, "{\"stopped\":true}").unwrap();
+            fs::write(self.old.events.join("events.log"), "The service stopped\n").unwrap();
+            self.running.set(false);
+            Some(true)
+        }
+
+        fn stop(&self) -> bool {
+            unreachable!("only a service that holds the folder is asked to stop")
+        }
+    }
+
+    #[test]
+    fn pump_marks_are_moved_only_once_a_service_from_before_the_move_has_gone() {
+        let (base, old, new) = folders("before");
+        let service = Before::new(&old, Some(true), 1);
+        let soon = Instant::now() + Duration::from_secs(30);
+        let start = move_old(&old, &new, "appimage", soon, true, &service);
+        assert!(start.failed.is_none() && start.missing.is_none() && !start.in_the_way);
+        assert_eq!(service.stops.get(), 2);
+        assert_eq!(start.told, told(&Taken::Moved { files: 5 }, &new));
+        assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), LATER);
+        assert_eq!(
+            fs::read_to_string(&new.state).unwrap(),
+            "{\"stopped\":true}"
+        );
+        assert!(new.events.join("events.log").exists());
+        assert!(!has_old(&old, &new) && !new.root.join("kept").exists());
+        fs::remove_dir_all(&base).unwrap();
+
+        for (says, asked) in [(Some(true), true), (None, false)] {
+            let (base, old, new) = folders("stays");
+            let service = Before::new(&old, says, u32::MAX);
+            let soon = Instant::now() + 3 * LOOK_AGAIN;
+            let start = move_old(&old, &new, "appimage", soon, true, &service);
+            assert_eq!(service.stops.get() > 0, asked);
+            assert!(start.in_the_way && start.failed.is_none() && start.told.is_none());
+            assert_eq!(
+                fs::read_to_string(old.settings.join("engine.toml")).unwrap(),
+                ENGINE
+            );
+            assert!(old.profiles.join("TEST0001/profile1.bin").exists());
+            assert!(!new.root.exists() && !old.lock.exists());
+            fs::remove_dir_all(&base).unwrap();
+        }
+
+        let (base, old, new) = folders("elsewhere");
+        let service = Before::new(&old, Some(false), 0);
+        let start = move_old(&old, &new, "appimage", soon, true, &service);
+        assert_eq!(service.stops.get(), 0);
+        assert_eq!(start.told, told(&Taken::Moved { files: 4 }, &new));
+        assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), ENGINE);
+        fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]
