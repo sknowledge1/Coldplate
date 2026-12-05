@@ -235,6 +235,16 @@ impl<'a> Reader<'a> {
         parsed
     }
 
+    fn condition(&mut self, trigger: Xml) -> Option<Condition> {
+        let condition = trigger_condition(trigger)?;
+        if condition.than.is_finite() {
+            Some(condition)
+        } else {
+            self.approximate = true;
+            None
+        }
+    }
+
     fn paint(&mut self, text: &str) -> Option<Paint> {
         self.colour(text)
             .filter(|colour| colour.alpha() > 0)
@@ -320,7 +330,7 @@ impl<'a> Reader<'a> {
             .descendants()
             .filter(|node| node.tag_name().name() == "DataTrigger")
         {
-            let Some(condition) = trigger_condition(trigger) else {
+            let Some(condition) = self.condition(trigger) else {
                 continue;
             };
             for setter in trigger
@@ -384,7 +394,7 @@ impl<'a> Reader<'a> {
             .descendants()
             .filter(|node| node.tag_name().name() == "DataTrigger")
         {
-            let Some(condition) = trigger_condition(trigger) else {
+            let Some(condition) = self.condition(trigger) else {
                 continue;
             };
             for setter in trigger
@@ -810,7 +820,7 @@ impl<'a> Reader<'a> {
                 .descendants()
                 .filter(|inner| inner.tag_name().name() == "DataTrigger")
             {
-                let Some(condition) = trigger_condition(trigger) else {
+                let Some(condition) = self.condition(trigger) else {
                     continue;
                 };
                 for setter in trigger

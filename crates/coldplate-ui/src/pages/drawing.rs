@@ -85,6 +85,12 @@ pub enum Paint {
 }
 
 impl Paint {
+    fn settle(&mut self) {
+        if let Self::ByValue { rules, .. } = self {
+            rules.retain(|(condition, _)| condition.than.is_finite());
+        }
+    }
+
     fn settled(&self, value: Option<f64>, opacity: f32) -> Brush {
         match self {
             Self::Solid(colour) => Brush::Solid(colour.faded(opacity)),
@@ -239,8 +245,17 @@ impl Node {
         self.stroke_width = within(self.stroke_width, 0.0, 1000.0, 0.0);
         self.radius = within(self.radius, 0.0, FAR, 0.0);
         self.opacity = within(self.opacity, 0.0, 1.0, 1.0);
+        self.show = self.show.filter(|condition| condition.than.is_finite());
+        for paint in [&mut self.fill, &mut self.stroke].into_iter().flatten() {
+            paint.settle();
+        }
         match &mut self.kind {
-            Kind::Text(text) => text.size = within(text.size, 1.0, 1000.0, 12.0),
+            Kind::Text(text) => {
+                text.size = within(text.size, 1.0, 1000.0, 12.0);
+                if let Some(colour) = &mut text.colour {
+                    colour.settle();
+                }
+            }
             Kind::Polygon { points } => {
                 for (x, y) in points {
                     *x = within(*x, -1000.0, 1000.0, 0.0);
