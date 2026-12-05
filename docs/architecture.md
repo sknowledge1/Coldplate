@@ -52,7 +52,7 @@ they go on while the window is closed. A row goes to disk when it is taken.
 | Keeping | everything, or a span from an hour to a thousand days |
 | Pruning | every three minutes and when the logs are set up anew. Files holding only older rows go whole; the oldest file still needed is rewritten and named after its new first row. So the oldest row can be up to three minutes older than the span |
 | Deleting one value's readings over a stretch | leaves `-` in its fields. Runs on the device's thread, in order with new rows, and holds up sampling while it rewrites files |
-| Exports | write to a full path and do not make a missing folder; each is tried again at its next time. The event log notes once when one stops and once when it works again. The exports event carries the reason to the window |
+| Exports | write to a full path. A missing folder is made only inside `exports` of the folder in use. Each is tried again at its next time. The event log notes once when one stops and once when it works again. The exports event carries the reason to the window |
 | Exports in the Flatpak | a new export's path is in `exports` of the folder Coldplate uses, made by the window, as outside the Flatpak. "Choose the Folder…" picks a folder through the file chooser portal (`rfd`), a persistent document of the document portal. The service has the same application ID, so it writes there at its `/run/user/<uid>/doc/` path, temporary file and rename included. The window shows the path on the computer from the attribute `user.document-portal.host-path`. A service outside the Flatpak writes to that path instead (`portal.rs`) |
 
 A query gives each value the steps in which it was written, so a deleted
@@ -679,6 +679,7 @@ choice keeps a second service away.
 | The folder holds no settings yet | `taking` is written. Every file is copied with its time and mode, flushed and compared byte for byte. Then the old files are removed, `folder.toml` is written and `taking` removed. The event log says so |
 | The folder holds settings | the old set goes to `kept/` the same way, and the folder's settings are used. Baselines, `found` and `before-write` are also united with the folder's; of two baselines the older stays |
 | A copy fails | nothing is removed and `taking` stays. While it is there every program uses the older folders, and each start tries again. The event log and the window say so |
+| An export's path into an older `exports` folder that is gone | at each start the service reads it as the same file in `exports` of the folder in use (`Session::bring_exports`). It saves the settings and names the file in the event log. One notification says that programs reading the files need the new folder. So a set moved earlier, one from `kept/` and a copy put back follow too. The older folders of the AppImage and of the Flatpak both count. Shared memory, a path with `..` and every other path stay |
 | The folder is missing while `folder.toml` names it | the service waits as for the folder's lock and writes nothing; it notifies once. The window waits ten seconds, then says so, starts no service and saves nothing. `coldplatectl` refuses a write that needs the pump marks |
 
 The version in `automation.json` covers all three files. While it is

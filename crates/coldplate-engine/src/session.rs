@@ -10,6 +10,7 @@ use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, tr_static, trf, trn};
 use coldplate_ipc::logfile::{self, LogFile};
 use coldplate_ipc::play::{MQTT_TEST_TOPIC, is_id};
+use coldplate_ipc::taking;
 use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
     AccountKind, Accounts, Action, ChangedNotice, Deed, DeviceInfo, Event, ExportFormat, ExportSet,
@@ -975,6 +976,46 @@ impl Session {
     pub fn kept_newer(&mut self, folder: PathBuf) {
         self.note(&coldplate_ipc::newer_settings_text(&folder));
         self.newer_settings = Some(folder);
+    }
+
+    pub fn bring_exports(&mut self, older: &[PathBuf]) {
+        let mut moved = false;
+        for index in 0..self.config.exports.len() {
+            let export = &self.config.exports[index];
+            let Some(file) = export
+                .file()
+                .filter(|_| !export.memory)
+                .and_then(|file| taking::brought_along(&file, older, &self.folders.exports))
+            else {
+                continue;
+            };
+            // i18n: a line of the event log; {0} is the name of an automatic export, {1} its file
+            self.note(&trf(
+                "Export {0} now writes to {1}: the folder it wrote to was moved with the settings. A program that reads the file must be pointed at the new one.",
+                &[&in_quotes(&export.name), &file.display()],
+            ));
+            self.config.exports[index].path = file.to_string_lossy().into_owned();
+            moved = true;
+        }
+        if !moved {
+            return;
+        }
+        if let Err(message) = self.save_config() {
+            self.note(&message);
+        }
+        self.doer.notify(&Note {
+            source: "exports",
+            // i18n: the title of a notification
+            title: &tr("Automatic exports write to another folder"),
+            // i18n: the text of a notification; {0} is a folder
+            text: &trf(
+                "They now write to {0}: the folder they wrote to was moved with the settings. Programs that read their files must be pointed at the new ones.",
+                &[&self.folders.exports.display()],
+            ),
+            category: coldplate_ipc::Category::Warning,
+            marked: false,
+            shown: Shown::Stays,
+        });
     }
 
     fn sensors_changed(&mut self) -> Vec<Event> {
@@ -4997,6 +5038,11 @@ impl Session {
                 // i18n: why an export is not written
                 tr("the path is not a full one, beginning with /"),
             ));
+        }
+        if taking::within(&path, &self.folders.exports).is_some()
+            && let Some(folder) = path.parent()
+        {
+            fs::create_dir_all(folder)?;
         }
         let path = if std::env::var_os("FLATPAK_ID").is_some() {
             path
