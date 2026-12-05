@@ -1,6 +1,6 @@
 use std::fs::{self, File};
 use std::io::{self, Read as _};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -236,6 +236,37 @@ pub fn has_settings(folders: &Folders) -> bool {
     SETTINGS[..COUNT_AS_SETTINGS]
         .iter()
         .any(|name| folders.settings.join(name).exists())
+}
+
+pub fn older_exports() -> Vec<PathBuf> {
+    let under = |data: &str| {
+        let data = PathBuf::from(std::env::var_os("HOME")?)
+            .join(data)
+            .join("coldplate");
+        Some(Folders::apart(&data, &data, &data).exports)
+    };
+    [
+        Folders::own().map(|own| own.exports),
+        under(".local/share"),
+        under(&format!(".var/app/{}/data", crate::APP_ID)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+pub fn within<'a>(file: &'a Path, folder: &Path) -> Option<&'a Path> {
+    let rest = file.strip_prefix(folder).ok()?;
+    let mut parts = rest.components().peekable();
+    (parts.peek().is_some() && parts.all(|part| matches!(part, Component::Normal(_))))
+        .then_some(rest)
+}
+
+pub fn brought_along(file: &Path, older: &[PathBuf], now: &Path) -> Option<PathBuf> {
+    older.iter().find_map(|folder| {
+        let rest = within(file, folder)?;
+        (folder.as_path() != now && !folder.is_dir()).then(|| now.join(rest))
+    })
 }
 
 pub fn take(old: &Folders, new: &Folders, kind: &str) -> io::Result<Taken> {

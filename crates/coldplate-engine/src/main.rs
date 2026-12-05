@@ -429,6 +429,7 @@ fn run(
             ));
         }
     }
+    session.bring_exports(&taking::older_exports());
     let keys = Keys::start({
         let sender = sender.clone();
         move |report| {

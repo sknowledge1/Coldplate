@@ -849,6 +849,11 @@ msgstr ""
 msgid "Automatic Setup"
 msgstr ""
 
+#. the title of a notification
+#: crates/coldplate-engine/src/session.rs
+msgid "Automatic exports write to another folder"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Automatic maintenance mode"
 msgstr ""
@@ -2604,6 +2609,11 @@ msgstr ""
 #. {1} what the system said went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "Export {0} cannot be written: {1}. It is tried again at its next time."
+msgstr ""
+
+#. a line of the event log; {0} is the name of an automatic export, {1} its file
+#: crates/coldplate-engine/src/session.rs
+msgid "Export {0} now writes to {1}: the folder it wrote to was moved with the settings. A program that reads the file must be pointed at the new one."
 msgstr ""
 
 #. a line of the event log; {0} is the name of an automatic export
@@ -7819,6 +7829,11 @@ msgstr ""
 #. a line of the event log
 #: crates/coldplate-engine/src/main.rs
 msgid "These settings were last used on another computer; they are used here now, as chosen in the window."
+msgstr ""
+
+#. the text of a notification; {0} is a folder
+#: crates/coldplate-engine/src/session.rs
+msgid "They now write to {0}: the folder they wrote to was moved with the settings. Programs that read their files must be pointed at the new ones."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
