@@ -1,11 +1,11 @@
 use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
 use coldplate_device::farbwerk360::{Farbwerk360, SAVE_DELAY};
+use coldplate_device::hidraw;
 use coldplate_proto::farbwerk360::{Controller, Difference, Setting, Settings};
 use coldplate_proto::versions;
 
@@ -88,18 +88,7 @@ fn open(access: Access) -> Result<Farbwerk360, Box<dyn Error>> {
         Access::ReadOnly => Farbwerk360::open_read_only(node),
         Access::ReadWrite => Farbwerk360::open_read_write(node),
     };
-    opened.map_err(|error| {
-        if error.kind() == io::ErrorKind::PermissionDenied {
-            format!(
-                "no permission to open {}. Install the Coldplate udev rule \
-                 (packaging/udev/install-udev-rule.sh) and try again",
-                node.display()
-            )
-            .into()
-        } else {
-            format!("cannot open {}: {error}", node.display()).into()
-        }
-    })
+    opened.map_err(|error| hidraw::open_refused(node, &error).into())
 }
 
 fn status() -> CommandResult {
