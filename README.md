@@ -20,7 +20,14 @@
 [Help out](#help-out) ·
 [Independent](#independent)
 
-<img src="docs/screenshots/main-window.png" alt="Coldplate's main window with an overview page" width="800">
+<a href="docs/screenshots/main-window.png"><img src="docs/screenshots/main-window.png" alt="Coldplate's main window with an overview page" width="800"></a>
+
+<a href="docs/screenshots/fans.png"><img src="docs/screenshots/fans.png" alt="A fan and its curve" title="Fans and curves" width="160"></a>
+<a href="docs/screenshots/overview-page.png"><img src="docs/screenshots/overview-page.png" alt="An overview page" title="Overview pages" width="160"></a>
+<a href="docs/screenshots/automation.png"><img src="docs/screenshots/automation.png" alt="The automation block editor" title="Automation" width="160"></a>
+<a href="docs/screenshots/data-log.png"><img src="docs/screenshots/data-log.png" alt="The data log chart" title="Data log" width="160"></a>
+
+<sub>Demo mode (<code>coldplate --demo</code>), with a made-up OCTO. Click a picture to see it full size.</sub>
 
 </div>
 
@@ -66,15 +73,6 @@ Everything else: the [user guide](docs/user-guide.md).
 
 Tested on real hardware: [TESTED.md](TESTED.md). Not built yet:
 [the user guide](docs/user-guide.md#not-there-yet).
-
-## Screenshots
-
-Taken in demo mode (`coldplate --demo`), with a made-up OCTO.
-
-| | |
-|:---:|:---:|
-| <img src="docs/screenshots/fans.png" alt="A fan and its curve" width="400"><br>Fans and curves | <img src="docs/screenshots/overview-page.png" alt="An overview page" width="400"><br>Overview pages |
-| <img src="docs/screenshots/automation.png" alt="The automation block editor" width="400"><br>Automation | <img src="docs/screenshots/data-log.png" alt="The data log chart" width="400"><br>Data log |
 
 ## Install
 
@@ -181,12 +179,6 @@ open an issue too; it will be dealt with promptly.
 - **Trademarks only name things.** Aqua Computer, OCTO and the other
   product names are trademarks of Aqua Computer GmbH & Co. KG, used only
   to name the hardware.
-
-## How it was made
-
-Built with [T3 Code](https://github.com/pingdotgg/t3code). AI coding
-agents wrote the code, directed by the maintainer, reviewed by real people
-and checked against a real device. Thanks to T3 Code's contributors.
 
 ## Licence
 
