@@ -322,9 +322,15 @@ pub fn install(window: &slint::Window, heard: impl Fn(Heard) + 'static) {
             .with_winit_window(|winit| winit.scale_factor() as f32)
             .unwrap_or(1.0);
         if (window.scale_factor() - system * wanted).abs() > 0.001 {
+            let size = window.size();
             window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged {
                 scale_factor: system * wanted,
             });
+            if size.width > 0 && size.height > 0 {
+                window.dispatch_event(slint::platform::WindowEvent::Resized {
+                    size: size.to_logical(system * wanted),
+                });
+            }
         }
         match event {
             WindowEvent::ModifiersChanged(now) => {

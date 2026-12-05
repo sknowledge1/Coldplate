@@ -1,8 +1,6 @@
 # Draws every page of the window with the demo device when a pull request
 # changes the window, before and after, and keeps the pictures as an artifact
 # (tools/page-pictures.sh). A push to main draws them once and saves the cache.
-# The display is a Wayland one without a screen: under Xvfb without a window
-# manager the pictures are cut off at the right.
 name: Pictures
 
 on:
