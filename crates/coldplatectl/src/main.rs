@@ -1735,8 +1735,26 @@ fn describe_device(
     seconds: u64,
     with_serial: bool,
 ) {
-    use coldplate_proto::devices;
+    use coldplate_proto::{aquaero::USB_INTERFACE, devices};
 
+    const UNUSED: &str = "carries the reports\n";
+    if node.product_id == AQUAERO
+        && node.node.is_none()
+        && let Some(number) = coldplate_device::aquaero::interface_number(&node.usb_interface)
+        && number != USB_INTERFACE
+    {
+        if !report.ends_with(UNUSED) {
+            report.push('\n');
+        }
+        let _ = write!(
+            report,
+            "{} USB interface {number} ({}): Coldplate does not use it; interface \
+             {USB_INTERFACE} {UNUSED}",
+            devices::display_name(node.product_id, &node.name),
+            node.usb_interface,
+        );
+        return;
+    }
     let Probed {
         descriptor,
         heard,
