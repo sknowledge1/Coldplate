@@ -108,7 +108,7 @@ The log chart element paints them in its own colours.
 
 ## Event logs
 
-Three text files in the service's data folder, each with its own switch
+Three text files in the `events` folder, each with its own switch
 (`crates/coldplate-engine/src/events.rs`):
 
 | Log | Written by | What | File |

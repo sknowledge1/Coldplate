@@ -50,7 +50,7 @@ pub enum Command {
         #[arg(long)]
         force: bool,
         /// Write without first keeping a copy of the settings read from
-        /// the device in Coldplate's data folder
+        /// the device in Coldplate's folder
         #[arg(long)]
         no_keep: bool,
     },
@@ -60,7 +60,7 @@ pub enum Command {
         #[arg(required = true, value_name = "SLOT=TEXT")]
         names: Vec<String>,
         /// Write without first keeping a copy of the names read from the
-        /// device in Coldplate's data folder
+        /// device in Coldplate's folder
         #[arg(long)]
         no_keep: bool,
     },
@@ -89,7 +89,7 @@ pub enum Command {
         #[arg(long)]
         unknown_bytes: bool,
         /// Write without first keeping a copy of the settings read from
-        /// the device in Coldplate's data folder
+        /// the device in Coldplate's folder
         #[arg(long)]
         no_keep: bool,
     },

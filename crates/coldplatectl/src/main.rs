@@ -81,7 +81,7 @@ enum Command {
         #[arg(long)]
         alarm_now: bool,
         /// Write without first keeping a copy of the settings read from
-        /// the device in Coldplate's data folder
+        /// the device in Coldplate's folder
         #[arg(long)]
         no_keep: bool,
     },
@@ -98,7 +98,7 @@ enum Command {
         #[arg(long)]
         force: bool,
         /// Write without first keeping a copy of the names read from the
-        /// device in Coldplate's data folder
+        /// device in Coldplate's folder
         #[arg(long)]
         no_keep: bool,
     },
@@ -128,7 +128,7 @@ enum Command {
         #[arg(long)]
         alarm_now: bool,
         /// Write without first keeping a copy of the settings read from
-        /// the device in Coldplate's data folder
+        /// the device in Coldplate's folder
         #[arg(long)]
         no_keep: bool,
     },

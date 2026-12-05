@@ -103,8 +103,8 @@ The automatic check can be switched off in Settings.
 An older version can read the settings of a newer one. It keeps only what
 it knows, so it first copies the newer settings unchanged to
 `newer-settings` beside them. The copy holds the newest of them. The window
-and the event log say so.
-To go back to them, quit Coldplate and copy the files back.
+and the event log say so. What the newer version then offers is under
+[The service](#the-service), in the table of files.
 
 ## Access to the device
 
@@ -245,7 +245,7 @@ The sandbox changes a few things:
 |---|---|
 | Drive space | Read only for the drive that holds the home folder. |
 | Automatic exports | Written to `exports` in Coldplate's folder, or to a folder chosen in the file dialog. |
-| Screenshots | Saved in Coldplate's own data folder until another folder is chosen in Settings. |
+| Screenshots | Saved in `screenshots` in Coldplate's folder until another folder is chosen in Settings. |
 | Black or white icon | Goes to the open window's icon in the task bar, where the desktop lets programs choose it (KDE Plasma does). The application menu keeps the copper icon. A copy an older Flatpak put into `~/.local/share/icons/hicolor/scalable/apps` stays until removed by hand. |
 | Start at login | Both switches ask the desktop's background portal, which may ask you once. The desktop keeps one login entry, and Coldplate starts from it what is switched on. If the desktop says no or cannot be asked, the switch goes back off, with a note why. |
 | Old login entries | Older Flatpaks wrote entries into `~/.config/autostart`, which the Flatpak cannot see. Remove `io.github.sknowledge1.Coldplate.desktop` and `io.github.sknowledge1.Coldplate.Service.desktop` there by hand, then switch on again what should start. |
@@ -335,7 +335,7 @@ refused. Stop the service to try a change without saving it. `feed`,
 
 | How `coldplatectl` writes | What it keeps first |
 |---|---|
-| Directly, with `set`, `name` or `restore`: to the OCTO with the service stopped, and to every other device | The settings or names report it read, in `before-write` in Coldplate's data folder, a folder per device. The newest 20 of each stay. `restore` of the OCTO, QUADRO, high flow NEXT or farbwerk 360 takes a settings copy. On the QUADRO and high flow NEXT, a copy that differs in bytes Coldplate does not know also needs `--unknown-bytes`. A copy that cannot be written stops the change; `--no-keep` writes without one. |
+| Directly, with `set`, `name` or `restore`: to the OCTO with the service stopped, and to every other device | The settings or names report it read, in `before-write` in Coldplate's folder, a folder per device. The newest 20 of each stay. `restore` of the OCTO, QUADRO, high flow NEXT or farbwerk 360 takes a settings copy. On the QUADRO and high flow NEXT, a copy that differs in bytes Coldplate does not know also needs `--unknown-bytes`. A copy that cannot be written stops the change; `--no-keep` writes without one. |
 | Through the service | Nothing; the service keeps the profiles. |
 
 `set`, `restore --apply` and `override` leave alone the fans Coldplate
