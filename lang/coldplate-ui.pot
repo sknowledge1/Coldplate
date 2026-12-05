@@ -5135,6 +5135,11 @@ msgstr ""
 msgid "Own unit"
 msgstr ""
 
+#. printed by coldplatectl after "controller:"; {0} is an id such as 0x0040
+#: crates/coldplatectl/src/aquaero.rs
+msgid "PID controller ({0})"
+msgstr ""
+
 #. a sensor of the computer: the power the whole processor takes
 #: crates/coldplate-engine/src/host.rs
 msgid "Package"
@@ -9007,6 +9012,11 @@ msgstr ""
 msgid "connected, serial number {0}, firmware {1}"
 msgstr ""
 
+#. printed by coldplatectl after "controller:"; {0} is an id such as 0x0058
+#: crates/coldplatectl/src/aquaero.rs
+msgid "curve controller ({0})"
+msgstr ""
+
 #. a kind of device: a small screen that shows temperatures and other readings
 #: crates/coldplate-proto/src/devices.rs
 msgid "display"
@@ -9205,6 +9215,11 @@ msgstr ""
 msgid "max {0}"
 msgstr ""
 
+#. printed by coldplatectl under an aquaero output; {0} and {1} are percentages, {2} the controller, such as "preset 1 (0x005c), set to 38 %"
+#: crates/coldplatectl/src/aquaero.rs
+msgid "min power {0} %, max power {1} %; controller: {2}"
+msgstr ""
+
 #. the lowest value over the time looked back
 #: crates/coldplate-ui/src/pages/render.rs
 msgid "min {0}"
@@ -9250,6 +9265,11 @@ msgstr ""
 #. shown in place of a reading the LEAKSHIELD has not been given
 #: crates/coldplatectl/src/leakshield.rs
 msgid "no value"
+msgstr ""
+
+#. printed by coldplatectl after "controller:" for an output that follows no controller
+#: crates/coldplatectl/src/aquaero.rs
+msgid "none"
 msgstr ""
 
 #. coldplatectl quadro get, the value of flow.sensor when the flow pulses per litre match no flow sensor Coldplate knows
@@ -9341,6 +9361,11 @@ msgstr ""
 #. coldplatectl highflow restore, after a byte that differs; HighFlowNext is the name of another project and stays as it is
 #: crates/coldplatectl/src/highflow.rs
 msgid "power damping, from HighFlowNext's notes"
+msgstr ""
+
+#. printed by coldplatectl after "controller:"; {0} is a preset's number from 1 to 32, {1} its id such as 0x005c, {2} a percentage
+#: crates/coldplatectl/src/aquaero.rs
+msgid "preset {0} ({1}), set to {2} %"
 msgstr ""
 
 #. a kind of device
@@ -9767,6 +9792,11 @@ msgstr ""
 msgid "this is a backup of a {0}, not of an OCTO"
 msgstr ""
 
+#. printed by coldplatectl after "controller:"; {0} is an id such as 0x0048
+#: crates/coldplatectl/src/aquaero.rs
+msgid "two-point controller ({0})"
+msgstr ""
+
 #: crates/coldplate-device/src/octo.rs
 msgid "unexpected answer to the device query"
 msgstr ""
@@ -9784,6 +9814,11 @@ msgstr ""
 #. printed by coldplatectl; {0} is a number such as 5600
 #: crates/coldplatectl/src/aquaero.rs
 msgid "unknown hardware version {0}"
+msgstr ""
+
+#. printed by coldplatectl after "controller:"; {0} is an id such as 0x0012
+#: crates/coldplatectl/src/aquaero.rs
+msgid "unknown id {0}"
 msgstr ""
 
 #. printed by coldplatectl before it reads a device; {0} says what the device showed
@@ -9912,6 +9947,11 @@ msgstr ""
 #. error printed by coldplatectl record; {0} is a file name
 #: crates/coldplatectl/src/record.rs
 msgid "{0} exists already. coldplatectl record writes only a new file."
+msgstr ""
+
+#. printed by coldplatectl; {0} is a list of outputs such as "output3, output4", {1} a controller's id such as 0x005e
+#: crates/coldplatectl/src/aquaero.rs
+msgid "{0} follow the same controller ({1}): a change to it moves each of them."
 msgstr ""
 
 #. {0} is a combination of keys, {1} the name of the hotkey it is for
