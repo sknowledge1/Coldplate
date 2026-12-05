@@ -196,6 +196,7 @@ The window shows their kernel readings, but no settings pages yet.
 | Values for the time since the service started, since waking, and whether the OCTO is open | 🧪 | |
 | `coldplatectl profile`, `input`, `hotkey`, `values` and `service` through the running service | 🧪 | Tried against a stand-in socket |
 | A service that ended without a stop: an event log line and a notification at the next start in the same boot, a line after a reboot | 🧪 | |
+| AppImage: a stop of the login entry lets the service finish, though it ends the AppImage's mount too | ✅ | Two restarts of the login entry's systemd unit: the stop noted in the event log each time, no core dump, the OCTO found again. A logout and a shutdown not tried |
 | Web page: sensors, fans, profiles and global profiles in a browser in the same network, opened by the code on the Remote page; requests signed with the password | 🧪 | Tried in Chrome against the demo device, also served out of the Flatpak; not with a phone or the OCTO |
 | Web page: the window finds a port firewalld keeps shut; "Open the Port" opens it | 🧪 | firewalld on Fedora: a test program opened port 1024 and it was removed again. The button, a password prompt and ufw not tried |
 

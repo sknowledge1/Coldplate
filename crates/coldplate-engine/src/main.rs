@@ -64,7 +64,10 @@ fn main() -> ExitCode {
             config,
             socket,
             safe_mode,
-        } => run(config, socket, safe_mode),
+        } => {
+            package::leave_mount();
+            run(config, socket, safe_mode)
+        }
         Command::Sensors => sensors(),
     };
     match result {
