@@ -13,6 +13,7 @@ const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const SETTINGS: &str = "org.freedesktop.portal.Settings";
 const APPEARANCE: (&str, &str) = ("org.freedesktop.appearance", "color-scheme");
 const GTK_THEME: (&str, &str) = ("org.gnome.desktop.interface", "gtk-theme");
+const ANIMATION_SPEED: (&str, &str) = ("org.kde.kdeglobals.KDE", "AnimationDurationFactor");
 const KDE_FONT: (&str, &str) = ("org.kde.kdeglobals.General", "font");
 const GNOME_FONT: (&str, &str) = ("org.gnome.desktop.interface", "font-name");
 const GNOME_SCALING: (&str, &str) = ("org.gnome.desktop.interface", "text-scaling-factor");
@@ -193,15 +194,20 @@ fn watch_look(first: &mpsc::Sender<Look>, changed: &dyn Fn(Look)) -> zbus::Resul
         .path(PORTAL_PATH)?
         .build();
     let signals = MessageIterator::for_match_rule(rule, &connection, Some(64))?;
-    let mut last = look(&connection);
+    let mut factor = None;
+    let mut last = look(&connection, factor.as_ref());
     let _ = first.send(last);
     for signal in signals.flatten() {
-        let Ok((namespace, _, _)) = signal.body().deserialize::<(String, String, OwnedValue)>()
+        let Ok((namespace, key, value)) =
+            signal.body().deserialize::<(String, String, OwnedValue)>()
         else {
             continue;
         };
+        if (namespace.as_str(), key.as_str()) == ANIMATION_SPEED {
+            factor = Some(value);
+        }
         if namespace.starts_with("org.kde.kdeglobals") || namespace == APPEARANCE.0 {
-            let now = look(&connection);
+            let now = look(&connection, factor.as_ref());
             if now != last {
                 last = now;
                 changed(now);
@@ -211,7 +217,7 @@ fn watch_look(first: &mpsc::Sender<Look>, changed: &dyn Fn(Look)) -> zbus::Resul
     Ok(())
 }
 
-fn look(connection: &Connection) -> Look {
+fn look(connection: &Connection, factor: Option<&OwnedValue>) -> Look {
     let groups: Groups = connection
         .call_method(
             Some(PORTAL),
@@ -220,7 +226,7 @@ fn look(connection: &Connection) -> Look {
             "ReadAll",
             &(vec![
                 "org.kde.kdeglobals.Colors:*",
-                "org.kde.kdeglobals.KDE",
+                ANIMATION_SPEED.0,
                 APPEARANCE.0,
             ],),
         )
@@ -261,15 +267,17 @@ fn look(connection: &Connection) -> Look {
         let byte = |part: f64| (part.clamp(0.0, 1.0) * 255.0).round() as u8;
         ((0.0..=1.0).contains(&red)).then(|| (byte(red), byte(green), byte(blue)))
     });
-    let animations_off = value("org.kde.kdeglobals.KDE", "AnimationDurationFactor")
+    let animations_off = factor
+        .or(value(ANIMATION_SPEED.0, ANIMATION_SPEED.1))
         .and_then(text)
         .and_then(|factor| factor.trim().parse::<f64>().ok())
         .is_some_and(|factor| factor <= 0.0);
+    let reduced_motion = appearance("reduced-motion").and_then(|value| u32::try_from(value).ok());
     Look {
         scheme,
         accent,
         high_contrast: flag("contrast"),
-        still: flag("reduced-motion") || animations_off,
+        still: reduced_motion.map_or(animations_off, |on| on == 1),
     }
 }
 
