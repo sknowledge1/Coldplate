@@ -252,7 +252,7 @@ impl Aquaero {
     }
 }
 
-fn interface_number(usb_interface: &str) -> Option<u8> {
+pub fn interface_number(usb_interface: &str) -> Option<u8> {
     let (_, configuration) = usb_interface.rsplit_once(':')?;
     configuration.rsplit_once('.')?.1.parse().ok()
 }
