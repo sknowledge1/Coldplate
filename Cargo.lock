@@ -855,7 +855,7 @@ dependencies = [
 
 [[package]]
 name = "coldplate-device"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "coldplate-i18n",
  "coldplate-proto",
@@ -864,7 +864,7 @@ dependencies = [
 
 [[package]]
 name = "coldplate-engine"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "clap",
@@ -889,11 +889,11 @@ dependencies = [
 
 [[package]]
 name = "coldplate-i18n"
-version = "0.3.1"
+version = "0.4.0"
 
 [[package]]
 name = "coldplate-ipc"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "coldplate-i18n",
  "coldplate-proto",
@@ -904,14 +904,14 @@ dependencies = [
 
 [[package]]
 name = "coldplate-proto"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "coldplate-i18n",
 ]
 
 [[package]]
 name = "coldplate-ui"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "clap",
@@ -938,7 +938,7 @@ dependencies = [
 
 [[package]]
 name = "coldplatectl"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "clap",

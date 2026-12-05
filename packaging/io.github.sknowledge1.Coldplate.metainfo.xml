@@ -110,6 +110,14 @@
     <lang percentage="100">de</lang>
   </languages>
   <releases>
+    <release version="0.4.0" date="2026-12-05" type="development">
+      <description>
+        <p>Settings, profiles and logs move to a Coldplate folder in the documents folder at the first start. A version from before this change then starts without settings. The AppImage and the Flatpak share the folder where the Flatpak may reach it; Settings says when it may not.</p>
+        <p>Coldplate can serve a web page for sensors, fans and profiles to a phone or another computer in the same network. It is off until switched on, on the new Remote page.</p>
+        <p>The window hides the desktop's title bar by default, and Design in the settings brings it back. Overview pages and blocks can be edited by keyboard, and texts can be selected and copied. Screen readers are not supported.</p>
+        <p>The service listens to the OCTO before it sends anything and holds alerts after every start. The window asks before a change makes the signal output act at once. Virtual sensors can be imported from and exported for the Windows software.</p>
+      </description>
+    </release>
     <release version="0.3.1" date="2026-12-02" type="development">
       <description>
         <p>The command line prints an aquaero's reports for a support request, with its serial number removed.</p>
