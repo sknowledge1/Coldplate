@@ -151,20 +151,36 @@ fn follow(shared: &Shared) {
     let started = controller.borrow().has_backend();
     if let Some(folder) = &state.missing {
         choice.set_asking(false);
-        // i18n: the heading of a notice at the start
-        choice.set_heading(tr("The Settings Folder Is Missing").into());
-        let note = Folders::own().map(|own| coldplate_ipc::folders::Note::file(&own));
-        choice.set_text(
-            // i18n: {0} is the missing folder, {1} a file
-            trf(
-                "Coldplate keeps its settings, profiles and logs in {0}, and that folder is not there. Nothing is changed and the device is left alone. Bring the folder back and start Coldplate again. To start without settings instead, delete {1} first.",
-                &[
-                    &folder.display(),
-                    &note.unwrap_or_default().display(),
-                ],
-            )
-            .into(),
-        );
+        let note = Folders::own()
+            .map(|own| coldplate_ipc::folders::Note::file(&own))
+            .unwrap_or_default();
+        if coldplate_ipc::sandbox::folder_open(folder) {
+            // i18n: the heading of a notice at the start
+            choice.set_heading(tr("The Settings Folder Is Missing").into());
+            choice.set_text(
+                // i18n: {0} is the missing folder, {1} a file
+                trf(
+                    "Coldplate keeps its settings, profiles and logs in {0}, and that folder is not there. Nothing is changed and the device is left alone. Bring the folder back and start Coldplate again. To start without settings instead, delete {1} first.",
+                    &[&folder.display(), &note.display()],
+                )
+                .into(),
+            );
+        } else {
+            // i18n: the heading of a notice at the start
+            choice.set_heading(tr("This Flatpak May Not Reach the Settings Folder").into());
+            choice.set_text(
+                // i18n: {0} is a folder, {1} a command for a terminal, {2} a file
+                trf(
+                    "Coldplate keeps its settings, profiles and logs in {0}, and this Flatpak is no longer allowed to reach that folder. Nothing is changed and the device is left alone. To allow it, run this in a terminal and start Coldplate again:\n\n{1}\n\nTo start without settings instead, delete {2} first.",
+                    &[
+                        &folder.display(),
+                        &coldplate_ipc::sandbox::allow_folder(folder),
+                        &note.display(),
+                    ],
+                )
+                .into(),
+            );
+        }
         choice.set_this_button("".into());
         choice.set_quit_button(tr("Quit Coldplate").into());
         choice.set_logins_button("".into());

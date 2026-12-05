@@ -281,23 +281,35 @@ fn run(
     };
     let mut notes = Vec::new();
     let own = Folders::own().filter(|_| Folders::place() != Place::Named);
-    let shared = Folders::shared().filter(|_| own.is_some() && !package::sandboxed());
+    let shared = Folders::shared().filter(|_| own.is_some());
     if let (Some(own), Some(shared)) = (&own, &shared)
         && shared.missing(own)
     {
         let folder = shared.root.display();
+        let closed = !coldplate_ipc::sandbox::folder_open(&shared.root);
         tell(
             // i18n: the title of a notification
             &i18n::tr("Coldplate waits for its settings folder"),
-            // i18n: the text of a notification; {0} is a folder
-            &i18n::trf(
-                "{0} is missing. Coldplate leaves the device alone until the folder is back.",
-                &[&folder],
-            ),
+            &if closed {
+                // i18n: the text of a notification; {0} is a folder
+                i18n::trf(
+                    "This Flatpak may no longer reach {0}. Coldplate leaves the device alone; open it to see what to do.",
+                    &[&folder],
+                )
+            } else {
+                // i18n: the text of a notification; {0} is a folder
+                i18n::trf(
+                    "{0} is missing. Coldplate leaves the device alone until the folder is back.",
+                    &[&folder],
+                )
+            },
         );
-        if !waits.wait(&package::folder_missing(&shared.root), || {
-            shared.missing(own)
-        }) {
+        let reason = if closed {
+            package::folder_closed(&shared.root)
+        } else {
+            package::folder_missing(&shared.root)
+        };
+        if !waits.wait(&reason, || shared.missing(own)) {
             return Ok(());
         }
         // i18n: a line of the event log; {0} is a folder

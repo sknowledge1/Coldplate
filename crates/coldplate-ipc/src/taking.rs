@@ -35,8 +35,8 @@ pub struct Start {
 
 const LOOK_AGAIN: Duration = Duration::from_millis(300);
 
-pub fn settle(kind: &str, patience: Duration, sandboxed: bool) -> Start {
-    let own = Folders::own().filter(|_| !sandboxed && Folders::place() != Place::Named);
+pub fn settle(kind: &str, patience: Duration) -> Start {
+    let own = Folders::own().filter(|_| Folders::place() != Place::Named);
     let (Some(own), Some(shared)) = (own, Folders::shared()) else {
         return Start {
             folders: Folders::current(),
