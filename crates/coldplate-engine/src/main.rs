@@ -20,7 +20,7 @@ use coldplate_engine::notify::Notify;
 use coldplate_engine::server::{self, Service, SocketFile, Waiting};
 use coldplate_engine::session::{EXPORT_THREAD, LOG_READ_THREAD, Session};
 use coldplate_ipc::folders::{self, Folders, Held, Machine, Place};
-use coldplate_ipc::taking::{self, Taken};
+use coldplate_ipc::taking;
 use coldplate_ipc::{Finish, i18n, package};
 
 #[derive(Parser)]
@@ -206,17 +206,7 @@ fn take_old(own: &Folders, shared: &Folders, notes: &mut Vec<String>) -> bool {
         Ok(taken)
     });
     match taken {
-        Ok(Taken::Nothing) => {}
-        // i18n: a line of the event log; {0} is a folder
-        Ok(Taken::Moved { .. }) => notes.push(i18n::trf(
-            "Moved the settings, profiles and logs to {0}; the folders they were in hold none any more.",
-            &[&shared.root.display()],
-        )),
-        // i18n: a line of the event log; {0} and {1} are folders
-        Ok(Taken::Kept { folder, .. }) => notes.push(i18n::trf(
-            "The settings in {0} are used. The ones this installation had before were moved to {1}, unchanged.",
-            &[&shared.root.display(), &folder.display()],
-        )),
+        Ok(taken) => notes.extend(taking::told(&taken, shared)),
         Err(error) => {
             eprintln!(
                 "coldplated: cannot move the settings to {}: {error}",
@@ -281,7 +271,11 @@ fn run(
     };
     let mut notes = Vec::new();
     let own = Folders::own().filter(|_| Folders::place() != Place::Named);
-    let shared = Folders::shared().filter(|_| own.is_some());
+    let may_take = package::may_take();
+    let shared = Folders::shared().filter(|shared| {
+        own.as_ref()
+            .is_some_and(|own| may_take || !taking::has_old(own, shared))
+    });
     if let (Some(own), Some(shared)) = (&own, &shared)
         && shared.missing(own)
     {

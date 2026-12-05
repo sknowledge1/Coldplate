@@ -64,7 +64,7 @@ pub fn remember(window: &Window) {
             at: has_position().then_some((at.x, at.y)),
         }
     };
-    let Some(file) = file() else {
+    let Some(file) = file().filter(|_| !crate::choice::held_back()) else {
         return;
     };
     if let Some(folder) = file.parent() {

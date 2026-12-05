@@ -676,8 +676,15 @@ impl Controller {
         }
     }
 
+    pub fn note(&self, message: &str) {
+        if let Some(folder) = &self.events_folder {
+            EventLog::of(Category::Window, folder, self.play.ui.log_window).note(message);
+        }
+    }
+
     pub fn problem(&mut self, message: &str) {
         if !message.is_empty()
+            && !crate::choice::held_back()
             && let Some(folder) = &self.events_folder
         {
             EventLog::of(Category::Window, folder, self.play.ui.log_window).note(message);
