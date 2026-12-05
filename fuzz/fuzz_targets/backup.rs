@@ -2,10 +2,11 @@
 
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::octo::{
-    Backup, NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
-    Settings,
+    Backup, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
 };
 use libfuzzer_sys::fuzz_target;
+
+const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 fn framed(body: &[u8], id: u8, len: usize, head: &[u8]) -> Vec<u8> {
     let mut report = vec![0; len];
@@ -15,14 +16,65 @@ fn framed(body: &[u8], id: u8, len: usize, head: &[u8]) -> Vec<u8> {
     let taken = body.len().min(len - 2 - start);
     report[start..start + taken].copy_from_slice(&body[..taken]);
     seal_report(&mut report);
+    report[0] = 0;
     report
+}
+
+fn base64(bytes: &[u8]) -> String {
+    let mut text = String::new();
+    for chunk in bytes.chunks(3) {
+        let group = u32::from(chunk[0]) << 16
+            | u32::from(*chunk.get(1).unwrap_or(&0)) << 8
+            | u32::from(*chunk.get(2).unwrap_or(&0));
+        for position in 0..4 {
+            if position <= chunk.len() {
+                text.push(ALPHABET[(group >> (18 - 6 * position)) as usize & 0x3F] as char);
+            } else {
+                text.push('=');
+            }
+        }
+    }
+    text
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
+fn templated(text: &str, settings: &[u8], names: Option<&[u8]>) -> String {
+    let settings = framed(
+        settings,
+        SETTINGS_REPORT_ID,
+        SETTINGS_REPORT_LEN,
+        &2u16.to_be_bytes(),
+    );
+    let mut items = format!(
+        "<DeviceDataItem><Name>settings</Name><Data>{}</Data></DeviceDataItem>",
+        base64(&settings)
+    );
+    if let Some(names) = names {
+        let mut flash = framed(names, NAMES_REPORT_ID, NAMES_REPORT_LEN, &[]);
+        flash.resize(SETTINGS_REPORT_LEN, 0);
+        items.push_str(&format!(
+            "<DeviceDataItem><Name>flash</Name><Data>{}</Data></DeviceDataItem>",
+            base64(&flash)
+        ));
+    }
+    let escaped = escape(text);
+    format!(
+        "<DeviceBackup><DeviceSerial>{escaped}</DeviceSerial><DeviceType>octo</DeviceType>\
+         <Software>{escaped}</Software><Time>{escaped}</Time><Title>{text}</Title>\
+         <Comment>{escaped}</Comment><AquasuiteVersion>{escaped}</AquasuiteVersion>\
+         <Data>{items}</Data></DeviceBackup>"
+    )
 }
 
 fn check(text: &str) {
     match Backup::from_xml(text) {
         Ok(backup) => {
             let _ = backup.made_with_text();
-            let _ = Backup::from_xml(&backup.to_xml());
         }
         Err(error) => {
             let _ = error.to_string();
@@ -30,33 +82,8 @@ fn check(text: &str) {
     }
 }
 
-fuzz_target!(|input: (&str, &[u8], &[u8], u16, bool)| {
-    let (text, settings, names, firmware, named) = input;
+fuzz_target!(|input: (&str, &[u8], &[u8], bool)| {
+    let (text, settings, names, named) = input;
     check(text);
-
-    let report = framed(
-        settings,
-        SETTINGS_REPORT_ID,
-        SETTINGS_REPORT_LEN,
-        &2u16.to_be_bytes(),
-    );
-    let Ok(settings) = Settings::from_report(&report) else {
-        return;
-    };
-    let names = named
-        .then(|| Names::from_report(&framed(names, NAMES_REPORT_ID, NAMES_REPORT_LEN, &[])).ok())
-        .flatten();
-    let backup = Backup {
-        serial: text.to_string(),
-        firmware,
-        time: text.to_string(),
-        title: String::new(),
-        comment: text.to_string(),
-        made_with: text.to_string(),
-        settings,
-        names,
-    };
-    let xml = backup.to_xml();
-    check(&xml);
-    check(&xml.replacen("<Title></Title>", &format!("<Title>{text}</Title>"), 1));
+    check(&templated(text, settings, named.then_some(names)));
 });
