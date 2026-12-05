@@ -1,59 +1,23 @@
-# Looks for security problems with CodeQL. A pull request analyses only the
-# languages whose files it changes, and none if it changes none of them. A push
-# to main and the weekly run analyse all three, so main always has results to
-# compare a pull request with. A change to this file analyses all three too.
+# Looks for security problems with CodeQL once a day, in all three languages.
+# Pull requests and pushes do not wait for it. It can also be started by hand.
 # This stands in for GitHub's default setup, which must stay off in the settings.
 name: CodeQL
 
 on:
-  push:
-    branches: [main]
-  pull_request:
   schedule:
-    - cron: "17 4 * * 1"
+    - cron: "17 4 * * *"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: codeql-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: codeql
+  cancel-in-progress: false
 
 jobs:
-  languages:
-    name: Languages
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      languages: ${{ steps.find.outputs.languages }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-
-      - name: Find the languages this change touches
-        id: find
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          languages='["actions","python","rust"]'
-          if [ "$EVENT" = pull_request ] && files="$(git diff --name-only 'HEAD^1')" &&
-            ! grep -qxF .github/workflows/codeql.yml <<< "$files"; then
-            found=()
-            if grep -qE '^\.github/workflows/|(^|/)action\.ya?ml$' <<< "$files"; then found+=('"actions"'); fi
-            if grep -qE '\.py$' <<< "$files"; then found+=('"python"'); fi
-            if grep -qE '\.rs$|(^|/)Cargo\.(toml|lock)$|^rust-toolchain\.toml$' <<< "$files"; then
-              found+=('"rust"')
-            fi
-            languages="[$(IFS=,; echo "${found[*]}")]"
-          fi
-          echo "languages=$languages" | tee -a "$GITHUB_OUTPUT"
-
   analyze:
     name: Analyze (${{ matrix.language }})
-    needs: languages
-    if: ${{ needs.languages.outputs.languages != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -62,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: ${{ fromJSON(needs.languages.outputs.languages) }}
+        language: [actions, python, rust]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
