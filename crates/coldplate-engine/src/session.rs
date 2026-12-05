@@ -6717,6 +6717,43 @@ mod tests {
     }
 
     #[test]
+    fn a_kernel_octo_flow_goes_out_as_flow_and_its_fans_stay_rpm() {
+        let dir = tempfile::tempdir().unwrap();
+        let chip = dir.path().join("hwmon0");
+        fs::create_dir_all(&chip).unwrap();
+        for (file, text) in [
+            ("name", "octo\n"),
+            ("fan1_input", "900\n"),
+            ("fan1_label", "Fan 1 speed\n"),
+            ("fan9_input", "1234\n"),
+            ("fan9_label", "Flow speed [dL/h]\n"),
+        ] {
+            fs::write(chip.join(file), text).unwrap();
+        }
+        let roots = crate::host::Roots {
+            block: dir.path().join("block"),
+            net: dir.path().join("net"),
+            board: None,
+        };
+        let sensors = crate::host::discover_in(dir.path(), &roots);
+        let sent = |id: &str| {
+            let sensor = sensors.iter().find(|sensor| sensor.id == id).unwrap();
+            software_sensor_value(sensor.read().unwrap(), sensor.unit, SensorScaling::NONE)
+        };
+        assert_eq!(sent("hwmon/octo/flow9"), SoftwareSensorValue::Flow(1234));
+        assert_eq!(sent("hwmon/octo/fan9"), SoftwareSensorValue::Rpm(1234));
+        assert_eq!(sent("hwmon/octo/fan1"), SoftwareSensorValue::Rpm(900));
+        assert_eq!(
+            sensors
+                .iter()
+                .filter(|sensor| sensor.id.starts_with("hwmon/octo/"))
+                .count(),
+            3,
+            "a fan gets no second value"
+        );
+    }
+
+    #[test]
     fn nothing_is_sent_while_no_software_sensor_has_a_source() {
         let mut f = fixture();
         f.session
