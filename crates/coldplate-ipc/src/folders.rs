@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 pub const NAMED: &str = "COLDPLATE_FOLDER";
 const SHARED: &str = "Coldplate";
 const TAKING: &str = "taking";
+const COPIED: &str = "copied";
 const NOTE: &str = "folder.toml";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,6 +51,34 @@ impl Note {
     }
 }
 
+pub(crate) fn write_synced(file: &Path, bytes: &[u8]) -> io::Result<()> {
+    let mut partial = file.as_os_str().to_owned();
+    partial.push(format!(".{}", std::process::id()));
+    let partial = PathBuf::from(partial);
+    let written = File::create(&partial)
+        .and_then(|mut out| {
+            io::Write::write_all(&mut out, bytes)?;
+            out.sync_all()
+        })
+        .and_then(|()| fs::rename(&partial, file));
+    if written.is_err() {
+        let _ = fs::remove_file(&partial);
+    }
+    written?;
+    sync_folder(file);
+    Ok(())
+}
+
+pub(crate) fn sync_folder(file: &Path) {
+    if let Some(folder) = file.parent() {
+        sync_dir(folder);
+    }
+}
+
+pub(crate) fn sync_dir(folder: &Path) {
+    let _ = File::open(folder).and_then(|folder| folder.sync_all());
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Folders {
     pub root: PathBuf,
@@ -80,7 +109,7 @@ pub enum Machine {
 
 const MACHINE_ID: &str = "/etc/machine-id";
 
-fn own_mark() -> Option<String> {
+pub(crate) fn own_mark() -> Option<String> {
     let id = fs::read_to_string(MACHINE_ID).ok()?;
     let id = id.trim();
     (!id.is_empty()).then(|| format!("{:08x}", crate::short_hash(id)))
@@ -158,10 +187,9 @@ impl Folders {
     pub fn place() -> Place {
         if named().is_some() {
             Place::Named
-        } else if Self::shared().is_none_or(|shared| {
-            shared.taking_file().exists()
-                || Self::own().is_some_and(|own| crate::taking::has_old(&own, &shared))
-        }) {
+        } else if Self::shared()
+            .is_none_or(|shared| crate::taking::own_first(Self::own().as_ref(), &shared))
+        {
             Place::Own
         } else {
             Place::Shared
@@ -178,6 +206,10 @@ impl Folders {
 
     pub fn taking_file(&self) -> PathBuf {
         self.root.join(TAKING)
+    }
+
+    pub fn copied_file(&self) -> PathBuf {
+        self.settings.join(COPIED)
     }
 
     pub fn missing(&self, own: &Self) -> bool {

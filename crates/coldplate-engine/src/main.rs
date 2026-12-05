@@ -199,9 +199,14 @@ fn hold(folders: &Folders, waits: &mut Waits, notes: &mut Vec<String>) -> Option
     went_on.then_some(held)
 }
 
-fn take_old(own: &Folders, shared: &Folders, notes: &mut Vec<String>) -> bool {
+fn take_old(own: &Folders, shared: &Folders, may_take: bool, notes: &mut Vec<String>) -> bool {
     let kind = package::Kind::own().map_or("source", package::Kind::slug);
-    let taken = taking::take(own, shared, kind).and_then(|taken| {
+    let taken = if may_take {
+        taking::take(own, shared, kind)
+    } else {
+        Ok(taking::Taken::Nothing)
+    };
+    let taken = taken.and_then(|taken| {
         folders::Note::write(own, shared)?;
         Ok(taken)
     });
@@ -319,7 +324,7 @@ fn run(
         return Ok(());
     };
     if let (Some(own), Some(shared)) = (&own, &shared)
-        && !take_old(own, shared, &mut notes)
+        && !take_old(own, shared, may_take, &mut notes)
     {
         folders = own.clone();
         drop(held);
