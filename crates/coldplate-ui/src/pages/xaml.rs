@@ -33,10 +33,15 @@ const KNOWN_PICTURES: [(&str, &str); 12] = [
     ("acicon70.png", "drop"),
 ];
 
+const TEMPLATE_DEPTH: usize = 8;
+const TEMPLATE_BUDGET: usize = 256;
+
 struct Reader<'a> {
     defaults: Defaults,
     words: HashMap<&'a str, Vec<String>>,
     templates: HashMap<&'a str, Xml<'a, 'a>>,
+    following: Vec<&'a str>,
+    followed: usize,
     approximate: bool,
     pictures: Vec<String>,
 }
@@ -830,13 +835,26 @@ impl<'a> Reader<'a> {
                     if attribute(setter, "Property") != Some("ContentTemplate") {
                         continue;
                     }
-                    let template = attribute(setter, "Value")
-                        .and_then(resource)
-                        .and_then(|key| self.templates.get(key).copied());
-                    if let Some(template) = template
-                        && let Some(inner) = content(template).next()
-                        && let Some(mut drawn) = self.element(inner)
+                    let Some(key) = attribute(setter, "Value").and_then(resource) else {
+                        continue;
+                    };
+                    let Some(template) = self.templates.get(key).copied() else {
+                        continue;
+                    };
+                    if self.following.contains(&key)
+                        || self.following.len() >= TEMPLATE_DEPTH
+                        || self.followed >= TEMPLATE_BUDGET
                     {
+                        self.approximate = true;
+                        continue;
+                    }
+                    self.followed += 1;
+                    self.following.push(key);
+                    let drawn = content(template)
+                        .next()
+                        .and_then(|inner| self.element(inner));
+                    self.following.pop();
+                    if let Some(mut drawn) = drawn {
                         drawn.show = Some(condition);
                         choices.push(drawn);
                     }
@@ -893,6 +911,8 @@ pub fn translate(code: &str, defaults: Defaults) -> Result<Translated, String> {
         defaults,
         words: HashMap::new(),
         templates: HashMap::new(),
+        following: Vec::new(),
+        followed: 0,
         approximate: false,
         pictures: Vec::new(),
     };
