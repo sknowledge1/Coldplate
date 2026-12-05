@@ -28,7 +28,7 @@ use clap::{Parser, Subcommand};
 use coldplate_device::hidraw::Found;
 use coldplate_device::octo::{Octo, OctoBulk, SAVE_DELAY};
 use coldplate_i18n::{tr, trf, trn};
-use coldplate_ipc::folders::{Folders, Place};
+use coldplate_ipc::folders::{self, Folders};
 use coldplate_ipc::{
     Event, FAN_PROGRAMS, Request, SettingChange, hex, is_pump, package, read_message, write_message,
 };
@@ -1100,26 +1100,35 @@ fn engine_files(skip: bool) -> Result<Vec<PathBuf>, Box<dyn Error>> {
     if skip {
         return Ok(Vec::new());
     }
-    let own = Folders::own();
-    if let (Some(own), Some(shared)) = (&own, Folders::shared())
-        && Folders::place() == Place::Shared
-    {
-        marks_reachable(own, &shared)?;
-    }
     let flatpak = env::var_os("HOME").map(|home| {
         PathBuf::from(home)
             .join(".var/app")
             .join(APP_ID)
             .join("config/coldplate/engine.toml")
     });
-    let mut files = Vec::new();
-    for file in [
-        Folders::current().map(|folders| folders.engine_file()),
-        own.map(|folders| folders.engine_file()),
+    marks_files(
+        folders::named().map(|folder| Folders::under(&folder)),
+        Folders::own(),
+        Folders::shared(),
         flatpak,
-    ]
-    .into_iter()
-    .flatten()
+    )
+}
+
+fn marks_files(
+    named: Option<Folders>,
+    own: Option<Folders>,
+    shared: Option<Folders>,
+    flatpak: Option<PathBuf>,
+) -> Result<Vec<PathBuf>, Box<dyn Error>> {
+    if let (None, Some(own), Some(shared)) = (&named, &own, &shared) {
+        marks_reachable(own, shared)?;
+    }
+    let mut files = Vec::new();
+    for file in [named, shared, own]
+        .into_iter()
+        .flatten()
+        .map(|folders| folders.engine_file())
+        .chain(flatpak)
     {
         if !files.contains(&file) {
             files.push(file);
@@ -3099,6 +3108,36 @@ mod tests {
         marks_reachable(&own, &shared).unwrap();
         fs::remove_dir_all(&shared.root).unwrap();
         let refused = marks_reachable(&own, &shared).unwrap_err();
+        assert!(refused.to_string().contains("--force"), "{refused}");
+        fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn pump_marks_in_the_settings_folder_count_while_older_files_wait_to_be_moved() {
+        let base = env::temp_dir().join(format!("coldplate-waiting-{}", std::process::id()));
+        let own = Folders::apart(&base.join("config"), &base.join("data"), &base);
+        let shared = Folders::under(&base.join("documents/Coldplate"));
+        let marked = "[pump_outputs.\"12345-00042\"]\nfan2 = true\n";
+        fs::create_dir_all(&shared.settings).unwrap();
+        fs::write(shared.engine_file(), marked).unwrap();
+        folders::Note::write(&own, &shared).unwrap();
+        fs::write(own.engine_file(), "").unwrap();
+        fs::create_dir_all(&own.events).unwrap();
+        fs::write(own.events.join("events.log"), "").unwrap();
+        assert!(coldplate_ipc::taking::has_old(&own, &shared));
+        let files = || marks_files(None, Some(own.clone()), Some(shared.clone()), None);
+
+        let pumps = Pumps::read(false, &files().unwrap()).unwrap().unwrap();
+        let fan2 = [Fan::from_number(2).unwrap()];
+        let refused = pumps
+            .check("12345-00042", &blank_settings(), &blank_names(), &fan2)
+            .unwrap_err();
+        assert!(
+            refused.to_string().contains("marked as a pump"),
+            "{refused}"
+        );
+        fs::remove_dir_all(&shared.root).unwrap();
+        let refused = files().unwrap_err();
         assert!(refused.to_string().contains("--force"), "{refused}");
         fs::remove_dir_all(&base).unwrap();
     }

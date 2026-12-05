@@ -302,11 +302,12 @@ at the plain socket or the Flatpak's (`coldplate_ipc::socket_paths`):
 | `profile`, `input ID`, `values`, `service` | subscribe and print what the events say, also while the service has no device open | `service` exits with 2, the others are refused |
 
 **Pumps.** Unless given `--force`, `set`, `restore --apply` and `override`
-leave alone pumps and any fan whose settings a pump uses. Both
-`engine.toml`, plain and Flatpak, mark pumps in `pump_outputs` by serial
-number. A fan is a pump if either file marks it or leaves it unmarked while
-its name holds "pump". Without a service, `name` keeps "pump" in an
-unmarked pump's name.
+leave alone pumps and any fan whose settings a pump uses. The marks are in
+`pump_outputs` of `engine.toml`, by serial number. They are read from the
+one in `Documents/Coldplate` and from each older folder's, plain and
+Flatpak, also while older files wait to be moved. A fan is a pump if one
+of them marks it or leaves it unmarked while its name holds "pump".
+Without a service, `name` keeps "pump" in an unmarked pump's name.
 
 | Mark | Set by |
 |---|---|
