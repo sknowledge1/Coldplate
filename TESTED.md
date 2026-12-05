@@ -185,6 +185,11 @@ The window shows their kernel readings, but no settings pages yet.
 | Switching between them while both run; only one service drives the device | ✅ | Settings unchanged byte for byte after each switch |
 | The package not chosen starts no service, and its `coldplatectl` refuses writes | ✅ | Start at login not tried |
 | A second service, with the choice file missing, never takes the device and runs no automation | ✅ | |
+| Settings, profiles and logs in `Coldplate` in the documents folder; an older set moved there once, compared byte for byte, then removed | 🧪 | A made-up set in a sandbox without device nodes, by the service and by the window alone: every file arrived alike, `accounts.json` kept its mode, the update note stayed. Not tried on a real set of settings or with the OCTO |
+| An older set that finds settings in the folder goes to `kept/` whole; a copy that fails removes nothing | 🧪 | Unit tests |
+| The folder missing: the service waits and writes nothing, the window says so, `coldplatectl` refuses a pump write | 🧪 | In the sandbox: nothing was written while the folder was away, and the service went on when it was back. The window looked at light and dark. `coldplatectl` not tried |
+| A second service on the same folder waits for the first to stop, and tells a window why | 🧪 | Two services in the sandbox, without the device |
+| Settings last used on another computer: the service waits, the window asks, "Use Them Here" starts it | 🧪 | In the sandbox with a made-up mark, light and dark; no second computer and no synced folder tried |
 | A shutdown or restart action waits until every value it reads has been read once since the service started; the event log and the action's page say so | 🧪 | Unit tests; not tried with the OCTO unplugged |
 | At a start the rules wait up to 10 s for a value they compare that is not read yet, so no other profile is loaded first | 🧪 | Unit tests |
 | Alert actions wait the alert delay (15 s, set on the Service page) after each service start | ✅ | A service on this computer, without the OCTO: a log-line alert after 15 s at each of two starts, after 30, 5 or 0 s when set so, and after 20 s behind a 5 s start delay. A notification reached a stand-in server; a run-command action ran at once |

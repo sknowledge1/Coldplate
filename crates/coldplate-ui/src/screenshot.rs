@@ -12,16 +12,8 @@ pub fn folder() -> Option<PathBuf> {
     Some(pictures()?.join("Coldplate"))
 }
 
-pub fn exports_folder() -> Option<PathBuf> {
-    Some(documents()?.join("Coldplate"))
-}
-
 pub fn pictures() -> Option<PathBuf> {
-    user_folder("XDG_PICTURES_DIR", "Pictures")
-}
-
-pub fn documents() -> Option<PathBuf> {
-    user_folder("XDG_DOCUMENTS_DIR", "Documents")
+    coldplate_ipc::folders::user_folder("XDG_PICTURES_DIR", "Pictures")
 }
 
 pub fn shown(path: &Path) -> PathBuf {
@@ -61,36 +53,6 @@ fn host_path(path: &Path) -> Option<PathBuf> {
         bytes.pop();
     }
     Some(PathBuf::from(std::ffi::OsString::from_vec(bytes))).filter(|host| host.is_absolute())
-}
-
-fn user_folder(key: &str, fallback: &str) -> Option<PathBuf> {
-    let home = PathBuf::from(std::env::var_os("HOME")?);
-    let config = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .unwrap_or_else(|| home.join(".config"));
-    let folder = [config, home.join(".config")]
-        .iter()
-        .find_map(|folder| {
-            let text = fs::read_to_string(folder.join("user-dirs.dirs")).ok()?;
-            named_in(&text, key, &home)
-        })
-        .unwrap_or_else(|| home.join(fallback));
-    Some(folder)
-}
-
-fn named_in(text: &str, key: &str, home: &Path) -> Option<PathBuf> {
-    let prefix = format!("{key}=");
-    let line = text
-        .lines()
-        .map(str::trim)
-        .find_map(|line| line.strip_prefix(prefix.as_str()))?;
-    let value = line.trim().trim_matches('"');
-    let path = match value.strip_prefix("$HOME") {
-        Some(rest) => home.join(rest.trim_start_matches('/')),
-        None => PathBuf::from(value),
-    };
-    (path.is_absolute() && path != home).then_some(path)
 }
 
 pub fn file_name(when: NaiveDateTime) -> String {

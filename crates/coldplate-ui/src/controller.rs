@@ -21,7 +21,7 @@ use std::rc::Rc;
 
 use coldplate_engine::events::{Category, EventLog};
 use coldplate_engine::{curve, fans, guard};
-use coldplate_ipc::folders::Folders;
+use coldplate_ipc::folders::{Folders, Place};
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf, trn};
 use coldplate_ipc::values::{self, NO_VALUE, ValueInfo};
 pub use coldplate_ipc::values::{host_text, measured_text};
@@ -67,6 +67,13 @@ pub fn host_folder(key: &str, fallback: &str) -> Option<PathBuf> {
 
 pub fn config_folder() -> Option<PathBuf> {
     Some(Folders::current()?.settings)
+}
+
+pub fn own_folder() -> Option<PathBuf> {
+    match Folders::place() {
+        Place::Named => config_folder(),
+        Place::Shared | Place::Own => Some(Folders::own()?.settings),
+    }
 }
 
 #[derive(Debug, Clone, Default)]

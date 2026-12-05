@@ -1127,6 +1127,13 @@ msgstr ""
 msgid "Cannot make a password: {0}"
 msgstr ""
 
+#. a line of the event log; {0} is a folder, {1} says what went wrong
+#. {0} is a folder, {1} says what went wrong
+#: crates/coldplate-engine/src/main.rs
+#: crates/coldplate-ui/src/main.rs
+msgid "Cannot move the settings to {0}: {1}. They stay where they were and are used from there."
+msgstr ""
+
 #. {0} is what went wrong
 #: crates/coldplate-ui/src/main.rs
 msgid "Cannot put the page on the desktop: {0}"
@@ -1510,6 +1517,11 @@ msgstr ""
 msgid "Coldplate is set to use the {0}, so the service of this {1} does not start."
 msgstr ""
 
+#. {0} is the missing folder, {1} a file
+#: crates/coldplate-ui/src/choice.rs
+msgid "Coldplate keeps its settings, profiles and logs in {0}, and that folder is not there. Nothing is changed and the device is left alone. Bring the folder back and start Coldplate again. To start without settings instead, delete {1} first."
+msgstr ""
+
 #. error; pyaquaero is the name of a program; --unrecorded is an option and stays as it is
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Coldplate knows the speed command only from pyaquaero and has no recording of it from an aquaero. Nothing was sent. To send it anyway, repeat with --unrecorded"
@@ -1570,6 +1582,11 @@ msgstr ""
 #. coldplatectl dump, after the line naming a saved report file
 #: crates/coldplatectl/src/main.rs
 msgid "Coldplate understands these bytes."
+msgstr ""
+
+#. the title of a notification
+#: crates/coldplate-engine/src/main.rs
+msgid "Coldplate waits for its settings folder"
 msgstr ""
 
 #. the title of a notification
@@ -4198,6 +4215,11 @@ msgstr ""
 #. a button in the navigation while its order is changed; {} is the name of an entry
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Move {} Up"
+msgstr ""
+
+#. a line of the event log; {0} is a folder
+#: crates/coldplate-engine/src/main.rs
+msgid "Moved the settings, profiles and logs to {0}; the folders they were in hold none any more."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -6859,6 +6881,11 @@ msgstr ""
 msgid "The OCTO's status report still does not show the checksum of the settings saved {0} s ago. They may not survive a power cut."
 msgstr ""
 
+#. the heading of a notice at the start
+#: crates/coldplate-ui/src/choice.rs
+msgid "The Settings Folder Is Missing"
+msgstr ""
+
 #. {0} is the name of a block or the title of its kind, such as "Hysteresis"
 #: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "The Windows software has no block like {0}."
@@ -7446,6 +7473,11 @@ msgstr ""
 msgid "The settings come from a newer Coldplate. This version keeps only what it knows; the newer settings are kept unchanged in {0}."
 msgstr ""
 
+#. a line of the event log; {0} and {1} are folders
+#: crates/coldplate-engine/src/main.rs
+msgid "The settings in {0} are used. The ones this installation had before were moved to {1}, unchanged."
+msgstr ""
+
 #. {0} is a folder
 #: crates/coldplate-ui/src/choice.rs
 msgid "The settings in {0} were last used on another computer. Coldplate leaves the device alone until you decide. Use them here if they were made for the devices of this computer. Otherwise quit and move the folder away; Coldplate then starts without settings."
@@ -7896,6 +7928,11 @@ msgstr ""
 #. a line of the event log
 #: crates/coldplate-engine/src/main.rs
 msgid "This service waited until another Coldplate service had stopped."
+msgstr ""
+
+#. a line of the event log; {0} is a folder
+#: crates/coldplate-engine/src/main.rs
+msgid "This service waited until the settings folder {0} was back."
 msgstr ""
 
 #. on the page of a fan output whose controller reads a software sensor; {0} is the fallback power in whole percent
@@ -9410,6 +9447,11 @@ msgstr[1] ""
 msgid "the service is stopping"
 msgstr ""
 
+#. why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is a folder
+#: crates/coldplate-ipc/src/package.rs
+msgid "the settings folder {0} is missing, and Coldplate waits for it"
+msgstr ""
+
 #: crates/coldplate-proto/src/octo/settings.rs
 #: crates/coldplate-proto/src/quadro/settings.rs
 msgid "the settings report has a wrong checksum"
@@ -9718,6 +9760,11 @@ msgstr ""
 #. error; {0} is an output's name such as output2
 #: crates/coldplatectl/src/aquaero.rs
 msgid "{0} is given more than once"
+msgstr ""
+
+#. the text of a notification; {0} is a folder
+#: crates/coldplate-engine/src/main.rs
+msgid "{0} is missing. Coldplate leaves the device alone until the folder is back."
 msgstr ""
 
 #. error; {0} is what was typed; auto is typed as written
