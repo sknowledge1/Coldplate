@@ -2731,12 +2731,8 @@ impl Controller {
                 "After each start, however it was started, the service waits this long before it opens the \
                  device, reads this computer's sensors and runs the automation. It answers the window at once.",
             )),
-            // i18n: a note under the start delay; the alert delay is set further down the same page
-            note_row(&tr(
-                "Output actions that alert then wait the alert delay set below.",
-            )),
-            // i18n: a heading on the Service page, above the alert delay after sleep
-            heading_row(&tr("When the Computer Wakes From Sleep")),
+            // i18n: a heading on the Service page, above the alert delay that holds after each service start and each wake from sleep
+            heading_row(&tr("Alerts After a Start or Waking From Sleep")),
             number_row(
                 "service-wake-hold",
                 &tr("Alert delay in seconds"),
@@ -2747,9 +2743,10 @@ impl Controller {
             ),
             note_row(&tr(
                 "Output actions that alert (a message, notification, sound, log line, e-mail or MQTT message, \
-                 shutting down or restarting) wait this long after the computer wakes, so that a pump still \
-                 speeding up or a sensor not yet read again does not set them off. One still due afterwards runs \
-                 then. Nothing that sets the device or its fans waits.",
+                 shutting down or restarting) wait this long after each start of the service, once its start \
+                 delay is over, and after the computer wakes from sleep. So a pump still speeding up or a sensor \
+                 not yet read does not set them off. One still due afterwards runs then. Nothing that sets the \
+                 device or its fans waits.",
             )),
         ];
         sync_props(&self.play.service_settings, administration);
