@@ -469,7 +469,8 @@ component BlockEditor inherits Rectangle {
         height: 62px;
         background: Theme.panel;
         border-radius: Theme.radius;
-        property <length> file-x: add-item.x - 8px - Math.max(import-item.width, export-item.width);
+        property <length> windows-width: root.kind == 1 ? windows-item.width + 8px : 0px;
+        property <length> file-x: add-item.x - 8px - self.windows-width - Math.max(import-item.width, export-item.width);
         if root.items.length == 0: SelectableText {
             x: 12px;
             width: parent.file-x - 22px;
@@ -565,6 +566,19 @@ component BlockEditor inherits Rectangle {
             clicked => {
                 root.adding = false;
                 Play.export-item(root.kind);
+            }
+        }
+
+        windows-item := Button {
+            x: add-item.x - 8px - self.width;
+            y: 33px;
+            visible: root.kind == 1;
+            // i18n: button: writes the virtual sensor to a file the Windows software reads; the Windows software is the device maker's own program
+            text: @tr("Export for the Windows Software…");
+            enabled: root.kind == 1 && root.items.length > 0;
+            clicked => {
+                root.adding = false;
+                Play.export-sensor-file();
             }
         }
 

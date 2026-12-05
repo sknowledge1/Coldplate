@@ -1082,25 +1082,12 @@ impl Controller {
         file.insert("coldplate".to_string(), mark.into());
         file.extend(fields);
         let text = serde_json::to_string_pretty(&file).ok()?;
-        let stem: String = name
-            .chars()
-            .map(|c| {
-                if c.is_alphanumeric() || c == '-' {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        let stem = if stem.chars().all(|c| c == '_') {
-            fallback
-        } else {
-            &stem
-        };
-        Some((format!("{stem}.json"), text + "\n"))
+        Some((format!("{}.json", file_stem(name, fallback)), text + "\n"))
     }
 
-    pub fn sensor_file_export(&self) -> Option<Result<sensor_import::ExportedSensor, String>> {
+    pub fn sensor_file_export(
+        &self,
+    ) -> Option<(String, Result<sensor_import::ExportedSensor, String>)> {
         use ring::rand::SecureRandom as _;
         let sensor = &self.play.sensors[self.selected_sensor()?];
         let catalogue = &self.catalogue;
@@ -1124,7 +1111,10 @@ impl Controller {
             }
             bytes
         };
-        Some(sensor_import::export(sensor, &title, &mut bytes))
+        Some((
+            format!("{}.xml", file_stem(&sensor.name, &sensor.id)),
+            sensor_import::export(sensor, &title, &mut bytes),
+        ))
     }
 
     pub fn sensor_file_exported(&mut self, exported: &sensor_import::ExportedSensor) {
@@ -2751,5 +2741,23 @@ impl Controller {
             Some(Pick::Data(slot)) => self.data_picked(slot, value),
             None => {}
         }
+    }
+}
+
+fn file_stem(name: &str, fallback: &str) -> String {
+    let stem: String = name
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if stem.chars().all(|c| c == '_') {
+        fallback.to_string()
+    } else {
+        stem
     }
 }

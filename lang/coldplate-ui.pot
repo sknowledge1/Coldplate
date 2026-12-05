@@ -2500,12 +2500,22 @@ msgstr ""
 msgid "Export Virtual Sensor"
 msgstr ""
 
+#. the title of a file dialog; the Windows software is the device maker's own program
+#: crates/coldplate-ui/src/files.rs
+msgid "Export Virtual Sensor for the Windows Software"
+msgstr ""
+
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Export as CSV"
 msgstr ""
 
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Export as XML"
+msgstr ""
+
+#. button: writes the virtual sensor to a file the Windows software reads; the Windows software is the device maker's own program
+#: crates/coldplate-ui/ui/play-pages.slint
+msgid "Export for the Windows Software…"
 msgstr ""
 
 #. the name a new export gets; {0} is a number
