@@ -45,7 +45,7 @@ with no sensor.
 | `0x0B` | firmware version | kernel, pyquaero; 2009 in issue #13 (**seen**) |
 | `0x0F` | hardware version: 5600 aquaero 5, 6000 aquaero 6 | hwmon, pyquaero; 6000 in issue #13 (**seen**) |
 | `0x65 + 2(n-1)`, n 1 to 8 | temperature input n; the kernel's "Sensor n" | kernel; input 1 in issue #13 (**seen**) |
-| `0x85 + 2(n-1)`, n 1 to 8 | software sensor n, a value the computer sends; the kernel's "Virtual sensor n". Unfed, it reads its fallback from settings `0x177`: 50.00 °C in issue #13 | kernel, pyquaero; issue #13 (**seen**) |
+| `0x85 + 2(n-1)`, n 1 to 8 | software sensor n, a value the computer sends; the kernel's "Virtual sensor n". Unfed, it reads its fallback from settings `0x177` | kernel, pyquaero; issue #13 (**seen**) |
 | `0xBD + 2(n-1)`, n 1 to 12 | fan amplifier temperature n | pyquaero |
 | `0xBD` to `0xD3` in issue #13 | slots 1 and 2 read the same, as did 3 and 4. Slot 7 (`0xC9`) held a value too; the others read `7FFF` | issue #13 (**seen**) |
 | `0xF9 + 2(n-1)`, n 1 to 14 | flow n, dL/h | pyquaero; flows 1, 2 and 5 in issue #13 (**seen**) |
@@ -141,7 +141,7 @@ and 2. aquacontrol writes the whole byte: `0x02` for PWM, `0x00` for DC.
 | Other controllers: PID from `0x40`, two-point from `0x48`, curve from `0x58`; `FFFF` none | hwmon |
 | Two outputs can follow one controller: outputs 3 and 4 both on `0x5E` | issue #13 (**seen**) |
 | The kernel driver's `pwmN` reads preset N, not output N. In issue #13, `pwm4` followed preset 4, which drove the poweradjust's fan | kernel; issue #13 (**seen**) |
-| A write to `pwmN` also points output N at preset N, with minimum power 0 % and maximum 100 % | from the driver's source (`aqc_write`); not seen on a device |
+| A write to `pwmN` sets preset N, points output N at it, and sets output N's minimum power to 0 % and maximum to 100 % | from the driver's source (`aqc_write`); not seen on a device |
 
 ## Writing, and the likely save
 
@@ -222,7 +222,7 @@ An aquaero 5 LT on firmware 2104, changed from Linux:
 | Whether report `0x06` with `02` is a save | **open** |
 | Whether mode byte `0x03` exists, and what it does | **open**: no source shows it |
 | What the speed command does on an output that regulates speed (`0x01`) | **open** |
-| Whether a poweradjust's flow and fan slots follow its aquabus number. One showed at flow 5 and fan 7 | **open** |
+| Whether a poweradjust's flow and fan slots follow its aquabus number | **open** |
 | Whether flow sensor 2 can count pulses from the aquabus's low pin; the manual says so, issue #13 saw nothing | **open** |
 | Settings `0x03` to `0x06`: `0x05` and `0x06` changed when the Windows software saved in issue #13. A time stamp fits | **open** |
 | Whether settings `0x27` is the display's or the keys' brightness, 0.01 %: 2268 (22.68 %) in issue #13. pyquaero calls it the keys' | **open** |
