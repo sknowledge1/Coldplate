@@ -428,3 +428,45 @@ Shortened because a picture of the page showed the text cut off:
 | Log and profiles are kept in | Aufzeichnungen und Profile in |
 | Wait before running, s | Verzögerung, s |
 | Open this page at start | Beim Start öffnen |
+| firmware version | die Firmware-Version | with a hyphen like „Firmware-Aktualisierung“; after „meldet“ without an article: „Das OCTO meldet Firmware-Version 1“. „Hardwareversion“ and „Strukturversion“ stay closed up |
+| a device below firmware {0}; this OCTO runs firmware {0}; tested on firmware {0} | ein Gerät mit einer Firmware unter {0}; auf diesem OCTO läuft Firmware {0}; mit Firmware {0} getestet | below a version is always „unter“ |
+| settings folder | der Ordner der Einstellungen | as the button „Ordner der Einstellungen öffnen“; never „Einstellungsordner“. „Ordner der früheren Einstellungen“ for the folder of earlier settings |
+| leave the device alone, not touch the device | nicht auf das Gerät zugreifen | „Coldplate greift nicht auf das Gerät zu“; passive „auf das Gerät wird nicht zugegriffen“. „ruhen“ stays for the automation in maintenance mode |
+| reach (a folder, of the Flatpak) | auf … zugreifen | „Dieses Flatpak darf nicht (mehr) auf {0} zugreifen“ |
+| act on the signal output; make the signal output act | auf den Signalausgang wirken; den Signalausgang schalten | „sich auswirken auf“ only for „have (no) effect on“ an output |
+| pulse (of the signal output); the signal output pulses | der Impuls; der Signalausgang gibt einen Impuls aus |  |
+| forget (an alarm raised earlier); for a moment; switch back on | vergessen; kurz; wieder einschalten | buttons „Vergessen“, „Trotzdem vergessen“; „kurz ausgeschaltet“; noun „das Wiedereinschalten“ |
+| … Anyway (button after a question that named a risk) | Trotzdem … | „Trotzdem ändern“, „Trotzdem wechseln“, „Trotzdem vergessen“, „Trotzdem importieren“ |
+| start Coldplate again | Coldplate erneut starten | „neu starten“ stays for „restart“ |
+| bring back (the settings) | zurückholen | button „Zurückholen“ |
+| keep a copy; as found; kept in {0}, unchanged | eine Kopie aufbewahren; vorgefunden; liegen unverändert in {0} | „Die bisherigen Einstellungen liegen in {0}“ for „the settings as they were are kept in {0}“ |
+| Cannot …: {0} (window and service); cannot …: {0} (coldplatectl, lower case) | … kann nicht … werden: {0}; … lässt sich nicht …: {0} | sentence frames: „{0} kann nicht exportiert werden: {1}“, „{0} lässt sich nicht schreiben: {1}“ |
+| read back differently; differ (bytes) | beim Zurücklesen abweichen; abweichen | „{n} Bytes weichen beim Zurücklesen ab“; „other bytes“ there is „weitere Bytes“ |
+| left out (values or reports skipped); left out (on import) | ausgelassen; weggelassen | both as the catalogue already has them |
+| reading | der Messwert | „Coldplate hat vom OCTO noch keine Messwerte“ |
+| override packets | die Übersteuerungspakete |  |
+| mode byte; flags (of an aquaero output); other bits | das Modus-Byte; Flags; sonstige Bits | „Flags“ is kept on purpose, printed by coldplatectl only |
+| regulates speed, regulates power; speed regulation, power control; speed command | regelt die Drehzahl, regelt die Leistung; Drehzahlregelung, Leistungsregelung; der Drehzahlbefehl | aquaero outputs |
+| kernel driver; out-of-tree driver | der Kernel-Treiber; die außerhalb des Kernel-Quellbaums gepflegte Version des Treibers |  |
+| recording, record (coldplatectl record); node (hidraw); fan program | die Aufzeichnung, aufzeichnen; der Knoten; das Lüfterprogramm |  |
+| is plugged in, is connected (a device, in coldplatectl and reasons); connected to an aquaero by aquabus | ist angeschlossen; hängt per aquabus an einem aquaero | the window's „No OCTO is connected.“ stays „Es ist kein OCTO verbunden.“ |
+| web page; serve; Remote (page); phone | die Webseite; bereitstellen; Fernzugriff; das Telefon | the page for phones and its page in the window: Seite „Fernzugriff“ |
+| let TCP port {0} in; Open the Port | TCP-Port {0} freigeben; Port öffnen | firewall |
+| Rate limit (block); Rise per second, Fall per second; the rise, the fall | Anstiegsbegrenzer; Anstieg pro Sekunde, Abfall pro Sekunde; der Anstieg, der Abfall | beside „Begrenzer“ for the Limiter block |
+| Hysteresis (block); On threshold, Off threshold | Hysterese; Einschaltschwelle, Ausschaltschwelle |  |
+| release delay (of a comparison) | die Abfallverzögerung | „für die Dauer der Abfallverzögerung“; „Ein-“ and „Ausschaltverzögerung“ stay the names of the delay blocks |
+| preset (of a setting or a block's input) | der Standardwert | „Leistungsvorgabe“ stays for the fan mode „Power preset“ |
+| wire (noun); pins (of a wire in an imported file) | die Verbindung; die Anschlüsse | „Verbindung von hier ziehen“, „Verbindung an {} anschließen“ |
+| gives (a block gives a value); works out its result; stays silent (an output action) | gibt … aus; berechnet das Ergebnis; bleibt stumm |  |
+| alert (output actions that alert); Alerts | warnen; Warnungen | „Ausgabeaktionen, die warnen“ |
+| the Windows software | die Windows-Software | never named otherwise |
+| is taken for a pump; shows no speed; reads nothing (a sensor) | gilt als Pumpe; liefert kein Drehzahlsignal; liefert keinen Messwert | also „Drehzahlalarm“, „Durchflussalarm“, „Alarmgrenzwert“ |
+| power-switch header; power button | der Anschluss für den Ein-/Aus-Taster; der Taster |  |
+| Not confirmed on a device; Not yet tested on real hardware | Nicht an einem Gerät bestätigt; Noch nicht an echter Hardware getestet |  |
+| Nothing was sent. / Nothing written.; repeat with --force; add --option | Nichts wurde gesendet. / Nichts geschrieben.; wiederholen Sie den Befehl mit --force; fügen Sie --option hinzu | coldplatectl |
+| Warning: / warning: / Note: (coldplatectl) | Warnung: / Warnung: / Hinweis: | „Notiz“ stays for a note on a chart |
+| project page; star (on GitHub); bug reports | die Projektseite; der Stern; Fehlerberichte |  |
+| desktop's title bar; page heading; Minimise, Maximise, Restore | Titelleiste der Arbeitsumgebung; die Seitenüberschrift; Minimieren, Maximieren, Wiederherstellen |  |
+| OCTO, QUADRO, D5 NEXT, LEAKSHIELD, aquaero (gender) | das OCTO, der QUADRO, die D5 NEXT, der LEAKSHIELD, der aquaero | a device name in a place ({0}) takes no article: „{0} meldet …“, „der Statusreport von {0}“ |
+| changelog; fix; settings layout | das Änderungsprotokoll; die Fehlerbehebung; der Aufbau der Einstellungen |  |
+| standby (of the high flow NEXT); factory value; a sensor's rate (pulses per litre) | der Bereitschaftsbetrieb; der Werkswert; die Impulszahl |  |
