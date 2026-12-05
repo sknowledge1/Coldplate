@@ -9707,12 +9707,12 @@ msgstr ""
 
 #. {0} is the name of a block or the title of its kind, such as "Data source"
 #: crates/coldplate-ui/src/pages/sensor_import.rs
-msgid "{0} gives its fallback value always at a fallback time of 0. A constant block does that in the Windows software."
+msgid "{0} gives no value when its reading is missing; the Windows software has only a fallback value."
 msgstr ""
 
-#. {0} is the name of a block or the title of its kind, such as "Data source"
+#. {0} is the name of a block or the title of its kind, such as "Data source"; {1} is a whole number of seconds, such as "3"
 #: crates/coldplate-ui/src/pages/sensor_import.rs
-msgid "{0} gives no value when its reading is missing; the Windows software has only a fallback value."
+msgid "{0} has a fallback time under {1} s. Coldplate exports a data source only with {1} s or more, so that its fallback value is not given while readings still come in."
 msgstr ""
 
 #. {0} is the title of a kind of block, such as "Addition"

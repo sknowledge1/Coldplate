@@ -761,6 +761,8 @@ fn label(block: &Block) -> String {
     }
 }
 
+const SHORTEST_EXPORTED_FALLBACK: u32 = 3;
+
 fn refusal(block: &Block) -> Option<String> {
     let label = label(block);
     let problem = match &block.kind {
@@ -790,14 +792,14 @@ fn refusal(block: &Block) -> Option<String> {
             )
         }
         Kind::Source {
-            fallback_seconds: 0,
-            ..
-        } => {
-            // i18n: {0} is the name of a block or the title of its kind, such as "Data source"
+            fallback_seconds, ..
+        } if *fallback_seconds < SHORTEST_EXPORTED_FALLBACK => {
+            // i18n: {0} is the name of a block or the title of its kind, such as "Data source"; {1} is a whole number of seconds, such as "3"
             trf(
-                "{0} gives its fallback value always at a fallback time of 0. A constant block \
-                 does that in the Windows software.",
-                &[&label],
+                "{0} has a fallback time under {1} s. Coldplate exports a data source only with \
+                 {1} s or more, so that its fallback value is not given while readings still \
+                 come in.",
+                &[&label, &SHORTEST_EXPORTED_FALLBACK.to_string()],
             )
         }
         kind if element_of(kind).is_none() => {
