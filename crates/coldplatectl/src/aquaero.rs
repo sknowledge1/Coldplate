@@ -115,16 +115,10 @@ fn open(access: Access) -> Result<(Aquaero, Vec<u8>), Box<dyn Error>> {
         let device = match opened {
             Ok(device) => device,
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-                // i18n: {0} is a device file such as /dev/hidraw3
-                return Err(trf(
-                    "no permission to open {0}. Install the Coldplate udev rule (packaging/udev/install-udev-rule.sh) and try again",
-                    &[&node.display()],
-                )
-                .into());
+                return Err(hidraw::open_refused(node, &error).into());
             }
             Err(error) => {
-                // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason
-                failure = trf("cannot open {0}: {1}", &[&node.display(), &error]);
+                failure = hidraw::open_refused(node, &error);
                 continue;
             }
         };

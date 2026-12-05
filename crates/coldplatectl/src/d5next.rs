@@ -1,11 +1,11 @@
 use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
 use coldplate_device::d5next::D5Next;
+use coldplate_device::hidraw;
 use coldplate_i18n::trf;
 use coldplate_proto::d5next::{Channel, Settings, Status};
 use coldplate_proto::versions;
@@ -43,18 +43,7 @@ fn open() -> Result<D5Next, Box<dyn Error>> {
     let Some(node) = nodes.first() else {
         return Err("no D5 NEXT is connected".into());
     };
-    D5Next::open_read_only(node).map_err(|error| {
-        if error.kind() == io::ErrorKind::PermissionDenied {
-            format!(
-                "no permission to open {}. Install the Coldplate udev rule \
-                 (packaging/udev/install-udev-rule.sh) and try again",
-                node.display()
-            )
-            .into()
-        } else {
-            format!("cannot open {}: {error}", node.display()).into()
-        }
-    })
+    D5Next::open_read_only(node).map_err(|error| hidraw::open_refused(node, &error).into())
 }
 
 fn centi(raw: impl Into<i32>) -> String {

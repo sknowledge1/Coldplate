@@ -66,7 +66,9 @@ Rules for every step:
    "permission denied" the udev rule is missing: tell me to run
    `<AppImage> --install-udev-rule`, or the commands under "Using the
    Flatpak instead?" in the project's README, then to replug the device.
-   Probe again.
+   Probe again. If it says /dev does not show the node, your command
+   environment hides it: ask me to run the probe in a normal terminal and
+   paste its output.
 
 3. Right after the probe, collect each of these with its command:
    - `lsusb -d 0c70:` (all Aqua Computer devices);

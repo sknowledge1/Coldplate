@@ -6,7 +6,7 @@ use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use coldplate_i18n::{tr, trn};
+use coldplate_i18n::{tr, trf, trn};
 
 const MAX_REPORT_LEN: usize = (1 << 14) - 1;
 
@@ -121,6 +121,33 @@ pub fn list(vendor_id: u16) -> io::Result<Vec<Found>> {
         }
     }
     Ok(found)
+}
+
+pub fn hidden_from_dev(node: &Path, error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::NotFound
+        && node.parent() == Some(Path::new("/dev"))
+        && node
+            .file_name()
+            .is_some_and(|name| Path::new("/sys/class/hidraw").join(name).exists())
+}
+
+pub fn open_refused(node: &Path, error: &io::Error) -> String {
+    if error.kind() == io::ErrorKind::PermissionDenied {
+        // i18n: {0} is a device file such as /dev/hidraw3
+        trf(
+            "no permission to open {0}. Install the Coldplate udev rule (packaging/udev/install-udev-rule.sh) and try again",
+            &[&node.display()],
+        )
+    } else if hidden_from_dev(node, error) {
+        // i18n: {0} is a device file such as /dev/hidraw3; coldplatectl is a program name
+        trf(
+            "the kernel has {0}, but this environment's /dev does not show it. Run coldplatectl from a normal terminal",
+            &[&node.display()],
+        )
+    } else {
+        // i18n: {0} is a device file such as /dev/hidraw3, {1} the reason
+        trf("cannot open {0}: {1}", &[&node.display(), error])
+    }
 }
 
 pub struct Hidraw {
