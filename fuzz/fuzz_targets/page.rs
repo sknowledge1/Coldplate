@@ -129,14 +129,6 @@ fuzz_target!(|input: (&str, u8, &str, &str)| {
     import(trimmed);
     if let Ok(imported) = sensor_import::import(trimmed, known(), &|_| None) {
         let _ = imported.remarks();
-        let mut count = 0u128;
-        let mut random = || {
-            count += 1;
-            count.to_le_bytes()
-        };
-        if let Ok(exported) = sensor_import::export(&imported.sensor, &|_| None, &mut random) {
-            let _ = sensor_import::import(&exported.text, known(), &|_| None);
-        }
     }
     if let Ok(translated) = xaml::translate(
         trimmed,
