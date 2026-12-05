@@ -10,7 +10,7 @@ another rule fights the task, say so and ask before breaking it.
 ## Devices
 
 - Write to a real device only when asked. Before any write, save a
-  baseline outside the tree; afterwards restore it byte for byte.
+  baseline in `internal_use/`; afterwards restore it byte for byte.
 - Never set a minimum pump speed in a test. Never test on the output that
   drives a pump.
 - Never run a firmware update or a factory reset.
@@ -85,7 +85,8 @@ calling one done, say which of these it touched.
   start`. So does a pull request's, in at most 72 characters.
 - A pull request's text follows `.github/pull_request_template.md`. It says
   what holds after the merge, not which commits led there.
-- Plans, notes and snapshots stay outside the tree.
+- Plans, notes, snapshots and anything else that stays off GitHub live
+  in `internal_use/`, which git ignores, sorted into subfolders.
 - Tags, releases and making the repository public need the owner's word.
 - No real serial numbers or personal details in tracked files.
 - Say in a pull request which AI model wrote part of it.

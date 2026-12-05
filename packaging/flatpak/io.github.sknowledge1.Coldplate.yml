@@ -75,5 +75,6 @@ modules:
           - packaging/appimage/build
           - .claude
           - customer_uses
+          - internal_use
       # Written by tools/build-flatpak.sh from Cargo.lock.
       - generated/cargo-sources.json

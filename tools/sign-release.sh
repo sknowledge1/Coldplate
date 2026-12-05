@@ -5,7 +5,7 @@
 #
 # The trusted comment is "Coldplate <version>", with the version from
 # Cargo.toml; the updater accepts nothing else for that release. The key is
-# $COLDPLATE_SIGNING_KEY, or else private/release/minisign.key in the main
+# $COLDPLATE_SIGNING_KEY, or else internal_use/release/minisign.key in the main
 # checkout.
 set -euo pipefail
 
@@ -15,7 +15,7 @@ cd "$root"
 key="${COLDPLATE_SIGNING_KEY:-}"
 if [ -z "$key" ]; then
     main="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
-    key="$main/private/release/minisign.key"
+    key="$main/internal_use/release/minisign.key"
 fi
 version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"])')"
 comment="Coldplate $version"
