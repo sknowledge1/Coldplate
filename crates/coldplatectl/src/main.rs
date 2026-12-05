@@ -2308,9 +2308,9 @@ fn other_programs(found: &[Found]) -> String {
     );
     if !running.is_empty() && aquaero_chip() {
         text.push_str(
-            "A fan program writing the aquaero's pwm files changes its controller presets, and \
-             one preset can drive several outputs. From the driver's source, a write to pwmN \
-             also points output N at preset N with minimum power 0 %.\n",
+            "A fan program writing the aquaero's pwm files changes controller presets, and one \
+             preset can drive several outputs. From the driver's source, a fan program driving \
+             pwmN also points output N at preset N, with minimum power 0 %.\n",
         );
     }
     if seen.holding.is_empty() {
