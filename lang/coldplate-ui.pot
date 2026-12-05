@@ -1522,6 +1522,16 @@ msgstr ""
 msgid "Coldplate keeps its settings, profiles and logs in {0}, and that folder is not there. Nothing is changed and the device is left alone. Bring the folder back and start Coldplate again. To start without settings instead, delete {1} first."
 msgstr ""
 
+#. {0} is a folder, {1} a command for a terminal, {2} a file
+#: crates/coldplate-ui/src/choice.rs
+msgid ""
+"Coldplate keeps its settings, profiles and logs in {0}, and this Flatpak is no longer allowed to reach that folder. Nothing is changed and the device is left alone. To allow it, run this in a terminal and start Coldplate again:\n"
+"\n"
+"{1}\n"
+"\n"
+"To start without settings instead, delete {2} first."
+msgstr ""
+
 #. error; pyaquaero is the name of a program; --unrecorded is an option and stays as it is
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Coldplate knows the speed command only from pyaquaero and has no recording of it from an aquaero. Nothing was sent. To send it anyway, repeat with --unrecorded"
@@ -7742,8 +7752,18 @@ msgstr ""
 msgid "Thickness"
 msgstr ""
 
+#. the heading of a notice at the start
+#: crates/coldplate-ui/src/choice.rs
+msgid "This Flatpak May Not Reach the Settings Folder"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "This Flatpak finds no journal and may not start programs outside its sandbox, so the message cannot reach the system's log."
+msgstr ""
+
+#. the text of a notification; {0} is a folder
+#: crates/coldplate-engine/src/main.rs
+msgid "This Flatpak may no longer reach {0}. Coldplate leaves the device alone; open it to see what to do."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -7752,6 +7772,11 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
 msgid "This Flatpak may not look outside its sandbox: checks for a running program see only Coldplate's own programs."
+msgstr ""
+
+#. {0} is a folder, {1} a command for a terminal
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "This Flatpak may not reach {0}, so it keeps its own settings. To use the same settings as the AppImage, run this in a terminal and start Coldplate again: {1}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs
@@ -9550,6 +9575,11 @@ msgstr ""
 #: crates/coldplate-proto/src/octo/names.rs
 #: crates/coldplate-proto/src/quadro/names.rs
 msgid "there is nothing called {0} to name"
+msgstr ""
+
+#. why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is a folder
+#: crates/coldplate-ipc/src/package.rs
+msgid "this Flatpak may no longer reach the settings folder {0}"
 msgstr ""
 
 #. error reason

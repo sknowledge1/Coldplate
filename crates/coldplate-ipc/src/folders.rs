@@ -144,16 +144,21 @@ impl Folders {
         ))
     }
 
+    pub fn shared_root() -> Option<PathBuf> {
+        Some(documents()?.join(SHARED))
+    }
+
     pub fn shared() -> Option<Self> {
-        Some(Self::under(&documents()?.join(SHARED)))
+        let shared = Self::under(&Self::shared_root()?);
+        (crate::sandbox::folder_open(&shared.root)
+            || Self::own().is_some_and(|own| Note::read(&own).is_some()))
+        .then_some(shared)
     }
 
     pub fn place() -> Place {
         if named().is_some() {
             Place::Named
-        } else if env::var_os("FLATPAK_ID").is_some()
-            || Self::shared().is_none_or(|shared| shared.taking_file().exists())
-        {
+        } else if Self::shared().is_none_or(|shared| shared.taking_file().exists()) {
             Place::Own
         } else {
             Place::Shared
@@ -173,7 +178,8 @@ impl Folders {
     }
 
     pub fn missing(&self, own: &Self) -> bool {
-        Note::read(own).is_some() && !self.settings.is_dir()
+        Note::read(own).is_some()
+            && !(self.settings.is_dir() && crate::sandbox::folder_open(&self.root))
     }
 
     pub fn engine_file(&self) -> PathBuf {
@@ -226,17 +232,21 @@ pub fn documents() -> Option<PathBuf> {
     user_folder("XDG_DOCUMENTS_DIR", "Documents")
 }
 
+pub fn named_documents() -> Option<PathBuf> {
+    named_folder("XDG_DOCUMENTS_DIR")
+}
+
 pub fn user_folder(key: &str, fallback: &str) -> Option<PathBuf> {
+    named_folder(key).or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(fallback)))
+}
+
+fn named_folder(key: &str) -> Option<PathBuf> {
     let home = PathBuf::from(env::var_os("HOME")?);
     let config = base("XDG_CONFIG_HOME", ".config")?;
-    let folder = [config, home.join(".config")]
-        .iter()
-        .find_map(|folder| {
-            let text = fs::read_to_string(folder.join("user-dirs.dirs")).ok()?;
-            named_in(&text, key, &home)
-        })
-        .unwrap_or_else(|| home.join(fallback));
-    Some(folder)
+    [config, home.join(".config")].iter().find_map(|folder| {
+        let text = fs::read_to_string(folder.join("user-dirs.dirs")).ok()?;
+        named_in(&text, key, &home)
+    })
 }
 
 fn named_in(text: &str, key: &str, home: &Path) -> Option<PathBuf> {

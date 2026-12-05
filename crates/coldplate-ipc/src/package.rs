@@ -320,8 +320,12 @@ pub fn not_chosen(look: &Look) -> String {
     )
 }
 
-pub fn sandboxed() -> bool {
-    env::var_os("FLATPAK_ID").is_some()
+pub fn folder_closed(folder: &Path) -> String {
+    // i18n: why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is a folder
+    trf(
+        "this Flatpak may no longer reach the settings folder {0}",
+        &[&folder.display()],
+    )
 }
 
 pub fn folder_missing(folder: &Path) -> String {

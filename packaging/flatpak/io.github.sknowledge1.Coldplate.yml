@@ -25,6 +25,7 @@ finish-args:
   - --talk-name=org.kde.StatusNotifierWatcher
   # Desktop mode on KDE Plasma hands the compositor a script that keeps the page behind windows.
   - --talk-name=org.kde.KWin
+  - --filesystem=xdg-documents/Coldplate:create
   # flatpak-spawn --host: commands, systemctl, logger, ps, pkexec. Coldplate runs without it.
   - --talk-name=org.freedesktop.Flatpak
 

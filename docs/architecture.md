@@ -680,17 +680,14 @@ click on Open Project Page. A save of `ui.json` first merges these keys
 from the file, so no second process writes back older values. It writes a
 temporary file and renames it.
 
-The Flatpak keeps its own folders,
-`~/.var/app/io.github.sknowledge1.Coldplate/config/coldplate` for the
-settings and `data/coldplate` beside it for the rest. There the data logs
-are in `log`, and the event logs, state and lock lie beside the
-subfolders. The sockets are in
-`$XDG_RUNTIME_DIR/app/io.github.sknowledge1.Coldplate/`, the folder a
-Flatpak application's instances share. Screenshots go to `screenshots` in
-the data folder until a folder is chosen in Settings, through the file
-chooser portal. That folder's document portal path is kept in `ui.json` as
-`screenshot-folder`. A picture that cannot be written there goes to the
-data folder.
+| The Flatpak | How |
+|---|---|
+| With `--filesystem=xdg-documents/Coldplate:create`, as its manifest asks | It uses the folder. `/.flatpak-info` says whether it may; nothing is written to find out (`sandbox.rs`). Flatpak mounts nothing for `xdg-documents` unless `user-dirs.dirs` names the documents folder, so without that name the folder counts as out of reach |
+| Its older set | `~/.var/app/io.github.sknowledge1.Coldplate/config/coldplate` for the settings and `data/coldplate` beside it for the rest. It is moved like any older set, and `folder.toml` is written there |
+| Without the permission | It keeps those folders. There the data logs are in `log`, and the event logs, state and lock lie beside the subfolders. Settings names the command that allows it |
+| The permission taken away after it used the folder | As a missing folder: the service waits, and the window names the command |
+| Sockets | `$XDG_RUNTIME_DIR/app/io.github.sknowledge1.Coldplate/`, the folder a Flatpak application's instances share |
+| Screenshots | `screenshots` in the folder it uses, until a folder is chosen in Settings through the file chooser portal. That folder's document portal path is kept in `ui.json` as `screenshot-folder`. A picture that cannot be written there goes to `screenshots` |
 
 ## Screenshots
 

@@ -217,6 +217,11 @@ export component SettingsPage inherits Rectangle {
                 value: Play.data-folder;
             }
 
+            if Play.folder-note != "": Label {
+                text: Play.folder-note;
+                color: Theme.text-dim;
+            }
+
             Fact {
                 // i18n: label; the path of a folder follows in the next column
                 name: @tr("Screenshots are saved in");

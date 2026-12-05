@@ -473,7 +473,6 @@ fn settled() -> taking::Start {
     taking::settle(
         package::Kind::own().map_or("source", package::Kind::slug),
         FOLDER_PATIENCE,
-        package::sandboxed(),
     )
 }
 

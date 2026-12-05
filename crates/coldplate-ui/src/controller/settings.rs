@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
+use coldplate_ipc::folders::{Folders, Place};
 use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc, trf};
 use coldplate_ipc::play::{MAIL_PORT, MQTT_PORT, MQTT_TEST_TOPIC};
 use coldplate_ipc::values::{Source, ValueInfo};
@@ -1956,6 +1957,23 @@ impl Controller {
             play.set_renderer(installation.renderer.as_str().into());
             play.set_config_folder(installation.config.as_str().into());
             play.set_data_folder(installation.data.as_str().into());
+            let closed = Folders::shared_root().filter(|folder| {
+                Folders::place() == Place::Own
+                    && self.config_folder.is_some()
+                    && !coldplate_ipc::sandbox::folder_open(folder)
+            });
+            play.set_folder_note(match closed {
+                // i18n: {0} is a folder, {1} a command for a terminal
+                Some(folder) => trf(
+                    "This Flatpak may not reach {0}, so it keeps its own settings. To use the same settings as the AppImage, run this in a terminal and start Coldplate again: {1}",
+                    &[
+                        &folder.display(),
+                        &coldplate_ipc::sandbox::allow_folder(&folder),
+                    ],
+                )
+                .into(),
+                None => slint::SharedString::new(),
+            });
             let possible = self.login_portal.is_some()
                 || self
                     .login_folder

@@ -200,7 +200,7 @@ through the driver also saves every second. Readings through the driver, as
 | Settings, automation, accounts, pages and charts | `Coldplate/settings` in your documents folder |
 | Profiles, and each device's settings as first found | `Coldplate/profiles` and `Coldplate/baselines` |
 | Data logs and event logs | `Coldplate/logs` and `Coldplate/events` |
-| The Flatpak | Its own folders under `~/.var/app/io.github.sknowledge1.Coldplate`. |
+| The Flatpak | The same folder, so the AppImage and the Flatpak share everything. Without the permission to reach it, its own folders under `~/.var/app/io.github.sknowledge1.Coldplate`; Settings shows the command that allows it. |
 | Files of a version that kept them in `~/.config/coldplate` and `~/.local/share/coldplate` | Moved into the folder at the first start, then removed there. A version from before then starts without settings. |
 | The folder is missing | Coldplate waits for it and leaves the device alone. The window says how to start without settings. |
 | Last used on another computer | The window asks before they are used here. Until then the service leaves the device alone. |
