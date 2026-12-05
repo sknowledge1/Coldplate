@@ -146,12 +146,12 @@ The window shows their kernel readings, but no settings pages yet.
 | Feature | Status | Notes |
 |---|---|---|
 | AMD processor and graphics card temperatures | ✅ | |
-| NVIDIA graphics card temperatures | 🧪 | Worked before the readings moved to a thread of their own; not tried since |
+| NVIDIA graphics card temperatures | ✅ | RTX 5090, driver 620.73.04 (open kernel module), outside the Flatpak: temperature, load, fan, power, both clocks and memory read and moved. With the Graphics group off they left and the library was let go; on again, they were back within a second |
 | Intel processor and graphics temperatures | 🧪 | |
 | USB sensor chips keep their ID across replug and reboot; saved IDs of the older form are moved | 🧪 | |
 | A sensor chip slower than 0.5 s is left out and tried again later; software sensors are still sent | 🧪 | |
 | A drive whose fill takes over 0.5 s to read is left out the same way | 🧪 | Not tried with a slow drive |
-| NVIDIA readings on a thread of their own; a card slower than 0.5 s is left out the same way | 🧪 | Not tried on a card yet |
+| NVIDIA readings on a thread of their own; a card slower than 0.5 s is left out the same way | ✅ | The thread on the RTX 5090. No real slow card: a stand-in library taking 0.7 s a call was left out for 10 s, then 20 s, and came back once fast; other values came every second. Without the library or the device nodes nothing waited |
 | Sensor chips found again after waking and when chips come or go | ✅ | Come and go: `spd5118` unloaded and loaded, its chips left and came back with the same IDs. Waking: all 70 host sensors kept their IDs and read again within a second; no chip left during sleep |
 | Only the opened OCTO's kernel readings are hidden; a second OCTO's show | 🧪 | |
 | `install-udev-rule.sh --group NAME` for access without a local seat | 🧪 | Idea from liquidctl |
@@ -167,7 +167,7 @@ The window shows their kernel readings, but no settings pages yet.
 | Flatpak: screenshots in Coldplate's own folder, or a folder chosen in Settings | 🧪 | |
 | Flatpak: automatic exports in Coldplate's own folder, or a folder chosen through the file dialog, still written after a reboot | 🧪 | |
 | Flatpak: drive space of the home drive | 🧪 | |
-| Flatpak: NVIDIA graphics card values, through the runtime's NVIDIA driver extension | 🧪 | |
+| Flatpak: NVIDIA graphics card values, through the runtime's NVIDIA driver extension | ✅ | RTX 5090 with `org.freedesktop.Platform.GL.nvidia-620-73-04`: the same eight values from `coldplated sensors` and from a service; the Graphics group off and on too |
 | Help → Open Project Page opens the browser from the AppImage and the Flatpak | 🧪 | |
 | The star note: days counted, shown once when calm, every close final | 🧪 | The look only, with `--demo-star-ask`; the trigger not run outside a test build |
 | The tray icon from the service: menu, "Open Coldplate" with the click's activation token, "Quit Coldplate" | 🧪 | D-Bus calls answered as meant on KDE Plasma, without the device; not tried from the packages |
