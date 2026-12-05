@@ -473,7 +473,19 @@ fn settled() -> taking::Start {
     taking::settle(
         package::Kind::own().map_or("source", package::Kind::slug),
         FOLDER_PATIENCE,
+        package::may_take(),
     )
+}
+
+pub fn start_again() -> std::io::Error {
+    use std::os::unix::process::CommandExt as _;
+
+    match std::env::current_exe() {
+        Ok(program) => std::process::Command::new(program)
+            .args(std::env::args_os().skip(1).filter(|word| word != "--login"))
+            .exec(),
+        Err(error) => error,
+    }
 }
 
 fn run_service() -> std::io::Error {
@@ -655,7 +667,7 @@ fn main() -> Result<(), slint::PlatformError> {
         None
     };
     {
-        let folders = start.folders;
+        let folders = start.folders.clone();
         let of =
             |pick: fn(&Folders) -> &PathBuf| folders.as_ref().map(|folders| pick(folders).clone());
         let by_portal = sandboxed && !demo;
@@ -712,6 +724,9 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         };
         controller.borrow_mut().set_installation(&installation);
+        if let Some(told) = &start.told {
+            controller.borrow().note(told);
+        }
     }
 
     match cli.page {

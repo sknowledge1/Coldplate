@@ -1957,6 +1957,12 @@ impl Controller {
             play.set_renderer(installation.renderer.as_str().into());
             play.set_config_folder(installation.config.as_str().into());
             play.set_data_folder(installation.data.as_str().into());
+            play.set_kept_folder(
+                self.kept_folder()
+                    .map(|folder| folder.display().to_string())
+                    .unwrap_or_default()
+                    .into(),
+            );
             let closed = Folders::shared_root().filter(|folder| {
                 Folders::place() == Place::Own
                     && self.config_folder.is_some()
@@ -2210,6 +2216,9 @@ impl Controller {
     }
 
     pub(super) fn try_save_ui(&mut self) -> std::io::Result<()> {
+        if crate::choice::held_back() {
+            return Ok(());
+        }
         self.merge_star();
         let Some(path) = &self.play.ui_path else {
             return Ok(());
@@ -2346,6 +2355,9 @@ impl Controller {
             shortcut if shortcut.starts_with("shortcut:") => {
                 self.capture_shortcut(&shortcut["shortcut:".len()..]);
                 return;
+            }
+            "open-kept-folder" => {
+                self.open_folder_of("kept");
             }
             "open-settings-folder" => {
                 self.open_folder_of("settings");
@@ -2605,10 +2617,18 @@ impl Controller {
         );
     }
 
+    fn kept_folder(&self) -> Option<PathBuf> {
+        let kept = self.data_folder.as_ref()?.join("kept");
+        fs::read_dir(&kept)
+            .is_ok_and(|mut sets| sets.next().is_some())
+            .then_some(kept)
+    }
+
     pub(super) fn open_folder_of(&mut self, which: &str) {
         let folder = match which {
             "settings" => self.config_folder.clone(),
             "logs" => self.data_folder.clone(),
+            "kept" => self.kept_folder(),
             "screenshots" => self.screenshot_folder.clone(),
             _ => None,
         };

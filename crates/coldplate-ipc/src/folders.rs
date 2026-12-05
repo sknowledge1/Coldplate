@@ -158,7 +158,10 @@ impl Folders {
     pub fn place() -> Place {
         if named().is_some() {
             Place::Named
-        } else if Self::shared().is_none_or(|shared| shared.taking_file().exists()) {
+        } else if Self::shared().is_none_or(|shared| {
+            shared.taking_file().exists()
+                || Self::own().is_some_and(|own| crate::taking::has_old(&own, &shared))
+        }) {
             Place::Own
         } else {
             Place::Shared

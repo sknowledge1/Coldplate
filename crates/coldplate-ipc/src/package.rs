@@ -156,6 +156,10 @@ impl Standing {
     pub fn may_drive(self) -> bool {
         self != Self::NotChosen
     }
+
+    pub fn may_take(self) -> bool {
+        matches!(self, Self::Alone | Self::Chosen)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -225,6 +229,10 @@ impl Look {
         self.shared = shared;
         Ok(())
     }
+}
+
+pub fn may_take() -> bool {
+    Look::read().is_none_or(|look| look.standing().may_take())
 }
 
 pub fn shared_file() -> Option<PathBuf> {

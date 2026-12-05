@@ -222,6 +222,22 @@ export component SettingsPage inherits Rectangle {
                 color: Theme.text-dim;
             }
 
+            if Play.kept-folder != "": Fact {
+                // i18n: label; the path of a folder follows in the next column
+                name: @tr("Earlier settings are kept in");
+                value: Play.kept-folder;
+            }
+
+            if Play.kept-folder != "": HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: @tr("Open the Folder of Earlier Settings");
+                    clicked => {
+                        Play.set-app-setting("open-kept-folder", "");
+                    }
+                }
+            }
+
             Fact {
                 // i18n: label; the path of a folder follows in the next column
                 name: @tr("Screenshots are saved in");

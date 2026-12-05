@@ -664,7 +664,11 @@ choice keeps a second service away.
 | An older set (`taking.rs`) | How |
 |---|---|
 | Where it is | `~/.config/coldplate`, `~/.local/share/coldplate` and `~/.local/state/coldplate`, where versions before this folder kept their files |
-| Who moves it | the service once it holds the folder's lock, or the window at its start when no service holds it. A start at login does so before it reads its switches; with the folder missing it starts the service alone |
+| Who moves it | the service once it holds the folder's lock, or the window at its start when no service holds it, with the older folder's lock too. A start at login does so before it reads its switches; with the folder missing it starts the service alone. Only an installation that is alone or chosen moves its set |
+| Until then | every program of that installation uses the older folders (`Folders::place`) |
+| The AppImage and the Flatpak both there, none chosen | nothing is moved. The question says whose settings stay. After "Keep This …" the window starts again and moves its set |
+| A window held back by a question or notice at its start | saves nothing: no `ui.json`, pages, charts, window size or event log line |
+| `kept/` holding a set | Settings names the folder and has a button that opens it. Coldplate never empties it |
 | The folder holds no settings yet | `taking` is written. Every file is copied with its time and mode, flushed and compared byte for byte. Then the old files are removed, `folder.toml` is written and `taking` removed. The event log says so |
 | The folder holds settings | the old set goes to `kept/` the same way, and the folder's settings are used. Baselines, `found` and `before-write` are also united with the folder's; of two baselines the older stays |
 | A copy fails | nothing is removed and `taking` stays. While it is there every program uses the older folders, and each start tries again. The event log and the window say so |

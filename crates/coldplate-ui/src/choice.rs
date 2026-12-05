@@ -6,6 +6,7 @@ use std::time::Duration;
 use coldplate_ipc::folders::{Folders, Machine};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::package::{self, Kind, Look, Standing, Watch};
+use coldplate_ipc::taking;
 use slint::ComponentHandle as _;
 
 use crate::controller::{self, Controller};
@@ -121,14 +122,16 @@ fn choose(shared: &Shared, pick: fn(Kind) -> Kind) {
     if use_here(shared) {
         return;
     }
-    let failed = {
+    let (failed, own) = {
         let mut state = shared.2.borrow_mut();
         let Some(look) = state.look.as_mut() else {
             return;
         };
-        let failed = look.choose(pick(look.own)).err();
+        let picked = pick(look.own);
+        let own = picked == look.own;
+        let failed = look.choose(picked).err();
         state.watch.changed();
-        failed
+        (failed, own)
     };
     if let Some(error) = failed {
         let file = package::shared_file().unwrap_or_default();
@@ -136,6 +139,13 @@ fn choose(shared: &Shared, pick: fn(Kind) -> Kind) {
             .1
             .borrow_mut()
             .problem(&trf("Cannot change {0}: {1}", &[&file.display(), &error]));
+    } else if own && brings_settings() {
+        let error = crate::start_again();
+        // i18n: {0} says what went wrong
+        shared.1.borrow_mut().problem(&trf(
+            "Cannot start Coldplate again: {0}. Quit and start it yourself, so it moves its settings.",
+            &[&error],
+        ));
     }
     follow(shared);
 }
@@ -246,6 +256,54 @@ fn follow(shared: &Shared) {
     }
 }
 
+fn brings_settings() -> bool {
+    Folders::own()
+        .zip(Folders::shared())
+        .is_some_and(|(own, shared)| taking::has_old(&own, &shared))
+}
+
+fn of_settings(own: Kind, asking: bool) -> Option<String> {
+    let Some(shared) = Folders::shared() else {
+        return (own == Kind::Flatpak).then(|| {
+            // i18n: {0} is a folder
+            trf(
+                "This Flatpak may not reach {0}, so the two keep their settings, profiles and logs apart, and a switch carries none over.",
+                &[&Folders::shared_root().unwrap_or_default().display()],
+            )
+        });
+    };
+    let folder = shared.root.display();
+    let kept = shared.root.join("kept");
+    let brings = brings_settings();
+    Some(match (taking::has_settings(&shared), brings, asking) {
+        // i18n: {0} is a folder
+        (true, false, _) => trf(
+            "Both use the settings, profiles and logs in {0}, so nothing is lost either way.",
+            &[&folder],
+        ),
+        // i18n: {0} and {2} are folders, {1} is "AppImage" or "Flatpak"
+        (true, true, _) => trf(
+            "Both use the settings, profiles and logs in {0}. What this {1} had before is moved to {2}, unchanged, once it is the one in use.",
+            &[&folder, &own.name(), &kept.display()],
+        ),
+        // i18n: {0} is "AppImage" or "Flatpak", {1} and {2} are folders
+        (false, true, true) => trf(
+            "If you keep this {0}, its settings, profiles and logs move to {1}, and Coldplate starts again with them. Both use that folder from then on; what the other one had is kept in {2}, unchanged, once it is used.",
+            &[&own.name(), &folder, &kept.display()],
+        ),
+        // i18n: {0} is "AppImage" or "Flatpak", {1} a folder
+        (false, true, false) => trf(
+            "If you switch, the settings, profiles and logs of this {0} move to {1}, and Coldplate starts again with them.",
+            &[&own.name(), &folder],
+        ),
+        // i18n: {0} is a folder
+        (false, false, _) => trf(
+            "Both keep their settings, profiles and logs in {0}.",
+            &[&folder],
+        ),
+    })
+}
+
 struct Texts {
     heading: String,
     text: String,
@@ -288,6 +346,10 @@ impl Texts {
             text.push_str(&tr(
                 "Only one of them may run the service and control the device. Choose the one to keep using; the other then starts no service until it is chosen instead.",
             ));
+        }
+        if let Some(sentence) = of_settings(own, asking) {
+            text.push_str("\n\n");
+            text.push_str(&sentence);
         }
         text.push_str("\n\n");
         text.push_str(&match (asking, own) {

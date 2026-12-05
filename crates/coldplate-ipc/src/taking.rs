@@ -5,6 +5,7 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::folders::{Folders, Note, Place};
+use crate::i18n::trf;
 
 const SETTINGS: [&str; 7] = [
     "engine.toml",
@@ -31,11 +32,28 @@ pub struct Start {
     pub folders: Option<Folders>,
     pub missing: Option<PathBuf>,
     pub failed: Option<(PathBuf, io::Error)>,
+    pub told: Option<String>,
+}
+
+pub fn told(taken: &Taken, shared: &Folders) -> Option<String> {
+    match taken {
+        Taken::Nothing => None,
+        // i18n: a line of the event log; {0} is a folder
+        Taken::Moved { .. } => Some(trf(
+            "Moved the settings, profiles and logs to {0}; the folders they were in hold none any more.",
+            &[&shared.root.display()],
+        )),
+        // i18n: a line of the event log; {0} and {1} are folders
+        Taken::Kept { folder, .. } => Some(trf(
+            "The settings in {0} are used. The ones this installation had before were moved to {1}, unchanged.",
+            &[&shared.root.display(), &folder.display()],
+        )),
+    }
 }
 
 const LOOK_AGAIN: Duration = Duration::from_millis(300);
 
-pub fn settle(kind: &str, patience: Duration) -> Start {
+pub fn settle(kind: &str, patience: Duration, may_take: bool) -> Start {
     let own = Folders::own().filter(|_| Folders::place() != Place::Named);
     let (Some(own), Some(shared)) = (own, Folders::shared()) else {
         return Start {
@@ -45,6 +63,7 @@ pub fn settle(kind: &str, patience: Duration) -> Start {
     };
     let until = Instant::now() + patience;
     let mut failed = None;
+    let mut said = None;
     loop {
         let late = Instant::now() >= until;
         if shared.missing(&own) {
@@ -54,24 +73,26 @@ pub fn settle(kind: &str, patience: Duration) -> Start {
                     ..Start::default()
                 };
             }
-        } else if !has_old(&own, &shared) {
+        } else if !may_take || !has_old(&own, &shared) {
             break;
         } else {
-            match shared.hold() {
-                Ok(Some(_held)) => {
-                    if let Err(error) =
-                        take(&own, &shared, kind).and_then(|_| Note::write(&own, &shared))
-                    {
-                        failed = Some((shared.root.clone(), error));
+            match (shared.hold(), own.hold()) {
+                (Ok(Some(_held)), Ok(Some(_old))) => {
+                    match take(&own, &shared, kind).and_then(|taken| {
+                        Note::write(&own, &shared)?;
+                        Ok(taken)
+                    }) {
+                        Ok(taken) => said = told(&taken, &shared),
+                        Err(error) => failed = Some((shared.root.clone(), error)),
                     }
                     break;
                 }
-                Ok(None) if !late => {}
-                Ok(None) => break,
-                Err(error) => {
+                (Ok(None), _) if !late => {}
+                (Err(error), _) => {
                     failed = Some((shared.lock, error));
                     break;
                 }
+                _ => break,
             }
         }
         thread::sleep(LOOK_AGAIN);
@@ -80,6 +101,7 @@ pub fn settle(kind: &str, patience: Duration) -> Start {
         folders: Folders::current(),
         missing: None,
         failed,
+        told: said,
     }
 }
 
@@ -119,7 +141,7 @@ pub fn has_old(old: &Folders, new: &Folders) -> bool {
             .any(|(from, _)| from.symlink_metadata().is_ok())
 }
 
-fn has_settings(folders: &Folders) -> bool {
+pub fn has_settings(folders: &Folders) -> bool {
     SETTINGS[..COUNT_AS_SETTINGS]
         .iter()
         .any(|name| folders.settings.join(name).exists())
@@ -259,6 +281,9 @@ fn remove_all(old: &Folders, new: &Folders) -> io::Result<()> {
         } else {
             fs::remove_file(&from)?;
         }
+    }
+    if old.lock != new.lock {
+        let _ = fs::remove_file(&old.lock);
     }
     for folder in [old.window.parent(), Some(old.root.as_path())] {
         if let Some(folder) = folder.filter(|folder| *folder != old.settings) {

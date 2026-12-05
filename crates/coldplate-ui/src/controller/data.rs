@@ -410,6 +410,9 @@ impl DataState {
         let Some(path) = &self.charts_path else {
             return Ok(());
         };
+        if crate::choice::held_back() {
+            return Ok(());
+        }
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder)?;
         }
