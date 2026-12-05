@@ -9896,8 +9896,8 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: crates/coldplate-ui/src/pages/sensor_import.rs
-msgid "{n} block, a low pass over 2 s or less or a trend over exactly 2 s, works out its result differently in the Windows software and was left out; inputs wired to it get no value"
-msgid_plural "{n} blocks, low passes over 2 s or less or trends over exactly 2 s, work out their result differently in the Windows software and were left out; inputs wired to them get no value"
+msgid "{n} block, a low pass over 2 s or less or a trend over exactly 2 s, is kept, but Coldplate works out its result differently from the Windows software"
+msgid_plural "{n} blocks, low passes over 2 s or less or trends over exactly 2 s, are kept, but Coldplate works out their results differently from the Windows software"
 msgstr[0] ""
 msgstr[1] ""
 

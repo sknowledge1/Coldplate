@@ -146,12 +146,12 @@ service stops.
 | Import step | What Coldplate does |
 | --- | --- |
 | File | Root `VirtualSoftwareSensorItem` with an `Item` that holds one `Output` block; anything else is refused, as is a graph the editor would refuse |
-| Blocks | One per `VirtualSoftwareSensorNodeSettings`, at its `X` and `Y`, kinds as below. Any other kind, a `CurveMatch` mode other than 0 and 1, a `ProcessInput` mode other than 0, a `RoundNumber` mode other than 0 to 2, a `CurveMatch` table Coldplate cannot read, or a low pass or trend at a `time` that differs is left out and counted. A data source set to no value takes its place, so inputs wired to it get no value |
+| Blocks | One per `VirtualSoftwareSensorNodeSettings`, at its `X` and `Y`, kinds as below. Any other kind, a `CurveMatch` mode other than 0 and 1, a `ProcessInput` mode other than 0, a `RoundNumber` mode other than 0 to 2, or a `CurveMatch` table Coldplate cannot read is left out and counted. A data source set to no value takes its place, so inputs wired to it get no value. A low pass at a `time` of 2 or less, or a trend at 2, is kept and counted, though its result differs as below |
 | Settings | A `time`, `fallbacktime` or `test_data_time` of 0 becomes 1, so a data source passes its readings rather than the fallback always; other settings are kept within the editor's limits. A `Value` that cannot be read takes the preset and is counted |
 | Wires | Each `VirtualConnection` by its pins' names: `Enable` is EN, `Reset` RES, `Time` T, `Count` CNT, `In` the output block's input. A wire from the output block's `Out` comes from what feeds its `In`. Any other wire is left out and counted, unless what feeds `In` is already counted; its input keeps its preset |
 | Data sources | In this order: an OCTO value read as in page files (not tried); an input value by its ID in `path`, then by `name`; a virtual sensor by `name`; a clock value by `path`; any value titled `name`. Otherwise none, counted |
 | The sensor | Named after the output block, its unit from `unit`. `IsEnabled` and `storage` are not read |
-| Notice | Counts the blocks left out, the sources to choose, the wires left out and the settings that cannot be read, and names a unit shown differently |
+| Notice | Counts the blocks left out, the sources to choose, the blocks kept with a differing result, the wires left out and the settings that cannot be read, and names a unit shown differently |
 
 | Export step | What Coldplate does |
 | --- | --- |
@@ -177,8 +177,8 @@ service stops.
 | `RoundNumber` | `digits`, `mode`: 0 nearest, 1 down, 2 up | `X`; `A` | Round | yes |
 | `CurveMatch` | `settings`: JSON, `Mode` 0 line or 1 steps, `Items` of `InputValue` and `OutputValue` | `X`; `A` | Table | yes |
 | `FilterPeakHold`, `FilterMinHold`, `FilterLowPassMovingAverage` | `time` | `X`; `A` | Peak, lowest, average | yes |
-| `FilterLowPassDynamic` | `time`, `damping` | `X`; `A` | Low pass | from a `time` of 3; at 2 or less the plain mean of the last two readings, damping ignored, so left out |
-| `Trend` | `time` | `X`; `A` | Trend | yes, but 0 at a `time` of 2, so left out there |
+| `FilterLowPassDynamic` | `time`, `damping` | `X`; `A` | Low pass | from a `time` of 3; at 2 or less the plain mean of the last two readings, damping ignored |
+| `Trend` | `time` | `X`; `A` | Trend | yes, but 0 at a `time` of 2 |
 | `Limiter` | `min`, `max` | `X`; `A` | Limit | yes |
 | `CompareLess`, `CompareLessOrEqual`, `CompareEqual`, `CompareBiggerOrEqual`, `CompareBigger`, `CompareNotEqual`, `LogicAnd`, `LogicOr` | none | `X`; `A`, `B` | Less to not equal, and, or | yes |
 | `LogicNot`, `Trigger` | none | `X`; `A` | Not, trigger | yes |
