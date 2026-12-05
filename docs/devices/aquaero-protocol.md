@@ -31,7 +31,8 @@ are a keyboard/mouse and a system control.
 | The kernel tells it from the other two by its HID collections | kernel |
 
 Coldplate takes the hidraw node whose USB interface number is 2. It
-refuses when there is none.
+refuses when there is none. `coldplatectl probe` gives each of the other
+two one line when it has no node.
 
 ## Status report `0x01`
 
