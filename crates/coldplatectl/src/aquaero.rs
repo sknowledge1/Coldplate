@@ -8,8 +8,8 @@ use coldplate_device::hidraw;
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_ipc::package;
 use coldplate_proto::aquaero::{
-    self, FLAG_FUSE, FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST, FanSpeed, OUTPUT_COUNT, OutputMode,
-    Settings, USB_PRODUCT_ID, USB_VENDOR_ID,
+    self, Controller, FLAG_FUSE, FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST, FanSpeed, OUTPUT_COUNT,
+    OutputControl, OutputMode, Settings, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
 use coldplate_proto::versions;
 
@@ -22,8 +22,9 @@ const SHOWN_OFFSETS: usize = 16;
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Print the model, firmware and each output's PWM or DC mode, mode byte
-    /// and flags of the connected aquaero. Only reads
+    /// Print the model, firmware and each output's PWM or DC mode, mode byte,
+    /// flags, power limits and controller of the connected aquaero. Only
+    /// reads
     Get,
     /// Print the status and settings reports of the connected aquaero as
     /// hex, each line with its offset, and the serial number set to zero.
@@ -191,8 +192,22 @@ fn get() -> CommandResult {
         }
         Err(error) => not_writable = Some(error.to_string()),
     }
+    let controls = settings.output_controls();
     for index in 0..OUTPUT_COUNT {
         writeln!(text, "{}", output_line(&settings, index))?;
+        if let Some(controls) = &controls {
+            writeln!(text, "  {}", control_line(&controls[index]))?;
+        }
+    }
+    for group in controls.iter().flat_map(|c| aquaero::shared_controllers(c)) {
+        let outputs: Vec<String> = group.iter().map(|i| format!("output{}", i + 1)).collect();
+        let id = controls.map_or(0, |c| c[group[0]].id);
+        // i18n: printed by coldplatectl; {0} is a list of outputs such as "output3, output4", {1} a controller's id such as 0x005e
+        let line = trf(
+            "{0} follow the same controller ({1}): a change to it moves each of them.",
+            &[&outputs.join(", "), &format!("{id:#06x}")],
+        );
+        writeln!(text, "{line}")?;
     }
     let descriptor = device.report_descriptor().unwrap_or_default();
     if let Err(error) = aquaero::check_writable(&descriptor) {
@@ -258,6 +273,37 @@ fn output_line(settings: &Settings, index: usize) -> String {
         )
     });
     line
+}
+
+fn control_line(control: &OutputControl) -> String {
+    let percent = |hundredths: u16| f64::from(hundredths) / 100.0;
+    let id = format!("{:#06x}", control.id);
+    let controller = match control.controller {
+        // i18n: printed by coldplatectl after "controller:"; {0} is a preset's number from 1 to 32, {1} its id such as 0x005c, {2} a percentage
+        Controller::Preset { number, hundredths } => trf(
+            "preset {0} ({1}), set to {2} %",
+            &[&number, &id, &percent(hundredths)],
+        ),
+        // i18n: printed by coldplatectl after "controller:"; {0} is an id such as 0x0040
+        Controller::Pid => trf("PID controller ({0})", &[&id]),
+        // i18n: printed by coldplatectl after "controller:"; {0} is an id such as 0x0048
+        Controller::TwoPoint => trf("two-point controller ({0})", &[&id]),
+        // i18n: printed by coldplatectl after "controller:"; {0} is an id such as 0x0058
+        Controller::Curve => trf("curve controller ({0})", &[&id]),
+        // i18n: printed by coldplatectl after "controller:" for an output that follows no controller
+        Controller::None => tr("none"),
+        // i18n: printed by coldplatectl after "controller:"; {0} is an id such as 0x0012
+        Controller::Unknown => trf("unknown id {0}", &[&id]),
+    };
+    // i18n: printed by coldplatectl under an aquaero output; {0} and {1} are percentages, {2} the controller, such as "preset 1 (0x005c), set to 38 %"
+    trf(
+        "min power {0} %, max power {1} %; controller: {2}",
+        &[
+            &percent(control.min_power),
+            &percent(control.max_power),
+            &controller,
+        ],
+    )
 }
 
 fn dump() -> CommandResult {

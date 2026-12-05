@@ -176,7 +176,7 @@ speed lasts after a restart or power loss is **open**.
 
 | Command | What it does |
 |---|---|
-| `coldplatectl aquaero get` | prints model, firmware, structure version, and each output's mode, mode byte and flags. Only reads |
+| `coldplatectl aquaero get` | prints model, firmware, structure version, and each output's mode, mode byte and flags. When the settings report holds structure 1200 at `0x01`, as in the hwmon captures and issue #13, it also prints each output's min and max power (fan block `+0x04` and `+0x06`, 0.01 %) and controller (`+0x10`). Controller `0x5C` to `0x7B` is preset 1 to 32, shown with its value from `0x55C`. `0x40`, `0x48` and `0x58` start the PID, two-point and curve controllers (hwmon); `FFFF` is none; any other ID is printed as it is. A line names outputs that follow the same controller. Only reads |
 | `coldplatectl aquaero dump` | prints reports `0x01` and `0x0B` as hex, each line with its offset, the serial number set to zero. Only reads |
 | `coldplatectl aquaero set output1=pwm` | writes report `0x0B` and then `0x06` |
 | `coldplatectl aquaero set --no-save output1=pwm` | writes report `0x0B` only, then reads back and checks as `set` does |
