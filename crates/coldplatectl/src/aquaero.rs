@@ -14,8 +14,8 @@ use coldplate_proto::aquaero::{
 use coldplate_proto::versions;
 
 use crate::{
-    CommandResult, Keep, STATUS_TIMEOUT, before_write_notice, firmware_note, keep_before_write,
-    print,
+    CommandResult, DriverPwm, Keep, STATUS_TIMEOUT, before_write_notice, firmware_note,
+    keep_before_write, print,
 };
 
 const SHOWN_OFFSETS: usize = 16;
@@ -438,7 +438,7 @@ fn set(changes: &[String], force: bool, save: bool, keep: Keep) -> CommandResult
     })?;
 
     let (mut device, report) = open(Access::ReadWrite)?;
-    before_write_notice(device.path(), true)?;
+    before_write_notice(device.path(), DriverPwm::Presets)?;
     device.check_writable().map_err(refused)?;
     let model = device
         .read_status(STATUS_TIMEOUT)
@@ -564,7 +564,7 @@ fn speed(output: u8, value: &str, force: bool, unrecorded: bool) -> CommandResul
     ))?;
 
     let (mut device, report) = open(Access::ReadWrite)?;
-    before_write_notice(device.path(), true)?;
+    before_write_notice(device.path(), DriverPwm::Presets)?;
     if let Ok(settings) = Settings::from_report(&report)
         && settings.regulates_speed(index) == Ok(true)
     {

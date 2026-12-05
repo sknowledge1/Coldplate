@@ -18,7 +18,7 @@ use coldplate_proto::highflow::{
 use coldplate_proto::versions;
 
 use crate::{
-    Access, CommandResult, Keep, STATUS_FILE, STATUS_TIMEOUT, aquabus_address_warning,
+    Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, aquabus_address_warning,
     before_write_notice, firmware_note, keep_before_write, own_dump, print, refuse_foreign_bytes,
     save_after, save_file, unknown_bytes,
 };
@@ -453,7 +453,7 @@ fn set(changes: &[String], save: bool, force: bool, keep: Keep) -> CommandResult
     print(UNTESTED)?;
     print(&list_differences(&differences))?;
     print(&address_warning(&differences))?;
-    before_write_notice(device.path(), false)?;
+    before_write_notice(device.path(), DriverPwm::Apart)?;
     keep_before_write(keep, "highflow", device.path(), before.as_report(), false)?;
     device.write_settings(&after)?;
     finish_write(&mut device, save)
@@ -502,7 +502,7 @@ fn name(names: &[String], keep: Keep) -> CommandResult {
     let Some(after) = renamed(&before, &wanted)? else {
         return Ok(());
     };
-    before_write_notice(device.path(), false)?;
+    before_write_notice(device.path(), DriverPwm::Apart)?;
     keep_before_write(keep, "highflow", device.path(), before.as_report(), true)?;
     device.write_names(&after)?;
     finish_write(&mut device, true)
@@ -587,7 +587,7 @@ fn restore(file: &Path, flags: RestoreFlags) -> CommandResult {
     refuse_foreign_bytes(own, unexplained.len(), flags.unknown_bytes)?;
     check_risks(&mut device, &current, &wanted, flags.force)?;
     print(UNTESTED)?;
-    before_write_notice(device.path(), false)?;
+    before_write_notice(device.path(), DriverPwm::Apart)?;
     keep_before_write(
         flags.keep,
         "highflow",
@@ -614,7 +614,7 @@ fn reset_volume(yes: bool) -> CommandResult {
         return Err("nothing sent. Add --yes to reset the volume counter".into());
     }
     print(UNTESTED)?;
-    before_write_notice(device.path(), false)?;
+    before_write_notice(device.path(), DriverPwm::Apart)?;
     device.reset_volume()?;
     let until = Instant::now() + RESET_CHECK_TIME;
     while Instant::now() < until {

@@ -12,7 +12,7 @@ use coldplate_proto::leakshield::{
 };
 
 use crate::listen::Heard;
-use crate::{CommandResult, STATUS_TIMEOUT, before_write_notice, print};
+use crate::{CommandResult, DriverPwm, STATUS_TIMEOUT, before_write_notice, print};
 
 pub const HEARD: Heard = Heard {
     name: "LEAKSHIELD",
@@ -228,7 +228,7 @@ fn feed(rpm: Option<u16>, flow_lph: Option<f64>, seconds: u32, force: bool) -> C
     ))?;
 
     let mut device = open()?;
-    before_write_notice(device.path(), false)?;
+    before_write_notice(device.path(), DriverPwm::Apart)?;
     let sender = LeakShieldFeed::open(device.path()).map_err(|error| match error.kind() {
         // i18n: error printed by coldplatectl; {0} is the reason
         io::ErrorKind::ResourceBusy => trf(
