@@ -28,6 +28,7 @@ use clap::{Parser, Subcommand};
 use coldplate_device::hidraw::Found;
 use coldplate_device::octo::{Octo, OctoBulk, SAVE_DELAY};
 use coldplate_i18n::{tr, trf, trn};
+use coldplate_ipc::folders::Folders;
 use coldplate_ipc::{
     Event, FAN_PROGRAMS, Request, SettingChange, hex, is_pump, package, read_message, write_message,
 };
@@ -1096,17 +1097,14 @@ fn loses_pump_name(fan: Fan, mark: Option<bool>, before: &Names, after: &Names) 
 }
 
 fn engine_files() -> Vec<PathBuf> {
-    let home = env::var_os("HOME").map(PathBuf::from);
-    let config = env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .or_else(|| Some(home.as_ref()?.join(".config")));
-    let flatpak = home.map(|home| home.join(".var/app").join(APP_ID).join("config"));
-    let mut files: Vec<PathBuf> = [config, flatpak]
-        .into_iter()
-        .flatten()
-        .map(|folder| folder.join("coldplate/engine.toml"))
-        .collect();
+    let own = Folders::current().map(|folders| folders.engine_file());
+    let flatpak = env::var_os("HOME").map(|home| {
+        PathBuf::from(home)
+            .join(".var/app")
+            .join(APP_ID)
+            .join("config/coldplate/engine.toml")
+    });
+    let mut files: Vec<PathBuf> = [own, flatpak].into_iter().flatten().collect();
     files.dedup();
     files
 }
@@ -2323,11 +2321,11 @@ fn device_key(node: &Path) -> String {
 }
 
 fn keep_before(device: &str, key: &str, report_id: u8, report: &[u8]) -> io::Result<PathBuf> {
-    let base = package::data_dir().ok_or_else(|| {
+    let folders = Folders::current().ok_or_else(|| {
         // i18n: reason coldplatectl gives when it cannot keep a copy; HOME stays as it is
         io::Error::new(io::ErrorKind::NotFound, tr("HOME is not set"))
     })?;
-    let folder = base.join("before-write").join(format!("{device}-{key}"));
+    let folder = folders.before_write.join(format!("{device}-{key}"));
     fs::create_dir_all(&folder)?;
     let kind = format!("-feature-{report_id:02x}.bin");
     let time = chrono::Utc::now().format("%Y-%m-%dT%H-%M-%S%.3fZ");

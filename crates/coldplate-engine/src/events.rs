@@ -24,8 +24,8 @@ impl Category {
         }
     }
 
-    pub fn path_in(self, data_dir: &Path) -> PathBuf {
-        data_dir.join(self.file_name())
+    pub fn path_in(self, events: &Path) -> PathBuf {
+        events.join(self.file_name())
     }
 }
 
@@ -39,9 +39,9 @@ impl EventLog {
         Self { path, on: true }
     }
 
-    pub fn of(category: Category, data_dir: &Path, on: bool) -> Self {
+    pub fn of(category: Category, events: &Path, on: bool) -> Self {
         Self {
-            path: Some(category.path_in(data_dir)),
+            path: Some(category.path_in(events)),
             on,
         }
     }

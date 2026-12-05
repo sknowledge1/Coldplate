@@ -15,11 +15,7 @@ pub struct Placement {
 }
 
 fn file() -> Option<PathBuf> {
-    Some(
-        crate::controller::base_folder("XDG_STATE_HOME", ".local/state")?
-            .join("coldplate")
-            .join("window.json"),
-    )
+    Some(coldplate_ipc::folders::Folders::current()?.window)
 }
 
 fn has_position() -> bool {

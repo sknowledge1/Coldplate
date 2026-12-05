@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
-use std::env;
 use std::fmt;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
+use coldplate_ipc::folders::Folders;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
 use coldplate_ipc::{
     Accounts, Action, ExportSet, FanOverride, GlobalProfiles, Hotkey, InputValue, LogSet,
@@ -680,16 +680,8 @@ impl Config {
         write_whole(&Self::accounts_path(path), accounts.as_bytes(), true)
     }
 
-    pub fn data_dir() -> Option<PathBuf> {
-        coldplate_ipc::package::data_dir()
-    }
-
     pub fn default_path() -> Option<PathBuf> {
-        let base = env::var_os("XDG_CONFIG_HOME")
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .or_else(|| Some(PathBuf::from(env::var_os("HOME")?).join(".config")))?;
-        Some(base.join("coldplate").join("engine.toml"))
+        Some(Folders::current()?.engine_file())
     }
 }
 

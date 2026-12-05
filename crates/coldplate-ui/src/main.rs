@@ -32,6 +32,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use clap::{Parser, ValueEnum};
+use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{self, tr, trf};
 use slint::ComponentHandle as _;
 
@@ -628,13 +629,9 @@ fn main() -> Result<(), slint::PlatformError> {
         None
     };
     {
-        let config = controller::config_folder()
-            .map(|path| path.display().to_string())
-            .unwrap_or_default();
-        let data = std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".local/share")))
-            .map(|base| base.join("coldplate"));
+        let folders = Folders::current();
+        let of =
+            |pick: fn(&Folders) -> &PathBuf| folders.as_ref().map(|folders| pick(folders).clone());
         let by_portal = sandboxed && !demo;
         if by_portal {
             let portal = background::Portal::start(|asked, answer| {
@@ -653,39 +650,42 @@ fn main() -> Result<(), slint::PlatformError> {
                 );
             }));
         }
-        let (events, login, screenshots) = if demo {
+        let shown = |folder: Option<PathBuf>| {
+            folder
+                .map(|folder| folder.display().to_string())
+                .unwrap_or_default()
+        };
+        let installation = if demo {
             let own =
                 std::env::temp_dir().join(format!("coldplate-demo-{}-window", std::process::id()));
-            (
-                Some(own.clone()),
-                Some(own.join("autostart")),
-                Some(own.join("screenshots")),
-            )
-        } else if screenshot::sandboxed() {
-            (
-                data.clone(),
-                controller::login_folder(),
-                data.as_ref().map(|folder| folder.join("screenshots")),
-            )
-        } else {
-            (
-                data.clone(),
-                controller::login_folder().filter(|_| !by_portal),
-                screenshot::folder(),
-            )
-        };
-        controller
-            .borrow_mut()
-            .set_installation(&controller::Installation {
+            let own = Folders::apart(&own, &own, &own);
+            controller::Installation {
                 renderer: renderer.clone(),
-                config,
-                data: data
-                    .map(|folder| folder.display().to_string())
-                    .unwrap_or_default(),
-                events,
-                login,
-                screenshots,
-            });
+                config: shown(of(|folders| &folders.settings)),
+                data: shown(of(|folders| &folders.root)),
+                events: Some(own.events),
+                exports: Some(own.exports),
+                login: Some(own.root.join("autostart")),
+                screenshots: Some(own.screenshots.clone()),
+                own_screenshots: Some(own.screenshots),
+            }
+        } else {
+            controller::Installation {
+                renderer: renderer.clone(),
+                config: shown(of(|folders| &folders.settings)),
+                data: shown(of(|folders| &folders.root)),
+                events: of(|folders| &folders.events),
+                exports: of(|folders| &folders.exports),
+                login: controller::login_folder(),
+                screenshots: if sandboxed {
+                    of(|folders| &folders.screenshots)
+                } else {
+                    screenshot::folder()
+                },
+                own_screenshots: of(|folders| &folders.screenshots),
+            }
+        };
+        controller.borrow_mut().set_installation(&installation);
     }
 
     match cli.page {

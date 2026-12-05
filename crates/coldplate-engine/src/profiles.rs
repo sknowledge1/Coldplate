@@ -11,9 +11,9 @@ pub struct ProfileStore {
 }
 
 impl ProfileStore {
-    pub fn new(data_dir: &Path, serial: &str) -> Self {
+    pub fn new(profiles: &Path, serial: &str) -> Self {
         Self {
-            dir: data_dir.join("profiles").join(serial),
+            dir: profiles.join(serial),
         }
     }
 
@@ -80,16 +80,13 @@ fn write_whole(path: &Path, report: &[u8]) -> io::Result<()> {
 }
 
 pub fn keep_baseline(
-    data_dir: &Path,
+    baselines: &Path,
     serial: &str,
     firmware: u16,
     settings: &[u8],
     names: &[u8],
 ) -> io::Result<bool> {
-    let dir = data_dir
-        .join("baselines")
-        .join(serial)
-        .join(format!("firmware-{firmware}"));
+    let dir = baselines.join(serial).join(format!("firmware-{firmware}"));
     let mut kept = false;
     for (file, report) in [("feature-03.bin", settings), ("feature-08.bin", names)] {
         let path = dir.join(file);
@@ -103,9 +100,9 @@ pub fn keep_baseline(
     Ok(kept)
 }
 
-pub fn keep_found(data_dir: &Path, serial: &str, settings: &[u8]) -> io::Result<Option<PathBuf>> {
+pub fn keep_found(found: &Path, serial: &str, settings: &[u8]) -> io::Result<Option<PathBuf>> {
     const KIND: &str = "-feature-03.bin";
-    let dir = data_dir.join("found").join(serial);
+    let dir = found.join(serial);
     fs::create_dir_all(&dir)?;
     let mut older: Vec<PathBuf> = fs::read_dir(&dir)?
         .filter_map(Result::ok)

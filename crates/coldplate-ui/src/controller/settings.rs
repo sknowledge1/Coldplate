@@ -1940,6 +1940,9 @@ impl Controller {
 
     pub fn set_installation(&mut self, installation: &Installation) {
         self.events_folder.clone_from(&installation.events);
+        self.exports_folder.clone_from(&installation.exports);
+        self.own_screenshots
+            .clone_from(&installation.own_screenshots);
         self.login_folder.clone_from(&installation.login);
         let folder = |text: &str| Some(PathBuf::from(text)).filter(|path| path.is_absolute());
         self.config_folder = folder(&installation.config);
@@ -2505,12 +2508,7 @@ impl Controller {
             }
         };
         let when = chrono::Local::now().naive_local();
-        let folders = [
-            self.screenshot_folder.clone(),
-            self.events_folder
-                .as_ref()
-                .map(|folder| folder.join("screenshots")),
-        ];
+        let folders = [self.screenshot_folder.clone(), self.own_screenshots.clone()];
         let mut failed = None;
         let mut saved = None;
         for folder in folders.into_iter().flatten() {

@@ -647,6 +647,7 @@ choice keeps a second service away.
 | An update being downloaded, beside the AppImage | `.Coldplate-x86_64.AppImage.download`, then `.new` |
 | Which installation is chosen, and what the AppImage and the Flatpak last noted about themselves, for both | `~/.var/app/io.github.sknowledge1.Coldplate/config/coldplate/package.toml` |
 | Screenshots, `coldplate_<version>_<date>_<time>.png` | `Coldplate` in the pictures folder from `user-dirs.dirs`, else `~/Pictures/Coldplate` |
+| All of Coldplate's own files above, when `COLDPLATE_FOLDER` names a folder, as the test tools do (`crates/coldplate-ipc/src/folders.rs`) | that folder, sorted into `settings`, `profiles`, `baselines`, `found`, `before-write`, `logs`, `events`, `exports`, `screenshots` and `state` |
 
 The version in `automation.json` covers all three files. While it is
 newer than this build knows, a save first refreshes `newer-settings`, or

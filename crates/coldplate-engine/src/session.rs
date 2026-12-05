@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 pub use coldplate_device::octo::Error as DeviceError;
 use coldplate_device::octo::SAVE_DELAY;
+use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, tr_static, trf, trn};
 use coldplate_ipc::logfile::{self, LogFile};
 use coldplate_ipc::play::{MQTT_TEST_TOPIC, is_id};
@@ -129,7 +130,7 @@ pub struct Session {
     config: Config,
     config_path: Option<PathBuf>,
     newer_settings: Option<PathBuf>,
-    data_dir: PathBuf,
+    folders: Folders,
     hardware: Vec<HostSensorInfo>,
     host_sensors: Vec<HostSensorInfo>,
     device: Option<Device>,
@@ -533,13 +534,21 @@ impl Session {
     pub fn new(
         mut config: Config,
         config_path: Option<PathBuf>,
-        data_dir: PathBuf,
+        folders: Folders,
         hardware: Vec<HostSensorInfo>,
         doer: Box<dyn Doer>,
     ) -> Self {
-        let mut state = State::load(Some(data_dir.join("state.json")));
-        let events = EventLog::of(Category::Service, &data_dir, config.service.log_service);
-        let outputs = EventLog::of(Category::Outputs, &data_dir, config.service.log_outputs);
+        let mut state = State::load(Some(folders.state.clone()));
+        let events = EventLog::of(
+            Category::Service,
+            &folders.events,
+            config.service.log_service,
+        );
+        let outputs = EventLog::of(
+            Category::Outputs,
+            &folders.events,
+            config.service.log_outputs,
+        );
         if config.service.guard_shutdown && state.stored.shutdowns >= SHUTDOWN_STREAK {
             config.service.maintenance = true;
             state.stored.shutdowns = 0;
@@ -574,7 +583,7 @@ impl Session {
                 .filter(|profile| profiles.restore && profiles.has(*profile))
                 .unwrap_or_else(|| profiles.default_or_first())
         });
-        let log_dir = data_dir.join("log");
+        let log_dir = folders.logs.clone();
         if let Ok(entries) = fs::read_dir(&log_dir) {
             let old: Vec<PathBuf> = entries
                 .flatten()
@@ -617,7 +626,7 @@ impl Session {
             config,
             config_path,
             newer_settings: None,
-            data_dir,
+            folders,
             device: None,
             history: VecDeque::new(),
             save_at: None,
@@ -2076,7 +2085,7 @@ impl Session {
         for log in &self.config.logs {
             self.logs
                 .entry(log.id.clone())
-                .or_insert_with(|| DataLog::new(self.data_dir.join("log").join(&log.id)));
+                .or_insert_with(|| DataLog::new(self.folders.logs.join(&log.id)));
         }
         self.prune_at = 0;
         Outcome::done(vec![self.logs_event()])
@@ -2859,7 +2868,7 @@ impl Session {
             }
         }
         match profiles::keep_baseline(
-            &self.data_dir,
+            &self.folders.baselines,
             &info.serial,
             info.firmware,
             settings.as_report(),
@@ -2877,7 +2886,7 @@ impl Session {
                 &[&error],
             )),
         }
-        let profiles = ProfileStore::new(&self.data_dir, &info.serial);
+        let profiles = ProfileStore::new(&self.folders.profiles, &info.serial);
         for profile in 1..=PROFILE_COUNT {
             if profiles.load(profile)?.is_none() {
                 profiles.save(profile, Self::as_profile(&settings, profile).as_report())?;
@@ -3373,7 +3382,7 @@ impl Session {
             return self.set_changed_notice(None, now);
         }
         let serial = device.info.serial.clone();
-        match profiles::keep_found(&self.data_dir, &serial, device.settings.as_report()) {
+        match profiles::keep_found(&self.folders.found, &serial, device.settings.as_report()) {
             Ok(None) => {}
             // i18n: a line of the event log; {0} is a file
             Ok(Some(path)) => self.events.note(&trf(
@@ -5473,7 +5482,7 @@ mod tests {
         let mut session = Session::new(
             Config::default(),
             Some(config_path.clone()),
-            dir.path().join("data"),
+            Folders::apart(dir.path(), &dir.path().join("data"), dir.path()),
             host_sensors,
             Box::new(FakeDoer {
                 done: Rc::clone(&done),
@@ -6149,7 +6158,7 @@ mod tests {
         let mut session = Session::new(
             Config::default(),
             Some(f.config_path.clone()),
-            f.session.data_dir.clone(),
+            f.session.folders.clone(),
             Vec::new(),
             Box::new(FakeDoer::default()),
         );
@@ -6177,7 +6186,7 @@ mod tests {
         let mut session = Session::new(
             Config::default(),
             Some(f.config_path.clone()),
-            f.session.data_dir.clone(),
+            f.session.folders.clone(),
             Vec::new(),
             Box::new(FakeDoer::default()),
         );
@@ -7012,7 +7021,7 @@ mod tests {
             assert!(f.done.borrow().is_empty(), "{:?}", f.done.borrow());
             sample_report(&mut f, due, &status_report());
             assert_eq!(*f.done.borrow(), ["power ShutDown"]);
-            let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+            let log = fs::read_to_string(f.session.folders.events.join("events.log")).unwrap();
             assert!(
                 log.contains("Output actions that alert wait 15 s after the service started."),
                 "{log}"
@@ -7110,7 +7119,8 @@ mod tests {
                     .unwrap();
             }
             assert!(f.done.borrow().is_empty(), "{:?}", f.done.borrow());
-            let log = fs::read_to_string(f.session.data_dir.join("events-outputs.log")).unwrap();
+            let log =
+                fs::read_to_string(f.session.folders.events.join("events-outputs.log")).unwrap();
             let held = |name: &str, value: &str| {
                 format!(
                     "Output action \"{name}\" would shut the computer down, but \"{value}\" has not been read since the service started."
@@ -7341,7 +7351,7 @@ mod tests {
     fn no_override_packet_goes_to_an_octo_below_firmware_1017() {
         let f = wanting_an_override_on_fan_8(1016);
         assert!(f.port.overrides.is_empty());
-        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        let log = fs::read_to_string(f.session.folders.events.join("events.log")).unwrap();
         assert_eq!(
             log.matches("override packets only from firmware 1017")
                 .count(),
@@ -7705,7 +7715,7 @@ mod tests {
         assert!(done[0].starts_with("notify Warning stays from device-settings"));
         assert!(done[0].contains("came up with other settings than profile 1"));
         assert!(done[0].contains("With them Pump can run at 0 %, below the 30 %"));
-        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        let log = fs::read_to_string(f.session.folders.events.join("events.log")).unwrap();
         assert!(log.contains("The OCTO started again (start 4192)"), "{log}");
         assert!(
             log.contains("[Warning] The OCTO restarted and came up"),
@@ -7823,7 +7833,7 @@ mod tests {
         assert_eq!(notice_in(&outcome.broadcast), Some(None));
         assert_eq!(f.port.log.len(), writes);
         assert_eq!(f.port.settings, older);
-        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        let log = fs::read_to_string(f.session.folders.events.join("events.log")).unwrap();
         assert!(log.contains("keeps the settings it has"), "{log}");
         let outcome = handle(
             &mut f,
@@ -7848,7 +7858,7 @@ mod tests {
             sample_report(&mut f, 1, &before_restart());
             f.port.settings = older.clone();
             let events = sample_change(&mut f, 2, &after_restart());
-            let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+            let log = fs::read_to_string(f.session.folders.events.join("events.log")).unwrap();
             assert!(log.contains("came up with other settings"), "{log}");
             assert_eq!(notice_in(&f.session.snapshot()), Some(None), "{choice:?}");
             let done = f.done.borrow().clone();
@@ -7905,7 +7915,7 @@ mod tests {
         assert!(f.port.log.len() > writes);
         assert_eq!(f.port.log[writes], "write settings");
         assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
-        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        let log = fs::read_to_string(f.session.folders.events.join("events.log")).unwrap();
         assert!(log.contains("firmware changed from 1020 to 1021"), "{log}");
         assert!(
             log.contains("Its firmware changed from 1020 to 1021."),
@@ -7946,7 +7956,7 @@ mod tests {
         assert_eq!(f.port.log, ["save"]);
         let events = sample_report(&mut f, 3, &later(&after_restart(), 1, Some(put_back)));
         assert_eq!(notice_in(&events), None);
-        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        let log = fs::read_to_string(f.session.folders.events.join("events.log")).unwrap();
         assert!(!log.contains("they are those of profile"), "{log}");
         assert_eq!(
             f.done.borrow().len(),
@@ -7992,7 +8002,7 @@ mod tests {
         assert_eq!(f.port.log.len(), log);
         assert_eq!(f.port.overrides.len(), overrides);
         assert_eq!(f.port.sent.len(), sent + 1);
-        let events = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        let events = fs::read_to_string(f.session.folders.events.join("events.log")).unwrap();
         assert!(
             events.contains("Reading the OCTO's settings and names failed"),
             "{events}"
@@ -8029,7 +8039,7 @@ mod tests {
                 assert!(notice_in(&events).flatten().is_some(), "the user is asked");
             }
         }
-        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        let log = fs::read_to_string(f.session.folders.events.join("events.log")).unwrap();
         assert_eq!(log.matches("Profile 1 was put back").count(), 3, "{log}");
         assert!(log.contains("again and again"), "{log}");
 
@@ -8052,7 +8062,7 @@ mod tests {
             assert!(notice_in(&events).flatten().is_some(), "round {round}");
             assert!(f.session.changed_notice().is_some(), "round {round}");
         }
-        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        let log = fs::read_to_string(f.session.folders.events.join("events.log")).unwrap();
         assert_eq!(log.matches("Profile 1 was put back").count(), 3, "{log}");
     }
 
@@ -8063,12 +8073,12 @@ mod tests {
         let same = later(&after_restart(), 0, Some(0x3FF8));
         let events = sample_change(&mut f, 2, &same);
         assert_eq!(notice_in(&events), None);
-        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        let log = fs::read_to_string(f.session.folders.events.join("events.log")).unwrap();
         assert!(log.contains("The OCTO started again (start 4192)"), "{log}");
         let events = sample_change(&mut f, 3, &later(&same, 2, Some(0x1234)));
         assert_eq!(notice_in(&events), None);
         assert!(f.done.borrow().is_empty());
-        let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+        let log = fs::read_to_string(f.session.folders.events.join("events.log")).unwrap();
         assert!(log.contains("they are those of profile 1"), "{log}");
     }
 
@@ -8157,7 +8167,7 @@ mod tests {
     }
 
     fn told(f: &Fixture) -> usize {
-        fs::read_to_string(f.session.data_dir.join("events.log"))
+        fs::read_to_string(f.session.folders.events.join("events.log"))
             .unwrap_or_default()
             .matches("Something other than Coldplate")
             .count()
@@ -8183,7 +8193,7 @@ mod tests {
             let writes = f.port.log.len();
             let events = written_elsewhere(&mut f, 4, 1200);
             assert_eq!(told(&f), 1, "{choice:?}");
-            let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+            let log = fs::read_to_string(f.session.folders.events.join("events.log")).unwrap();
             match choice {
                 RestartChoice::PutBack => {
                     assert_eq!(f.port.log.len(), writes + 1);
@@ -8200,7 +8210,8 @@ mod tests {
                     written_elsewhere(&mut f, 7, 1400);
                     assert_eq!(f.port.settings, put_back, "put back again");
                     assert_eq!(told(&f), 2);
-                    let log = fs::read_to_string(f.session.data_dir.join("events.log")).unwrap();
+                    let log =
+                        fs::read_to_string(f.session.folders.events.join("events.log")).unwrap();
                     assert_eq!(log.matches("Profile 1 was put back").count(), 2, "{log}");
                     assert!(!log.contains("they are those of profile"), "{log}");
                     continue;
@@ -8246,7 +8257,7 @@ mod tests {
         let mut session = Session::new(
             Config::default(),
             Some(f.config_path.clone()),
-            f.session.data_dir.clone(),
+            f.session.folders.clone(),
             Vec::new(),
             Box::new(FakeDoer::default()),
         );
@@ -8276,7 +8287,7 @@ mod tests {
         let mut again = Session::new(
             Config::default(),
             Some(f.config_path.clone()),
-            f.session.data_dir.clone(),
+            f.session.folders.clone(),
             Vec::new(),
             Box::new(FakeDoer::default()),
         );

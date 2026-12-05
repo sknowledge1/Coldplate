@@ -11,6 +11,7 @@ use coldplate_engine::effects::{Delivery, Doer, Errand, Mail, Message, Note};
 use coldplate_engine::play::Clock;
 use coldplate_engine::session::{Port, Session};
 use coldplate_engine::web::{self, Asking, Web};
+use coldplate_ipc::folders::Folders;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
 use coldplate_ipc::i18n::tr;
 use coldplate_ipc::{
@@ -651,7 +652,7 @@ impl Device {
         let mut session = Session::new(
             config,
             Some(folder.join("config").join("engine.toml")),
-            folder.join("data"),
+            Folders::apart(&folder.join("config"), &folder.join("data"), &folder),
             host_sensors(),
             Box::new(Quiet::default()),
         );

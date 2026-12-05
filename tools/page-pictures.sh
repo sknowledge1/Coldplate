@@ -27,6 +27,7 @@ for page in $pages; do
         file="$out/$page-$design.png"
         if ! env XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" \
             XDG_STATE_HOME="$work/state" XDG_CACHE_HOME="$work/cache" \
+            COLDPLATE_FOLDER="$work/coldplate" \
             timeout 120 "$bin" --demo --snapshot "$file" --page "$page" --design "$design" \
             2> "$work/stderr" || [ ! -s "$file" ]; then
             echo "FAILED: $page, $design" >&2

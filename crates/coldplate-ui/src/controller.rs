@@ -21,6 +21,7 @@ use std::rc::Rc;
 
 use coldplate_engine::events::{Category, EventLog};
 use coldplate_engine::{curve, fans, guard};
+use coldplate_ipc::folders::Folders;
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf, trn};
 use coldplate_ipc::values::{self, NO_VALUE, ValueInfo};
 pub use coldplate_ipc::values::{host_text, measured_text};
@@ -56,30 +57,16 @@ struct Moment {
     host: Vec<Option<i64>>,
 }
 
-pub fn base_folder(key: &str, fallback: &str) -> Option<PathBuf> {
-    let home = PathBuf::from(std::env::var_os("HOME")?);
-    Some(
-        std::env::var_os(key)
-            .map(PathBuf::from)
-            .filter(|path| path.is_absolute())
-            .unwrap_or_else(|| home.join(fallback)),
-    )
-}
-
 // The sandbox's own XDG folders are not the ones the desktop reads.
 pub fn host_folder(key: &str, fallback: &str) -> Option<PathBuf> {
     if std::env::var_os("FLATPAK_ID").is_some() {
         return Some(PathBuf::from(std::env::var_os("HOME")?).join(fallback));
     }
-    base_folder(key, fallback)
+    coldplate_ipc::folders::base(key, fallback)
 }
 
 pub fn config_folder() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))?;
-    Some(base.join("coldplate"))
+    Some(Folders::current()?.settings)
 }
 
 #[derive(Debug, Clone, Default)]
@@ -88,8 +75,10 @@ pub struct Installation {
     pub config: String,
     pub data: String,
     pub events: Option<PathBuf>,
+    pub exports: Option<PathBuf>,
     pub login: Option<PathBuf>,
     pub screenshots: Option<PathBuf>,
+    pub own_screenshots: Option<PathBuf>,
 }
 
 enum Awaiting {
@@ -179,6 +168,8 @@ pub struct Controller {
     unlisted: Vec<ValueInfo>,
     conversions: HashMap<String, (f64, f64)>,
     events_folder: Option<PathBuf>,
+    exports_folder: Option<PathBuf>,
+    own_screenshots: Option<PathBuf>,
     event_log_shown: Option<Category>,
     login_folder: Option<PathBuf>,
     login_portal: Option<Box<dyn Fn(bool)>>,
@@ -316,6 +307,8 @@ impl Controller {
             unlisted: Vec::new(),
             conversions: HashMap::new(),
             events_folder: None,
+            exports_folder: None,
+            own_screenshots: None,
             event_log_shown: None,
             login_folder: None,
             login_portal: None,
