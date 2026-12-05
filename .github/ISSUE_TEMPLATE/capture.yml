@@ -1,0 +1,58 @@
+name: Capture wanted
+description: Answer a "Capture wanted" request with what your device printed
+title: "Capture for #<request>"
+labels: ["capture"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Each request says which commands to run and what to post.
+        Its commands only read, unless a step says otherwise. Never add `--with-serial`.
+  - type: input
+    id: request
+    attributes:
+      label: Request
+      description: The link or number of the issue you answer
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and firmware
+      description: The device's name and firmware version, as the request asks for it. Leave the serial number out.
+    validations:
+      required: true
+  - type: textarea
+    id: commands
+    attributes:
+      label: Commands you ran
+      description: |
+        In the order you ran them, and the Coldplate version and package.
+        From the Flatpak, a command starts with `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate`.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What the commands printed
+      description: |
+        Only the lines the request asks for. `probe` and `record` leave the serial number out.
+        Where the request names the bytes that hold it, set them to `00`. Attach no `dump` files: they hold it.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: shown
+    attributes:
+      label: What the manufacturer's software showed
+      description: Only if the request asks for it. The values and where you read them.
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Before you post
+      options:
+        - label: Nothing was written to the device, except a step the request asks for
+          required: true
+        - label: What I post holds no serial number, and no file of the manufacturer's software is attached
+          required: true
