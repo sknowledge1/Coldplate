@@ -122,12 +122,10 @@ impl ImportedSensor {
         }
         if self.differing > 0 {
             remarks.push(trn(
-                "{n} block, a low pass over 2 s or less or a trend over exactly 2 s, works out \
-                 its result differently in the Windows software and was left out; inputs wired \
-                 to it get no value",
-                "{n} blocks, low passes over 2 s or less or trends over exactly 2 s, work out \
-                 their result differently in the Windows software and were left out; inputs \
-                 wired to them get no value",
+                "{n} block, a low pass over 2 s or less or a trend over exactly 2 s, is kept, \
+                 but Coldplate works out its result differently from the Windows software",
+                "{n} blocks, low passes over 2 s or less or trends over exactly 2 s, are kept, \
+                 but Coldplate works out their results differently from the Windows software",
                 self.differing,
                 &[],
             ));
@@ -445,12 +443,12 @@ pub fn import(
         let index = imported.sensor.graph.blocks.len();
         let parameters = Parameters::of(node);
         let mut kind = match kind_of(element, &parameters) {
-            Some((kind, false)) => kind,
-            found => {
-                match found {
-                    Some(_) => imported.differing += 1,
-                    None => imported.left_out += 1,
-                }
+            Some((kind, differs)) => {
+                imported.differing += usize::from(differs);
+                kind
+            }
+            None => {
+                imported.left_out += 1;
                 let mut feeds = false;
                 for (id, _, output) in pins(node) {
                     feeds |= output;
