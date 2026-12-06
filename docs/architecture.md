@@ -179,6 +179,8 @@ AppImage file. Otherwise it is the `coldplate` beside `coldplated`.
 `org.kde.StatusNotifierWatcher`, at subscription and on every change.
 Without one, Settings says so and a notice says so once. Where
 `XDG_CURRENT_DESKTOP` names GNOME, it names the GNOME extension to install.
+GNOME lists only the Flatpak as a background app, so only the Flatpak's
+text points there; the others point to Stop on the Service page.
 
 **The stop button.** GNOME lists a Flatpak without an open window as a
 background app, with a stop button. KDE Plasma does so only while the

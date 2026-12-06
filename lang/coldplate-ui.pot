@@ -3049,6 +3049,10 @@ msgstr ""
 msgid "GNOME shows no tray icons. Coldplate keeps controlling the fans and is listed under Background Apps in the quick settings, where it can also be stopped. For a tray icon, install the extension \"AppIndicator and KStatusNotifierItem Support\" from extensions.gnome.org or your distribution's packages, then log out and in again."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "GNOME shows no tray icons. Coldplate keeps controlling the fans in the background. The Service page shows whether the service runs, and its Stop button ends it. For a tray icon, install the extension \"AppIndicator and KStatusNotifierItem Support\" from extensions.gnome.org or your distribution's packages, then log out and in again."
+msgstr ""
+
 #. a value of a graphics card: the temperature or the load of its chip
 #: crates/coldplate-engine/src/host.rs
 msgid "GPU Core"
@@ -7780,6 +7784,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The wait holds for the window only. For fan control and the tray icon without the window, switch on \"Start the service when I log in\" on the Service page: the service starts at once and then waits its own start delay, set there."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "The wait holds for the window only. For fan control without the window, switch on \"Start the service when I log in\" on the Service page: the service starts at once and then waits its own start delay, set there."
 msgstr ""
 
 #. a line of the event log; {0} says what went wrong
