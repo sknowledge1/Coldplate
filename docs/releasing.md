@@ -7,13 +7,14 @@ A release needs the private release key, so only its holder can make one.
 | Translations | The pass in [translating.md](translating.md#the-translation-pass), until `tools/extract-texts.py --check --sync --lint --complete all` passes |
 | Version | `version` in `Cargo.toml`. `tools/dev cargo update --workspace --offline` brings `Cargo.lock` in step, and `tools/third-party-notices.sh` the notices. `fuzz/Cargo.lock` names the crates' version too |
 | Texts | An entry in `CHANGELOG.md`, a `<release>` in `packaging/*.metainfo.xml`, and the version in the download links and under Install in `README.md` |
-| Tag | `v` and the version, such as `v0.4.0`, on the commit on `main` that holds all of the above. A tag cannot be moved or deleted afterwards |
-| Build | From a clean checkout of the tag, so the AppImage has the bytes the Reproduce workflow builds again |
+| Build | From a clean checkout of the commit on `main` that holds all of the above. The AppImage's bytes follow from the commit, not from the tag, so the Reproduce workflow builds them again |
+| Tag | `v` and the version, such as `v0.4.0`, on that commit, once both packages are built and signed. A tag cannot be moved or deleted afterwards |
 
 ```sh
 tools/build-appimage.sh
 tools/build-flatpak.sh
 tools/sign-release.sh               # asks for the key's password
+git tag -a vVERSION -m "Coldplate VERSION" && git push origin vVERSION
 python3 tools/release-notes.py VERSION > dist/notes.md
 ```
 
