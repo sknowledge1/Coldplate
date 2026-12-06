@@ -6224,9 +6224,9 @@ msgstr ""
 msgid "Sent: output{0} follows the aquaero's own settings again."
 msgstr ""
 
-#. printed by coldplatectl; {0} is an output's number, {1} a percentage
+#. printed by coldplatectl; {0} is an output's number, {1} a percentage; the command in backticks stays as it is
 #: crates/coldplatectl/src/aquaero.rs
-msgid "Sent: output{0} runs at {1} % until `coldplatectl aquaero speed {0} auto`. Whether the aquaero keeps this after a restart or power loss is not known."
+msgid "Sent: output{0} runs at {1} % until `coldplatectl aquaero speed --unrecorded {0} auto`. Whether the aquaero keeps this after a restart or power loss is not known."
 msgstr ""
 
 #: crates/coldplate-ui/src/logchart.rs
