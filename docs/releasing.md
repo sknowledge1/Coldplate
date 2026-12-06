@@ -32,3 +32,14 @@ before the build. From the version after 0.2.0, the updater refuses a
 release without a valid signature. The signature names the version, so it
 fits only that release. The private key stays off GitHub, in
 `internal_use/release/`; `packaging/release-key.pub` is its public half.
+
+## A defect found on the day
+
+A review before a release can find a defect that blocks it.
+
+| When | What |
+|---|---|
+| Before any fix starts | The owner chooses: fix it first, ship with it listed, or hold the change back. Each choice comes with the time it is expected to take |
+| When the fixes start | Every defect starts at once, each on its own branch from `main`. None is stacked on another |
+| When a fix is ready | Its pull request opens at once. It waits for no other fix |
+| A trial of what the code writes | It changes in the same step as that code. It fails at once on a form it does not know |
