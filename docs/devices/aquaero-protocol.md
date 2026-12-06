@@ -1,8 +1,8 @@
 # aquaero USB protocol
 
 How an aquaero 5 or 6 (USB ID `0c70:f001`) takes settings over USB.
-Coldplate has read one aquaero 6 PRO, firmware 2009, in issue #13, and
-written to none. The other facts come from these projects, named in the
+Coldplate has read two aquaero 6 PRO, and written to neither: firmware
+2009 in issue #13 and firmware 2104 in issue #144. The other facts come from these projects, named in the
 "Source" columns below:
 
 | Source | Project | What it covers |
@@ -14,8 +14,9 @@ written to none. The other facts come from these projects, named in the
 | pyaquaero | pyaquaero (Eli Skeggs) | direct speed command, used on an aquaero 6 XT |
 | aquacontrol | [aquacontrol](https://github.com/raffaele-90/aquacontrol), commit `2299824`, and its issue #3 | PWM/DC switch, used on an aquaero 6 LT and 5 LT, firmware 2104 |
 
-Evidence levels: **seen** means read from the aquaero in issue #13, which
-had a poweradjust 3 on aquabus. **reported** means from those projects
+Evidence levels: **seen** means read from one of those two, or shown by
+the manufacturer's software in issue #144. Issue #13's had a poweradjust 3
+on aquabus, issue #144's a QUADRO. **reported** means from those projects
 only. Numbers are big-endian; offsets count from the report ID.
 
 ## Interfaces
@@ -42,13 +43,14 @@ with no sensor.
 
 | Offset | Field | Source |
 |---|---|---|
-| `0x05` | structure version: 1200 on firmware 2007 to 2104 | pyquaero, hwmon captures; 1200 in issue #13 (**seen**) |
-| `0x0B` | firmware version | kernel, pyquaero; 2009 in issue #13 (**seen**) |
-| `0x0D` | bootloader version: 102 on hardware 5600 and 200 on hardware 6000 in hwmon issue 68. Issue #13's aquaero 6 reads 102, so it does not tell an aquaero 5 from a 6 | hwmon, pyquaero (**reported**); 102 in issue #13 (**seen**) |
-| `0x0F` | hardware version: 5600 aquaero 5, 6000 aquaero 6 | hwmon, pyquaero; 6000 in issue #13 (**seen**) |
+| `0x05` | structure version: 1200 on firmware 2007 to 2104 | pyquaero, hwmon captures; 1200 in issues #13 and #144 (**seen**) |
+| `0x0B` | firmware version | kernel, pyquaero; 2009 in issue #13, 2104 in issue #144 (**seen**) |
+| `0x0D` | bootloader version: 102 on hardware 5600 and 200 on hardware 6000 in hwmon issue 68. Issue #13's aquaero 6 reads 102 and issue #144's 200, so it does not tell an aquaero 5 from a 6 | hwmon, pyquaero (**reported**); 102 in issue #13, 200 in issue #144 (**seen**) |
+| `0x0F` | hardware version: 5600 aquaero 5, 6000 aquaero 6 | hwmon, pyquaero; 6000 in issues #13 and #144 (**seen**) |
 | `0x65 + 2(n-1)`, n 1 to 8 | temperature input n; the kernel's "Sensor n" | kernel; input 1 in issue #13 (**seen**) |
+| `0x65 + 2(n-1)`, n 9 to 12 | temperature sensor n; in issue #144, the QUADRO's sensors 1 to 4 ([devices on aquabus](#devices-on-aquabus)) | issue #144 (**seen**) |
 | `0x85 + 2(n-1)`, n 1 to 8 | software sensor n, a value the computer sends; the kernel's "Virtual sensor n". Unfed, it reads its fallback from settings `0x177` | kernel, pyquaero; issue #13 (**seen**) |
-| `0x95 + 2(n-1)`, n 1 to 4 | virtual sensor n, a value the aquaero calculates from other sensors; the kernel's "Calc. virtual sensor n" | kernel, hwmon (PR 56); all `7FFF` in issue #13 (**seen**) |
+| `0x95 + 2(n-1)`, n 1 to 4 | virtual sensor n, a value the aquaero calculates from other sensors; the kernel's "Calc. virtual sensor n" | kernel, hwmon (PR 56); all `7FFF` in issue #13; 1 read -28.81 °C in issue #144 (**seen**) |
 | `0x9D + 2(n-1)`, n 1 to 16 | aquabus sensor n, a temperature from a device on aquabus. In PR 77 they matched a D5 NEXT's and a high flow NEXT's temperatures read over USB, on an aquaero 6 LT | hwmon (PR 77); all `7FFF` in issue #13 (**seen**) |
 | `0xBD + 2(n-1)`, n 1 to 12 | fan amplifier temperature n | pyquaero |
 | `0xBD` to `0xC3` | hwmon reads 20 aquabus sensors from `0x9D`, so its "Aquabus sensor 17" to "20" are fan amplifier temperatures 1 to 4. Its pattern file `aquaero5_sensors.hexpat` has `temp_fan_amp[4]` at `0xBD`; its branch `aquaero-fan-vrm-temp` names them "Fan VRM" | hwmon |
@@ -58,9 +60,9 @@ with no sensor.
 | `0xFB` | flow 2 is flow sensor 2: 0 while its input is off (settings `0x20B`). The kernel driver shows it as `fan6_input` "Flow sensor 2 [dL/h]", as sent | kernel; issue #13 (**seen**) |
 | `0x101` | flow 5: in issue #13, the poweradjust's flow sensor | issue #13 (**seen**) |
 | `0x167 + 12(n-1)`, n 1 to 12 | fan n: speed in rpm (`FFFF` with no fan), output 0.01 %, 0.01 V, mA, 0.01 W | kernel (fans 1 to 4), pyquaero; fans 1 to 4 and 7 in issue #13 (**seen**) |
-| `0x171 + 12(n-1)`, n 1 to 12 | fan n's torque, signed, 0.01 Ncm as on the OCTO: power / (rpm × 2π / 60). In issue #13 that formula gives the value to within 1 in every fan record | hwmon, pyquaero (**reported**); issue #13 (**seen**) |
+| `0x171 + 12(n-1)`, n 1 to 12 | fan n's torque, signed, 0.01 Ncm as on the OCTO: power / (rpm × 2π / 60). In issues #13 and #144 that formula gives the value to within 1 in every fan record | hwmon, pyquaero (**reported**); issues #13 and #144 (**seen**) |
 | fans 2 to 4 in issue #13 | current, power and torque read 0; fans 1 and 7 sent all three. Output 2 drove a 90 mm fan in DC mode, outputs 3 and 4 pumps in PWM mode | issue #13 (**seen**) |
-| an output whose load takes its power elsewhere, such as a pump on the power supply that takes only the PWM signal and gives its speed | reads 0 A and 0 W, as outputs 3 and 4 did in issue #13. So 0 A beside a speed can be true or a missing reading | issue #13 (**seen**) |
+| an output whose load takes its power elsewhere, such as a pump on the power supply that takes only the PWM signal and gives its speed | reads 0 A and 0 W, as outputs 3 and 4 did in issue #13, and outputs 1 and 2, named as pumps, in issue #144. So 0 A beside a speed can be true or a missing reading | issues #13 and #144 (**seen**) |
 | aquaero 5 LT, firmware 2104 | reads 0 A and 0 W on every fan while voltage and speed are right (hwmon issue 16); hwmon issue 78 tracks it and is open | hwmon (**reported**) |
 | `0x1AF` | fan 7: in issue #13, the poweradjust's fan | issue #13 (**seen**) |
 | `0x1F7 + 8(n-1)`, n 1 to 6 | aquabus pump n: status byte, mode byte, speed in rpm, 0.01 V, mA | pyquaero (**reported**) |
@@ -74,7 +76,7 @@ with no sensor.
 | Firmware | Length | Source |
 |---|---|---|
 | 2007 to 2099 | 871 bytes | pyquaero; 2009 in issue #13 (**seen**) |
-| 2100 and later | 903 bytes. In the firmware 2104 captures, each offset above holds a plausible value. Bytes 871 to 902 read 0 but `0x380`, which reads `01` | pyquaero; hwmon captures of an aquaero 5 and 6, firmware 2104 |
+| 2100 and later | 903 bytes. In the firmware 2104 captures and issue #144, each offset above holds a plausible value. Bytes 871 to 902 read 0 but `0x380`, which reads `01` | pyquaero; hwmon captures of an aquaero 5 and 6, firmware 2104; 2104 in issue #144 (**seen**) |
 
 | Older firmware | Source |
 |---|---|
@@ -99,10 +101,15 @@ Coldplate neither reads nor writes names.
 ## Settings report `0x0B`
 
 A feature report of 2707 bytes, report ID included, with no checksum
-(kernel, hwmon, pyquaero). Issue #13 read 2707 bytes, as its firmware 2009
-report descriptor gives. aquacontrol reads and writes only the first 1025
-bytes. That works on firmware 2104 per its author and issue #3. The rest
-of the report is then never written.
+(kernel, hwmon, pyquaero). aquacontrol reads and writes only the first
+1025 bytes. That works on firmware 2104 per its author and issue #3. The
+rest of the report is then never written.
+
+| Seen | Source |
+|---|---|
+| 2707 bytes on firmware 2009, as the report descriptor gives | issue #13 (**seen**) |
+| 2707 bytes on firmware 2104; 0.4.0's `aquaero get` found the descriptor giving that length | issue #144 (**seen**) |
+| Two reads minutes apart were the same byte for byte | issue #144 (**seen**) |
 
 | Offset | Field | Source |
 |---|---|---|
@@ -115,14 +122,14 @@ of the report is then never written.
 
 | In a fan block | Field | Source |
 |---|---|---|
-| `+0x00`, `+0x02` | minimum and maximum speed, rpm | pyquaero, hwmon |
-| `+0x04`, `+0x06` | minimum and maximum power, 0.01 % | kernel, pyquaero; issue #13 (**seen**) |
-| `+0x08`, `+0x0A` | start boost power, 0.01 %, and its duration | pyquaero |
+| `+0x00`, `+0x02` | minimum and maximum speed, rpm | pyquaero, hwmon; issue #144 (**seen**) |
+| `+0x04`, `+0x06` | minimum and maximum power, 0.01 % | kernel, pyquaero; issues #13 and #144 (**seen**) |
+| `+0x08`, `+0x0A` | start boost power, 0.01 %, and its duration in seconds | pyquaero; 100 % and 2 s in issue #144 (**seen**) |
 | `+0x0C` | pulses per revolution | pyquaero |
-| `+0x0E` | flags: hold minimum power `0x01`, fuse `0x02`, start boost `0x04` | pyquaero, aerotools |
+| `+0x0E` | flags: hold minimum power `0x01`, fuse `0x02`, start boost `0x04` | pyquaero, aerotools; in issue #144, hold minimum power and start boost matched the software on outputs 1 to 4, and the fuse bit was clear with its switch off (**seen**) |
 | `+0x0F` | output mode, below | below |
 | `+0x10` | controller ([below](#controllers-and-presets)) | kernel, pyquaero; issue #13 (**seen**) |
-| `+0x12` | fuse | pyquaero |
+| `+0x12` | fuse, mA | pyquaero; 1000 shown as 1.00 A in issue #144 (**seen**) |
 
 The output mode byte of outputs 1 to 4:
 
@@ -133,14 +140,15 @@ The output mode byte of outputs 1 to 4:
 | 3 | 579 (`0x243`) |
 | 4 | 599 (`0x257`) |
 
-| Bit | Meaning | Source |
+| Value | The manufacturer's software shows | Source |
 |---|---|---|
-| 1 (`0x02`) | PWM; clear for DC | aquacontrol, hwmon |
-| 0 (`0x01`) | regulates speed (rpm) instead of power | pyquaero, aerotools |
+| `0x00` | "Power controlled" | hwmon, aquacontrol; output 4 in issue #144 (**seen**) |
+| `0x01` | "Speed controlled" | hwmon; the label is shown in issue #144, where no output read `0x01`; pyquaero and aerotools read bit 0 as speed |
+| `0x02` | "PWM controlled" | hwmon, aquacontrol; outputs 1 to 3 in issue #144 (**seen**) |
 
-The sources read the byte two ways. pyquaero and aerotools read bit 0
-alone. hwmon reads a number: 0 power, 1 speed, 2 PWM. Both agree on 0, 1
-and 2. aquacontrol writes the whole byte: `0x02` for PWM, `0x00` for DC.
+The software offers the three as one choice, never speed with PWM. That
+fits hwmon's number and pyquaero's bit 0 alike; they differ only on
+`0x03`. aquacontrol writes `0x02` for PWM and `0x00` for DC.
 
 | Model | Outputs that take PWM | Source |
 |---|---|---|
@@ -159,7 +167,7 @@ and 2. aquacontrol writes the whole byte: `0x02` for PWM, `0x00` for DC.
 | Controller `0x5C + (n-1)` in a fan block is preset n | kernel; issue #13 (**seen**) |
 | PID controller n is `0x40 + (n-1)`, n 1 to 8; two-point n is `0x48 + (n-1)`, n 1 to 16; curve n is `0x58 + (n-1)`, n 1 to 4. The counts match the blocks below, so block n is taken to serve controller n | hwmon (**reported**) |
 | hwmon PR 91 backs the curve and two-point IDs: fan 1's `pwm1_enable` read 3, curve 1 (`0x58`). Fan 4's read 69 with a two-point controller attached: `0x48` less channel 3 | hwmon PR 91 (**reported**) |
-| Controller `FFFF`: the output follows no controller and runs at 100 % | hwmon PR 91: `pwm_enable` 0 writes `FFFF`, documented as 100 % (**reported**). Both hwmon captures hold `FFFF` in the eight 20-byte blocks after fan block 4. Fans 5 to 12 there have no fan and read 100.00 % |
+| Controller `FFFF`: the output follows no controller and runs at 100 % | hwmon PR 91: `pwm_enable` 0 writes `FFFF`, documented as 100 % (**reported**). Both hwmon captures hold `FFFF` in the eight 20-byte blocks after fan block 4. Fans 5 to 12 there have no fan and read 100.00 %. In issue #144, output 4 read 100.00 %, and the manufacturer's software warned that it runs at 100 % without a controller (**seen**) |
 | Two outputs can follow one controller: outputs 3 and 4 both on `0x5E` | issue #13 (**seen**) |
 | The kernel driver's `pwmN` reads preset N, not output N. In issue #13, `pwm4` followed preset 4, which drove the poweradjust's fan | kernel; issue #13 (**seen**) |
 | A write to `pwmN` sets preset N, points output N at it, and sets output N's minimum power to 0 % and maximum to 100 % | from the driver's source (`aqc_write`); not seen on a device |
@@ -220,7 +228,7 @@ speed lasts after a restart or power loss is **open**.
 |---|---|
 | a key other than `output1` to `output4`, such as `preset3` or `output1.min` | Coldplate has no recording of how the Windows software writes presets, limits, calibration or offsets |
 | a mode byte is not `0x00`, `0x01` or `0x02`, such as `0x03` | unknown meaning |
-| PWM is asked for on an output that regulates speed (`0x01`) | Coldplate knows no byte for PWM with speed regulation |
+| PWM is asked for on an output that regulates speed (`0x01`) | the manufacturer's software offers speed and PWM control only as two different choices |
 | PWM is asked for on outputs 1 to 3 of an aquaero 5 | it has PWM on output 4 only |
 | an output goes from PWM to DC without `--force` | a pump or fan that needs PWM can stop |
 
@@ -245,6 +253,22 @@ An aquaero 5 LT on firmware 2104, changed from Linux:
 | The aquaero does not fall back to its earlier settings when aquacontrol quits | **reported** |
 | Virtual sensors are lost after standby power is cut | **reported** |
 
+## Compared with the manufacturer's software (issue #144)
+
+| Shown, at another time than the reads | Read |
+|---|---|
+| Outputs 1 and 2 follow presets at 100 %, output 3 a "set point controller" with target 8.0 °C | controllers `0x5C` and `0x5D`, presets 1 and 2 at 100.00 %, and `0x40` |
+| Outputs 1 and 2 are named as pumps and read 0.00 A | 0 mA and 0 W in their fan records |
+| The set point controller's data source read 8.1 °C; output 3 ran at 20 % | PID controller 1's block (settings `0x59C`) read source `0x0010` and target 800 (8.00 °C) ([not known](#not-known)). Output 3 ran at 100 % under Linux |
+
+## Devices on aquabus
+
+| Fact | Source |
+|---|---|
+| A QUADRO's settings byte `0x03` read 28. A software panel named "aquabus", likely the QUADRO's own, showed "QUADRO 1, bus address: 28" chosen and "QUADRO 2, bus address: 29" offered. The aquaero's list of connected aquabus devices showed "QUADRO 1, Bus address: 50..53" | issue #144 (**seen**) |
+| That list said what the QUADRO gives the aquaero: temperature sensors 1 to 4 as 9 to 12, flow sensor 1 as flow 3 (`0xFD`), fans 1 to 4 as fans 5 to 8 | issue #144 (**seen**) |
+| The aquaero's fans 5 to 8 read what the QUADRO's fans 1 to 4 read in issue #142; its temperatures 11 and 12 were within 0.3 °C of the QUADRO's 3 and 4. Flow 3 read 0, as the QUADRO's flow did ([QUADRO](quadro-protocol.md)) | issues #142 and #144 (**seen**) |
+
 ## Not known
 
 | What | Status |
@@ -253,7 +277,8 @@ An aquaero 5 LT on firmware 2104, changed from Linux:
 | Whether report `0x06` with `02` is a save | **open** |
 | Whether mode byte `0x03` exists, and what it does | **open**: no source shows it |
 | What the speed command does on an output that regulates speed (`0x01`) | **open** |
-| Whether a poweradjust's flow and fan slots follow its aquabus number | **open** |
+| Whether a device's slots follow its aquabus address, and what "50..53" counts | **open** |
+| What controller source `0x0010` is. If it is software sensor 1, fed only by the manufacturer's software, Linux saw its 50.00 °C fallback | **open** |
 | Whether flow sensor 2 can count pulses from the aquabus's low pin; the manual says so, issue #13 saw nothing | **open** |
 | Settings `0x03` to `0x06`: `0x05` and `0x06` changed when the Windows software saved in issue #13. A time stamp fits | **open** |
 | Whether settings `0x27` is the display's or the keys' brightness, 0.01 %: 2268 (22.68 %) in issue #13. pyquaero calls it the keys' | **open** |
