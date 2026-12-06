@@ -191,6 +191,7 @@ speed lasts after a restart or power loss is **open**.
 
 | `set` also refuses when | Why |
 |---|---|
+| a key other than `output1` to `output4`, such as `preset3` or `output1.min` | Coldplate has no recording of how the Windows software writes presets, limits, calibration or offsets |
 | a mode byte is not `0x00`, `0x01` or `0x02`, such as `0x03` | unknown meaning |
 | PWM is asked for on an output that regulates speed (`0x01`) | Coldplate knows no byte for PWM with speed regulation |
 | PWM is asked for on outputs 1 to 3 of an aquaero 5 | it has PWM on output 4 only |

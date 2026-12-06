@@ -470,7 +470,20 @@ fn parse_changes(changes: &[String]) -> Result<Vec<(usize, OutputMode)>, Box<dyn
             )
         };
         let (key, value) = change.split_once('=').ok_or_else(invalid)?;
-        let index = output_index(key.strip_prefix("output").unwrap_or("")).ok_or_else(|| {
+        let number = key.strip_prefix("output").unwrap_or("");
+        let mistyped_output = key.to_ascii_lowercase().starts_with("output") && !key.contains('.');
+        if !key.is_empty()
+            && !mistyped_output
+            && (number.is_empty() || !number.bytes().all(|b| b.is_ascii_digit()))
+        {
+            // i18n: error; {0} is what was typed, such as preset3; `aquaero set` is a command; output1, output4, PWM and DC are typed as written
+            return Err(trf(
+                "{0} cannot be set: `aquaero set` only switches output1 to output4 between PWM and DC. Coldplate has no recording of how the Windows software writes presets, power limits, calibration or offsets. Nothing was written",
+                &[&key],
+            )
+            .into());
+        }
+        let index = output_index(number).ok_or_else(|| {
             // i18n: error; {0} is what was typed; output1 and output4 are typed as written
             trf(
                 "there is no {0}: the aquaero has output1 to output4",

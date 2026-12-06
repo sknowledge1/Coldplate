@@ -10040,6 +10040,11 @@ msgstr ""
 msgid "{0} cannot be set to {1}"
 msgstr ""
 
+#. error; {0} is what was typed, such as preset3; `aquaero set` is a command; output1, output4, PWM and DC are typed as written
+#: crates/coldplatectl/src/aquaero.rs
+msgid "{0} cannot be set: `aquaero set` only switches output1 to output4 between PWM and DC. Coldplate has no recording of how the Windows software writes presets, power limits, calibration or offsets. Nothing was written"
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "{0} cannot be the ID of a data log."
 msgstr ""
