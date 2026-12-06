@@ -242,6 +242,10 @@ enum StartPage {
     System,
     #[value(help = "The navigation in sort mode, as \"Edit menu order\" leaves it")]
     MenuOrder,
+    #[value(
+        help = "The page of the first device listed without pages of its own, once the service lists it"
+    )]
+    OtherDevice,
 }
 
 thread_local! {
@@ -888,6 +892,10 @@ fn main() -> Result<(), slint::PlatformError> {
         Some(StartPage::Profiles) => window.set_page(Page::Profiles),
         Some(StartPage::System) => window.set_page(Page::System),
         Some(StartPage::MenuOrder) => window.set_page(Page::Sorting),
+        Some(StartPage::OtherDevice) if cli.desktop.is_none() && cli.bench.is_none() => {
+            controller.borrow_mut().open_other_device_when_seen();
+        }
+        Some(StartPage::OtherDevice) => {}
         None => {}
     }
     if cli.demo_star_ask {
