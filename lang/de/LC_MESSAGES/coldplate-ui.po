@@ -561,6 +561,11 @@ msgstr "Alarmzustand"
 msgid "Alarm when the fan has power but no speed"
 msgstr "Alarm, wenn der Lüfter Leistung erhält, aber kein Drehzahlsignal liefert"
 
+#. printed by coldplatectl d5next status; {0} is a number in hexadecimal such as 0x00000200
+#: crates/coldplatectl/src/d5next.rs
+msgid "Alarm word at 0x8B: {0}. What its bits mean is not confirmed."
+msgstr "Alarmwort bei 0x8B: {0}. Was seine Bits bedeuten, ist nicht bestätigt."
+
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Alarms"
@@ -776,6 +781,11 @@ msgstr "Apr"
 #: crates/coldplate-ui/src/controller.rs
 msgid "April"
 msgstr "April"
+
+#. printed by coldplatectl aquaero status; aquabus is the name of a connection between devices; {0} is the sensor's number, {1} a temperature such as 27.50
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Aquabus sensor {0}: {1} °C"
+msgstr "Aquabus-Sensor {0}: {1} °C"
 
 #. how a chart finds the range of its value axis: from the values shown
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -1490,9 +1500,21 @@ msgstr "Coldplate ist auf das {0} eingestellt"
 msgid "Coldplate asks first when an alarm change, an import or a switch on the Profiles page would make the signal output act at once. A device profile that a global profile loads, or that is put back, is written all the same, and the event log names the alarms. Coldplate goes by the readings of now, not those at the next start. Try a new alarm with the cable off the mainboard first."
 msgstr "Coldplate fragt vorher nach, wenn eine Alarmänderung, ein Import oder ein Profilwechsel auf der Seite „Profile“ den Signalausgang sofort schalten würde. Ein Geräteprofil, das ein globales Profil lädt oder das zurückgeschrieben wird, wird trotzdem geschrieben, und das Ereignisprotokoll nennt die Alarme. Coldplate richtet sich nach den jetzigen Messwerten, nicht nach denen beim nächsten Start. Probieren Sie einen neuen Alarm zuerst aus, während das Kabel vom Mainboard abgezogen ist."
 
+#. a line of the event log, also shown on an aquaero's page; {0} says what went wrong
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Coldplate cannot read the aquaero's own sensors and fans: {0}. The kernel driver's readings of it are not affected."
+msgstr "Coldplate kann die eigenen Sensoren und Lüfter des aquaero nicht lesen: {0}. Die Messwerte, die der Kernel-Treiber von ihm liefert, sind davon nicht betroffen."
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Coldplate cannot send the sound or the screen this effect follows, so it does not set it up."
 msgstr "Coldplate kann den Ton oder den Bildschirm, dem dieser Effekt folgt, nicht senden und richtet ihn deshalb nicht ein."
+
+#. coldplatectl restore of an OCTO; {n} is a count of bytes. input-01.bin is a file name and stays as it is
+#: crates/coldplatectl/src/main.rs
+msgid "Coldplate cannot tell that this file is this OCTO's own dump: no input-01.bin beside it holds the serial number the device reports. {n} byte Coldplate does not know differs."
+msgid_plural "Coldplate cannot tell that this file is this OCTO's own dump: no input-01.bin beside it holds the serial number the device reports. {n} bytes Coldplate does not know differ."
+msgstr[0] "Coldplate kann nicht erkennen, dass diese Datei von diesem OCTO selbst stammt: Daneben liegt keine input-01.bin mit der Seriennummer, die das Gerät meldet. {n} Byte, das Coldplate nicht kennt, weicht ab."
+msgstr[1] "Coldplate kann nicht erkennen, dass diese Datei von diesem OCTO selbst stammt: Daneben liegt keine input-01.bin mit der Seriennummer, die das Gerät meldet. {n} Bytes, die Coldplate nicht kennt, weichen ab."
 
 #. coldplatectl quadro restore; {n} is a count of bytes. input-01.bin is a file name and stays as it is
 #: crates/coldplatectl/src/quadro.rs
@@ -1582,6 +1604,11 @@ msgstr "Coldplate ist auf das {0} eingestellt, daher liest coldplatectl aus dies
 msgid "Coldplate is set to use the {0}, so the service of this {1} does not start."
 msgstr "Coldplate ist auf das {0} eingestellt, daher startet der Dienst dieses {1}s nicht."
 
+#. on an aquaero's page, where its readings would be
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Coldplate is waiting for the aquaero's first status report."
+msgstr "Coldplate wartet auf den ersten Statusreport des aquaero."
+
 #. {0} is the missing folder, {1} a file
 #: crates/coldplate-ui/src/choice.rs
 msgid "Coldplate keeps its settings, profiles and logs in {0}, and that folder is not there. Nothing is changed and the device is left alone. Bring the folder back and start Coldplate again. To start without settings instead, delete {1} first."
@@ -1640,6 +1667,11 @@ msgstr "Coldplate-Benachrichtigung, {name}"
 #: crates/coldplate-engine/src/session.rs
 msgid "Coldplate only listens to the OCTO at {0}: {1}."
 msgstr "Coldplate hört dem OCTO an {0} nur zu: {1}."
+
+#. on an aquaero's page, where its readings would be
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Coldplate reads only one aquaero's own sensors and fans: those of the aquaero with the lowest serial number, which is another one."
+msgstr "Coldplate liest die eigenen Sensoren und Lüfter nur eines aquaero: die des aquaero mit der niedrigsten Seriennummer, und das ist ein anderer."
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate recognises this device. Its pages are still to be built."
@@ -2383,6 +2415,7 @@ msgid "Drive temperatures are read every second. The kernel's drivetemp document
 msgstr "Die Temperaturen der Laufwerke werden jede Sekunde gelesen. Laut der drivetemp-Dokumentation des Kernels können solche Lesezugriffe manche Festplatten daran hindern, in den Energiesparmodus zu wechseln."
 
 #: crates/coldplate-engine/src/host.rs
+#: crates/coldplate-ui/src/demo.rs
 msgid "Drives"
 msgstr "Laufwerke"
 
@@ -2731,6 +2764,16 @@ msgstr "Lüfter #{0}"
 msgid "Fan Setup"
 msgstr "Lüftereinrichtung"
 
+#. a value an aquaero measures; {0} is the number of its fan amplifier
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Fan amplifier temperature {0}"
+msgstr "Temperatur Lüfterendstufe {0}"
+
+#. printed by coldplatectl aquaero status; {0} is the slot's number, {1} a temperature such as 22.11
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Fan amplifier temperature {0}: {1} °C"
+msgstr "Temperatur Lüfterendstufe {0}: {1} °C"
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Fan and pump control for water-cooled computers"
 msgstr "Lüfter- und Pumpensteuerung für wassergekühlte Computer"
@@ -2763,9 +2806,42 @@ msgid "Fan programs running: {0}."
 msgstr "Laufende Lüfterprogramme: {0}."
 
 #. what a fan output is called while it has no name
+#. a row on an aquaero's page with a fan's speed, output, voltage, current and
+#. power consumption; {0} is the number of the fan
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-ui/src/controller/settings.rs
 msgid "Fan {0}"
 msgstr "Lüfter {0}"
+
+#. a value an aquaero measures; {0} is the number of its fan
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Fan {0} current"
+msgstr "Lüfter {0} Strom"
+
+#. a value an aquaero measures, in percent; {0} is the number of its fan
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Fan {0} output"
+msgstr "Lüfter {0} Leistung"
+
+#. a value an aquaero measures, in watts; {0} is the number of its fan
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Fan {0} power consumption"
+msgstr "Lüfter {0} Leistungsaufnahme"
+
+#. a value an aquaero measures; {0} is the number of its fan
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Fan {0} speed"
+msgstr "Lüfter {0} Drehzahl"
+
+#. a value an aquaero measures; {0} is the number of its fan
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Fan {0} voltage"
+msgstr "Lüfter {0} Spannung"
+
+#. printed by coldplatectl aquaero status; {0} is the fan's number, then its speed, output in %, voltage, current and power, such as 741, 38.32, 4.51, 0.232 and 1.04
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Fan {0}: {1} rpm, output {2} %, {3} V, {4} A, {5} W"
+msgstr "Lüfter {0}: {1} rpm, Leistung {2} %, {3} V, {4} A, {5} W"
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
@@ -2907,6 +2983,16 @@ msgstr "Durchfluss in"
 msgid "Flow received"
 msgstr "Empfangener Durchfluss"
 
+#. a value an aquaero measures; {0} is the number of its flow slot
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Flow {0}"
+msgstr "Durchfluss {0}"
+
+#. printed by coldplatectl aquaero status; {0} is the flow's number, {1} a flow such as 26.3, {2} the same in tenths, such as 263
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Flow {0}: {1} l/h ({2} dL/h)"
+msgstr "Durchfluss {0}: {1} l/h ({2} dL/h)"
+
 #. printed by coldplatectl d5next status; {0} is a flow such as 120.5
 #: crates/coldplatectl/src/d5next.rs
 msgid "Flow: {0} l/h"
@@ -2965,6 +3051,7 @@ msgstr "Für die Testzeit gibt der Block den Testwert statt seines echten Werts 
 
 #. coldplatectl restore without --apply, after the line that the file may not be the device's own dump. --apply and --unknown-bytes stay as they are
 #: crates/coldplatectl/src/highflow.rs
+#: crates/coldplatectl/src/main.rs
 #: crates/coldplatectl/src/quadro.rs
 msgid "For these bytes, --apply needs --unknown-bytes too."
 msgstr "Für diese Bytes braucht --apply zusätzlich --unknown-bytes."
@@ -2989,8 +3076,9 @@ msgstr "Alarme lassen sich nur einzeln vergessen."
 msgid "Forgetting this alarm switches it off for a moment."
 msgstr "Das Vergessen dieses Alarms schaltet ihn kurz aus."
 
-#. a sensor of the computer: what is free on a drive, in gigabytes
+#. a sensor of the computer: what is free on a drive, in gibibytes
 #: crates/coldplate-engine/src/host.rs
+#: crates/coldplate-ui/src/demo.rs
 msgid "Free Space"
 msgstr "Freier Speicherplatz"
 
@@ -3047,6 +3135,10 @@ msgstr "Funktionen"
 msgid "GNOME shows no tray icons. Coldplate keeps controlling the fans and is listed under Background Apps in the quick settings, where it can also be stopped. For a tray icon, install the extension \"AppIndicator and KStatusNotifierItem Support\" from extensions.gnome.org or your distribution's packages, then log out and in again."
 msgstr "GNOME zeigt keine Symbole im Systemabschnitt. Coldplate steuert die Lüfter weiter und steht in den Schnelleinstellungen unter „Hintergrund-Apps“, wo es sich auch beenden lässt. Für ein Symbol im Systemabschnitt installieren Sie die Erweiterung „AppIndicator and KStatusNotifierItem Support“ von extensions.gnome.org oder aus den Paketen Ihrer Distribution, melden sich dann ab und wieder an."
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "GNOME shows no tray icons. Coldplate keeps controlling the fans in the background. The Service page shows whether the service runs, and its Stop button ends it. For a tray icon, install the extension \"AppIndicator and KStatusNotifierItem Support\" from extensions.gnome.org or your distribution's packages, then log out and in again."
+msgstr "GNOME zeigt keine Symbole im Systemabschnitt. Coldplate steuert die Lüfter im Hintergrund weiter. Die Seite „Dienst“ zeigt, ob der Dienst läuft, und ihre Schaltfläche „Beenden“ beendet ihn. Für ein Symbol im Systemabschnitt installieren Sie die Erweiterung „AppIndicator and KStatusNotifierItem Support“ von extensions.gnome.org oder aus den Paketen Ihrer Distribution, melden sich dann ab und wieder an."
+
 #. a value of a graphics card: the temperature or the load of its chip
 #: crates/coldplate-engine/src/host.rs
 msgid "GPU Core"
@@ -3077,12 +3169,12 @@ msgstr "GPU-Speicher"
 msgid "GPU Memory Clock"
 msgstr "GPU-Speichertakt"
 
-#. a value of a graphics card: how much memory it has, in megabytes
+#. a value of a graphics card: how much memory it has, in mebibytes
 #: crates/coldplate-engine/src/host.rs
 msgid "GPU Memory Total"
 msgstr "GPU-Speicher gesamt"
 
-#. a value of a graphics card: how much of its memory is in use, in megabytes
+#. a value of a graphics card: how much of its memory is in use, in mebibytes
 #: crates/coldplate-engine/src/host.rs
 msgid "GPU Memory Used"
 msgstr "GPU-Speicher belegt"
@@ -4105,6 +4197,7 @@ msgid "Made on firmware {0}; this OCTO runs {1}."
 msgstr "Mit Firmware {0} erstellt; auf diesem OCTO läuft {1}."
 
 #: crates/coldplate-engine/src/host.rs
+#: crates/coldplate-ui/src/controller/settings.rs
 msgid "Mainboard"
 msgstr "Mainboard"
 
@@ -4243,12 +4336,12 @@ msgctxt "hardware monitor"
 msgid "Memory"
 msgstr "Arbeitsspeicher"
 
-#. a sensor of the computer: how much of its memory is to be had, in gigabytes
+#. a sensor of the computer: how much of its memory is to be had, in gibibytes
 #: crates/coldplate-engine/src/host.rs
 msgid "Memory Available"
 msgstr "Verfügbarer Arbeitsspeicher"
 
-#. a sensor of the computer: how much of its memory is in use, in gigabytes
+#. a sensor of the computer: how much of its memory is in use, in gibibytes
 #: crates/coldplate-engine/src/host.rs
 msgid "Memory Used"
 msgstr "Belegter Arbeitsspeicher"
@@ -4702,6 +4795,11 @@ msgstr "Notiz"
 msgid "Note each run"
 msgstr "Jeden Lauf vermerken"
 
+#. coldplatectl quadro status, below the readings; aquabus is the name of a connection between devices
+#: crates/coldplatectl/src/quadro.rs
+msgid "Note: an aquaero is connected too. If the QUADRO is connected to it by aquabus, the QUADRO's outputs need not follow these controller values."
+msgstr "Hinweis: Es ist auch ein aquaero angeschlossen. Hängt der QUADRO per aquabus an ihm, folgen die Ausgänge des QUADRO diesen Reglerwerten nicht unbedingt."
+
 #. coldplatectl quadro set, before writing; {0} is a number of flow sensor pulses per litre
 #: crates/coldplatectl/src/quadro.rs
 msgid "Note: {0} pulses per litre belongs to none of the flow sensors the Windows software offers on an OCTO. It is written all the same."
@@ -4874,6 +4972,11 @@ msgstr "An einem Anschluss für den Ein-/Aus-Taster hält dies den Taster gedrü
 #: crates/coldplate-ui/ui/alarms-page.slint
 msgid "On all the time, off while an alarm is raised"
 msgstr "Immer ein, außer solange ein Alarm ausgelöst ist"
+
+#. coldplatectl, before it writes to an aquaero; pwm is the name of the kernel driver's files
+#: crates/coldplatectl/src/main.rs
+msgid "On an aquaero, the driver's source shows that a write to its pwm files changes a controller preset, which may drive several outputs."
+msgstr "Beim aquaero zeigt der Quelltext des Treibers, dass ein Schreiben in seine pwm-Dateien eine Leistungsvorgabe seiner Regler ändert, die mehrere Ausgänge antreiben kann."
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "On delay"
@@ -5054,15 +5157,35 @@ msgstr "Ausgabeaktion {0} fordert das Herunterfahren des Computers an"
 msgid "Output action {0} asks the computer to suspend"
 msgstr "Ausgabeaktion {0} fordert die Bereitschaft des Computers an"
 
+#. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
+#: crates/coldplate-engine/src/session.rs
+msgid "Output action {0} could not hibernate the computer: {1}"
+msgstr "Ausgabeaktion {0} konnte den Computer nicht in den Ruhezustand versetzen: {1}"
+
 #. a line of the event log; {0} is the name of an output action, {1} what went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "Output action {0} could not publish its message: {1}"
 msgstr "Ausgabeaktion {0} konnte ihre Nachricht nicht veröffentlichen: {1}"
 
+#. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
+#: crates/coldplate-engine/src/session.rs
+msgid "Output action {0} could not restart the computer: {1}"
+msgstr "Ausgabeaktion {0} konnte den Computer nicht neu starten: {1}"
+
 #. a line of the event log; {0} is the name of an output action, {1} what went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "Output action {0} could not send its e-mail: {1}"
 msgstr "Ausgabeaktion {0} konnte ihre E-Mail nicht senden: {1}"
+
+#. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
+#: crates/coldplate-engine/src/session.rs
+msgid "Output action {0} could not shut the computer down: {1}"
+msgstr "Ausgabeaktion {0} konnte den Computer nicht herunterfahren: {1}"
+
+#. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
+#: crates/coldplate-engine/src/session.rs
+msgid "Output action {0} could not suspend the computer: {1}"
+msgstr "Ausgabeaktion {0} konnte den Computer nicht in Bereitschaft versetzen: {1}"
 
 #. a line of the event log; {0} is the name of the action, {1} the
 #. number that set it off
@@ -5164,6 +5287,11 @@ msgstr "Eigener Name"
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Own unit"
 msgstr "Eigene Einheit"
+
+#. printed by coldplatectl after "controller:"; {0} is a PID controller's number from 1 to 8, {1} its id such as 0x0040
+#: crates/coldplatectl/src/aquaero.rs
+msgid "PID controller {0} ({1})"
+msgstr "PID-Regler {0} ({1})"
 
 #. a sensor of the computer: the power the whole processor takes
 #: crates/coldplate-engine/src/host.rs
@@ -5636,9 +5764,18 @@ msgstr "Lesen"
 msgid "Reading the OCTO's settings and names failed: {0}. Coldplate tries again; the third failure in a row loses the device."
 msgstr "Das Lesen der Einstellungen und Namen des OCTO ist fehlgeschlagen: {0}. Coldplate versucht es erneut; nach dem dritten Fehlschlag in Folge gilt die Verbindung zum Gerät als verloren."
 
+#. on an aquaero's page, where its readings would be
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Reading the aquaero's own sensors and fans is switched off on the Service page."
+msgstr "Das Lesen der eigenen Sensoren und Lüfter des aquaero ist auf der Seite „Dienst“ ausgeschaltet."
+
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Reading the log…"
 msgstr "Die Aufzeichnung wird gelesen …"
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Readings"
+msgstr "Messwerte"
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Readings exported"
@@ -5668,7 +5805,7 @@ msgstr "Neu lesen alle"
 msgid "Refresh every (s)"
 msgstr "Neu lesen alle (s)"
 
-#. coldplatectl restore --apply of a QUADRO or high flow NEXT; follows the line that the file may not be the device's own dump. --unknown-bytes stays as it is
+#. coldplatectl restore --apply of an OCTO, QUADRO or high flow NEXT; follows the line that the file may not be the device's own dump. --unknown-bytes stays as it is
 #: crates/coldplatectl/src/main.rs
 msgid "Refused: nothing written. To write these bytes, add --unknown-bytes."
 msgstr "Abgelehnt: nichts geschrieben. Um diese Bytes zu schreiben, fügen Sie --unknown-bytes hinzu."
@@ -6034,6 +6171,11 @@ msgstr "Sekunde"
 msgid "Second colour mode"
 msgstr "Zweiter Farbmodus"
 
+#. printed by coldplatectl highflow status, under the flow, only when the report's second flow value differs from it; {0} is a flow such as 120.5. 0x53 stays as it is
+#: crates/coldplatectl/src/highflow.rs
+msgid "Second flow value (0x53): {0} l/h"
+msgstr "Zweiter Durchflusswert (0x53): {0} l/h"
+
 #: crates/coldplate-ui/src/controller/pages.rs
 msgctxt "font weight"
 msgid "Semibold"
@@ -6120,10 +6262,10 @@ msgstr "Gesendet. Jetzt beim LEAKSHIELD: Pumpe {0}, Durchfluss {1}"
 msgid "Sent: output{0} follows the aquaero's own settings again."
 msgstr "Gesendet: output{0} folgt wieder den eigenen Einstellungen des aquaero."
 
-#. printed by coldplatectl; {0} is an output's number, {1} a percentage
+#. printed by coldplatectl; {0} is an output's number, {1} a percentage; the command in backticks stays as it is
 #: crates/coldplatectl/src/aquaero.rs
-msgid "Sent: output{0} runs at {1} % until `coldplatectl aquaero speed {0} auto`. Whether the aquaero keeps this after a restart or power loss is not known."
-msgstr "Gesendet: output{0} läuft mit {1} % bis `coldplatectl aquaero speed {0} auto`. Ob der aquaero das nach einem Neustart oder Stromausfall behält, ist nicht bekannt."
+msgid "Sent: output{0} runs at {1} % until `coldplatectl aquaero speed --unrecorded {0} auto`. Whether the aquaero keeps this after a restart or power loss is not known."
+msgstr "Gesendet: output{0} läuft mit {1} % bis `coldplatectl aquaero speed --unrecorded {0} auto`. Ob der aquaero das nach einem Neustart oder Stromausfall behält, ist nicht bekannt."
 
 #: crates/coldplate-ui/src/logchart.rs
 msgctxt "month, shortened"
@@ -6202,6 +6344,11 @@ msgstr "Einstellungen liegen in"
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Settings are kept on the device in its own format, so the device works with other software as before."
 msgstr "Einstellungen werden im eigenen Format des Geräts auf dem Gerät gespeichert, sodass es mit anderer Software weiter wie bisher funktioniert."
+
+#. printed by coldplatectl; {0} is four bytes in hexadecimal such as "00 00 1a 2b"
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Settings bytes 0x03 to 0x06: {0}. What they hold is not known."
+msgstr "Einstellungsbytes 0x03 bis 0x06: {0}. Was sie enthalten, ist nicht bekannt."
 
 #. printed by coldplatectl
 #: crates/coldplatectl/src/aquaero.rs
@@ -6391,6 +6538,11 @@ msgstr "Schneefall"
 #: crates/coldplate-engine/src/session.rs
 msgid "Software sensor {0}"
 msgstr "Softwaresensor {0}"
+
+#. printed by coldplatectl aquaero status; a software sensor holds a value the computer sends; {0} is its number, {1} a temperature such as 50.00
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Software sensor {0}: {1} °C"
+msgstr "Softwaresensor {0}: {1} °C"
 
 #. {0} is the number of a device profile, {n} how many settings differ from it
 #: crates/coldplate-ipc/src/lib.rs
@@ -6810,6 +6962,16 @@ msgstr "Temperatur #{0}"
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Temperature in {}"
 msgstr "Temperatur in {}"
+
+#. a value an aquaero measures; {0} is the number of its temperature input
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Temperature input {0}"
+msgstr "Temperatureingang {0}"
+
+#. printed by coldplatectl aquaero status; {0} is the input's number, {1} a temperature such as 21.67
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Temperature input {0}: {1} °C"
+msgstr "Temperatureingang {0}: {1} °C"
 
 #. {0} is the number of a temperature sensor
 #: crates/coldplate-proto/src/octo/alarm.rs
@@ -7389,8 +7551,8 @@ msgid "The icon in the system tray belongs to the service and stays while it run
 msgstr "Das Symbol im Systemabschnitt gehört zum Dienst und bleibt, solange er läuft, auch bei geschlossenem Fenster. Sein Menü öffnet das Fenster, wechselt globale Profile, setzt die dafür markierten Eingabewerte und beendet Coldplate. Das Schließen des Fensters lässt den Dienst weiterlaufen."
 
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "The icon in the tray changes at once, and so does the window's icon in the task bar where the desktop lets programs choose it, as KDE Plasma does. The application menu keeps the copper icon."
-msgstr "Das Symbol im Systemabschnitt ändert sich sofort, ebenso das Symbol des Fensters in der Kontrollleiste, wo die Arbeitsumgebung Programme es wählen lässt, wie KDE Plasma. Das Anwendungsmenü behält das kupferfarbene Symbol."
+msgid "The icon in the tray changes at once, and so does the open window's own icon where the desktop shows it, as in the window switcher of KDE Plasma. The task bar of KDE Plasma and the application menu keep the copper icon."
+msgstr "Das Symbol im Systemabschnitt ändert sich sofort, ebenso das eigene Symbol des geöffneten Fensters, wo die Arbeitsumgebung es zeigt, wie im Fensterwechsler von KDE Plasma. Die Kontrollleiste von KDE Plasma und das Anwendungsmenü behalten das kupferfarbene Symbol."
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The icon in the tray changes at once. The task bar and the application menu show the icon the desktop finds for Coldplate: for black or white, a copy is put into your own icon folder and the desktop is told to look again. A window that is open keeps the icon it was opened with."
@@ -7527,8 +7689,8 @@ msgstr "Das Passwort stimmt nicht mehr."
 
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/src/controller/web.rs
-msgid "The password prompt was closed. Nothing was changed."
-msgstr "Die Passwortabfrage wurde geschlossen. Nichts wurde geändert."
+msgid "The password prompt was closed, or the password was refused. Nothing was changed."
+msgstr "Die Passwortabfrage wurde geschlossen, oder das Passwort wurde abgelehnt. Nichts wurde geändert."
 
 #. {0} is what the system said went wrong
 #: crates/coldplate-ui/src/controller/web.rs
@@ -7586,6 +7748,11 @@ msgstr "Die Beispieldaten behalten ihre Seiten für sich; eine Seite lässt sich
 #: crates/coldplate-engine/src/server.rs
 msgid "The sensor chip {0} took longer than half a second to answer; its values are left out for {1} s."
 msgstr "Der Sensorchip {0} hat länger als eine halbe Sekunde für eine Antwort gebraucht; seine Werte werden {1} s lang ausgelassen."
+
+#. coldplatectl farbwerk360 get, after the lines sensor1.offset to sensor4.offset; "set" and "restore" are command names
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "The sensor offsets are only shown: set does not change them, and restore writes them back with the rest of the file."
+msgstr "Die Offsets der Sensoren werden nur angezeigt: set ändert sie nicht, und restore schreibt sie mit dem Rest der Datei zurück."
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The server keeps the message"
@@ -7762,6 +7929,10 @@ msgstr "Die virtuellen Sensoren sind ausgeschaltet."
 msgid "The wait holds for the window only. For fan control and the tray icon without the window, switch on \"Start the service when I log in\" on the Service page: the service starts at once and then waits its own start delay, set there."
 msgstr "Die Wartezeit gilt nur für das Fenster. Für die Lüftersteuerung und das Symbol im Systemabschnitt ohne Fenster schalten Sie auf der Seite „Dienst“ „Dienst beim Anmelden starten“ ein: Der Dienst startet sofort und wartet dann seine eigene Startverzögerung ab, die dort eingestellt wird."
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "The wait holds for the window only. For fan control without the window, switch on \"Start the service when I log in\" on the Service page: the service starts at once and then waits its own start delay, set there."
+msgstr "Die Wartezeit gilt nur für das Fenster. Für die Lüftersteuerung ohne Fenster schalten Sie auf der Seite „Dienst“ „Dienst beim Anmelden starten“ ein: Der Dienst startet sofort und wartet dann seine eigene Startverzögerung ab, die dort eingestellt wird."
+
 #. a line of the event log; {0} says what went wrong
 #: crates/coldplate-engine/src/session/asks.rs
 #: crates/coldplate-ui/src/controller/web.rs
@@ -7906,6 +8077,12 @@ msgstr "Diese Teile werden ausgeschaltet, um zu finden, was den Dienst am Laufen
 msgid "These settings were last used on another computer; they are used here now, as chosen in the window."
 msgstr "Diese Einstellungen wurden zuletzt auf einem anderen Computer verwendet; sie werden jetzt hier verwendet, wie im Fenster gewählt."
 
+#. on an aquaero's page, below its readings; {0} and {1} are places in the lists of
+#. values, such as "This computer › Mainboard"
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "These values are listed under \"{0}\". The kernel driver's values of this device, if it gives any, are listed under \"{1}\"."
+msgstr "Diese Werte stehen unter „{0}“. Die Werte des Kernel-Treibers für dieses Gerät stehen, falls er welche liefert, unter „{1}“."
+
 #. the text of a notification; {0} is a folder
 #: crates/coldplate-engine/src/session.rs
 msgid "They now write to {0}: the folder they wrote to was moved with the settings. Programs that read their files must be pointed at the new ones."
@@ -8014,6 +8191,7 @@ msgstr "Dieses Diagramm ist nicht mehr gespeichert"
 
 #. the folder of the values that are measured in the computer itself
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/src/controller/settings.rs
 msgid "This computer"
 msgstr "Dieser Computer"
 
@@ -8335,7 +8513,7 @@ msgstr "Drehmoment"
 msgid "Total Memory"
 msgstr "Physischer Speicher"
 
-#. a sensor of the computer: how much a drive holds, in gigabytes
+#. a sensor of the computer: how much a drive holds, in gibibytes
 #: crates/coldplate-engine/src/host.rs
 msgid "Total Space"
 msgstr "Gesamter Speicherplatz"
@@ -8609,6 +8787,11 @@ msgstr "Dateien mit virtuellen Sensoren"
 #: crates/coldplate-ui/src/files.rs
 msgid "Virtual sensor files of the Windows software"
 msgstr "Dateien mit virtuellen Sensoren der Windows-Software"
+
+#. printed by coldplatectl aquaero status; a virtual sensor is a value the aquaero calculates from other sensors; {0} is its number, {1} a temperature such as 43.80
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Virtual sensor {0}: {1} °C"
+msgstr "Virtueller Sensor {0}: {1} °C"
 
 #. a value of a fan
 #: crates/coldplate-engine/src/web/page.js
@@ -8985,6 +9168,11 @@ msgstr "beliebig, etwa 2d 4h"
 msgid "aquaero on {0}"
 msgstr "aquaero an {0}"
 
+#. a switch on the Service page; aquaero is a device's name, kept as it is
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "aquaero over USB: its own sensors and fans"
+msgstr "aquaero über USB: eigene Sensoren und Lüfter"
+
 #. coldplatectl highflow restore, after a byte that differs; HighFlowNext is the name of another project and stays as it is
 #: crates/coldplatectl/src/highflow.rs
 msgid "bit 0: automatic power offset compensation in standby, from HighFlowNext's notes"
@@ -9001,10 +9189,7 @@ msgid "cannot keep a copy of what the device holds now: {0}. Nothing written. To
 msgstr "vom jetzigen Inhalt des Geräts lässt sich keine Kopie aufbewahren: {0}. Nichts geschrieben. Um ohne Kopie zu schreiben, fügen Sie --no-keep hinzu"
 
 #. {0} is a device file such as /dev/hidraw3, {1} the reason
-#: crates/coldplatectl/src/aquaero.rs
-#: crates/coldplatectl/src/leakshield.rs
-#: crates/coldplatectl/src/listen.rs
-#: crates/coldplatectl/src/record.rs
+#: crates/coldplate-device/src/hidraw.rs
 msgid "cannot open {0}: {1}"
 msgstr "{0} lässt sich nicht öffnen: {1}"
 
@@ -9052,6 +9237,11 @@ msgstr "verbunden"
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "connected, serial number {0}, firmware {1}"
 msgstr "verbunden, Seriennummer {0}, Firmware {1}"
+
+#. printed by coldplatectl after "controller:"; {0} is a curve controller's number from 1 to 4, {1} its id such as 0x0058
+#: crates/coldplatectl/src/aquaero.rs
+msgid "curve controller {0} ({1})"
+msgstr "Kurvenregler {0} ({1})"
 
 #. a kind of device: a small screen that shows temperatures and other readings
 #: crates/coldplate-proto/src/devices.rs
@@ -9216,6 +9406,12 @@ msgstr "es meldet Firmware-Version {0}, und Coldplate sendet nichts an ein Gerä
 msgid "it sends no status reports, and Coldplate sends it nothing until it does"
 msgstr "es sendet keine Statusreports, und Coldplate sendet ihm nichts, bis es das tut"
 
+#. why the aquaero's own sensors cannot be read, after "Coldplate cannot read the
+#. aquaero's own sensors and fans:"
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "it sent no status report in the last 10 s"
+msgstr "er hat in den letzten 10 s keinen Statusreport gesendet"
+
 #. why the device is gone, after "Lost the OCTO:"
 #: crates/coldplate-engine/src/server.rs
 msgid "it stopped sending status reports"
@@ -9250,6 +9446,11 @@ msgstr "die Anmeldung ist fehlgeschlagen; {0}"
 #: crates/coldplate-ui/src/pages/render.rs
 msgid "max {0}"
 msgstr "max {0}"
+
+#. printed by coldplatectl under an aquaero output; {0} and {1} are percentages, {2} the controller, such as "preset 1 (0x005c), set to 38 %"
+#: crates/coldplatectl/src/aquaero.rs
+msgid "min power {0} %, max power {1} %; controller: {2}"
+msgstr "Mindestleistung {0} %, Maximalleistung {1} %; Regler: {2}"
 
 #. the lowest value over the time looked back
 #: crates/coldplate-ui/src/pages/render.rs
@@ -9286,10 +9487,7 @@ msgid "no file chosen yet"
 msgstr "noch keine Datei gewählt"
 
 #. {0} is a device file such as /dev/hidraw3
-#: crates/coldplatectl/src/aquaero.rs
-#: crates/coldplatectl/src/leakshield.rs
-#: crates/coldplatectl/src/listen.rs
-#: crates/coldplatectl/src/record.rs
+#: crates/coldplate-device/src/hidraw.rs
 msgid "no permission to open {0}. Install the Coldplate udev rule (packaging/udev/install-udev-rule.sh) and try again"
 msgstr "keine Berechtigung, {0} zu öffnen. Installieren Sie die udev-Regel von Coldplate (packaging/udev/install-udev-rule.sh) und versuchen Sie es erneut"
 
@@ -9297,6 +9495,11 @@ msgstr "keine Berechtigung, {0} zu öffnen. Installieren Sie die udev-Regel von 
 #: crates/coldplatectl/src/leakshield.rs
 msgid "no value"
 msgstr "kein Wert"
+
+#. printed by coldplatectl after "controller:" for an output that follows no controller; the aquaero is reported to run such an output at 100 %
+#: crates/coldplatectl/src/aquaero.rs
+msgid "none: runs at 100 % (reported)"
+msgstr "keiner: läuft mit 100 % (laut Berichten)"
 
 #. coldplatectl quadro get, the value of flow.sensor when the flow pulses per litre match no flow sensor Coldplate knows
 #: crates/coldplatectl/src/quadro.rs
@@ -9374,6 +9577,11 @@ msgstr "Ausgang {0}"
 msgid "output{0} holds mode byte {1}, which Coldplate does not know (it knows 0x00, 0x01 and 0x02)"
 msgstr "output{0} enthält das Modus-Byte {1}, das Coldplate nicht kennt (bekannt sind 0x00, 0x01 und 0x02)"
 
+#. printed by coldplatectl before it sends 0 %; {0} is an output's number
+#: crates/coldplatectl/src/aquaero.rs
+msgid "output{0} is in PWM mode (mode byte 0x02). At 0 % an aquaero is reported to switch off the output's 12 V supply: a fan powered from the output stops. A pump powered elsewhere keeps its power; what its PWM signal then reads is not known."
+msgstr "output{0} ist im PWM-Modus (Modus-Byte 0x02). Bei 0 % schaltet ein aquaero Berichten zufolge die Versorgung des Ausgangs mit 12 V ab: Ein Lüfter, der vom Ausgang versorgt wird, bleibt stehen. Eine anderweitig versorgte Pumpe bleibt versorgt; was ihr PWM-Signal dann anzeigt, ist nicht bekannt."
+
 #. error reason; {0} is the output's number
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "output{0} regulates speed (mode byte 0x01), and Coldplate knows no mode byte for PWM with speed regulation. Choose power control for it on the aquaero first"
@@ -9388,6 +9596,11 @@ msgstr "output{0} regelt die Drehzahl (Modus-Byte 0x01). Was der Drehzahlbefehl 
 #: crates/coldplatectl/src/highflow.rs
 msgid "power damping, from HighFlowNext's notes"
 msgstr "Leistungsdämpfung, aus den Notizen von HighFlowNext"
+
+#. printed by coldplatectl after "controller:"; {0} is a preset's number from 1 to 32, {1} its id such as 0x005c, {2} a percentage
+#: crates/coldplatectl/src/aquaero.rs
+msgid "preset {0} ({1}), set to {2} %"
+msgstr "Leistungsvorgabe {0} ({1}), auf {2} % gesetzt"
 
 #. a kind of device
 #: crates/coldplate-proto/src/devices.rs
@@ -9413,6 +9626,12 @@ msgstr "ausgeführt am {0}"
 #: crates/coldplate-ipc/src/lib.rs
 msgid "rational number"
 msgstr "Dezimalzahl"
+
+#. why the aquaero's own sensors cannot be read; {0} is a device file such as
+#. /dev/hidraw3, {1} the system's error message
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "reading {0} failed: {1}"
+msgstr "{0} konnte nicht gelesen werden: {1}"
 
 #. printed by coldplatectl after an output's mode byte
 #: crates/coldplatectl/src/aquaero.rs
@@ -9510,6 +9729,12 @@ msgstr "das Konto hat keinen Server"
 msgid "the aquaero did not take the change: output{0} was sent {1} but reads back {2}."
 msgstr "der aquaero hat die Änderung nicht übernommen: an output{0} wurde {1} gesendet, zurückgelesen wird {2}."
 
+#. why the aquaero's own sensors cannot be read, after "Coldplate cannot read the
+#. aquaero's own sensors and fans:"
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "the aquaero is connected, but its USB interface 2, which carries its status report, has no hidraw node"
+msgstr "der aquaero ist angeschlossen, aber seine USB-Schnittstelle 2, die seinen Statusreport trägt, hat keinen hidraw-Knoten"
+
 #. error; `coldplatectl probe` is a command
 #: crates/coldplatectl/src/aquaero.rs
 msgid "the aquaero is connected, but its USB interface 2, which carries the settings, has no hidraw node. `coldplatectl probe` lists its interfaces"
@@ -9528,6 +9753,13 @@ msgid "the aquaero sent a status report of {n} byte, shorter than the 871 Coldpl
 msgid_plural "the aquaero sent a status report of {n} bytes, shorter than the 871 Coldplate reads"
 msgstr[0] "der aquaero hat einen Statusreport mit {n} Byte gesendet, kürzer als die 871, die Coldplate liest"
 msgstr[1] "der aquaero hat einen Statusreport mit {n} Bytes gesendet, kürzer als die 871, die Coldplate liest"
+
+#. error reason
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "the aquaero sent a status report of {n} byte; Coldplate reads readings only from one of 871 bytes (firmware 2007 to 2099) or 903 bytes (firmware 2100 and later)"
+msgid_plural "the aquaero sent a status report of {n} bytes; Coldplate reads readings only from one of 871 bytes (firmware 2007 to 2099) or 903 bytes (firmware 2100 and later)"
+msgstr[0] "der aquaero hat einen Statusreport mit {n} Byte gesendet; Coldplate liest Messwerte nur aus einem mit 871 Bytes (Firmware 2007 bis 2099) oder 903 Bytes (Firmware 2100 und neuer)"
+msgstr[1] "der aquaero hat einen Statusreport mit {n} Bytes gesendet; Coldplate liest Messwerte nur aus einem mit 871 Bytes (Firmware 2007 bis 2099) oder 903 Bytes (Firmware 2100 und neuer)"
 
 #. error reason
 #: crates/coldplate-device/src/aquaero.rs
@@ -9589,6 +9821,11 @@ msgstr[1] "das Gerät hat die Einstellungen nicht wie gesendet übernommen: {n} 
 #: crates/coldplate-ui/src/icon.rs
 msgid "the home folder is not known"
 msgstr "der persönliche Ordner ist nicht bekannt"
+
+#. {0} is a device file such as /dev/hidraw3; coldplatectl is a program name
+#: crates/coldplate-device/src/hidraw.rs
+msgid "the kernel has {0}, but this environment's /dev does not show it. Run coldplatectl from a normal terminal"
+msgstr "der Kernel hat {0}, aber das /dev dieser Umgebung zeigt es nicht. Führen Sie coldplatectl in einem normalen Terminal aus"
 
 #. how far back a series of a chart reads; {0} is a span such as "1h 30m"
 #: crates/coldplate-ui/src/controller/data.rs
@@ -9799,6 +10036,11 @@ msgstr "die Daten dieses aquaero haben die Strukturversion {0}; Coldplate schrei
 msgid "this aquaero's report descriptor does not give output report 0x06 as 7 bytes"
 msgstr "der Report-Deskriptor dieses aquaero gibt Output-Report 0x06 nicht mit 7 Bytes an"
 
+#. error reason; {0} is a version number such as 1013
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "this aquaero's status report has structure version {0}; Coldplate reads readings only from structure version 1200"
+msgstr "der Statusreport dieses aquaero hat die Strukturversion {0}; Coldplate liest Messwerte nur aus Strukturversion 1200"
+
 #: crates/coldplate-proto/src/octo/backup.rs
 msgid "this file is not a device backup"
 msgstr "diese Datei ist keine Gerätesicherung"
@@ -9812,6 +10054,11 @@ msgstr "diese Datei ist keine Textdatei"
 #: crates/coldplate-proto/src/octo/backup.rs
 msgid "this is a backup of a {0}, not of an OCTO"
 msgstr "diese Gerätesicherung stammt vom Gerätetyp {0} und nicht von einem OCTO"
+
+#. printed by coldplatectl after "controller:"; {0} is a two-point controller's number from 1 to 16, {1} its id such as 0x0048
+#: crates/coldplatectl/src/aquaero.rs
+msgid "two-point controller {0} ({1})"
+msgstr "Zweipunktregler {0} ({1})"
 
 #: crates/coldplate-device/src/octo.rs
 msgid "unexpected answer to the device query"
@@ -9831,6 +10078,11 @@ msgstr "unbekannt ({0})"
 #: crates/coldplatectl/src/aquaero.rs
 msgid "unknown hardware version {0}"
 msgstr "unbekannte Hardwareversion {0}"
+
+#. printed by coldplatectl after "controller:"; {0} is an id such as 0x0012
+#: crates/coldplatectl/src/aquaero.rs
+msgid "unknown id {0}"
+msgstr "unbekannte ID {0}"
 
 #. printed by coldplatectl before it reads a device; {0} says what the device showed
 #: crates/coldplatectl/src/listen.rs
@@ -9924,6 +10176,11 @@ msgstr "{0} kann nicht {1} heißen: {2}"
 msgid "{0} cannot be set to {1}"
 msgstr "{0} kann nicht auf {1} gesetzt werden"
 
+#. error; {0} is what was typed, such as preset3; `aquaero set` is a command; output1, output4, PWM and DC are typed as written
+#: crates/coldplatectl/src/aquaero.rs
+msgid "{0} cannot be set: `aquaero set` only switches output1 to output4 between PWM and DC. Coldplate has no recording of how the Windows software writes presets, power limits, calibration or offsets. Nothing was written"
+msgstr "{0} lässt sich nicht setzen: `aquaero set` schaltet nur output1 bis output4 zwischen PWM und DC um. Coldplate hat keine Aufzeichnung davon, wie die Windows-Software Leistungsvorgaben, Leistungsgrenzen, Kalibrierung oder Offsets schreibt. Nichts wurde geschrieben"
+
 #: crates/coldplate-engine/src/session.rs
 msgid "{0} cannot be the ID of a data log."
 msgstr "{0} kann nicht die ID einer Aufzeichnung sein."
@@ -9947,6 +10204,11 @@ msgstr "{0} Strom"
 
 #. {0} is a device file such as /dev/hidraw3, {1} the reason
 #: crates/coldplatectl/src/aquaero.rs
+msgid "{0} did not give report 0x01: {1}"
+msgstr "{0} hat Report 0x01 nicht geliefert: {1}"
+
+#. {0} is a device file such as /dev/hidraw3, {1} the reason
+#: crates/coldplatectl/src/aquaero.rs
 msgid "{0} did not give report 0x0b: {1}"
 msgstr "{0} hat Report 0x0b nicht geliefert: {1}"
 
@@ -9959,6 +10221,11 @@ msgstr "{0} führt {1} nicht auf."
 #: crates/coldplatectl/src/record.rs
 msgid "{0} exists already. coldplatectl record writes only a new file."
 msgstr "{0} existiert bereits. coldplatectl record schreibt nur in eine neue Datei."
+
+#. printed by coldplatectl; {0} is a list of outputs such as "output3, output4", {1} a controller's id such as 0x005e
+#: crates/coldplatectl/src/aquaero.rs
+msgid "{0} follow the same controller ({1}): a change to it moves each of them."
+msgstr "{0} folgen demselben Regler ({1}): Eine Änderung an ihm verstellt jeden von ihnen."
 
 #. {0} is a combination of keys, {1} the name of the hotkey it is for
 #: crates/coldplate-engine/src/hotkeys.rs
@@ -10135,6 +10402,11 @@ msgstr "{0} – {1}"
 msgid "{0}, firmware {1}, structure version {2}"
 msgstr "{0}, Firmware {1}, Strukturversion {2}"
 
+#. a folder of values; {0} is a device's name, aquaero, kept as it is
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "{0}, read by Coldplate"
+msgstr "{0}, von Coldplate gelesen"
+
 #. printed by coldplatectl before a change; {0} says what the device showed
 #: crates/coldplatectl/src/listen.rs
 msgid "{0}, so nothing is sent to it"
@@ -10176,7 +10448,7 @@ msgid "{0}: LEDs {1} to {2}"
 msgstr "{0}: LEDs {1} bis {2}"
 
 #. {0} is the name of a fan or the pump; {1} and {2} are powers in percent: the least the backup lets it get, and the least it gets now
-#: crates/coldplate-ui/src/controller/backup.rs
+#: crates/coldplate-engine/src/guard.rs
 msgid "{0}: can go down to {1} (now at least {2})"
 msgstr "{0}: kann bis auf {1} sinken (derzeit mindestens {2})"
 
@@ -10189,6 +10461,11 @@ msgstr "{0}: Leistung"
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "{0}: speed"
 msgstr "{0}: Drehzahl"
+
+#. coldplatectl get (OCTO) and coldplatectl quadro get, after an output's start-boost line; {0} is an output such as fan3, {1} bits in hex such as 0x04
+#: crates/coldplatectl/src/main.rs
+msgid "{0}: the setup byte also holds bits {1}, which Coldplate does not know. It knows 0x01 (hold-minimum-power) and 0x02 (start-boost)."
+msgstr "{0}: Das Einrichtungs-Byte enthält außerdem die Bits {1}, die Coldplate nicht kennt. Bekannt sind 0x01 (hold-minimum-power) und 0x02 (start-boost)."
 
 #. {0} is the name of an output action, {1} that of an account
 #: crates/coldplate-engine/src/session.rs
