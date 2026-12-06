@@ -1,7 +1,10 @@
-# Checks pushes to main and pull requests. On a pull request, Changes asks
-# tools/check-changed.py --jobs which jobs the change can affect, and the others
-# are skipped. A job runs unless Changes says "false", so a push to main, or a
-# Changes without an answer, runs them all. Check passes when every other job
+# Checks pushes to main and pull requests. Changes asks tools/check-changed.py
+# --jobs which jobs the change can affect, and the others are skipped. A pull
+# request is compared with its base, a push to main with the commit of the last
+# run on main that passed, so nothing a failed or cancelled run left unchecked
+# is skipped. A job runs unless Changes says "false", so "Re-run all jobs", or
+# a Changes without an answer, runs them all. Workflows runs on every push: it
+# also asks GitHub about the pinned actions. Check passes when every other job
 # passed or was skipped: it is the one check the ruleset for main requires.
 name: CI
 
@@ -27,6 +30,9 @@ jobs:
     name: Changes
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
     outputs:
       rust: ${{ steps.detect.outputs.rust }}
       texts: ${{ steps.detect.outputs.texts }}
@@ -36,15 +42,36 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
           persist-credentials: false
 
       - name: Find the jobs this change needs
         id: detect
-        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+          EVENT: ${{ github.event_name }}
+          ATTEMPT: ${{ github.run_attempt }}
         run: |
-          if python3 tools/check-changed.py --jobs 'HEAD^1' > "$RUNNER_TEMP/jobs"; then
+          base=
+          if [ "$EVENT" = pull_request ]; then
+            base='HEAD^1'
+          elif [ "$ATTEMPT" = 1 ]; then
+            if ! passed="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+              -f branch=main -f event=push -f status=success -F per_page=1 \
+              --jq '.workflow_runs[0].head_sha // empty')"; then
+              echo "::warning::Could not list the runs on main: $passed"
+              passed=
+            fi
+            if [ -n "$passed" ] && [ "$passed" != "$(git rev-parse HEAD)" ] &&
+              git merge-base --is-ancestor "$passed" HEAD 2> /dev/null; then
+              base="$passed"
+            fi
+          fi
+          if [ -n "$base" ] && python3 tools/check-changed.py --jobs "$base" > "$RUNNER_TEMP/jobs"; then
+            echo "Compared with $base."
             tee -a "$GITHUB_OUTPUT" < "$RUNNER_TEMP/jobs"
+          elif [ "$EVENT" != pull_request ] && [ "$ATTEMPT" != 1 ]; then
+            echo "Started again. Running every job."
           else
             echo "::warning::Could not tell what changed. Running every job."
           fi
@@ -219,7 +246,7 @@ jobs:
   workflows:
     name: Workflows
     needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.workflows != 'false' }}
+    if: ${{ !cancelled() && (github.event_name == 'push' || needs.changes.outputs.workflows != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
