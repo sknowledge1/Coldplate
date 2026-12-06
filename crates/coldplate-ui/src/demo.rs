@@ -200,7 +200,7 @@ impl Doer for Quiet {
 
     fn command(&mut self, _command: &str) {}
 
-    fn power(&mut self, _what: Power) {}
+    fn power(&mut self, _what: Power, _action: &str) {}
 
     fn mail(&mut self, _account: &MailAccount, _mail: &Mail, errand: Errand) {
         if matches!(errand, Errand::Test(..)) {

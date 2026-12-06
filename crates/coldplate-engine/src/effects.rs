@@ -46,6 +46,7 @@ pub enum Failure {
     Journal(String),
     Command(String),
     Programs,
+    Power(String, Power, String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,7 +67,7 @@ pub trait Doer {
     fn journal(&mut self, source: &str, text: &str, category: Category);
     fn start_unit(&mut self, unit: &str);
     fn command(&mut self, command: &str);
-    fn power(&mut self, what: Power);
+    fn power(&mut self, what: Power, action: &str);
     fn mail(&mut self, account: &MailAccount, mail: &Mail, errand: Errand);
     fn mqtt(&mut self, account: &MqttAccount, message: &Message, errand: Errand);
     fn delivered(&mut self) -> Vec<Delivery> {
@@ -328,6 +329,17 @@ fn notification_id(answer: &str) -> Option<u32> {
         .find(|c: char| !c.is_ascii_digit())
         .unwrap_or(digits.len());
     digits[..end].parse().ok()
+}
+
+fn bus_problem(said: &str, status: &str) -> String {
+    let Some(line) = said.lines().map(str::trim).rfind(|line| !line.is_empty()) else {
+        return status.to_string();
+    };
+    let line = line.strip_prefix("Error: ").unwrap_or(line);
+    line.strip_prefix("GDBus.Error:")
+        .and_then(|error| error.split_once(": "))
+        .map_or(line, |(_, message)| message)
+        .to_string()
 }
 
 const HOST_LIST_AGE: Duration = Duration::from_secs(3);
@@ -632,16 +644,15 @@ impl Doer for System {
         }
     }
 
-    fn power(&mut self, what: Power) {
+    fn power(&mut self, what: Power, action: &str) {
         let method = match what {
             Power::ShutDown => "PowerOff",
             Power::Restart => "Reboot",
             Power::Suspend => "Suspend",
             Power::Hibernate => "Hibernate",
         };
-        let asked = start(
-            "gdbus",
-            &[
+        let asked = crate::notify::not_inherited(&mut Command::new("gdbus"))
+            .args([
                 "call",
                 "--system",
                 "--dest",
@@ -651,10 +662,32 @@ impl Doer for System {
                 "--method",
                 &format!("org.freedesktop.login1.Manager.{method}"),
                 "false",
-            ],
-        );
-        if !asked {
-            eprintln!("cannot ask the system to {method}");
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn();
+        let failed = Arc::clone(&self.failed);
+        let action = action.to_string();
+        let refused = move |problem: String| {
+            eprintln!("cannot ask the system to {method}: {problem}");
+            failed
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(Failure::Power(action, what, problem));
+        };
+        match asked {
+            Ok(child) => {
+                std::thread::spawn(move || match child.wait_with_output() {
+                    Ok(answer) if answer.status.success() => {}
+                    Ok(answer) => refused(bus_problem(
+                        &String::from_utf8_lossy(&answer.stderr),
+                        &answer.status.to_string(),
+                    )),
+                    Err(error) => refused(error.to_string()),
+                });
+            }
+            Err(error) => refused(format!("gdbus: {error}")),
         }
     }
 

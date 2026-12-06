@@ -1216,6 +1216,31 @@ impl Session {
                     // i18n: a line of the event log; {0} is the line that was to go into the system's log
                     trf("Cannot write to the system's log: {0}", &[&text])
                 }
+                Failure::Power(name, what, problem) => {
+                    let name = in_quotes(&name);
+                    match what {
+                        // i18n: a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
+                        Power::ShutDown => trf(
+                            "Output action {0} could not shut the computer down: {1}",
+                            &[&name, &problem],
+                        ),
+                        // i18n: a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
+                        Power::Restart => trf(
+                            "Output action {0} could not restart the computer: {1}",
+                            &[&name, &problem],
+                        ),
+                        // i18n: a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
+                        Power::Suspend => trf(
+                            "Output action {0} could not suspend the computer: {1}",
+                            &[&name, &problem],
+                        ),
+                        // i18n: a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
+                        Power::Hibernate => trf(
+                            "Output action {0} could not hibernate the computer: {1}",
+                            &[&name, &problem],
+                        ),
+                    }
+                }
             };
             self.outputs.note_as(category.name(), &line);
         }
@@ -2422,7 +2447,7 @@ impl Session {
                         // i18n: {0} is what the system said went wrong
                         .note(&trf("Cannot keep the state: {0}", &[&error]));
                 }
-                self.doer.power(*what);
+                self.doer.power(*what, &action.name);
             }
             Action::Email {
                 account,
@@ -5358,7 +5383,7 @@ mod tests {
             self.done.borrow_mut().push(format!("command {command}"));
         }
 
-        fn power(&mut self, what: Power) {
+        fn power(&mut self, what: Power, _action: &str) {
             self.done.borrow_mut().push(format!("power {what:?}"));
         }
 
