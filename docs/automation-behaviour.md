@@ -293,8 +293,8 @@ and the message. The message is the text of a message, notification, log
 line, system log line or e-mail, or the MQTT payload. The log has its own
 switch on the settings page; off, nothing is written but the runs still
 happen. Failures are noted there as an Error at the next second. They are
-a unit that does not start, a line `logger` refuses, and a mail or MQTT
-message that does not go out.
+a unit that does not start, a line `logger` refuses, and a mail, MQTT
+message, shutdown or restart that fails.
 
 ## E-mail and MQTT
 

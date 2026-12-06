@@ -5044,14 +5044,34 @@ msgstr ""
 msgid "Output action {0} asks the computer to suspend"
 msgstr ""
 
+#. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
+#: crates/coldplate-engine/src/session.rs
+msgid "Output action {0} could not hibernate the computer: {1}"
+msgstr ""
+
 #. a line of the event log; {0} is the name of an output action, {1} what went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "Output action {0} could not publish its message: {1}"
 msgstr ""
 
+#. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
+#: crates/coldplate-engine/src/session.rs
+msgid "Output action {0} could not restart the computer: {1}"
+msgstr ""
+
 #. a line of the event log; {0} is the name of an output action, {1} what went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "Output action {0} could not send its e-mail: {1}"
+msgstr ""
+
+#. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
+#: crates/coldplate-engine/src/session.rs
+msgid "Output action {0} could not shut the computer down: {1}"
+msgstr ""
+
+#. a line of the event log; {0} is the name of an output action, {1} what the system said went wrong
+#: crates/coldplate-engine/src/session.rs
+msgid "Output action {0} could not suspend the computer: {1}"
 msgstr ""
 
 #. a line of the event log; {0} is the name of the action, {1} the
