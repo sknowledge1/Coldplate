@@ -1,3 +1,4 @@
+use coldplate_ipc::i18n::trf;
 use coldplate_ipc::{PumpFloor, is_pump};
 use coldplate_proto::octo::{CurvePoint, Fan, FanMode, NameSlot, Names, Setting, Settings, Status};
 
@@ -184,6 +185,34 @@ pub fn pump_floors(
             })
         })
         .collect()
+}
+
+pub fn lowered_power(now: &Settings, backup: &Settings, names: &Names) -> Vec<String> {
+    let percent = |raw: i32| format!("{:.0} %", f64::from(raw) / 100.0);
+    Fan::all()
+        .filter_map(|fan| {
+            let (after, before) = lowered(backup, now, fan)?;
+            // i18n: {0} is the name of a fan or the pump; {1} and {2} are powers in percent: the least the backup lets it get, and the least it gets now
+            Some(trf(
+                "{0}: can go down to {1} (now at least {2})",
+                &[
+                    &names.get(NameSlot::Fan(fan)),
+                    &percent(after),
+                    &percent(before),
+                ],
+            ))
+        })
+        .collect()
+}
+
+pub fn known_or_pump(marks: &[Option<bool>], names: Option<&Names>, fan: Fan) -> bool {
+    match names {
+        Some(names) if !marks.is_empty() => is_pump(
+            marks.get(fan.index()).copied().flatten(),
+            &names.get(NameSlot::Fan(fan)),
+        ),
+        _ => true,
+    }
 }
 
 #[cfg(test)]
@@ -527,5 +556,56 @@ mod tests {
         });
         looked(&mut last, &mut pending, &status(4194, 15, 0x1111), &ours);
         assert!(last.unwrap().notice.is_some());
+    }
+
+    #[test]
+    fn a_backup_that_puts_a_preset_pump_on_a_low_curve_is_named() {
+        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[2] = 2;
+        seal_report(&mut report);
+        let mut now = Settings::from_report(&report).unwrap();
+        let pump = Fan::from_number(7).unwrap();
+        for settings in [&mut now] {
+            settings.set(Setting::MinimumPower(pump), 300).unwrap();
+            settings.set(Setting::MaximumPower(pump), 10_000).unwrap();
+            settings.set(Setting::FallbackPower(pump), 10_000).unwrap();
+            settings.set(Setting::PowerPreset(pump), 3000).unwrap();
+            for point in CurvePoint::all() {
+                settings.set(Setting::CurvePower(pump, point), 500).unwrap();
+            }
+        }
+        let mut backup = now.clone();
+        backup.set_mode(pump, FanMode::Curve).unwrap();
+        let mut names = vec![0u8; NAMES_REPORT_LEN];
+        names[0] = NAMES_REPORT_ID;
+        seal_report(&mut names);
+        let names = Names::from_report(&names).unwrap();
+
+        assert!(lowered_power(&now, &now, &names).is_empty());
+        let lines = lowered_power(&now, &backup, &names);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(
+            lines[0].ends_with("can go down to 0 % (now at least 30 %)"),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn a_follower_counts_as_a_pump_until_names_and_pump_marks_are_known() {
+        let mut report = vec![0u8; NAMES_REPORT_LEN];
+        report[0] = NAMES_REPORT_ID;
+        seal_report(&mut report);
+        let mut names = Names::from_report(&report).unwrap();
+        let fan = |number| Fan::from_number(number).unwrap();
+        names.set(NameSlot::Fan(fan(7)), "Pump").unwrap();
+        let mut marks = vec![None; Fan::COUNT];
+        marks[fan(5).index()] = Some(true);
+
+        assert!(known_or_pump(&[], Some(&names), fan(6)));
+        assert!(known_or_pump(&marks, None, fan(6)));
+        assert!(!known_or_pump(&marks, Some(&names), fan(6)));
+        assert!(known_or_pump(&marks, Some(&names), fan(5)));
+        assert!(known_or_pump(&marks, Some(&names), fan(7)));
     }
 }

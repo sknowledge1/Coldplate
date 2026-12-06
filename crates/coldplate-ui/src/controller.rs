@@ -233,8 +233,9 @@ impl Controller {
             });
         window.global::<crate::Numbers>().on_typed(
             |text, scale, decimals, minimum, maximum, refuse| {
-                let typed =
-                    crate::typed::typed_number(&text, scale, decimals, minimum, maximum, refuse);
+                let typed = coldplate_engine::typed::typed_number(
+                    &text, scale, decimals, minimum, maximum, refuse,
+                );
                 crate::TypedNumber {
                     taken: typed.is_some(),
                     raw: typed.unwrap_or_default(),
@@ -1148,7 +1149,8 @@ impl Controller {
                 let Some(settings) = &self.shown else {
                     return;
                 };
-                let pump = |other| known_or_pump(&self.pump_marks, self.names.as_ref(), other);
+                let pump =
+                    |other| guard::known_or_pump(&self.pump_marks, self.names.as_ref(), other);
                 let changes = fans::follow_changes(settings, fan, value, pump);
                 self.change_settings(&changes);
             }
@@ -2302,40 +2304,4 @@ fn history_ticks() -> Vec<AxisTick> {
             text: format!("-{minute:02}:00").into(),
         })
         .collect()
-}
-
-fn known_or_pump(marks: &[Option<bool>], names: Option<&Names>, fan: Fan) -> bool {
-    match names {
-        Some(names) if !marks.is_empty() => is_pump(
-            marks.get(fan.index()).copied().flatten(),
-            &names.get(NameSlot::Fan(fan)),
-        ),
-        _ => true,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use coldplate_proto::checksum::seal_report;
-    use coldplate_proto::octo::{NAMES_REPORT_ID, NAMES_REPORT_LEN};
-
-    use super::*;
-
-    #[test]
-    fn a_follower_counts_as_a_pump_until_names_and_pump_marks_are_known() {
-        let mut report = vec![0u8; NAMES_REPORT_LEN];
-        report[0] = NAMES_REPORT_ID;
-        seal_report(&mut report);
-        let mut names = Names::from_report(&report).unwrap();
-        let fan = |number| Fan::from_number(number).unwrap();
-        names.set(NameSlot::Fan(fan(7)), "Pump").unwrap();
-        let mut marks = vec![None; Fan::COUNT];
-        marks[fan(5).index()] = Some(true);
-
-        assert!(known_or_pump(&[], Some(&names), fan(6)));
-        assert!(known_or_pump(&marks, None, fan(6)));
-        assert!(!known_or_pump(&marks, Some(&names), fan(6)));
-        assert!(known_or_pump(&marks, Some(&names), fan(5)));
-        assert!(known_or_pump(&marks, Some(&names), fan(7)));
-    }
 }

@@ -10241,7 +10241,7 @@ msgid "{0}: LEDs {1} to {2}"
 msgstr ""
 
 #. {0} is the name of a fan or the pump; {1} and {2} are powers in percent: the least the backup lets it get, and the least it gets now
-#: crates/coldplate-ui/src/controller/backup.rs
+#: crates/coldplate-engine/src/guard.rs
 msgid "{0}: can go down to {1} (now at least {2})"
 msgstr ""
 

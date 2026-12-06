@@ -504,7 +504,7 @@ is shown.
 | What | Where and how |
 |---|---|
 | Pages | Slint files in `crates/coldplate-ui/ui`, reading from and calling into globals (`Octo`, `Pages`, `Data`, `Play`, `App`) in `state.slint` that Rust fills. Settings stay in the device's integer units into the controls |
-| A typed number | `crates/coldplate-ui/src/typed.rs` (global `Numbers`): rounded to the field's decimals, refused outside its range |
+| A typed number | `crates/coldplate-engine/src/typed.rs` (global `Numbers`): rounded to the field's decimals, refused outside its range |
 | Colours | the global `Theme` in `theme.slint`: a dark and a light set, switched by `dark` from the design chosen in Settings |
 | "Follow the system" | follows the desktop (`crates/coldplate-ui/src/appearance.rs`, settings portal `org.freedesktop.appearance` `color-scheme`). With no preference there, a dark GTK theme gives dark and anything else light |
 | Colours the same in both designs | content colours (page elements, profiles, blocks, starter cards) and an overview page's dark ground (`Card` in `theme.slint`). Analysis chart lines without a colour of their own take one of the design's |

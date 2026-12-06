@@ -14,6 +14,8 @@ workspace = true
 [[bin]]
 name = "coldplate"
 path = "src/main.rs"
+test = false
+bench = false
 
 [features]
 # Only for tools/bench-renderers.sh, not for release builds: pulls in Skia and a second wgpu.

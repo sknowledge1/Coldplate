@@ -27,5 +27,6 @@ pub mod sleep;
 pub mod sounds;
 pub mod state;
 mod tray;
+pub mod typed;
 pub mod web;
 mod wifi;
