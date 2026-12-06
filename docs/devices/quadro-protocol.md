@@ -148,6 +148,8 @@ Four 85-byte blocks at `0x37 0x8C 0xE1 0x136`, the mode byte before each
 | order of the controller words | aquacontrol, kernel repository, leoratte |
 | modes 3..6 follow fan 1..4 | leoratte names them so; a backup of the Windows software holds fan 2 in mode 5 (aquacontrol) |
 | factory values; flow pulses 169, strip brightness 255 | leoratte's factory capture, firmware 1028 |
+| On 1034, all four fan records held the factory values: start boost alone set, 5 %, 100 %, 100 % and 2000 rpm | Coldplate's issue #142 (**seen**) |
+| On 1034, all four controllers were in mode 0 with presets 0.00, 20.00, 50.20 and 20.00 %: the controller values the status had shown hours before. Source none, target 35.00 °C, P, I, D, reset time and hysteresis at their factory values, startup temperature 28.00 °C | Coldplate's issue #142 (**seen**) |
 | Linux 6.0 itself writes `pwmN` one byte early, at `0x36 0x8B 0xE0 0x135`. The high byte of the 0.01 % value lands on the mode byte, the low byte on the preset's high byte. `get` then shows the mode as another mode or a number up to 39, and a changed power preset. Fixed in 6.0.1 and 6.1-rc1 | commit `b7f3e9650f12` in Linux |
 
 ### Saving
