@@ -110,6 +110,13 @@
     <lang percentage="100">de</lang>
   </languages>
   <releases>
+    <release version="0.5.0" date="2026-12-06" type="development">
+      <description>
+        <p>The service reads an aquaero's own sensors and fans. It only reads, and this also works on firmware 2100 and later. The aquaero's page shows the readings, or says why there are none. The switch on the Service page turns this off.</p>
+        <p>The command line shows more of the aquaero, OCTO, QUADRO, D5 NEXT, farbwerk 360 and high flow NEXT. Probe names the Linux release that added each device's driver, and what its pwm files set. An OCTO restore now needs --unknown-bytes to write bytes that Coldplate does not know. aquaero set now takes only output keys.</p>
+        <p>Copy and paste work in the Flatpak on KDE Plasma Wayland. Kernel temperatures below 0 °C now read correctly. A refused shutdown or restart is noted as an error. Sizes in bytes are labelled GiB and MiB.</p>
+      </description>
+    </release>
     <release version="0.4.0" date="2026-12-05" type="development">
       <description>
         <p>Settings, profiles and logs move to a Coldplate folder in the documents folder at the first start. A version from before this change then starts without settings. The AppImage and the Flatpak share the folder where the Flatpak may reach it; Settings says when it may not.</p>
