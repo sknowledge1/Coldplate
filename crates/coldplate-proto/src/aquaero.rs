@@ -52,6 +52,7 @@ pub const FLAG_FUSE: u8 = 0x02;
 pub const FLAG_START_BOOST: u8 = 0x04;
 
 const SETTINGS_STRUCTURE_OFFSET: usize = 0x01;
+const SETTINGS_OPEN_BYTES: std::ops::RangeInclusive<usize> = 0x03..=0x06;
 const FAN_BLOCK_START: usize = 0x20C;
 const FAN_BLOCK_LEN: usize = 20;
 const MIN_POWER_OFFSET: usize = 0x04;
@@ -474,6 +475,10 @@ impl Settings {
 
     pub fn as_report(&self) -> &[u8] {
         &self.report
+    }
+
+    pub fn open_bytes(&self) -> &[u8] {
+        &self.report[SETTINGS_OPEN_BYTES]
     }
 
     pub fn mode_byte(&self, index: usize) -> Option<u8> {

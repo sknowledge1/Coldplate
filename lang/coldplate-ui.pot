@@ -6264,6 +6264,11 @@ msgstr ""
 msgid "Settings are kept on the device in its own format, so the device works with other software as before."
 msgstr ""
 
+#. printed by coldplatectl; {0} is four bytes in hexadecimal such as "00 00 1a 2b"
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Settings bytes 0x03 to 0x06: {0}. What they hold is not known."
+msgstr ""
+
 #. printed by coldplatectl
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Settings report 0x0b, {n} byte:"
