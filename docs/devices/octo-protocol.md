@@ -200,7 +200,7 @@ time and hysteresis; the entry chosen is not stored. **seen**
 | Offset | Size | Meaning | Evidence |
 |---|---|---|---|
 | `0x304` | 1 | brightness, 0..100 %: the percent × 2.55 as a binary floating-point number, rounded to nearest, a half to even | **seen**: 1 % wrote 3 (not cut off); 50 % 127 and 90 % 229 (the binary products 127.4999… and 229.4999…, not 127.5 and 229.5); 30 % 76 (exactly 76.5, the half to even) |
-| `0x305` | 2 | flags; `0x0002` = strips switched off | seen; two bytes is **assumed**: `0x305` was 0 in all 697 recorded settings reports and no control writes it (the page's Strips switch changes `0x306` alone) |
+| `0x305` | 2 | flags; `0x0002` = strips switched off. `restore` and `diff` list a change in any other bit as a byte outside the known settings | seen; two bytes is **assumed**: `0x305` was 0 in all 697 recorded settings reports and no control writes it (the page's Strips switch changes `0x306` alone) |
 | `0x307` + 70n | 70 | LED controller n (0..11): records 0 to 5 light strip 1, 6 to 11 strip 2 | seen |
 
 An LED controller record. **seen** means seen changing with its control in
@@ -300,7 +300,7 @@ and every data byte was 0.
 | Offset | Size | Meaning | Evidence |
 |---|---|---|---|
 | `0x64F` | 1 | signal output: 0 speed signal, off on alarm; 1 power switch, 1 s pulse on alarm; 2 on while alarm; 3 on, off while alarm | seen |
-| `0x650` | 2 | alarm enable flags: bit 0..7 fan 1..8 speed, bit 8..11 temperature sensor 1..4, bit 12 flow | **seen** for bits 0..9 and 12; bits 10 and 11 **assumed**: counted on from those, not tried because an alarm of an unplugged sensor is raised as soon as its switch is on (sensor 2's row turned red within 3.5 s; no output changed) |
+| `0x650` | 2 | alarm enable flags: bit 0..7 fan 1..8 speed, bit 8..11 temperature sensor 1..4, bit 12 flow. `restore` and `diff` list a change in bit 13..15 as a byte outside the known settings | **seen** for bits 0..9 and 12; bits 10 and 11 **assumed**: counted on from those, not tried because an alarm of an unplugged sensor is raised as soon as its switch is on (sensor 2's row turned red within 3.5 s; no output changed) |
 | `0x652` + 2n | 2 | upper limit of temperature sensor n (0..3), 0.01 °C, signed | **seen** for n = 0..3 (sensor 2 at 62.5 °C wrote `0x186A` at `0x654`); written signed (-0.1 °C as `0xFFF6`) seen, read signed by the firmware open |
 | `0x65A` | 2 | flow lower limit, 0.1 l/h | seen |
 | `0x65C` | 1 | active profile, 1..4 | seen for 1, 2, 3; 4 **assumed**: the Windows software offers four profiles |
