@@ -150,13 +150,31 @@ preset by writing its `pwmN` file. Each time, the kernel driver
 | `coldplatectl` writes to a device other than the OCTO | It first names these programs, and those holding that device. That can be the service, which holds an aquaero's node only to read it. From the Flatpak it says that programs outside cannot be seen. Before an aquaero's `set` or `speed`, when it names a fan program or runs from the Flatpak, it adds that a write to the driver's `pwm` files changes a controller preset, which may drive several outputs. It never refuses for them. |
 | Another program sets a QUADRO, D5 NEXT or aquaero fan through the driver | The service does not see it: it writes to one OCTO and only reads an aquaero. On a QUADRO or D5 NEXT the driver's `pwmN` also sets output N's power preset, with the same save as on the OCTO. On the OCTO, QUADRO and D5 NEXT the preset acts only in power-preset mode, and the out-of-tree driver's `pwmN_enable` sets the mode. On a D5 NEXT `pwm1` is the pump and `pwm2` the fan. On an aquaero the driver's `pwmN` is preset N, not output N, and whether a write lasts through a power cut is open. From the driver's source, not seen on a device: a write changes every output on preset N and can move output N onto it ([the aquaero's protocol page](devices/aquaero-protocol.md#controllers-and-presets)). `probe` says so when it finds a fan program and an aquaero chip. Also from the source: on an aquaero the out-of-tree driver's `pwmN_mode` sets output N's DC or PWM. It reads DC with speed regulation as PWM, and any write to it clears speed regulation. |
 | An aquaero is connected too | An OCTO or D5 NEXT linked to it by aquabus is controlled by the aquaero; what is written over USB then has no effect on its outputs (the maker's product page). The event log says so. `coldplatectl` warns before an OCTO's `set`, `restore --apply` and `override`. `probe` names an OCTO or D5 NEXT next to an aquaero. Nothing is refused. The QUADRO is in [its protocol page](devices/quadro-protocol.md#aquabus). |
-| `sensors` does not show a device | `coldplatectl probe` says whether the driver is loaded, in-tree or out-of-tree. It lists each device's hwmon chips, their `pwm` files and what those set. A device without a chip may be unknown to the running kernel. |
+| `sensors` does not show a device | `coldplatectl probe` says whether the driver is loaded, in-tree or out-of-tree. It lists each device's hwmon chips, their `pwm` files and what those set. For each device it names the Linux release that added it to the driver, and says when the running kernel is older ([table](#devices-by-linux-release)). |
 
 Let one program own each device. A program that sets a fan every second
 through the driver also saves every second. Readings through the driver, as
 `sensors` shows them, keep working beside Coldplate. Source:
 `aqc_send_ctrl_data` in the kernel's `aquacomputer_d5next.c`, and
 `aquacomputer.py` in liquidctl.
+
+### Devices by Linux release
+
+| Device | Added to the in-tree driver in | Later |
+|---|---|---|
+| D5 NEXT | Linux 5.15 | `pwm` files in 6.0 |
+| farbwerk 360 | 5.18 | |
+| farbwerk | 5.19 | |
+| OCTO | 5.19 | flow sensor in 6.10 |
+| QUADRO | 6.0 | On 6.0 itself a `pwm` write changes the fan's mode byte ([protocol page](devices/quadro-protocol.md#per-channel-controller)); fixed in 6.0.1 and 6.1 |
+| high flow NEXT | 6.1 | |
+| aquaero 5 and 6 | 6.3 | `pwm` files in 6.4 |
+| aquastream ULTIMATE, poweradjust 3 | 6.3 | |
+| aquastream XT | 6.4 | |
+| LEAKSHIELD | 6.5 | |
+| high flow USB, MPS | 6.7 | |
+| aquaero 4, VISION | not in it | |
+| Any | | A distribution may leave the driver out, or bring a device to an earlier release. Source: the history of `drivers/hwmon/aquacomputer_d5next.c` in Linux |
 
 ## The service
 

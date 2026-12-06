@@ -1609,6 +1609,71 @@ const LEGACY_SERIAL_AND_KEY: usize = 8;
 const QUADRO: u16 = 0xf00d;
 const AQUAERO_4: u16 = 0xf0b0;
 
+struct AddedToLinux {
+    product_id: u16,
+    release: (u32, u32),
+    later: &'static str,
+}
+
+const fn added(product_id: u16, release: (u32, u32), later: &'static str) -> AddedToLinux {
+    AddedToLinux {
+        product_id,
+        release,
+        later,
+    }
+}
+
+const ADDED_TO_LINUX: [AddedToLinux; 12] = [
+    added(
+        coldplate_proto::d5next::USB_PRODUCT_ID,
+        (5, 15),
+        "; its pwm files in 6.0",
+    ),
+    added(coldplate_proto::farbwerk360::USB_PRODUCT_ID, (5, 18), ""),
+    added(0xf00a, (5, 19), ""),
+    added(USB_PRODUCT_ID, (5, 19), "; its flow sensor in 6.10"),
+    added(
+        QUADRO,
+        (6, 0),
+        "; on 6.0 itself a write to its pwm files changes the fan's mode byte, fixed in 6.0.1",
+    ),
+    added(coldplate_proto::highflow::USB_PRODUCT_ID, (6, 1), ""),
+    added(AQUAERO, (6, 3), "; its pwm files in 6.4"),
+    added(0xf00b, (6, 3), ""),
+    added(0xf0bd, (6, 3), ""),
+    added(0xf0b6, (6, 4), ""),
+    added(coldplate_proto::leakshield::USB_PRODUCT_ID, (6, 5), ""),
+    added(0xf003, (6, 7), ""),
+];
+
+fn linux_release(text: &str) -> Option<(u32, u32)> {
+    let mut parts = text.trim().split('.').map(|part| {
+        let digits: String = part.chars().take_while(char::is_ascii_digit).collect();
+        digits.parse().ok()
+    });
+    Some((parts.next()??, parts.next()??))
+}
+
+fn added_to_linux(product_id: u16, running: Option<(u32, u32)>) -> String {
+    let Some(added) = ADDED_TO_LINUX
+        .iter()
+        .find(|added| added.product_id == product_id)
+    else {
+        return "not in the kernel's aquacomputer_d5next".to_string();
+    };
+    let (major, minor) = added.release;
+    let older = match running {
+        Some(running) if running < added.release => {
+            "; this kernel is older, so the device needs the out-of-tree driver or a distribution that added it"
+        }
+        _ => "",
+    };
+    format!(
+        "in Linux {major}.{minor} (aquacomputer_d5next){}{older}",
+        added.later
+    )
+}
+
 struct Asked {
     report_id: u8,
     answer: io::Result<Vec<u8>>,
@@ -1732,6 +1797,7 @@ fn describe_device(
     probed: Probed,
     seconds: u64,
     with_serial: bool,
+    linux: Option<(u32, u32)>,
 ) {
     use coldplate_proto::{aquaero::USB_INTERFACE, devices};
 
@@ -1773,7 +1839,8 @@ fn describe_device(
     let _ = write!(
         report,
         "\n== {} ==\nUSB ID:        {:04x}:{:04x}\nCarried name:  {}\nSerial number: {serial}\n\
-         Known as:      {}\nUSB interface: {}\nUSB power:     {}\nKernel driver: {}\nNode:          {}\n",
+         Known as:      {}\nUSB interface: {}\nUSB power:     {}\nKernel driver: {}\n\
+         Driver added:  {}\nNode:          {}\n",
         devices::display_name(node.product_id, &node.name),
         devices::USB_VENDOR_ID,
         node.product_id,
@@ -1801,6 +1868,7 @@ fn describe_device(
         } else {
             &node.driver
         },
+        added_to_linux(node.product_id, linux),
         node.node.as_ref().map_or_else(
             || "none (Linux made no hidraw node for this interface)".to_string(),
             |node| node.display().to_string()
@@ -2004,6 +2072,7 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
     let nodes = hidraw::nodes(devices::USB_VENDOR_ID)?;
     let kernel = fs::read_to_string("/proc/sys/kernel/osrelease")
         .map_or_else(|_| "not known".to_string(), |text| text.trim().to_string());
+    let linux = linux_release(&kernel);
     let mut report = format!(
         "Coldplate {} device report\nLinux {kernel}\nNothing was written to any device.\n{}\n",
         env!("CARGO_PKG_VERSION"),
@@ -2038,7 +2107,7 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
                 asked: None,
                 power,
             };
-            describe_device(&mut report, node, probed, seconds, with_serial);
+            describe_device(&mut report, node, probed, seconds, with_serial, linux);
             continue;
         };
         let heard = Hidraw::open_read_only(path).and_then(|mut device| {
@@ -2072,7 +2141,7 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
             asked,
             power,
         };
-        describe_device(&mut report, node, probed, seconds, with_serial);
+        describe_device(&mut report, node, probed, seconds, with_serial, linux);
     }
     usb_devices(&mut report, &usb);
     explain_unreachable(&mut report, &nodes);
@@ -3171,7 +3240,7 @@ mod tests {
                 asked: None,
                 power: None,
             };
-            describe_device(&mut report, &node, probed, 3, false);
+            describe_device(&mut report, &node, probed, 3, false, None);
         }
         let mut legacy = vec![0u8; 118];
         legacy[0] = 0x02;
@@ -3186,7 +3255,7 @@ mod tests {
             asked: Some(asked),
             power: None,
         };
-        describe_device(&mut report, &device(0xF003, ""), probed, 3, false);
+        describe_device(&mut report, &device(0xF003, ""), probed, 3, false, None);
 
         assert!(!report.contains("12345-00042"), "{report}");
         assert!(!report.contains("3039002a"), "{report}");
