@@ -1,6 +1,7 @@
 # Draws every page of the window with the demo device when a pull request
 # changes the window, before and after, and keeps the pictures as an artifact
-# (tools/page-pictures.sh). A push to main draws them once and saves the cache.
+# (tools/page-pictures.sh). A push to main draws them once and saves the cache,
+# also when only the locked crates or the Rust version changed.
 name: Pictures
 
 on:
@@ -8,6 +9,10 @@ on:
     branches: [main]
     paths:
       - "crates/coldplate-ui/**"
+      - "crates/*/Cargo.toml"
+      - Cargo.lock
+      - Cargo.toml
+      - rust-toolchain.toml
       - tools/page-pictures.sh
       - .github/workflows/pictures.yml
   pull_request:
