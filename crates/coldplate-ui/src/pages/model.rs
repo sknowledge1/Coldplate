@@ -523,7 +523,7 @@ impl Element {
         }
     }
 
-    pub fn settle(&mut self) {
+    pub fn settle(&mut self) -> bool {
         const FAR: f32 = 100_000.0;
         const BIG: f32 = 1000.0;
         self.x = within(self.x, -FAR, FAR, 0.0);
@@ -583,7 +583,7 @@ impl Element {
             Look::LogChart { refresh, .. } => {
                 *refresh = (*refresh).clamp(LOG_CHART_REFRESH.0, LOG_CHART_REFRESH.1);
             }
-            Look::Drawing { node } => node.settle(),
+            Look::Drawing { node } => return node.settle(),
             Look::Control { to, face, .. } => {
                 *to = within64(*to, -1e12, 1e12, 0.0);
                 face.icon_size = within(face.icon_size, 1.0, BIG, 30.0);
@@ -591,6 +591,7 @@ impl Element {
             }
             Look::Fan { .. } => {}
         }
+        false
     }
 
     pub fn upgrade_unversioned(&mut self) {

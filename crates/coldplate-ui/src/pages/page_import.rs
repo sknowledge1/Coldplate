@@ -168,12 +168,7 @@ impl Imported {
             ));
         }
         if self.approximate > 0 {
-            remarks.push(trn(
-                "{n} element uses effects that Coldplate leaves out",
-                "{n} elements use effects that Coldplate leaves out",
-                self.approximate,
-                &[],
-            ));
+            remarks.push(left_out(self.approximate));
         }
         if self.skipped > 0 {
             remarks.push(trn(
@@ -208,10 +203,30 @@ impl Imported {
                 &[],
             ));
         }
-        // i18n: after a page file was read; {0} is what there is to say about it,
-        // i18n: one or more remarks with "; " between them
-        (!remarks.is_empty()).then(|| trf("Imported. {0}.", &[&remarks.join("; ")]))
+        notice(&remarks)
     }
+}
+
+fn left_out(count: usize) -> String {
+    trn(
+        "{n} element uses effects that Coldplate leaves out",
+        "{n} elements use effects that Coldplate leaves out",
+        count,
+        &[],
+    )
+}
+
+fn notice(remarks: &[String]) -> Option<String> {
+    // i18n: after a page file was read; {0} is what there is to say about it,
+    // i18n: one or more remarks with "; " between them
+    (!remarks.is_empty()).then(|| trf("Imported. {0}.", &[&remarks.join("; ")]))
+}
+
+pub fn exchange_remarks(cut: usize) -> Option<String> {
+    if cut == 0 {
+        return None;
+    }
+    notice(&[left_out(cut)])
 }
 
 pub(super) fn child<'a>(node: Xml<'a, 'a>, name: &str) -> Option<Xml<'a, 'a>> {
@@ -717,7 +732,7 @@ pub fn import(file: &str, known: Known) -> Result<Imported, String> {
         if let Some(mut own) = text(item, super::page_file::OWN_ENTRY)
             .and_then(|own| serde_json::from_str::<Element>(own).ok())
         {
-            own.settle();
+            imported.approximate += usize::from(own.settle());
             if !own.value.is_empty() {
                 match known.own(&own.value, &own_names) {
                     Some(value) => own.value = value,
