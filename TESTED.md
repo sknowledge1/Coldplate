@@ -62,6 +62,7 @@ Settings from the command line (`coldplatectl quadro`, `highflow`,
 | aquaero | Software, virtual and aquabus sensors in `status` | 🧪 |
 | aquaero | Its own temperatures, flows and fans in the window, read by the service; its page shows them or says why they are missing | 🧪 |
 | aquaero | Switching an output between PWM and DC; setting an output's power | 🧪 |
+| aquaero | Read with the kernel driver unloaded, through Linux's generic HID driver | 🧪 |
 | LEAKSHIELD | Readings: pressure, temperatures, reservoir | 🧪 |
 | LEAKSHIELD | Pump speed and flow fed to it | 🧪 |
 | VISION, aquaero 4 | Recognised | 🧪 |

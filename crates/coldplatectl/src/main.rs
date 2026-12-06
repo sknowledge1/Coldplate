@@ -2052,9 +2052,24 @@ fn explain_unreachable(report: &mut String, found: &[Found]) {
                  7.3.5, 6.18.64, 6.12.118 and 6.6.163 it turns down the sensor interface of \
                  some aquaero units as well. The fix, commit 0fa2474dd3d0, is in Linux 7.4 \
                  from rc5 on; a stable release has it once its changelog names that commit. \
-                 Until your kernel has it, an earlier kernel or the driver from \
-                 https://github.com/aleksamagicka/aquacomputer_d5next-hwmon brings the node, \
-                 and the aquaero's sensors, back.\n",
+                 Until your kernel has it, three ways bring the node back. Each is set up \
+                 on the host, not in the Flatpak.\n\
+                 - An earlier kernel.\n\
+                 - The driver from https://github.com/aleksamagicka/aquacomputer_d5next-hwmon, \
+                 which brings back the aquaero's sensors too. Under Secure Boot, Linux loads \
+                 it only once its signing key is enrolled; until then loading it fails with \
+                 \"Key was rejected by service\".\n\
+                 - No aquacomputer_d5next driver: sudo modprobe -r aquacomputer_d5next. To \
+                 keep it out after a replug or a restart, put the line \"blacklist \
+                 aquacomputer_d5next\" in a file in /etc/modprobe.d. Linux's generic HID \
+                 driver then takes all three interfaces, and Coldplate finds the sensor \
+                 interface by its USB interface number. This follows from the kernel's source \
+                 and has not been tried on an aquaero. While the driver is out, no Aqua \
+                 Computer device has pwm files, and their readings are gone from sensors and \
+                 from this computer's sensors in Coldplate, and so from the pages, logs and \
+                 automation that use them. Do not use this where a fan program drives the pwm \
+                 files. Removing the line and sudo modprobe aquacomputer_d5next bring the \
+                 driver back.\n",
             );
         } else {
             report.push_str(
