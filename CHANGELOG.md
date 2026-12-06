@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.5.0] - 2026-12-06
+
+### Changed
+
+- **Breaking:** Need `--unknown-bytes` to restore OCTO bytes Coldplate does not know ([#179](https://github.com/sknowledge1/Coldplate/pull/179))
+- **Breaking:** Refuse keys other than `output1` to `output4` in `coldplatectl aquaero set` ([#140](https://github.com/sknowledge1/Coldplate/pull/140))
+- Label sizes in bytes GiB and MiB; the numbers stay the same ([#122](https://github.com/sknowledge1/Coldplate/pull/122))
+- Know OCTO 1019, QUADRO 1032 and farbwerk 360 1022; name f003 "high flow USB / MPS" ([#147](https://github.com/sknowledge1/Coldplate/pull/147), [#145](https://github.com/sknowledge1/Coldplate/pull/145))
+- Say in `probe`, `aquaero set` and `aquaero speed` that the pwm files set a preset ([#95](https://github.com/sknowledge1/Coldplate/pull/95), [#97](https://github.com/sknowledge1/Coldplate/pull/97), [#98](https://github.com/sknowledge1/Coldplate/pull/98))
+- Shorten `probe` for an aquaero's unused interfaces and for the older devices ([#96](https://github.com/sknowledge1/Coldplate/pull/96), [#146](https://github.com/sknowledge1/Coldplate/pull/146), [#155](https://github.com/sknowledge1/Coldplate/pull/155))
+
+### Added
+
+- Read an aquaero's sensors and fans in the service, read-only, and show them on its page ([#138](https://github.com/sknowledge1/Coldplate/pull/138), [#150](https://github.com/sknowledge1/Coldplate/pull/150), [#141](https://github.com/sknowledge1/Coldplate/pull/141))
+- Show sensors, controllers and power limits in `aquaero status` and `aquaero get` ([#106](https://github.com/sknowledge1/Coldplate/pull/106), [#153](https://github.com/sknowledge1/Coldplate/pull/153), [#101](https://github.com/sknowledge1/Coldplate/pull/101), [#139](https://github.com/sknowledge1/Coldplate/pull/139), [#151](https://github.com/sknowledge1/Coldplate/pull/151))
+- Say what an aquaero does before `aquaero speed` sends 0 % to a PWM output ([#152](https://github.com/sknowledge1/Coldplate/pull/152))
+- Show unknown setup bits in `get`; list unknown OCTO bits in `restore` and `diff` ([#165](https://github.com/sknowledge1/Coldplate/pull/165), [#176](https://github.com/sknowledge1/Coldplate/pull/176), [#178](https://github.com/sknowledge1/Coldplate/pull/178))
+- Show the D5 NEXT's alarm word, farbwerk 360 offsets and high flow NEXT's second flow ([#163](https://github.com/sknowledge1/Coldplate/pull/163), [#171](https://github.com/sknowledge1/Coldplate/pull/171), [#160](https://github.com/sknowledge1/Coldplate/pull/160))
+- Warn in `quadro set`, `restore --apply` and `quadro status` when an aquaero is on USB ([#173](https://github.com/sknowledge1/Coldplate/pull/173))
+- Name in `probe` each driver's Linux release, what its pwm files set, and unloading it ([#156](https://github.com/sknowledge1/Coldplate/pull/156), [#157](https://github.com/sknowledge1/Coldplate/pull/157), [#102](https://github.com/sknowledge1/Coldplate/pull/102), [#158](https://github.com/sknowledge1/Coldplate/pull/158))
+
+### Fixed
+
+- Copy and paste in the Flatpak on KDE Plasma Wayland ([#123](https://github.com/sknowledge1/Coldplate/pull/123))
+- Read kernel flows in l/h and kernel temperatures below 0 °C right ([#149](https://github.com/sknowledge1/Coldplate/pull/149), [#148](https://github.com/sknowledge1/Coldplate/pull/148))
+- Load a `--config` file from the older settings folder after the move, not defaults ([#115](https://github.com/sknowledge1/Coldplate/pull/115))
+- Note a refused shutdown, restart, suspend or hibernate as an Error in the event log ([#118](https://github.com/sknowledge1/Coldplate/pull/118))
+- Name the command that gives an output back after `aquaero speed` with the flag it needs ([#175](https://github.com/sknowledge1/Coldplate/pull/175))
+- Bound page numbers out of range; leave out and count drawings that cannot be drawn ([#128](https://github.com/sknowledge1/Coldplate/pull/128), [#110](https://github.com/sknowledge1/Coldplate/pull/110), [#111](https://github.com/sknowledge1/Coldplate/pull/111), [#127](https://github.com/sknowledge1/Coldplate/pull/127))
+- Report a password prompt closed on KDE as closed, not as refused access ([#117](https://github.com/sknowledge1/Coldplate/pull/117))
+- Name the chosen folder in Export Data messages in the Flatpak ([#121](https://github.com/sknowledge1/Coldplate/pull/121))
+- Give each package its own GNOME tray note; name the window switcher in the icon note ([#119](https://github.com/sknowledge1/Coldplate/pull/119), [#120](https://github.com/sknowledge1/Coldplate/pull/120))
+- Draw the window whole on an X11 display without a window manager ([#105](https://github.com/sknowledge1/Coldplate/pull/105))
+- Blame udev in `probe` only for a permission error; refuse an empty udev `--group` ([#100](https://github.com/sknowledge1/Coldplate/pull/100), [#114](https://github.com/sknowledge1/Coldplate/pull/114), [#113](https://github.com/sknowledge1/Coldplate/pull/113))
+- Offer the service's Time values in the demo ([#124](https://github.com/sknowledge1/Coldplate/pull/124))
+
 ## [0.4.0] - 2026-12-05
 
 _Settings move to `Coldplate` in the documents folder at the first start, and a version before 0.4.0 then starts without them._
@@ -139,6 +175,7 @@ _Settings move to `Coldplate` in the documents folder at the first start, and a 
 
 _First release._
 
+[0.5.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.5.0
 [0.4.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.4.0
 [0.3.1]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.3.1
 [0.3.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.3.0
