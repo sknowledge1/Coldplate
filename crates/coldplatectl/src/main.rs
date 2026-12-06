@@ -1895,12 +1895,11 @@ fn described_lengths(report: &mut String, descriptor: &[u8]) {
     }
 }
 
-fn usb_devices(report: &mut String) {
-    use coldplate_device::usbfs;
+fn usb_devices(report: &mut String, found: &io::Result<Vec<coldplate_device::usbfs::UsbSeen>>) {
     use coldplate_proto::devices;
 
     report.push_str("\n== USB devices of the vendor ==\n");
-    let found = match usbfs::usb_devices(devices::USB_VENDOR_ID) {
+    let found = match found {
         Ok(found) => found,
         Err(error) => {
             let _ = writeln!(report, "/sys/bus/usb/devices cannot be read ({error})");
@@ -2011,8 +2010,15 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
         }
     );
     report.push_str(&kernel_driver());
+    let usb = coldplate_device::usbfs::usb_devices(devices::USB_VENDOR_ID);
     if nodes.is_empty() {
-        report.push_str("\nNo Aqua Computer device was found.\n");
+        report.push_str(match &usb {
+            Ok(usb) if !usb.is_empty() => {
+                "\nA device from Aqua Computer is plugged in, but Linux shows no HID device for \
+                 it. The USB devices of the vendor are listed below.\n"
+            }
+            _ => "\nNo Aqua Computer device was found.\n",
+        });
     }
     let power: Vec<Option<String>> = nodes
         .iter()
@@ -2062,7 +2068,7 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
         };
         describe_device(&mut report, node, probed, seconds, with_serial);
     }
-    usb_devices(&mut report);
+    usb_devices(&mut report, &usb);
     explain_unreachable(&mut report, &nodes);
     warn_aquabus(&mut report, &nodes);
     report.push_str(&other_programs(&nodes));
