@@ -174,7 +174,8 @@ enum Command {
         /// How long to listen to each device, in seconds
         #[arg(long, default_value_t = 3)]
         seconds: u64,
-        /// Leave the serial numbers in the report
+        /// Leave the serial numbers, and the older devices' device key, in
+        /// the report
         #[arg(long)]
         with_serial: bool,
     },
@@ -1603,6 +1604,8 @@ const LEGACY: [Legacy; 3] = [
     },
 ];
 
+const LEGACY_SERIAL_AND_KEY: usize = 8;
+
 const QUADRO: u16 = 0xf00d;
 const AQUAERO_4: u16 = 0xf0b0;
 
@@ -1647,15 +1650,17 @@ pub(crate) fn blank_status_serial(report: &mut [u8], product_id: u16, serial: Op
     if let (Some(_), Some([a, b, c, d])) = (legacy, serial) {
         without_serial(report, false, Some([b, a, d, c]));
     }
-    let at = match legacy {
-        Some(legacy) if report.first() == Some(&legacy.report_id) => legacy.serial_at,
+    let (at, width) = match legacy {
+        Some(legacy) if report.first() == Some(&legacy.report_id) => {
+            (legacy.serial_at, LEGACY_SERIAL_AND_KEY)
+        }
         Some(_) => return,
         None => match status_serial_offset(product_id) {
-            Some(at) if report.first() == Some(&STATUS_REPORT_ID) => at,
+            Some(at) if report.first() == Some(&STATUS_REPORT_ID) => (at, 4),
             _ => return,
         },
     };
-    let end = report.len().min(at + 4);
+    let end = report.len().min(at + width);
     if let Some(bytes) = report.get_mut(at..end) {
         bytes.fill(0);
     }
@@ -2006,7 +2011,8 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
             "The reports below hold the serial number of your device."
         } else {
             "Serial numbers were removed: each is shown as #####-##### and its bytes in the \
-             reports below are 00. --with-serial leaves them in."
+             reports below are 00. So are the 6 bytes after it on a high flow USB, aquastream XT \
+             or poweradjust 3. --with-serial leaves them in."
         }
     );
     report.push_str(&kernel_driver());

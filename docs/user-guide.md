@@ -356,8 +356,8 @@ version below 1000, the LEAKSHIELD's `feed` only warns. The reads `get`,
 `info`, `dump`, `diff` and `restore` without `--apply` stop on version 1
 alone. `override` refuses an OCTO below firmware 1017.
 
-`probe` and `record` output can be posted as it is: serial numbers stay
-out unless `--with-serial` is given.
+`probe` and `record` output can be posted: serial numbers and device
+keys stay out unless `--with-serial` is given.
 
 ### Other devices
 

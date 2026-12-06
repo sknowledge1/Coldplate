@@ -69,6 +69,7 @@ Settings from the command line (`coldplatectl quadro`, `highflow`,
 | Devices the kernel driver reads, but its chips `aquastreamxt`, `poweradjust3` and `highflow` | Temperatures below 0 °C from the mainline driver, in the window, logs and exports | 🧪 |
 | All devices | A copy of the settings kept before each change from `coldplatectl` | 🧪 |
 | All devices | `coldplatectl probe`, for a bug report | ✅ |
+| high flow USB, aquastream XT, poweradjust 3 | `coldplatectl probe` leaves out the device key with the serial number | 🧪 |
 | All devices | `coldplatectl record`, for a bug report | 🧪 |
 
 ## Updating this file
