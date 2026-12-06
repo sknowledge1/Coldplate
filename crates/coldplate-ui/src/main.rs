@@ -84,6 +84,14 @@ struct Cli {
     fan: Option<u8>,
     #[arg(
         long,
+        value_name = "N",
+        hide = true,
+        value_parser = clap::value_parser!(u8).range(1..),
+        help = "With --page other-device: the device to show, 1 for the first listed"
+    )]
+    other: Option<u8>,
+    #[arg(
+        long,
         value_name = "PROFILE",
         help = "Make a global profile, given by its number, the active one and exit, without a window"
     )]
@@ -170,6 +178,14 @@ struct Cli {
     demo_problem: Option<DemoProblem>,
     #[arg(
         long,
+        value_name = "STATE",
+        requires = "demo",
+        hide = true,
+        help = "With --demo: show why the aquaero's own readings are missing, for a look at the text"
+    )]
+    demo_aquaero: Option<DemoAquaero>,
+    #[arg(
+        long,
         requires = "demo",
         hide = true,
         help = "With --demo: show the note that asks for a star on GitHub, for a look at it"
@@ -205,6 +221,24 @@ impl DemoProblem {
                 firmware: Some(1016),
             },
             Self::NoHidInterface => ProblemKind::NoHidInterface { product: 0xf011 },
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum DemoAquaero {
+    #[value(name = "firmware-2100")]
+    Firmware2100,
+    NoInterface,
+    Silent,
+}
+
+impl DemoAquaero {
+    fn trouble(self) -> demo::AquaeroTrouble {
+        match self {
+            Self::Firmware2100 => demo::AquaeroTrouble::Firmware2100,
+            Self::NoInterface => demo::AquaeroTrouble::NoInterface,
+            Self::Silent => demo::AquaeroTrouble::Silent,
         }
     }
 }
@@ -790,6 +824,7 @@ fn main() -> Result<(), slint::PlatformError> {
             cli.bench.is_none(),
             seed,
             cli.demo_problem.map(DemoProblem::kind),
+            cli.demo_aquaero.map(DemoAquaero::trouble),
         ));
         controller.borrow_mut().set_backend(backend);
         None
@@ -892,7 +927,8 @@ fn main() -> Result<(), slint::PlatformError> {
         Some(StartPage::System) => window.set_page(Page::System),
         Some(StartPage::MenuOrder) => window.set_page(Page::Sorting),
         Some(StartPage::OtherDevice) if cli.desktop.is_none() && cli.bench.is_none() => {
-            controller.borrow_mut().open_other_device_when_seen();
+            let place = cli.other.map_or(0, |other| usize::from(other) - 1);
+            controller.borrow_mut().open_other_device_when_seen(place);
         }
         Some(StartPage::OtherDevice) => {}
         None => {}

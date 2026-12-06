@@ -24,7 +24,7 @@ For the OCTO. What each setting does on the device is measured in
 
 | Part | What Coldplate does |
 |---|---|
-| Service (`coldplated`) | Measures temperatures, processor load and frequency, graphics cards, memory, drives, network, fans and power (AMD, Intel and NVIDIA), and an aquaero's own temperatures, flows and fans. Feeds chosen values to the device's software sensors. Parts can be switched off. |
+| Service (`coldplated`) | Measures temperatures, processor load and frequency, graphics cards, memory, drives, network, fans and power (AMD, Intel and NVIDIA), and an aquaero's own temperatures, flows and fans. The aquaero's page shows them, or says why they are missing. Feeds chosen values to the device's software sensors. Parts can be switched off. |
 | Data logs | Any number, each with its own values, interval and time to keep, as CSV files. |
 | Automatic exports | Any number of XML, JSON or CSV files, on disk or in shared memory. |
 | Web page | Sensors, Fans, Profiles and Global Profiles in a browser, on a phone or another computer in the same network, to read and to change. Off until switched on; see [Web page](#web-page). |

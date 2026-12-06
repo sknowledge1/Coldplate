@@ -1480,7 +1480,7 @@ msgstr ""
 msgid "Coldplate asks first when an alarm change, an import or a switch on the Profiles page would make the signal output act at once. A device profile that a global profile loads, or that is put back, is written all the same, and the event log names the alarms. Coldplate goes by the readings of now, not those at the next start. Try a new alarm with the cable off the mainboard first."
 msgstr ""
 
-#. a line of the event log; {0} says what went wrong
+#. a line of the event log, also shown on an aquaero's page; {0} says what went wrong
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "Coldplate cannot read the aquaero's own sensors and fans: {0}. The kernel driver's readings of it are not affected."
 msgstr ""
@@ -1577,6 +1577,11 @@ msgstr ""
 msgid "Coldplate is set to use the {0}, so the service of this {1} does not start."
 msgstr ""
 
+#. on an aquaero's page, where its readings would be
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Coldplate is waiting for the aquaero's first status report."
+msgstr ""
+
 #. {0} is the missing folder, {1} a file
 #: crates/coldplate-ui/src/choice.rs
 msgid "Coldplate keeps its settings, profiles and logs in {0}, and that folder is not there. Nothing is changed and the device is left alone. Bring the folder back and start Coldplate again. To start without settings instead, delete {1} first."
@@ -1629,6 +1634,11 @@ msgstr ""
 #. a line of the event log; {0} is a device node such as /dev/hidraw3, {1} says why Coldplate sends the device nothing
 #: crates/coldplate-engine/src/session.rs
 msgid "Coldplate only listens to the OCTO at {0}: {1}."
+msgstr ""
+
+#. on an aquaero's page, where its readings would be
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Coldplate reads only one aquaero's own sensors and fans: those of the aquaero with the lowest serial number, which is another one."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -2764,7 +2774,10 @@ msgid "Fan programs running: {0}."
 msgstr ""
 
 #. what a fan output is called while it has no name
+#. a row on an aquaero's page with a fan's speed, output, voltage, current and
+#. power consumption; {0} is the number of the fan
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-ui/src/controller/settings.rs
 msgid "Fan {0}"
 msgstr ""
 
@@ -4138,6 +4151,7 @@ msgid "Made on firmware {0}; this OCTO runs {1}."
 msgstr ""
 
 #: crates/coldplate-engine/src/host.rs
+#: crates/coldplate-ui/src/controller/settings.rs
 msgid "Mainboard"
 msgstr ""
 
@@ -5697,8 +5711,17 @@ msgstr ""
 msgid "Reading the OCTO's settings and names failed: {0}. Coldplate tries again; the third failure in a row loses the device."
 msgstr ""
 
+#. on an aquaero's page, where its readings would be
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Reading the aquaero's own sensors and fans is switched off on the Service page."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Reading the log…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Readings"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
@@ -7984,6 +8007,12 @@ msgstr ""
 msgid "These settings were last used on another computer; they are used here now, as chosen in the window."
 msgstr ""
 
+#. on an aquaero's page, below its readings; {0} and {1} are places in the lists of
+#. values, such as "This computer › Mainboard"
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "These values are listed under \"{0}\". The kernel driver's values of this device, if it gives any, are listed under \"{1}\"."
+msgstr ""
+
 #. the text of a notification; {0} is a folder
 #: crates/coldplate-engine/src/session.rs
 msgid "They now write to {0}: the folder they wrote to was moved with the settings. Programs that read their files must be pointed at the new ones."
@@ -8084,6 +8113,7 @@ msgstr ""
 
 #. the folder of the values that are measured in the computer itself
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/src/controller/settings.rs
 msgid "This computer"
 msgstr ""
 
@@ -9287,6 +9317,12 @@ msgstr ""
 msgid "it sends no status reports, and Coldplate sends it nothing until it does"
 msgstr ""
 
+#. why the aquaero's own sensors cannot be read, after "Coldplate cannot read the
+#. aquaero's own sensors and fans:"
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "it sent no status report in the last 10 s"
+msgstr ""
+
 #. why the device is gone, after "Lost the OCTO:"
 #: crates/coldplate-engine/src/server.rs
 msgid "it stopped sending status reports"
@@ -9597,6 +9633,12 @@ msgstr ""
 #. error reason; {0} is an output's number, {1} and {2} bytes such as 0x02
 #: crates/coldplate-device/src/aquaero.rs
 msgid "the aquaero did not take the change: output{0} was sent {1} but reads back {2}."
+msgstr ""
+
+#. why the aquaero's own sensors cannot be read, after "Coldplate cannot read the
+#. aquaero's own sensors and fans:"
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "the aquaero is connected, but its USB interface 2, which carries its status report, has no hidraw node"
 msgstr ""
 
 #. error; `coldplatectl probe` is a command

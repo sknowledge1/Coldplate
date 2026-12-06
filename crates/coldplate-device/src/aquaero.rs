@@ -165,12 +165,11 @@ pub struct AquaeroListener {
 }
 
 impl AquaeroListener {
-    pub fn find() -> io::Result<Option<(PathBuf, String)>> {
+    pub fn find() -> io::Result<Vec<(String, PathBuf)>> {
         Ok(reachable()?
             .into_iter()
             .filter_map(|found| Some((found.serial, found.node?)))
-            .min()
-            .map(|(serial, node)| (node, serial)))
+            .collect())
     }
 
     pub fn open(path: impl Into<PathBuf>) -> io::Result<Self> {

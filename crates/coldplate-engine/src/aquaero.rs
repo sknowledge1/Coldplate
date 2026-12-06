@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use coldplate_device::aquaero::{AquaeroListener, Error};
 use coldplate_device::hidraw;
-use coldplate_ipc::i18n::trf;
+use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{HostSensorInfo, Unit};
 use coldplate_proto::aquaero::Readings;
 
@@ -175,11 +175,55 @@ pub fn fresh(latest: &Latest, slot: Slot) -> Option<i64> {
 }
 
 fn problem_line(problem: &str) -> String {
-    // i18n: a line of the event log; {0} says what went wrong
+    // i18n: a line of the event log, also shown on an aquaero's page; {0} says what went wrong
     trf(
         "Coldplate cannot read the aquaero's own sensors and fans: {0}. The kernel driver's readings of it are not affected.",
         &[&problem],
     )
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum State {
+    Reading,
+    Waiting,
+    NoInterface,
+    Failed(String),
+    Silent,
+    Elsewhere,
+    Off,
+}
+
+impl State {
+    pub fn text(&self) -> String {
+        match self {
+            Self::Reading => String::new(),
+            // i18n: on an aquaero's page, where its readings would be
+            Self::Waiting => tr("Coldplate is waiting for the aquaero's first status report."),
+            // i18n: why the aquaero's own sensors cannot be read, after "Coldplate cannot read the
+            // i18n: aquaero's own sensors and fans:"
+            Self::NoInterface => problem_line(&tr(
+                "the aquaero is connected, but its USB interface 2, which carries its status report, has no hidraw node",
+            )),
+            Self::Failed(problem) => problem_line(problem),
+            // i18n: why the aquaero's own sensors cannot be read, after "Coldplate cannot read the
+            // i18n: aquaero's own sensors and fans:"
+            Self::Silent => problem_line(&tr("it sent no status report in the last 10 s")),
+            // i18n: on an aquaero's page, where its readings would be
+            Self::Elsewhere => tr(
+                "Coldplate reads only one aquaero's own sensors and fans: those of the aquaero with the lowest serial number, which is another one.",
+            ),
+            // i18n: on an aquaero's page, where its readings would be
+            Self::Off => tr(
+                "Reading the aquaero's own sensors and fans is switched off on the Service page.",
+            ),
+        }
+    }
+}
+
+fn news(said: &mut Option<String>, problem: Option<String>) -> Option<String> {
+    let problem = problem.filter(|problem| said.as_ref() != Some(problem))?;
+    *said = Some(problem.clone());
+    Some(problem)
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -261,6 +305,8 @@ struct Followed {
     checked: Option<Instant>,
     failures: u32,
     retry: Instant,
+    since: Instant,
+    failing: Option<String>,
 }
 
 impl Followed {
@@ -275,6 +321,8 @@ impl Followed {
             checked: None,
             failures: 0,
             retry: Instant::now(),
+            since: Instant::now(),
+            failing: None,
         }
     }
 }
@@ -282,16 +330,24 @@ impl Followed {
 #[derive(Default)]
 pub struct Watch {
     followed: Option<Followed>,
+    reached: BTreeSet<String>,
     said: Option<String>,
+    missing: bool,
 }
 
 impl Watch {
     pub fn look(&mut self, wanted: bool) -> bool {
-        let found = if wanted {
-            AquaeroListener::find().ok().flatten()
+        let reached = if wanted {
+            AquaeroListener::find().unwrap_or_default()
         } else {
-            None
+            Vec::new()
         };
+        let found = reached
+            .iter()
+            .min()
+            .map(|(serial, node)| (node.clone(), serial.clone()));
+        self.reached = reached.into_iter().map(|(serial, _)| serial).collect();
+        self.missing = wanted && found.is_none();
         let listed = self
             .followed
             .as_ref()
@@ -317,14 +373,17 @@ impl Watch {
 
     pub fn check(&mut self, now: Instant) -> (bool, Option<String>) {
         let Some(followed) = &mut self.followed else {
-            return (false, None);
+            let problem = news(
+                &mut self.said,
+                self.missing.then(|| State::NoInterface.text()),
+            );
+            return (false, problem);
         };
-        let problem = lock(&followed.problem)
-            .take()
-            .filter(|problem| self.said.as_ref() != Some(problem));
-        if let Some(problem) = &problem {
-            self.said = Some(problem.clone());
+        let taken = lock(&followed.problem).take();
+        if taken.is_some() {
+            followed.failing.clone_from(&taken);
         }
+        let problem = news(&mut self.said, taken);
         if followed.listener.as_ref().is_some_and(Listener::finished) {
             followed.listener = None;
             let wait = FIRST_RETRY.saturating_mul(1 << followed.failures.min(6));
@@ -345,11 +404,48 @@ impl Watch {
         {
             followed.checked = Some(*at);
             followed.failures = 0;
+            followed.failing = None;
             for slot in present(readings) {
                 grown |= followed.seen.insert(slot);
             }
         }
-        (grown, problem.map(|problem| problem_line(&problem)))
+        (grown, problem.map(|problem| State::Failed(problem).text()))
+    }
+
+    pub fn state(&self, serial: &str, on: bool) -> State {
+        if !on {
+            return State::Off;
+        }
+        let Some(followed) = &self.followed else {
+            return if self.missing {
+                State::NoInterface
+            } else {
+                State::Waiting
+            };
+        };
+        if followed.serial != serial {
+            return if self.reached.contains(serial) {
+                State::Elsewhere
+            } else {
+                State::NoInterface
+            };
+        }
+        let heard = lock(&followed.latest).as_ref().map(|(at, _)| at.elapsed());
+        match (heard, &followed.failing) {
+            (Some(age), _) if age <= STALE => State::Reading,
+            (_, Some(problem)) => State::Failed(problem.clone()),
+            (None, None) if followed.since.elapsed() <= STALE => State::Waiting,
+            _ => State::Silent,
+        }
+    }
+
+    pub fn key(&self, on: bool) -> (Option<String>, State) {
+        let serial = self
+            .followed
+            .as_ref()
+            .map(|followed| followed.serial.clone());
+        let state = self.state(serial.as_deref().unwrap_or_default(), on);
+        (serial, state)
     }
 
     pub fn listed(&self) -> Option<(Latest, Vec<Slot>)> {
@@ -360,9 +456,10 @@ impl Watch {
         ))
     }
 
-    pub fn woke(&self) {
-        if let Some(followed) = &self.followed {
+    pub fn woke(&mut self) {
+        if let Some(followed) = &mut self.followed {
             *lock(&followed.latest) = None;
+            followed.since = Instant::now();
         }
     }
 }

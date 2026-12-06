@@ -1032,6 +1032,8 @@ pub struct SeenDevice {
     pub kernel_driver: bool,
     #[serde(default)]
     pub unreachable: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub reading: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

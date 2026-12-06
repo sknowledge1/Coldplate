@@ -866,6 +866,9 @@ export component AudioVideoPage inherits Rectangle {
 export component OtherDevicePage inherits Rectangle {
     property <OtherDevice> device: App.other-devices[App.other-selected];
     clip: true;
+    init => {
+        App.other-device-shown();
+    }
 
     PageScroll {
         Panel {
@@ -904,6 +907,26 @@ export component OtherDevicePage inherits Rectangle {
             if root.device.note != "": Label {
                 color: Theme.text-dim;
                 text: root.device.note;
+            }
+        }
+
+        if root.device.readable: Panel {
+            title: @tr("Readings");
+            if root.device.reading != "": Label {
+                text: root.device.reading;
+            }
+
+            if root.device.reading == "": VerticalLayout {
+                spacing: 4px;
+                for row in App.other-readings: Fact {
+                    name: row.name;
+                    value: row.value;
+                }
+            }
+
+            if root.device.reading == "": Label {
+                color: Theme.text-dim;
+                text: App.other-readings-where;
             }
         }
 
