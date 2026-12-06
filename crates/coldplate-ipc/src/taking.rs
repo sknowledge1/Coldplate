@@ -419,6 +419,17 @@ pub fn brought_along(file: &Path, older: &[PathBuf], now: &Path) -> Option<PathB
     })
 }
 
+pub fn moved_setting(file: &Path, old: &Folders, new: &Folders) -> Option<PathBuf> {
+    let file = std::path::absolute(file).ok()?;
+    let name = file.file_name()?;
+    let folder = file.parent()?;
+    let same = folder == old.settings
+        || fs::canonicalize(folder)
+            .is_ok_and(|folder| fs::canonicalize(&old.settings).is_ok_and(|old| folder == old));
+    (same && old.settings != new.settings && SETTINGS.iter().any(|known| name == *known))
+        .then(|| new.settings.join(name))
+}
+
 pub fn take(old: &Folders, new: &Folders, kind: &str) -> io::Result<Taken> {
     let copied = old.copied_file();
     if copied.exists() {
