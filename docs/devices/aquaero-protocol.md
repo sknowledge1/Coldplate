@@ -115,6 +115,8 @@ rest of the report is then never written.
 |---|---|---|
 | `0xDB + 2(n-1)`, n 1 to 8 | temperature input n's offset, signed, 0.01 °C | kernel; input 1 in issue #13 (**seen**) |
 | `0x139 + 2(n-1)`, n 1 to 4 | fan amplifier temperature n's offset | hwmon pattern file (**reported**) |
+| `0x10B + 2(n-1)`, n 1 to 4 | virtual sensor n's offset, signed, 0.01 °C | issue #144, hwmon aquaero 6 capture (**seen**) |
+| `0x15B + 7(n-1)`, n 1 to 4 | virtual sensor n: source A at +0, source B at +2, mode at +6; +4 read `FFFF` in every capture. pyquaero names a third source a byte later, and modes 2, 3 and 4 average, difference and absolute. In issue #144, virtual sensor 1 (mode `0x03`) read A less B plus its offset. In the hwmon aquaero 6 capture, virtual sensor 1 (mode `0x02`, A alone) read A plus its offset; virtual sensor 2 (mode `0x02`, A `0x11`) read `7FFF` | pyquaero; issue #144, hwmon captures (**seen**) |
 | `0x177 + 5(n-1)`, n 1 to 8 | software sensor n: state byte, fallback in 0.01 °C, timeout in s | pyquaero; 50.00 °C and 300 s in issue #13 (**seen**) |
 | `0x19F + 6(n-1)`, n 1 to 14 | flow n: calibration in pulses per litre, lower limit, upper limit | pyquaero; flow 1's calibration in issue #13 (**seen**). aquacontrol's little-endian reads at 416 and 422 agree only below 256 |
 | `0x20B` | flow sensor 2's input: `00` off, `01` the pulses on fan 1's connector | issue #13 (**seen**) |
@@ -168,6 +170,7 @@ fits hwmon's number and pyquaero's bit 0 alike; they differ only on
 | PID controller n is `0x40 + (n-1)`, n 1 to 8; two-point n is `0x48 + (n-1)`, n 1 to 16; curve n is `0x58 + (n-1)`, n 1 to 4. The counts match the blocks below, so block n is taken to serve controller n | hwmon (**reported**) |
 | hwmon PR 91 backs the curve and two-point IDs: fan 1's `pwm1_enable` read 3, curve 1 (`0x58`). Fan 4's read 69 with a two-point controller attached: `0x48` less channel 3 | hwmon PR 91 (**reported**) |
 | Controller `FFFF`: the output follows no controller and runs at 100 % | hwmon PR 91: `pwm_enable` 0 writes `FFFF`, documented as 100 % (**reported**). Both hwmon captures hold `FFFF` in the eight 20-byte blocks after fan block 4. Fans 5 to 12 there have no fan and read 100.00 %. In issue #144, output 4 read 100.00 %, and the manufacturer's software warned that it runs at 100 % without a controller (**seen**) |
+| A virtual sensor's or controller's source k is the temperature at status `0x65 + 2k`: inputs 1 to 8 from `0x00`, sensors 9 to 16 from `0x08`, software sensors from `0x10`, virtual sensors from `0x18` | pyquaero, structure 1013 (**reported**); `0x00` and `0x07` in virtual sensor records of issue #144 and the hwmon aquaero 6 capture (**seen**) |
 | Two outputs can follow one controller: outputs 3 and 4 both on `0x5E` | issue #13 (**seen**) |
 | The kernel driver's `pwmN` reads preset N, not output N. In issue #13, `pwm4` followed preset 4, which drove the poweradjust's fan | kernel; issue #13 (**seen**) |
 | A write to `pwmN` sets preset N, points output N at it, and sets output N's minimum power to 0 % and maximum to 100 % | from the driver's source (`aqc_write`); not seen on a device |
@@ -259,7 +262,9 @@ An aquaero 5 LT on firmware 2104, changed from Linux:
 |---|---|
 | Outputs 1 and 2 follow presets at 100 %, output 3 a "set point controller" with target 8.0 °C | controllers `0x5C` and `0x5D`, presets 1 and 2 at 100.00 %, and `0x40` |
 | Outputs 1 and 2 are named as pumps and read 0.00 A | 0 mA and 0 W in their fan records |
-| The set point controller's data source read 8.1 °C; output 3 ran at 20 % | PID controller 1's block (settings `0x59C`) read source `0x0010` and target 800 (8.00 °C) ([not known](#not-known)). Output 3 ran at 100 % under Linux |
+| The set point controller's data source "Delat T CPU" read 8.1 °C; output 3 ran at 20 % | PID controller 1 (settings `0x59C`) read source `0x0010` and target 8.00 °C. Under Linux the source read 50.00 °C, and output 3 ran at 100 % |
+| Fan 8 ran at 301 rpm | It follows PID controller 2 (`0x41`), source `0x0011`, target 13.00 °C. Under Linux it ran at 100 % |
+| Fans 5 to 7 ran at 1296, 717 and 726 rpm | They follow curve controller 2 (`0x59`), source `0x0015`. Under Linux fan 5 held its 20 % minimum, and fans 6 and 7 stopped |
 
 ## Devices on aquabus
 
@@ -278,7 +283,10 @@ An aquaero 5 LT on firmware 2104, changed from Linux:
 | Whether mode byte `0x03` exists, and what it does | **open**: no source shows it |
 | What the speed command does on an output that regulates speed (`0x01`) | **open** |
 | Whether a device's slots follow its aquabus address, and what "50..53" counts | **open** |
-| What controller source `0x0010` is. If it is software sensor 1, fed only by the manufacturer's software, Linux saw its 50.00 °C fallback | **open** |
+| What "Delat T CPU" is. Its owner reports a virtual sensor, the radiator intake less a QUADRO air sensor, and feeds software sensors from motherboard sensors. The bytes show virtual sensor 1 as input 1 less `0x0010` less 4.40 °C, and no virtual sensor or controller on a QUADRO sensor (`0x08` to `0x0B`) or on virtual sensor 1 (`0x18`) | **open** |
+| Why curve controller 2 gave 0 % with its source at 50.00 °C. Its start temperature, 89.45 °C, may hold it off | **open** |
+| When a virtual sensor reads `7FFF` | **open** |
+| Whether the offsets from `0xDB` run in status order, as pyquaero's do a byte later. That puts the fan amplifier offsets at `0x133`, where the hwmon pattern file says `0x139` | **open** |
 | Whether flow sensor 2 can count pulses from the aquabus's low pin; the manual says so, issue #13 saw nothing | **open** |
 | Settings `0x03` to `0x06`: `0x05` and `0x06` changed when the Windows software saved in issue #13. A time stamp fits | **open** |
 | Whether settings `0x27` is the display's or the keys' brightness, 0.01 %: 2268 (22.68 %) in issue #13. pyquaero calls it the keys' | **open** |
