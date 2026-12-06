@@ -204,6 +204,17 @@ fn get() -> CommandResult {
             writeln!(text, "{line}")?;
         }
     }
+    let open: Vec<String> = settings
+        .open_bytes()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    // i18n: printed by coldplatectl; {0} is four bytes in hexadecimal such as "00 00 1a 2b"
+    let line = trf(
+        "Settings bytes 0x03 to 0x06: {0}. What they hold is not known.",
+        &[&open.join(" ")],
+    );
+    writeln!(text, "{line}")?;
     let descriptor = device.report_descriptor().unwrap_or_default();
     if let Err(error) = aquaero::check_writable(&descriptor) {
         not_writable.get_or_insert(error.to_string());
