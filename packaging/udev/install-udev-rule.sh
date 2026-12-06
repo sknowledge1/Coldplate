@@ -15,12 +15,16 @@ rule_src=""
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --group)
-            [ "$#" -ge 2 ] || { echo "--group needs a group name" >&2; exit 2; }
+            if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+                echo "--group needs a group name" >&2
+                exit 2
+            fi
             group="$2"
             shift 2
             ;;
         --group=*)
             group="${1#--group=}"
+            [ -n "$group" ] || { echo "--group needs a group name" >&2; exit 2; }
             shift
             ;;
         *)
