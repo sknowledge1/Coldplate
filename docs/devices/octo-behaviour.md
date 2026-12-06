@@ -240,7 +240,7 @@ sensor pages and the controller override refuse a number outside the range
 and keep the field's value. They judge it as typed: 0.05 s is refused as a
 reset time though it would round to 0.1 s. The window's other fields bring
 such a number into range. The arrows step from the value as it is
-(10.05 °C to 11.05 °C). `crates/coldplate-ui/src/typed.rs` does this for
+(10.05 °C to 11.05 °C). `crates/coldplate-engine/src/typed.rs` does this for
 every number field of the window.
 
 | Field | Range | Shown to | Arrows |
@@ -344,7 +344,7 @@ startup = lowest + 1.5 x step
 The last point may lie past the highest temperature. 27 to 40 °C gives a
 step of 0.9 K and a last point at 40.5 °C. Every point written for the
 shapes 0, ±10, 24 and ±30 follows this. The tests in
-`crates/coldplate-ui/src/controller/curve.rs` hold some of them. Coldplate
+`crates/coldplate-engine/src/curve.rs` hold some of them. Coldplate
 writes the temperatures exact to the hundredth, never a hundredth low
 (33.29 for 33.3) as a float on the way would.
 

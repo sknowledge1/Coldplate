@@ -21,7 +21,6 @@ mod placement;
 mod screenshot;
 mod shortcuts;
 mod taskbar;
-mod typed;
 mod update;
 
 use std::cell::RefCell;

@@ -7,6 +7,7 @@
 Without files it checks every Rust, Slint, Python, shell, TOML and YAML file git knows or would
 add, and the packaging files with `#` comments. Prints each problem and exits with 1.
 BUDGETS holds how many one-line comments of its own each file has; a file not listed has none.
+It also refuses a test in crates/coldplate-ui, as cargo test builds none there.
 """
 
 import argparse
@@ -76,6 +77,8 @@ MARKS = {
     ".slint": re.compile(r'@tr\s*\(\s*"'),
 }
 TESTS = re.compile(r"#\[cfg\(test\)\]\s*mod\s+\w+\s*\{")
+WINDOW = "crates/coldplate-ui/"
+WINDOW_TEST = re.compile(r"#!?\[\s*(?:(?:\w+::)*test\s*[\](]|cfg(?:_attr)?\s*\([^\]]*\btest\b)")
 CLAP = re.compile(r"\b(?:Parser|Subcommand|Args|ValueEnum)\b")
 DERIVE = re.compile(r"\bderive\(([^)]*)\)")
 ATTRIBUTE = re.compile(r"#!?\[")
@@ -312,6 +315,13 @@ def check_slashes(name, source, suffix):
             problems.append(f"{name}:{line}: a comment after code; a line of its own, or none")
         else:
             own_lines.append((line, text[2:].strip()))
+
+    for found in WINDOW_TEST.finditer(code) if rust and name.startswith(WINDOW) else ():
+        line = code.count("\n", 0, found.start()) + 1
+        problems.append(
+            f"{name}:{line}: a test in the window's crate, which cargo test never builds; move the "
+            "code it tests to a crate without Slint, such as coldplate-engine, and the test with it"
+        )
 
     marked = code
     for found in TESTS.finditer(code) if rust else ():
@@ -614,7 +624,8 @@ fn main() {
         "22: this reads as code", "24: a comment without words",
         "26: an empty translator note", "28: a comment of 101 characters", '30: "used to"',
         "32: a doc comment", "34: a SAFETY note not right above `unsafe`", "37: a SAFETY note not right above `unsafe`",
-        "44: a translator note no text takes",
+        "41: a test in the window's crate", "43: a test in the window's crate", "45: a translator note no text takes",
+        "49: a test in the window's crate", "51: a test in the window's crate",
     ], """
 //! About the crate
 /// About the function
@@ -658,11 +669,16 @@ fn other() {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
     fn a() {
         // i18n: tests are left out
         let t = tr("Text");
     }
 }
+#[tokio::test]
+async fn b() {}
+#[cfg(all(test, unix))]
+fn c() {}
 """),
     (".slint", "slashes", 1, [
         "5: a translator note no text takes", "7: a comment after code",

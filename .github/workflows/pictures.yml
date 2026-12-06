@@ -1,7 +1,7 @@
-# Draws every page of the window with the demo device when a pull request
-# changes the window, before and after, and keeps the pictures as an artifact
-# (tools/page-pictures.sh). A push to main draws them once and saves the cache,
-# also when only the locked crates or the Rust version changed. It keeps its
+# Draws every page of the window with the demo device, before and after, when
+# a pull request changes the window, the locked crates or the Rust version, and
+# keeps the pictures as an artifact (tools/page-pictures.sh). A push to main
+# that changes one of these draws them once and saves the cache. It keeps its
 # pictures under a name made from the files the build reads and the installed
 # packages. A pull request whose base has that name takes them as its "before".
 # It builds the base itself when it changes this workflow or the script, or
@@ -22,6 +22,10 @@ on:
   pull_request:
     paths:
       - "crates/coldplate-ui/**"
+      - "crates/*/Cargo.toml"
+      - Cargo.lock
+      - Cargo.toml
+      - rust-toolchain.toml
       - tools/page-pictures.sh
       - .github/workflows/pictures.yml
 
