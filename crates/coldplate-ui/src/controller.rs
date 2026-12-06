@@ -1602,8 +1602,8 @@ impl Controller {
                         "Access is allowed. If Coldplate does not find the OCTO within a few seconds, \
                          unplug it and plug it in again.",
                     ),
-                    Err(crate::access::Refused::PromptClosed) => {
-                        tr("The password prompt was closed. Nothing was changed.")
+                    Err(crate::access::Refused::NotAllowed) => {
+                        tr("The password prompt was closed, or the password was refused. Nothing was changed.")
                     }
                     Err(crate::access::Refused::NoPkexec) => tr(
                         "This system has no pkexec to ask for the password. Install the udev rule as \

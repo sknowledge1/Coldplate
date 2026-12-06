@@ -7525,7 +7525,7 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/src/controller/web.rs
-msgid "The password prompt was closed. Nothing was changed."
+msgid "The password prompt was closed, or the password was refused. Nothing was changed."
 msgstr ""
 
 #. {0} is what the system said went wrong
