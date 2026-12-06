@@ -1275,7 +1275,7 @@ impl Session {
                 // i18n: a line of the event log; {0} is a file, {1} what went wrong
                 self.events.note(&trf(
                     "The readings could not be written to {0}: {1}",
-                    &[&path.display(), problem],
+                    &[&crate::portal::outside(&path).display(), problem],
                 ));
             }
             events.push(Event::LogExported { path, problem });
@@ -3928,9 +3928,10 @@ impl Session {
                         self.exporting.push((path, thread));
                         Outcome::done(Vec::new())
                     }
-                    Err(error) => {
-                        Outcome::failed(trf("Cannot write {0}: {1}", &[&path.display(), &error]))
-                    }
+                    Err(error) => Outcome::failed(trf(
+                        "Cannot write {0}: {1}",
+                        &[&crate::portal::outside(&path).display(), &error],
+                    )),
                 }
             }
             Request::DescribeLogValue { query, log, value } => {

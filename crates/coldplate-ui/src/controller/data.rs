@@ -1163,8 +1163,9 @@ impl Controller {
     }
 
     pub(super) fn source_exported(&mut self, path: &std::path::Path, problem: Option<String>) {
+        let path = crate::screenshot::shown(path);
         match problem {
-            None => self.show_notice(super::settings::NOTICE_EXPORTED, path),
+            None => self.show_notice(super::settings::NOTICE_EXPORTED, &path),
             Some(problem) => {
                 self.problem(&trf("Cannot write {0}: {1}", &[&path.display(), &problem]));
             }
