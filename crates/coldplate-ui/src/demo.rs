@@ -376,6 +376,13 @@ fn host_sensors() -> Vec<HostSensorInfo> {
         unit,
         folder: Vec::new(),
     })
+    .chain([HostSensorInfo {
+        id: "demo/disk-free".into(),
+        // i18n: a sensor of the computer: what is free on a drive, in gibibytes
+        name: tr("Free Space"),
+        unit: Unit::Gigabyte,
+        folder: vec![tr("Drives"), "NVMe SSD".into()],
+    }])
     .collect()
 }
 
@@ -834,6 +841,7 @@ impl Device {
             Some((self.cpu * 100.0) as i64),
             Some(4100 + (self.noise.next() * 60.0) as i64),
             Some(3800),
+            Some(5261),
         ];
         let report = self.status().to_report();
         self.session

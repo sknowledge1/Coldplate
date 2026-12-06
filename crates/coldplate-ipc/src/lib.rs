@@ -1122,7 +1122,7 @@ impl Unit {
             Self::Watt => "W",
             Self::Volt => "V",
             Self::Megahertz => "MHz",
-            Self::Megabyte => "MB",
+            Self::Megabyte => "MiB",
             Self::Number | Self::Rational => "",
             Self::Ampere => "A",
             Self::LitrePerHour => "l/h",
@@ -1148,7 +1148,7 @@ impl Unit {
             Self::Millibar => "mbar",
             Self::Bar => "bar",
             Self::Times => "x",
-            Self::Gigabyte => "GB",
+            Self::Gigabyte => "GiB",
         }
     }
 
