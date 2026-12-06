@@ -228,6 +228,14 @@ fn take_old(own: &Folders, shared: &Folders, may_take: bool, notes: &mut Vec<Str
     true
 }
 
+fn followed(config: Option<&Path>, own: Option<&Folders>, folders: &Folders) -> Option<PathBuf> {
+    let config = config?;
+    Some(
+        own.and_then(|own| taking::moved_setting(config, own, folders))
+            .unwrap_or_else(|| config.to_path_buf()),
+    )
+}
+
 fn run(
     config_path: Option<PathBuf>,
     socket: Option<PathBuf>,
@@ -235,8 +243,11 @@ fn run(
 ) -> Result<(), Box<dyn Error>> {
     const NO_HOME: &str = "cannot tell where to keep settings: HOME is not set";
     let mut folders = Folders::current().ok_or(NO_HOME)?;
-    let language =
-        Config::load_or_default(&config_path.clone().unwrap_or_else(|| folders.engine_file()))?;
+    let own = Folders::own().filter(|_| Folders::place() != Place::Named);
+    let language = Config::load_or_default(
+        &followed(config_path.as_deref(), own.as_ref(), &folders)
+            .unwrap_or_else(|| folders.engine_file()),
+    )?;
     i18n::set_language(i18n::language_for(&language.service.language));
     let notify = Notify::from_env();
     if let Some(look) = package::Look::now()
@@ -275,7 +286,6 @@ fn run(
         earlier: Vec::new(),
     };
     let mut notes = Vec::new();
-    let own = Folders::own().filter(|_| Folders::place() != Place::Named);
     let may_take = package::may_take();
     let shared = Folders::shared().filter(|shared| {
         own.as_ref()
@@ -383,7 +393,20 @@ fn run(
         ..
     } = waits;
 
-    let config_path = config_path.unwrap_or_else(|| folders.engine_file());
+    let config_path = match (
+        followed(config_path.as_deref(), own.as_ref(), &folders),
+        config_path,
+    ) {
+        (Some(followed), Some(given)) if given != followed => {
+            eprintln!(
+                "coldplated: {} is in the older settings folder; using {}",
+                given.display(),
+                followed.display()
+            );
+            followed
+        }
+        (followed, _) => followed.unwrap_or_else(|| folders.engine_file()),
+    };
     let mut config = Config::load_or_default(&config_path)?;
     i18n::set_language(i18n::language_for(&config.service.language));
     let kept =
