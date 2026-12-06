@@ -5240,9 +5240,9 @@ msgstr ""
 msgid "Own unit"
 msgstr ""
 
-#. printed by coldplatectl after "controller:"; {0} is an id such as 0x0040
+#. printed by coldplatectl after "controller:"; {0} is a PID controller's number from 1 to 8, {1} its id such as 0x0040
 #: crates/coldplatectl/src/aquaero.rs
-msgid "PID controller ({0})"
+msgid "PID controller {0} ({1})"
 msgstr ""
 
 #. a sensor of the computer: the power the whole processor takes
@@ -9154,9 +9154,9 @@ msgstr ""
 msgid "connected, serial number {0}, firmware {1}"
 msgstr ""
 
-#. printed by coldplatectl after "controller:"; {0} is an id such as 0x0058
+#. printed by coldplatectl after "controller:"; {0} is a curve controller's number from 1 to 4, {1} its id such as 0x0058
 #: crates/coldplatectl/src/aquaero.rs
-msgid "curve controller ({0})"
+msgid "curve controller {0} ({1})"
 msgstr ""
 
 #. a kind of device: a small screen that shows temperatures and other readings
@@ -9412,9 +9412,9 @@ msgstr ""
 msgid "no value"
 msgstr ""
 
-#. printed by coldplatectl after "controller:" for an output that follows no controller
+#. printed by coldplatectl after "controller:" for an output that follows no controller; the aquaero is reported to run such an output at 100 %
 #: crates/coldplatectl/src/aquaero.rs
-msgid "none"
+msgid "none: runs at 100 % (reported)"
 msgstr ""
 
 #. coldplatectl quadro get, the value of flow.sensor when the flow pulses per litre match no flow sensor Coldplate knows
@@ -9966,9 +9966,9 @@ msgstr ""
 msgid "this is a backup of a {0}, not of an OCTO"
 msgstr ""
 
-#. printed by coldplatectl after "controller:"; {0} is an id such as 0x0048
+#. printed by coldplatectl after "controller:"; {0} is a two-point controller's number from 1 to 16, {1} its id such as 0x0048
 #: crates/coldplatectl/src/aquaero.rs
-msgid "two-point controller ({0})"
+msgid "two-point controller {0} ({1})"
 msgstr ""
 
 #: crates/coldplate-device/src/octo.rs

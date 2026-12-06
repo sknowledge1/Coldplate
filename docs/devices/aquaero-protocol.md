@@ -94,6 +94,7 @@ of the report is then never written.
 | Offset | Field | Source |
 |---|---|---|
 | `0xDB + 2(n-1)`, n 1 to 8 | temperature input n's offset, signed, 0.01 °C | kernel; input 1 in issue #13 (**seen**) |
+| `0x139 + 2(n-1)`, n 1 to 4 | fan amplifier temperature n's offset | hwmon pattern file (**reported**) |
 | `0x177 + 5(n-1)`, n 1 to 8 | software sensor n: state byte, fallback in 0.01 °C, timeout in s | pyquaero; 50.00 °C and 300 s in issue #13 (**seen**) |
 | `0x19F + 6(n-1)`, n 1 to 14 | flow n: calibration in pulses per litre, lower limit, upper limit | pyquaero; flow 1's calibration in issue #13 (**seen**). aquacontrol's little-endian reads at 416 and 422 agree only below 256 |
 | `0x20B` | flow sensor 2's input: `00` off, `01` the pulses on fan 1's connector | issue #13 (**seen**) |
@@ -139,10 +140,18 @@ and 2. aquacontrol writes the whole byte: `0x02` for PWM, `0x00` for DC.
 |---|---|
 | Preset n's value: `0x55C + 2(n-1)`, n 1 to 32, 0.01 % | kernel, pyquaero; issue #13 (**seen**) |
 | Controller `0x5C + (n-1)` in a fan block is preset n | kernel; issue #13 (**seen**) |
-| Other controllers: PID from `0x40`, two-point from `0x48`, curve from `0x58`; `FFFF` none | hwmon |
+| PID controller n is `0x40 + (n-1)`, n 1 to 8; two-point n is `0x48 + (n-1)`, n 1 to 16; curve n is `0x58 + (n-1)`, n 1 to 4. The counts match the blocks below, so block n is taken to serve controller n | hwmon (**reported**) |
+| hwmon PR 91 backs the curve and two-point IDs: fan 1's `pwm1_enable` read 3, curve 1 (`0x58`). Fan 4's read 69 with a two-point controller attached: `0x48` less channel 3 | hwmon PR 91 (**reported**) |
+| Controller `FFFF`: the output follows no controller and runs at 100 % | hwmon PR 91: `pwm_enable` 0 writes `FFFF`, documented as 100 % (**reported**). Both hwmon captures hold `FFFF` in the eight 20-byte blocks after fan block 4. Fans 5 to 12 there have no fan and read 100.00 % |
 | Two outputs can follow one controller: outputs 3 and 4 both on `0x5E` | issue #13 (**seen**) |
 | The kernel driver's `pwmN` reads preset N, not output N. In issue #13, `pwm4` followed preset 4, which drove the poweradjust's fan | kernel; issue #13 (**seen**) |
 | A write to `pwmN` sets preset N, points output N at it, and sets output N's minimum power to 0 % and maximum to 100 % | from the driver's source (`aqc_write`); not seen on a device |
+
+| Settings offset | Controller block | Source |
+|---|---|---|
+| `0x4FC + 6(n-1)`, n 1 to 16 | two-point controller n: temperature source, switch-on and switch-off temperature | hwmon pattern file (**reported**) |
+| `0x59C + 16(n-1)`, n 1 to 8 | PID controller n: source, target temperature, P, I, D, reset time, hysteresis, 2 bytes not named | hwmon pattern file (**reported**) |
+| `0x61C + 68(n-1)`, n 1 to 4 | curve controller n: source, start temperature, 16 temperatures, 16 percentages | hwmon pattern file (**reported**) |
 
 ## Writing, and the likely save
 
@@ -177,7 +186,7 @@ speed lasts after a restart or power loss is **open**.
 | Command | What it does |
 |---|---|
 | `coldplatectl aquaero status` | prints model, firmware and structure version, then from report `0x01`: temperature inputs 1 to 8 (`0x65 + 2(n-1)`, signed, 0.01 °C), fan amplifier temperatures 1 to 12 (`0xBD + 2(n-1)`), flows 1 to 14 (`0xF9 + 2(n-1)`, dL/h, also as l/h), and fans 1 to 12 (`0x167 + 12(n-1)`: rpm, output 0.01 %, 0.01 V, mA, 0.01 W), as pyquaero lays them out. Each slot is named by its number only. It leaves out a temperature or flow that reads `7FFF` and a fan that reads `FFFF` rpm. It reads a report of 871 or 903 bytes with structure 1200, leaves bytes 871 to 902 unread, and refuses any other. Only reads |
-| `coldplatectl aquaero get` | prints model, firmware, structure version, and each output's mode, mode byte and flags. When the settings report holds structure 1200 at `0x01`, as in the hwmon captures and issue #13, it also prints each output's min and max power (fan block `+0x04` and `+0x06`, 0.01 %) and controller (`+0x10`). Controller `0x5C` to `0x7B` is preset 1 to 32, shown with its value from `0x55C`. `0x40`, `0x48` and `0x58` start the PID, two-point and curve controllers (hwmon); `FFFF` is none; any other ID is printed as it is. A line names outputs that follow the same controller. Every report also gets a line with settings bytes `0x03` to `0x06` ([not known](#not-known)). Only reads |
+| `coldplatectl aquaero get` | prints model, firmware, structure version, and each output's mode, mode byte and flags. When the settings report holds structure 1200 at `0x01`, as in the hwmon captures and issue #13, it also prints each output's min and max power (fan block `+0x04` and `+0x06`, 0.01 %) and controller (`+0x10`). Controller `0x5C` to `0x7B` is preset 1 to 32, shown with its value from `0x55C`. A PID, two-point or curve controller is printed with its number and ID, such as "two-point controller 1 (0x0048)". `FFFF` is printed as none, running at 100 % (reported). Any other ID is printed as it is. It reads no controller block. A line names outputs that follow the same controller. Every report also gets a line with settings bytes `0x03` to `0x06` ([not known](#not-known)). Only reads |
 | `coldplatectl aquaero dump` | prints reports `0x01` and `0x0B` as hex, each line with its offset, the serial number set to zero. Only reads |
 | `coldplatectl aquaero set output1=pwm` | writes report `0x0B` and then `0x06` |
 | `coldplatectl aquaero set --no-save output1=pwm` | writes report `0x0B` only, then reads back and checks as `set` does |

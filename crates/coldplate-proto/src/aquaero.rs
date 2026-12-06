@@ -537,9 +537,9 @@ impl Settings {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Controller {
     Preset { number: u16, hundredths: u16 },
-    Pid,
-    TwoPoint,
-    Curve,
+    Pid { number: u16 },
+    TwoPoint { number: u16 },
+    Curve { number: u16 },
     None,
     Unknown,
 }
@@ -565,9 +565,15 @@ impl Settings {
             let block = FAN_BLOCK_START + index * FAN_BLOCK_LEN;
             let id = self.word(block + CONTROLLER_OFFSET);
             let controller = match id {
-                CONTROLLER_PID..CONTROLLER_TWO_POINT => Controller::Pid,
-                CONTROLLER_TWO_POINT..CONTROLLER_CURVE => Controller::TwoPoint,
-                CONTROLLER_CURVE..CONTROLLER_PRESET => Controller::Curve,
+                CONTROLLER_PID..CONTROLLER_TWO_POINT => Controller::Pid {
+                    number: id - CONTROLLER_PID + 1,
+                },
+                CONTROLLER_TWO_POINT..CONTROLLER_CURVE => Controller::TwoPoint {
+                    number: id - CONTROLLER_TWO_POINT + 1,
+                },
+                CONTROLLER_CURVE..CONTROLLER_PRESET => Controller::Curve {
+                    number: id - CONTROLLER_CURVE + 1,
+                },
                 CONTROLLER_PRESET..CONTROLLER_END => {
                     let slot = id - CONTROLLER_PRESET;
                     Controller::Preset {

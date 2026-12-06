@@ -379,14 +379,14 @@ fn control_line(control: &OutputControl) -> String {
             "preset {0} ({1}), set to {2} %",
             &[&number, &id, &percent(hundredths)],
         ),
-        // i18n: printed by coldplatectl after "controller:"; {0} is an id such as 0x0040
-        Controller::Pid => trf("PID controller ({0})", &[&id]),
-        // i18n: printed by coldplatectl after "controller:"; {0} is an id such as 0x0048
-        Controller::TwoPoint => trf("two-point controller ({0})", &[&id]),
-        // i18n: printed by coldplatectl after "controller:"; {0} is an id such as 0x0058
-        Controller::Curve => trf("curve controller ({0})", &[&id]),
-        // i18n: printed by coldplatectl after "controller:" for an output that follows no controller
-        Controller::None => tr("none"),
+        // i18n: printed by coldplatectl after "controller:"; {0} is a PID controller's number from 1 to 8, {1} its id such as 0x0040
+        Controller::Pid { number } => trf("PID controller {0} ({1})", &[&number, &id]),
+        // i18n: printed by coldplatectl after "controller:"; {0} is a two-point controller's number from 1 to 16, {1} its id such as 0x0048
+        Controller::TwoPoint { number } => trf("two-point controller {0} ({1})", &[&number, &id]),
+        // i18n: printed by coldplatectl after "controller:"; {0} is a curve controller's number from 1 to 4, {1} its id such as 0x0058
+        Controller::Curve { number } => trf("curve controller {0} ({1})", &[&number, &id]),
+        // i18n: printed by coldplatectl after "controller:" for an output that follows no controller; the aquaero is reported to run such an output at 100 %
+        Controller::None => tr("none: runs at 100 % (reported)"),
         // i18n: printed by coldplatectl after "controller:"; {0} is an id such as 0x0012
         Controller::Unknown => trf("unknown id {0}", &[&id]),
     };
