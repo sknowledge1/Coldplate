@@ -1,8 +1,9 @@
 # QUADRO USB protocol
 
 How the QUADRO fan controller talks over USB, and how well each fact is
-established. USB ID `0c70:f00d`. Coldplate has not yet seen a QUADRO. Every
-fact comes from one of the projects below, or is carried over from the OCTO
+established. USB ID `0c70:f00d`. Coldplate has read one QUADRO, firmware
+1034, in Coldplate's issue #142, and written to none. The other facts come
+from the projects below, or are carried over from the OCTO
 ([octo-protocol.md](octo-protocol.md)). "The Windows software" is the
 manufacturer's own program for the device.
 
@@ -18,7 +19,8 @@ manufacturer's own program for the device.
 
 | Evidence | Meaning |
 |---|---|
-| **reported** | from the sources above; not yet seen on Coldplate's hardware |
+| **seen** | read by Coldplate on a user's QUADRO; the row names the issue |
+| **reported** | from the sources above |
 | **assumed** | not reported, but worked out from the OCTO, whose layout the reported parts follow byte for byte |
 | **open** | not known |
 
@@ -53,7 +55,7 @@ firmware:
 |---|---|---|
 | 165 | not known | open-aqua expects this many |
 | 188 | 1028 | kernel repository capture |
-| 220 | 1033, 1034 | aquacontrol, quadroctl, acm-quadro, liquidctl |
+| 220 | 1033, 1034 | aquacontrol, quadroctl, acm-quadro, liquidctl; Coldplate's issue #142 reached `0xDB` on 1034 (**seen**) |
 
 Coldplate takes any report from 161 bytes (`0xA1`) on, the end of fan 4's
 speed. The kernel driver does the same. Fields past the end are left out.
@@ -68,10 +70,10 @@ speed. The kernel driver does the same. Fields past the end are left out.
 | `0x5C` + n | 1 | unit of software sensor n |
 | `0x6C` | 2 | 12 V supply, 0.01 V |
 | `0x6E` | 2 | flow, 0.1 l/h (confirmed, issue #8). The kernel driver shows it as `fan5_input` "Flow speed [dL/h]", as sent |
-| `0x70` + 13n | 2 each | fan n (0..3): output power 0.01 %, voltage 0.01 V, current mA, electrical power 0.01 W, speed rpm, at +0, 2, 4, 6, 8 (confirmed, issue #8) |
+| `0x70` + 13n | 2 each | fan n (0..3): output power 0.01 %, voltage 0.01 V, current mA, electrical power 0.01 W, speed rpm, at +0, 2, 4, 6, 8 (confirmed, issue #8). On 1034 they matched the aquaero's readings of the same fans, Coldplate's issues #142 and #144 (**seen**) |
 | `0x70` + 13n + 12 | 1 | flags |
 | `0xA4` + 8n | 8 | 220 bytes only. Controller n: input offset 0.01 K, output offset 0.01 %, scale ×1000, controller output 0.01 %. The 188-byte report holds something else here: **open** |
-| `0xDB` | 1 | 220 bytes only. Active profile; 1 seen |
+| `0xDB` | 1 | 220 bytes only. Active profile; 1 in Coldplate's issue #142 (**seen**) |
 
 The controller output is what the controller asks for. The device maps it
 linearly onto minimum..maximum power (aquacontrol, firmware 1033).
@@ -87,7 +89,7 @@ version but 3, as it refuses all but 2 on the OCTO.
 | Offset | Size | Meaning | Source |
 |---|---|---|---|
 | `0x01` | 2 | structure version, `00 03` | acm-quadro, kernel repository, leoratte |
-| `0x03` | 1 | aquabus address; `set` cannot change it, `restore` keeps the device's unless `--file-address` is given | kernel repository, leoratte |
+| `0x03` | 1 | aquabus address; `set` cannot change it, `restore` keeps the device's unless `--file-address` is given. How it matches the address an aquaero or the manufacturer's software shows: **open** | kernel repository, leoratte; 28 in Coldplate's issues #142 and #144 (**seen**) |
 | `0x06` | 2 | flow sensor pulses per litre, 10..1000. On the OCTO the Windows software writes the rate of the sensor chosen ([table](octo-protocol.md#kept-on-the-computer-not-by-the-device)); that it does so here is **assumed**. `get` names the sensor of a rate in that table as `flow.sensor`; `set` notes a rate in none, but writes it | kernel driver limits; the OCTO's table |
 | `0x08` | 2 | flow correction, 0.01 %; signed is **assumed** | kernel repository, leoratte |
 | `0x0A` + 2n | 2 | offset of temperature sensor n (0..3), 0.01 K, signed, ±15 K | kernel driver limits |
