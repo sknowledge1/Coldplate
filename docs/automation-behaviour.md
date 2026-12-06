@@ -197,7 +197,7 @@ service stops.
 | 41 to 43 | mW, W, kW |
 | 44 to 48 | ms, s, min, h, d |
 | 53, 54 | mbar, bar |
-| 55, 56, 57, 64 | x, MB, GB, MB/s |
+| 55, 56, 57, 64 | x, MiB, GiB, MB/s |
 | Any other | Rational number |
 
 | `path` of a clock value | Value |

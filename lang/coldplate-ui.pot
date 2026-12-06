@@ -2368,6 +2368,7 @@ msgid "Drive temperatures are read every second. The kernel's drivetemp document
 msgstr ""
 
 #: crates/coldplate-engine/src/host.rs
+#: crates/coldplate-ui/src/demo.rs
 msgid "Drives"
 msgstr ""
 
@@ -2989,8 +2990,9 @@ msgstr ""
 msgid "Forgetting this alarm switches it off for a moment."
 msgstr ""
 
-#. a sensor of the computer: what is free on a drive, in gigabytes
+#. a sensor of the computer: what is free on a drive, in gibibytes
 #: crates/coldplate-engine/src/host.rs
+#: crates/coldplate-ui/src/demo.rs
 msgid "Free Space"
 msgstr ""
 
@@ -3077,12 +3079,12 @@ msgstr ""
 msgid "GPU Memory Clock"
 msgstr ""
 
-#. a value of a graphics card: how much memory it has, in megabytes
+#. a value of a graphics card: how much memory it has, in mebibytes
 #: crates/coldplate-engine/src/host.rs
 msgid "GPU Memory Total"
 msgstr ""
 
-#. a value of a graphics card: how much of its memory is in use, in megabytes
+#. a value of a graphics card: how much of its memory is in use, in mebibytes
 #: crates/coldplate-engine/src/host.rs
 msgid "GPU Memory Used"
 msgstr ""
@@ -4230,12 +4232,12 @@ msgctxt "hardware monitor"
 msgid "Memory"
 msgstr ""
 
-#. a sensor of the computer: how much of its memory is to be had, in gigabytes
+#. a sensor of the computer: how much of its memory is to be had, in gibibytes
 #: crates/coldplate-engine/src/host.rs
 msgid "Memory Available"
 msgstr ""
 
-#. a sensor of the computer: how much of its memory is in use, in gigabytes
+#. a sensor of the computer: how much of its memory is in use, in gibibytes
 #: crates/coldplate-engine/src/host.rs
 msgid "Memory Used"
 msgstr ""
@@ -8341,7 +8343,7 @@ msgstr ""
 msgid "Total Memory"
 msgstr ""
 
-#. a sensor of the computer: how much a drive holds, in gigabytes
+#. a sensor of the computer: how much a drive holds, in gibibytes
 #: crates/coldplate-engine/src/host.rs
 msgid "Total Space"
 msgstr ""

@@ -445,7 +445,7 @@ Service page, taking effect at once:
 |---|---|
 | Processor | load (total, per core, busiest core); clocks; power from the kernel's energy counter, else `zenergy` or `amd_energy`; its sensor chips, with per-core power |
 | Graphics cards | their sensors; for NVIDIA also clocks and memory in use |
-| Memory | RAM alone and with swap: share used, GB used and available; each module's temperature |
+| Memory | RAM alone and with swap: share used, GiB used and available; each module's temperature |
 | Mainboard | its sensor chips; also the chips of Aqua Computer devices the kernel driver reads |
 | Drives (off by default) | file system fill; temperatures, read every second like every chip. Such a read can keep some hard disks from going to sleep (the kernel's `Documentation/hwmon/drivetemp.rst`) |
 | Network (off by default) | per interface: speed and data each way since up, link utilization, card chip temperature |
@@ -466,6 +466,7 @@ Service page, taking effect at once:
 | Wi-Fi utilization | from the bit rate the kernel last sent with (`crates/coldplate-engine/src/wifi.rs`, nl80211, as `iw dev <if> link` shows it). An unplugged cable has no speed and no utilization |
 | Power supplies in a configuration without that group | read with the mainboard's chips |
 | Samples | hundredths of the unit as 64-bit numbers, as Unix time in hundredths does not fit 32 bits. Lists show one decimal; counts, the time and the uptime none |
+| Bytes | sizes in powers of 1024, labelled GiB and MiB, as `df -h` and `free -h` give them; network speed in MB/s of 1,000,000 bytes |
 | Folders | each value sits in the folders of its group and its hardware: the processor's model, a graphics card, a drive's model, a memory module (`DIMM #1`, by slot), a network interface, an Aqua Computer device the kernel driver reads (`QUADRO`) or the mainboard. Two drives of one model add the kernel's name, `(nvme0n1)` |
 | Names | a chip measuring one piece of hardware names values by what they measure (`Core (Tctl/Tdie)`, `Temperature`). Mainboard chips share its folder, prefixed with the chip's name. IDs do not change with folders or names |
 | A group switched off | its values leave every list at once; readers get their fallback, other groups keep their past |

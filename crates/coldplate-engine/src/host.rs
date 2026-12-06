@@ -606,14 +606,14 @@ fn memory_sensors() -> Vec<HostSensor> {
             ),
             (
                 "-used",
-                // i18n: a sensor of the computer: how much of its memory is in use, in gigabytes
+                // i18n: a sensor of the computer: how much of its memory is in use, in gibibytes
                 tr("Memory Used"),
                 Unit::Gigabyte,
                 MemoryPart::Used { swap },
             ),
             (
                 "-available",
-                // i18n: a sensor of the computer: how much of its memory is to be had, in gigabytes
+                // i18n: a sensor of the computer: how much of its memory is to be had, in gibibytes
                 tr("Memory Available"),
                 Unit::Gigabyte,
                 MemoryPart::Available { swap },
@@ -930,14 +930,14 @@ fn drive_space(block_root: &Path, mounts: &str) -> Vec<HostSensor> {
             ),
             (
                 "free-space",
-                // i18n: a sensor of the computer: what is free on a drive, in gigabytes
+                // i18n: a sensor of the computer: what is free on a drive, in gibibytes
                 tr("Free Space"),
                 Unit::Gigabyte,
                 SpacePart::Free,
             ),
             (
                 "total-space",
-                // i18n: a sensor of the computer: how much a drive holds, in gigabytes
+                // i18n: a sensor of the computer: how much a drive holds, in gibibytes
                 tr("Total Space"),
                 Unit::Gigabyte,
                 SpacePart::Total,
@@ -1085,9 +1085,9 @@ fn gpu_words(words: GpuWords) -> String {
         GpuWords::CoreClock => tr("GPU Core Clock"),
         // i18n: a value of a graphics card: the clock of its memory
         GpuWords::MemoryClock => tr("GPU Memory Clock"),
-        // i18n: a value of a graphics card: how much of its memory is in use, in megabytes
+        // i18n: a value of a graphics card: how much of its memory is in use, in mebibytes
         GpuWords::MemoryUsed => tr("GPU Memory Used"),
-        // i18n: a value of a graphics card: how much memory it has, in megabytes
+        // i18n: a value of a graphics card: how much memory it has, in mebibytes
         GpuWords::MemoryTotal => tr("GPU Memory Total"),
     }
 }
