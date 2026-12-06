@@ -1,247 +1,80 @@
 # What has been tested
 
-What Coldplate has done on real hardware, and what still waits for a test.
-Tests ran on one OCTO (firmware 1021) and one desktop, unless a row says
-otherwise.
+What Coldplate does with each Aqua Computer device, and whether it has
+been tried on real hardware. Tests ran on one OCTO with firmware 1021,
+unless a row names other hardware.
 
 | Mark | Meaning |
 |---|---|
-| ✅ | **Tested.** Coldplate did this on real hardware, and it worked. |
-| 🧪 | **To test.** Built, but not yet checked on real hardware. It may come from another project that says it works. |
-| 🚧 | **Not built yet.** Planned or wanted. |
-| — | **Left out on purpose.** |
+| ✅ | **Tested.** It worked on real hardware. |
+| 🧪 | **Not yet tested.** Built, but not tried on real hardware. Some of it comes from other projects that say it works. |
 
-Tested something? See [Updating this file](#updating-this-file).
+What is not built yet, and what is left out on purpose:
+[the user guide](docs/user-guide.md#not-there-yet).
 
-## OCTO: readings
+## OCTO
 
-| Feature | Status | Notes |
-|---|---|---|
-| Temperatures, fan speed, power, voltage and current | ✅ | |
-| Software sensors fed from the computer | ✅ | Sent once a second, read back in the status report |
-| Temperature and fan speed alarms | ✅ | |
-| Flow reading and flow alarm | 🧪 | A fake OCTO over USB/IP in a Fedora 45 VM: 120 l/h in `values` and on the Sensors page. A flow alarm below 100 l/h was raised and shown on the Alarms page; with the flow back it showed as raised earlier, and switching it off cleared it. No flow sensor on the real OCTO |
-| Temperatures below 0 °C | 🧪 | A software sensor at −5 °C reads back as −5 °C. A fake OCTO over USB/IP in a Fedora 45 VM: sensors at −5 and −12.34 °C read right in `values`, `status` and the Sensors page. The in-tree kernel driver reads −5 °C as 650.36 °C ([driver issue 116](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/116)); the out-of-tree driver read −5.00 °C. No real sensor has been below 0 °C |
-| Status reports longer than 327 bytes read alike; shorter ones named in the window, and nothing sent | 🧪 | A fake OCTO over USB/IP in a Fedora 45 VM, with a matching report descriptor: at 400 bytes it connected and read as at 327. At 300 bytes the event log, a notification, the System page and `status` named the length, and the service sent it nothing. No real device of another length tried |
-| The service only listens until a status report shows firmware 1000 or more; three odd reports in a row let the device go | ✅ | It heard 1021 and connected; settings and names reports unchanged byte for byte after a 90 s run. Not tried on a device that reports another number |
-| `coldplatectl` listens before a change and refuses a device that sends no status report, a short one, or firmware below 1000, for every device; the LEAKSHIELD's row is below | 🧪 | OCTO only, on a fake over USB/IP in a Fedora 45 VM: `set`, `name`, `feed`, `override` and `restore` refused with no status report, a 300-byte one, firmware 999 and firmware 1, and nothing reached it. Reads warned and ran, except on firmware 1, and `dump` and `status` with no status report. The other devices not tried |
-| No override packets below firmware 1017; the window and `override` refuse one | 🧪 | A fake OCTO over USB/IP in a Fedora 45 VM at firmware 1016: `override`, directly and through the service, and the window's Apply the Override refused with the firmware text, and no override packet arrived. At 1017 the same override went through |
-| A firmware change is named in the event log | 🧪 | A fake OCTO over USB/IP in a Fedora 45 VM: from 1021 to 1022 and back in one service run, and from 1021 to 1023 across a replug. The event log named each change |
-| A device of the vendor without a HID interface is named in the window and by `probe` | 🧪 | A fake OCTO over USB/IP without a HID interface, in a Fedora 45 VM: named by `probe` and on the System page. In 0.4.0 `probe` also printed "No Aqua Computer device was found." above it; pull request #114 changes that line, tried on a made-up sysfs only |
-| Software sensor values missing from 20 status reports in a row: an event log warning and a notification | 🧪 | A fake OCTO over USB/IP that dropped the values, in a Fedora 45 KDE VM: after 20 reports one event log warning naming sensors 1, 7 and 8, and a Plasma notification that stayed. None again after the values came back. The real OCTO always showed the values sent |
-| A firmware other than 1020 and 1021: an event log line, a line on the System page and in `status`; `status` of the other devices names their known numbers | 🧪 | OCTO only, on a fake over USB/IP at firmware 1022 in a Fedora 45 VM: the event log line, the System page line and `status`; nothing at 1021. Firmware 1020 and the other devices not tried |
-| An import offer from another firmware names both numbers | 🧪 | In a demo run, light and dark: exports changed to firmware 1020 and 1022 named both numbers; backups from 1021, 1 and 999 named none. Not tried on a connected OCTO |
-| A bulk interface that fails to open or answer for another reason than busy, permission, a missing device or an odd answer is named as such in the window | 🧪 | A fake OCTO over USB/IP whose bulk interface never answered, in a Fedora 45 VM: the window named it as not answering (Connection timed out). An odd answer kept its own text. A bulk interface that fails to open not tried |
-| A device lost within 30 s of opening three times in a row: one event log line until it stays for a minute | 🧪 | A fake OCTO over USB/IP in a Fedora 45 VM, dropped three times within 30 s of each open: one line, none for a fourth drop, and one connected line once it stayed a minute |
-| A device that then stays away for more than 30 s: its loss is logged too | 🧪 | |
-| Firmware below 1019 named in the event log, once per service start | 🧪 | This OCTO runs 1021 |
-| An aquaero on USB too: an event log line; `set`, `restore --apply` and `override` warn | 🧪 | No aquaero here. The effect of a bus link is from the maker's product page |
-
-## OCTO: settings
-
-| Feature | Status | Notes |
-|---|---|---|
-| Fan modes: power preset, target temperature, curve, use the settings of another fan | ✅ | Written to all eight fans |
-| Minimum, maximum and fallback power, start boost, hold minimum | ✅ | |
-| Controller speeds (P, I, D, reset time, hysteresis) | ✅ | |
-| Names, kept after a power cut | ✅ | |
-| The service marks an unmarked fan whose name holds "pump" as a pump, so it stays one if the device loses its names | ✅ | Fan 7 got its mark when the service started; nothing was written to the device. Not tried with a fan marked as no pump |
-| Saving, so settings survive a power cut | ✅ | Twice the device still started with older settings; the service puts the profile back |
-| Saving and restoring all settings (`dump`, `restore`) | ✅ | |
-| The service keeps the settings and names a device had at its first connection on each firmware, and settings that differed from its profile before a put-back | 🧪 | The OCTO: the copy at first connection equals a dump, and a restart added none. An unsaved change by another program was copied to `found/` once the status report's checksum moved: at the second unsaved write, since the device keeps the old checksum after the first. No put-back run, and no second firmware tried |
-| A save whose checksum the status report does not show within 5 s: an event log warning | 🧪 | A fake OCTO over USB/IP that acknowledged saves and kept nothing, in a Fedora 45 VM: one warning 5 s after the save, and one for two changes 2 s apart. None once saves were kept. A false warning on the real OCTO not looked for |
-| `dump` saves the settings and names reports as sent, then says whether Coldplate understands them. Bytes it does not understand are asked for again at the length the report descriptor gives, if that differs | 🧪 | On the OCTO, read-only: two dumps alike byte for byte, each report understood. Its report descriptor gives the known lengths, so nothing is asked for again. A fake OCTO over USB/IP whose descriptor gave 1700 bytes: a settings report with a wrong checksum was named, saved as sent and asked for again at 1700 bytes |
-| Reading the Windows software's backup files | ✅ | |
-| Device profiles 1 to 4 | ✅ | |
-| Controller override (offsets and scale) | ✅ | |
-| Temperature sensor offsets | ✅ | |
-| Flow calibration | ✅ | |
-| Alarm limits below 0 °C | ✅ | A limit of −5 °C raised sensor 1's alarm at 35 °C within 3 s; no fan or pump output changed |
-| RGBpx lighting | 🧪 | No LEDs attached: the bytes match recordings, but how it looks is unchecked |
-| Signal output | 🧪 | Nothing attached |
-| Outside the speed signal mode, an alarm change, import or switch on the Profiles page that would act on the signal output at once is asked about first; `coldplatectl` needs `--alarm-now` | 🧪 | The OCTO: `set` and `restore --apply` refused an alarm that would be raised at once, directly and through the service, and wrote nothing; the window asked first, and `--alarm-now` wrote it. In a demo run an import and a profile switch were asked about too, and nothing was asked in the speed signal mode. The import's confirm button not pressed |
-| Forget on an alarm raised earlier: switched off unsaved, back on when the mark is gone or after 5 s; a pump's speed alarm, the flow alarm and a pulsing signal output asked about first | 🧪 | The OCTO's sensor 1 alarm: Forget through the service was refused while raised. In the window, Forget asked about the signal output and switched the alarm off unsaved. The OCTO dropped the mark within about 2 s and the alarm was back on; a service killed in between switched it on at its next start. A fake OCTO over USB/IP: the pump speed and flow alarms asked about first. The 5 s fallback not reached |
-| A fan output's settings copied into the other stored device profiles, after a question naming outputs that could run lower | 🧪 | A fake OCTO over USB/IP in a Fedora 45 KDE VM: the window's question named the outputs that could run lower, the pump first, and left out the active profile. A copy over the service's socket changed only that fan's bytes in the other stored profiles; the device and the active profile were left alone |
-| Choosing to follow a fan copies its flags, minimum, maximum and chart speed to the follower and to that fan's other followers that are not pumps | 🧪 | The OCTO: following fan 3 in the window copied its flags, minimum, maximum and chart speed to fan 8, which kept its fallback. The copy to fan 3's other followers was asked and held back. A fake OCTO over USB/IP: they got it, and one marked as a pump kept its own values |
-| RGBpx effects that follow sound or the screen | 🚧 | |
-| Writing backup files for the Windows software | 🚧 | Its checksum is unknown |
-| Firmware updates and factory reset | — | |
-| Flow pulses per litre limited to 10–1000, temperature sensor offsets to ±15 K | ✅ | Limits from the kernel driver. −15.00 K written to sensors 2 and 4 and +15.00 K to sensor 3, and the kernel driver read them back; 9, 1001 and ±15.01 refused. Pulses of 10 and 1000 not written |
-| A restore that brings new out-of-range pulses or offsets is refused; values the device holds are kept | ✅ | Nothing sent for a refused file, even with a valid change in it. A 20 K offset put on sensor 4 by a raw write stayed through a `set` and a restore that changed other offsets; the device reports 20 K back |
-| Settings Coldplate did not write: the notice names running fan programs and other holders of the device | ✅ | A `pwm8` write through the kernel driver; the fan program and the holder were stand-ins, and only the holder had the device open |
-| Unsaved settings from another program are told once until Coldplate writes; the 5 s re-read logs them at most once a minute | ✅ | Four unsaved writes 12 s apart gave one notice and one re-read line. A Coldplate write and a restore after them gave none. Two more unsaved writes gave one notice |
+| Feature | Status |
+|---|---|
+| Temperatures, fan speed, power, voltage and current | ✅ |
+| Software sensors fed from the computer | ✅ |
+| Temperature and fan speed alarms, also below 0 °C | ✅ |
+| Flow reading and flow alarm | 🧪 |
+| Forget clears an alarm raised earlier | 🧪 |
+| Fan modes: power preset, target temperature, curve, use the settings of another fan | ✅ |
+| Minimum, maximum and fallback power, "Never go below the minimum", start boost, controller speeds | ✅ |
+| Names, kept after a power cut | ✅ |
+| Device profiles 1 to 4 | ✅ |
+| Controller override | ✅ |
+| Temperature sensor offsets and flow calibration | ✅ |
+| Settings saved on the device; when it starts with older ones after a power cut, the service puts the profile back | ✅ |
+| Saving and restoring all settings | ✅ |
+| Reading the Windows software's backup files | ✅ |
+| A notice when another program changed the settings | ✅ |
+| A fan whose name holds "pump" stays marked as a pump | ✅ |
+| `coldplatectl` asks for `--force` before changing a pump | ✅ |
+| A fan output's settings copied into the other device profiles | 🧪 |
+| The flow sensor as a fan's controller source | 🧪 |
+| RGBpx lighting | 🧪 |
+| Signal output | 🧪 |
+| Unsaved settings saved before the computer sleeps | 🧪 |
 
 ## Other devices
 
-Built from other projects' work, for the command line only
-(`coldplatectl quadro`, `highflow`, `farbwerk360`, `d5next`, `aquaero`,
-`leakshield`).
-The window shows their kernel readings, but no settings pages yet.
+Settings from the command line (`coldplatectl quadro`, `highflow`,
+`farbwerk360`, `d5next`, `aquaero`, `leakshield`), built from
+[other projects' work](CREDITS.md). No settings pages in the window yet.
 
-| Feature | Status | Notes | From |
-|---|---|---|---|
-| QUADRO readings | 🧪 | One open-aqua user found they match the Windows software (firmware 1033) | open-aqua |
-| QUADRO fan modes, powers, start boost, hold minimum, sensor offsets, flow pulses | 🧪 | open-aqua's fixes for saving on firmware 1034 were never confirmed | open-aqua |
-| QUADRO controller speeds and flow correction | 🧪 | Places reported by leoratte and the kernel repository; the sign of the flow correction is assumed | leoratte, kernel driver |
-| QUADRO asks for `--force` before a pump could go below 20 % | 🧪 | | |
-| QUADRO status reports of 188 and 220 bytes: 12 V supply, controller output, active profile | 🧪 | Layouts from captures at firmware 1028, 1033 and 1034 | aquacontrol (stefanriegel), acm-quadro, quadroctl, kernel driver |
-| QUADRO refuses settings and names reports of a structure version other than 3 | 🧪 | | acm-quadro |
-| QUADRO names: `get` and `dump` read them; `name` writes, reads back and saves | 🧪 | acm-quadro wrote names on firmware 1034 | aquacontrol (stefanriegel), acm-quadro |
-| QUADRO flow pulses per litre limited to 10–1000 | 🧪 | | kernel driver |
-| QUADRO `get` names the flow sensor a pulse rate belongs to; `set` notes a rate of no sensor in the table, and writes it | 🧪 | The table is the OCTO's; that a QUADRO's rates match is assumed | |
-| QUADRO `restore` refuses a file's new out-of-range pulses or offsets; values the device holds are kept | 🧪 | | kernel driver |
-| QUADRO `restore` keeps the device's aquabus address; `--file-address` writes the file's; `get` shows the address byte | 🧪 | | kernel driver repository, leoratte |
-| QUADRO `restore --apply` needs `--unknown-bytes` for bytes Coldplate does not know, unless the file is the device's own dump | 🧪 | "Own": the `input-01.bin` beside it holds the device's serial number | |
-| QUADRO warns when an aquaero is connected, and when a fan's power does not follow a changed power preset | 🧪 | The reasons it names: limits, start boost, an aquaero, or another fan program | kernel driver repository, issue 113 |
-| high flow NEXT readings | 🧪 | | aqdctl |
-| high flow NEXT settings, names and volume counter reset | 🧪 | aqdctl checked these writes only against recordings (firmware 1017) | aqdctl |
-| high flow NEXT asks for `--force` for the signal output, high USB current, alarms raised at once, the flow alarm watched with the computer off, standby without aquabus | 🧪 | Standby flags as aqdctl read them | aqdctl |
-| high flow NEXT `restore --apply` needs `--unknown-bytes` for bytes Coldplate does not know, unless the file is the device's own dump | 🧪 | "Own": the `input-01.bin` beside it holds the device's serial number | |
-| high flow NEXT alarms raised (status byte `0x74`); status reports of 117 bytes or more | 🧪 | | LibreHardwareMonitor |
-| farbwerk 360 readings | 🧪 | | open-aqua |
-| farbwerk 360 lighting: brightness, effect, colours and place of LED controllers in use | 🧪 | Firmware 1025. Adding or removing LED controllers is not built | aquacontrol |
-| farbwerk 360 status reports of 90 bytes or more | 🧪 | | kernel driver |
-| D5 NEXT readings and settings | 🧪 | Only reads: it drives a pump | open-aqua |
-| D5 NEXT +12 V, +5 V and flow; status reports of 118 bytes or more | 🧪 | 158 bytes at firmware 1019 | kernel driver, LibreHardwareMonitor, liquidctl |
-| D5 NEXT `get` shows hold minimum and start boost for the fan only; the pump block has no flags | 🧪 | | kernel driver repository |
-| aquaero 6 LT: PWM or DC per output | 🧪 | Firmware 2104 | aquacontrol |
-| aquaero `get` reads PWM or DC per output | ✅ | aquaero 6 PRO, firmware 2009 (issue #13): fans on DC, D5 pumps on PWM | aquacontrol |
-| aquaero model, firmware and structure version from status report `0x01` | ✅ | aquaero 6 PRO (issue #13): `get` printed "aquaero 6, firmware 2009, structure version 1200" | pyquaero, kernel driver repository |
-| aquaero `get` prints each output's mode byte, whether it regulates speed or power, and its flags | 🧪 | | pyquaero, aerotools |
-| aquaero `get` prints each output's min and max power and controller, a preset with its value, and names outputs that follow the same controller | 🧪 | Parser checked against issue #13's settings report: outputs 3 and 4 follow preset 3. Not run on a device yet | kernel driver, kernel driver repository |
-| aquaero `status` prints temperature inputs 1–8, fan amplifier temperatures 1–12, flows 1–14 and fans 1–12, each only when present; refused unless the status report is 871 bytes with structure 1200 | 🧪 | Parser checked against slices of issue #13's status reports: input 1, amplifier slots 1–4 and 7, flows 1, 2 and 5, fans 1–4 and 7. Not run on a device yet | kernel driver, pyquaero |
-| aquaero `set` writes the whole 2707-byte settings report, then feature report `06 00 02 00 00 00 00` as the kernel driver does, and reads back even if that report is refused | 🧪 | Whether that report saves through a power cut is open | kernel driver, pyquaero |
-| aquaero `set --no-save` writes the settings report and sends no report `0x06` | 🧪 | Whether the change lasts through a power-off is open | |
-| aquaero PWM switch writes mode byte `0x02` or `0x00`, and leaves `0x01` under DC; PWM refused on an output that regulates speed (`0x01`); refused on a mode byte other than `0x00` to `0x02`, on outputs 1–3 of an aquaero 5, and for a structure other than 1200 or unknown hardware | 🧪 | | pyquaero, kernel driver repository, aquacontrol |
-| aquaero reports sent only to USB interface 2 | 🧪 | | pyquaero, pyaquaero |
-| aquaero `dump` prints the status and settings reports, serial number set to zero | ✅ | aquaero 6 PRO, firmware 2009 (issue #13): 871 and 2707 bytes; status bytes `0x07` to `0x0A` zero | |
-| aquaero `speed` sets an output's power directly; `--unrecorded` for every value, `--force` below 100 % | 🧪 | Whether a held speed lasts after a restart is open | pyaquaero |
-| VISION (`0c70:f00c`) and aquaero 4 (`0c70:f0b0`) recognised by USB ID | 🧪 | | visioncli, aerotools |
-| LEAKSHIELD `status`: firmware version, pressure, its limits and changes, two electronics temperatures, the pump speed and flow sent, the reservoir | 🧪 | Firmware offset taken from the kernel driver | kernel driver, lnleakshield |
-| LEAKSHIELD `feed` sends pump speed and flow to bulk endpoint 2; refused when the device lists none, or for `--rpm` below 1000 without `--force`; warns when the status report does not show the values sent | 🧪 | | kernel driver repository, aquacomputer_leakshield-update |
-| LEAKSHIELD `feed` listens first: refused on firmware version 1, no status report or a short one; another number below 1000 only warns | 🧪 | | kernel driver |
-| aquaero, LEAKSHIELD and others: the kernel's readings in the window, in a folder named after the device | 🧪 | Stand-in chips for the aquaero, LEAKSHIELD, QUADRO and high flow NEXT, each in its folder under Mainboard. The real OCTO's chip shows in an OCTO folder while Coldplate has the OCTO closed. Never tried with the other real devices | |
-| QUADRO, OCTO, aquaero and high flow NEXT flow from the kernel also in l/h, as `…/flowN`; the old `…/fanN` listed only while something uses it | 🧪 | Stand-in QUADRO, aquaero and high flow NEXT chips: flow in l/h. The QUADRO's and aquaero's old `…/fanN` listed at once when a log or export added while running used it, and gone within 3 s of the use going. The real OCTO's chip did the same, but read 0 with no flow sensor, so only the unit was seen. The aquaero 6 PRO in issue #13 has a real chip named `aquaero`, with the label "Flow sensor 1 [dL/h]". Never tried in the window with a real QUADRO, aquaero or high flow NEXT | kernel driver |
-| LEAKSHIELD readings from the kernel also in their units: pressure in mbar, flow sent in l/h, reservoir in ml as a plain number; a software sensor takes the pressure as whole mbar; the old pressure, flow and reservoir `…/fanN` listed only while something uses it | 🧪 | A stand-in chip: each reading in its unit. The old pressure, flow and fill `…/fanN` listed only while a log, an export or a software sensor used them. Whole mbar sent only in a unit test, since no device received software sensor values. Never tried with the real device | kernel driver |
-| aquastream ULTIMATE flow from the kernel also in l/h, as `…/flow4`; the old `…/fan4` listed only while something uses it; the pressure stays `…/fan3` alone | 🧪 | Never tried with the real device | kernel driver |
-| high flow NEXT power from the kernel without the external sensor: no reading, where it was 4294.97 W | 🧪 | A stand-in chip holding the kernel's error number: no reading in the window or `coldplatectl`, the other readings still there. Never tried with the real device | aqdctl |
-| Settings pages in the window for these devices | 🚧 | The service handles one OCTO for now | |
-
-## All devices
-
-| Feature | Status | Notes | From |
-|---|---|---|---|
-| Control reports at least 200 ms apart, one at a time per handle | 🧪 | OCTO: feature reads and writes at least 200.0 ms apart on each handle in a trace of 19 `coldplatectl` runs; a second writer was refused before it sent anything. Reads 200.06–202.2 ms apart in 9 read-only runs of 0.4.0. The service's handle on a fake OCTO over USB/IP in a Fedora 45 VM: 84 control transfers, four writes and four saves among them, each at least 200.1 ms after the last ended. Saves and the service's handle not traced on the OCTO. The OCTO took a read-back after 150 ms on firmware 1021 | kernel driver, liquidctl |
-| Read-back 200 ms after a write; QUADRO and high flow NEXT 500 ms | 🧪 | OCTO: 200.1 ms after each of 13 writes | acm-quadro, rgb-studio |
-| D5 NEXT, high flow NEXT, farbwerk 360, QUADRO, LEAKSHIELD: longer status reports read alike; shorter ones refused | 🧪 | Unit tests with made-up reports | kernel driver |
-| A refused control read is tried once more after 200 ms (QUADRO 1 s); a write refused with EPIPE or EAGAIN is sent once more, then read back | 🧪 | The OCTO refused none of 112 requests that overlapped the kernel driver's. A fake OCTO over USB/IP: a write refused once with EPIPE was sent again after 200 ms, read back and saved; refused twice, it failed. A read refused once was asked again after 200 ms. EAGAIN and the QUADRO not tried | acm-quadro |
-| `coldplatectl probe` asks high flow USB, aquastream XT and poweradjust 3 once for their feature report | 🧪 | | kernel driver, LibreHardwareMonitor |
-| QUADRO, high flow NEXT, farbwerk 360 and aquaero writes take the device lock the OCTO takes, so two Coldplate programs never write at once | 🧪 | | aquapx |
-| `coldplatectl probe` reports the kernel driver (in-tree or out-of-tree), hwmon chips with `pwmN_enable`, fan programs, other holders of device nodes, a fan program next to an aquaero chip, and a QUADRO, OCTO or D5 NEXT with an aquaero | 🧪 | In-tree driver, the OCTO's hwmon chip, stand-in fan programs and holders right. The out-of-tree driver in a Fedora 45 VM with a fake OCTO over USB/IP: named so, with `pwmN_enable` present. The aquaero 6 PRO in issue #13: its `aquaero` chip seen with the in-tree driver, `pwmN_enable` absent. A QUADRO, OCTO or D5 NEXT with an aquaero not tried. Inside the Flatpak it says it cannot see programs outside, and reads "none seen" | kernel driver repository |
-| `coldplatectl probe` prints each hwmon reading's label and raw value, what kind each HID interface is, and the USB power state | ✅ | With the in-tree driver: all 53 hwmon labels matched sysfs with close raw values, the interface kind matched the descriptor, and the USB power line matched sysfs | |
-| `coldplatectl record` writes every input report with its time into a new file, serial bytes set to zero; `--changes` prints the bytes that change. Status report serial bytes from 3 (aquaero: 7) set to zero; without them or a readable serial number it refuses | 🧪 | On the OCTO, read-only: 30 s recorded with times, status bytes 3 to 6 zero on every line. An existing file was refused, and `--changes` printed the changed bytes. The aquaero's bytes and the refusal without a serial number not tried | kernel driver |
-| `coldplatectl` keeps the settings or names report it read before each direct write, the newest 20 of each; a copy that cannot be written stops the write unless `--no-keep` is given | 🧪 | A fake OCTO over USB/IP in a Fedora 45 VM: 21 direct writes left the newest 20 settings copies, each equal to what the device held, and a name write kept its names copy. A folder that could not be written stopped the write; `--no-keep` wrote. Pruning of names copies, a real device and the other devices not tried | |
-| Before a write to a device other than the OCTO, `coldplatectl` names running fan programs and programs holding that device; from the Flatpak it says it cannot see them. Before an aquaero's `set` or `speed` it then adds that a write to the driver's `pwm` files changes a controller preset | 🧪 | | kernel driver |
-
-## The computer and the desktop
-
-| Feature | Status | Notes |
+| Device | Feature | Status |
 |---|---|---|
-| AMD processor and graphics card temperatures | ✅ | |
-| NVIDIA graphics card temperatures | ✅ | RTX 5090, driver 620.73.04 (open kernel module), outside the Flatpak: temperature, load, fan, power, both clocks and memory read and moved. With the Graphics group off they left and the library was let go; on again, they were back within a second |
-| Intel processor and graphics temperatures | 🧪 | Stand-in coretemp and xe chips only: shown under Processor and Graphics card, gone with those groups off. Not tried on an Intel computer |
-| USB sensor chips keep their ID across replug and reboot; saved IDs of the older form are moved | 🧪 | A service with the device hidden moved older IDs in a log: the real OCTO chip's, and stand-in chips' by serial or by port. An ID two chips match was left as it was. Stand-in chips kept their IDs across a made-up replug. Not tried: a real replug or reboot, IDs in software sensors, exports and automation, and a chip that comes while the service runs |
-| A sensor chip slower than 0.5 s is left out and tried again later; software sensors are still sent | 🧪 | A stand-in chip taking 0.8 s: left out for 10 s, then 20, 40 and on up to 600 s, while other values came every second. Fast again, it came back after the current rest, and the next rest started at 10 s. Software sensors during a rest not tried |
-| A drive whose fill takes over 0.5 s to read is left out the same way | 🧪 | In a Fedora 45 VM, an sshfs mount named as the VM's disk and slowed to 0.8 s a read: left out for 10, 20, 40 and 80 s while other values came every second. Back after the rest; the next slowdown started at 10 s again. Not tried with a real slow drive |
-| NVIDIA readings on a thread of their own; a card slower than 0.5 s is left out the same way | ✅ | The thread on the RTX 5090. No real slow card: a stand-in library taking 0.7 s a call was left out for 10 s, then 20 s, and came back once fast; other values came every second. Without the library or the device nodes nothing waited |
-| Sensor chips found again after waking and when chips come or go | ✅ | Come and go: `spd5118` unloaded and loaded, its chips left and came back with the same IDs. Waking: all 70 host sensors kept their IDs and read again within a second; no chip left during sleep |
-| Only the opened OCTO's kernel readings are hidden; a second OCTO's show | 🧪 | Two fake OCTOs over USB/IP with different serials, in a Fedora 45 VM: the opened one's kernel readings hidden, the other's shown under This computer, in `coldplatectl` and in Quick View, and gone when it was unplugged. Not tried with two real OCTOs |
-| `install-udev-rule.sh --group NAME` for access without a local seat | 🧪 | Idea from liquidctl. In a Fedora 45 VM with a fake OCTO over USB/IP: both rule lines got the group and mode 0660. A group member without a session, and a lingering user service, read the device, also after a restart; a user outside the group was refused. An empty `--group=` installed the rule without a group in 0.4.0; pull request #113 refuses it. Not tried with the real OCTO |
-| Desktop pages kept behind other windows on KDE Plasma | ✅ | |
-| The same on other desktops | 🚧 | They show as a frameless window |
-| 240 frames a second at 3840×2160 | ✅ | Frame-time test |
-| AppImage and Flatpak install | ✅ | |
-| Exporting a log to a file from the Flatpak | ✅ | Flatpak 0.4.0 on the Plasma desktop of a Fedora 45 VM: shown data as CSV and XML, and one value's readings as CSV, saved through the file dialog. A folder it may not write gave an error; Cancel wrote nothing. A failed Export Data named the portal's `/run/user/…/doc` path; pull request #121 names the chosen folder, tried in a demo run |
-| Flatpak: start at login through the desktop's portal (service, window, both, wait, refusal) | ✅ | Flatpak 0.4.0 in a Fedora 45 VM with Plasma 6.8 and a CachyOS VM with GNOME 51, each across logins: service only, window with its wait, window only, both off, and a refusal set with `flatpak permission-set`. GNOME granted without a dialog, so a refusal in the dialog not tried |
-| Flatpak: black or white window icon in KDE Plasma's window switcher; the task bar keeps the copper icon | 🧪 | Flatpak 0.4.0 on Plasma 6.8.1 Wayland, in a VM: Alt+Tab and the tray turn black or white, also after a restart. The Icons-only Task Manager keeps the copper icon. X11 not tried |
-| Flatpak without permission to run programs outside it: "Allow Access" shows the commands, Copy works, actions and rules say why they fail | 🧪 | Flatpak 0.4.0 on the Plasma Wayland desktop of a Fedora 45 VM, with a fake OCTO over USB/IP: the page showed the commands and no Allow Access, and they worked when run by hand. Run a command, Start a systemd unit and a Program runs rule each said why they fail. Copy copied nothing; pull request #123 fixes it, seen with that build inside the 0.4.0 Flatpak's sandbox. Try with `flatpak override --user --no-talk-name=org.freedesktop.Flatpak io.github.sknowledge1.Coldplate` |
-| Flatpak built without the GitHub mark: no update check, Updates points to the software centre | 🧪 | |
-| Flatpak: screenshots in Coldplate's own folder, or a folder chosen in Settings | ✅ | Flatpak 0.4.0 on the Plasma desktop of a Fedora 45 VM: captures in `Documents/Coldplate/screenshots`. After a folder was chosen in Settings through the file dialog, Settings showed its real path, and captures went there, also after a window restart and a reboot |
-| Flatpak: automatic exports in Coldplate's own folder, or a folder chosen through the file dialog, still written after a reboot | ✅ | Flatpak 0.4.0 on the Plasma desktop of a Fedora 45 VM: a JSON export every 2 s written to `Documents/Coldplate/exports`, then to a folder chosen through the file dialog. With start at login on, the service kept writing the chosen folder's file after a reboot. A reboot with the default folder not tried |
-| Flatpak: drive space of the home drive | ✅ | Flatpak 0.4.0 in a Fedora 45 VM with a btrfs home: only the home drive listed, its used, free and total space matching `df`, the subvolumes counted once. The Service page says only that drive can be read. The values were GiB labelled GB until pull request #122 |
-| Flatpak: NVIDIA graphics card values, through the runtime's NVIDIA driver extension | ✅ | RTX 5090 with `org.freedesktop.Platform.GL.nvidia-620-73-04`: the same eight values from `coldplated sensors` and from a service; the Graphics group off and on too |
-| Help → Open Project Page opens the browser from the AppImage and the Flatpak | 🧪 | Flatpak 0.4.0 on the Plasma desktop of a Fedora 45 VM: the button opened Firefox on the project page through the portal. AppImage 0.4.0: the button handed the address to a stand-in `xdg-open`, and in that VM the star note's button, which shares its code, opened the browser. Without `xdg-open` the Help page shows the address to copy |
-| The star note: days counted, shown once when calm, every close final | 🧪 | AppImage 0.4.0 in a Fedora 45 Plasma VM with a made-up `ui.json`: days counted once a day. The note waited on Settings and while the service was stopped, then showed within a minute on an idle Overview. After its close, a kill or Open GitHub it never came back, also after a restart. Not tried: an open notice or dialog, page editing, and the note hiding during trouble |
-| The tray icon from the service: menu, "Open Coldplate" with the click's activation token, "Quit Coldplate" | 🧪 | AppImage 0.4.0 on Plasma 6 Wayland in a Fedora 45 VM: the menu; Open Coldplate and a left click start the window with the click's token; Quit Coldplate stops the service, closes the window and removes the icon. At KWin's Medium focus stealing prevention the tray's token did not raise an open window, though KRunner's did. Not tried from the Flatpak |
-| Flatpak: the stop button of GNOME's background apps stops the service cleanly, and the entry shows the status line; KDE Plasma shows only the service's tray icon, without its own background-app entry | ✅ | Flatpak 0.4.0 with a fake OCTO over USB/IP. In a CachyOS VM with GNOME 51 the entry showed the status line, and its stop button stopped the service cleanly twice; GNOME lists Coldplate only while no window is open. In a Fedora 45 VM with Plasma 6.8: one tray icon, the service's, and no entry |
-| GNOME without tray icons: the note in Settings and the notice | 🧪 | A CachyOS VM with GNOME 51 and no tray extension. Flatpak 0.4.0: the notice and the Settings note showed, the notice stayed away once dismissed, and Background Apps listed the service with a stop button. AppImage 0.4.0: the same text promised a Background Apps entry GNOME does not show; pull request #120 gives it another text, seen in a demo run only |
-| Tray icon asks for attention during a device alarm | ✅ | Its status over D-Bus on KDE Plasma; not looked at on screen |
-| Plasma colour scheme in "Follow the system", followed when it changes | ✅ | Breeze Dark, in a demo run |
-| High contrast and reduced motion from the desktop | 🧪 | A demo run with a private portal, KDE and GTK backends. Plasma's animation speed at Instant stilled the icons live, and raising it brought them back, also after a start at Instant. GNOME's high contrast through the GTK backend worked live, on and off. The GTK backend alone: reduced motion not followed. Not tried on a real desktop, with GNOME's portal or Plasma's high-contrast scheme, or in dark |
-| The desktop's font size, and the zoom as a scale on top of it | ✅ | Plasma with Noto Sans 11 pt; zoom by `--zoom` in a demo run |
-| Keyboard shortcuts, zoom by keys and by Ctrl with the mouse wheel, changing shortcuts in Settings | ✅ | In a nested KWin 6.8 session on this desktop, UK and German layouts, without the OCTO: the keys, zoom by keys and wheel, rebinding and Reset. A new key and 130 % kept across a restart. Not tried in the desktop's own session |
-| A second start brings the window to the front with its activation token | ✅ | AppImage 0.4.0 on Plasma 6 Wayland in a Fedora 45 VM: a second start from KRunner handed its token over and quit, and the window came to the front at its size. At KWin's Medium focus stealing prevention a start without a token left it behind. The launcher's `.desktop` name must match the app ID |
-| The window's size kept between starts | ✅ | In a nested KWin 6.8 session on this desktop at scale 1 and 1.25, at 100 % and 130 % zoom: a set size, a maximised window and its size before kept across starts. Not tried in the desktop's own session |
-| Every control reached and used by keyboard; roles and names passed to AT-SPI | 🧪 | A demo run on a private X display with no window manager, at 1600×1000 and 1900×1250. On eight pages Tab and Shift+Tab reached every control, scrolled into view, each with a role and a name. Arrows move through the Fans mode cards; Space or Return chooses. Esc closed pop-ups and a confirmation dialog; inline forms close with Done or Cancel. Screen readers are not supported ([why](docs/screen-readers.md)) |
-| AppImage and Flatpak both installed: Coldplate asks which one to use | ✅ | |
-| Switching between them while both run; only one service drives the device | ✅ | Settings unchanged byte for byte after each switch |
-| The package not chosen starts no service, and its `coldplatectl` refuses writes | ✅ | Start at login not tried |
-| A second service, with the choice file missing, never takes the device and runs no automation | ✅ | |
-| Settings, profiles and logs in `Coldplate` in the documents folder; an older set moved there once, compared byte for byte, then removed | 🧪 | A made-up set in a sandbox without device nodes, by the service and by the window alone: every file arrived alike, `accounts.json` kept its mode, the update note stayed. Not tried on a real set of settings or with the OCTO |
-| An older set that finds settings in the folder goes to `kept/` whole; a copy that fails removes nothing | 🧪 | Unit tests |
-| A move cut off after the copy, or an older file that cannot be removed: the folder's set and its pump marks are used, and the next start removes what is left without copying it again. Files changed in the older folders after the copy go to `kept/` first | 🧪 | In a sandbox without device nodes, with a made-up set. The window and the service were killed as `taking` said copied, before the removal and during it, with 6000 extra files. `coldplatectl` between changed nothing. The window or the service started again removed the rest and copied nothing; every file was there byte for byte, with the pump mark. With a read-only older folder, the window and its service each logged the line naming that folder at both starts and made no `kept/` folder; made writable, the next start finished. After such a start, the released 0.3.1 service saved its default `engine.toml` in the older folders. The next start put it in one `kept/` folder; the folder's `engine.toml` and pump mark stayed byte for byte. A further start made no second one, also with the older folder still read-only. A development build's mark over emptied older folders: the 0.3.1 service's default `engine.toml` there went to `kept/`, and with nothing there the mark went. This build's mark of a copy cut off: a file written there by hand was copied in. The earlier update scenarios passed again. The other installation on a whole copy whose removal was cut off, on a copy cut off while copying, and on a whole copy marked on another computer: by unit test only. No real crash or power loss, no Flatpak, no device |
-| A service from before the folder still running, as after an update: the window stops it before the move, so what it saved at its stop arrives and nothing goes to `kept/`. One that stays holds the window back with a notice | 🧪 | In a sandbox without device nodes, with a made-up set and the service of the released 0.3.1 AppImage. The window stopped that service within 0.4 seconds. The set arrived byte for byte, with the service's last state and event log line. A new service answered about 0.1 seconds after the old one's end. The same with this tree's version left at 0.3.1, and with a stand-in that says protocol 1. A start at login beside that service left it running and moved nothing. A stand-in that ignored the request: the notice came after about seven seconds and named `kill` with that process's PID, looked at light and dark. Nothing was written meanwhile, and the window went on once the stand-in had gone. The 0.3.1 service halted by a signal: `kill` left it there, `kill -KILL` ended it, and the window went on by itself. A stand-in that agreed but went late: after "Quit Coldplate", and from a window nobody attends, a new service answered within two seconds of its end. The offer to bring newer settings back showed with the new service running, and "Bring Them Back" worked beside it. A second start while the first window waited brought the first to the front. Two started at the same moment both stay open, as before. No real update, no built AppImage or Flatpak, no systemd unit and no device: what a fan does across the gap was not measured |
-| The folder missing: the service waits and writes nothing, the window says so, `coldplatectl` refuses a pump write | 🧪 | In the sandbox: nothing was written while the folder was away, and the service went on when it was back. The window looked at light and dark. `coldplatectl` by a unit test only: without a device it stops before it reads the marks |
-| `coldplatectl` reads the folder's pump marks also while files in the older folders wait to be moved, and refuses a pump write when the folder is missing then | 🧪 | Unit test with made-up folders. Not tried with a device or a real package |
-| Flatpak: the same folder with the permission its manifest asks for; without it its own folders, and Settings names the command; the permission taken away later makes it wait | 🧪 | A stand-in sandbox with a made-up `/.flatpak-info`, without the device: the Flatpak's set moved alike, and the service waited and wrote nothing once the permission was gone. Both window texts looked at light and dark. Another Flatpak application showed the permission line as it is read. Coldplate's own Flatpak not built or run |
-| Both installed: nothing moves before the choice; the kept one's settings move in, the other's go to `kept/` once it is used; a held-back window saves nothing; Settings opens `kept/` | 🧪 | In the sandbox with the AppImage and the stand-in Flatpak, each with a made-up set and its own pump mark: the question and the Settings row looked at light and dark, "Keep This AppImage" and "Use This Flatpak Instead" clicked. The Flatpak's service was not started there, and no real package was used |
-| After a switch the start at login follows: the AppImage writes its entries from the shared switches and removes none; the Flatpak asks the portal; `--login` of the one not chosen starts nothing | 🧪 | The AppImage's side in the sandbox: an entry written after the Flatpak, an existing entry kept, entries from before mirrored into the switches. The Flatpak's side and a real login not tried |
-| An export into a folder chosen in the Flatpak is written by the AppImage's service to the same place; a new export starts in `exports` | 🧪 | The real path behind a document portal entry was read from outside a sandbox on this desktop. No export written this way |
-| An automatic export into the older `exports` folder, where an older Flatpak put a new one, is written to `exports` in Coldplate's folder after the move, with one notification; a missing folder inside `exports` is made; other paths stay | 🧪 | Throwaway tests on made-up folders, with the Flatpak's folder names and the AppImage's: JSON, CSV and XML files were written after the move and named once in the event log. One notification was asked for, also with the service event log off, and none at the next start. Settings put into the folder with the old path followed at the next start. `exports` removed between two writes was made again. A path elsewhere, one with `..`, one into an older folder still there and a shared-memory export stayed. No service, package or older version was run, and no notification shown on a desktop |
-| Settings a newer version had saved, after an older one used them: offered back once; both answers keep both sets | 🧪 | In the sandbox with made-up settings of two versions and their pump marks: the question looked at light and dark, both buttons clicked, the files compared. No older build was run |
-| A second service on the same folder waits for the first to stop, and tells a window why | 🧪 | Two services in the sandbox, without the device |
-| Settings last used on another computer: the service waits, the window asks, "Use Them Here" starts it | 🧪 | In the sandbox with a made-up mark, light and dark; no second computer and no synced folder tried |
-| A shutdown or restart action waits until every value it reads has been read once since the service started; the event log and the action's page say so | 🧪 | In a Fedora 45 KDE VM with a fake OCTO over USB/IP that sent no status report at first: the shutdown was held back, and the event log and the action's page said so. After a read the note went; over the limit, the action shut the VM down. A shutdown logind refused was logged as asked; pull request #118 notes it as an Error. Not tried with the real OCTO |
-| At a start the rules wait up to 10 s for a value they compare that is not read yet, so no other profile is loaded first | 🧪 | In a Fedora 45 VM with a fake OCTO over USB/IP whose first status report came 5 s or 25 s late: no other profile came first. With the value still missing, the default profile came 10 s after the rules started, and the rule's profile at the first read |
-| Alert actions wait the alert delay (15 s, set on the Service page) after each service start | ✅ | A service on this computer, without the OCTO: a log-line alert after 15 s at each of two starts, after 30, 5 or 0 s when set so, and after 20 s behind a 5 s start delay. A notification reached a stand-in server; a run-command action ran at once |
-| Rules: a comparison's hysteresis and release delay; "When no rule holds" can keep the active profile | ✅ | A service on this computer, without the OCTO, on an input and on Tctl under CPU load: the band held, a dip shorter than the release did not switch, and the release delayed the way back. "Keep" kept the active profile, also one chosen by hand. One event log line per switch, naming what chose it. Not tried from the tray, an output action or the web page |
-| Blocks: rate limit and hysteresis | ✅ | A service on this computer, without the OCTO, on an input and on Tctl under CPU load: the rate limit held each step to its rate up and down, and hysteresis switched at its two thresholds and held between them |
-| Virtual sensor files of the Windows software imported: blocks, settings, wires, unit, clock sources | ✅ | Read back from files the Windows software wrote in a VM, where each block was compared on test inputs. A file it wrote with this OCTO attached: its OCTO sources (sensor 1, fan 1 speed) and clock source found, with its blocks, wires and unit, and no remark |
-| Virtual sensors exported for the Windows software: every kind it has, inputs set to numbers, unit, keeping the value, clock sources | 🧪 | The Windows software imported Coldplate's files in a VM and showed the same values on test inputs; the export button tried in a demo run; OCTO sources not tried |
-| A data source set to give no value: the virtual sensor on it sends its software sensor nothing while the source is missing | 🧪 | A fake OCTO over USB/IP with sensor 2's value taken away: after the source's 10 s hold, the virtual sensor set to give no value sent none, while one with a fallback sent 100. Both came back with the value |
-| Values for the time since the service started, since waking, and whether the OCTO is open | 🧪 | A fake OCTO over USB/IP in a Fedora 45 VM: the time since the service started counted up, and OCTO open went to 0 when the fake dropped and back to 1. The time since waking restarted on logind's wake signal after a sleep that did not complete; a real wake not tried. Both times count from the end of the start delay |
-| `coldplatectl profile`, `input`, `hotkey`, `values` and `service` through the running service | 🧪 | A service on this computer, without the OCTO: each command, `values` also with a filter, `--json` and `--watch`. Input values held at the range's ends; unknown names, NaN, inf and 1e999 refused. `service` exited 1, and 2 with no service. Not tried with the OCTO open |
-| A service that ended without a stop: an event log line and a notification at the next start in the same boot, a line after a reboot | ✅ | AppImage 0.4.0 in a Fedora 45 KDE VM: after `kill -9` the next start in the same boot logged the warning and showed a Plasma notification. After a hard reset, and a resume that rebooted the VM, it logged a line with no notification. A clean stop or shutdown logged nothing |
-| AppImage: a stop of the login entry lets the service finish, though it ends the AppImage's mount too | ✅ | Two restarts of the login entry's systemd unit: the stop noted in the event log each time, no core dump, the OCTO found again. A logout and a shutdown not tried |
-| Web page: sensors, fans, profiles and global profiles in a browser in the same network, opened by the code on the Remote page; requests signed with the password | 🧪 | Tried in Chrome against the demo device, also served out of the Flatpak. From this computer, headless Chrome against AppImage 0.4.0 in a Fedora 45 VM with a fake OCTO over USB/IP: the four pages shown; signed requests changed fan 8 and the global profile; wrong passwords, unsigned and replayed requests refused. Not tried: scanning the code with a phone, New Password and the real OCTO |
-| Web page: the window finds a port firewalld keeps shut; "Open the Port" opens it | ✅ | firewalld 2.5.2 in a Fedora 45 VM with Plasma 6.8, AppImage 0.4.0: the window named zone public and offered Open the Port. Closing the password prompt changed nothing; the password opened 3184/tcp at runtime and permanently. Under firewalld's server policy, looking at the zone asks for a password too. ufw on Ubuntu 26.10: one prompt opened the port; after a window restart the button shows again |
-
-## Ideas from other projects
-
-Found in [aqdctl](https://github.com/detrophy/aqdctl),
-[open-aqua](https://github.com/lamba92/open-aqua) and
-[aquacontrol](https://github.com/raffaele-90/aquacontrol), which say it
-works on their hardware. Built ones are 🧪 until tested here.
-
-| Idea | Status | Notes | From |
-|---|---|---|---|
-| OCTO controller source 4 is the flow sensor, offered with a warning on the fan page only while a fan uses it (read as 10 l/h per 1 °C, assumed) | 🧪 | A fake OCTO over USB/IP: the window offers source 4 as Flow, with the notice, only while a fan uses it, and `coldplatectl` warns. The OCTO's fan 8 on source 4 without a flow sensor: not taken as missing; against a −10 °C target the output went to 100 %. The scale not tried: no flow sensor | open-aqua |
-| OCTO overrides are not stored in the settings (docs only) | ✅ | | aqdctl |
-| OCTO RGBpx effects `0x06` and `0x19` to `0x20` stay dark, so they are not offered | 🧪 | In a demo run and on a fake OCTO over USB/IP: none offered, and `coldplatectl` refuses them. An LED that holds one shows "Effect N" and is left as it is. A restore file can still bring one. Staying dark not seen: no LEDs | aqdctl |
-| OCTO colour gradient `0x21`: fixed ends, and adding a limit as recorded | 🧪 | In a demo run and on a fake OCTO over USB/IP: no settings for the ends, which stay at 0 and 1000. Removing and adding limits gave the recorded parameters and colours, in the bytes received and saved. Not looked at on LEDs | aqdctl |
-| More RGBpx effect settings: start delay, interval, run time | 🧪 | A fake OCTO over USB/IP: Scanner's start delay and intervals, and Rain's run time and intervals, each write only their own parameter. Wave's controls shown in a demo run, their bytes not checked. Not looked at on LEDs | aqdctl, aquacontrol |
-| What the Windows software writes when a fan follows another: aqdctl says it copies the other fan's limits, Coldplate's notes say it resets them | ✅ | | aqdctl |
-| `coldplatectl` asks for `--force` before changing a fan marked or named as a pump, or a fan the pump follows | ✅ | Fan 8 marked as a stand-in pump, fan 3 that it follows, and fan 7 by its mark and by its name "Pump": `set`, `restore` and `override` refused, directly and through the service, and wrote nothing. A fake OCTO over USB/IP also refused a rename that would make a pump a fan | aqdctl |
-| Unsaved settings are saved before the computer sleeps; after it wakes, the usual check puts back what the device lost | 🧪 | A fake OCTO over USB/IP in a Fedora 45 KDE VM: a change just before a suspend was saved at once and survived a power cut while the VM slept. A put-back seen only at a service start: the VM cannot resume. A change whose save never took is not seen as lost, since the check runs only when the saved checksum changes | aquacontrol |
-| Alert actions wait a moment after the computer wakes (15 s, set on the Service page) | 🧪 | In a Fedora 45 KDE VM with a fake OCTO over USB/IP: an alert delay of 30 s set on the Service page. Alert actions waited 30 s after the start and after logind's wake signal, while a command action ran at once. That sleep did not complete, so a real wake not tried | aquacontrol |
-| "Allow Access" button installs the udev rule with one password prompt, also from the Flatpak | ✅ | AppImage and Flatpak 0.4.0 with a fake OCTO over USB/IP, in VMs of Fedora 45 with Plasma 6.8, Ubuntu 26.10 with GNOME and Linux Mint 22.3 with Cinnamon. One password prompt installed the rule, the Flatpak's through `flatpak-spawn --host`, and the window found the device without a replug. Closing the prompt changed nothing; on Plasma the note called it a failure until pull request #117 | open-aqua |
+| QUADRO | Readings | 🧪 |
+| QUADRO | Fan modes, minimum, maximum and fallback power, start boost, controller speeds, temperature sensor offsets, flow calibration, names | 🧪 |
+| QUADRO | `--force` asked before a pump could go below 20 % | 🧪 |
+| high flow NEXT | Readings | 🧪 |
+| high flow NEXT | Settings, names, volume counter reset | 🧪 |
+| farbwerk 360 | Readings | 🧪 |
+| farbwerk 360 | Lighting: brightness, effect, colours | 🧪 |
+| QUADRO, high flow NEXT, farbwerk 360 | Saving and restoring all settings | 🧪 |
+| D5 NEXT | Readings, and its settings shown (only read: it drives a pump) | 🧪 |
+| aquaero | Model, firmware, and whether each output runs PWM or DC | ✅ aquaero 6 PRO, firmware 2009 |
+| aquaero | Temperatures, flows and fans; each output's limits and controller | 🧪 |
+| aquaero | Switching an output between PWM and DC; setting an output's power | 🧪 |
+| LEAKSHIELD | Readings: pressure, temperatures, reservoir | 🧪 |
+| LEAKSHIELD | Pump speed and flow fed to it | 🧪 |
+| VISION, aquaero 4 | Recognised | 🧪 |
+| All of these, and others the kernel reads | Readings in the window, logs and exports | 🧪 |
+| All devices | A copy of the settings kept before each change from `coldplatectl` | 🧪 |
+| All devices | `coldplatectl probe`, for a bug report | ✅ |
+| All devices | `coldplatectl record`, for a bug report | 🧪 |
 
 ## Updating this file
 
-- **You tested something:** change its mark to ✅. Name any other
-  hardware or firmware in Notes.
-- **It failed:** keep 🧪 and say what went wrong in Notes, or link an
-  issue.
-- **You built something:** add a row marked 🧪, or change 🚧 to 🧪.
-- **You took it from another project:** name the project, as in the last
-  section, and add it to `CREDITS.md`.
+- **You tested something:** change its mark to ✅. Name other hardware or
+  firmware after the mark.
+- **It failed:** keep 🧪 and put the issue link after the mark.
+- **Only part of a row works:** split the row.
+- **You built something:** add a row marked 🧪. Name the project it came
+  from in `CREDITS.md`.
+
+Keep each row to what a user can do. How it was tested goes in the pull
+request.

@@ -130,8 +130,8 @@ Rules for every step:
 ## Using other projects' work
 
 If another project says a feature works, you can build it untested. Mark
-it 🧪 in [`TESTED.md`](TESTED.md) with the project's name, and ✅ once
-someone has tried it on real hardware.
+it 🧪 in [`TESTED.md`](TESTED.md), name the project in
+[`CREDITS.md`](CREDITS.md), and mark it ✅ once tried on real hardware.
 
 ### Licences
 
