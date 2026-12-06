@@ -7,7 +7,7 @@ with its own copyright lines above it. This file is written by
 
 ## Crates by licence
 
-- MIT License (MIT): 369
+- MIT License (MIT): 370
 - Unicode License v3 (Unicode-3.0): 26
 - ISC License (ISC): 25
 - Apache License 2.0 (Apache-2.0): 20
@@ -1623,6 +1623,8 @@ Used by, under each copyright line:
   - slab 0.4.12, https://github.com/tokio-rs/slab
 - Copyright (c) 2018 The Servo Project Developers
   - smallvec 1.16.5, https://github.com/servo/rust-smallvec
+- Copyright (c) 2018 Lucas Timmins & Victor Berger
+  - smithay-clipboard 0.7.2, https://github.com/smithay/smithay-clipboard
 - Copyright (c) 2019- Jake Goulding
   - snafu 0.8.9, https://github.com/shepmaster/snafu
   - snafu-derive 0.8.9, https://github.com/shepmaster/snafu
