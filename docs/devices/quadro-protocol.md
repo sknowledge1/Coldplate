@@ -165,8 +165,10 @@ the save.
 
 A QUADRO connected to an aquaero by aquabus stores what is written, but
 does not act on it. Sources: aquacomputer_d5next-hwmon issue #113,
-CoolerControl issue 607. `coldplatectl quadro set` and `restore --apply`
-warn when an aquaero is connected.
+CoolerControl issue 607, and Coldplate's issue #142, where the outputs did
+not follow the controller values. With an aquaero 4, 5 or 6 on USB,
+`coldplatectl quadro set` and `restore --apply` warn, and `quadro status`
+says so below the controller values.
 
 ## Names report `0x08`
 

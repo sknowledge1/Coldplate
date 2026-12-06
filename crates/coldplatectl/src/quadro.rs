@@ -16,8 +16,8 @@ use coldplate_proto::versions;
 
 use crate::{
     Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, aquabus_address_warning,
-    aquaero_present, before_write_notice, firmware_note, keep_before_write, own_dump, print,
-    refuse_foreign_bytes, save_after, save_file, unknown_bytes,
+    aquaero_for_quadro_present, before_write_notice, firmware_note, keep_before_write, own_dump,
+    print, refuse_foreign_bytes, save_after, save_file, unknown_bytes,
 };
 
 const UNTESTED: &str = "Note: Coldplate's QUADRO support is not yet tested on real hardware.\n";
@@ -216,6 +216,19 @@ fn status() -> CommandResult {
         // i18n: coldplatectl quadro status; {0} is the number of the profile the device uses
         writeln!(text, "{}", trf("Active profile:    {0}", &[&profile]))?;
     }
+    if status
+        .fans
+        .iter()
+        .any(|fan| fan.controller_centipercent.is_some())
+        && aquaero_for_quadro_present()
+    {
+        // i18n: coldplatectl quadro status, below the readings; aquabus is the name of a connection between devices
+        let note = tr(
+            "Note: an aquaero is connected too. If the QUADRO is connected to it by aquabus, the \
+             QUADRO's outputs need not follow these controller values.",
+        );
+        writeln!(text, "{note}")?;
+    }
     print(&text)
 }
 
@@ -352,7 +365,7 @@ fn refuse_pump_risks(
 }
 
 fn warn_if_aquaero_present() -> CommandResult {
-    if !aquaero_present() {
+    if !aquaero_for_quadro_present() {
         return Ok(());
     }
     // i18n: coldplatectl quadro set and restore, before writing; aquabus is the name of a connection between devices
