@@ -127,6 +127,10 @@ enum Command {
         /// Write alarm settings that would act on the signal output at once
         #[arg(long)]
         alarm_now: bool,
+        /// Write bytes Coldplate does not know from a file that is not this
+        /// OCTO's own dump
+        #[arg(long)]
+        unknown_bytes: bool,
         /// Write without first keeping a copy of the settings read from
         /// the device in Coldplate's folder
         #[arg(long)]
@@ -336,6 +340,7 @@ fn main() -> ExitCode {
             no_save,
             force,
             alarm_now,
+            unknown_bytes,
             no_keep,
         } => restore(
             &file,
@@ -344,6 +349,7 @@ fn main() -> ExitCode {
             Lifted {
                 pumps: force,
                 alarms: alarm_now,
+                unknown_bytes,
             },
             Keep::unless(no_keep),
         ),
@@ -714,13 +720,16 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
         Ok(Settings::from_report(&report)?)
     }
 
-    fn status(&mut self) -> Result<Status, Box<dyn Error>> {
-        let report = self.held(|event| match event {
+    fn status_report(&mut self) -> Result<Vec<u8>, Box<dyn Error>> {
+        self.held(|event| match event {
             Event::History { samples } => hex::decode(samples.last()?.report.as_deref()?),
             Event::Sample(sample) => hex::decode(&sample.report?),
             _ => None,
-        })?;
-        Ok(Status::parse(&report)?)
+        })
+    }
+
+    fn status(&mut self) -> Result<Status, Box<dyn Error>> {
+        Ok(Status::parse(&self.status_report()?)?)
     }
 
     fn device(&mut self) -> Result<(String, Settings, Names), Box<dyn Error>> {
@@ -1405,6 +1414,35 @@ fn check_alarms(
 struct Lifted {
     pumps: bool,
     alarms: bool,
+    unknown_bytes: bool,
+}
+
+fn own_octo_dump(
+    file: &Path,
+    unknown: usize,
+    device_status: impl FnOnce() -> Option<Vec<u8>>,
+) -> (bool, String) {
+    if unknown == 0 {
+        return (true, String::new());
+    }
+    let file_status = fs::read(file.with_file_name(STATUS_FILE)).ok();
+    if own_dump(
+        STATUS_REPORT_ID,
+        file_status.as_deref(),
+        device_status().as_deref(),
+    ) {
+        return (true, String::new());
+    }
+    // i18n: coldplatectl restore of an OCTO; {n} is a count of bytes. input-01.bin is a file name and stays as it is
+    let line = trn(
+        "Coldplate cannot tell that this file is this OCTO's own dump: no input-01.bin beside it \
+         holds the serial number the device reports. {n} byte Coldplate does not know differs.",
+        "Coldplate cannot tell that this file is this OCTO's own dump: no input-01.bin beside it \
+         holds the serial number the device reports. {n} bytes Coldplate does not know differ.",
+        unknown,
+        &[],
+    );
+    (false, highflow::wrapped(&line))
 }
 
 fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> CommandResult {
@@ -1421,13 +1459,17 @@ fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> 
         } else {
             (String::new(), service.settings()?, None)
         };
-        let (count, text) = describe_differences(&current, &wanted);
+        let (count, mut text) = describe_differences(&current, &wanted);
         if count == 0 {
             return print("The device already matches this file. Nothing written.\n");
         }
+        let unknown = current.unexplained_differences(&wanted).len();
+        let (own, line) = own_octo_dump(file, unknown, || service.status_report().ok());
+        text.push_str(&line);
         print(&text)?;
         warn_octo_if_aquaero_present()?;
         check_limits(&wanted, &current)?;
+        refuse_foreign_bytes(own, unknown, lifted.unknown_bytes)?;
         if let (Some(pumps), Some(names)) = (&pumps, names) {
             pumps.check(&serial, &current, &names, &touched(&current, &wanted))?;
         }
@@ -1444,18 +1486,30 @@ fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> 
     })?;
     let current = device.read_settings()?;
 
-    let (count, text) = describe_differences(&current, &wanted);
+    let (count, mut text) = describe_differences(&current, &wanted);
     if count == 0 {
         return print("The device already matches this file. Nothing written.\n");
     }
+    let unknown = current.unexplained_differences(&wanted).len();
+    let (own, line) = own_octo_dump(file, unknown, || {
+        device.read_status_report(STATUS_TIMEOUT).ok()
+    });
+    text.push_str(&line);
     print(&text)?;
     if !apply {
-        return print(&format!(
+        print(&format!(
             "Nothing written. Add --apply to write these {count} differences.\n"
-        ));
+        ))?;
+        if !own && !lifted.unknown_bytes {
+            // i18n: coldplatectl restore without --apply, after the line that the file may not be the device's own dump. --apply and --unknown-bytes stay as they are
+            let line = tr("For these bytes, --apply needs --unknown-bytes too.");
+            print(&format!("{line}\n"))?;
+        }
+        return Ok(());
     }
     warn_octo_if_aquaero_present()?;
     check_limits(&wanted, &current)?;
+    refuse_foreign_bytes(own, unknown, lifted.unknown_bytes)?;
     if let Some(pumps) = &pumps {
         pumps.check_on(&mut device, &current, &touched(&current, &wanted))?;
     }
@@ -1555,7 +1609,7 @@ pub(crate) fn refuse_foreign_bytes(own: bool, unknown: usize, allowed: bool) -> 
     if own || unknown == 0 || allowed {
         return Ok(());
     }
-    // i18n: coldplatectl restore --apply of a QUADRO or high flow NEXT; follows the line that the file may not be the device's own dump. --unknown-bytes stays as it is
+    // i18n: coldplatectl restore --apply of an OCTO, QUADRO or high flow NEXT; follows the line that the file may not be the device's own dump. --unknown-bytes stays as it is
     let refused = tr("Refused: nothing written. To write these bytes, add --unknown-bytes.");
     Err(refused.into())
 }
@@ -2964,6 +3018,26 @@ mod tests {
 
         assert!(refuse_foreign_bytes(false, 1, false).is_err());
         assert!(refuse_foreign_bytes(false, 1, true).is_ok());
+    }
+
+    #[test]
+    fn an_octo_file_with_unknown_bytes_is_its_own_dump_only_beside_its_status() {
+        let folder = env::temp_dir().join(format!("coldplate-own-dump-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("feature-03.bin");
+        let mut status = vec![0u8; STATUS_REPORT_LEN];
+        status[0] = STATUS_REPORT_ID;
+        status[DUMP_SERIAL].copy_from_slice(&[0x01, 0x02, 0x03, 0x04]);
+        let mut other = status.clone();
+        other[DUMP_SERIAL.end - 1] = 0x05;
+
+        assert!(own_octo_dump(&file, 0, || None).0);
+        assert!(!own_octo_dump(&file, 1, || Some(status.clone())).0);
+        fs::write(folder.join(STATUS_FILE), &status).unwrap();
+        assert!(own_octo_dump(&file, 1, || Some(status.clone())).0);
+        assert!(!own_octo_dump(&file, 1, || Some(other)).0);
+        assert!(!own_octo_dump(&file, 1, || None).0);
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
