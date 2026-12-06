@@ -2,7 +2,9 @@ use std::collections::HashMap;
 
 use roxmltree::{Document, Node as Xml};
 
-use super::drawing::{Align, Compare, Condition, Kind, Motion, Node, Paint, Part, Text, Track};
+use super::drawing::{
+    Align, Compare, Condition, DEPTH, Kind, Motion, Node, Paint, Part, Text, Track,
+};
 use super::palette::{self, Colour};
 
 #[derive(Debug, Clone, Copy)]
@@ -42,6 +44,7 @@ struct Reader<'a> {
     templates: HashMap<&'a str, Xml<'a, 'a>>,
     following: Vec<&'a str>,
     followed: usize,
+    depth: usize,
     approximate: bool,
     pictures: Vec<String>,
 }
@@ -636,6 +639,17 @@ impl<'a> Reader<'a> {
         {
             return None;
         }
+        if self.depth >= DEPTH {
+            self.approximate = true;
+            return None;
+        }
+        self.depth += 1;
+        let node = self.visible_element(xml);
+        self.depth -= 1;
+        node
+    }
+
+    fn visible_element(&mut self, xml: Xml<'a, 'a>) -> Option<Node> {
         let name = xml.tag_name().name();
         let mut node = Node {
             width: attribute(xml, "Width").and_then(number),
@@ -913,6 +927,7 @@ pub fn translate(code: &str, defaults: Defaults) -> Result<Translated, String> {
         templates: HashMap::new(),
         following: Vec::new(),
         followed: 0,
+        depth: 1,
         approximate: false,
         pictures: Vec::new(),
     };

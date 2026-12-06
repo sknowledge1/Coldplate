@@ -4,6 +4,7 @@ use super::palette::Colour;
 
 const LINE: f32 = 1.33;
 const CHARACTER: f32 = 0.52;
+pub const DEPTH: usize = 32;
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
@@ -234,7 +235,11 @@ pub struct Node {
 }
 
 impl Node {
-    pub fn settle(&mut self) {
+    pub fn settle(&mut self) -> bool {
+        self.settle_at(1)
+    }
+
+    fn settle_at(&mut self, level: usize) -> bool {
         const FAR: f32 = 100_000.0;
         let within = super::model::within;
         self.width = self.width.map(|width| within(width, 0.0, FAR, 0.0));
@@ -264,9 +269,14 @@ impl Node {
             }
             _ => {}
         }
-        for child in &mut self.children {
-            child.settle();
+        let mut cut = level >= DEPTH && !self.children.is_empty();
+        if cut {
+            self.children.clear();
         }
+        for child in &mut self.children {
+            cut |= child.settle_at(level + 1);
+        }
+        cut
     }
 }
 

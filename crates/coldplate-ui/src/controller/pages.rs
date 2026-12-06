@@ -2028,11 +2028,12 @@ impl Controller {
                 return Err(tr("The file is not an Coldplate page."));
             }
             let mut elements = exchange.elements;
+            let mut cut = 0;
             for element in &mut elements {
                 element.upgrade_unversioned();
-                element.settle();
+                cut += usize::from(element.settle());
             }
-            (exchange.name, elements, None)
+            (exchange.name, elements, page_import::exchange_remarks(cut))
         } else {
             let known = page_import::Known {
                 inputs: &self.play.inputs,
