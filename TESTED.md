@@ -47,7 +47,8 @@ Settings from the command line (`coldplatectl quadro`, `highflow`,
 
 | Device | Feature | Status |
 |---|---|---|
-| QUADRO | Readings | 🧪 |
+| QUADRO | Firmware, and each fan's speed, power, voltage and current | ✅ firmware 1034; matched an aquaero's readings of the same fans |
+| QUADRO | Temperatures and flow | 🧪 |
 | QUADRO | Fan modes, minimum, maximum and fallback power, start boost, controller speeds, temperature sensor offsets, flow calibration, names | 🧪 |
 | QUADRO | `--force` asked before a pump could go below 20 % | 🧪 |
 | high flow NEXT | Readings | 🧪 |
