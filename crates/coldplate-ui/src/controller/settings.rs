@@ -2209,9 +2209,9 @@ impl Controller {
             ),
             note_row(&if std::env::var_os("FLATPAK_ID").is_some() {
                 tr(
-                    "The icon in the tray changes at once, and so does the window's icon in the task bar where \
-                     the desktop lets programs choose it, as KDE Plasma does. The application menu keeps the \
-                     copper icon.",
+                    "The icon in the tray changes at once, and so does the open window's own icon where the \
+                     desktop shows it, as in the window switcher of KDE Plasma. The task bar of KDE Plasma and \
+                     the application menu keep the copper icon.",
                 )
             } else {
                 tr(

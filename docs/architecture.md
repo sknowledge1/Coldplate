@@ -246,8 +246,8 @@ changes.
 | Where | How |
 |---|---|
 | Outside the Flatpak | black or white is also written as `~/.local/share/icons/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg`, which the task bar and the application menu find first. KDE is told to look again (`crates/coldplate-ui/src/icon.rs`) |
-| The Flatpak | writes nothing. It ships `io.github.sknowledge1.Coldplate-black` and `-white` beside the copper icon. It gives the open window its icon over Wayland with `xdg-toplevel-icon-v1`, by that name and as pixels (`crates/coldplate-ui/src/taskbar.rs`). Each new window gets it again, as hiding a window on Wayland destroys it. KDE Plasma uses it in its task manager; desktops without the protocol keep the copper icon |
-| X11 | the window's icon is set as pixels |
+| The Flatpak | writes nothing. It ships `io.github.sknowledge1.Coldplate-black` and `-white` beside the copper icon. It gives the open window its icon over Wayland with `xdg-toplevel-icon-v1`, by that name and as pixels (`crates/coldplate-ui/src/taskbar.rs`). Each new window gets it again, as hiding a window on Wayland destroys it. KWin shows it in its window switcher. Plasma's task manager shows the copper icon of the matching `.desktop` file instead. Desktops without the protocol keep the copper icon |
+| The Flatpak on X11 | the window's icon is set as pixels |
 
 **Starting and stopping.** The window starts the service once if none
 answers. The Service page stops it with a `quit` request. The window then

@@ -163,7 +163,7 @@ The window shows their kernel readings, but no settings pages yet.
 | AppImage and Flatpak install | ✅ | |
 | Exporting a log to a file from the Flatpak | 🧪 | |
 | Flatpak: start at login through the desktop's portal (service, window, both, wait, refusal) | 🧪 | |
-| Flatpak: black or white icon in the task bar (KDE Plasma) | 🧪 | KWin accepted it in a demo run; not checked on screen |
+| Flatpak: black or white window icon in KDE Plasma's window switcher; the task bar keeps the copper icon | 🧪 | Flatpak 0.4.0 on Plasma 6.8.1 Wayland, in a VM: Alt+Tab and the tray turn black or white, also after a restart. The Icons-only Task Manager keeps the copper icon. X11 not tried |
 | Flatpak without permission to run programs outside it: "Allow Access" shows the commands, Copy works, actions and rules say why they fail | 🧪 | Try with `flatpak override --user --no-talk-name=org.freedesktop.Flatpak io.github.sknowledge1.Coldplate` |
 | Flatpak built without the GitHub mark: no update check, Updates points to the software centre | 🧪 | |
 | Flatpak: screenshots in Coldplate's own folder, or a folder chosen in Settings | 🧪 | |
