@@ -216,13 +216,18 @@ impl Settings {
     }
 
     pub fn unexplained_differences(&self, other: &Self) -> Vec<usize> {
-        let mut known = vec![false; SETTINGS_REPORT_LEN];
+        let mut known = vec![0u8; SETTINGS_REPORT_LEN];
         for setting in Setting::all() {
-            let (start, len) = setting.layout().span();
-            known[start..start + len].fill(true);
+            match setting.layout() {
+                Layout::Bit8 { offset, mask } => known[offset] |= mask,
+                layout => {
+                    let (start, len) = layout.span();
+                    known[start..start + len].fill(0xFF);
+                }
+            }
         }
         (0..SETTINGS_REPORT_LEN - 2)
-            .filter(|&offset| self.report[offset] != other.report[offset] && !known[offset])
+            .filter(|&offset| (self.report[offset] ^ other.report[offset]) & !known[offset] != 0)
             .collect()
     }
 }
@@ -380,6 +385,19 @@ mod tests {
             0x0A,
             &[0xFA, 0x24],
         );
+    }
+
+    #[test]
+    fn a_change_in_a_setup_bit_coldplate_does_not_know_is_listed() {
+        let Layout::Bit8 { offset: setup, .. } = Setting::StartBoost(fan(1)).layout() else {
+            unreachable!()
+        };
+        let device = with_bytes(setup, &[0x01]);
+        let boost = with_bytes(setup, &[0x03]);
+        assert!(device.unexplained_differences(&boost).is_empty());
+        let other_bit = with_bytes(setup, &[0x05]);
+        assert!(device.differences(&other_bit).is_empty());
+        assert_eq!(device.unexplained_differences(&other_bit), [setup]);
     }
 
     #[test]
