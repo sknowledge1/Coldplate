@@ -203,13 +203,11 @@ fn aquaero(body: &[u8]) {
         let _ = status.writable_model();
     }
     let _ = aquaero::Readings::from_report(&with_id(body, aquaero::STATUS_REPORT_ID));
-    let mut status = framed(
-        body,
-        aquaero::STATUS_REPORT_ID,
-        aquaero::READINGS_STATUS_LEN,
-    );
-    status[5..7].copy_from_slice(&aquaero::STRUCTURE_VERSION.to_be_bytes());
-    let _ = aquaero::Readings::from_report(&status);
+    for len in aquaero::READINGS_STATUS_LENS {
+        let mut status = framed(body, aquaero::STATUS_REPORT_ID, len);
+        status[5..7].copy_from_slice(&aquaero::STRUCTURE_VERSION.to_be_bytes());
+        let _ = aquaero::Readings::from_report(&status);
+    }
     let report = framed(
         body,
         aquaero::SETTINGS_REPORT_ID,

@@ -28,7 +28,8 @@ const HARDWARE_OFFSET: usize = 0x0F;
 pub const STRUCTURE_VERSION: u16 = 1200;
 const HARDWARE_AQUAERO_5: u16 = 5600;
 const HARDWARE_AQUAERO_6: u16 = 6000;
-pub const READINGS_STATUS_LEN: usize = 871;
+pub const READINGS_STATUS_LENS: [usize; 2] = [871, 903];
+const LONG_STATUS_FIRMWARE: u16 = 2100;
 const TEMPERATURE_COUNT: usize = 8;
 const AMPLIFIER_COUNT: usize = 12;
 const FLOW_COUNT: usize = 14;
@@ -269,8 +270,8 @@ impl fmt::Display for SettingsError {
             ),
             // i18n: error reason
             Self::ReadingsLength { found } => trn(
-                "the aquaero sent a status report of {n} byte; Coldplate reads readings only from the 871-byte one of firmware 2007 to 2099",
-                "the aquaero sent a status report of {n} bytes; Coldplate reads readings only from the 871-byte one of firmware 2007 to 2099",
+                "the aquaero sent a status report of {n} byte; Coldplate reads readings only from one of 871 bytes (firmware 2007 to 2099) or 903 bytes (firmware 2100 and later)",
+                "the aquaero sent a status report of {n} bytes; Coldplate reads readings only from one of 871 bytes (firmware 2007 to 2099) or 903 bytes (firmware 2100 and later)",
                 found,
                 &[],
             ),
@@ -376,7 +377,7 @@ pub struct Readings {
 impl Readings {
     pub fn from_report(report: &[u8]) -> Result<Self, SettingsError> {
         let status = Status::from_report(report)?;
-        if report.len() != READINGS_STATUS_LEN {
+        if !READINGS_STATUS_LENS.contains(&report.len()) {
             return Err(SettingsError::ReadingsLength {
                 found: report.len(),
             });
@@ -409,7 +410,8 @@ impl Readings {
     }
 
     pub fn to_report(&self, firmware: u16, hardware: u16) -> Vec<u8> {
-        let mut report = vec![0u8; READINGS_STATUS_LEN];
+        let long = usize::from(firmware >= LONG_STATUS_FIRMWARE);
+        let mut report = vec![0u8; READINGS_STATUS_LENS[long]];
         report[0] = STATUS_REPORT_ID;
         let mut put = |offset: usize, word: u16| {
             report[offset..offset + 2].copy_from_slice(&word.to_be_bytes());
@@ -850,6 +852,86 @@ mod tests {
                 found: 1025
             })
         );
+    }
+
+    #[test]
+    fn firmware_2104_status_readings_keep_the_871_byte_offsets() {
+        let mut report = vec![0u8; 903];
+        report[0] = STATUS_REPORT_ID;
+        let mut put = |offset: usize, words: &[u16]| {
+            for (n, word) in words.iter().enumerate() {
+                report[offset + 2 * n..offset + 2 * n + 2].copy_from_slice(&word.to_be_bytes());
+            }
+        };
+        put(0x05, &[1200, 0x1234, 0x5678, 2104, 0, 5600]);
+        put(
+            0x65,
+            &[2584, 0x7FFF, 2609, 0x7FFF, 0x7FFF, 2489, 0x7FFF, 2509],
+        );
+        put(0xBD, &[2685, 2685, 2713, 2713]);
+        put(0xC5, &[0x7FFF; 8]);
+        put(0xF9, &[0, 0]);
+        put(0xFD, &[0x7FFF; 12]);
+        put(0x167, &[1447, 10000, 1189, 113, 134, 0]);
+        put(0x173, &[0, 10000, 1197, 0, 0, 0]);
+        put(0x17F, &[0, 10000, 1193, 0, 0, 0]);
+        put(0x18B, &[1723, 10000, 1199, 96, 115, 0]);
+        for n in 4..FAN_COUNT {
+            put(0x167 + 12 * n, &[0xFFFF, 10000]);
+        }
+        report[0x380] = 0x01;
+
+        assert_eq!(
+            Status::from_report(&report),
+            Ok(Status {
+                structure: 1200,
+                firmware: 2104,
+                hardware: 5600
+            })
+        );
+        let readings = Readings::from_report(&report).unwrap();
+        let none = None;
+        assert_eq!(
+            readings.temperatures,
+            [
+                Some(2584),
+                none,
+                Some(2609),
+                none,
+                none,
+                Some(2489),
+                none,
+                Some(2509)
+            ]
+        );
+        let mut amplifiers = [None; AMPLIFIER_COUNT];
+        amplifiers[..4].copy_from_slice(&[Some(2685), Some(2685), Some(2713), Some(2713)]);
+        assert_eq!(readings.amplifiers, amplifiers);
+        let mut flows = [None; FLOW_COUNT];
+        flows[..2].copy_from_slice(&[Some(0), Some(0)]);
+        assert_eq!(readings.flows, flows);
+        let fan =
+            |rpm, power_centipercent, voltage_centivolts, current_milliamps, power_centiwatts| {
+                Some(FanReading {
+                    rpm,
+                    power_centipercent,
+                    voltage_centivolts,
+                    current_milliamps,
+                    power_centiwatts,
+                })
+            };
+        let mut fans = [None; FAN_COUNT];
+        fans[0] = fan(1447, 10000, 1189, 113, 134);
+        fans[1] = fan(0, 10000, 1197, 0, 0);
+        fans[2] = fan(0, 10000, 1193, 0, 0);
+        fans[3] = fan(1723, 10000, 1199, 96, 115);
+        assert_eq!(readings.fans, fans);
+
+        let written = readings.to_report(2104, 5600);
+        assert_eq!(written.len(), 903);
+        assert_eq!(Readings::from_report(&written), Ok(readings));
+        assert_eq!(written[0x65..0x1F7], report[0x65..0x1F7]);
+        assert_eq!(readings.to_report(2099, 5600).len(), 871);
     }
 
     #[test]

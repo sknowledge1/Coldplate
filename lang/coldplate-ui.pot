@@ -9667,8 +9667,8 @@ msgstr[1] ""
 
 #. error reason
 #: crates/coldplate-proto/src/aquaero.rs
-msgid "the aquaero sent a status report of {n} byte; Coldplate reads readings only from the 871-byte one of firmware 2007 to 2099"
-msgid_plural "the aquaero sent a status report of {n} bytes; Coldplate reads readings only from the 871-byte one of firmware 2007 to 2099"
+msgid "the aquaero sent a status report of {n} byte; Coldplate reads readings only from one of 871 bytes (firmware 2007 to 2099) or 903 bytes (firmware 2100 and later)"
+msgid_plural "the aquaero sent a status report of {n} bytes; Coldplate reads readings only from one of 871 bytes (firmware 2007 to 2099) or 903 bytes (firmware 2100 and later)"
 msgstr[0] ""
 msgstr[1] ""
 

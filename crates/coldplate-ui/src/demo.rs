@@ -45,7 +45,7 @@ pub struct Demo {
 
 #[derive(Clone, Copy)]
 pub enum AquaeroTrouble {
-    Firmware2100,
+    OldFirmware,
     NoInterface,
     Silent,
 }
@@ -426,9 +426,10 @@ fn aquaero_state(on: bool, trouble: Option<AquaeroTrouble>) -> State {
     }
     match trouble {
         None => State::Reading,
-        Some(AquaeroTrouble::Firmware2100) => {
-            let mut report = aquaero_readings(0.0, &mut Noise(1)).to_report(2100, 6000);
-            report.resize(903, 0);
+        Some(AquaeroTrouble::OldFirmware) => {
+            let mut report = aquaero_readings(0.0, &mut Noise(1)).to_report(1036, 6000);
+            report.truncate(709);
+            report[0x05..0x07].copy_from_slice(&1013u16.to_be_bytes());
             match Readings::from_report(&report) {
                 Ok(_) => State::Reading,
                 Err(error) => State::Failed(error.to_string()),

@@ -227,8 +227,7 @@ impl DemoProblem {
 
 #[derive(Clone, Copy, ValueEnum)]
 enum DemoAquaero {
-    #[value(name = "firmware-2100")]
-    Firmware2100,
+    OldFirmware,
     NoInterface,
     Silent,
 }
@@ -236,7 +235,7 @@ enum DemoAquaero {
 impl DemoAquaero {
     fn trouble(self) -> demo::AquaeroTrouble {
         match self {
-            Self::Firmware2100 => demo::AquaeroTrouble::Firmware2100,
+            Self::OldFirmware => demo::AquaeroTrouble::OldFirmware,
             Self::NoInterface => demo::AquaeroTrouble::NoInterface,
             Self::Silent => demo::AquaeroTrouble::Silent,
         }
