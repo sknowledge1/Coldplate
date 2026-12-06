@@ -136,9 +136,9 @@ Source: the note in liquidctl's `extra/linux/generate-uaccess-udev-rules.py`.
 
 ## Running alongside other fan programs
 
-CoolerControl, fan2go, fancontrol and liquidctl set an OCTO fan by writing
-its `pwmN` file. Each time, the kernel driver `aquacomputer_d5next` sends
-the whole settings report and saves it on the device. With
+CoolerControl, fan2go, fancontrol and liquidctl set an OCTO fan's power
+preset by writing its `pwmN` file. Each time, the kernel driver
+`aquacomputer_d5next` sends and saves the whole settings report. With
 `--direct-access`, liquidctl writes the report itself, without saving.
 
 | What happens | What Coldplate does |
@@ -148,9 +148,9 @@ the whole settings report and saves it on the device. With
 | The profile is put back | At most three times in ten minutes; then Coldplate asks instead, so two programs do not take turns. Set it on the Service page. |
 | Programs it names | `coolercontrold`, `fan2go`, `fancontrol` and `liquidctl` by process name, and programs of your own user holding the OCTO's `hidraw` node. |
 | `coldplatectl` writes to a device other than the OCTO | It first names these programs, and those holding that device. That can be the service, which holds an aquaero's node only to read it. From the Flatpak it says that programs outside cannot be seen. Before an aquaero's `set` or `speed`, when it names a fan program or runs from the Flatpak, it adds that a write to the driver's `pwm` files changes a controller preset, which may drive several outputs. It never refuses for them. |
-| Another program sets a QUADRO, D5 NEXT or aquaero fan through the driver | The service does not see it: it writes to one OCTO and only reads an aquaero. On a QUADRO or D5 NEXT the driver sends the same save as on the OCTO. On an aquaero the driver's `pwmN` is preset N, not output N, and whether a write lasts through a power cut is open. From the driver's source, not seen on a device: a write changes every output on preset N and can move output N onto it ([the aquaero's protocol page](devices/aquaero-protocol.md#controllers-and-presets)). `probe` says so when it finds a fan program and an aquaero chip. |
+| Another program sets a QUADRO, D5 NEXT or aquaero fan through the driver | The service does not see it: it writes to one OCTO and only reads an aquaero. On a QUADRO or D5 NEXT the driver's `pwmN` also sets output N's power preset, with the same save as on the OCTO. On the OCTO, QUADRO and D5 NEXT the preset acts only in power-preset mode, and the out-of-tree driver's `pwmN_enable` sets the mode. On a D5 NEXT `pwm1` is the pump and `pwm2` the fan. On an aquaero the driver's `pwmN` is preset N, not output N, and whether a write lasts through a power cut is open. From the driver's source, not seen on a device: a write changes every output on preset N and can move output N onto it ([the aquaero's protocol page](devices/aquaero-protocol.md#controllers-and-presets)). `probe` says so when it finds a fan program and an aquaero chip. Also from the source: on an aquaero the out-of-tree driver's `pwmN_mode` sets output N's DC or PWM. It reads DC with speed regulation as PWM, and any write to it clears speed regulation. |
 | An aquaero is connected too | An OCTO or D5 NEXT linked to it by aquabus is controlled by the aquaero; what is written over USB then has no effect on its outputs (the maker's product page). The event log says so. `coldplatectl` warns before an OCTO's `set`, `restore --apply` and `override`. `probe` names an OCTO or D5 NEXT next to an aquaero. Nothing is refused. The QUADRO is in [its protocol page](devices/quadro-protocol.md#aquabus). |
-| `sensors` does not show a device | `coldplatectl probe` says whether the driver is loaded, in-tree or out-of-tree. It lists each device's hwmon chips and their `pwm` files. A device without a chip may be unknown to the running kernel. |
+| `sensors` does not show a device | `coldplatectl probe` says whether the driver is loaded, in-tree or out-of-tree. It lists each device's hwmon chips, their `pwm` files and what those set. A device without a chip may be unknown to the running kernel. |
 
 Let one program own each device. A program that sets a fan every second
 through the driver also saves every second. Readings through the driver, as

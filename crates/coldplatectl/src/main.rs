@@ -2131,6 +2131,21 @@ fn hwmon_readings(chip: &Path, files: &[String]) -> Vec<String> {
         .collect()
 }
 
+fn kernel_pwm_note(chip: &str) -> &'static str {
+    match chip {
+        "aquaero" => " (pwmN is preset N, not output N)",
+        "octo" | "quadro" => {
+            " (pwmN sets output N's power preset, which acts only in power-preset mode; each \
+             write saves the whole settings)"
+        }
+        "d5next" => {
+            " (pwmN sets output N's power preset, which acts only in power-preset mode; each \
+             write saves the whole settings; pwm1 is the pump, pwm2 the fan)"
+        }
+        _ => "",
+    }
+}
+
 fn hwmon_lines(hid: &Path) -> Vec<(String, Vec<String>)> {
     let Ok(hid) = fs::canonicalize(hid) else {
         return Vec::new();
@@ -2158,24 +2173,34 @@ fn hwmon_lines(hid: &Path) -> Vec<(String, Vec<String>)> {
                 .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
         };
         let pwm = files.iter().filter(is_pwm).count();
-        let enable = files
-            .iter()
-            .any(|file| file.starts_with("pwm") && file.ends_with("_enable"));
+        let has = |suffix: &str| {
+            files
+                .iter()
+                .any(|file| file.starts_with("pwm") && file.ends_with(suffix))
+        };
         let name = name.trim();
-        let line = format!(
+        let mut line = format!(
             "{}, name \"{name}\", {pwm} pwm files{}, pwmN_enable {}",
             entry.file_name().to_string_lossy(),
-            if name == "aquaero" {
-                " (pwmN is preset N, not output N)"
-            } else {
-                ""
-            },
-            if enable {
-                "present (the out-of-tree driver)"
-            } else {
-                "absent"
+            kernel_pwm_note(name),
+            match (has("_enable"), name) {
+                (false, _) => "absent",
+                (true, "octo" | "quadro" | "d5next") => {
+                    "present (the out-of-tree driver; it sets output N's mode)"
+                }
+                (true, "aquaero") => {
+                    "present (the out-of-tree driver; it picks output N's controller)"
+                }
+                (true, _) => "present (the out-of-tree driver)",
             }
         );
+        if name == "aquaero" && has("_mode") {
+            line.push_str(
+                ", pwmN_mode present (it sets output N's DC or PWM; it reads DC with speed \
+                 regulation, mode byte 0x01, as 1, which hwmon calls PWM; any write clears speed \
+                 regulation)",
+            );
+        }
         lines.push((line, hwmon_readings(&chip, &files)));
     }
     lines.sort();
