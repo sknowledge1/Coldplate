@@ -2198,9 +2198,20 @@ fn warn_aquabus(report: &mut String, found: &[Found]) {
     }
 }
 
+fn connected(products: &[u16]) -> bool {
+    coldplate_device::hidraw::nodes(coldplate_proto::devices::USB_VENDOR_ID).is_ok_and(|found| {
+        found
+            .iter()
+            .any(|device| products.contains(&device.product_id))
+    })
+}
+
 pub(crate) fn aquaero_present() -> bool {
-    coldplate_device::hidraw::nodes(coldplate_proto::devices::USB_VENDOR_ID)
-        .is_ok_and(|found| found.iter().any(|device| device.product_id == AQUAERO))
+    connected(&[AQUAERO])
+}
+
+pub(crate) fn aquaero_for_quadro_present() -> bool {
+    connected(&[AQUAERO, AQUAERO_4])
 }
 
 fn warn_octo_if_aquaero_present() -> CommandResult {

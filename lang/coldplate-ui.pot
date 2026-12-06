@@ -4749,6 +4749,11 @@ msgstr ""
 msgid "Note each run"
 msgstr ""
 
+#. coldplatectl quadro status, below the readings; aquabus is the name of a connection between devices
+#: crates/coldplatectl/src/quadro.rs
+msgid "Note: an aquaero is connected too. If the QUADRO is connected to it by aquabus, the QUADRO's outputs need not follow these controller values."
+msgstr ""
+
 #. coldplatectl quadro set, before writing; {0} is a number of flow sensor pulses per litre
 #: crates/coldplatectl/src/quadro.rs
 msgid "Note: {0} pulses per litre belongs to none of the flow sensors the Windows software offers on an OCTO. It is written all the same."
