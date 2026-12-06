@@ -5,10 +5,10 @@
 
 --jobs prints which jobs of the CI workflow the change needs, and runs
 nothing. Uncommitted and untracked files count. A changed crate brings the lints and
-tests of every crate that uses it; lang/ counts as coldplate-i18n, and
-Cargo.toml, Cargo.lock or clippy.toml bring every crate. fuzz/ and the
-code it reads bring the lints of the fuzz targets. Cargo runs in the
-coldplate-dev container (tools/dev). Needs Python 3.11 and git.
+tests of every crate that uses it; lang/ counts as coldplate-i18n, a file a crate
+builds in from packaging/ or assets/ as that crate, and Cargo.toml, Cargo.lock or
+clippy.toml bring every crate. fuzz/ and the code it reads bring the lints of the fuzz
+targets. Cargo runs in the coldplate-dev container (tools/dev). Needs Python 3.11 and git.
 """
 
 import argparse
@@ -23,6 +23,11 @@ FUZZ = ROOT / "fuzz" / "Cargo.toml"
 FUZZ_ALSO = ("fuzz/", "crates/coldplate-ui/src/pages/")
 EVERY_JOB = {".github/workflows/ci.yml", "tools/check-changed.py"}
 NO_RUST = ("docs/", ".github/", "packaging/", "tools/")
+BUILT_IN = {
+    "packaging/udev/": ("coldplate-ui",),
+    "packaging/release-key.pub": ("coldplate-ui",),
+    "assets/icons/": ("coldplate-engine", "coldplate-ui"),
+}
 
 
 def git(*arguments):
@@ -87,6 +92,9 @@ def plan(files):
             touched |= set(folders)
         elif file.startswith("lang/"):
             touched.add("coldplate-i18n")
+        for start, names in BUILT_IN.items():
+            if file.startswith(start) and not file.endswith(".md"):
+                touched |= set(names) & set(folders)
         for name, folder in folders.items():
             if file.startswith(folder + "/"):
                 touched.add(name)
@@ -143,7 +151,10 @@ def plan(files):
 
 def jobs(files):
     everything = bool(EVERY_JOB & set(files))
-    rust = any(not file.endswith(".md") and not file.startswith(NO_RUST) for file in files)
+    rust = any(
+        not file.endswith(".md") and (file.startswith(tuple(BUILT_IN)) or not file.startswith(NO_RUST))
+        for file in files
+    )
     return {
         "rust": everything or rust,
         "texts": everything or rust or "tools/extract-texts.py" in files,
