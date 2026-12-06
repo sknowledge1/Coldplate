@@ -1,7 +1,11 @@
 # Draws every page of the window with the demo device when a pull request
 # changes the window, before and after, and keeps the pictures as an artifact
 # (tools/page-pictures.sh). A push to main draws them once and saves the cache,
-# also when only the locked crates or the Rust version changed.
+# also when only the locked crates or the Rust version changed. It keeps its
+# pictures under a name made from the files the build reads and the installed
+# packages. A pull request whose base has that name takes them as its "before".
+# It builds the base itself when it changes this workflow or the script, or
+# when none are kept.
 name: Pictures
 
 on:
@@ -75,9 +79,53 @@ jobs:
           cargo build --locked -p coldplate-ui
           "$RUNNER_TEMP/page-pictures.sh" target/debug/coldplate "$RUNNER_TEMP/pictures/after"
 
+      - name: Name the pictures of this commit, or of a pull request's base
+        id: base
+        env:
+          TREE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'HEAD' }}
+        run: |
+          set -o pipefail
+          tab="$(printf '\t')"
+          name="$({
+            git ls-tree "$TREE" | grep --invert-match --extended-regexp \
+              "$tab"'(docs|fuzz|tools|crates|\.github|\.gitignore|LICENSE|(about|clippy|deny)\.toml|[A-Z-]+\.md)$'
+            git ls-tree "$TREE" crates/ | grep --invert-match "${tab}crates/coldplatectl\$"
+            git ls-tree "$TREE" tools/page-pictures.sh .github/workflows/pictures.yml
+            echo "${ImageOS:-} ${ImageVersion:-}"
+            dpkg-query --show
+          } | sha256sum | cut --characters 1-32)"
+          echo "key=pictures-$name" >> "$GITHUB_OUTPUT"
+          if git diff --quiet 'HEAD^1' HEAD -- tools/page-pictures.sh .github/workflows/pictures.yml; then
+            echo "same=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set main's pictures aside for the pull requests that start here
+        if: github.event_name == 'push'
+        run: cp --recursive "$RUNNER_TEMP/pictures/after" "$RUNNER_TEMP/pictures-of-main"
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'push'
+        with:
+          path: ${{ runner.temp }}/pictures-of-main
+          key: ${{ steps.base.outputs.key }}
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: kept
+        if: github.event_name == 'pull_request' && steps.base.outputs.same == 'true'
+        with:
+          path: ${{ runner.temp }}/pictures-of-main
+          key: ${{ steps.base.outputs.key }}
+
       - name: Draw the pages before the change
         if: github.event_name == 'pull_request'
+        env:
+          KEPT: ${{ steps.kept.outputs.cache-hit }}
         run: |
+          if [ "$KEPT" = true ] && ls "$RUNNER_TEMP/pictures-of-main"/*.png > /dev/null 2>&1; then
+            mv "$RUNNER_TEMP/pictures-of-main" "$RUNNER_TEMP/pictures/before"
+            echo "The pictures from before are the ones main drew of this base."
+            exit 0
+          fi
           git checkout --quiet 'HEAD^1'
           if cargo build --locked -p coldplate-ui; then
             "$RUNNER_TEMP/page-pictures.sh" target/debug/coldplate "$RUNNER_TEMP/pictures/before" ||
