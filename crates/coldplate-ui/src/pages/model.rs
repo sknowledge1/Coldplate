@@ -1,7 +1,7 @@
 use coldplate_ipc::i18n::{tr, tr_static};
 use serde::{Deserialize, Serialize};
 
-use super::drawing::{Align, Compare, Condition, Kind, Motion, Node, Paint, Part, Track};
+use super::drawing::{Align, Compare, Condition, DEPTH, Kind, Motion, Node, Paint, Part, Track};
 use super::palette::Colour;
 use super::ring::{self, Blend, Cap, Stop};
 
@@ -524,6 +524,10 @@ impl Element {
     }
 
     pub fn settle(&mut self) -> bool {
+        self.settle_to(DEPTH)
+    }
+
+    fn settle_to(&mut self, depth: usize) -> bool {
         const FAR: f32 = 100_000.0;
         const BIG: f32 = 1000.0;
         self.x = within(self.x, -FAR, FAR, 0.0);
@@ -583,7 +587,7 @@ impl Element {
             Look::LogChart { refresh, .. } => {
                 *refresh = (*refresh).clamp(LOG_CHART_REFRESH.0, LOG_CHART_REFRESH.1);
             }
-            Look::Drawing { node } => return node.settle(),
+            Look::Drawing { node } => return node.settle_to(depth),
             Look::Control { to, face, .. } => {
                 *to = within64(*to, -1e12, 1e12, 0.0);
                 face.icon_size = within(face.icon_size, 1.0, BIG, 30.0);
@@ -792,24 +796,14 @@ impl PagesFile {
         let unversioned = file.version < 1;
         for page in &mut file.pages {
             page.upgrade();
+            page.grid = within(page.grid, 1.0, 100.0, GRID);
             if unversioned {
                 page.elements
                     .iter_mut()
                     .for_each(Element::upgrade_unversioned);
             }
             for element in &mut page.elements {
-                match &mut element.look {
-                    Look::Value(look) => {
-                        look.sweep = whole_degrees(f64::from(look.sweep), DIAL_SWEEP, 120.0);
-                    }
-                    Look::Ring(look) => {
-                        look.sweep = whole_degrees(f64::from(look.sweep), RING_SWEEP, 300.0);
-                    }
-                    Look::LogChart { refresh, .. } => {
-                        *refresh = (*refresh).clamp(LOG_CHART_REFRESH.0, LOG_CHART_REFRESH.1);
-                    }
-                    _ => {}
-                }
+                element.settle_to(usize::MAX);
             }
         }
         file.version = Self::VERSION;
