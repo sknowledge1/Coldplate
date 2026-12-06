@@ -559,6 +559,11 @@ msgstr ""
 msgid "Alarm when the fan has power but no speed"
 msgstr ""
 
+#. printed by coldplatectl d5next status; {0} is a number in hexadecimal such as 0x00000200
+#: crates/coldplatectl/src/d5next.rs
+msgid "Alarm word at 0x8B: {0}. What its bits mean is not confirmed."
+msgstr ""
+
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Alarms"

@@ -26,6 +26,7 @@ const SOFTWARE_SENSORS_OFFSET: usize = 0x3F;
 const COOLANT_OFFSET: usize = 0x57;
 const FLOW_OFFSET: usize = 0x59;
 const FLOW_ABSENT: u16 = 0x7FFF;
+const ALARM_WORD_OFFSET: usize = 0x8B;
 const SENSOR_ABSENT: [i16; 2] = [0x7FFF, i16::MIN];
 
 const CHANNEL_POWER: usize = 0;
@@ -35,6 +36,8 @@ const CHANNEL_WATTS: usize = 6;
 const CHANNEL_RPM: usize = 8;
 
 const COOLANT_CORRECTION_OFFSET: usize = 0x2D;
+const ALARM_ENABLE_OFFSET: usize = 0x320;
+const ALARM_COOLANT_LIMIT_OFFSET: usize = 0x324;
 
 const SETUP_FLAGS: usize = 0;
 const SETUP_MINIMUM: usize = 1;
@@ -214,6 +217,7 @@ pub struct Status {
     pub software_sensors: [Option<i16>; SOFTWARE_SENSOR_COUNT],
     pub pump: ChannelStatus,
     pub fan: ChannelStatus,
+    pub alarm_word: Option<u32>,
 }
 
 impl Status {
@@ -231,6 +235,9 @@ impl Status {
             }),
             pump: ChannelStatus::parse(report, Channel::Pump.status_offset()),
             fan: ChannelStatus::parse(report, Channel::Fan.status_offset()),
+            alarm_word: report
+                .get(ALARM_WORD_OFFSET..ALARM_WORD_OFFSET + 4)
+                .map(|bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])),
         })
     }
 
@@ -334,6 +341,14 @@ impl Settings {
 
     pub fn coolant_correction_centidegrees(&self) -> i16 {
         i16_at(&self.report, COOLANT_CORRECTION_OFFSET)
+    }
+
+    pub fn alarm_enable(&self) -> u16 {
+        u16_at(&self.report, ALARM_ENABLE_OFFSET)
+    }
+
+    pub fn alarm_coolant_limit_centidegrees(&self) -> i16 {
+        i16_at(&self.report, ALARM_COOLANT_LIMIT_OFFSET)
     }
 
     pub fn setup(&self, channel: Channel) -> Setup {

@@ -108,15 +108,33 @@ fn status() -> CommandResult {
             reading.watts()
         )?;
     }
+    if let Some(word) = status.alarm_word {
+        // i18n: printed by coldplatectl d5next status; {0} is a number in hexadecimal such as 0x00000200
+        let line = trf(
+            "Alarm word at 0x8B: {0}. What its bits mean is not confirmed.",
+            &[&format!("{word:#010x}")],
+        );
+        writeln!(text, "{line}")?;
+    }
     print(&text)
 }
 
 fn entries(settings: &Settings) -> Vec<(String, String)> {
     let on_off = |on: bool| if on { "on" } else { "off" }.to_string();
-    let mut entries = vec![(
-        "coolant.offset".to_string(),
-        format!("{} °C", centi(settings.coolant_correction_centidegrees())),
-    )];
+    let mut entries = vec![
+        (
+            "coolant.offset".to_string(),
+            format!("{} °C", centi(settings.coolant_correction_centidegrees())),
+        ),
+        (
+            "alarm.enable".to_string(),
+            format!("{:#06x}", settings.alarm_enable()),
+        ),
+        (
+            "alarm.coolant-limit".to_string(),
+            format!("{} °C", centi(settings.alarm_coolant_limit_centidegrees())),
+        ),
+    ];
     for channel in Channel::ALL {
         let key = channel.key();
         let setup = settings.setup(channel);

@@ -190,6 +190,8 @@ fn d5next(body: &[u8]) {
     );
     if let Ok(settings) = d5next::Settings::from_report(&report) {
         let _ = settings.coolant_correction_centidegrees();
+        let _ = settings.alarm_enable();
+        let _ = settings.alarm_coolant_limit_centidegrees();
         for channel in d5next::Channel::ALL {
             let _ = settings.setup(channel);
             let _ = settings.control(channel).mode.to_string();

@@ -6,7 +6,7 @@ never been connected to a D5 NEXT. Every fact comes from other projects:
 | Source | What it gives |
 |---|---|
 | [open-aqua](https://github.com/lamba92/open-aqua) (commit `ac7ca99`; lists the D5 NEXT as "experimental"): `DeviceRegistry.kt`, `StatusReportParser.kt`, `ConfigParser.kt`, `docs/devices/SPECIFICATIONS.md` | most offsets |
-| the kernel's `aquacomputer_d5next` driver, and its out-of-tree repository ([aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon), commit `9ae7fd5`, `re-docs/PROTOCOLS.md`) | status length and supply voltages; flow in its commit `264d57c` |
+| the kernel's `aquacomputer_d5next` driver, and its out-of-tree repository ([aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon), commit `9ae7fd5`, `re-docs/PROTOCOLS.md`) | status length and supply voltages; flow in its commit `264d57c`; alarms in its open [PR 76](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/76) (commit `8522b60`), whose author tested only the limit at `0x324` |
 | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (commit `9e2d677`, `D5Next.cs`), [liquidctl](https://github.com/liquidctl/liquidctl) (commit `292dc56`, `aquacomputer.py`) | status length, voltages, flow |
 | [aquapx](https://github.com/hirparak/aquapx) (commit `5810f1e`, `re/PROTOCOL.md`; read and written on a device) | lighting |
 
@@ -60,6 +60,7 @@ Coldplate takes any report of at least 118 bytes.
 | `0x59` | 2 | flow, 0.1 l/h; `0x7FFF` = none (**assumed**: the other sensors' "no value" code, in no source) | offset: out-of-tree driver, LibreHardwareMonitor ("virtual flow"). The in-tree kernel driver shows no flow |
 | `0x5F` | 10 | fan output, see below | open-aqua |
 | `0x6C` | 10 | pump, see below | open-aqua |
+| `0x8B` | 4 | alarm word. Bits: 0 +12 V, 1 +5 V, 2 fan short circuit, 3 fan over-current, 4 pump speed, 8 flow, 9 water temperature, 10 fan speed (**reported**). `status` prints it raw when the report has at least 143 bytes | PR 76 |
 
 Pump and fan, from their offset:
 
@@ -88,7 +89,11 @@ HID feature report, 809 bytes. **reported**
 | `0x96` | 85 | pump controller |
 | `0xED` | 1 | LED brightness, 0..255 (aquapx) |
 | `0xEE` | 2 | LED flags: `0x02` in `0xEF` = LEDs off (aquapx) |
-| `0xF0` + 70n | 70 | LED records in the OCTO's form. aquapx wrote record 6 (`0x294`): effect at +3, hue at +46 (1536 steps a turn), saturation at +48. Their count is **assumed**: eight fit before the checksum at `0x327` |
+| `0xF0` + 70n | 70 | LED records in the OCTO's form. aquapx wrote record 6 (`0x294`): effect at +3, hue at +46 (1536 steps a turn), saturation at +48. Their count is **assumed**: eight end exactly at `0x320`, where the alarm settings start |
+| `0x320` | 2 | alarm enable bits: 0 and 1 flow, 2 water temperature, 3 fan speed, 14 blink the LEDs, 15 buzzer (**reported**: PR 76, whose author says "need to test more"). `get` prints it raw as `alarm.enable` |
+| `0x322` | 2 | **open** |
+| `0x324` | 2 | water temperature alarm limit, 0.01 °C, signed (**reported**: PR 76). `get` shows it as `alarm.coolant-limit` |
+| `0x326` | 1 | **open**; the closed PR 2 calls it the profile ID |
 
 The fan comes before the pump here, but open-aqua numbers its channels
 pump 0, fan 1.

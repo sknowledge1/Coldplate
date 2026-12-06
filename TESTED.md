@@ -56,7 +56,7 @@ Settings from the command line (`coldplatectl quadro`, `highflow`,
 | farbwerk 360 | Readings | 🧪 |
 | farbwerk 360 | Lighting: brightness, effect, colours | 🧪 |
 | QUADRO, high flow NEXT, farbwerk 360 | Saving and restoring all settings | 🧪 |
-| D5 NEXT | Readings, and its settings shown (only read: it drives a pump) | 🧪 |
+| D5 NEXT | Readings, and its settings shown (only read: it drives a pump); the alarm word, the alarm enable field and the coolant limit | 🧪 |
 | aquaero | Model, firmware, and whether each output runs PWM or DC | ✅ aquaero 6 PRO, firmware 2009 |
 | aquaero | Temperatures, flows and fans; each output's limits and controller; settings bytes `0x03` to `0x06` | 🧪 |
 | aquaero | Software, virtual and aquabus sensors in `status` | 🧪 |
