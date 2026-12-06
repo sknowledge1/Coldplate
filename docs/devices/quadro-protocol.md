@@ -13,9 +13,10 @@ manufacturer's own program for the device.
 | [aquacontrol (stefanriegel)](https://github.com/stefanriegel/aquacontrol) | MIT | 1033 | tested on a device: writes, save, power cut; names report |
 | [acm-quadro](https://github.com/roadhero/acm-quadro) | MIT | 1034 | tested on a device: writes, save, power cycle, names |
 | [quadroctl](https://github.com/TimSC/quadroctl) | BSD-3-Clause | 1033 | report layout notes |
+| [quadro-ctl](https://github.com/DanielRamosAcosta/quadro-ctl), commit `4b5cd91` | none given: facts only | 1033 | tested on a device: software sensor values, their path and expiry, which sources reach a curve |
 | [aquacomputer-quadro-control](https://github.com/leoratte/aquacomputer-quadro-control) | GPL-3.0 | 1028 | settings layout; a factory settings capture |
 | [liquidctl](https://github.com/liquidctl/liquidctl) | GPL-3.0-or-later | not stated | status report length |
-| kernel driver `aquacomputer_d5next` and its [out-of-tree repository](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon) | GPL-2.0-or-later | 1028, 1032 | limits; captures of each report |
+| kernel driver `aquacomputer_d5next` and its [out-of-tree repository](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon) | GPL-2.0-or-later | 1028, 1032 | limits; captures of each report, with notes naming their fields; the out-of-tree driver checks no status length |
 
 | Evidence | Meaning |
 |---|---|
@@ -58,12 +59,13 @@ firmware:
 | 220 | 1032, 1033, 1034 | the kernel repository's example report in `re-docs/PROTOCOLS.md` (1032); aquacontrol, quadroctl, acm-quadro, liquidctl; Coldplate's issue #142 reached `0xDB` on 1034 (**seen**) |
 
 Coldplate takes any report from 161 bytes (`0xA1`) on, the end of fan 4's
-speed. The kernel driver does the same. Fields past the end are left out.
+speed, like the in-tree kernel driver. Fields past the end are left out.
 
 | Offset | Size | Meaning |
 |---|---|---|
 | `0x03` | 4 | serial number |
 | `0x0D` | 2 | firmware version |
+| `0x14` | 4 | time since the device started, 0.1 s as on the OCTO (**assumed**). The kernel repository's 188-byte capture holds 33068: 3306.8 s |
 | `0x18` | 4 | power-up count |
 | `0x34` + 2n | 2 | temperature sensor n (0..3), 0.01 °C, signed; `0x7FFF` = not connected (confirmed, issue #8) |
 | `0x3C` + 2n | 2 | software sensor n (0..15), same encoding |
@@ -72,7 +74,9 @@ speed. The kernel driver does the same. Fields past the end are left out.
 | `0x6E` | 2 | flow, 0.1 l/h (confirmed, issue #8). The kernel driver shows it as `fan5_input` "Flow speed [dL/h]", as sent |
 | `0x70` + 13n | 2 each | fan n (0..3): output power 0.01 %, voltage 0.01 V, current mA, electrical power 0.01 W, speed rpm, at +0, 2, 4, 6, 8 (confirmed, issue #8). On 1034 they matched the aquaero's readings of the same fans, Coldplate's issues #142 and #144 (**seen**) |
 | `0x70` + 13n + 12 | 1 | flags |
-| `0xA4` + 8n | 8 | 220 bytes only. Controller n: input offset 0.01 K, output offset 0.01 %, scale ×1000, controller output 0.01 %. The 188-byte report holds something else here: **open** |
+| `0xA4` + 8n | 8 | 220 bytes only. Controller n: input offset 0.01 K, output offset 0.01 %, scale ×1000, controller output 0.01 %. |
+| `0xA4` + 2n | 2 | 188 bytes only. The kernel repository's notes call it `pwm[4]`. Its capture holds 2580, 5500, 2580, 2580; only fan 2's output power, 5500, matches. Meaning **open** |
+| `0xB8` | 1 | 188 bytes only. Brightness in the kernel repository's notes; `0xFF` in its capture. Meaning **open** |
 | `0xDB` | 1 | 220 bytes only. Active profile; 1 in Coldplate's issue #142 (**seen**) |
 
 The controller output is what the controller asks for. The device maps it
@@ -199,9 +203,17 @@ does not send it yet.
 |---|---|
 | 0 | `0x04` |
 | 1 .. 32 | sixteen values, 0.01 °C |
-| 33 .. 48 | sixteen unit bytes, 3 for a temperature |
+| 33 .. 48 | sixteen unit bytes: 0 off, 3 temperature, 5 percent, 7 power (kernel repository notes) |
 | 49 .. 64 | sixteen bytes `0x64` |
 | 65 .. 66 | checksum over bytes 1 to 64 |
+
+| Fact | Source |
+|---|---|
+| Sent through hidraw instead of interface 0, the packet fails with EPIPE | quadro-ctl |
+| Detaching a kernel driver from interface 0 once left the device needing re-enumeration. Claiming the interface without a detach works. Coldplate claims the OCTO's interface 0 without one | quadro-ctl |
+| Without a new packet, a value lapses after about 5 to 10 s: the status shows none, and a fan using it goes to its fallback power. On the OCTO a value lasts 15 s | quadro-ctl, firmware 1033 |
+| Sources 5..12 (software sensors 1..8) reach a curve: shown by a sweep of these eight | quadro-ctl |
+| Sources 13..20 (software sensors 9..16) are said not to reach a curve; not shown. Coldplate's `set` accepts 5..20 | quadro-ctl |
 
 ## What Coldplate does with it
 
