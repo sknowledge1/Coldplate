@@ -1586,19 +1586,19 @@ const LEGACY: [Legacy; 3] = [
     Legacy {
         product_id: 0xf003,
         report_id: 0x02,
-        len: 119,
+        len: 118 + 1,
         serial_at: 0x09,
     },
     Legacy {
         product_id: 0xf0b6,
         report_id: 0x04,
-        len: 67,
+        len: 66 + 1,
         serial_at: 0x3A,
     },
     Legacy {
         product_id: 0xf0bd,
         report_id: 0x03,
-        len: 51,
+        len: 50 + 1,
         serial_at: 0x27,
     },
 ];
