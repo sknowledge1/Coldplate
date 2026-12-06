@@ -635,7 +635,7 @@ fn memory_sensors() -> Vec<HostSensor> {
     sensors
 }
 
-fn time_sensors() -> Vec<HostSensor> {
+pub fn time_sensors() -> Vec<HostSensor> {
     let local = vec![group_folder(Group::Time)];
     let utc = vec![group_folder(Group::Time), "UTC".to_string()];
     let mut parts = vec![
