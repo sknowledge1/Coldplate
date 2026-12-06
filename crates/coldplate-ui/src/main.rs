@@ -176,6 +176,13 @@ struct Cli {
         help = "With --demo: show the note that asks for a star on GitHub, for a look at it"
     )]
     demo_star_ask: bool,
+    #[arg(
+        long,
+        requires = "demo",
+        hide = true,
+        help = "With --demo: act as on a desktop without tray icons, for a look at the note that says so"
+    )]
+    demo_no_tray: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -885,6 +892,9 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     if cli.demo_star_ask {
         window.global::<App>().set_star_ask(true);
+    }
+    if cli.demo_no_tray {
+        controller.borrow_mut().tray_arrived(false);
     }
     if let Some(fan) = cli.fan {
         let octo = window.global::<Octo>();

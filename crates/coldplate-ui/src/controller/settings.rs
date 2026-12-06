@@ -420,12 +420,19 @@ fn tray_note() -> String {
             .split(':')
             .any(|part| part.eq_ignore_ascii_case("gnome"))
     });
-    if gnome {
+    if gnome && std::env::var_os("FLATPAK_ID").is_some() {
         tr(
             "GNOME shows no tray icons. Coldplate keeps controlling the fans and is listed under Background \
              Apps in the quick settings, where it can also be stopped. For a tray icon, install the extension \
              \"AppIndicator and KStatusNotifierItem Support\" from extensions.gnome.org or your distribution's \
              packages, then log out and in again.",
+        )
+    } else if gnome {
+        tr(
+            "GNOME shows no tray icons. Coldplate keeps controlling the fans in the background. The Service \
+             page shows whether the service runs, and its Stop button ends it. For a tray icon, install the \
+             extension \"AppIndicator and KStatusNotifierItem Support\" from extensions.gnome.org or your \
+             distribution's packages, then log out and in again.",
         )
     } else {
         tr(
@@ -2182,11 +2189,19 @@ impl Controller {
                 0,
                 (0.0, f64::from(MOST_START_DELAY)),
             ),
-            note_row(&tr(
-                "The wait holds for the window only. For fan control and the tray icon without the window, \
-                 switch on \"Start the service when I log in\" on the Service page: the service starts at \
-                 once and then waits its own start delay, set there.",
-            )),
+            note_row(&if self.tray_missing {
+                tr(
+                    "The wait holds for the window only. For fan control without the window, switch on \"Start \
+                     the service when I log in\" on the Service page: the service starts at once and then waits \
+                     its own start delay, set there.",
+                )
+            } else {
+                tr(
+                    "The wait holds for the window only. For fan control and the tray icon without the window, \
+                     switch on \"Start the service when I log in\" on the Service page: the service starts at \
+                     once and then waits its own start delay, set there.",
+                )
+            }),
             note_row(&if self.tray_missing {
                 tray_note()
             } else {

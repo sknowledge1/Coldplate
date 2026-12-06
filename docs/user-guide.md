@@ -65,7 +65,8 @@ For the OCTO. What each setting does on the device is measured in
 
 GNOME shows no tray icons without the extension "AppIndicator and
 KStatusNotifierItem Support". There, and on other desktops without tray
-icons, Settings says so; open Coldplate from the application menu.
+icons, Settings says so; open Coldplate from the application menu. Its
+Service page shows whether the service runs, and Stop there ends it.
 
 ### Not there yet
 
