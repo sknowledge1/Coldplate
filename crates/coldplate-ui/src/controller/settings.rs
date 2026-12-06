@@ -2879,6 +2879,12 @@ impl Controller {
                 monitor.boards,
             ),
             switch_row(
+                "aquaero",
+                // i18n: a switch on the Service page; aquaero is a device's name, kept as it is
+                &tr("aquaero over USB: its own sensors and fans"),
+                monitor.aquaero,
+            ),
+            switch_row(
                 "drives",
                 &tr("Drives: how full, temperature"),
                 monitor.drives,
@@ -2973,6 +2979,7 @@ impl Controller {
             "network" => service.monitor.network = on,
             "boards" => service.monitor.boards = on,
             "power-supplies" => service.monitor.power_supplies = on,
+            "aquaero" => service.monitor.aquaero = on,
             "web-on" => service.web.on = on,
             "web-port" => {
                 let Ok(port) = text.trim().parse::<f64>() else {

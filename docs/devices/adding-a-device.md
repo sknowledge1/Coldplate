@@ -55,8 +55,8 @@ IDs and lengths.
 ### 4. Service: `crates/coldplate-engine`
 
 The session runs behind the `Port` trait, so it can run against a
-stand-in. It is written for one OCTO: the first second device must make it
-hold several. Plan that with the maintainers in an issue first.
+stand-in. It writes to one OCTO and reads an aquaero beside it. A second
+device to write to needs it to hold several: plan that in an issue first.
 
 ### 5. Pages: `crates/coldplate-ui`
 
