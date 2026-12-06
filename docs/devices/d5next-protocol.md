@@ -130,7 +130,7 @@ does not.
 
 | Bytes | Sent as | Source |
 |---|---|---|
-| `02 00 00 00 02 00 00 00 00 34 C6` | feature report `0x02` | aquapx; open-aqua on Linux |
+| `02 00 00 00 02 00 00 00 00 34 C6` | feature report `0x02` | aquapx; open-aqua on Linux; the kernel driver's source |
 | the same | output report `0x02` | open-aqua on Windows |
 
 ## Not known

@@ -95,11 +95,13 @@ SET_REPORT. A write takes effect at once. **seen**
 
 ### Saving
 
-The save is HID output report `0x02`, 11 bytes:
-`02 00 00 00 02 00 00 00 00 34 C6`, the only output report seen. The
-Windows software sends it once when its window closes. It also sends it
-about 3.8 s after the last settings write: 3.73 to 3.99 s, 582 times in the
-recordings. **seen**
+The save is HID report `0x02`, 11 bytes:
+`02 00 00 00 02 00 00 00 00 34 C6`. Coldplate sends it as an output report.
+
+| Sender | Sent as | When | Evidence |
+|---|---|---|---|
+| the Windows software | output report, the only output report seen | once when its window closes; also 3.73 to 3.99 s after the last settings write, 582 times in the recordings | seen |
+| the kernel driver `aquacomputer_d5next`, in-tree and out-of-tree | feature report | at once after each settings write, such as a `pwmN` write | from `aqc_send_ctrl_data` in the driver's source; not tried by Coldplate |
 
 The save keeps settings through a power loss, but not always. Why is not
 known; see `docs/devices/octo-behaviour.md`.

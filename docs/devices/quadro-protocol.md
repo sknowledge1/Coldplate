@@ -157,6 +157,7 @@ were written and read back.
 | 1028 | output report | not reported | leoratte |
 | 1033 | feature report | yes, power-up count 220 → 221 | aquacontrol |
 | 1034 | output report | yes | acm-quadro |
+| not stated | feature report, at once after each settings write | not reported | kernel driver, `aqc_send_ctrl_data` |
 
 Without the save a QUADRO may change nothing visible. In aquacontrol's
 test, a written report read back intact. The LEDs kept their colour until

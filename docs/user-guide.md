@@ -138,8 +138,9 @@ Source: the note in liquidctl's `extra/linux/generate-uaccess-udev-rules.py`.
 
 CoolerControl, fan2go, fancontrol and liquidctl set an OCTO fan's power
 preset by writing its `pwmN` file. Each time, the kernel driver
-`aquacomputer_d5next` sends and saves the whole settings report. With
-`--direct-access`, liquidctl writes the report itself, without saving.
+`aquacomputer_d5next` sends the whole settings report, then the
+[save](devices/octo-protocol.md#saving). With `--direct-access`, liquidctl
+writes the report itself, without saving.
 
 | What happens | What Coldplate does |
 |---|---|
@@ -157,8 +158,8 @@ preset by writing its `pwmN` file. Each time, the kernel driver
 | The device refuses every control report | Coldplate's reads and writes keep failing, for example with "Broken pipe" (EPIPE); the driver's files fail with "No data available". Stop every other program that writes to it. Then switch the device's power off and on again. Whether unplugging its USB cable is enough is not known. Reported for an OCTO set about 18 times a second through the driver ([hwmon issue 82](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/82)). |
 
 Let one program own each device. A program that sets a fan every second
-through the driver also saves every second. Readings through the driver, as
-`sensors` shows them, keep working beside Coldplate. Source:
+through the driver also sends a save every second. Readings through the
+driver, as `sensors` shows them, keep working beside Coldplate. Source:
 `aqc_send_ctrl_data` in the kernel's `aquacomputer_d5next.c`, and
 `aquacomputer.py` in liquidctl.
 
