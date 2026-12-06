@@ -44,6 +44,7 @@ with no sensor.
 |---|---|---|
 | `0x05` | structure version: 1200 on firmware 2007 to 2104 | pyquaero, hwmon captures; 1200 in issue #13 (**seen**) |
 | `0x0B` | firmware version | kernel, pyquaero; 2009 in issue #13 (**seen**) |
+| `0x0D` | bootloader version: 102 on hardware 5600 and 200 on hardware 6000 in hwmon issue 68. Issue #13's aquaero 6 reads 102, so it does not tell an aquaero 5 from a 6 | hwmon, pyquaero (**reported**); 102 in issue #13 (**seen**) |
 | `0x0F` | hardware version: 5600 aquaero 5, 6000 aquaero 6 | hwmon, pyquaero; 6000 in issue #13 (**seen**) |
 | `0x65 + 2(n-1)`, n 1 to 8 | temperature input n; the kernel's "Sensor n" | kernel; input 1 in issue #13 (**seen**) |
 | `0x85 + 2(n-1)`, n 1 to 8 | software sensor n, a value the computer sends; the kernel's "Virtual sensor n". Unfed, it reads its fallback from settings `0x177` | kernel, pyquaero; issue #13 (**seen**) |
@@ -57,8 +58,17 @@ with no sensor.
 | `0xFB` | flow 2 is flow sensor 2: 0 while its input is off (settings `0x20B`). The kernel driver shows it as `fan6_input` "Flow sensor 2 [dL/h]", as sent | kernel; issue #13 (**seen**) |
 | `0x101` | flow 5: in issue #13, the poweradjust's flow sensor | issue #13 (**seen**) |
 | `0x167 + 12(n-1)`, n 1 to 12 | fan n: speed in rpm (`FFFF` with no fan), output 0.01 %, 0.01 V, mA, 0.01 W | kernel (fans 1 to 4), pyquaero; fans 1 to 4 and 7 in issue #13 (**seen**) |
-| fans 2 to 4 in issue #13 | current and power read 0; fans 1 and 7 sent both | issue #13 (**seen**) |
+| `0x171 + 12(n-1)`, n 1 to 12 | fan n's torque, signed, 0.01 Ncm as on the OCTO: power / (rpm × 2π / 60). In issue #13 that formula gives the value to within 1 in every fan record | hwmon, pyquaero (**reported**); issue #13 (**seen**) |
+| fans 2 to 4 in issue #13 | current, power and torque read 0; fans 1 and 7 sent all three. Output 2 drove a 90 mm fan in DC mode, outputs 3 and 4 pumps in PWM mode | issue #13 (**seen**) |
+| an output whose load takes its power elsewhere, such as a pump on the power supply that takes only the PWM signal and gives its speed | reads 0 A and 0 W, as outputs 3 and 4 did in issue #13. So 0 A beside a speed can be true or a missing reading | issue #13 (**seen**) |
+| aquaero 5 LT, firmware 2104 | reads 0 A and 0 W on every fan while voltage and speed are right (hwmon issue 16); hwmon issue 78 tracks it and is open | hwmon (**reported**) |
 | `0x1AF` | fan 7: in issue #13, the poweradjust's fan | issue #13 (**seen**) |
+| `0x1F7 + 8(n-1)`, n 1 to 6 | aquabus pump n: status byte, mode byte, speed in rpm, 0.01 V, mA | pyquaero (**reported**) |
+| `0x1F9`, `0x1FB`, `0x1FD` | pump 1's speed, voltage and current, read from a D5 NEXT on an aquaero 6 LT's aquabus in hwmon PR 77 | hwmon (**reported**) |
+| `0x23F + 2(n-1)`, n 1 to 3 | LED n | hwmon (**reported**) |
+| `0x245` | relay | hwmon (**reported**) |
+| `0x247 + 2(n-1)`, n 1 and 2 | power output n | hwmon (**reported**) |
+| `0x23F` to `0x24A` in issue #13 | all 0 | issue #13 (**seen**) |
 | `0x2DF + 2(n-1)`, n 1 to 32 | preset n's value, the same as in the settings report ([presets](#controllers-and-presets)) | hwmon; issue #13 (**seen**) |
 
 | Firmware | Length | Source |
