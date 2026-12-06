@@ -98,5 +98,4 @@ calling one done, say which of these it touched.
   replies there: Flathub accepts no AI help with them. A person writes
   them.
 - Subagents run at high reasoning effort.
-- A change of the subagents' model holds for those started after it.
-  Those already running finish.
+- A new subagent model holds for subagents started after it.
