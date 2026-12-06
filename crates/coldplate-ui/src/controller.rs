@@ -195,6 +195,7 @@ pub struct Controller {
     rgbpx: rgbpx::Rgbpx,
     desktop: Option<Box<dyn Fn(Option<String>)>>,
     seen: Vec<coldplate_ipc::SeenDevice>,
+    other_page_waits: Option<crate::Page>,
     device_problem: Option<(String, ProblemKind)>,
     changes_desktop: bool,
     tray_missing: bool,
@@ -335,6 +336,7 @@ impl Controller {
             tray_missing: false,
             desktop: None,
             seen: Vec::new(),
+            other_page_waits: None,
             device_problem: None,
             changes_desktop: false,
             language: language::LanguageState::default(),
@@ -822,6 +824,7 @@ impl Controller {
             Event::Devices { devices } => {
                 self.seen = devices;
                 self.refresh_device_names();
+                self.other_page_waits = None;
             }
             Event::DeviceProblem { message, kind } => {
                 self.device_problem = Some((message, kind));

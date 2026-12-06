@@ -1276,6 +1276,14 @@ impl Controller {
             .unwrap_or_else(|| "OCTO".to_string())
     }
 
+    pub fn open_other_device_when_seen(&mut self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        self.other_page_waits = Some(window.get_page());
+        self.refresh_device_names();
+    }
+
     pub(super) fn refresh_device_names(&mut self) {
         let Some(window) = self.window.upgrade() else {
             return;
@@ -1296,6 +1304,10 @@ impl Controller {
                 note: other_note(seen.product).into(),
             })
             .collect();
+        if !others.is_empty() && self.other_page_waits.take() == Some(window.get_page()) {
+            app.set_other_selected(0);
+            window.set_page(crate::Page::OtherDevice);
+        }
         if app.get_other_selected() >= others.len() as i32 {
             app.set_other_selected(0);
             if window.get_page() == crate::Page::OtherDevice {
