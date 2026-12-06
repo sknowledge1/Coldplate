@@ -2239,6 +2239,11 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
 fn kernel_driver() -> String {
     let module = Path::new("/sys/module/aquacomputer_d5next");
     if !module.exists() {
+        if Path::new("/sys/bus/hid/drivers/aquacomputer_d5next").exists() {
+            return "Kernel driver aquacomputer_d5next: loaded; whether in-tree or out-of-tree \
+                    cannot be seen without /sys/module, which the Flatpak hides\n"
+                .to_string();
+        }
         return "Kernel driver aquacomputer_d5next: not loaded\n".to_string();
     }
     let taint = fs::read_to_string(module.join("taint")).unwrap_or_default();
