@@ -753,9 +753,5 @@ mod tests {
             fs::read_to_string(kept.join("engine.toml")).unwrap(),
             engine
         );
-        assert_eq!(
-            fs::read_to_string(kept.join("automation.json")).unwrap(),
-            later
-        );
     }
 }

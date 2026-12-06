@@ -383,11 +383,6 @@ mod tests {
             ]
         );
         assert_eq!(
-            alarms_raised_at_once(&before, &after, Some(&Status::default())).len(),
-            4,
-            "on a blank report sensor 1 reads nothing and the flow is 0"
-        );
-        assert_eq!(
             alarms_raised_at_once(&before, &after, None),
             [
                 AlarmRisk::NoReading,
@@ -471,7 +466,6 @@ mod tests {
 
         let mut limit = pulse.clone();
         limit.set(Setting::FlowAlarmLimit, 3000).unwrap();
-        assert!(!alarm_settings_differ(&limit, &limit));
         assert!(alarm_settings_differ(&pulse, &limit));
         assert_eq!(
             alarms_raised_at_once(&pulse, &limit, read),

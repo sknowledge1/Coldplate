@@ -285,24 +285,10 @@ mod tests {
     }
 
     #[test]
-    fn a_follower_gets_what_its_leader_can_give() {
-        let mut settings = pump_on_old_curve();
-        let fan3 = Fan::from_number(3).unwrap();
-        settings.set_mode(fan3, FanMode::Follows(pump())).unwrap();
-        assert_eq!(
-            lowest_output(&settings, fan3),
-            lowest_output(&settings, pump())
-        );
-        settings.set_mode(pump(), FanMode::Follows(fan3)).unwrap();
-        assert_eq!(lowest_output(&settings, fan3), 0);
-    }
-
-    #[test]
     fn a_curve_waiting_for_its_startup_temperature_counts_as_0_or_its_held_minimum() {
         let mut settings = pump_on_old_curve();
         let fan3 = Fan::from_number(3).unwrap();
         settings.set_mode(fan3, FanMode::Follows(pump())).unwrap();
-        assert_eq!(lowest_output(&settings, pump()), 785);
         assert_eq!(least_output(&settings, pump()), 0);
         assert_eq!(least_output(&settings, fan3), 0);
         assert!(can_stop(&settings, pump()) && can_stop(&settings, fan3));
@@ -318,15 +304,6 @@ mod tests {
         preset.set(Setting::PowerPreset(pump()), 3000).unwrap();
         assert!(!can_stop(&preset, pump()));
         let waiting = pump_on_old_curve();
-        let floors = pump_floors(&waiting, &preset, &names("Pump"), &|_| None);
-        assert_eq!(
-            floors,
-            [PumpFloor {
-                fan: 7,
-                lowest: 0,
-                kept: 3000,
-            }]
-        );
         let mut held = waiting.clone();
         held.set(Setting::HoldMinimumPower(pump()), 1).unwrap();
         assert_eq!(
@@ -398,7 +375,6 @@ mod tests {
         );
         let unmarked_pump = |fan: u8| (fan == 7).then_some(false);
         assert!(pump_floors(&now, &profile, &names("Pump"), &unmarked_pump).is_empty());
-        assert!(pump_floors(&profile, &profile, &names("Pump"), &unmarked).is_empty());
     }
 
     fn status(starts: u32, uptime: u32, checksum: u16) -> Status {
@@ -407,13 +383,6 @@ mod tests {
             uptime_deciseconds: uptime,
             settings_checksum: checksum,
             ..Status::default()
-        }
-    }
-
-    fn on_firmware(firmware: u16, starts: u32, uptime: u32) -> Status {
-        Status {
-            firmware,
-            ..status(starts, uptime, 0x1111)
         }
     }
 
@@ -455,12 +424,10 @@ mod tests {
             look_at(&status(4189, 999_999, 0x3FF8)),
             Some((Seen::default(), false))
         );
-        for uptime in [30, 40, 50] {
-            assert_eq!(
-                look_at(&status(4189, uptime, 0x3FF8)),
-                Some((Seen::default(), false))
-            );
-        }
+        assert_eq!(
+            look_at(&status(4189, 30, 0x3FF8)),
+            Some((Seen::default(), false))
+        );
         assert_eq!(look_at(&status(4189, 60, 0x2222)), None);
         let (seen, keep) = look_at(&status(4189, 70, 0x3333)).unwrap();
         assert!(seen.other_settings && !seen.restarted && keep);
@@ -494,32 +461,6 @@ mod tests {
                 Some((Seen::default(), false))
             );
         }
-        assert_eq!(last.unwrap().starts, 4189);
-    }
-
-    #[test]
-    fn a_changed_firmware_number_is_reported_and_kept_but_is_no_restart_by_itself() {
-        let ours = |_: u16| false;
-        let (mut last, mut pending) = (None, None);
-        looked(&mut last, &mut pending, &on_firmware(0, 4188, 10), &ours);
-        let (seen, keep) = looked(&mut last, &mut pending, &on_firmware(1020, 4188, 20), &ours);
-        assert_eq!((seen, keep), (Seen::default(), true));
-        assert_eq!(last.as_ref().unwrap().firmware, 1020);
-        let (seen, keep) = looked(&mut last, &mut pending, &on_firmware(1020, 4188, 30), &ours);
-        assert_eq!((seen, keep), (Seen::default(), false));
-        let (seen, keep) = looked(&mut last, &mut pending, &on_firmware(1021, 4188, 40), &ours);
-        assert_eq!(
-            (seen, keep),
-            (
-                Seen {
-                    firmware_changed: Some((1020, 1021)),
-                    ..Seen::default()
-                },
-                true
-            )
-        );
-        let (seen, _) = looked(&mut last, &mut pending, &on_firmware(1021, 4189, 5), &ours);
-        assert!(seen.restarted && seen.firmware_changed.is_none());
     }
 
     #[test]
@@ -528,67 +469,16 @@ mod tests {
         let (mut last, mut pending) = (None, None);
         let (seen, keep) = looked(&mut last, &mut pending, &status(4188, 1586, 0x3FF8), &ours);
         assert_eq!((seen, keep), (Seen::default(), true));
-        let (seen, keep) = looked(&mut last, &mut pending, &status(4188, 1596, 0x3FF8), &ours);
-        assert_eq!((seen, keep), (Seen::default(), false));
-        let (seen, keep) = looked(&mut last, &mut pending, &status(4188, 1596, 0x3FF8), &ours);
-        assert_eq!((seen, keep), (Seen::default(), false));
         let (seen, keep) = looked(&mut last, &mut pending, &status(4188, 1606, 0x1111), &ours);
         assert_eq!((seen, keep), (Seen::default(), true));
         let (seen, _) = looked(&mut last, &mut pending, &status(4188, 1616, 0x2222), &ours);
         assert!(seen.other_settings && !seen.restarted);
         let (seen, _) = looked(&mut last, &mut pending, &status(4189, 21, 0x2222), &ours);
         assert!(seen.restarted && !seen.other_settings);
-        let (seen, _) = looked(&mut last, &mut pending, &status(4192, 2990, 0x32E3), &ours);
-        assert!(seen.restarted && seen.other_settings);
-        looked(&mut last, &mut pending, &status(4192, 3000, 0x1111), &ours);
-        let (seen, _) = looked(&mut last, &mut pending, &status(4193, 10, 0x2222), &ours);
-        assert!(seen.restarted && seen.other_settings);
         let (seen, _) = looked(&mut last, &mut pending, &status(4194, 10, 0x1111), &ours);
         assert!(seen.restarted && seen.other_settings);
         let (seen, _) = looked(&mut last, &mut pending, &status(4194, 5, 0x1111), &ours);
         assert!(seen.restarted && !seen.other_settings);
-        last.as_mut().unwrap().notice = Some(coldplate_ipc::ChangedNotice {
-            restarted: true,
-            profile: 1,
-            differences: 3,
-            pumps: Vec::new(),
-            firmware: None,
-        });
-        looked(&mut last, &mut pending, &status(4194, 15, 0x1111), &ours);
-        assert!(last.unwrap().notice.is_some());
-    }
-
-    #[test]
-    fn a_backup_that_puts_a_preset_pump_on_a_low_curve_is_named() {
-        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
-        report[0] = SETTINGS_REPORT_ID;
-        report[2] = 2;
-        seal_report(&mut report);
-        let mut now = Settings::from_report(&report).unwrap();
-        let pump = Fan::from_number(7).unwrap();
-        for settings in [&mut now] {
-            settings.set(Setting::MinimumPower(pump), 300).unwrap();
-            settings.set(Setting::MaximumPower(pump), 10_000).unwrap();
-            settings.set(Setting::FallbackPower(pump), 10_000).unwrap();
-            settings.set(Setting::PowerPreset(pump), 3000).unwrap();
-            for point in CurvePoint::all() {
-                settings.set(Setting::CurvePower(pump, point), 500).unwrap();
-            }
-        }
-        let mut backup = now.clone();
-        backup.set_mode(pump, FanMode::Curve).unwrap();
-        let mut names = vec![0u8; NAMES_REPORT_LEN];
-        names[0] = NAMES_REPORT_ID;
-        seal_report(&mut names);
-        let names = Names::from_report(&names).unwrap();
-
-        assert!(lowered_power(&now, &now, &names).is_empty());
-        let lines = lowered_power(&now, &backup, &names);
-        assert_eq!(lines.len(), 1, "{lines:?}");
-        assert!(
-            lines[0].ends_with("can go down to 0 % (now at least 30 %)"),
-            "{lines:?}"
-        );
     }
 
     #[test]

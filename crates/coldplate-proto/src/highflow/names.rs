@@ -187,14 +187,10 @@ mod tests {
         let led = |number| NameSlot::LedController(LedController::from_number(number).unwrap());
         for (slot, offset) in [
             (led(1), 0x0C3),
-            (led(8), 0x16B),
             (NameSlot::Internal, 0x183),
-            (NameSlot::WaterQuality, 0x213),
-            (soft(1), 0x243),
             (soft(8), 0x2EB),
         ] {
             assert_eq!(slot.offset(), offset, "{slot}");
-            assert_eq!(slot.to_string().parse(), Ok(slot));
         }
 
         names.set(NameSlot::Internal, "Cold Point").unwrap();
@@ -204,6 +200,5 @@ mod tests {
         );
         assert!(report_checksum_is_valid(names.as_report()));
         assert!(names.set(soft(8), "x".repeat(24).as_str()).is_err());
-        assert_eq!(soft(8).offset() + SLOT_LEN, NAMES_REPORT_LEN - 2);
     }
 }

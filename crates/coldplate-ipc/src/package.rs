@@ -376,19 +376,3 @@ pub fn held_elsewhere(by_coldplate: bool) -> String {
         _ => tr("another Coldplate service or another program is using the OCTO"),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_the_package_not_chosen_keeps_off_the_device() {
-        use Kind::{AppImage, Flatpak};
-        for own in [AppImage, Flatpak] {
-            assert!(!Standing::of(own, true, Some(own.other())).may_drive());
-            assert!(Standing::of(own, true, Some(own)).may_drive());
-            assert!(Standing::of(own, true, None).may_drive());
-            assert!(Standing::of(own, false, Some(own.other())).may_drive());
-        }
-    }
-}

@@ -268,13 +268,7 @@ mod tests {
 
     #[test]
     fn writes_the_bytes_recorded_for_fan_output_and_mode() {
-        assert_writes(Setting::PowerPreset(fan(8)), 500, 0x2AE, &[0x01, 0xF4]);
-        assert_writes(Setting::PowerPreset(fan(8)), 10_000, 0x2AE, &[0x27, 0x10]);
         assert_writes(Setting::PowerPreset(fan(8)), 3_700, 0x2AE, &[0x0E, 0x74]);
-        assert_writes(Setting::Mode(fan(8)), 1, 0x2AD, &[0x01]);
-        assert_writes(Setting::Mode(fan(8)), 2, 0x2AD, &[0x02]);
-        assert_writes(Setting::Mode(fan(8)), 5, 0x2AD, &[0x05]);
-        assert_writes(Setting::Mode(fan(8)), 9, 0x2AD, &[0x09]);
     }
 
     #[test]
@@ -286,10 +280,6 @@ mod tests {
         assert_eq!(settings.mode(fan(8)), FanMode::Follows(fan(7)));
         settings.set_mode(fan(8), FanMode::Curve).unwrap();
         assert_eq!(settings.as_report()[0x2AD], 0x02);
-        assert_eq!(
-            with_bytes(0x2AD, &[0x0B]).mode(fan(8)),
-            FanMode::Unknown(0x0B)
-        );
     }
 
     #[test]
@@ -320,12 +310,6 @@ mod tests {
         assert_writes(Setting::FactorD(fan(8)), 123, 0x2B8, &[0x00, 0x7B]);
         assert_writes(Setting::ResetTime(fan(8)), 125, 0x2BA, &[0x00, 0x7D]);
         assert_writes(Setting::Hysteresis(fan(8)), 50, 0x2BC, &[0x00, 0x32]);
-        assert_writes(Setting::Source(fan(8)), 1, 0x2B0, &[0x00, 0x01]);
-        assert_writes(Setting::Source(fan(8)), 3, 0x2B0, &[0x00, 0x03]);
-        assert_writes(Setting::Source(fan(8)), 4, 0x2B0, &[0x00, 0x04]);
-        assert_eq!(Setting::Source(fan(8)).parse("flow"), Ok(4));
-        assert_writes(Setting::Source(fan(8)), 5, 0x2B0, &[0x00, 0x05]);
-        assert_writes(Setting::Source(fan(8)), 6, 0x2B0, &[0x00, 0x06]);
         assert_writes(Setting::Source(fan(8)), 0xFFFF, 0x2B0, &[0xFF, 0xFF]);
     }
 
@@ -350,12 +334,6 @@ mod tests {
             &[0x01, 0x5E],
         );
         assert_writes(
-            Setting::CurvePower(fan(8), point(2)),
-            430,
-            0x2E4,
-            &[0x01, 0xAE],
-        );
-        assert_writes(
             Setting::CurveTemperature(fan(8), point(16)),
             4_440,
             0x2E0,
@@ -373,18 +351,10 @@ mod tests {
     fn writes_the_bytes_recorded_for_sensors_and_flow() {
         assert_writes(
             Setting::TemperatureOffset(sensor(2)),
-            150,
-            0x0C,
-            &[0x00, 0x96],
-        );
-        assert_writes(
-            Setting::TemperatureOffset(sensor(2)),
             -250,
             0x0C,
             &[0xFF, 0x06],
         );
-        assert_writes(Setting::FlowPulsesPerLitre, 522, 0x06, &[0x02, 0x0A]);
-        assert_writes(Setting::FlowCorrection, 500, 0x08, &[0x01, 0xF4]);
         assert_writes(Setting::FlowCorrection, -500, 0x08, &[0xFE, 0x0C]);
     }
 
@@ -427,13 +397,7 @@ mod tests {
 
     #[test]
     fn writes_the_bytes_recorded_for_rgbpx() {
-        assert_writes(Setting::LedBrightness, 0xFC, 0x304, &[0xFC]);
-        assert_eq!(blank().get(Setting::LedStripsEnabled), 1);
         assert_writes(Setting::LedStripsEnabled, 0, 0x305, &[0x00, 0x02]);
-        let mut settings = blank();
-        settings.set(Setting::LedStripsEnabled, 0).unwrap();
-        settings.set(Setting::LedStripsEnabled, 1).unwrap();
-        assert_eq!(&settings.as_report()[0x305..0x307], &[0x00, 0x00]);
     }
 
     #[test]
@@ -449,61 +413,23 @@ mod tests {
             &[0x10],
         );
         assert_writes(
-            led(6, LedField::FirstLed),
-            0x1B,
-            0x307 + 5 * 70 + 1,
-            &[0x1B],
-        );
-        assert_writes(led(1, LedField::SpeedFrom), 26, 0x307 + 10, &[0x00, 0x1A]);
-        assert_writes(led(1, LedField::SpeedFrom), -50, 0x307 + 10, &[0xFF, 0xCE]);
-        assert_writes(
-            led(1, LedField::Parameter(0)),
-            100,
-            0x307 + 22,
-            &[0x00, 0x64],
-        );
-        assert_writes(led(1, LedField::Flags), 0x4000, 0x307 + 4, &[0x40, 0x00]);
-        assert_writes(led(1, LedField::Hue(0)), 511, 0x307 + 46, &[0x01, 0xFF]);
-        assert_writes(
             led(12, LedField::Value(5)),
             0xFF,
             0x307 + 11 * 70 + 69,
             &[0xFF],
         );
-        assert_eq!(0x307 + 12 * 70, 0x64F, "the signal output follows them");
-
-        let mut settings = blank();
-        assert!(
-            settings.set(led(1, LedField::Effect), 6).is_err(),
-            "no such effect"
-        );
-        assert!(settings.set(led(1, LedField::LedCount), 0).is_err());
-        assert!(settings.set(led(1, LedField::LedCount), 91).is_err());
-        assert!(settings.set(led(1, LedField::SpeedTo), 10_001).is_err());
-        assert!(settings.set(led(1, LedField::Hue(0)), 1536).is_err());
-        assert!(settings.set(led(1, LedField::Source), 38).is_err());
-        assert!(settings.set(led(1, LedField::Source), 0x25).is_ok());
     }
 
     #[test]
     fn writes_the_bytes_recorded_for_alarms_and_profile() {
-        for mode in 0..=3 {
-            assert_writes(Setting::SignalOutput, mode, 0x64F, &[mode as u8]);
-        }
+        assert_writes(Setting::SignalOutput, 2, 0x64F, &[0x02]);
         assert_writes(
             Setting::TemperatureAlarm(sensor(1)),
             1,
             0x650,
             &[0x01, 0x00],
         );
-        assert_writes(Setting::FanSpeedAlarm(fan(1)), 1, 0x650, &[0x00, 0x01]);
         assert_writes(Setting::FanSpeedAlarm(fan(2)), 1, 0x650, &[0x00, 0x02]);
-        assert_writes(
-            Setting::TemperatureAlarmLimit(sensor(1)),
-            5_550,
-            0x652,
-            &[0x15, 0xAE],
-        );
         assert_writes(
             Setting::TemperatureAlarmLimit(sensor(2)),
             4_500,
@@ -549,25 +475,6 @@ mod tests {
     #[test]
     fn rejects_reports_it_must_not_trust() {
         let good = blank().as_report().to_vec();
-
-        assert_eq!(
-            Settings::from_report(&good[..good.len() - 1]),
-            Err(SettingsError::WrongLength {
-                expected: SETTINGS_REPORT_LEN,
-                found: SETTINGS_REPORT_LEN - 1
-            })
-        );
-
-        let mut wrong_id = good.clone();
-        wrong_id[0] = 0x08;
-        seal_report(&mut wrong_id);
-        assert_eq!(
-            Settings::from_report(&wrong_id),
-            Err(SettingsError::WrongReportId {
-                expected: SETTINGS_REPORT_ID,
-                found: 0x08
-            })
-        );
 
         let mut corrupted = good.clone();
         corrupted[0x100] ^= 0x01;

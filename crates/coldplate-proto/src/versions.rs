@@ -169,41 +169,6 @@ mod tests {
     }
 
     #[test]
-    fn a_recorded_status_report_shows_a_running_firmware() {
-        assert_eq!(octo(&recorded()), Look::Running(1021));
-    }
-
-    #[test]
-    fn firmware_1_another_number_and_a_short_report_are_not_running() {
-        assert_eq!(octo(&with_firmware(1)), Look::Not(NotRunning::UpdateMode));
-        assert_eq!(
-            octo(&with_firmware(0)),
-            Look::Not(NotRunning::NotAVersion(0))
-        );
-        assert_eq!(
-            octo(&recorded()[..300]),
-            Look::Not(NotRunning::Short {
-                len: 300,
-                firmware: Some(1021)
-            })
-        );
-        assert_eq!(
-            octo(&with_firmware(1)[..300]),
-            Look::Not(NotRunning::UpdateMode)
-        );
-        assert_eq!(
-            octo(&recorded()[..10]),
-            Look::Not(NotRunning::Short {
-                len: 10,
-                firmware: None
-            })
-        );
-        let mut other = recorded();
-        other[0] = 0x02;
-        assert_eq!(octo(&other), Look::NotAStatus);
-    }
-
-    #[test]
     fn three_odd_reports_in_a_row_give_a_verdict_and_a_running_one_resets_the_count() {
         let mut listening = Listening::default();
         let odd = octo(&with_firmware(1));

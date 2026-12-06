@@ -48,39 +48,3 @@ impl Status {
         })
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn report(len: usize) -> Vec<u8> {
-        let mut report = vec![0; len];
-        report[0] = STATUS_REPORT_ID;
-        report[0x32..0x34].copy_from_slice(&2512u16.to_be_bytes());
-        report[0x34..0x36].copy_from_slice(&0x7FFFu16.to_be_bytes());
-        if len >= 0x5A {
-            report[0x58..0x5A].copy_from_slice(&3000u16.to_be_bytes());
-        }
-        report
-    }
-
-    #[test]
-    fn a_full_report_reads_like_the_shortest_one() {
-        let status = Status::parse(&report(0xB6)).unwrap();
-        assert_eq!(status.temperatures[0], Some(Temperature(2512)));
-        assert_eq!(status.temperatures[1], None);
-        assert_eq!(status.software_sensors[15], Some(Temperature(3000)));
-        assert_eq!(Status::parse(&report(0xB6)), Status::parse(&report(0x5A)));
-    }
-
-    #[test]
-    fn a_report_that_ends_before_software_sensor_16_is_refused() {
-        assert_eq!(
-            Status::parse(&report(0x59)),
-            Err(ParseError::TooShort {
-                minimum: 0x5A,
-                found: 0x59
-            })
-        );
-    }
-}

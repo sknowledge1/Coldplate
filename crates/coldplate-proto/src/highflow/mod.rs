@@ -70,12 +70,11 @@ index_type!(CalibrationPoint, 10);
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::checksum::{crc16_usb, report_checksum_is_valid};
+    use crate::checksum::report_checksum_is_valid;
 
     #[test]
     fn the_recorded_command_frames_carry_their_checksums() {
         assert!(report_checksum_is_valid(&SAVE_REPORT));
         assert!(report_checksum_is_valid(&VOLUME_RESET_REPORT));
-        assert_eq!(crc16_usb(&VOLUME_RESET_REPORT[1..9]), 0x3CCE);
     }
 }

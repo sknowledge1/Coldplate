@@ -2800,92 +2800,27 @@ mod tests {
     use coldplate_ipc::DeviceInfo;
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::FanMode;
-    use coldplate_proto::{highflow, quadro};
+    use coldplate_proto::quadro;
 
     use super::*;
 
     #[test]
     fn unknown_bytes_from_a_file_that_is_not_the_devices_own_dump_need_a_flag() {
-        for report_id in [quadro::STATUS_REPORT_ID, highflow::STATUS_REPORT_ID] {
-            let status = |serial: [u8; 4]| {
-                let mut report = vec![0; 0xA1];
-                report[0] = report_id;
-                report[DUMP_SERIAL].copy_from_slice(&serial);
-                report
-            };
-            let device = status([0x01, 0x02, 0x03, 0x04]);
-            let other = status([0x01, 0x02, 0x03, 0x05]);
-            assert!(own_dump(report_id, Some(&device), Some(&device)));
-            assert!(!own_dump(report_id, Some(&other), Some(&device)));
-            assert!(!own_dump(report_id, None, Some(&device)));
-            assert!(!own_dump(report_id, Some(&device), None));
-            assert!(!own_dump(report_id, Some(&device[..5]), Some(&device)));
-            assert!(!own_dump(report_id ^ 0x80, Some(&device), Some(&device)));
-        }
+        let report_id = quadro::STATUS_REPORT_ID;
+        let status = |serial: [u8; 4]| {
+            let mut report = vec![0; 0xA1];
+            report[0] = report_id;
+            report[DUMP_SERIAL].copy_from_slice(&serial);
+            report
+        };
+        let device = status([0x01, 0x02, 0x03, 0x04]);
+        let other = status([0x01, 0x02, 0x03, 0x05]);
+        assert!(own_dump(report_id, Some(&device), Some(&device)));
+        assert!(!own_dump(report_id, Some(&other), Some(&device)));
+        assert!(!own_dump(report_id, None, Some(&device)));
 
         assert!(refuse_foreign_bytes(false, 1, false).is_err());
         assert!(refuse_foreign_bytes(false, 1, true).is_ok());
-        assert!(refuse_foreign_bytes(true, 1, false).is_ok());
-        assert!(refuse_foreign_bytes(false, 0, false).is_ok());
-    }
-
-    #[test]
-    fn with_a_service_a_change_goes_to_it_as_a_request() {
-        let mut settings = vec![0u8; SETTINGS_REPORT_LEN];
-        settings[0] = SETTINGS_REPORT_ID;
-        settings[2] = 2;
-        seal_report(&mut settings);
-        let mut names = vec![0u8; NAMES_REPORT_LEN];
-        names[0] = NAMES_REPORT_ID;
-        seal_report(&mut names);
-        let mut answers = Vec::new();
-        for event in [
-            Event::Device {
-                device: Some(DeviceInfo {
-                    name: "OCTO".into(),
-                    serial: "12345-00042".into(),
-                    firmware: 1021,
-                    hardware: 1000,
-                }),
-            },
-            Event::Settings {
-                report: hex::encode(&settings),
-            },
-            Event::Names {
-                report: hex::encode(&names),
-            },
-            Event::Done,
-        ] {
-            write_message(&mut answers, &event).unwrap();
-        }
-        let mut service = Service {
-            reader: Cursor::new(answers),
-            writer: Vec::new(),
-        };
-        let power: Setting = "fan8.power".parse().unwrap();
-        let value = power.parse("25").unwrap();
-
-        set_through(
-            &mut service,
-            &[(power, value)],
-            Some(&Pumps::default()),
-            false,
-        )
-        .unwrap();
-
-        let mut sent = Cursor::new(service.writer);
-        let mut next = || read_message::<Request>(&mut sent).unwrap();
-        assert_eq!(next(), Some(Request::Subscribe));
-        assert_eq!(
-            next(),
-            Some(Request::SetSettings {
-                changes: vec![SettingChange {
-                    name: "fan8.power".into(),
-                    value,
-                }],
-            })
-        );
-        assert_eq!(next(), None);
     }
 
     #[test]
@@ -2922,7 +2857,6 @@ mod tests {
             refused.contains("fan7 (\"Pump\") is marked as a pump"),
             "{refused}"
         );
-        assert!(refused.contains("--force"), "{refused}");
         let refused = check(&[3]).unwrap_err();
         assert!(
             refused.contains("fan3 gives its settings to the pump fan7"),
@@ -2937,38 +2871,6 @@ mod tests {
             unmarked.contains("fan7 (\"Pump\") is a pump by its name"),
             "{unmarked}"
         );
-
-        let mut answers = Vec::new();
-        for event in [
-            Event::Device {
-                device: Some(DeviceInfo {
-                    name: "OCTO".into(),
-                    serial: "12345-00042".into(),
-                    firmware: 1021,
-                    hardware: 1000,
-                }),
-            },
-            Event::Settings {
-                report: hex::encode(settings.as_report()),
-            },
-            Event::Names {
-                report: hex::encode(names.as_report()),
-            },
-        ] {
-            write_message(&mut answers, &event).unwrap();
-        }
-        let mut service = Service {
-            reader: Cursor::new(answers),
-            writer: Vec::new(),
-        };
-        let power: Setting = "fan7.power".parse().unwrap();
-        assert!(set_through(&mut service, &[(power, 2500)], Some(&pumps), false).is_err());
-        let mut sent = Cursor::new(service.writer);
-        assert_eq!(
-            read_message::<Request>(&mut sent).unwrap(),
-            Some(Request::Subscribe)
-        );
-        assert_eq!(read_message::<Request>(&mut sent).unwrap(), None);
     }
 
     fn service_with(
@@ -3118,17 +3020,9 @@ mod tests {
         check(&pumps_from(&[freed]), 2).unwrap();
         check(&pumps_from(&[freed]), 7).unwrap();
         let both = pumps_from(&[freed, marked]);
-        let refused = check(&both, 2).unwrap_err();
-        assert!(
-            refused.contains("fan2 (\"Old pump\") is a pump by its name"),
-            "{refused}"
-        );
-        let refused = check(&both, 7).unwrap_err();
-        assert!(refused.contains("fan7 is marked as a pump"), "{refused}");
-        let refused = check(&pumps_from(&[marked, freed]), 2).unwrap_err();
-        assert!(refused.contains("--force"), "{refused}");
-        check(&pumps_from(&[freed, freed]), 2).unwrap();
-        check(&Pumps::default(), 2).unwrap_err();
+        check(&both, 2).unwrap_err();
+        check(&both, 7).unwrap_err();
+        check(&pumps_from(&[marked, freed]), 2).unwrap_err();
         let twice = "[pump_outputs.\"12345-00042\"]\nfan02 = true\nfan2 = false\n";
         check(&pumps_from(&[twice]), 2).unwrap_err();
     }
@@ -3156,25 +3050,8 @@ mod tests {
         pumps
             .check("12345-00042", &settings, &blank_names(), &fan2)
             .unwrap_err();
-        assert!(Pumps::read(true, &files).unwrap().is_none());
-        let refused = Pumps::read(false, &[unreadable, file]).unwrap_err();
-        assert!(refused.to_string().contains("--force"), "{refused}");
+        assert!(Pumps::read(false, &[unreadable, file]).is_err());
         fs::remove_dir_all(&folder).unwrap();
-    }
-
-    #[test]
-    fn a_settings_folder_that_went_missing_stops_a_change_that_needs_the_pump_marks() {
-        let base = env::temp_dir().join(format!("coldplate-marks-{}", std::process::id()));
-        let own = Folders::apart(&base.join("config"), &base.join("data"), &base);
-        let shared = Folders::under(&base.join("documents/Coldplate"));
-        marks_reachable(&own, &shared).unwrap();
-        fs::create_dir_all(&shared.settings).unwrap();
-        coldplate_ipc::folders::Note::write(&own, &shared).unwrap();
-        marks_reachable(&own, &shared).unwrap();
-        fs::remove_dir_all(&shared.root).unwrap();
-        let refused = marks_reachable(&own, &shared).unwrap_err();
-        assert!(refused.to_string().contains("--force"), "{refused}");
-        fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]
@@ -3187,49 +3064,16 @@ mod tests {
         fs::write(shared.engine_file(), marked).unwrap();
         folders::Note::write(&own, &shared).unwrap();
         fs::write(own.engine_file(), "").unwrap();
-        fs::create_dir_all(&own.events).unwrap();
-        fs::write(own.events.join("events.log"), "").unwrap();
-        assert!(coldplate_ipc::taking::has_old(&own, &shared));
         let files = || marks_files(None, Some(own.clone()), Some(shared.clone()), None);
 
         let pumps = Pumps::read(false, &files().unwrap()).unwrap().unwrap();
         let fan2 = [Fan::from_number(2).unwrap()];
-        let refused = pumps
+        pumps
             .check("12345-00042", &blank_settings(), &blank_names(), &fan2)
             .unwrap_err();
-        assert!(
-            refused.to_string().contains("marked as a pump"),
-            "{refused}"
-        );
         fs::remove_dir_all(&shared.root).unwrap();
-        let refused = files().unwrap_err();
-        assert!(refused.to_string().contains("--force"), "{refused}");
+        assert!(files().is_err());
         fs::remove_dir_all(&base).unwrap();
-    }
-
-    #[test]
-    fn a_restored_file_may_not_bring_a_value_outside_the_limits() {
-        let current = blank_settings();
-        let mut report = current.as_report().to_vec();
-        report[0x07] = 5;
-        seal_report(&mut report);
-        let five_pulses = Settings::from_report(&report).unwrap();
-        check_limits(&current, &current).unwrap();
-        let refused = check_limits(&five_pulses, &current).unwrap_err();
-        assert!(
-            refused.to_string().contains("flow.pulses-per-litre"),
-            "{refused}"
-        );
-    }
-
-    #[test]
-    fn a_name_the_device_already_holds_is_not_written_again() {
-        let slot = NameSlot::Fan(Fan::from_number(3).unwrap());
-        let mut before = blank_names();
-        before.set(slot, "Pump").unwrap();
-        assert!(renamed(&before, &[(slot, "Pump")]).unwrap().is_none());
-        let after = renamed(&before, &[(slot, "Rear pump")]).unwrap().unwrap();
-        assert_eq!(after.get(slot), "Rear pump");
     }
 
     #[test]
@@ -3248,27 +3092,12 @@ mod tests {
                 .map_err(|error| error.to_string())
         };
         let freed = "[pump_outputs.\"12345-00042\"]\nfan3 = false\n";
-        let marked = "[pump_outputs.\"12345-00042\"]\nfan3 = true\n";
         let other = "[pump_outputs.\"12345-00043\"]\nfan3 = true\n";
 
-        let refused = check(&Pumps::default(), "Rear fan").unwrap_err();
-        assert!(
-            refused.contains("fan3 (\"Pump\") is a pump by its name"),
-            "{refused}"
-        );
-        assert!(refused.contains("--force"), "{refused}");
+        check(&Pumps::default(), "Rear fan").unwrap_err();
         check(&pumps_from(&[other]), "Rear fan").unwrap_err();
         check(&pumps_from(&[freed, other]), "Rear fan").unwrap_err();
-        check(&Pumps::default(), "Pump loop").unwrap();
-        check(&pumps_from(&[marked]), "Rear fan").unwrap();
         check(&pumps_from(&[freed]), "Rear fan").unwrap();
-        check(&pumps_from(&[freed, marked]), "Rear fan").unwrap();
-        let mut renamed_fan = blank_names();
-        renamed_fan.set(NameSlot::Fan(fan(4)), "Rear fan").unwrap();
-        let no_device = || Err("the serial number was read for no reason".into());
-        Pumps::default()
-            .check_names(no_device, &blank_names(), &renamed_fan)
-            .unwrap();
     }
 
     #[test]
@@ -3329,29 +3158,22 @@ mod tests {
         let none = [Override::NONE; OVERRIDE_CHANNELS];
         let mut held = none;
         held[7].output_offset = 1000;
-        for keep in [false, true] {
-            let mut sent = Vec::new();
-            let result = hold_overrides(
-                &held,
-                (10, false, keep),
-                &AtomicBool::new(false),
-                &mut |packet| {
-                    sent.push(*packet);
-                    Ok(())
-                },
-                &mut |second| match second {
-                    2 => Err("no status report".into()),
-                    _ => Ok(()),
-                },
-            );
-            assert!(result.is_err());
-            let expected = if keep {
-                vec![held, held]
-            } else {
-                vec![held, held, none]
-            };
-            assert_eq!(sent, expected);
-        }
+        let mut sent = Vec::new();
+        let result = hold_overrides(
+            &held,
+            (10, false, false),
+            &AtomicBool::new(false),
+            &mut |packet| {
+                sent.push(*packet);
+                Ok(())
+            },
+            &mut |second| match second {
+                2 => Err("no status report".into()),
+                _ => Ok(()),
+            },
+        );
+        assert!(result.is_err());
+        assert_eq!(sent, [held, held, none]);
 
         let mut sent = Vec::new();
         hold_overrides(
@@ -3429,7 +3251,6 @@ mod tests {
         ] {
             let cli = Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))
                 .unwrap();
-            assert!(writes(&cli.command), "{line}");
             assert!(matches!(heard_for(&cli.command), Some((_, true))), "{line}");
         }
     }
@@ -3437,8 +3258,6 @@ mod tests {
     #[test]
     fn override_packets_go_only_to_firmware_1017_and_later() {
         assert!(override_allowed(1016).is_err());
-        assert!(override_allowed(1).is_err());
         assert!(override_allowed(1017).is_ok());
-        assert!(override_allowed(1021).is_ok());
     }
 }

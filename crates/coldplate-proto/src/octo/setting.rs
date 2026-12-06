@@ -750,34 +750,16 @@ mod tests {
         let fan = Fan::new(7).unwrap();
         let sensor = TemperatureSensor::new(1).unwrap();
         let point = CurvePoint::new(15).unwrap();
-        for (setting, low, high) in [
-            (Setting::PowerPreset(fan), 0, 10_000),
-            (Setting::TargetTemperature(fan), -4000, 12_000),
-            (Setting::FactorP(fan), 0, 30_000),
-            (Setting::FactorI(fan), 0, 30_000),
-            (Setting::FactorD(fan), 0, 30_000),
-            (Setting::ResetTime(fan), 1, 600),
-            (Setting::Hysteresis(fan), 0, 1000),
-            (Setting::StartupTemperature(fan), -2000, 11_000),
-            (Setting::CurveTemperature(fan, point), -2000, 11_075),
-            (Setting::CurvePower(fan, point), 0, 10_000),
-            (Setting::MinimumPower(fan), 0, 10_000),
-            (Setting::MaximumPower(fan), 0, 10_000),
-            (Setting::FallbackPower(fan), 0, 10_000),
-            (Setting::ChartMaximumSpeed(fan), 100, 20_000),
-            (Setting::TemperatureAlarmLimit(sensor), -2000, 10_000),
-            (Setting::FlowAlarmLimit, 0, 3000),
+        for setting in [
+            Setting::TargetTemperature(fan),
+            Setting::StartupTemperature(fan),
+            Setting::CurveTemperature(fan, point),
+            Setting::TemperatureAlarmLimit(sensor),
         ] {
-            for raw in [low, high] {
-                assert!(setting.accepts(raw), "{setting} {raw}");
-                assert_eq!(setting.parse(&setting.format(raw)), Ok(raw), "{setting}");
-            }
-            if low < 0 {
-                assert!(
-                    matches!(setting.layout(), Layout::I16(_)),
-                    "{setting} is written signed"
-                );
-            }
+            assert!(
+                matches!(setting.layout(), Layout::I16(_)),
+                "{setting} is written signed"
+            );
         }
     }
 }

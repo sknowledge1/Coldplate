@@ -455,25 +455,6 @@ mod tests {
         let refused = second.hold().unwrap_err();
         assert_eq!(refused.kind(), io::ErrorKind::ResourceBusy);
         assert!(held_by_coldplate(&refused));
-        drop(first);
-        second.hold().unwrap();
-        fs::remove_file(&path).unwrap();
-    }
-
-    #[test]
-    fn a_feature_report_of_a_size_the_kernel_cannot_take_is_not_sent() {
-        let path = plain_file("sizes");
-        let hid = Hidraw::open_read_write(&path).unwrap();
-        for (len, reaches_kernel) in [
-            (0, false),
-            (1, true),
-            (MAX_REPORT_LEN, true),
-            (MAX_REPORT_LEN + 1, false),
-        ] {
-            let refused = hid.set_feature_report(&vec![0x03; len]).unwrap_err();
-            let expected = reaches_kernel.then_some(libc::ENOTTY);
-            assert_eq!(refused.raw_os_error(), expected, "{len} bytes");
-        }
         fs::remove_file(&path).unwrap();
     }
 

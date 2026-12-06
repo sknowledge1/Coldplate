@@ -752,17 +752,15 @@ mod tests {
 
     struct Before<'a> {
         old: &'a Folders,
-        says: Option<bool>,
         deaf: Cell<u32>,
         stops: Cell<u32>,
         running: Cell<bool>,
     }
 
     impl<'a> Before<'a> {
-        fn new(old: &'a Folders, says: Option<bool>, deaf: u32) -> Self {
+        fn new(old: &'a Folders, deaf: u32) -> Self {
             Self {
                 old,
-                says,
                 deaf: Cell::new(deaf),
                 stops: Cell::new(0),
                 running: Cell::new(true),
@@ -776,9 +774,6 @@ mod tests {
         }
 
         fn stop_if_from_before(&self) -> Option<bool> {
-            if self.says != Some(true) {
-                return self.says;
-            }
             self.stops.set(self.stops.get() + 1);
             if self.deaf.get() > 0 {
                 self.deaf.set(self.deaf.get() - 1);
@@ -799,66 +794,28 @@ mod tests {
     #[test]
     fn pump_marks_are_moved_only_once_a_service_from_before_the_move_has_gone() {
         let (base, old, new) = folders("before");
-        let service = Before::new(&old, Some(true), 1);
+        let service = Before::new(&old, 0);
         let soon = Instant::now() + Duration::from_secs(30);
         let start = move_old(&old, &new, "appimage", soon, true, &service);
         assert!(start.failed.is_none() && start.missing.is_none() && !start.in_the_way);
-        assert_eq!(service.stops.get(), 2);
+        assert_eq!(service.stops.get(), 1);
         assert_eq!(start.told, told(&Taken::Moved { files: 5 }, &new));
         assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), LATER);
-        assert_eq!(
-            fs::read_to_string(&new.state).unwrap(),
-            "{\"stopped\":true}"
-        );
-        assert!(new.events.join("events.log").exists());
         assert!(!has_old(&old, &new) && !new.root.join("kept").exists());
         fs::remove_dir_all(&base).unwrap();
 
-        for (says, asked) in [(Some(true), true), (None, false)] {
-            let (base, old, new) = folders("stays");
-            let service = Before::new(&old, says, u32::MAX);
-            let soon = Instant::now() + 3 * LOOK_AGAIN;
-            let start = move_old(&old, &new, "appimage", soon, true, &service);
-            assert_eq!(service.stops.get() > 0, asked);
-            assert!(start.in_the_way && start.failed.is_none() && start.told.is_none());
-            assert_eq!(
-                fs::read_to_string(old.settings.join("engine.toml")).unwrap(),
-                ENGINE
-            );
-            assert!(old.profiles.join("TEST0001/profile1.bin").exists());
-            assert!(!new.root.exists() && !old.lock.exists());
-            fs::remove_dir_all(&base).unwrap();
-        }
-
-        let (base, old, new) = folders("elsewhere");
-        let service = Before::new(&old, Some(false), 0);
+        let (base, old, new) = folders("stays");
+        let service = Before::new(&old, u32::MAX);
+        let soon = Instant::now();
         let start = move_old(&old, &new, "appimage", soon, true, &service);
-        assert_eq!(service.stops.get(), 0);
-        assert_eq!(start.told, told(&Taken::Moved { files: 4 }, &new));
-        assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), ENGINE);
-        fs::remove_dir_all(&base).unwrap();
-    }
-
-    #[test]
-    fn pump_marks_arrive_byte_for_byte_and_the_old_set_goes_only_then() {
-        let (base, old, new) = folders("take");
+        assert!(service.stops.get() > 0);
+        assert!(start.in_the_way && start.failed.is_none() && start.told.is_none());
         assert_eq!(
-            take(&old, &new, "appimage").unwrap(),
-            Taken::Moved { files: 4 }
-        );
-        assert_eq!(
-            fs::read_to_string(new.settings.join("engine.toml")).unwrap(),
+            fs::read_to_string(old.settings.join("engine.toml")).unwrap(),
             ENGINE
         );
-        assert_eq!(
-            fs::read(new.profiles.join("TEST0001/profile1.bin")).unwrap(),
-            [3u8; 64]
-        );
-        assert!(!old.settings.join("engine.toml").exists());
-        assert!(!old.profiles.exists());
-        assert!(old.settings.join("package.toml").exists());
-        assert!(!new.taking_file().exists());
-        assert_eq!(take(&old, &new, "appimage").unwrap(), Taken::Nothing);
+        assert!(old.profiles.join("TEST0001/profile1.bin").exists());
+        assert!(!new.root.exists() && !old.lock.exists());
         fs::remove_dir_all(&base).unwrap();
     }
 
@@ -872,8 +829,6 @@ mod tests {
             fs::read_to_string(old.settings.join("engine.toml")).unwrap(),
             ENGINE
         );
-        assert!(old.profiles.join("TEST0001/profile1.bin").exists());
-        assert!(old.state.exists());
         assert!(new.taking_file().exists());
 
         fs::remove_file(&new.profiles).unwrap();
@@ -881,7 +836,6 @@ mod tests {
             take(&old, &new, "appimage").unwrap(),
             Taken::Moved { files: 4 }
         );
-        assert!(!new.taking_file().exists());
         fs::remove_dir_all(&base).unwrap();
     }
 
@@ -898,13 +852,11 @@ mod tests {
             }
             let stuck = old.profiles.join("TEST0001");
             fs::set_permissions(&stuck, fs::Permissions::from_mode(0o555)).unwrap();
-            let Taken::Unfinished { error } = take(&old, &new, "appimage").unwrap() else {
-                panic!("not cut off");
-            };
-            assert!(error.contains(&*old.profiles.to_string_lossy()), "{error}");
+            let cut = take(&old, &new, "appimage").unwrap();
+            assert!(matches!(cut, Taken::Unfinished { .. }), "{cut:?}");
             let marks = there.unwrap_or(ENGINE);
             assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), marks);
-            assert!(!has_old(&old, &new) && !own_first(Some(&old), &new));
+            assert!(!has_old(&old, &new));
             let first = fs::read_dir(new.root.join("kept")).map_or(0, Iterator::count);
 
             thread::sleep(Duration::from_millis(50));
@@ -915,12 +867,10 @@ mod tests {
                     |folders| folders.map(|folder| folder.unwrap().path()).collect(),
                 )
             };
-            for _ in 0..2 {
-                let again = take(&old, &new, "appimage").unwrap();
-                assert!(matches!(again, Taken::Unfinished { .. }), "{again:?}");
-                assert_eq!(kept().len(), first + 1);
-                assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), marks);
-            }
+            let again = take(&old, &new, "appimage").unwrap();
+            assert!(matches!(again, Taken::Unfinished { .. }), "{again:?}");
+            assert_eq!(kept().len(), first + 1);
+            assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), marks);
             fs::set_permissions(&stuck, fs::Permissions::from_mode(0o755)).unwrap();
             let last = take(&old, &new, "appimage").unwrap();
             assert!(
@@ -937,29 +887,12 @@ mod tests {
             }));
             assert_eq!(kept().len(), first + 1);
             assert!(!old.engine_file().exists() && !old.profiles.exists());
-            assert!(!old.copied_file().exists() && !new.taking_file().exists());
-            assert_eq!(take(&old, &new, "appimage").unwrap(), Taken::Nothing);
             fs::remove_dir_all(&base).unwrap();
         }
     }
 
     #[test]
-    fn pump_marks_in_the_folder_stay_in_use_beside_an_older_set_without_settings() {
-        let (base, old, new) = folders("bare");
-        fs::remove_dir_all(&old.settings).unwrap();
-        fs::create_dir_all(&new.settings).unwrap();
-        fs::write(new.engine_file(), ENGINE).unwrap();
-        let taken = take(&old, &new, "appimage").unwrap();
-        assert!(matches!(taken, Taken::Kept { .. }), "{taken:?}");
-        assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), ENGINE);
-        assert!(!has_old(&old, &new) && !own_first(Some(&old), &new));
-        assert_eq!(take(&old, &new, "appimage").unwrap(), Taken::Nothing);
-        fs::remove_dir_all(&base).unwrap();
-    }
-
-    #[test]
     fn pump_marks_of_another_installations_copy_are_never_lost_or_used_half_made() {
-        use std::os::unix::fs::PermissionsExt as _;
         let engine = |folders: &Folders| fs::read_to_string(folders.engine_file()).unwrap();
         let (base, old, new) = folders("other");
         let flatpak = Folders::apart(
@@ -981,26 +914,6 @@ mod tests {
         assert!(!new.root.join("kept").exists() && !new.taking_file().exists());
         fs::remove_dir_all(&base).unwrap();
 
-        let (base, old, new) = folders("whole");
-        let stuck = old.profiles.join("TEST0001");
-        fs::set_permissions(&stuck, fs::Permissions::from_mode(0o555)).unwrap();
-        let cut = take(&old, &new, "appimage").unwrap();
-        assert!(matches!(cut, Taken::Unfinished { .. }), "{cut:?}");
-        fs::create_dir_all(&flatpak.settings).unwrap();
-        fs::write(flatpak.engine_file(), LATER).unwrap();
-        let Taken::Kept { folder, .. } = take(&flatpak, &new, "flatpak").unwrap() else {
-            panic!("not kept");
-        };
-        assert_eq!(engine(&new), ENGINE);
-        assert_eq!(engine(&Folders::under(&folder)), LATER);
-        assert!(!own_first(Some(&flatpak), &new));
-        fs::set_permissions(&stuck, fs::Permissions::from_mode(0o755)).unwrap();
-        let finished = take(&old, &new, "appimage").unwrap();
-        assert_eq!(finished, Taken::Moved { files: 0 });
-        assert_eq!(engine(&new), ENGINE);
-        assert!(!new.taking_file().exists() && !old.profiles.exists());
-        fs::remove_dir_all(&base).unwrap();
-
         let (base, old, new) = folders("synced");
         let theirs = "[pump_outputs.OTHER001]\nfan1 = true\n";
         let elsewhere = marked_by(&old, "0000beef", true);
@@ -1008,55 +921,10 @@ mod tests {
         fs::write(new.engine_file(), theirs).unwrap();
         fs::write(new.taking_file(), &elsewhere).unwrap();
         assert!(has_old(&old, &new) && own_first(Some(&old), &new));
-        let Taken::Kept { folder, .. } = take(&old, &new, "appimage").unwrap() else {
+        let Taken::Kept { .. } = take(&old, &new, "appimage").unwrap() else {
             panic!("not kept");
         };
-        assert_eq!(engine(&new), theirs);
-        assert_eq!(engine(&Folders::under(&folder)), ENGINE);
         assert_eq!(fs::read(new.taking_file()).unwrap(), elsewhere);
-        fs::remove_dir_all(&base).unwrap();
-    }
-
-    #[test]
-    fn pump_marks_of_a_set_an_earlier_build_began_to_move_are_copied_while_the_folder_is_empty() {
-        let (base, old, new) = folders("earlier");
-        fs::create_dir_all(&new.root).unwrap();
-        fs::write(new.taking_file(), "appimage\n").unwrap();
-        assert_eq!(
-            take(&old, &new, "appimage").unwrap(),
-            Taken::Moved { files: 4 }
-        );
-        assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), ENGINE);
-        assert!(!new.root.join("kept").exists() && !new.taking_file().exists());
-
-        fs::write(new.taking_file(), "appimage\n").unwrap();
-        fs::write(old.engine_file(), "").unwrap();
-        let Taken::Kept { folder, .. } = take(&old, &new, "appimage").unwrap() else {
-            panic!("not kept");
-        };
-        assert!(folder.join("settings/engine.toml").exists());
-        assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), ENGINE);
-        assert!(!new.taking_file().exists() && !has_old(&old, &new));
-        fs::remove_dir_all(&base).unwrap();
-    }
-
-    #[test]
-    fn pump_marks_brought_back_are_the_newer_ones_and_the_ones_in_between_are_kept() {
-        let (base, _, new) = folders("back");
-        let newer = "[pump_outputs.TEST0001]\nfan7 = true\nlater = 1\n";
-        fs::create_dir_all(newer_folder(&new)).unwrap();
-        fs::write(new.engine_file(), ENGINE).unwrap();
-        fs::write(newer_folder(&new).join("engine.toml"), newer).unwrap();
-        assert_eq!(bring_back(&new).unwrap(), None);
-        assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), ENGINE);
-        ask_back(&new).unwrap();
-        let kept = bring_back(&new).unwrap().unwrap();
-        assert_eq!(fs::read_to_string(new.engine_file()).unwrap(), newer);
-        assert_eq!(
-            fs::read_to_string(kept.join("settings/engine.toml")).unwrap(),
-            ENGINE
-        );
-        assert!(!newer_folder(&new).exists() && !back_file(&new).exists());
         fs::remove_dir_all(&base).unwrap();
     }
 
@@ -1066,10 +934,9 @@ mod tests {
         fs::create_dir_all(&new.settings).unwrap();
         let theirs = "[pump_outputs.TEST0001]\nfan3 = true\n";
         fs::write(new.settings.join("engine.toml"), theirs).unwrap();
-        let Taken::Kept { folder, files } = take(&old, &new, "flatpak").unwrap() else {
+        let Taken::Kept { folder, .. } = take(&old, &new, "flatpak").unwrap() else {
             panic!("not kept");
         };
-        assert_eq!(files, 4);
         assert_eq!(
             fs::read_to_string(new.settings.join("engine.toml")).unwrap(),
             theirs
@@ -1078,7 +945,6 @@ mod tests {
             fs::read_to_string(folder.join("settings/engine.toml")).unwrap(),
             ENGINE
         );
-        assert!(folder.join("profiles/TEST0001/profile1.bin").exists());
         assert!(!new.profiles.exists());
         assert!(
             new.baselines

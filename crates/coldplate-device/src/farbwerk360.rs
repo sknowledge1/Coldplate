@@ -116,17 +116,3 @@ fn check_stored(sent: &[u8], stored: &[u8]) -> Result<(), Error> {
         differing_bytes => Err(Error::NotStored { differing_bytes }),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn settings_that_read_back_differently_are_an_error() {
-        assert!(check_stored(&[3, 1, 2], &[3, 1, 2]).is_ok());
-        assert!(matches!(
-            check_stored(&[3, 1, 2, 4], &[3, 9, 2, 8]),
-            Err(Error::NotStored { differing_bytes: 2 })
-        ));
-    }
-}

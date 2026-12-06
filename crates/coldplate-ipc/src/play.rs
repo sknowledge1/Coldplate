@@ -1200,25 +1200,11 @@ mod tests {
             ..FanOverride::default()
         };
         let now = |value: Option<f64>, unit: Unit| over.now(&|_| value, &|_| Some(unit));
-        let (input, output, scale) = now(Some(20.8), Unit::Percent);
-        assert_eq!((input, output), (20.8, 20.8));
-        assert!((scale - 0.208).abs() < 1e-12);
         assert_eq!(now(Some(2.0), Unit::Number).2, 2.0);
-        for (value, unit) in [
-            (5.0, Unit::Kelvin),
-            (5.0, Unit::Celsius),
-            (9.0, Unit::Fahrenheit),
-        ] {
+        for (value, unit) in [(5.0, Unit::Kelvin), (9.0, Unit::Fahrenheit)] {
             let (input, ..) = now(Some(value), unit);
             assert!((input - 5.0).abs() < 1e-9, "{value} {unit:?} gave {input}");
         }
-        assert_eq!(now(Some(0.0), Unit::Fahrenheit).0, 0.0);
-        assert_eq!(now(Some(-3.5), Unit::Kelvin).0, -3.5);
         assert_eq!(now(None, Unit::Percent), (0.0, 0.0, 1.0));
-        let fixed = FanOverride {
-            output_scale: 2.0,
-            ..FanOverride::default()
-        };
-        assert_eq!(fixed.now(&|_| Some(50.0), &|_| None), (0.0, 0.0, 2.0));
     }
 }

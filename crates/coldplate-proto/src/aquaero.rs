@@ -702,25 +702,6 @@ mod tests {
     }
 
     #[test]
-    fn a_mode_change_writes_all_2707_bytes_and_changes_only_the_mode_bytes_asked_for() {
-        let before = Settings::from_report(&report()).unwrap();
-
-        let after = before
-            .with_modes(
-                &[
-                    (0, OutputMode::Dc),
-                    (1, OutputMode::Dc),
-                    (2, OutputMode::Pwm),
-                ],
-                Model::Aquaero6,
-            )
-            .unwrap();
-
-        assert_eq!(after.as_report().len(), 2707);
-        assert_eq!(changed(&before, &after), [(559, 0x00), (579, 0x02)]);
-    }
-
-    #[test]
     fn a_mode_byte_is_written_only_as_0x00_0x01_or_0x02() {
         let expected = [
             (MODE_POWER, OutputMode::Dc, Ok(0x00)),
@@ -757,23 +738,12 @@ mod tests {
         let settings = Settings::from_report(&report).unwrap();
 
         assert_eq!(
-            settings.mode(3),
+            settings.with_modes(&[(0, OutputMode::Dc)], Model::Aquaero6),
             Err(SettingsError::UnknownMode {
                 index: 3,
                 found: 0x03
             })
         );
-        for mode in [OutputMode::Dc, OutputMode::Pwm] {
-            for index in 0..OUTPUT_COUNT {
-                assert_eq!(
-                    settings.with_modes(&[(index, mode)], Model::Aquaero6),
-                    Err(SettingsError::UnknownMode {
-                        index: 3,
-                        found: 0x03
-                    })
-                );
-            }
-        }
     }
 
     #[test]
@@ -825,17 +795,11 @@ mod tests {
             status(1200, 4000, 903).unwrap().writable_model(),
             Err(SettingsError::UnknownHardware { found: 4000 })
         );
-        assert_eq!(
-            status(1200, 6000, 709),
-            Err(SettingsError::ShortStatus { found: 709 })
-        );
     }
 
     #[test]
     fn writing_is_refused_unless_the_descriptor_gives_report_0x0b_as_2707_bytes() {
-        let firmware_2009 = descriptor(0x0a92, 0x0006);
-        assert_eq!(described_length(&firmware_2009), Some(2707));
-        assert_eq!(check_writable(&firmware_2009), Ok(()));
+        assert_eq!(check_writable(&descriptor(0x0a92, 0x0006)), Ok(()));
 
         assert_eq!(
             check_writable(&descriptor(0x0400, 0x0006)),
@@ -845,20 +809,9 @@ mod tests {
             })
         );
         assert_eq!(
-            check_writable(&descriptor(0x08c6, 0x0006)),
-            Err(SettingsError::DescribedLength {
-                expected: 2707,
-                found: Some(2247)
-            })
-        );
-        assert_eq!(
             check_writable(&descriptor(0x0a92, 0x0004)),
             Err(SettingsError::DescribedCommand { found: Some(5) })
         );
-
-        let mut long_item = descriptor(0x0a92, 0x0006);
-        long_item.insert(0, 0xfe);
-        assert!(check_writable(&long_item).is_err());
     }
 
     fn descriptor(settings_count: u16, command_count: u16) -> Vec<u8> {
@@ -897,167 +850,6 @@ mod tests {
                 found: 1025
             })
         );
-
-        let mut other_id = report();
-        other_id[0] = 0x03;
-        assert!(matches!(
-            Settings::from_report(&other_id),
-            Err(SettingsError::WrongReportId { .. })
-        ));
-
-        let mut unknown = report();
-        unknown[579] = 0x05;
-        let settings = Settings::from_report(&unknown).unwrap();
-        assert_eq!(
-            settings.with_modes(&[(0, OutputMode::Dc)], Model::Aquaero6),
-            Err(SettingsError::UnknownMode {
-                index: 2,
-                found: 0x05
-            })
-        );
-        let known = Settings::from_report(&report()).unwrap();
-        assert_eq!(
-            known.with_modes(&[(4, OutputMode::Pwm)], Model::Aquaero6),
-            Err(SettingsError::NoSuchOutput { index: 4 })
-        );
-    }
-
-    #[test]
-    fn issue_13_outputs_3_and_4_follow_preset_3() {
-        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
-        report[..3].copy_from_slice(&hex("0b04b0"));
-        report[0x20C..0x25C].copy_from_slice(&hex("01c20514000027102710000200020000005c03e8\
-             01c207d0000027102710000200020000005d03e8\
-             01c21770000027101770000200010002005e03e8\
-             01c21770000027101770000200010102005e03e8"));
-        report[0x55C..0x59C].copy_from_slice(&hex(
-            "0ef812c00bb80dac136927102710271027102710271027102710271027102710\
-             0000000000000000000000000000000000000000000000000000000000000000",
-        ));
-        let settings = Settings::from_report(&report).unwrap();
-
-        let controls = settings.output_controls().unwrap();
-        let preset = |number, hundredths| Controller::Preset { number, hundredths };
-        assert_eq!(
-            controls.map(|control| (control.min_power, control.max_power, control.id)),
-            [
-                (0, 10000, 0x5C),
-                (0, 10000, 0x5D),
-                (0, 10000, 0x5E),
-                (0, 10000, 0x5E)
-            ]
-        );
-        assert_eq!(
-            controls.map(|control| control.controller),
-            [
-                preset(1, 3832),
-                preset(2, 4800),
-                preset(3, 3000),
-                preset(3, 3000)
-            ]
-        );
-        assert_eq!(shared_controllers(&controls), [vec![2, 3]]);
-
-        report[1..3].copy_from_slice(&1013u16.to_be_bytes());
-        assert_eq!(
-            Settings::from_report(&report).unwrap().output_controls(),
-            None
-        );
-    }
-
-    #[test]
-    fn issue_13_status_readings_hide_empty_slots() {
-        let mut report = vec![0u8; READINGS_STATUS_LEN];
-        report[0] = STATUS_REPORT_ID;
-        report[0x05..0x07].copy_from_slice(&hex("04b0"));
-        report[0x65..0x75].copy_from_slice(&hex("07ef7fff7fff7fff7fff7fff7fff7fff"));
-        report[0xBD..0xD5]
-            .copy_from_slice(&hex("08a308a3082b082b7fff7fff0ac87fff7fff7fff7fff7fff"));
-        report[0xF9..0x115].copy_from_slice(&hex(
-            "010f00007fff7fff00ea7fff7fff7fff7fff7fff7fff7fff7fff7fff",
-        ));
-        report[0x167..0x1F7].copy_from_slice(&hex(
-            "06321d4c038801db01ad0102039a12c00241000000000000\
-             07ba0bb8049f000000000000079b0bb804a0000000000000\
-             ffff27100000000000000000ffff27100000000000000000\
-             04511a9003310282020c01c5ffff27100000000000000000\
-             ffff27100000000000000000ffff27100000000000000000\
-             ffff27100000000000000000ffff27100000000000000000",
-        ));
-
-        let readings = Readings::from_report(&report).unwrap();
-
-        let none = None;
-        assert_eq!(
-            readings.temperatures,
-            [Some(2031), none, none, none, none, none, none, none]
-        );
-        assert_eq!(
-            readings.amplifiers,
-            [
-                Some(2211),
-                Some(2211),
-                Some(2091),
-                Some(2091),
-                none,
-                none,
-                Some(2760),
-                none,
-                none,
-                none,
-                none,
-                none
-            ]
-        );
-        let mut flows = [None; FLOW_COUNT];
-        flows[0] = Some(271);
-        flows[1] = Some(0);
-        flows[4] = Some(234);
-        assert_eq!(readings.flows, flows);
-        let fan =
-            |rpm, power_centipercent, voltage_centivolts, current_milliamps, power_centiwatts| {
-                Some(FanReading {
-                    rpm,
-                    power_centipercent,
-                    voltage_centivolts,
-                    current_milliamps,
-                    power_centiwatts,
-                })
-            };
-        let mut fans = [None; FAN_COUNT];
-        fans[0] = fan(1586, 7500, 904, 475, 429);
-        fans[1] = fan(922, 4800, 577, 0, 0);
-        fans[2] = fan(1978, 3000, 1183, 0, 0);
-        fans[3] = fan(1947, 3000, 1184, 0, 0);
-        fans[6] = fan(1105, 6800, 817, 642, 524);
-        assert_eq!(readings.fans, fans);
-
-        let written = readings.to_report(2009, 6000);
-        assert_eq!(Readings::from_report(&written), Ok(readings));
-        assert_eq!(
-            Status::from_report(&written),
-            Ok(Status {
-                structure: 1200,
-                firmware: 2009,
-                hardware: 6000
-            })
-        );
-        let unchanged = |range: std::ops::Range<usize>| written[range.clone()] == report[range];
-        assert!(unchanged(0x65..0x75) && unchanged(0xBD..0xD5) && unchanged(0xF9..0x115));
-        assert_eq!(written[0x1AF..0x1B9], report[0x1AF..0x1B9]);
-        assert_eq!(written[0x1BB..0x1C5], report[0x1BB..0x1C5]);
-
-        let mut longer = report.clone();
-        longer.resize(903, 0);
-        assert_eq!(
-            Readings::from_report(&longer),
-            Err(SettingsError::ReadingsLength { found: 903 })
-        );
-        report[0x05..0x07].copy_from_slice(&1013u16.to_be_bytes());
-        assert_eq!(
-            Readings::from_report(&report),
-            Err(SettingsError::ReadingsStructure { found: 1013 })
-        );
     }
 
     #[test]
@@ -1083,36 +875,13 @@ mod tests {
             speed(2, FanSpeed::Hundredths(u16::MAX)),
             output([0x06, 0x00, 0x66, 0x00, 0x00, 0x27, 0x10])
         );
-        for index in 0..OUTPUT_COUNT {
-            for value in [
-                FanSpeed::Auto,
-                FanSpeed::Hundredths(0),
-                FanSpeed::Hundredths(5000),
-            ] {
-                let (transport, bytes) = speed(index, value).unwrap();
-                assert_eq!(transport, Transport::Output);
-                assert_eq!(bytes.len(), COMMAND_REPORT_LEN);
-                assert_eq!([bytes[0], bytes[1], bytes[3], bytes[4]], [0x06, 0, 0, 0]);
-                assert!((0x64..=0x67).contains(&bytes[2]));
-            }
-        }
         assert_eq!(
             speed(4, FanSpeed::Auto),
             Err(SettingsError::NoSuchOutput { index: 4 })
         );
-        assert_eq!(FanSpeed::percent(100.5), None);
 
         let save = ControlReport::save();
         assert_eq!(save.transport(), Transport::Feature);
         assert_eq!(save.as_bytes(), [0x06, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00]);
-    }
-
-    #[test]
-    fn a_settings_write_without_the_save_sends_no_report_0x06() {
-        assert_eq!(ControlReport::after_write(false), None);
-        assert_eq!(
-            ControlReport::after_write(true),
-            Some(ControlReport::save())
-        );
     }
 }

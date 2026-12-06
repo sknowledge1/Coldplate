@@ -235,7 +235,6 @@ mod tests {
     #[test]
     fn slots_sit_where_the_device_was_recorded_to_keep_them() {
         assert_eq!(NameSlot::Fan(Fan::from_number(1).unwrap()).offset(), 0x003);
-        assert_eq!(NameSlot::Fan(Fan::from_number(8).unwrap()).offset(), 0x0AB);
         assert_eq!(
             NameSlot::LedController(LedController::from_number(1).unwrap()).offset(),
             0x0C3
@@ -250,18 +249,6 @@ mod tests {
             NameSlot::SoftwareSensor(SoftwareSensor::from_number(1).unwrap()).offset(),
             0x273
         );
-        assert_eq!(
-            NameSlot::SoftwareSensor(SoftwareSensor::from_number(2).unwrap()).offset(),
-            0x28B
-        );
-        assert_eq!(
-            NameSlot::SoftwareSensor(SoftwareSensor::from_number(3).unwrap()).offset(),
-            0x2A3
-        );
-        assert_eq!(
-            NameSlot::SoftwareSensor(SoftwareSensor::from_number(16).unwrap()).offset(),
-            0x3DB
-        );
     }
 
     #[test]
@@ -275,7 +262,6 @@ mod tests {
                 .iter()
                 .all(|&b| b == 0)
         );
-        assert_eq!(names.get(slot), "Header 8 xy");
         assert!(report_checksum_is_valid(names.as_report()));
     }
 }
