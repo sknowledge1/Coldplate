@@ -93,7 +93,7 @@ version but 3, as it refuses all but 2 on the OCTO.
 | Offset | Size | Meaning | Source |
 |---|---|---|---|
 | `0x01` | 2 | structure version, `00 03` | acm-quadro, kernel repository, leoratte |
-| `0x03` | 1 | aquabus address; `set` cannot change it, `restore` keeps the device's unless `--file-address` is given. How it matches the address an aquaero or the manufacturer's software shows: **open** | kernel repository, leoratte; 28 in Coldplate's issues #142 and #144 (**seen**) |
+| `0x03` | 1 | aquabus address; `set` cannot change it, `restore` keeps the device's unless `--file-address` is given. The manufacturer's software showed 28 as "QUADRO 1"; how it matches the address the aquaero lists is **open** ([aquaero](aquaero-protocol.md#devices-on-aquabus)) | kernel repository, leoratte; 28 in Coldplate's issues #142 and #144 (**seen**) |
 | `0x06` | 2 | flow sensor pulses per litre, 10..1000. On the OCTO the Windows software writes the rate of the sensor chosen ([table](octo-protocol.md#kept-on-the-computer-not-by-the-device)); that it does so here is **assumed**. `get` names the sensor of a rate in that table as `flow.sensor`; `set` notes a rate in none, but writes it | kernel driver limits; the OCTO's table |
 | `0x08` | 2 | flow correction, 0.01 %; signed is **assumed** | kernel repository, leoratte |
 | `0x0A` + 2n | 2 | offset of temperature sensor n (0..3), 0.01 K, signed, ±15 K | kernel driver limits |
