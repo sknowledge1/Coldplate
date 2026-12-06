@@ -394,6 +394,9 @@ fn aquaero_readings(drift: f32, noise: &mut Noise) -> Readings {
     };
     let mut readings = Readings {
         temperatures: [None; 8],
+        software_sensors: [None; 8],
+        virtual_sensors: [None; 4],
+        aquabus_sensors: [None; 16],
         amplifiers: [None; 12],
         flows: [None; 14],
         fans: [None; 12],

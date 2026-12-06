@@ -59,6 +59,7 @@ Settings from the command line (`coldplatectl quadro`, `highflow`,
 | D5 NEXT | Readings, and its settings shown (only read: it drives a pump) | 🧪 |
 | aquaero | Model, firmware, and whether each output runs PWM or DC | ✅ aquaero 6 PRO, firmware 2009 |
 | aquaero | Temperatures, flows and fans; each output's limits and controller; settings bytes `0x03` to `0x06` | 🧪 |
+| aquaero | Software, virtual and aquabus sensors in `status` | 🧪 |
 | aquaero | Its own temperatures, flows and fans in the window, read by the service; its page shows them or says why they are missing | 🧪 |
 | aquaero | Switching an output between PWM and DC; setting an output's power | 🧪 |
 | LEAKSHIELD | Readings: pressure, temperatures, reservoir | 🧪 |

@@ -247,6 +247,8 @@ fn model_line(status: &Status) -> String {
     )
 }
 
+type TemperatureLine = fn(usize, &str) -> String;
+
 fn status() -> CommandResult {
     let (device, report) = open_reading(Access::ReadOnly, |device| {
         device.read_status_report(STATUS_TIMEOUT).map_err(|error| {
@@ -265,24 +267,34 @@ fn status() -> CommandResult {
     let mut text = trf("aquaero on {0}", &[&device.path().display()]);
     text.push('\n');
     writeln!(text, "{}", model_line(&status))?;
-    for (index, value) in readings.temperatures.iter().enumerate() {
-        if let Some(value) = value {
+    let temperatures: [(&[Option<i16>], TemperatureLine); 5] = [
+        (&readings.temperatures, |number, value| {
             // i18n: printed by coldplatectl aquaero status; {0} is the input's number, {1} a temperature such as 21.67
-            let line = trf(
-                "Temperature input {0}: {1} °C",
-                &[&(index + 1), &centi(f64::from(*value))],
-            );
-            writeln!(text, "{line}")?;
-        }
-    }
-    for (index, value) in readings.amplifiers.iter().enumerate() {
-        if let Some(value) = value {
+            trf("Temperature input {0}: {1} °C", &[&number, &value])
+        }),
+        (&readings.software_sensors, |number, value| {
+            // i18n: printed by coldplatectl aquaero status; a software sensor holds a value the computer sends; {0} is its number, {1} a temperature such as 50.00
+            trf("Software sensor {0}: {1} °C", &[&number, &value])
+        }),
+        (&readings.virtual_sensors, |number, value| {
+            // i18n: printed by coldplatectl aquaero status; a virtual sensor is a value the aquaero calculates from other sensors; {0} is its number, {1} a temperature such as 43.80
+            trf("Virtual sensor {0}: {1} °C", &[&number, &value])
+        }),
+        (&readings.aquabus_sensors, |number, value| {
+            // i18n: printed by coldplatectl aquaero status; aquabus is the name of a connection between devices; {0} is the sensor's number, {1} a temperature such as 27.50
+            trf("Aquabus sensor {0}: {1} °C", &[&number, &value])
+        }),
+        (&readings.amplifiers, |number, value| {
             // i18n: printed by coldplatectl aquaero status; {0} is the slot's number, {1} a temperature such as 22.11
-            let line = trf(
-                "Fan amplifier temperature {0}: {1} °C",
-                &[&(index + 1), &centi(f64::from(*value))],
-            );
-            writeln!(text, "{line}")?;
+            trf("Fan amplifier temperature {0}: {1} °C", &[&number, &value])
+        }),
+    ];
+    for (values, line) in temperatures {
+        for (index, value) in values.iter().enumerate() {
+            if let Some(value) = value {
+                let value = centi(f64::from(*value));
+                writeln!(text, "{}", line(index + 1, &value))?;
+            }
         }
     }
     for (index, value) in readings.flows.iter().enumerate() {

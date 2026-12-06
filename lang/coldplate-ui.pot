@@ -767,6 +767,11 @@ msgstr ""
 msgid "April"
 msgstr ""
 
+#. printed by coldplatectl aquaero status; aquabus is the name of a connection between devices; {0} is the sensor's number, {1} a temperature such as 27.50
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Aquabus sensor {0}: {1} °C"
+msgstr ""
+
 #. how a chart finds the range of its value axis: from the values shown
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Around the values"
@@ -6486,6 +6491,11 @@ msgstr ""
 msgid "Software sensor {0}"
 msgstr ""
 
+#. printed by coldplatectl aquaero status; a software sensor holds a value the computer sends; {0} is its number, {1} a temperature such as 50.00
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Software sensor {0}: {1} °C"
+msgstr ""
+
 #. {0} is the number of a device profile, {n} how many settings differ from it
 #: crates/coldplate-ipc/src/lib.rs
 msgid "Something other than Coldplate gave the OCTO other settings than profile {0}: {n} setting differs."
@@ -8709,6 +8719,11 @@ msgstr ""
 #. a kind of file in a file dialog
 #: crates/coldplate-ui/src/files.rs
 msgid "Virtual sensor files of the Windows software"
+msgstr ""
+
+#. printed by coldplatectl aquaero status; a virtual sensor is a value the aquaero calculates from other sensors; {0} is its number, {1} a temperature such as 43.80
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Virtual sensor {0}: {1} °C"
 msgstr ""
 
 #. a value of a fan

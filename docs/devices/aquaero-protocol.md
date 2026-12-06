@@ -47,7 +47,10 @@ with no sensor.
 | `0x0F` | hardware version: 5600 aquaero 5, 6000 aquaero 6 | hwmon, pyquaero; 6000 in issue #13 (**seen**) |
 | `0x65 + 2(n-1)`, n 1 to 8 | temperature input n; the kernel's "Sensor n" | kernel; input 1 in issue #13 (**seen**) |
 | `0x85 + 2(n-1)`, n 1 to 8 | software sensor n, a value the computer sends; the kernel's "Virtual sensor n". Unfed, it reads its fallback from settings `0x177` | kernel, pyquaero; issue #13 (**seen**) |
+| `0x95 + 2(n-1)`, n 1 to 4 | virtual sensor n, a value the aquaero calculates from other sensors; the kernel's "Calc. virtual sensor n" | kernel, hwmon (PR 56); all `7FFF` in issue #13 (**seen**) |
+| `0x9D + 2(n-1)`, n 1 to 16 | aquabus sensor n, a temperature from a device on aquabus. In PR 77 they matched a D5 NEXT's and a high flow NEXT's temperatures read over USB, on an aquaero 6 LT | hwmon (PR 77); all `7FFF` in issue #13 (**seen**) |
 | `0xBD + 2(n-1)`, n 1 to 12 | fan amplifier temperature n | pyquaero |
+| `0xBD` to `0xC3` | hwmon reads 20 aquabus sensors from `0x9D`, so its "Aquabus sensor 17" to "20" are fan amplifier temperatures 1 to 4. Its pattern file `aquaero5_sensors.hexpat` has `temp_fan_amp[4]` at `0xBD`; its branch `aquaero-fan-vrm-temp` names them "Fan VRM" | hwmon |
 | `0xBD` to `0xD3` in issue #13 | slots 1 and 2 read the same, as did 3 and 4. Slot 7 (`0xC9`) held a value too; the others read `7FFF` | issue #13 (**seen**) |
 | `0xF9 + 2(n-1)`, n 1 to 14 | flow n, dL/h | pyquaero; flows 1, 2 and 5 in issue #13 (**seen**) |
 | `0xF9` | flow 1 is flow sensor 1. The kernel driver shows it as `fan5_input` "Flow sensor 1 [dL/h]", as sent | kernel; issue #13 (**seen**) |
@@ -189,13 +192,14 @@ speed lasts after a restart or power loss is **open**.
 
 | Command | What it does |
 |---|---|
-| `coldplatectl aquaero status` | prints model, firmware and structure version, then from report `0x01`: temperature inputs 1 to 8 (`0x65 + 2(n-1)`, signed, 0.01 °C), fan amplifier temperatures 1 to 12 (`0xBD + 2(n-1)`), flows 1 to 14 (`0xF9 + 2(n-1)`, dL/h, also as l/h), and fans 1 to 12 (`0x167 + 12(n-1)`: rpm, output 0.01 %, 0.01 V, mA, 0.01 W), as pyquaero lays them out. Each slot is named by its number only. It leaves out a temperature or flow that reads `7FFF` and a fan that reads `FFFF` rpm. It reads a report of 871 or 903 bytes with structure 1200, leaves bytes 871 to 902 unread, and refuses any other. Only reads |
+| `coldplatectl aquaero status` | prints model, firmware and structure version, then from report `0x01`: temperature inputs 1 to 8 (`0x65 + 2(n-1)`, signed, 0.01 °C), software sensors 1 to 8 (`0x85`), virtual sensors 1 to 4 (`0x95`), aquabus sensors 1 to 16 (`0x9D`), fan amplifier temperatures 1 to 12 (`0xBD + 2(n-1)`), flows 1 to 14 (`0xF9 + 2(n-1)`, dL/h, also as l/h), and fans 1 to 12 (`0x167 + 12(n-1)`: rpm, output 0.01 %, 0.01 V, mA, 0.01 W), with the sources in the [status report](#status-report-0x01) table. Each slot is named by its number only. It leaves out a temperature or flow that reads `7FFF` and a fan that reads `FFFF` rpm. It reads a report of 871 or 903 bytes with structure 1200, leaves bytes 871 to 902 unread, and refuses any other. Only reads |
 | `coldplatectl aquaero get` | prints model, firmware, structure version, and each output's mode, mode byte and flags. When the settings report holds structure 1200 at `0x01`, as in the hwmon captures and issue #13, it also prints each output's min and max power (fan block `+0x04` and `+0x06`, 0.01 %) and controller (`+0x10`). Controller `0x5C` to `0x7B` is preset 1 to 32, shown with its value from `0x55C`. A PID, two-point or curve controller is printed with its number and ID, such as "two-point controller 1 (0x0048)". `FFFF` is printed as none, running at 100 % (reported). Any other ID is printed as it is. It reads no controller block. A line names outputs that follow the same controller. Every report also gets a line with settings bytes `0x03` to `0x06` ([not known](#not-known)). Only reads |
 | `coldplatectl aquaero dump` | prints reports `0x01` and `0x0B` as hex, each line with its offset, the serial number set to zero. Only reads |
 | `coldplatectl aquaero set output1=pwm` | writes report `0x0B` and then `0x06` |
 | `coldplatectl aquaero set --no-save output1=pwm` | writes report `0x0B` only, then reads back and checks as `set` does |
 | `coldplatectl aquaero speed --unrecorded 1 60` | sends the speed command for outputs 1 to 4; `auto` gives an output back. It says so when the output regulates speed, and what is reported for 0 % on an output in PWM mode |
-| the service | reads report `0x01` as `status` does, from the aquaero with the lowest serial number among those with a node on interface 2, and offers each slot as a computer value (`host/aquaero/flow5`). It takes no lock and never writes |
+| the service | reads report `0x01` from the aquaero with the lowest serial number among those with a node on interface 2. It offers each temperature input, fan amplifier temperature, flow and fan as a computer value (`host/aquaero/flow5`), but no software, virtual or aquabus sensor. It takes no lock and never writes |
+| the service, with the out-of-tree driver loaded | shows fan amplifier temperatures 1 to 4 twice: in "aquaero, read by Coldplate", and as the driver's "Aquabus sensor 17" to "20" ([status report](#status-report-0x01)) |
 
 | `set` and `speed` refuse when | Why |
 |---|---|

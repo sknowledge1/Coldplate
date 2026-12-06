@@ -31,10 +31,16 @@ const HARDWARE_AQUAERO_6: u16 = 6000;
 pub const READINGS_STATUS_LENS: [usize; 2] = [871, 903];
 const LONG_STATUS_FIRMWARE: u16 = 2100;
 const TEMPERATURE_COUNT: usize = 8;
+const SOFTWARE_SENSOR_COUNT: usize = 8;
+const VIRTUAL_SENSOR_COUNT: usize = 4;
+const AQUABUS_SENSOR_COUNT: usize = 16;
 const AMPLIFIER_COUNT: usize = 12;
 const FLOW_COUNT: usize = 14;
 const FAN_COUNT: usize = 12;
 const TEMPERATURE_START: usize = 0x65;
+const SOFTWARE_SENSOR_START: usize = 0x85;
+const VIRTUAL_SENSOR_START: usize = 0x95;
+const AQUABUS_SENSOR_START: usize = 0x9D;
 const AMPLIFIER_START: usize = 0xBD;
 const FLOW_START: usize = 0xF9;
 const FAN_RECORD_START: usize = 0x167;
@@ -369,6 +375,9 @@ pub struct FanReading {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Readings {
     pub temperatures: [Option<i16>; TEMPERATURE_COUNT],
+    pub software_sensors: [Option<i16>; SOFTWARE_SENSOR_COUNT],
+    pub virtual_sensors: [Option<i16>; VIRTUAL_SENSOR_COUNT],
+    pub aquabus_sensors: [Option<i16>; AQUABUS_SENSOR_COUNT],
     pub amplifiers: [Option<i16>; AMPLIFIER_COUNT],
     pub flows: [Option<u16>; FLOW_COUNT],
     pub fans: [Option<FanReading>; FAN_COUNT],
@@ -392,6 +401,9 @@ impl Readings {
         let temperature = |offset: usize| sensor(offset).map(|raw| raw as i16);
         Ok(Self {
             temperatures: std::array::from_fn(|n| temperature(TEMPERATURE_START + 2 * n)),
+            software_sensors: std::array::from_fn(|n| temperature(SOFTWARE_SENSOR_START + 2 * n)),
+            virtual_sensors: std::array::from_fn(|n| temperature(VIRTUAL_SENSOR_START + 2 * n)),
+            aquabus_sensors: std::array::from_fn(|n| temperature(AQUABUS_SENSOR_START + 2 * n)),
             amplifiers: std::array::from_fn(|n| temperature(AMPLIFIER_START + 2 * n)),
             flows: std::array::from_fn(|n| sensor(FLOW_START + 2 * n)),
             fans: std::array::from_fn(|n| {
@@ -420,14 +432,17 @@ impl Readings {
         put(FIRMWARE_OFFSET, firmware);
         put(HARDWARE_OFFSET, hardware);
         let sensor = |value: Option<u16>| value.unwrap_or(NO_SENSOR);
-        for (n, value) in self.temperatures.iter().enumerate() {
-            put(
-                TEMPERATURE_START + 2 * n,
-                sensor(value.map(|raw| raw as u16)),
-            );
-        }
-        for (n, value) in self.amplifiers.iter().enumerate() {
-            put(AMPLIFIER_START + 2 * n, sensor(value.map(|raw| raw as u16)));
+        let temperatures = [
+            (TEMPERATURE_START, &self.temperatures[..]),
+            (SOFTWARE_SENSOR_START, &self.software_sensors[..]),
+            (VIRTUAL_SENSOR_START, &self.virtual_sensors[..]),
+            (AQUABUS_SENSOR_START, &self.aquabus_sensors[..]),
+            (AMPLIFIER_START, &self.amplifiers[..]),
+        ];
+        for (start, values) in temperatures {
+            for (n, value) in values.iter().enumerate() {
+                put(start + 2 * n, sensor(value.map(|raw| raw as u16)));
+            }
         }
         for (n, value) in self.flows.iter().enumerate() {
             put(FLOW_START + 2 * n, sensor(*value));
