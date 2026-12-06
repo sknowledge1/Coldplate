@@ -671,15 +671,23 @@ fn speed(output: u8, value: &str, force: bool, unrecorded: bool) -> CommandResul
 
     let (mut device, report) = open(Access::ReadWrite)?;
     before_write_notice(device.path(), DriverPwm::Presets)?;
-    if let Ok(settings) = Settings::from_report(&report)
-        && settings.regulates_speed(index) == Ok(true)
-    {
-        // i18n: printed by coldplatectl before it sends a speed; {0} is an output's number
-        let note = trf(
-            "output{0} regulates speed (mode byte 0x01). What the speed command does on such an output is not known.",
-            &[&output],
-        );
-        print(&format!("{note}\n"))?;
+    if let Ok(settings) = Settings::from_report(&report) {
+        if settings.regulates_speed(index) == Ok(true) {
+            // i18n: printed by coldplatectl before it sends a speed; {0} is an output's number
+            let note = trf(
+                "output{0} regulates speed (mode byte 0x01). What the speed command does on such an output is not known.",
+                &[&output],
+            );
+            print(&format!("{note}\n"))?;
+        }
+        if speed == FanSpeed::Hundredths(0) && settings.mode(index) == Ok(OutputMode::Pwm) {
+            // i18n: printed by coldplatectl before it sends 0 %; {0} is an output's number
+            let note = trf(
+                "output{0} is in PWM mode (mode byte 0x02). At 0 % an aquaero is reported to switch off the output's 12 V supply: a fan powered from the output stops. A pump powered elsewhere keeps its power; what its PWM signal then reads is not known.",
+                &[&output],
+            );
+            print(&format!("{note}\n"))?;
+        }
     }
     device
         .set_speed(index, speed, STATUS_TIMEOUT)

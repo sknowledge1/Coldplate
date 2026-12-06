@@ -9493,6 +9493,11 @@ msgstr ""
 msgid "output{0} holds mode byte {1}, which Coldplate does not know (it knows 0x00, 0x01 and 0x02)"
 msgstr ""
 
+#. printed by coldplatectl before it sends 0 %; {0} is an output's number
+#: crates/coldplatectl/src/aquaero.rs
+msgid "output{0} is in PWM mode (mode byte 0x02). At 0 % an aquaero is reported to switch off the output's 12 V supply: a fan powered from the output stops. A pump powered elsewhere keeps its power; what its PWM signal then reads is not known."
+msgstr ""
+
 #. error reason; {0} is the output's number
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "output{0} regulates speed (mode byte 0x01), and Coldplate knows no mode byte for PWM with speed regulation. Choose power control for it on the aquaero first"

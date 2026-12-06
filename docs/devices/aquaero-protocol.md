@@ -134,6 +134,10 @@ and 2. aquacontrol writes the whole byte: `0x02` for PWM, `0x00` for DC.
 | aquaero 5 | 4 only | hwmon (docs and code) |
 | aquaero 6 | 1 to 4 | hwmon |
 
+| Output in PWM mode (`0x02`) at 0 % | Source |
+|---|---|
+| The output's 12 V supply is switched off. A fan powered from the output stops. A pump powered elsewhere keeps its power; what its PWM signal then reads is not known | **reported**: hwmon PR 39, which cites the manual; in hwmon's aquaero 6 captures in `re-docs/aquaero/`, fan 2 is in PWM mode on preset 2 at 0 % with minimum power 0, and its status record is all zero; PWM fans 1 and 3 read about 12.1 V |
+
 ## Controllers and presets
 
 | Fact | Source |
@@ -190,7 +194,7 @@ speed lasts after a restart or power loss is **open**.
 | `coldplatectl aquaero dump` | prints reports `0x01` and `0x0B` as hex, each line with its offset, the serial number set to zero. Only reads |
 | `coldplatectl aquaero set output1=pwm` | writes report `0x0B` and then `0x06` |
 | `coldplatectl aquaero set --no-save output1=pwm` | writes report `0x0B` only, then reads back and checks as `set` does |
-| `coldplatectl aquaero speed --unrecorded 1 60` | sends the speed command for outputs 1 to 4; `auto` gives an output back. It says so when the output regulates speed |
+| `coldplatectl aquaero speed --unrecorded 1 60` | sends the speed command for outputs 1 to 4; `auto` gives an output back. It says so when the output regulates speed, and what is reported for 0 % on an output in PWM mode |
 | the service | reads report `0x01` as `status` does, from the aquaero with the lowest serial number among those with a node on interface 2, and offers each slot as a computer value (`host/aquaero/flow5`). It takes no lock and never writes |
 
 | `set` and `speed` refuse when | Why |
