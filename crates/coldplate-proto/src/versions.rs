@@ -13,11 +13,11 @@ pub struct Known {
 
 pub const OCTO: Known = Known {
     tested: &[1021],
-    reported: &[1020],
+    reported: &[1019, 1020],
 };
 pub const QUADRO: Known = Known {
     tested: &[],
-    reported: &[1028, 1033, 1034],
+    reported: &[1028, 1032, 1033, 1034],
 };
 pub const D5_NEXT: Known = Known {
     tested: &[],
@@ -29,7 +29,7 @@ pub const HIGH_FLOW_NEXT: Known = Known {
 };
 pub const FARBWERK_360: Known = Known {
     tested: &[],
-    reported: &[1025],
+    reported: &[1022, 1025],
 };
 pub const AQUAERO: Known = Known {
     tested: &[2009],

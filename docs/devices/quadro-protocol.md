@@ -15,7 +15,7 @@ manufacturer's own program for the device.
 | [quadroctl](https://github.com/TimSC/quadroctl) | BSD-3-Clause | 1033 | report layout notes |
 | [aquacomputer-quadro-control](https://github.com/leoratte/aquacomputer-quadro-control) | GPL-3.0 | 1028 | settings layout; a factory settings capture |
 | [liquidctl](https://github.com/liquidctl/liquidctl) | GPL-3.0-or-later | not stated | status report length |
-| kernel driver `aquacomputer_d5next` and its [out-of-tree repository](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon) | GPL-2.0-or-later | 1028 | limits; captures of each report |
+| kernel driver `aquacomputer_d5next` and its [out-of-tree repository](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon) | GPL-2.0-or-later | 1028, 1032 | limits; captures of each report |
 
 | Evidence | Meaning |
 |---|---|
@@ -55,7 +55,7 @@ firmware:
 |---|---|---|
 | 165 | not known | open-aqua expects this many |
 | 188 | 1028 | kernel repository capture |
-| 220 | 1033, 1034 | aquacontrol, quadroctl, acm-quadro, liquidctl; Coldplate's issue #142 reached `0xDB` on 1034 (**seen**) |
+| 220 | 1032, 1033, 1034 | the kernel repository's example report in `re-docs/PROTOCOLS.md` (1032); aquacontrol, quadroctl, acm-quadro, liquidctl; Coldplate's issue #142 reached `0xDB` on 1034 (**seen**) |
 
 Coldplate takes any report from 161 bytes (`0xA1`) on, the end of fan 4's
 speed. The kernel driver does the same. Fields past the end are left out.

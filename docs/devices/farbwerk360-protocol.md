@@ -8,6 +8,7 @@ is established. USB ID `0c70:f010`. Coldplate has not yet seen a farbwerk
 |---|---|---|---|
 | [aquacontrol](https://github.com/raffaele-90/aquacontrol) | `2299824` | most facts | says it was tested on a farbwerk 360 with **firmware 1025**; worked out its facts from the USB traffic of the Windows software |
 | [open-aqua](https://github.com/lamba92/open-aqua) | `ac7ca99` | the status report | has not tried a farbwerk 360 either |
+| [aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon), the kernel driver's own repository | `9ae7fd5` | an example status report in `re-docs/PROTOCOLS.md`: 182 bytes, firmware 1022 | the report itself; how it was taken is not stated |
 
 "The Windows software" is the manufacturer's own program for the device.
 
