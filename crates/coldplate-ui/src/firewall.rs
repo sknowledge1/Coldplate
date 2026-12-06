@@ -9,7 +9,7 @@ use zbus::blocking::{Connection, Proxy};
 use zbus::proxy::MethodFlags;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
-use crate::access::Refused;
+use crate::access::{self, Refused};
 
 const NAME: &str = "org.fedoraproject.FirewallD1";
 const PATH: &str = "/org/fedoraproject/FirewallD1";
@@ -19,8 +19,6 @@ const CONFIG: &str = "org.fedoraproject.FirewallD1.config";
 const CONFIG_ZONE: &str = "org.fedoraproject.FirewallD1.config.zone";
 const ROUTES: &str = "/proc/net/route";
 const UFW: &str = "/etc/ufw/ufw.conf";
-const PROMPT_CLOSED: i32 = 126;
-const NOT_ALLOWED: i32 = 127;
 
 static UFW_OPENED: AtomicU32 = AtomicU32::new(0);
 
@@ -126,7 +124,7 @@ pub fn look(port: u16) -> Firewall {
 fn refusal(error: &zbus::Error) -> Refused {
     let said = error.to_string();
     if said.contains("NotAuthorized") || said.contains("NOT_AUTHORIZED") {
-        Refused::PromptClosed
+        Refused::NotAllowed
     } else {
         Refused::Failed(said)
     }
@@ -175,21 +173,9 @@ fn open_ufw(port: u16) -> Result<(), Refused> {
             io::ErrorKind::NotFound => Refused::NoPkexec,
             _ => Refused::Failed(error.to_string()),
         })?;
-    match output.status.code() {
-        Some(0) => {
-            UFW_OPENED.store(u32::from(port), Ordering::Relaxed);
-            Ok(())
-        }
-        Some(PROMPT_CLOSED | NOT_ALLOWED) => Err(Refused::PromptClosed),
-        _ => {
-            let said = String::from_utf8_lossy(&output.stderr);
-            let said = said.lines().rev().find(|line| !line.trim().is_empty());
-            Err(Refused::Failed(said.map_or_else(
-                || output.status.to_string(),
-                |line| line.trim().to_string(),
-            )))
-        }
-    }
+    access::outcome(&output)?;
+    UFW_OPENED.store(u32::from(port), Ordering::Relaxed);
+    Ok(())
 }
 
 pub fn open(port: u16) -> Result<(), Refused> {

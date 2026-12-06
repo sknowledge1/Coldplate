@@ -113,8 +113,8 @@ impl Controller {
                 let note = match outcome {
                     // i18n: {0} is the number of a network port
                     Ok(()) => trf("TCP port {0} is open in the firewall now.", &[&port]),
-                    Err(Refused::PromptClosed) => {
-                        tr("The password prompt was closed. Nothing was changed.")
+                    Err(Refused::NotAllowed) => {
+                        tr("The password prompt was closed, or the password was refused. Nothing was changed.")
                     }
                     Err(Refused::NoPkexec) => {
                         // i18n: {0} is a command to type
