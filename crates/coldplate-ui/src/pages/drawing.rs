@@ -5,6 +5,7 @@ use super::palette::Colour;
 const LINE: f32 = 1.33;
 const CHARACTER: f32 = 0.52;
 pub const DEPTH: usize = 32;
+const FAR: f32 = 100_000.0;
 
 fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
@@ -87,8 +88,22 @@ pub enum Paint {
 
 impl Paint {
     fn settle(&mut self) {
-        if let Self::ByValue { rules, .. } = self {
-            rules.retain(|(condition, _)| condition.than.is_finite());
+        let within = super::model::within;
+        match self {
+            Self::Solid(_) => {}
+            Self::Gradient { from, to, stops } => {
+                *from = (
+                    within(from.0, -FAR, FAR, 0.0),
+                    within(from.1, -FAR, FAR, 0.0),
+                );
+                *to = (within(to.0, -FAR, FAR, 1.0), within(to.1, -FAR, FAR, 1.0));
+                for (position, _) in stops {
+                    *position = within(*position, 0.0, 1.0, 0.0);
+                }
+            }
+            Self::ByValue { rules, .. } => {
+                rules.retain(|(condition, _)| condition.than.is_finite());
+            }
         }
     }
 
@@ -235,12 +250,11 @@ pub struct Node {
 }
 
 impl Node {
-    pub fn settle(&mut self) -> bool {
-        self.settle_at(1)
+    pub fn settle_to(&mut self, depth: usize) -> bool {
+        self.settle_at(1, depth)
     }
 
-    fn settle_at(&mut self, level: usize) -> bool {
-        const FAR: f32 = 100_000.0;
+    fn settle_at(&mut self, level: usize, depth: usize) -> bool {
         let within = super::model::within;
         self.width = self.width.map(|width| within(width, 0.0, FAR, 0.0));
         self.height = self.height.map(|height| within(height, 0.0, FAR, 0.0));
@@ -261,6 +275,18 @@ impl Node {
                     colour.settle();
                 }
             }
+            Kind::Grid { rows, columns } => {
+                for track in rows.iter_mut().chain(columns.iter_mut()) {
+                    *track = match *track {
+                        Track::Auto => Track::Auto,
+                        Track::Share(share) => Track::Share(within(share, 0.0, FAR, 1.0)),
+                        Track::Pixels(pixels) if pixels.is_finite() => {
+                            Track::Pixels(pixels.clamp(0.0, FAR))
+                        }
+                        Track::Pixels(_) => Track::Share(1.0),
+                    };
+                }
+            }
             Kind::Polygon { points } => {
                 for (x, y) in points {
                     *x = within(*x, -1000.0, 1000.0, 0.0);
@@ -269,12 +295,12 @@ impl Node {
             }
             _ => {}
         }
-        let mut cut = level >= DEPTH && !self.children.is_empty();
+        let mut cut = level >= depth && !self.children.is_empty();
         if cut {
             self.children.clear();
         }
         for child in &mut self.children {
-            cut |= child.settle_at(level + 1);
+            cut |= child.settle_at(level + 1, depth);
         }
         cut
     }

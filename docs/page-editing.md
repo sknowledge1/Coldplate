@@ -82,8 +82,7 @@ covers nothing. On a full page it goes to (10, 10).
 
 ## Dials and rings
 
-Angles are whole degrees; decimals are rounded. An angle read from a page
-file or an older `pages.json` is brought into range.
+Angles are whole degrees; decimals are rounded.
 
 | | Needle gauge | Ring |
 | --- | --- | --- |
@@ -104,6 +103,10 @@ remembered. The starting page made for a new device does not have it. So a
 new installation opens blank until a page is chosen or given the switch.
 Pages kept by older versions lack it too. The page on the desktop comes back
 by itself either way.
+
+Each time Coldplate reads `pages.json`, it brings each page's grid size into
+range. It reads the elements' numbers as in a `ColdplateElement` entry (see
+[Page files](#page-files)), but a drawing there keeps all its levels.
 
 ## The order of the pages
 
@@ -159,7 +162,7 @@ has to be chosen again.
 | "Export Selected" | Writes only the selected elements, at their places on the page |
 | "Import Page" | Replaces the page's elements with the file's and takes the file's name and grid size |
 | "Import Items" | Adds the file's elements at their places in it; the page's name stays |
-| `.coldplate-page.json` | Older Coldplate exports, still read |
+| `.coldplate-page.json` | Older Coldplate exports, still read. Their numbers, a drawing's gradients and grid tracks included, are read as in a `ColdplateElement` entry |
 | Layout code | Coldplate takes a value's decimals from the format in its binding, or from `ConverterParameter` of its `MultiBinding`: 0 to 6, more taken as 6. Decimals it cannot read, a `DataTrigger` value of NaN or infinity, a `ContentTemplate` that leads back to itself, lies more than 8 templates deep or comes after the first 256 in one element's layout code, a `MultiBinding` with a converter other than `UnitConverter`, and other parts Coldplate leaves out are counted in the notice |
 | Depth | A drawing keeps at most 32 levels, and levels inside templates count. Deeper parts are left out and counted in the notice, from layout code, a `ColdplateElement` entry or a `.coldplate-page.json` |
 | Scale | One unit of the file is one logical pixel of the page, which grows with the desktop's scale. A page made at 200 % looks half as large unscaled; the notice after an import says so |
