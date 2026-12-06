@@ -65,6 +65,7 @@ Settings from the command line (`coldplatectl quadro`, `highflow`,
 | LEAKSHIELD | Pump speed and flow fed to it | 🧪 |
 | VISION, aquaero 4 | Recognised | 🧪 |
 | All of these, and others the kernel reads | Readings in the window, logs and exports | 🧪 |
+| Devices the kernel driver reads, but its chips `aquastreamxt`, `poweradjust3` and `highflow` | Temperatures below 0 °C from the mainline driver, in the window, logs and exports | 🧪 |
 | All devices | A copy of the settings kept before each change from `coldplatectl` | 🧪 |
 | All devices | `coldplatectl probe`, for a bug report | ✅ |
 | All devices | `coldplatectl record`, for a bug report | 🧪 |

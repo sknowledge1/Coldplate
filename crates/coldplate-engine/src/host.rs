@@ -42,6 +42,7 @@ enum Source {
         input: PathBuf,
         multiply: i64,
         divide: i64,
+        wraps_below_zero: bool,
     },
     Nvidia(u32, nvidia::Reading),
     ProcessorLoad {
@@ -302,6 +303,19 @@ const IN_OWN_UNITS: [(&str, &str, &str, Unit, i64, i64); 3] = [
     ),
 ];
 const ERRNO_AS_U32: std::ops::RangeInclusive<i64> = (1 << 32) - 4095..=(1 << 32) - 1;
+const TEMPERATURES_READ_UNSIGNED: [&str; 9] = [
+    "d5next",
+    "farbwerk",
+    "farbwerk360",
+    "octo",
+    "quadro",
+    "highflownext",
+    "leakshield",
+    "aquaero",
+    "aquastreamultimate",
+];
+const TEMPERATURE_NO_VALUE: i64 = 327_680;
+const TEMPERATURE_WRAPPED: std::ops::RangeInclusive<i64> = 327_690..=655_350;
 
 fn text_of(path: &Path) -> Option<String> {
     let text = fs::read_to_string(path).ok()?;
@@ -1232,7 +1246,7 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
             text_of(&chip.join("device/model"))
                 .or_else(|| text_of(&chip.join("device/product_name")))
         };
-        let cooling = device_path
+        let aqua_computer_product = device_path
             .as_deref()
             .and_then(Path::file_name)
             .and_then(|device| device.to_str())
@@ -1240,7 +1254,11 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
             .filter(|(vendor, _)| {
                 u16::from_str_radix(vendor, 16) == Ok(coldplate_proto::devices::USB_VENDOR_ID)
             })
-            .and_then(|(_, product)| u16::from_str_radix(product, 16).ok())
+            .map(|(_, product)| product);
+        let temperatures_wrap =
+            aqua_computer_product.is_some() && TEMPERATURES_READ_UNSIGNED.contains(&name);
+        let cooling = aqua_computer_product
+            .and_then(|product| u16::from_str_radix(product, 16).ok())
             .and_then(coldplate_proto::devices::lookup)
             .map(|known| known.name.to_string());
         let (hardware, own) = match (group, &interface, module) {
@@ -1312,6 +1330,7 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                             input: input.clone(),
                             multiply,
                             divide,
+                            wraps_below_zero: false,
                         },
                         group,
                         drive: drive.clone(),
@@ -1336,6 +1355,7 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                             input,
                             multiply,
                             divide,
+                            wraps_below_zero: temperatures_wrap && kind == "temp",
                         }
                     },
                     group,
@@ -1808,8 +1828,9 @@ impl HostSensor {
                 input,
                 multiply,
                 divide,
+                wraps_below_zero,
             } => {
-                let raw: i64 = text
+                let mut raw: i64 = text
                     .trim()
                     .parse()
                     .map_err(|_| not_a_number(input.display()))?;
@@ -1819,6 +1840,17 @@ impl HostSensor {
                         input.display(),
                         (1 << 32) - raw
                     )));
+                }
+                if *wraps_below_zero {
+                    if [TEMPERATURE_NO_VALUE, -TEMPERATURE_NO_VALUE].contains(&raw) {
+                        return Err(io::Error::other(format!(
+                            "{} holds {raw}, the device's 0x8000: no reading",
+                            input.display()
+                        )));
+                    }
+                    if TEMPERATURE_WRAPPED.contains(&raw) {
+                        raw -= 655_360;
+                    }
                 }
                 Ok((raw * multiply + divide / 2).div_euclid(*divide))
             }
