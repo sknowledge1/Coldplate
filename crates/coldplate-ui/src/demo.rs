@@ -6,6 +6,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use coldplate_engine::aquaero::{self, Slot};
 use coldplate_engine::config::{Automation, Config};
 use coldplate_engine::effects::{Delivery, Doer, Errand, Mail, Message, Note};
 use coldplate_engine::host::{self, HostSensor};
@@ -21,6 +22,7 @@ use coldplate_ipc::{
     InputValue, LogSet, MailAccount, MqttAccount, OutputAction, Power, Press, ProblemKind, Request,
     SeenDevice, Unit, VirtualSensor,
 };
+use coldplate_proto::aquaero::{FanReading, Readings};
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::octo::{
     CONTROLLERS_PER_STRIP, CurvePoint, FIRST_STRIP_CHANNEL, Fan, FanMode, FanStatus, LedController,
@@ -363,10 +365,51 @@ pub struct Device {
     fans: [Spin; 8],
     uptime: u32,
     clock: Vec<HostSensor>,
+    aquaero_noise: Noise,
+    aquaero_drift: f32,
     folder: PathBuf,
 }
 
-fn host_sensors(clock: &[HostSensor]) -> Vec<HostSensorInfo> {
+fn aquaero_readings(drift: f32, noise: &mut Noise) -> Readings {
+    let mut wobble = |base: f32, spread: f32| base + drift * spread + noise.next() * spread * 0.2;
+    let fan = |rpm: f32, power_centipercent, voltage_centivolts, current_milliamps: f32, watts| {
+        Some(FanReading {
+            rpm: rpm as u16,
+            power_centipercent,
+            voltage_centivolts,
+            current_milliamps: current_milliamps as u16,
+            power_centiwatts: watts as u16,
+        })
+    };
+    let mut readings = Readings {
+        temperatures: [None; 8],
+        amplifiers: [None; 12],
+        flows: [None; 14],
+        fans: [None; 12],
+    };
+    readings.temperatures[0] = Some(wobble(2031.0, 30.0) as i16);
+    let warm = wobble(0.0, 20.0) as i16;
+    for (index, centidegrees) in [(0, 2211), (1, 2211), (2, 2091), (3, 2091), (6, 2760)] {
+        readings.amplifiers[index] = Some(centidegrees + warm);
+    }
+    readings.flows[0] = Some(wobble(271.0, 6.0) as u16);
+    readings.flows[1] = Some(0);
+    readings.flows[4] = Some(wobble(234.0, 5.0) as u16);
+    let first = wobble(475.0, 12.0);
+    let seventh = wobble(642.0, 15.0);
+    readings.fans[0] = fan(wobble(1586.0, 25.0), 7500, 904, first, first * 0.904);
+    readings.fans[1] = fan(wobble(922.0, 15.0), 4800, 577, 0.0, 0.0);
+    readings.fans[2] = fan(wobble(1978.0, 30.0), 3000, 1183, 0.0, 0.0);
+    readings.fans[3] = fan(wobble(1947.0, 30.0), 3000, 1184, 0.0, 0.0);
+    readings.fans[6] = fan(wobble(1105.0, 20.0), 6800, 817, seventh, seventh * 0.817);
+    readings
+}
+
+fn aquaero_layout() -> Vec<Slot> {
+    aquaero::present(&aquaero_readings(0.0, &mut Noise(1)))
+}
+
+fn host_sensors(clock: &[HostSensor], aquaero: &[Slot]) -> Vec<HostSensorInfo> {
     [
         ("demo/cpu", "CPU", Unit::Celsius),
         ("demo/gpu", "Graphics card", Unit::Celsius),
@@ -386,22 +429,26 @@ fn host_sensors(clock: &[HostSensor]) -> Vec<HostSensorInfo> {
         unit: Unit::Gigabyte,
         folder: vec![tr("Drives"), "NVMe SSD".into()],
     }])
+    .chain(aquaero.iter().map(|&slot| aquaero::info(slot)))
     .chain(host_sensor_infos(clock))
     .collect()
 }
 
 fn other_devices() -> Vec<SeenDevice> {
-    let product = coldplate_proto::leakshield::USB_PRODUCT_ID;
-    vec![SeenDevice {
+    let seen = |product: u16, serial: &str| SeenDevice {
         product,
         name: coldplate_proto::devices::shown_name(product, ""),
         kind: coldplate_proto::devices::lookup(product)
             .map_or_else(String::new, |known| tr(known.kind)),
-        serial: "00000-00002".into(),
+        serial: serial.into(),
         supported: false,
         kernel_driver: true,
         unreachable: false,
-    }]
+    };
+    vec![
+        seen(coldplate_proto::leakshield::USB_PRODUCT_ID, "00000-00002"),
+        seen(coldplate_proto::aquaero::USB_PRODUCT_ID, "00000-00003"),
+    ]
 }
 
 const FACTORY_LED_RECORDS: [&str; CONTROLLERS_PER_STRIP] = [
@@ -661,11 +708,16 @@ impl Device {
         });
         let mut hardware = hardware();
         let clock = host::time_sensors();
+        let aquaero = if config.service.monitor.aquaero {
+            aquaero_layout()
+        } else {
+            Vec::new()
+        };
         let mut session = Session::new(
             config,
             Some(folder.join("config").join("engine.toml")),
             Folders::apart(&folder.join("config"), &folder.join("data"), &folder),
-            host_sensors(&clock),
+            host_sensors(&clock, &aquaero),
             Box::new(Quiet::default()),
         );
         session
@@ -691,6 +743,8 @@ impl Device {
             fans: [Spin::default(); 8],
             uptime: 0,
             clock,
+            aquaero_noise: Noise(0x5A17_C0DE),
+            aquaero_drift: 0.0,
             folder,
         };
         let end = now();
@@ -845,7 +899,34 @@ impl Device {
         self.step(time, clock)
     }
 
+    fn aquaero(&mut self) -> Vec<Option<i64>> {
+        if !self.session.monitor().aquaero {
+            return Vec::new();
+        }
+        let noise = &mut self.aquaero_noise;
+        self.aquaero_drift =
+            (self.aquaero_drift + noise.next() * 0.2 - self.aquaero_drift * 0.05).clamp(-1.0, 1.0);
+        let made_up = aquaero_readings(self.aquaero_drift, noise);
+        let readings = Readings::from_report(&made_up.to_report(2009, 6000))
+            .expect("the made-up aquaero report reads back");
+        aquaero_layout()
+            .into_iter()
+            .map(|slot| aquaero::hundredths(&readings, slot))
+            .collect()
+    }
+
     fn step(&mut self, time: u64, clock: Vec<Option<i64>>) -> Vec<Event> {
+        let mut events = Vec::new();
+        if self.session.take_rediscover() {
+            let aquaero = if self.session.monitor().aquaero {
+                aquaero_layout()
+            } else {
+                Vec::new()
+            };
+            events = self
+                .session
+                .set_hardware(host_sensors(&self.clock, &aquaero));
+        }
         self.cpu =
             (self.cpu + self.noise.next() * 2.0 + (52.0 - self.cpu) * 0.05).clamp(30.0, 95.0);
         let mut host = vec![
@@ -854,11 +935,15 @@ impl Device {
             Some(3800),
             Some(5261),
         ];
+        host.extend(self.aquaero());
         host.extend(clock);
         let report = self.status().to_report();
-        self.session
-            .sample(time, Some(&report), host, Some(&mut self.hardware))
-            .expect("the made-up device answers")
+        events.extend(
+            self.session
+                .sample(time, Some(&report), host, Some(&mut self.hardware))
+                .expect("the made-up device answers"),
+        );
+        events
     }
 }
 

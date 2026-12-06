@@ -134,14 +134,60 @@ pub struct Aquaero {
     hid: Hidraw,
 }
 
+fn reachable() -> io::Result<Vec<hidraw::Found>> {
+    Ok(hidraw::nodes(USB_VENDOR_ID)?
+        .into_iter()
+        .filter(|found| {
+            found.product_id == USB_PRODUCT_ID
+                && interface_number(&found.usb_interface) == Some(USB_INTERFACE)
+                && found.node.is_some()
+        })
+        .collect())
+}
+
+fn read_status_report(hid: &mut Hidraw, timeout: Duration) -> Result<Vec<u8>, Error> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(Error::NoStatus);
+        }
+        match hid.read_input_report(left)? {
+            Some(report) if report.first() == Some(&STATUS_REPORT_ID) => return Ok(report),
+            Some(_) => {}
+            None => return Err(Error::NoStatus),
+        }
+    }
+}
+
+pub struct AquaeroListener {
+    hid: Hidraw,
+}
+
+impl AquaeroListener {
+    pub fn find() -> io::Result<Option<(PathBuf, String)>> {
+        Ok(reachable()?
+            .into_iter()
+            .filter_map(|found| Some((found.serial, found.node?)))
+            .min()
+            .map(|(serial, node)| (node, serial)))
+    }
+
+    pub fn open(path: impl Into<PathBuf>) -> io::Result<Self> {
+        Ok(Self {
+            hid: Hidraw::open_read_only(path)?,
+        })
+    }
+
+    pub fn read_status_report(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
+        read_status_report(&mut self.hid, timeout)
+    }
+}
+
 impl Aquaero {
     pub fn find() -> io::Result<Vec<PathBuf>> {
-        Ok(hidraw::nodes(USB_VENDOR_ID)?
+        Ok(reachable()?
             .into_iter()
-            .filter(|found| {
-                found.product_id == USB_PRODUCT_ID
-                    && interface_number(&found.usb_interface) == Some(USB_INTERFACE)
-            })
             .filter_map(|found| found.node)
             .collect())
     }
@@ -177,18 +223,7 @@ impl Aquaero {
     }
 
     pub fn read_status_report(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
-        let deadline = Instant::now() + timeout;
-        loop {
-            let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() {
-                return Err(Error::NoStatus);
-            }
-            match self.hid.read_input_report(left)? {
-                Some(report) if report.first() == Some(&STATUS_REPORT_ID) => return Ok(report),
-                Some(_) => {}
-                None => return Err(Error::NoStatus),
-            }
-        }
+        read_status_report(&mut self.hid, timeout)
     }
 
     pub fn read_settings_report(&self) -> io::Result<Vec<u8>> {

@@ -182,6 +182,7 @@ speed lasts after a restart or power loss is **open**.
 | `coldplatectl aquaero set output1=pwm` | writes report `0x0B` and then `0x06` |
 | `coldplatectl aquaero set --no-save output1=pwm` | writes report `0x0B` only, then reads back and checks as `set` does |
 | `coldplatectl aquaero speed --unrecorded 1 60` | sends the speed command for outputs 1 to 4; `auto` gives an output back. It says so when the output regulates speed |
+| the service | reads report `0x01` as `status` does, from the aquaero with the lowest serial number, and offers each slot as a computer value (`host/aquaero/flow5`). It takes no lock and never writes |
 
 | `set` and `speed` refuse when | Why |
 |---|---|

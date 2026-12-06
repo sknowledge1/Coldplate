@@ -406,6 +406,46 @@ impl Readings {
             }),
         })
     }
+
+    pub fn to_report(&self, firmware: u16, hardware: u16) -> Vec<u8> {
+        let mut report = vec![0u8; READINGS_STATUS_LEN];
+        report[0] = STATUS_REPORT_ID;
+        let mut put = |offset: usize, word: u16| {
+            report[offset..offset + 2].copy_from_slice(&word.to_be_bytes());
+        };
+        put(STRUCTURE_OFFSET, STRUCTURE_VERSION);
+        put(FIRMWARE_OFFSET, firmware);
+        put(HARDWARE_OFFSET, hardware);
+        let sensor = |value: Option<u16>| value.unwrap_or(NO_SENSOR);
+        for (n, value) in self.temperatures.iter().enumerate() {
+            put(
+                TEMPERATURE_START + 2 * n,
+                sensor(value.map(|raw| raw as u16)),
+            );
+        }
+        for (n, value) in self.amplifiers.iter().enumerate() {
+            put(AMPLIFIER_START + 2 * n, sensor(value.map(|raw| raw as u16)));
+        }
+        for (n, value) in self.flows.iter().enumerate() {
+            put(FLOW_START + 2 * n, sensor(*value));
+        }
+        for (n, fan) in self.fans.iter().enumerate() {
+            let record = FAN_RECORD_START + FAN_RECORD_LEN * n;
+            let fan = fan.unwrap_or(FanReading {
+                rpm: NO_FAN,
+                power_centipercent: 10_000,
+                voltage_centivolts: 0,
+                current_milliamps: 0,
+                power_centiwatts: 0,
+            });
+            put(record, fan.rpm);
+            put(record + 2, fan.power_centipercent);
+            put(record + 4, fan.voltage_centivolts);
+            put(record + 6, fan.current_milliamps);
+            put(record + 8, fan.power_centiwatts);
+        }
+        report
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -986,6 +1026,21 @@ mod tests {
         fans[3] = fan(1947, 3000, 1184, 0, 0);
         fans[6] = fan(1105, 6800, 817, 642, 524);
         assert_eq!(readings.fans, fans);
+
+        let written = readings.to_report(2009, 6000);
+        assert_eq!(Readings::from_report(&written), Ok(readings));
+        assert_eq!(
+            Status::from_report(&written),
+            Ok(Status {
+                structure: 1200,
+                firmware: 2009,
+                hardware: 6000
+            })
+        );
+        let unchanged = |range: std::ops::Range<usize>| written[range.clone()] == report[range];
+        assert!(unchanged(0x65..0x75) && unchanged(0xBD..0xD5) && unchanged(0xF9..0x115));
+        assert_eq!(written[0x1AF..0x1B9], report[0x1AF..0x1B9]);
+        assert_eq!(written[0x1BB..0x1C5], report[0x1BB..0x1C5]);
 
         let mut longer = report.clone();
         longer.resize(903, 0);

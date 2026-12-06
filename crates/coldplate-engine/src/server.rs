@@ -24,6 +24,7 @@ use coldplate_proto::octo::{
 };
 use coldplate_proto::versions::{self, Listening, NotRunning};
 
+use crate::aquaero::Watch;
 use crate::audio::Capture;
 use crate::desktop::{self, Asked, Desktop};
 use crate::host::{HWMON_ROOT, HostSensor, Reader, Stalled};
@@ -493,6 +494,7 @@ pub struct Service {
     work_from: Instant,
     audio: Option<(Capture, Audio)>,
     audio_problem: Option<String>,
+    aquaero: Watch,
     work_begun: bool,
     discover: Box<dyn Fn(coldplate_ipc::Monitor) -> Vec<HostSensor>>,
     released: Box<dyn FnMut() -> Option<String>>,
@@ -582,6 +584,7 @@ impl Service {
             work_from: now,
             audio: None,
             audio_problem: None,
+            aquaero: Watch::default(),
             work_begun: false,
             discover: Box::new(crate::host::discover_all),
             released: Box::new(|| None),
@@ -1233,12 +1236,33 @@ impl Service {
             self.host
                 .extend(crate::host::audio_sensors(audio, &capture.levels));
         }
+        if let Some((latest, slots)) = self.aquaero.listed() {
+            self.host
+                .extend(crate::host::aquaero_sensors(&latest, &slots));
+        }
         self.reader.set(&self.host);
         let found = host_sensor_infos(&self.host);
         if tell || found != before {
             let events = self.session.set_hardware(found);
             self.hub.broadcast(&events);
         }
+    }
+
+    fn list_aquaero(&mut self) {
+        self.host.retain(|sensor| !crate::host::is_aquaero(sensor));
+        if let Some((latest, slots)) = self.aquaero.listed() {
+            self.host
+                .extend(crate::host::aquaero_sensors(&latest, &slots));
+        }
+        self.reader.set(&self.host);
+        let events = self.session.set_hardware(host_sensor_infos(&self.host));
+        self.hub.broadcast(&events);
+    }
+
+    fn follow_aquaero(&mut self) -> bool {
+        let wanted = self.session.monitor().aquaero
+            && self.session.sees(coldplate_proto::aquaero::USB_PRODUCT_ID);
+        self.aquaero.look(wanted)
     }
 
     fn handle(&mut self, command: Command) {
@@ -1303,6 +1327,7 @@ impl Service {
             Command::Sleep(Sleep::Woke) => {
                 self.session.woke();
                 crate::nvidia::forget();
+                self.aquaero.woke();
                 self.rediscover_due = true;
             }
             Command::Desktop(asked) => self.asked(asked),
@@ -1349,6 +1374,9 @@ impl Service {
             let events = self.session.set_seen(seen_devices());
             self.hub.broadcast(&events);
             self.note_aquaero();
+            if self.follow_aquaero() {
+                self.list_aquaero();
+            }
             let layout = crate::host::hwmon_layout(Path::new(HWMON_ROOT));
             if layout != self.hwmon_layout {
                 self.hwmon_layout = layout;
@@ -1360,6 +1388,7 @@ impl Service {
         let work_begins = !std::mem::replace(&mut self.work_begun, true);
         if self.session.take_rediscover() || work_begins {
             self.follow_audio();
+            self.follow_aquaero();
             self.rediscover_due = false;
             self.rediscover(!work_begins);
         } else if std::mem::take(&mut self.rediscover_due) {
@@ -1379,6 +1408,13 @@ impl Service {
                     .note(&trf("The audio analysis cannot listen: {0}", &[&problem]));
                 self.audio_problem = Some(problem);
             }
+        }
+        let (grown, problem) = self.aquaero.check(now);
+        if let Some(problem) = problem {
+            self.session.note(&problem);
+        }
+        if grown {
+            self.list_aquaero();
         }
         let Some(port) = &mut self.port else {
             let _ = self.session.tick(None, now);

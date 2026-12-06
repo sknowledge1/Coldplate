@@ -542,7 +542,9 @@ impl Controller {
                     value: self.value_text(info, self.reading(&info.id)).into(),
                     logged: logged.contains(&info.id),
                     exported: exported.contains(&info.id),
-                    fan: info.id.starts_with("octo/fan") && info.id.ends_with("/speed"),
+                    fan: (info.id.starts_with("octo/fan")
+                        || info.id.starts_with("host/aquaero/fan"))
+                        && info.id.ends_with("/speed"),
                     ..ValueRow::default()
                 });
             }

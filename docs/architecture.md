@@ -15,8 +15,9 @@ flowchart LR
 thread owns it (`crates/coldplate-engine/src/server.rs`) and does
 everything in order, so requests never interleave on the wire. Its work
 with the device is in `session.rs`, written against the `Port` trait so
-tests and the demo can use a stand-in. Only reading the data logs back runs
-on another thread, so a long read never holds up sampling.
+tests and the demo can use a stand-in. Reading the data logs back and
+listening to an aquaero run on threads of their own, so neither holds up
+sampling. Neither writes to a device.
 
 Once a second the service takes a *sample*: the device's status report plus
 one value per sensor of the computer. It keeps fifteen minutes of samples
@@ -425,8 +426,10 @@ survive a change of the correction factor.
 
 Messages (`crates/coldplate-ipc`) carry device reports as hexadecimal text,
 decoded on each side by `coldplate-proto`, so every layout has one
-definition. A setting change names the setting as `coldplatectl get` prints
-it and gives the device's integer, so nothing is rounded. Every request
+definition. An aquaero's status report is the exception: the service
+decodes it into computer values such as `host/aquaero/flow5`. A setting
+change names the setting as `coldplatectl get` prints it and gives the
+device's integer, so nothing is rounded. Every request
 except `subscribe` gets exactly one `done` or `failed`, after the events it
 caused.
 
@@ -440,7 +443,7 @@ them from a sample.
 
 ## What the computer measures
 
-`crates/coldplate-engine/src/host.rs`, in seven groups switched on the
+`crates/coldplate-engine/src/host.rs`, in eight groups switched on the
 Service page, taking effect at once:
 
 | Group | Values |
@@ -452,6 +455,7 @@ Service page, taking effect at once:
 | Drives (off by default) | file system fill; temperatures, read every second like every chip. Such a read can keep some hard disks from going to sleep (the kernel's `Documentation/hwmon/drivetemp.rst`) |
 | Network (off by default) | per interface: speed and data each way since up, link utilization, card chip temperature |
 | Power supplies (off by default) | chips such as `corsairpsu`, batteries |
+| aquaero (follows Mainboard in older settings) | an aquaero's own temperatures, flows and fans, read over USB |
 | Always there | local and UTC time, Unix time, uptime, and the active global profile (-1 for none). Under Coldplate: seconds since the service started (`coldplate/running`) and since the computer woke, else since the start (`coldplate/awake`); 1 while the OCTO is open, else 0 (`coldplate/device`) |
 
 | Topic | How |
@@ -465,6 +469,7 @@ Service page, taking effect at once:
 | NVIDIA cards | through NVIDIA's library `libnvidia-ml.so.1` (`nvidia.rs`), on a thread of its own. It loads the library, keeps the cards' handles and reads what each sample asks for. Without the library there are no NVIDIA values, and nothing else waits. Without cards, the library is let go and loaded again when the cards are next found. A reading once found for a card stays listed. Finding the cards waits at most 0.5 s, and at most 10 s at the service's start and for `coldplated sensors`; cards found later are listed then. A sample waits for the readings as for the chips. A card taking over 0.5 s, in a reading or while found, is left out like a chip. Waking from sleep drops the stored values. With the Graphics group off, the library is let go |
 | Chips coming and going | `/sys/class/hwmon` is compared every 5 s. A change that holds for 5 s, a renamed chip, or waking from sleep finds the chips again |
 | OCTOs | the readings of the OCTO Coldplate has open are left out, matched by its `hidraw` node; another OCTO's show |
+| An aquaero's own readings | its status report `0x01`, read on a thread of its own (`aquaero.rs`) from USB interface 2. It opens the node read-only, takes no lock and sends nothing. Of several aquaeros, the one with the lowest serial number is read. Only an 871-byte report with structure 1200 is decoded. Another report, an open error or a lost node gives one event log line per problem. A failed listener starts again after 5 s, doubling up to 5 minutes. A slot is listed once it has held a value, until the aquaero goes. An empty slot or a reading older than 10 s counts as missing. Waking from sleep drops the reading. Its folder is "aquaero, read by Coldplate"; the kernel driver's readings of it are not affected |
 | Wi-Fi utilization | from the bit rate the kernel last sent with (`crates/coldplate-engine/src/wifi.rs`, nl80211, as `iw dev <if> link` shows it). An unplugged cable has no speed and no utilization |
 | Power supplies in a configuration without that group | read with the mainboard's chips |
 | Samples | hundredths of the unit as 64-bit numbers, as Unix time in hundredths does not fit 32 bits. Lists show one decimal; counts, the time and the uptime none |

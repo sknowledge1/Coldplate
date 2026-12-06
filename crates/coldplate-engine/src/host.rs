@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use coldplate_ipc::i18n::{tr, tr_static, trc, trf};
 use coldplate_ipc::{AUDIO_BANDS, Audio, Monitor, Unit};
 
+use crate::aquaero::{Latest, Slot};
 use crate::audio::{Levels, Part};
 use crate::nvidia;
 
@@ -71,6 +72,7 @@ enum Source {
         previous: Cell<Option<(u64, Instant)>>,
     },
     Audio(Arc<Levels>, Part),
+    Aquaero(Latest, Slot),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,6 +118,7 @@ enum Group {
     PowerSupplies,
     Time,
     Audio,
+    Aquaero,
 }
 
 fn group_of(chip: &str, device: Option<&Path>) -> Group {
@@ -160,6 +163,7 @@ fn wanted(group: Group, monitor: Monitor) -> bool {
         Group::Network => monitor.network,
         Group::Boards => monitor.boards,
         Group::PowerSupplies => monitor.power_supplies,
+        Group::Aquaero => monitor.aquaero,
         Group::Time | Group::Audio => true,
     }
 }
@@ -180,6 +184,7 @@ fn group_folder(group: Group) -> String {
         Group::Time => tr("Time"),
         // i18n: a folder of values: what the audio analysis finds in what the computer plays
         Group::Audio => tr("Audio"),
+        Group::Aquaero => crate::aquaero::folder_name(),
     }
 }
 
@@ -227,6 +232,29 @@ pub fn audio_sensors(audio: &Audio, levels: &Arc<Levels>) -> Vec<HostSensor> {
         ));
     }
     sensors
+}
+
+pub fn aquaero_sensors(latest: &Latest, slots: &[Slot]) -> Vec<HostSensor> {
+    slots
+        .iter()
+        .map(|&slot| {
+            let info = crate::aquaero::info(slot);
+            HostSensor {
+                id: info.id,
+                name: info.name,
+                unit: info.unit,
+                folder: info.folder,
+                source: Source::Aquaero(Arc::clone(latest), slot),
+                group: Group::Aquaero,
+                drive: None,
+                hwmon: None,
+            }
+        })
+        .collect()
+}
+
+pub fn is_aquaero(sensor: &HostSensor) -> bool {
+    sensor.group == Group::Aquaero
 }
 
 const HWMON_KINDS: [(&str, Unit, i64, i64); 6] = [
@@ -1892,6 +1920,11 @@ impl HostSensor {
                     .read(*part)
                     .ok_or_else(|| io::Error::other("nothing has been heard yet"))?;
                 (percent * 100.0).round() as i64
+            }
+            Source::Aquaero(latest, slot) => {
+                crate::aquaero::fresh(latest, *slot).ok_or_else(|| {
+                    io::Error::other("the aquaero sent no reading of it in the last 10 s")
+                })?
             }
         };
         Ok(hundredths)

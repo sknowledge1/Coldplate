@@ -1480,6 +1480,11 @@ msgstr ""
 msgid "Coldplate asks first when an alarm change, an import or a switch on the Profiles page would make the signal output act at once. A device profile that a global profile loads, or that is put back, is written all the same, and the event log names the alarms. Coldplate goes by the readings of now, not those at the next start. Try a new alarm with the cable off the mainboard first."
 msgstr ""
 
+#. a line of the event log; {0} says what went wrong
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Coldplate cannot read the aquaero's own sensors and fans: {0}. The kernel driver's readings of it are not affected."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Coldplate cannot send the sound or the screen this effect follows, so it does not set it up."
 msgstr ""
@@ -2717,6 +2722,11 @@ msgstr ""
 msgid "Fan Setup"
 msgstr ""
 
+#. a value an aquaero measures; {0} is the number of its fan amplifier
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Fan amplifier temperature {0}"
+msgstr ""
+
 #. printed by coldplatectl aquaero status; {0} is the slot's number, {1} a temperature such as 22.11
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Fan amplifier temperature {0}: {1} °C"
@@ -2756,6 +2766,31 @@ msgstr ""
 #. what a fan output is called while it has no name
 #: crates/coldplate-engine/src/session.rs
 msgid "Fan {0}"
+msgstr ""
+
+#. a value an aquaero measures; {0} is the number of its fan
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Fan {0} current"
+msgstr ""
+
+#. a value an aquaero measures, in percent; {0} is the number of its fan
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Fan {0} output"
+msgstr ""
+
+#. a value an aquaero measures, in watts; {0} is the number of its fan
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Fan {0} power consumption"
+msgstr ""
+
+#. a value an aquaero measures; {0} is the number of its fan
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Fan {0} speed"
+msgstr ""
+
+#. a value an aquaero measures; {0} is the number of its fan
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Fan {0} voltage"
 msgstr ""
 
 #. printed by coldplatectl aquaero status; {0} is the fan's number, then its speed, output in %, voltage, current and power, such as 741, 38.32, 4.51, 0.232 and 1.04
@@ -2901,6 +2936,11 @@ msgstr ""
 #. the flow the computer last sent to the LEAKSHIELD
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Flow received"
+msgstr ""
+
+#. a value an aquaero measures; {0} is the number of its flow slot
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Flow {0}"
 msgstr ""
 
 #. printed by coldplatectl aquaero status; {0} is the flow's number, {1} a flow such as 26.3, {2} the same in tenths, such as 263
@@ -6832,6 +6872,11 @@ msgstr ""
 msgid "Temperature in {}"
 msgstr ""
 
+#. a value an aquaero measures; {0} is the number of its temperature input
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Temperature input {0}"
+msgstr ""
+
 #. printed by coldplatectl aquaero status; {0} is the input's number, {1} a temperature such as 21.67
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Temperature input {0}: {1} °C"
@@ -8999,6 +9044,11 @@ msgstr ""
 msgid "aquaero on {0}"
 msgstr ""
 
+#. a switch on the Service page; aquaero is a device's name, kept as it is
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "aquaero over USB: its own sensors and fans"
+msgstr ""
+
 #. coldplatectl highflow restore, after a byte that differs; HighFlowNext is the name of another project and stays as it is
 #: crates/coldplatectl/src/highflow.rs
 msgid "bit 0: automatic power offset compensation in standby, from HighFlowNext's notes"
@@ -9440,6 +9490,12 @@ msgstr ""
 #. a unit to choose for a value: a number with decimals and no unit
 #: crates/coldplate-ipc/src/lib.rs
 msgid "rational number"
+msgstr ""
+
+#. why the aquaero's own sensors cannot be read; {0} is a device file such as
+#. /dev/hidraw3, {1} the system's error message
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "reading {0} failed: {1}"
 msgstr ""
 
 #. printed by coldplatectl after an output's mode byte
@@ -10198,6 +10254,11 @@ msgstr ""
 #. printed by coldplatectl; {0} is the model such as "aquaero 6", {1} and {2} are version numbers
 #: crates/coldplatectl/src/aquaero.rs
 msgid "{0}, firmware {1}, structure version {2}"
+msgstr ""
+
+#. a folder of values; {0} is a device's name, aquaero, kept as it is
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "{0}, read by Coldplate"
 msgstr ""
 
 #. printed by coldplatectl before a change; {0} says what the device showed
