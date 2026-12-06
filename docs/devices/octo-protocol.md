@@ -18,6 +18,7 @@ software" is the manufacturer's own program for the device.
 | [aqdctl](https://github.com/detrophy/aqdctl) | an OCTO with firmware 1020 |
 | [open-aqua](https://github.com/lamba92/open-aqua) | |
 | [aquacontrol](https://github.com/raffaele-90/aquacontrol) | a farbwerk 360 |
+| [aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon), the kernel driver's own repository | an OCTO with firmware 1019: one status and one settings report in [`re-docs/PROTOCOLS.md`](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/re-docs/PROTOCOLS.md). Both decode with this page's layout, and the settings checksum `0xAB59` matches. The author's own OCTO in [PR 95](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/95) |
 
 All multi-byte numbers are big-endian. Offsets count from the report ID byte.
 
@@ -54,7 +55,7 @@ restarts.
 | `0x03` | 4 | serial number, two 16-bit halves printed `AAAAA-BBBBB` (**seen**: as the Windows software's System page shows it) |
 | `0x07` | 2 | 1000 (**seen**); the hardware revision is **assumed**: the only value read, next to serial number and firmware |
 | `0x0D` | 2 | firmware version |
-| `0x0F` | 2 | the checksum (last two bytes) of a saved copy of the settings, not of those in force: a write's checksum shows here only after the next save (**seen**: 578 of 583 recorded writes, 0.02 to 1.04 s after the save; the other five had no save after them, repeated the saved settings, came within 2 s of a save, or had been replaced by a second write). Status and settings reports read from Linux within 0.1 s of each other disagreed four times, two of them after Coldplate's first write tests on 2026-11-14 (`0x19CF` here, settings `0x32E3`). A write without a save changes it too: it then holds the checksum of the settings in force before that write (**seen** on 2026-12-03, firmware 1021, for each of a row of unsaved writes; a save after them set it to the checksum in force). So a changed value does not mean that something saved. Whether a write stores the settings before it is **open**: only a power cut would tell. The exact rule is **open** |
+| `0x0F` | 2 | the checksum (last two bytes) of a saved copy of the settings, not of those in force: a write's checksum shows here only after the next save (**seen**: 578 of 583 recorded writes, 0.02 to 1.04 s after the save; the other five had no save after them, repeated the saved settings, came within 2 s of a save, or had been replaced by a second write). Status and settings reports read from Linux within 0.1 s of each other disagreed four times, two of them after Coldplate's first write tests on 2026-11-14 (`0x19CF` here, settings `0x32E3`). A write without a save changes it too: it then holds the checksum of the settings in force before that write (**seen** on 2026-12-03, firmware 1021, for each of a row of unsaved writes; a save after them set it to the checksum in force). So a changed value does not mean that something saved. Whether a write stores the settings before it is **open**: only a power cut would tell. The exact rule is **open**. The kernel driver repository's status report from firmware 1019 reads `0x0000` here (**reported**). Whether firmware 1019 or 1020 fills it after a save is **open**: that report may come from before any save |
 | `0x14` | 4 | time since the device started, 0.1 s (**seen**: 185.9 s three minutes after a cold boot) |
 | `0x18` | 4 | number of device starts (**seen**: rose with each start of the computer) |
 | `0x1C` | 4 | seconds run in all (**assumed**: its value, about 52.6 million s, and a rise of 7204 s over 9267 s that held a half-hour power cut), in steps of 1200 s (**seen**: rises by exactly 1200 each time the time since the start passes a multiple of 1200 s) |
@@ -63,7 +64,7 @@ restarts.
 | `0x75` | 2 | supply voltage, 0.01 V (**seen**: 12.17 V while the fans reported 12.17 V) |
 | `0x77` | 2 | current of all fans, mA (**seen**: the sum of the fans' currents in 87 % of recorded reports, 1 to 4 mA off in the rest) |
 | `0x79` | 2 | electrical power of all fans, 0.01 W (**seen**: the sum of the fans' powers in 86 %, 1 to 4 off in the rest). The maker's product page allows at most 100 W for all fans together and 25 W per fan output; the System and fan pages name these limits |
-| `0x7B` | 2 | flow (**assumed**: the one word left before the first fan, 0 in every report while the Windows software showed 0.0 l/h). The unit 0.1 l/h is not confirmed here: no flow sensor is fitted, so only 0 was read. open-aqua reads it so, and the kernel driver shows it as `fan9_input` "Flow speed [dL/h]", as sent (**reported**) |
+| `0x7B` | 2 | flow (**assumed**: the one word left before the first fan, 0 in every report while the Windows software showed 0.0 l/h). The unit 0.1 l/h is not confirmed here: no flow sensor is fitted, so only 0 was read. open-aqua reads it so, and the kernel driver shows it as `fan9_input` "Flow speed [dL/h]", as sent (**reported**). The author of the kernel driver's PR 95 compared what that driver shows from here with the Windows software on their own OCTO; no numbers were posted (**reported**) |
 | fan base | 13 each | fans 1 to 8 at `0x7D 0x8A 0x97 0xA4 0xB1 0xBE 0xCB 0xD8` |
 | fan base + 0, 2, 4, 6, 8 | 2 each | output power 0.01 %, voltage 0.01 V, current mA, electrical power 0.01 W, speed rpm |
 | fan base + 10 | 2 | torque, 0.01 Ncm: electrical power over angular speed, worked out by the device (**seen**: the Windows software's chart showed 0.330 Ncm for 33; power / (rpm x 2π / 60) matched 154,285 of 155,904 recorded readings) |
@@ -574,3 +575,4 @@ Stated as each project states it; neither has been checked here yet.
 - what the 48 bytes of the sound packet `0x0A` hold
 - the brightness a strip reports with a scale laid over it
 - how the backup file's hash is computed
+- a status report from firmware 1019 or 1020 taken after a save, to show what `0x0F` holds there
