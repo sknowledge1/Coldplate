@@ -249,6 +249,14 @@ fn status() -> CommandResult {
         "Flow:                  {}",
         reading(status.flow_decilitres_per_hour.map(tenths), "l/h")
     )?;
+    if let Some(second) = status
+        .second_flow_decilitres_per_hour
+        .filter(|&second| Some(second) != status.flow_decilitres_per_hour)
+    {
+        // i18n: printed by coldplatectl highflow status, under the flow, only when the report's second flow value differs from it; {0} is a flow such as 120.5. 0x53 stays as it is
+        let line = trf("Second flow value (0x53): {0} l/h", &[&tenths(second)]);
+        writeln!(text, "{line}")?;
+    }
     writeln!(
         text,
         "Internal temperature:  {}",

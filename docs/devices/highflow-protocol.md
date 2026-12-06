@@ -11,6 +11,7 @@ manufacturer's own program for the device.
 | [HighFlowNext](https://github.com/Bergmann89/HighFlowNext) (commit `c50dc59`, MIT; `doc/SPECIFICATION` and four settings reports read from a device, `tests/assets`) | facts marked "HighFlowNext" |
 | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (commit `9e2d677`, MPL-2.0, `HighFlowNext.cs`) | the alarm byte of the status report |
 | [aquapx](https://github.com/hirparak/aquapx) (commit `5810f1e`, `re/PROTOCOL.md`) | where the LED records lie |
+| [aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon) ([issue 8](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/8), PRs [34](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/34) and [36](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/36)) | names of flow values in the status report, marked "d5next-hwmon". Names only: no report with flow corrections set was posted |
 
 | Evidence | Meaning |
 |---|---|
@@ -63,8 +64,8 @@ its value where aqdctl compared the two over eleven reports in a row
 |---|---|---|---|
 | `0x03` | 4 | serial number, two 16-bit halves printed `AAAAA-BBBBB` | |
 | `0x0D` | 2 | firmware version (1017) | |
-| `0x51` | 2 | flow, 0.1 l/h | `fan1_input` |
-| `0x53` | 2 | flow again; equal to `0x51` in every report. Perhaps before the calibration (**open**: all corrections were 0) | |
+| `0x51` | 2 | flow, 0.1 l/h. d5next-hwmon: FlowWithoutUserCompensation (issue 8), "raw data from the sensors" (PR 36) | `fan1_input` |
+| `0x53` | 2 | flow again, 0.1 l/h. d5next-hwmon: Flow (issue 8). Equal to `0x51` in every aqdctl report, with all corrections 0. Equal in PR 34's dump too, whose author set no calibration. Which of the two carries the flow corrections is **open**. `coldplatectl highflow status` shows `0x53` only when it differs | |
 | `0x55` | 2 | internal temperature, 0.01 °C, signed, offset `0x02B` included | `temp1_input` |
 | `0x57` | 2 | external temperature, the same, offset `0x02D` included; `0x7FFF` without a sensor | `temp2_input` (no data) |
 | `0x59` | 2 | water quality, 0.01 %: (0 % point − conductivity) / (0 % point − 100 % point), the points from the settings. aqdctl predicted 85.48 % where the device said 85.49 % | `fan2_input` |
@@ -90,7 +91,8 @@ Not taken over by Coldplate (**reported**, *decoded* at best):
 | `0x18` | 4 bytes, 246: the number of starts, as on the OCTO |
 | `0x23` to `0x2E`, `0x49` | jittering, raw measurements perhaps; unknown |
 | `0x2F` to `0x3E` | eight times `0x7FFF`, perhaps software sensors 1 to 8 |
-| `0x4B`, `0x5D`, `0x7E` to `0x83` | unknown |
+| `0x47`, `0x4B`, `0x4F` | d5next-hwmon: FlowRaw, FlowCalibration, SensorDiff (issue 8). The next name after FlowRaw starts at `0x4B`, so `0x49` may belong to it |
+| `0x5D`, `0x7E` to `0x83` | unknown |
 | `0x94` to `0x9B` | internal and external temperature, 5 V and USB 5 V again, offsets `0x02B` and `0x02D` included |
 
 ## Settings report `0x03`
@@ -355,6 +357,7 @@ prints, never the files: a dump holds the serial number.
 | standby while Linux runs | with no Coldplate command running, watch whether the display or the built-in LEDs go off, as `coldplatectl highflow get system` says they do in standby. Note `power/control` and `power/runtime_status` of the USB device in sysfs, and whether the kernel driver is loaded. Only then `coldplatectl probe --seconds 10`: do status reports keep coming? | reads | whether the device goes to standby while Linux runs. With the factory flags it then watches no alarm |
 | the alarm byte `0x74` | while the device raises an alarm by itself, `coldplatectl highflow status` and `coldplatectl probe --seconds 5`; again once it has ended | reads | what `0x74` holds, and whether another byte keeps the alarms raised at least once since the start, as on the OCTO |
 | the power sign | `coldplatectl highflow status` with the external sensor colder than the internal one | reads | whether `0x5B` goes below 0 |
+| the flow corrections | on a device whose flow corrections are not all 0, as `coldplatectl highflow get correction` shows them: `coldplatectl highflow status` and `coldplatectl probe --seconds 5`, with the flow on the device's display | reads | whether `0x51` or `0x53` carries the corrections |
 | one setting changed in the Windows software: an alarm limit, an LED data source, the automatic power offset compensation, an unknown switch | `coldplatectl highflow dump` into a private folder, the change, then `coldplatectl highflow restore <folder>/feature-03.bin` without `--apply` | reads | the places of the limits, of `0x290`, `0x297` and `0x298`, and of the unknown bytes and bits |
 | a firmware other than 1017 | `coldplatectl probe --seconds 10` and `coldplatectl highflow get` | reads | the status length, and whether the settings layout holds |
 | the kernel's values | the `sensors` block beside `coldplatectl highflow status`, with and without the external sensor | reads | the kernel column above, on a current kernel |

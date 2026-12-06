@@ -6128,6 +6128,11 @@ msgstr ""
 msgid "Second colour mode"
 msgstr ""
 
+#. printed by coldplatectl highflow status, under the flow, only when the report's second flow value differs from it; {0} is a flow such as 120.5. 0x53 stays as it is
+#: crates/coldplatectl/src/highflow.rs
+msgid "Second flow value (0x53): {0} l/h"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages.rs
 msgctxt "font weight"
 msgid "Semibold"
