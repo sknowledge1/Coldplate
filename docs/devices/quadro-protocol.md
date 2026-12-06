@@ -2,8 +2,8 @@
 
 How the QUADRO fan controller talks over USB, and how well each fact is
 established. USB ID `0c70:f00d`. Coldplate has read one QUADRO, firmware
-1034, in Coldplate's issue #142, and written to none. The other facts come
-from the projects below, or are carried over from the OCTO
+1034, in Coldplate's issues #142 and #144, and written to none. The other
+facts come from the projects below, or are carried over from the OCTO
 ([octo-protocol.md](octo-protocol.md)). "The Windows software" is the
 manufacturer's own program for the device.
 
@@ -72,7 +72,7 @@ speed, like the in-tree kernel driver. Fields past the end are left out.
 | `0x5C` + n | 1 | unit of software sensor n |
 | `0x6C` | 2 | 12 V supply, 0.01 V |
 | `0x6E` | 2 | flow, 0.1 l/h (confirmed, issue #8). The kernel driver shows it as `fan5_input` "Flow speed [dL/h]", as sent |
-| `0x70` + 13n | 2 each | fan n (0..3): output power 0.01 %, voltage 0.01 V, current mA, electrical power 0.01 W, speed rpm, at +0, 2, 4, 6, 8 (confirmed, issue #8). On 1034 they matched the aquaero's readings of the same fans, Coldplate's issues #142 and #144 (**seen**) |
+| `0x70` + 13n | 2 each | fan n (0..3): output power 0.01 %, voltage 0.01 V, current mA, electrical power 0.01 W, speed rpm, at +0, 2, 4, 6, 8 (confirmed, issue #8). On 1034, in one probe, they matched the aquaero's readings of the same fans ([aquaero](aquaero-protocol.md#devices-on-aquabus)), Coldplate's issue #144 (**seen**) |
 | `0x70` + 13n + 12 | 1 | flags |
 | `0xA4` + 8n | 8 | 220 bytes only. Controller n: input offset 0.01 K, output offset 0.01 %, scale ×1000, controller output 0.01 %. |
 | `0xA4` + 2n | 2 | 188 bytes only. The kernel repository's notes call it `pwm[4]`. Its capture holds 2580, 5500, 2580, 2580; only fan 2's output power, 5500, matches. Meaning **open** |
@@ -161,6 +161,7 @@ were written and read back.
 | 1028 | output report | not reported | leoratte |
 | 1033 | feature report | yes, power-up count 220 → 221 | aquacontrol |
 | 1034 | output report | yes | acm-quadro |
+| 1034 | its report descriptor gives `0x02` only as an 11-byte output report, besides input `0x01` (220 bytes) and feature `0x03` (961) and `0x08` (1013) | not known | issue #144 (**seen**) |
 | not stated | feature report, at once after each settings write | not reported | kernel driver, `aqc_send_ctrl_data` |
 
 Without the save a QUADRO may change nothing visible. In aquacontrol's

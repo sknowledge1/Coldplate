@@ -62,7 +62,8 @@ Settings from the command line (`coldplatectl quadro`, `highflow`,
 | aquaero | Model, firmware, and whether each output runs PWM or DC | ✅ aquaero 6 PRO, firmware 2009 and 2104 |
 | aquaero | Temperatures, flows and fans; each output's limits and controller; settings bytes `0x03` to `0x06` | 🧪 |
 | aquaero | Software, virtual and aquabus sensors in `status` | 🧪 |
-| aquaero | Its own temperatures, flows and fans in the window, read by the service; its page shows them or says why they are missing | 🧪 |
+| aquaero | Its own temperatures, flows and fans in the window, read by the service | ✅ aquaero 6 PRO, firmware 2104, Coldplate 0.5.0 in the Flatpak |
+| aquaero | Its page says why readings are missing | 🧪 |
 | aquaero | Switching an output between PWM and DC; setting an output's power | 🧪 |
 | aquaero | Read with the kernel driver unloaded, through Linux's generic HID driver | 🧪 |
 | LEAKSHIELD | Readings: pressure, temperatures, reservoir | 🧪 |
