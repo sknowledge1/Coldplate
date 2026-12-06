@@ -1499,6 +1499,13 @@ msgstr ""
 msgid "Coldplate cannot send the sound or the screen this effect follows, so it does not set it up."
 msgstr ""
 
+#. coldplatectl restore of an OCTO; {n} is a count of bytes. input-01.bin is a file name and stays as it is
+#: crates/coldplatectl/src/main.rs
+msgid "Coldplate cannot tell that this file is this OCTO's own dump: no input-01.bin beside it holds the serial number the device reports. {n} byte Coldplate does not know differs."
+msgid_plural "Coldplate cannot tell that this file is this OCTO's own dump: no input-01.bin beside it holds the serial number the device reports. {n} bytes Coldplate does not know differ."
+msgstr[0] ""
+msgstr[1] ""
+
 #. coldplatectl quadro restore; {n} is a count of bytes. input-01.bin is a file name and stays as it is
 #: crates/coldplatectl/src/quadro.rs
 msgid "Coldplate cannot tell that this file is this QUADRO's own dump: no input-01.bin beside it holds the serial number the device reports. {n} byte Coldplate does not know differs."
@@ -3029,6 +3036,7 @@ msgstr ""
 
 #. coldplatectl restore without --apply, after the line that the file may not be the device's own dump. --apply and --unknown-bytes stay as they are
 #: crates/coldplatectl/src/highflow.rs
+#: crates/coldplatectl/src/main.rs
 #: crates/coldplatectl/src/quadro.rs
 msgid "For these bytes, --apply needs --unknown-bytes too."
 msgstr ""
@@ -5767,7 +5775,7 @@ msgstr ""
 msgid "Refresh every (s)"
 msgstr ""
 
-#. coldplatectl restore --apply of a QUADRO or high flow NEXT; follows the line that the file may not be the device's own dump. --unknown-bytes stays as it is
+#. coldplatectl restore --apply of an OCTO, QUADRO or high flow NEXT; follows the line that the file may not be the device's own dump. --unknown-bytes stays as it is
 #: crates/coldplatectl/src/main.rs
 msgid "Refused: nothing written. To write these bytes, add --unknown-bytes."
 msgstr ""

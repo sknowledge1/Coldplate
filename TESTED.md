@@ -33,6 +33,7 @@ What is not built yet, and what is left out on purpose:
 | A notice when another program changed the settings | ✅ |
 | A fan whose name holds "pump" stays marked as a pump | ✅ |
 | `coldplatectl` asks for `--force` before changing a pump | ✅ |
+| `coldplatectl restore --apply` asks for `--unknown-bytes` before writing bytes Coldplate does not know from a file that is not the device's own dump | 🧪 |
 | A fan output's settings copied into the other device profiles | 🧪 |
 | The flow sensor as a fan's controller source | 🧪 |
 | RGBpx lighting | 🧪 |

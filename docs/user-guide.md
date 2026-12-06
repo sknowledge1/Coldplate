@@ -353,6 +353,7 @@ coldplatectl service                      # exit 0: runs with the OCTO, 1: witho
 | `profile`, `input`, `hotkey` | Only through the service, as the window, the tray or a hotkey would. The pump marks do not apply to them |
 | `values`, `service` | Only read from the service, also while it has no device open |
 | For other programs | An automatic export in shared memory, or `coldplatectl values --json`. The socket's own messages may change between versions |
+| `restore --apply` | Needs `--unknown-bytes` when the file differs in bytes Coldplate does not know, unless it is the device's own dump: an `input-01.bin` beside it, as `dump` saves it, holds the serial number the device reports. Also through the service |
 
 Changes take effect at once. `set`, `name` and `restore` also keep them
 across power loss unless `--no-save` is given. While the service runs, it
@@ -362,7 +363,7 @@ refused. Stop the service to try a change without saving it. `feed`,
 
 | How `coldplatectl` writes | What it keeps first |
 |---|---|
-| Directly, with `set`, `name` or `restore`: to the OCTO with the service stopped, and to every other device | The settings or names report it read, in `before-write` in Coldplate's folder, a folder per device. The newest 20 of each stay. `restore` of the OCTO, QUADRO, high flow NEXT or farbwerk 360 takes a settings copy. On the QUADRO and high flow NEXT, a copy that differs in bytes Coldplate does not know also needs `--unknown-bytes`. A copy that cannot be written stops the change; `--no-keep` writes without one. |
+| Directly, with `set`, `name` or `restore`: to the OCTO with the service stopped, and to every other device | The settings or names report it read, in `before-write` in Coldplate's folder, a folder per device. The newest 20 of each stay. `restore` of the OCTO, QUADRO, high flow NEXT or farbwerk 360 takes a settings copy. A copy that cannot be written stops the change; `--no-keep` writes without one. |
 | Through the service | Nothing; the service keeps the profiles. |
 
 `set`, `restore --apply` and `override` leave alone the fans Coldplate
