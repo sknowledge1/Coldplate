@@ -24,7 +24,7 @@ use coldplate_proto::octo::{
 };
 use coldplate_proto::versions::{self, Listening, NotRunning};
 
-use crate::aquaero::Watch;
+use crate::aquaero::{self, Watch};
 use crate::audio::Capture;
 use crate::desktop::{self, Asked, Desktop};
 use crate::host::{HWMON_ROOT, HostSensor, Reader, Stalled};
@@ -495,6 +495,7 @@ pub struct Service {
     audio: Option<(Capture, Audio)>,
     audio_problem: Option<String>,
     aquaero: Watch,
+    aquaero_shown: aquaero::Shown,
     work_begun: bool,
     discover: Box<dyn Fn(coldplate_ipc::Monitor) -> Vec<HostSensor>>,
     released: Box<dyn FnMut() -> Option<String>>,
@@ -505,12 +506,17 @@ pub struct Service {
     notify: Notify,
 }
 
-fn seen_devices() -> Vec<SeenDevice> {
+fn seen_devices(aquaero: &Watch, aquaero_on: bool) -> Vec<SeenDevice> {
     hidraw::list(USB_VENDOR_ID)
         .unwrap_or_default()
         .into_iter()
         .map(|found| {
             let known = devices::lookup(found.product_id);
+            let reading = if found.product_id == coldplate_proto::aquaero::USB_PRODUCT_ID {
+                aquaero.state(&found.serial, aquaero_on).text()
+            } else {
+                String::new()
+            };
             SeenDevice {
                 product: found.product_id,
                 name: devices::shown_name(found.product_id, &found.name),
@@ -519,6 +525,7 @@ fn seen_devices() -> Vec<SeenDevice> {
                 supported: known.is_some_and(|known| known.support == devices::Support::Full),
                 kernel_driver: found.driver == "aquacomputer_d5next",
                 unreachable: found.node.is_none(),
+                reading,
             }
         })
         .collect()
@@ -585,6 +592,7 @@ impl Service {
             audio: None,
             audio_problem: None,
             aquaero: Watch::default(),
+            aquaero_shown: aquaero::Shown::default(),
             work_begun: false,
             discover: Box::new(crate::host::discover_all),
             released: Box::new(|| None),
@@ -1259,6 +1267,13 @@ impl Service {
         self.hub.broadcast(&events);
     }
 
+    fn tell_seen(&mut self) {
+        let on = self.session.monitor().aquaero;
+        self.aquaero_shown = self.aquaero.key(on);
+        let events = self.session.set_seen(seen_devices(&self.aquaero, on));
+        self.hub.broadcast(&events);
+    }
+
     fn follow_aquaero(&mut self) -> bool {
         let wanted = self.session.monitor().aquaero
             && self.session.sees(coldplate_proto::aquaero::USB_PRODUCT_ID);
@@ -1371,8 +1386,7 @@ impl Service {
         self.follow_web(now);
         if now >= self.next_look {
             self.next_look = now + LOOK_INTERVAL;
-            let events = self.session.set_seen(seen_devices());
-            self.hub.broadcast(&events);
+            self.tell_seen();
             self.note_aquaero();
             if self.follow_aquaero() {
                 self.list_aquaero();
@@ -1415,6 +1429,9 @@ impl Service {
         }
         if grown {
             self.list_aquaero();
+        }
+        if self.aquaero.key(self.session.monitor().aquaero) != self.aquaero_shown {
+            self.tell_seen();
         }
         let Some(port) = &mut self.port else {
             let _ = self.session.tick(None, now);

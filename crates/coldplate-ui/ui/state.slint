@@ -339,6 +339,8 @@ export struct OtherDevice {
     kernel-driver: bool,
     unreachable: bool,
     note: string,
+    readable: bool,
+    reading: string,
 }
 
 export global App {
@@ -346,6 +348,9 @@ export global App {
     in property <string> device-description;
     in property <[OtherDevice]> other-devices;
     in-out property <int> other-selected;
+    in property <[HostSensor]> other-readings;
+    in property <string> other-readings-where;
+    callback other-device-shown();
     in property <[int]> device-places: [-1];
     callback move-device(place: int, by: int);
     callback take-screenshot();

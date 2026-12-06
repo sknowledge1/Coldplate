@@ -117,6 +117,7 @@ struct Models {
     sensors: Rc<VecModel<SensorInfo>>,
     host: Rc<VecModel<HostSensor>>,
     host_offered: Rc<VecModel<HostSensor>>,
+    other_readings: Rc<VecModel<HostSensor>>,
     profiles: Rc<VecModel<ProfileInfo>>,
     alarm_states: Rc<VecModel<i32>>,
 }
@@ -195,7 +196,7 @@ pub struct Controller {
     rgbpx: rgbpx::Rgbpx,
     desktop: Option<Box<dyn Fn(Option<String>)>>,
     seen: Vec<coldplate_ipc::SeenDevice>,
-    other_page_waits: Option<crate::Page>,
+    other_page_waits: Option<(crate::Page, usize)>,
     device_problem: Option<(String, ProblemKind)>,
     changes_desktop: bool,
     tray_missing: bool,
@@ -256,6 +257,7 @@ impl Controller {
             sensors: Rc::default(),
             host: Rc::default(),
             host_offered: Rc::default(),
+            other_readings: Rc::default(),
             profiles: Rc::default(),
             alarm_states: Rc::default(),
         };
@@ -272,6 +274,9 @@ impl Controller {
         octo.set_sensors(ModelRc::from(models.sensors.clone()));
         octo.set_host_sensors(ModelRc::from(models.host.clone()));
         octo.set_host_sources(ModelRc::from(models.host_offered.clone()));
+        window
+            .global::<App>()
+            .set_other_readings(ModelRc::from(models.other_readings.clone()));
         octo.set_profiles(ModelRc::from(models.profiles.clone()));
         octo.set_alarm_states(ModelRc::from(models.alarm_states.clone()));
         let override_settings: Rc<VecModel<crate::PropRow>> = Rc::default();
@@ -627,6 +632,8 @@ impl Controller {
         connect!(c, app, on_move_device, |this, place, by| this
             .move_device(place, by));
         connect!(c, app, on_take_screenshot, |this| this.take_screenshot());
+        connect!(c, app, on_other_device_shown, |this| this
+            .refresh_other_readings());
         connect!(c, app, on_open_screenshots, |this| this
             .open_folder_of("screenshots"));
         connect!(c, play, on_set_service_setting, |this, key, value| this
@@ -1932,6 +1939,7 @@ impl Controller {
         self.refresh_rows();
         self.refresh_quick_view();
         self.refresh_elements();
+        self.refresh_other_readings();
     }
 
     fn refresh_history(&mut self) {
