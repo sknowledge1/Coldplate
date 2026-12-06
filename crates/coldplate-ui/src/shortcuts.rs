@@ -316,6 +316,7 @@ pub fn install(window: &slint::Window, heard: impl Fn(Heard) + 'static) {
             }
         });
         crate::taskbar::heard(window, event);
+        crate::clipboard::heard(window);
         note_input(event);
         let wanted = SCALE.with(Cell::get);
         let system = window

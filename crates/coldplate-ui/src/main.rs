@@ -6,6 +6,7 @@ mod bench;
 mod chart;
 mod choice;
 mod client;
+mod clipboard;
 mod controller;
 mod demo;
 mod desktop;
@@ -419,11 +420,9 @@ fn choose_renderer() -> Result<String, slint::PlatformError> {
     if let Ok(backend) = std::env::var("SLINT_BACKEND") {
         return Ok(backend);
     }
-    slint::BackendSelector::new()
-        .backend_name("winit".into())
-        .renderer_name(DEFAULT_RENDERER.into())
-        .with_winit_window_attributes_hook(activation::attributes)
-        .select()?;
+    let platform = clipboard::Platform::new(DEFAULT_RENDERER, activation::attributes)?;
+    slint::platform::set_platform(Box::new(platform))
+        .map_err(slint::PlatformError::SetPlatformError)?;
     Ok(format!("winit-{DEFAULT_RENDERER}"))
 }
 

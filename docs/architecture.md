@@ -165,6 +165,7 @@ and what is sent is in `docs/automation-behaviour.md`.
 | A second start of the window | `instance.rs` | handed to the first through a socket, which the first opens before it looks at the settings; the open window is shown |
 | A stop that also ends the AppImage's mount: the login entry's, a logout, a shutdown | `package::leave_mount` in `crates/coldplate-ipc/src/package.rs` | `coldplated run` copies itself to a folder of its own in `$XDG_RUNTIME_DIR/coldplate/`, runs the copy and deletes both. From the mount it would die of a bus error before it had finished. Where the copy cannot run, it says so and stays on the mount |
 | Minimise to tray | none | Wayland does not tell a program its window was minimised. Closing the window quits the window; the service and its tray icon go on |
+| The clipboard | `crates/coldplate-ui/src/clipboard.rs` | on Wayland, the data device and primary selection of the window's own connection. They work in the Flatpak too, where KWin hides the data-control protocol that Slint's own clipboard needs. On X11, Slint's own clipboard. It wraps Slint's winit backend, so `slint`, `slint-build`, `i-slint-core` and `i-slint-backend-winit` are pinned to one exact version and move together |
 
 **The tray menu.** The service builds it from the automation it holds and
 acts on a choice itself, as on the window's request. A menu cannot hold
