@@ -178,14 +178,16 @@ AppImage file. Otherwise it is the `coldplate` beside `coldplated`.
 `org.kde.StatusNotifierWatcher`, at subscription and on every change.
 Without one, Settings says so and a notice says so once. Where
 `XDG_CURRENT_DESKTOP` names GNOME, it names the GNOME extension to install.
-In the Flatpak the item owns no well-known name. KDE Plasma then finds it
-by the process and hides its own entry for the background app.
 
-**The stop button.** KDE Plasma and GNOME list a Flatpak without an open
-window as a background app. To stop it, they first call
-`org.freedesktop.Application` on the bus name of its application ID, then
-kill it. The service owns that name, or goes on without it when another
-process does. At `/io/github/sknowledge1/Coldplate` it serves:
+**The stop button.** GNOME lists a Flatpak without an open window as a
+background app, with a stop button. KDE Plasma does so only while the
+service shows no tray icon. In the Flatpak the tray item owns no
+well-known name, so Plasma finds it by the process and hides its own entry.
+"Quit Coldplate" in the tray menu then stops the service. A stop button
+first calls `org.freedesktop.Application` on the bus name of the
+application ID, then kills the app. The service owns that name, or goes
+on without it when another process does. At
+`/io/github/sknowledge1/Coldplate` it serves:
 
 | Method | Does |
 |---|---|
@@ -202,8 +204,7 @@ once (`Session::finish`).
 (`SetStatus`) what it is doing, at most 96 characters, whenever that
 changes. That is controlling the fans with the active global profile,
 waiting for the device, or holding back for another Coldplate. GNOME shows
-it under the app in its background apps, KDE Plasma as the subtitle of its
-entry.
+it under the app in its background apps.
 
 **Autostart.** A login entry (`~/.config/autostart`) starts the service,
 the window, or both. The service answers its socket at once but starts work

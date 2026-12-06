@@ -173,7 +173,7 @@ The window shows their kernel readings, but no settings pages yet.
 | Help → Open Project Page opens the browser from the AppImage and the Flatpak | 🧪 | |
 | The star note: days counted, shown once when calm, every close final | 🧪 | The look only, with `--demo-star-ask`; the trigger not run outside a test build |
 | The tray icon from the service: menu, "Open Coldplate" with the click's activation token, "Quit Coldplate" | 🧪 | D-Bus calls answered as meant on KDE Plasma, without the device; not tried from the packages |
-| Flatpak: the stop button of KDE Plasma's and GNOME's background apps stops the service cleanly; one tray icon on KDE Plasma; the status line | 🧪 | |
+| Flatpak: the stop button of GNOME's background apps stops the service cleanly, and the entry shows the status line; KDE Plasma shows only the service's tray icon, without its own background-app entry | 🧪 | |
 | GNOME without tray icons: the note in Settings and the notice | 🧪 | |
 | Tray icon asks for attention during a device alarm | ✅ | Its status over D-Bus on KDE Plasma; not looked at on screen |
 | Plasma colour scheme in "Follow the system", followed when it changes | ✅ | Breeze Dark, in a demo run |

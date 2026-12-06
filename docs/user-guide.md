@@ -250,7 +250,7 @@ The sandbox changes a few things:
 | Black or white icon | Goes to the open window's icon in the task bar, where the desktop lets programs choose it (KDE Plasma does). The application menu keeps the copper icon. A copy an older Flatpak put into `~/.local/share/icons/hicolor/scalable/apps` stays until removed by hand. |
 | Start at login | Both switches ask the desktop's background portal, which may ask you once. The desktop keeps one login entry, and Coldplate starts from it what is switched on. If the desktop says no or cannot be asked, the switch goes back off, with a note why. |
 | Old login entries | Older Flatpaks wrote entries into `~/.config/autostart`, which the Flatpak cannot see. Remove `io.github.sknowledge1.Coldplate.desktop` and `io.github.sknowledge1.Coldplate.Service.desktop` there by hand, then switch on again what should start. |
-| Background app | KDE Plasma and GNOME list it while its service runs without a window. Their stop button acts as "Quit Coldplate" does: it tells the device to keep its settings, notes it in the event log and closes the window. The entry shows what the service is doing, such as "Controlling the fans and pump · Profile: Normal". |
+| Background app | GNOME lists it while its service runs without a window. Its stop button acts as "Quit Coldplate" does: it tells the device to keep its settings, notes it in the event log and closes the window. The entry shows what the service is doing, such as "Controlling the fans and pump · Profile: Normal". KDE Plasma shows the tray icon instead, and lists the app only when there is none. |
 | Updates | See [Updates](#updates). |
 
 "Run a command", "Start a systemd unit", rules for a running program and
