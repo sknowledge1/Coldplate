@@ -29,7 +29,7 @@ pub const KNOWN: [Known; 14] = [
     // i18n: a kind of device
     known(0xf001, "aquaero", tr_later("fan controller")),
     // i18n: a kind of device
-    known(0xf003, "high flow USB", tr_later("flow sensor")),
+    known(0xf003, "high flow USB / MPS", tr_later("flow sensor")),
     // i18n: a kind of device
     known(0xf00a, "farbwerk", tr_later("RGB controller")),
     // i18n: a kind of device
