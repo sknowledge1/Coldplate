@@ -327,6 +327,25 @@ impl Followed {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shown {
+    serial: Option<String>,
+    state: State,
+    reached: BTreeSet<String>,
+    missing: bool,
+}
+
+impl Default for Shown {
+    fn default() -> Self {
+        Self {
+            serial: None,
+            state: State::Waiting,
+            reached: BTreeSet::new(),
+            missing: false,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Watch {
     followed: Option<Followed>,
@@ -439,13 +458,18 @@ impl Watch {
         }
     }
 
-    pub fn key(&self, on: bool) -> (Option<String>, State) {
+    pub fn key(&self, on: bool) -> Shown {
         let serial = self
             .followed
             .as_ref()
             .map(|followed| followed.serial.clone());
         let state = self.state(serial.as_deref().unwrap_or_default(), on);
-        (serial, state)
+        Shown {
+            serial,
+            state,
+            reached: self.reached.clone(),
+            missing: self.missing,
+        }
     }
 
     pub fn listed(&self) -> Option<(Latest, Vec<Slot>)> {

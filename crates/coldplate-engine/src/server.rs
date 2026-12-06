@@ -24,7 +24,7 @@ use coldplate_proto::octo::{
 };
 use coldplate_proto::versions::{self, Listening, NotRunning};
 
-use crate::aquaero::{State, Watch};
+use crate::aquaero::{self, Watch};
 use crate::audio::Capture;
 use crate::desktop::{self, Asked, Desktop};
 use crate::host::{HWMON_ROOT, HostSensor, Reader, Stalled};
@@ -495,7 +495,7 @@ pub struct Service {
     audio: Option<(Capture, Audio)>,
     audio_problem: Option<String>,
     aquaero: Watch,
-    aquaero_shown: (Option<String>, State),
+    aquaero_shown: aquaero::Shown,
     work_begun: bool,
     discover: Box<dyn Fn(coldplate_ipc::Monitor) -> Vec<HostSensor>>,
     released: Box<dyn FnMut() -> Option<String>>,
@@ -592,7 +592,7 @@ impl Service {
             audio: None,
             audio_problem: None,
             aquaero: Watch::default(),
-            aquaero_shown: (None, State::Waiting),
+            aquaero_shown: aquaero::Shown::default(),
             work_begun: false,
             discover: Box::new(crate::host::discover_all),
             released: Box::new(|| None),
