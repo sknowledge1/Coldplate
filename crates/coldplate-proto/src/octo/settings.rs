@@ -220,6 +220,11 @@ impl Settings {
         for setting in Setting::all() {
             match setting.layout() {
                 Layout::Bit8 { offset, mask } => known[offset] |= mask,
+                Layout::Bit16 { offset, mask, .. } => {
+                    let [high, low] = mask.to_be_bytes();
+                    known[offset] |= high;
+                    known[offset + 1] |= low;
+                }
                 layout => {
                     let (start, len) = layout.span();
                     known[start..start + len].fill(0xFF);
@@ -398,6 +403,23 @@ mod tests {
         let other_bit = with_bytes(setup, &[0x05]);
         assert!(device.differences(&other_bit).is_empty());
         assert_eq!(device.unexplained_differences(&other_bit), [setup]);
+    }
+
+    #[test]
+    fn a_change_in_an_led_or_alarm_bit_coldplate_does_not_know_is_listed() {
+        let device = with_bytes(0x305, &[0x00, 0x00]);
+        let strips_off = with_bytes(0x305, &[0x00, 0x02]);
+        assert!(device.unexplained_differences(&strips_off).is_empty());
+        let other_bits = with_bytes(0x305, &[0x01, 0x04]);
+        assert!(device.differences(&other_bits).is_empty());
+        assert_eq!(device.unexplained_differences(&other_bits), [0x305, 0x306]);
+
+        let device = with_bytes(0x650, &[0x00, 0x00]);
+        let all_alarms = with_bytes(0x650, &[0x1F, 0xFF]);
+        assert!(device.unexplained_differences(&all_alarms).is_empty());
+        let bit_13 = with_bytes(0x650, &[0x20, 0x00]);
+        assert!(device.differences(&bit_13).is_empty());
+        assert_eq!(device.unexplained_differences(&bit_13), [0x650]);
     }
 
     #[test]
