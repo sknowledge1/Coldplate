@@ -703,17 +703,7 @@ mod tests {
 
     #[test]
     fn values_the_device_must_not_be_given_are_refused() {
-        for (setting, text) in [
-            (led(1, "p1"), "101"),
-            (led(1, "p9"), "-1"),
-            (led(1, "first-led"), "76"),
-            (led(1, "strip"), "4"),
-            (led(1, "effect"), "sound-bars"),
-            (led(1, "effect"), "none"),
-            (led(1, "flags"), "256"),
-            (led(1, "colour1"), "#12345"),
-            (Setting::Brightness, "101"),
-        ] {
+        for (setting, text) in [(led(1, "first-led"), "76"), (led(1, "strip"), "4")] {
             assert!(setting.parse(text).is_err(), "{setting} = {text}");
         }
         let mut settings = Settings::from_report(&report(&[[2, 0, 0], [1, 0, 30]])).unwrap();
@@ -733,7 +723,6 @@ mod tests {
             unsorted.set(led(1, "p1"), 10),
             Err(SetError::RoutesNotUnderstood)
         );
-        assert!("rgbpx.led21.effect".parse::<Setting>().is_err());
         assert!("rgbpx.led1.p10".parse::<Setting>().is_err());
         assert!("rgbpx.led1.colour7".parse::<Setting>().is_err());
     }

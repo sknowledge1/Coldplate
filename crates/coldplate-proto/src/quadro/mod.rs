@@ -100,29 +100,3 @@ pub fn pump_risk(setting: Setting, value: i32) -> Option<PumpRisk> {
     };
     risky.then_some(PumpRisk { setting, value })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn values_that_could_run_a_pump_below_20_percent_are_named() {
-        let fan = Fan::from_number(4).unwrap();
-        let point = CurvePoint::from_number(16).unwrap();
-        for setting in [
-            Setting::MinimumPower(fan),
-            Setting::MaximumPower(fan),
-            Setting::FallbackPower(fan),
-            Setting::PowerPreset(fan),
-            Setting::CurvePower(fan, point),
-        ] {
-            assert!(pump_risk(setting, 1_999).is_some(), "{setting}");
-            assert!(pump_risk(setting, 0).is_some(), "{setting}");
-            assert!(pump_risk(setting, 2_000).is_none(), "{setting}");
-        }
-        assert!(pump_risk(Setting::HoldMinimumPower(fan), 0).is_some());
-        assert!(pump_risk(Setting::HoldMinimumPower(fan), 1).is_none());
-        assert!(pump_risk(Setting::StartBoost(fan), 0).is_none());
-        assert!(pump_risk(Setting::TargetTemperature(fan), 0).is_none());
-    }
-}

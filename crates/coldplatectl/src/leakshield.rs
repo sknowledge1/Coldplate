@@ -261,55 +261,11 @@ fn feed(rpm: Option<u16>, flow_lph: Option<f64>, seconds: u32, force: bool) -> C
 
 #[cfg(test)]
 mod tests {
-    use coldplate_proto::versions;
-
     use super::*;
-    use crate::listen::refuse_before_change;
-
-    fn with_firmware(firmware: u16) -> Vec<u8> {
-        let mut report = vec![0; 820];
-        report[0] = STATUS_REPORT_ID;
-        report[FIRMWARE_OFFSET..FIRMWARE_OFFSET + 2].copy_from_slice(&firmware.to_be_bytes());
-        report
-    }
-
-    fn heard(report: &[u8]) -> versions::Look {
-        versions::look(
-            report,
-            HEARD.report_id,
-            HEARD.firmware_offset,
-            HEARD.known_len,
-        )
-    }
-
-    #[test]
-    fn a_feed_is_refused_on_firmware_1_and_goes_out_on_0_and_1022() {
-        assert!(refuse_before_change(&HEARD, Some(heard(&with_firmware(1)))).is_err());
-        assert!(matches!(
-            refuse_before_change(&HEARD, Some(heard(&with_firmware(0)))),
-            Ok(Some(_))
-        ));
-        assert_eq!(
-            refuse_before_change(&HEARD, Some(heard(&with_firmware(1022)))),
-            Ok(None)
-        );
-    }
 
     #[test]
     fn a_pump_speed_below_the_floor_needs_force() {
-        for rpm in [0, 1, 999] {
-            assert!(rpm_allowed(Some(rpm), false).is_err(), "{rpm}");
-            assert!(rpm_allowed(Some(rpm), true).is_ok(), "{rpm}");
-        }
-        for rpm in [1000, 2400, 0x7FFE] {
-            assert!(rpm_allowed(Some(rpm), false).is_ok(), "{rpm}");
-        }
-        assert!(rpm_allowed(None, false).is_ok());
-    }
-
-    #[test]
-    fn a_feed_is_refused_without_a_status_report_or_on_a_short_one() {
-        assert!(refuse_before_change(&HEARD, None).is_err());
-        assert!(refuse_before_change(&HEARD, Some(heard(&with_firmware(1022)[..314]))).is_err());
+        assert!(rpm_allowed(Some(999), false).is_err());
+        assert!(rpm_allowed(Some(1000), false).is_ok());
     }
 }

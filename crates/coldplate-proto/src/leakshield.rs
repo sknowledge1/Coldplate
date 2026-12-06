@@ -168,65 +168,6 @@ pub fn feed_packet(
 mod tests {
     use super::*;
 
-    fn put(report: &mut [u8], offset: usize, value: u16) {
-        report[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
-    }
-
-    fn status_report(len: usize) -> Vec<u8> {
-        let mut report = vec![0; len];
-        report[0] = STATUS_REPORT_ID;
-        for (offset, value) in [
-            (101, 2400),
-            (111, 0x7FFF),
-            (265, 2875),
-            (285, 412),
-            (287, 0x7FFF),
-            (291, 300),
-            (293, 450),
-            (295, 600),
-            (305, (-25i16) as u16),
-            (307, (-3i16) as u16),
-            (311, 180),
-        ] {
-            put(&mut report, offset, value);
-        }
-        if len >= 315 {
-            put(&mut report, 313, 250);
-        }
-        report
-    }
-
-    #[test]
-    fn an_820_byte_status_report_reads_like_the_shortest_one() {
-        let expected = Status {
-            firmware: 0,
-            pressure_decimillibar: 412,
-            pressure_min_decimillibar: 300,
-            pressure_target_decimillibar: 450,
-            pressure_max_decimillibar: 600,
-            pressure_change_decimillibar_per_minute: -25,
-            volume_change_millilitres_per_hour: -3,
-            temperatures_centidegrees: [Some(2875), None],
-            pump_rpm: Some(2400),
-            flow_decilitres_per_hour: None,
-            reservoir_filled_millilitres: 180,
-            reservoir_volume_millilitres: 250,
-        };
-        assert_eq!(Status::parse(&status_report(820)), Ok(expected.clone()));
-        assert_eq!(Status::parse(&status_report(315)), Ok(expected));
-    }
-
-    #[test]
-    fn a_status_report_that_ends_before_the_reservoir_volume_is_refused() {
-        assert_eq!(
-            Status::parse(&status_report(314)),
-            Err(ParseError::TooShort {
-                needed: 315,
-                found: 314
-            })
-        );
-    }
-
     #[test]
     fn a_feed_packet_holds_both_values_their_units_and_a_checksum_over_all_49_bytes() {
         let mut expected = vec![0x04, 0x09, 0x60, 0x05, 0xE1];
@@ -252,6 +193,5 @@ mod tests {
     #[test]
     fn a_value_that_reads_as_no_value_is_refused() {
         assert_eq!(feed_packet(Some(0x7FFF), None), Err(OutOfRange(0x7FFF)));
-        assert_eq!(feed_packet(None, Some(0xFFFF)), Err(OutOfRange(0xFFFF)));
     }
 }

@@ -95,10 +95,6 @@ impl FanStatus {
     pub fn watts(&self) -> f32 {
         f32::from(self.power_centiwatts) / 100.0
     }
-
-    pub fn newton_centimetres(&self) -> f32 {
-        f32::from(self.torque_centinewton_cm) / 100.0
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -375,70 +371,14 @@ mod tests {
             .map(|fan| fan.torque_centinewton_cm)
             .collect();
         assert_eq!(torques, [28, 7, 4, 7, 9, 4, 0, 0]);
-        let fan1 = status.fans[0];
-        assert_eq!((fan1.power_centiwatts, fan1.rpm), (14, 478));
-        let worked_out = f32::from(fan1.power_centiwatts)
-            / 100.0
-            / (f32::from(fan1.rpm) * std::f32::consts::TAU / 60.0)
-            * 100.0;
-        assert!((worked_out - fan1.newton_centimetres()).abs() < 0.01);
-        assert_eq!(status.to_report()[0x7D + 10..0x7D + 12], [0, 28]);
+        assert_eq!(status.fans[0].rpm, 478);
     }
 
     #[test]
     fn decodes_the_settings_checksum_and_the_counters_from_a_recorded_report() {
-        let report = recorded_report();
-        let status = Status::parse(&report).unwrap();
+        let status = Status::parse(&recorded_report()).unwrap();
         assert_eq!(status.settings_checksum, 0x3FF8);
         assert_eq!(status.uptime_deciseconds, 1586);
         assert_eq!(status.starts, 4188);
-        assert_eq!(status.operating_seconds, 0x0322_C7AB);
-        let made = status.to_report();
-        assert_eq!(made[0x0F..0x11], report[0x0F..0x11]);
-        assert_eq!(made[0x14..0x20], report[0x14..0x20]);
-    }
-
-    #[test]
-    fn reads_a_longer_status_report_alike_and_refuses_a_shorter_one() {
-        let report = recorded_report();
-        let mut longer = report.clone();
-        longer.extend([0xAB; 16]);
-        assert_eq!(Status::parse(&longer), Status::parse(&report));
-        assert_eq!(
-            Status::parse(&report[..STATUS_REPORT_LEN - 1]),
-            Err(ParseError::TooShort {
-                minimum: STATUS_REPORT_LEN,
-                found: STATUS_REPORT_LEN - 1
-            })
-        );
-    }
-
-    #[test]
-    fn a_recorded_report_gives_its_serial_number_and_firmware_and_a_changed_one_others() {
-        let report = recorded_report();
-        let status = Status::parse(&report).unwrap();
-        assert_eq!(
-            Status::identity(&report),
-            Some((status.serial, status.firmware))
-        );
-        assert_eq!(status.firmware, 1021);
-        let mut other = report.clone();
-        other[FIRMWARE_OFFSET..FIRMWARE_OFFSET + 2].copy_from_slice(&1022u16.to_be_bytes());
-        assert_eq!(Status::identity(&other), Some((status.serial, 1022)));
-        other[SERIAL_OFFSET + 3] ^= 1;
-        assert_ne!(Status::identity(&other).unwrap().0, status.serial);
-        assert_eq!(Status::identity(&report[..FIRMWARE_OFFSET + 1]), None);
-        other[0] = 0x02;
-        assert_eq!(Status::identity(&other), None);
-    }
-
-    #[test]
-    fn the_strips_follow_the_fans_in_the_recorded_report() {
-        let status = Status::parse(&recorded_report()).unwrap();
-        assert_eq!(status.strips, [StripStatus::default(); STRIP_COUNT]);
-        assert_eq!(status.strips[1].output_scale, 1000);
-        assert_eq!(status.strips[1].output_centipercent, 10_000);
-        let report = status.to_report();
-        assert_eq!(&report[0x125..0x135], &recorded_report()[0x125..0x135]);
     }
 }

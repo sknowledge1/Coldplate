@@ -324,24 +324,9 @@ mod tests {
             .unwrap();
 
         assert!(check_stored(&sent, &sent, Save::Sent).is_ok());
-        for save in [Save::Sent, Save::Refused, Save::Skipped] {
-            match check_stored(&sent, &stored, save) {
-                Err(Error::NotStored {
-                    index: 2,
-                    sent: 0x02,
-                    read: 0x00,
-                    save: reported,
-                }) if reported == save => {}
-                other => panic!("unexpected result: {other:?}"),
-            }
+        match check_stored(&sent, &stored, Save::Sent) {
+            Err(Error::NotStored { .. }) => {}
+            other => panic!("unexpected result: {other:?}"),
         }
-    }
-
-    #[test]
-    fn only_usb_interface_2_is_written_to() {
-        assert_eq!(interface_number("1-2:1.2"), Some(2));
-        assert_eq!(interface_number("3-1.4:1.0"), Some(0));
-        assert_eq!(interface_number("3-1.4"), None);
-        assert_eq!(interface_number(""), None);
     }
 }

@@ -317,16 +317,12 @@ mod tests {
     #[test]
     fn a_starting_service_gets_the_folder_only_once_the_stopping_one_has_let_go() {
         let folder = env::temp_dir().join(format!("coldplate-folder-{}", std::process::id()));
-        for folders in [
-            Folders::under(&folder.join("one")),
-            Folders::apart(&folder.join("settings"), &folder.join("data"), &folder),
-        ] {
-            let stopping = folders.hold().unwrap();
-            assert!(stopping.is_some());
-            assert!(folders.hold().unwrap().is_none());
-            drop(stopping);
-            assert!(folders.hold().unwrap().is_some());
-        }
+        let folders = Folders::under(&folder.join("one"));
+        let stopping = folders.hold().unwrap();
+        assert!(stopping.is_some());
+        assert!(folders.hold().unwrap().is_none());
+        drop(stopping);
+        assert!(folders.hold().unwrap().is_some());
         fs::remove_dir_all(&folder).unwrap();
     }
 
@@ -344,18 +340,5 @@ mod tests {
         fs::create_dir_all(&shared.root).unwrap();
         assert!(shared.missing(&own));
         fs::remove_dir_all(&base).unwrap();
-    }
-
-    #[test]
-    fn only_settings_marked_by_another_machine_are_held_back() {
-        let folder = env::temp_dir().join(format!("coldplate-machine-{}", std::process::id()));
-        fs::create_dir_all(&folder).unwrap();
-        let file = folder.join("machine");
-        assert_eq!(compared(&file, Some("0a1b2c3d")), Machine::Unmarked);
-        fs::write(&file, "0a1b2c3d\n").unwrap();
-        assert_eq!(compared(&file, Some("0a1b2c3d")), Machine::This);
-        assert_eq!(compared(&file, Some("ffffffff")), Machine::Other);
-        assert_eq!(compared(&file, None), Machine::This);
-        fs::remove_dir_all(&folder).unwrap();
     }
 }

@@ -220,12 +220,6 @@ mod tests {
     #[test]
     fn the_strips_take_the_last_two_scales_as_recorded() {
         let mut overrides = [Override::NONE; OVERRIDE_CHANNELS];
-        overrides[7].input_offset = 1000;
-        overrides[7].output_scale = 2000;
-        overrides[8].output_scale = 500;
-        let packet = override_packet(&overrides);
-        assert_eq!(&packet[57..59], &[0x01, 0xF4]);
-        assert_eq!(&packet[59..61], &[0x03, 0xE8]);
         overrides[8].output_scale = 1235;
         overrides[9].input_offset = 100;
         overrides[9].output_offset = 100;

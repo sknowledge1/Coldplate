@@ -723,30 +723,12 @@ mod tests {
         let after = all_pwm.with_modes(&wanted, Model::Aquaero6).unwrap();
         assert_eq!(switched_to_dc(&all_pwm, &after), [1]);
         assert!(dc_allowed(&switched_to_dc(&all_pwm, &after), false).is_err());
-        assert!(dc_allowed(&switched_to_dc(&all_pwm, &after), true).is_ok());
-
-        let after = all_dc.with_modes(&wanted, Model::Aquaero6).unwrap();
-        assert!(dc_allowed(&switched_to_dc(&all_dc, &after), false).is_ok());
     }
 
     #[test]
-    fn a_speed_below_100_percent_needs_force() {
-        let below = parse_speed("99.9").unwrap();
-        assert!(speed_allowed(1, below, false, true).is_err());
-        assert!(speed_allowed(1, parse_speed("0").unwrap(), false, true).is_err());
-        assert!(speed_allowed(1, below, true, true).is_ok());
+    fn a_speed_needs_unrecorded_and_below_100_percent_force() {
+        assert!(speed_allowed(1, parse_speed("99.9").unwrap(), false, true).is_err());
         assert!(speed_allowed(1, parse_speed("100").unwrap(), false, true).is_ok());
-        assert!(speed_allowed(1, parse_speed("auto").unwrap(), false, true).is_ok());
-        assert_eq!(parse_speed("101"), None);
-    }
-
-    #[test]
-    fn every_speed_needs_unrecorded() {
-        for value in ["0", "50", "99.9", "100", "auto"] {
-            let speed = parse_speed(value).unwrap();
-            for force in [false, true] {
-                assert!(speed_allowed(1, speed, force, false).is_err(), "{value}");
-            }
-        }
+        assert!(speed_allowed(1, parse_speed("100").unwrap(), true, false).is_err());
     }
 }

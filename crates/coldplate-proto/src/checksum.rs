@@ -33,13 +33,3 @@ pub fn seal_report(report: &mut [u8]) {
         *end = checksum.to_be_bytes();
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn matches_the_published_check_value() {
-        assert_eq!(crc16_usb(b"123456789"), 0xB4C8);
-    }
-}

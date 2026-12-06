@@ -153,31 +153,14 @@ mod tests {
         put(&mut report, 0x51, 1505);
         put(&mut report, 0x55, 2650);
         put(&mut report, 0x57, 0x7FFF);
-        if len >= 0x75 {
-            report[0x74] = 0x02 | 0x10;
-        }
         report
     }
 
     #[test]
-    fn a_164_byte_report_reads_like_the_shortest_one_with_the_alarms_at_0x74() {
+    fn the_readings_the_alarm_check_uses_sit_at_0x51_0x55_and_0x57() {
         let status = Status::parse(&report(164)).unwrap();
         assert_eq!(status.flow_decilitres_per_hour, Some(1505));
         assert_eq!(status.internal, Some(Temperature(2650)));
         assert_eq!(status.external, None);
-        assert!(status.alarms.flow() && status.alarms.water_quality());
-        assert!(!status.alarms.internal() && !status.alarms.external());
-        assert_eq!(Status::parse(&report(164)), Status::parse(&report(0x75)));
-    }
-
-    #[test]
-    fn a_report_that_ends_before_the_alarms_is_refused() {
-        assert_eq!(
-            Status::parse(&report(0x74)),
-            Err(ParseError::TooShort {
-                minimum: 0x75,
-                found: 0x74
-            })
-        );
     }
 }

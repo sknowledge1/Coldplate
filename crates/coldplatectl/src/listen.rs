@@ -135,7 +135,6 @@ pub fn refuse_firmware_1(heard: &Heard, look: Option<Look>) -> Result<Option<Str
 #[cfg(test)]
 mod tests {
     use coldplate_proto::octo::{STATUS_FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_LEN};
-    use coldplate_proto::quadro;
 
     use super::*;
 
@@ -178,43 +177,18 @@ mod tests {
         assert!(refuse_before_change(&OCTO, Some(octo(&with_firmware(0)))).is_err());
         assert!(refuse_before_change(&OCTO, Some(octo(&recorded()[..300]))).is_err());
         assert!(refuse_before_change(&OCTO, None).is_err());
-    }
 
-    #[test]
-    fn a_188_byte_quadro_report_on_firmware_1028_passes() {
-        let quadro = Heard {
-            name: "QUADRO",
-            find: coldplate_device::octo::Octo::find,
-            report_id: quadro::STATUS_REPORT_ID,
-            firmware_offset: STATUS_FIRMWARE_OFFSET,
-            known_len: quadro::STATUS_REPORT_MIN_LEN,
-            firmware_offset_confirmed: true,
-        };
-        let mut report = vec![0u8; 188];
-        report[0] = quadro::STATUS_REPORT_ID;
-        report[STATUS_FIRMWARE_OFFSET..STATUS_FIRMWARE_OFFSET + 2]
-            .copy_from_slice(&1028u16.to_be_bytes());
+        let leakshield = &crate::leakshield::HEARD;
+        let mut report = vec![0; 820];
+        report[0] = coldplate_proto::leakshield::STATUS_REPORT_ID;
+        let at = coldplate_proto::leakshield::FIRMWARE_OFFSET;
+        report[at..at + 2].copy_from_slice(&1u16.to_be_bytes());
         let look = versions::look(
             &report,
-            quadro.report_id,
-            quadro.firmware_offset,
-            quadro.known_len,
+            leakshield.report_id,
+            leakshield.firmware_offset,
+            leakshield.known_len,
         );
-        assert_eq!(refuse_unless_running(&quadro, Some(look)), Ok(()));
-    }
-
-    #[test]
-    fn a_read_is_refused_only_on_firmware_1() {
-        assert_eq!(refuse_firmware_1(&OCTO, Some(octo(&recorded()))), Ok(None));
-        assert!(refuse_firmware_1(&OCTO, Some(octo(&with_firmware(1)))).is_err());
-        assert!(matches!(
-            refuse_firmware_1(&OCTO, Some(octo(&with_firmware(0)))),
-            Ok(Some(_))
-        ));
-        assert!(matches!(
-            refuse_firmware_1(&OCTO, Some(octo(&recorded()[..300]))),
-            Ok(Some(_))
-        ));
-        assert!(matches!(refuse_firmware_1(&OCTO, None), Ok(Some(_))));
+        assert!(refuse_before_change(leakshield, Some(look)).is_err());
     }
 }

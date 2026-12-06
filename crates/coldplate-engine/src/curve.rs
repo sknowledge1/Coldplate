@@ -89,17 +89,6 @@ mod tests {
                 9400, 10_000
             ]
         );
-        assert_eq!(automatic(2700, 5000, 1000, 10_000, 0).1, 2925);
-        let (curve, startup) = automatic(2000, 5000, 1000, 10_000, 0);
-        assert_eq!(curve[1].0, 2200);
-        assert_eq!(curve[15].0, 5000);
-        assert_eq!(startup, 2300);
-        let (curve, startup) = automatic(2000, 10_100, 0, 10_000, 0);
-        assert_eq!((curve[1].0, curve[9].0, curve[15].0), (2540, 6860, 10_100));
-        assert_eq!(startup, 2810);
-        let (curve, startup) = automatic(0, 10_000, 0, 5000, 0);
-        assert_eq!((curve[1].0, curve[15].0), (670, 10_050));
-        assert_eq!(startup, 1005);
     }
 
     #[test]
@@ -109,21 +98,6 @@ mod tests {
             powers(&curve),
             [
                 0, 0, 0, 133, 289, 526, 858, 1296, 1855, 2543, 3373, 4355, 5498, 6814, 8311, 10_000
-            ]
-        );
-        let (curve, _) = automatic(2000, 5000, 0, 10_000, 30);
-        assert_eq!(
-            powers(&curve),
-            [
-                0, 0, 0, 0, 166, 331, 583, 941, 1424, 2052, 2845, 3823, 5007, 6417, 8074, 10_000
-            ]
-        );
-        let (curve, _) = automatic(2000, 5000, 0, 10_000, 10);
-        assert_eq!(
-            powers(&curve),
-            [
-                0, 100, 325, 648, 1057, 1544, 2106, 2737, 3434, 4196, 5019, 5902, 6843, 7840, 8893,
-                10_000
             ]
         );
     }

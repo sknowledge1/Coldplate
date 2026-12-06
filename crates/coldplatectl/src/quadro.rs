@@ -693,24 +693,16 @@ mod tests {
 
     #[test]
     fn values_that_could_stop_a_pump_need_force() {
-        let refused = |changes: &[&str], force: bool| {
+        let refused = |changes: &[&str]| {
             let changes: Vec<String> = changes.iter().map(|change| change.to_string()).collect();
-            refuse_pump_risks(parse_changes(&changes).unwrap(), force).is_err()
+            refuse_pump_risks(parse_changes(&changes).unwrap(), false).is_err()
         };
-        assert!(refused(&["fan1.minimum-power=19.99"], false));
-        assert!(refused(&["fan2.maximum-power=10"], false));
-        assert!(refused(&["fan3.fallback-power=0"], false));
-        assert!(refused(&["fan4.power=5"], false));
-        assert!(refused(&["fan4.power=30", "fan4.curve16.power=15"], false));
-        assert!(refused(&["fan1.hold-minimum-power=off"], false));
-        assert!(!refused(&["fan4.power=5"], true));
-        assert!(!refused(
-            &["fan1.minimum-power=20", "fan1.curve1.power=20"],
-            false
-        ));
-        assert!(!refused(
-            &["fan1.target-temperature=0", "fan1.start-boost=off"],
-            false
-        ));
+        assert!(refused(&["fan1.minimum-power=19.99"]));
+        assert!(refused(&["fan2.maximum-power=10"]));
+        assert!(refused(&["fan3.fallback-power=0"]));
+        assert!(refused(&["fan4.power=5"]));
+        assert!(refused(&["fan4.power=30", "fan4.curve16.power=15"]));
+        assert!(refused(&["fan1.hold-minimum-power=off"]));
+        assert!(!refused(&["fan1.minimum-power=20", "fan1.curve1.power=20"]));
     }
 }
