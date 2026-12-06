@@ -8,7 +8,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use coldplate_engine::config::{Automation, Config};
 use coldplate_engine::effects::{Delivery, Doer, Errand, Mail, Message, Note};
+use coldplate_engine::host::{self, HostSensor};
 use coldplate_engine::play::Clock;
+use coldplate_engine::server::host_sensor_infos;
 use coldplate_engine::session::{Port, Session};
 use coldplate_engine::web::{self, Asking, Web};
 use coldplate_ipc::folders::Folders;
@@ -360,10 +362,11 @@ pub struct Device {
     speeds: [f32; 8],
     fans: [Spin; 8],
     uptime: u32,
+    clock: Vec<HostSensor>,
     folder: PathBuf,
 }
 
-fn host_sensors() -> Vec<HostSensorInfo> {
+fn host_sensors(clock: &[HostSensor]) -> Vec<HostSensorInfo> {
     [
         ("demo/cpu", "CPU", Unit::Celsius),
         ("demo/gpu", "Graphics card", Unit::Celsius),
@@ -383,6 +386,7 @@ fn host_sensors() -> Vec<HostSensorInfo> {
         unit: Unit::Gigabyte,
         folder: vec![tr("Drives"), "NVMe SSD".into()],
     }])
+    .chain(host_sensor_infos(clock))
     .collect()
 }
 
@@ -656,11 +660,12 @@ impl Device {
             ..Config::default()
         });
         let mut hardware = hardware();
+        let clock = host::time_sensors();
         let mut session = Session::new(
             config,
             Some(folder.join("config").join("engine.toml")),
             Folders::apart(&folder.join("config"), &folder.join("data"), &folder),
-            host_sensors(),
+            host_sensors(&clock),
             Box::new(Quiet::default()),
         );
         session
@@ -685,11 +690,12 @@ impl Device {
             speeds: [0.0; 8],
             fans: [Spin::default(); 8],
             uptime: 0,
+            clock,
             folder,
         };
         let end = now();
         for second in 0..HISTORY {
-            device.sample(end - (HISTORY - second));
+            device.step(end - (HISTORY - second), Vec::new());
         }
         device
     }
@@ -835,14 +841,20 @@ impl Device {
     }
 
     pub fn sample(&mut self, time: u64) -> Vec<Event> {
+        let clock = self.clock.iter().map(|sensor| sensor.read().ok()).collect();
+        self.step(time, clock)
+    }
+
+    fn step(&mut self, time: u64, clock: Vec<Option<i64>>) -> Vec<Event> {
         self.cpu =
             (self.cpu + self.noise.next() * 2.0 + (52.0 - self.cpu) * 0.05).clamp(30.0, 95.0);
-        let host = vec![
+        let mut host = vec![
             Some((self.cpu * 100.0) as i64),
             Some(4100 + (self.noise.next() * 60.0) as i64),
             Some(3800),
             Some(5261),
         ];
+        host.extend(clock);
         let report = self.status().to_report();
         self.session
             .sample(time, Some(&report), host, Some(&mut self.hardware))
