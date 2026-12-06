@@ -3101,6 +3101,59 @@ mod tests {
     }
 
     #[test]
+    fn a_probe_report_holds_no_serial_number() {
+        let serial = [0x30, 0x39, 0x00, 0x2A];
+        let mut status = vec![0u8; STATUS_REPORT_LEN];
+        status[0] = STATUS_REPORT_ID;
+        status[3..7].copy_from_slice(&serial);
+        let mut elsewhere = vec![0x02, 0xFF];
+        elsewhere.extend(serial);
+        let device = |product_id, serial: &str| Found {
+            product_id,
+            name: "Device".into(),
+            serial: serial.into(),
+            driver: String::new(),
+            node: Some("/dev/hidraw0".into()),
+            hid: "/sys/bus/hid/devices/0003:0C70:F011.0001".into(),
+            usb_interface: "1-1:1.1".into(),
+        };
+
+        let mut report = String::new();
+        for (node, heard) in [
+            (device(USB_PRODUCT_ID, ""), status),
+            (device(0xF00D, "12345-00042"), elsewhere),
+        ] {
+            let probed = Probed {
+                descriptor: Ok(Vec::new()),
+                heard: Ok(vec![(heard, 1)]),
+                asked: None,
+                power: None,
+            };
+            describe_device(&mut report, &node, probed, 3, false);
+        }
+        let mut legacy = vec![0u8; 118];
+        legacy[0] = 0x02;
+        legacy[0x09..0x0D].copy_from_slice(&[0x39, 0x30, 0x2A, 0x00]);
+        let asked = Asked {
+            report_id: 0x02,
+            answer: Ok(legacy),
+        };
+        let probed = Probed {
+            descriptor: Ok(Vec::new()),
+            heard: Ok(Vec::new()),
+            asked: Some(asked),
+            power: None,
+        };
+        describe_device(&mut report, &device(0xF003, ""), probed, 3, false);
+
+        assert!(!report.contains("12345-00042"), "{report}");
+        assert!(!report.contains("3039002a"), "{report}");
+        assert!(!report.contains("39302a00"), "{report}");
+        assert!(report.contains("Feature report 0x02"), "{report}");
+        assert!(report.contains("Serial number: #####-#####"), "{report}");
+    }
+
+    #[test]
     fn an_override_is_taken_back_however_the_hold_ends_unless_it_is_kept() {
         let none = [Override::NONE; OVERRIDE_CHANNELS];
         let mut held = none;
