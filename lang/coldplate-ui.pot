@@ -7709,6 +7709,11 @@ msgstr ""
 msgid "The sensor chip {0} took longer than half a second to answer; its values are left out for {1} s."
 msgstr ""
 
+#. coldplatectl farbwerk360 get, after the lines sensor1.offset to sensor4.offset; "set" and "restore" are command names
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "The sensor offsets are only shown: set does not change them, and restore writes them back with the rest of the file."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The server keeps the message"
 msgstr ""

@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use std::fmt;
 use std::str::FromStr;
 
-use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, TEMP_SENSOR_COUNT};
 use crate::checksum::{report_checksum_is_valid, seal_report};
 use crate::octo::{Effect, brightness_byte};
 
@@ -21,6 +21,7 @@ const CONTROLLER_LEDS: i32 = 15;
 
 const STRUCTURE_VERSION: u16 = 1;
 const STRUCTURE_VERSION_OFFSET: usize = 0x01;
+const TEMPERATURE_OFFSETS_OFFSET: usize = 0x08;
 const BRIGHTNESS_OFFSET: usize = 16;
 const RECORDS_OFFSET: usize = 19;
 const RECORD_LEN: usize = 70;
@@ -501,6 +502,18 @@ impl Settings {
     pub fn in_use(&self, controller: Controller) -> bool {
         self.routes()
             .is_some_and(|routes| routes.iter().any(|route| route.controller == controller))
+    }
+
+    pub fn temperature_offsets_centidegrees(&self) -> [i16; TEMP_SENSOR_COUNT] {
+        std::array::from_fn(|sensor| {
+            let at = TEMPERATURE_OFFSETS_OFFSET + 2 * sensor;
+            i16::from_be_bytes([self.report[at], self.report[at + 1]])
+        })
+    }
+
+    pub fn temperature_offset_sensor(offset: usize) -> Option<usize> {
+        let sensor = offset.checked_sub(TEMPERATURE_OFFSETS_OFFSET)? / 2;
+        (sensor < TEMP_SENSOR_COUNT).then_some(sensor)
     }
 
     pub fn get(&self, setting: Setting) -> Option<i32> {

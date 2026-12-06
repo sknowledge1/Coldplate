@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 use coldplate_device::farbwerk360::{Farbwerk360, SAVE_DELAY};
 use coldplate_device::hidraw;
+use coldplate_i18n::tr;
 use coldplate_proto::farbwerk360::{Controller, Difference, Setting, Settings};
 use coldplate_proto::versions;
 
@@ -20,7 +21,8 @@ const UNTESTED: &str = "Coldplate's farbwerk 360 support is not yet tested on re
 pub enum Command {
     /// Print the current readings of the connected farbwerk 360
     Status,
-    /// Print the lighting settings stored on the farbwerk 360
+    /// Print the lighting settings and sensor offsets stored on the
+    /// farbwerk 360
     Get {
         /// Only print entries whose name contains this text
         filter: Option<String>,
@@ -136,6 +138,10 @@ fn shown(setting: Setting, raw: Option<i32>) -> String {
     }
 }
 
+fn offset_key(sensor: usize) -> String {
+    format!("sensor{}.offset", sensor + 1)
+}
+
 fn get(filter: Option<&str>) -> CommandResult {
     let device = open(Access::ReadOnly)?;
     let settings = device.read_settings()?;
@@ -148,6 +154,26 @@ fn get(filter: Option<&str>) -> CommandResult {
             "The table that places the LED controllers on the strips is not in a form \
              Coldplate knows; where each controller sits is not shown.\n",
         );
+    }
+    let mut offsets_shown = false;
+    for (index, offset) in settings
+        .temperature_offsets_centidegrees()
+        .into_iter()
+        .enumerate()
+    {
+        let key = offset_key(index);
+        if wanted(&key) {
+            writeln!(text, "{key} = {:.2} °C", f64::from(offset) / 100.0)?;
+            offsets_shown = true;
+        }
+    }
+    if offsets_shown {
+        // i18n: coldplatectl farbwerk360 get, after the lines sensor1.offset to sensor4.offset; "set" and "restore" are command names
+        let note = tr(
+            "The sensor offsets are only shown: set does not change them, and restore writes them \
+             back with the rest of the file.",
+        );
+        writeln!(text, "{note}")?;
     }
     let mut unused: Vec<Controller> = Vec::new();
     for setting in Setting::all() {
@@ -248,7 +274,7 @@ fn describe_differences(from: &Settings, to: &Settings) -> (usize, String) {
         &unexplained,
         from.as_report(),
         to.as_report(),
-        |_| None,
+        |offset| Settings::temperature_offset_sensor(offset).map(offset_key),
     ));
     (differences.len() + unexplained.len(), text)
 }

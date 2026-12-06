@@ -18,7 +18,7 @@ same or differs.
 
 | Evidence | Meaning |
 |---|---|
-| **reported** | from aquacontrol's code or notes (or open-aqua's, where named); not yet seen on Coldplate's hardware |
+| **reported** | from aquacontrol's code or notes (or open-aqua's or the kernel driver's, where named); not yet seen on Coldplate's hardware |
 | **assumed** | not shown itself, but worked out from the pattern of what was, mostly from the OCTO; the words after it say what it rests on |
 | **open** | not known |
 
@@ -74,7 +74,7 @@ write (**reported**).
 |---|---|---|---|
 | `0x01` | 2 | `0x0001` in aquacontrol's block. Coldplate takes it for a structure version and refuses a report with another | **assumed**: the OCTO has `0x0002` in the same place |
 | `0x03` | 3 | `02 00 A9` in aquacontrol's block | open |
-| `0x08` + 2n | 2 | offset of temperature sensor n (0..3), 0.01 °C, signed | **reported** by open-aqua; Coldplate does not write it |
+| `0x08` + 2n | 2 | offset of temperature sensor n (0..3), 0.01 °C, signed | **reported** by open-aqua and by the kernel driver `aquacomputer_d5next`, which writes it within ±15 K and with no 200 ms spacing on this device. `get` shows it as `sensor<n+1>.offset`; `set` does not write it, `restore` only with the whole report |
 | `0x10` | 1 | brightness of all four strips, 0..255 | **reported** |
 | `0x11` | 2 | 0 in aquacontrol's block | open; the OCTO has its strip flags in the same place, right after its brightness and before its first LED controller (**assumed**: from that pattern only) |
 | `0x13` + 70n | 70 | LED controller n (0..19) | **reported** |
