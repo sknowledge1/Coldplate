@@ -62,7 +62,7 @@ with no sensor.
 | `0xBD` to `0xD3` in issues #13 and #144 | slots 1 and 2 read the same, as did 3 and 4. In issue #13 slot 7 (`0xC9`) held a value too; the others read `7FFF` | issues #13 and #144 (**seen**) |
 | `0xF9 + 2(n-1)`, n 1 to 14 | flow n, dL/h | pyquaero; flows 1, 2 and 5 in issue #13 (**seen**) |
 | `0xF9` | flow 1 is flow sensor 1. The kernel driver shows it as `fan5_input` "Flow sensor 1 [dL/h]", as sent | kernel; issue #13 (**seen**) |
-| `0xFB` | flow 2 is flow sensor 2: 0 while its input is off (settings `0x20B`). The kernel driver shows it as `fan6_input` "Flow sensor 2 [dL/h]", as sent | kernel; issue #13 (**seen**) |
+| `0xFB` | flow 2 is flow sensor 2: 0 while its input is off (settings `0x20B`). The kernel driver shows it as `fan6_input` "Flow sensor 2 [dL/h]", as sent | kernel; issues #13 and #144 (**seen**) |
 | `0xFD + 2(n-1)`, n 1 to 12 | flows 3 to 14; hwmon's "Aquabus flow n [dL/h]" | hwmon; in issue #144 its "Aquabus flow 1" read 0 and the others no data, as flow 3 read 0 and flows 4 to 14 `7FFF` (**seen**) |
 | `0x101` | flow 5: in issue #13, the poweradjust's flow sensor | issue #13 (**seen**) |
 | `0x167 + 12(n-1)`, n 1 to 12 | fan n: speed in rpm (`FFFF` with no fan), output 0.01 %, 0.01 V, mA, 0.01 W | kernel (fans 1 to 4), pyquaero; fans 1 to 4 and 7 in issue #13 (**seen**) |
@@ -125,7 +125,7 @@ rest of the report is then never written.
 | `0x15B + 7(n-1)`, n 1 to 4 | virtual sensor n: source A at +0, source B at +2, mode at +6; +4 read `FFFF` in every capture. pyquaero names a third source a byte later, and modes 2, 3 and 4 average, difference and absolute. In issue #144, virtual sensor 1 (mode `0x03`) read A less B plus its offset. In the hwmon aquaero 6 capture, virtual sensor 1 (mode `0x02`, A alone) read A plus its offset; virtual sensor 2 (mode `0x02`, A `0x11`) read `7FFF` | pyquaero; issue #144, hwmon captures (**seen**) |
 | `0x177 + 5(n-1)`, n 1 to 8 | software sensor n: state byte, fallback in 0.01 °C, timeout in s | pyquaero; 50.00 °C and 300 s in issue #13 (**seen**). In issue #144 all eight read `01`, 50.00 °C and 300 s; the manufacturer's software showed sensor 1 as "Sensor enabled", fallback 50.0, timeout 300 (**seen**) |
 | `0x19F + 6(n-1)`, n 1 to 14 | flow n: calibration in pulses per litre, lower limit, upper limit | pyquaero; flow 1's calibration in issue #13 (**seen**). aquacontrol's little-endian reads at 416 and 422 agree only below 256 |
-| `0x20B` | flow sensor 2's input: `00` off, `01` the pulses on fan 1's connector | issue #13 (**seen**) |
+| `0x20B` | flow sensor 2's input: `00` off, `01` the pulses on fan 1's connector | issue #13 (**seen**); `00` in issue #144, where its owner says flow sensor 2 never worked (**seen**) |
 | `0x20C + 20(n-1)`, n 1 to 12 | fan n's block, below. Fans 1 to 4 are the aquaero's own outputs | kernel, pyquaero; issue #13 (**seen**) |
 
 | In a fan block | Field | Source |
