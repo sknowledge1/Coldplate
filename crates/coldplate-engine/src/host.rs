@@ -43,6 +43,7 @@ enum Source {
         multiply: i64,
         divide: i64,
         wraps_below_zero: bool,
+        none: Option<i64>,
     },
     Nvidia(u32, nvidia::Reading),
     ProcessorLoad {
@@ -267,15 +268,18 @@ const HWMON_KINDS: [(&str, Unit, i64, i64); 6] = [
     ("curr", Unit::Ampere, 1, 10),
 ];
 
-const FLOW_IN_TENTHS: [&str; 6] = [
+const FLOW_IN_TENTHS: [&str; 8] = [
     "quadro",
     "octo",
     "aquaero",
     "highflownext",
     "leakshield",
     "aquastreamultimate",
+    "highflow",
+    "d5next",
 ];
 const FLOW_LABEL_END: &str = "[dL/h]";
+const NO_FLOW: i64 = 0x7FFF;
 const IN_OWN_UNITS: [(&str, &str, &str, Unit, i64, i64); 3] = [
     (
         "leakshield",
@@ -1298,6 +1302,10 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                     }
                 };
                 let input = chip.join(format!("{kind}{number}_input"));
+                let none = label
+                    .as_deref()
+                    .filter(|label| kind == "fan" && label.ends_with(FLOW_LABEL_END))
+                    .map(|_| NO_FLOW);
                 let corrected = label
                     .as_deref()
                     .filter(|_| kind == "fan")
@@ -1331,6 +1339,7 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                             multiply,
                             divide,
                             wraps_below_zero: false,
+                            none,
                         },
                         group,
                         drive: drive.clone(),
@@ -1356,6 +1365,7 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                             multiply,
                             divide,
                             wraps_below_zero: temperatures_wrap && kind == "temp",
+                            none,
                         }
                     },
                     group,
@@ -1829,6 +1839,7 @@ impl HostSensor {
                 multiply,
                 divide,
                 wraps_below_zero,
+                none,
             } => {
                 let mut raw: i64 = text
                     .trim()
@@ -1839,6 +1850,12 @@ impl HostSensor {
                         "{} holds the error number -{}",
                         input.display(),
                         (1 << 32) - raw
+                    )));
+                }
+                if Some(raw) == *none {
+                    return Err(io::Error::other(format!(
+                        "{} holds {raw}, which marks no reading",
+                        input.display()
                     )));
                 }
                 if *wraps_below_zero {
