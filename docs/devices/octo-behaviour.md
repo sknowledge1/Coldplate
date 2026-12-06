@@ -431,6 +431,7 @@ the page says so.
 |---|---|
 | The signal output | nothing connected |
 | Whether an empty header can show a small speed | [streamdeck-aquacomputer](https://github.com/Avarios/streamdeck-aquacomputer) (commit `fd8cbae`) reports about 148 rpm on an unconnected QUADRO output. The empty headers here were marked without speed |
+| What voltage an empty header given a speed reports | The kernel driver's repository says it may swing between 0 and about 12 V while the OCTO tries to set up the PWM signal ([aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon) README and issue 7, closed as not reproducible). Five single status reports here, the empty output 8 at 11 to 100 %, read 12.15 to 12.16 V and 0 rpm. Single reports cannot show a swing |
 | The flow alarm with a flow sensor | without one the flow is 0, below any limit |
 | How the RGBpx effects look | no LEDs |
 | Which switch of a single colour and a flame makes the brightness follow the data source | Coldplate offers the one the other effects use |
