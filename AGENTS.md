@@ -30,6 +30,7 @@ another rule fights the task, say so and ask before breaking it.
 | A device without support yet | [docs/devices/adding-a-device.md](docs/devices/adding-a-device.md) |
 | Automation, logs and exports | [docs/automation-behaviour.md](docs/automation-behaviour.md) |
 | Overview pages and page files | [docs/page-editing.md](docs/page-editing.md) |
+| A release | [docs/releasing.md](docs/releasing.md) |
 
 ## The whole change
 
@@ -96,3 +97,5 @@ calling one done, say which of these it touched.
   replies there: Flathub accepts no AI help with them. A person writes
   them.
 - Subagents run at high reasoning effort.
+- A change of the subagents' model holds for those started after it.
+  Those already running finish.
