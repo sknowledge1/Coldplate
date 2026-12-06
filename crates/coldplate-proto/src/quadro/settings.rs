@@ -2,8 +2,8 @@ use std::fmt;
 
 use coldplate_i18n::{tr, trf, trn};
 
-use super::setting::{Layout, Setting};
-use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, TemperatureSensor};
+use super::setting::{KNOWN_SETUP_BITS, Layout, Setting, setup};
+use super::{Fan, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, TemperatureSensor};
 use crate::checksum::{report_checksum_is_valid, seal_report};
 
 pub(crate) const STRUCTURE_VERSION: u16 = 3;
@@ -117,6 +117,10 @@ impl Settings {
             Layout::I16(offset) => i32::from(word(offset) as i16),
             Layout::Bit8 { offset, mask } => i32::from(report[offset] & mask != 0),
         }
+    }
+
+    pub fn unknown_setup_bits(&self, fan: Fan) -> u8 {
+        self.report[setup(fan)] & !KNOWN_SETUP_BITS
     }
 
     pub fn set(&mut self, setting: Setting, value: i32) -> Result<(), ValueError> {

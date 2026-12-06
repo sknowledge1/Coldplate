@@ -103,7 +103,7 @@ Setup, shaped like the OCTO's per-fan setup:
 
 | Offset | Size | Meaning |
 |---|---|---|
-| +0 | 1 | fan only, flags: bit 0 hold minimum power, bit 1 use start boost. The pump has none: the out-of-tree driver notes mark them unused for it. Coldplate shows them for the fan alone |
+| +0 | 1 | fan only, flags: bit 0 hold minimum power, bit 1 use start boost. The pump has none: the out-of-tree driver notes mark them unused for it. Coldplate shows them for the fan alone. The out-of-tree driver's files for them, one bit too high on the [OCTO](octo-protocol.md#where-other-projects-disagree), are hidden on both channels here |
 | +1 | 2 | minimum power, 0.01 % |
 | +3 | 2 | maximum power, 0.01 % |
 | +5 | 2 | fallback power, 0.01 % |

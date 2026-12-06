@@ -66,6 +66,9 @@ pub enum Kind {
 
 const FAN_SETUP: usize = 0x12;
 const FAN_SETUP_LEN: usize = 9;
+const HOLD_MINIMUM_POWER: u8 = 0x01;
+const START_BOOST: u8 = 0x02;
+pub(super) const KNOWN_SETUP_BITS: u8 = HOLD_MINIMUM_POWER | START_BOOST;
 const CHANNEL: usize = 0x37;
 const CHANNEL_LEN: usize = 0x55;
 
@@ -76,7 +79,7 @@ const SOURCE_NONE: i32 = 0xFFFF;
 const MODE_NAMES: [&str; 3] = ["power-preset", "target-temperature", "curve"];
 const MODE_FIRST_FOLLOW: usize = 3;
 
-fn setup(fan: Fan) -> usize {
+pub(super) fn setup(fan: Fan) -> usize {
     FAN_SETUP + FAN_SETUP_LEN * fan.index()
 }
 
@@ -93,11 +96,11 @@ impl Setting {
 
             Self::HoldMinimumPower(fan) => Layout::Bit8 {
                 offset: setup(fan),
-                mask: 0x01,
+                mask: HOLD_MINIMUM_POWER,
             },
             Self::StartBoost(fan) => Layout::Bit8 {
                 offset: setup(fan),
-                mask: 0x02,
+                mask: START_BOOST,
             },
             Self::MinimumPower(fan) => Layout::U16(setup(fan) + 1),
             Self::MaximumPower(fan) => Layout::U16(setup(fan) + 3),

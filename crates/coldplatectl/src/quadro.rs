@@ -17,7 +17,7 @@ use coldplate_proto::versions;
 use crate::{
     Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, aquabus_address_warning,
     aquaero_for_quadro_present, before_write_notice, firmware_note, keep_before_write, own_dump,
-    print, refuse_foreign_bytes, save_after, save_file, unknown_bytes,
+    print, refuse_foreign_bytes, save_after, save_file, unknown_bytes, unknown_setup_bits,
 };
 
 const UNTESTED: &str = "Note: Coldplate's QUADRO support is not yet tested on real hardware.\n";
@@ -303,6 +303,12 @@ fn get(filter: Option<&str>) -> CommandResult {
         let key = setting.to_string();
         if wanted(&key) {
             writeln!(text, "{key} = {}", shown(setting, settings.get(setting)))?;
+        }
+        if let Setting::StartBoost(fan) = setting
+            && (wanted(&key) || wanted(&Setting::HoldMinimumPower(fan).to_string()))
+            && let Some(line) = unknown_setup_bits(fan.number(), settings.unknown_setup_bits(fan))
+        {
+            writeln!(text, "{line}")?;
         }
     }
     if wanted("flow.sensor") {

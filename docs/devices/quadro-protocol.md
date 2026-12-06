@@ -109,7 +109,7 @@ OCTO:
 
 | Offset | Size | Meaning | Factory value |
 |---|---|---|---|
-| +0 | 1 | flags: bit 0 hold minimum power, bit 1 start boost | `0x02` |
+| +0 | 1 | flags: bit 0 hold minimum power, bit 1 start boost. The out-of-tree driver reads them one bit higher ([OCTO](octo-protocol.md#where-other-projects-disagree)); `get` shows other bits in hex | `0x02` |
 | +1 | 2 | minimum power, 0.01 % | 5 % |
 | +3 | 2 | maximum power, 0.01 % | 100 % |
 | +5 | 2 | fallback power, 0.01 % | 100 % |

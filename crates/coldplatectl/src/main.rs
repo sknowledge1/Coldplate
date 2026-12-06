@@ -849,6 +849,17 @@ fn shown(setting: Setting, raw: i32) -> String {
     }
 }
 
+pub(crate) fn unknown_setup_bits(fan: usize, bits: u8) -> Option<String> {
+    (bits != 0).then(|| {
+        // i18n: coldplatectl get (OCTO) and coldplatectl quadro get, after an output's start-boost line; {0} is an output such as fan3, {1} bits in hex such as 0x04
+        trf(
+            "{0}: the setup byte also holds bits {1}, which Coldplate does not know. It \
+             knows 0x01 (hold-minimum-power) and 0x02 (start-boost).",
+            &[&format!("fan{fan}"), &format!("{bits:#04x}")],
+        )
+    })
+}
+
 fn get(filter: Option<&str>) -> CommandResult {
     let device = open_octo(Access::ReadOnly)?;
     let settings = device.read_settings()?;
@@ -860,6 +871,12 @@ fn get(filter: Option<&str>) -> CommandResult {
         let key = setting.to_string();
         if wanted(&key) {
             writeln!(text, "{key} = {}", shown(setting, settings.get(setting)))?;
+        }
+        if let Setting::StartBoost(fan) = setting
+            && (wanted(&key) || wanted(&Setting::HoldMinimumPower(fan).to_string()))
+            && let Some(line) = unknown_setup_bits(fan.number(), settings.unknown_setup_bits(fan))
+        {
+            writeln!(text, "{line}")?;
         }
     }
     for slot in NameSlot::all() {

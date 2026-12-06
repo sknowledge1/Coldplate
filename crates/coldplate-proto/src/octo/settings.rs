@@ -4,7 +4,7 @@ use coldplate_i18n::{tr, trf, trn};
 
 use super::index::{Fan, LedController, TemperatureSensor};
 use super::rgbpx::{LED_RECORD_LEN, LED_RECORDS_OFFSET, LedRecord};
-use super::setting::{FanMode, Layout, Setting};
+use super::setting::{FanMode, KNOWN_SETUP_BITS, Layout, Setting, setup};
 use super::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
 use crate::checksum::{report_checksum_is_valid, seal_report};
 
@@ -132,6 +132,10 @@ impl Settings {
                 inverted,
             } => i32::from((word(offset) & mask != 0) != inverted),
         }
+    }
+
+    pub fn unknown_setup_bits(&self, fan: Fan) -> u8 {
+        self.report[setup(fan)] & !KNOWN_SETUP_BITS
     }
 
     pub fn mode(&self, fan: Fan) -> FanMode {

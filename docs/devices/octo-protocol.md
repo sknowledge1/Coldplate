@@ -565,6 +565,7 @@ Stated as each project states it; neither has been checked here yet.
 |---|---|---|
 | What the device does with a follower | `docs/devices/octo-behaviour.md` measured that it gets the followed fan's output, worked out with that fan's minimum and maximum; its own are ignored | aqdctl agrees |
 | The power preset | `docs/devices/octo-behaviour.md` measured that the fan gets the preset exactly, minimum and maximum playing no part | open-aqua: the preset is applied as it is but kept between the fan's minimum and maximum |
+| The flags of each fan's setup (OCTO, QUADRO) | bit 0 (`0x01`) holds the minimum power, bit 1 (`0x02`) starts with a boost. Seen here; [issue 112](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/112)'s OCTO captures and the driver repository's own `re-docs/quadro/quadro_contol.hexpat` agree. Coldplate's switches change their own bit and keep the others; `get` shows any other bit set, in hex | the out-of-tree driver ([PR 62](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/62)): hold at bit 1, boost at bit 2. Its `curveN_power_hold_min` sets `0x02`, which is start boost; its `curveN_start_boost` sets `0x04` |
 
 ## Not captured yet
 

@@ -10403,6 +10403,11 @@ msgstr ""
 msgid "{0}: speed"
 msgstr ""
 
+#. coldplatectl get (OCTO) and coldplatectl quadro get, after an output's start-boost line; {0} is an output such as fan3, {1} bits in hex such as 0x04
+#: crates/coldplatectl/src/main.rs
+msgid "{0}: the setup byte also holds bits {1}, which Coldplate does not know. It knows 0x01 (hold-minimum-power) and 0x02 (start-boost)."
+msgstr ""
+
 #. {0} is the name of an output action, {1} that of an account
 #: crates/coldplate-engine/src/session.rs
 msgid "{0}: there is no MQTT account {1}"
