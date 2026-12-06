@@ -705,9 +705,9 @@ fn speed(output: u8, value: &str, force: bool, unrecorded: bool) -> CommandResul
         .set_speed(index, speed, STATUS_TIMEOUT)
         .map_err(refused)?;
     let text = match speed {
-        // i18n: printed by coldplatectl; {0} is an output's number, {1} a percentage
+        // i18n: printed by coldplatectl; {0} is an output's number, {1} a percentage; the command in backticks stays as it is
         FanSpeed::Hundredths(value) => trf(
-            "Sent: output{0} runs at {1} % until `coldplatectl aquaero speed {0} auto`. Whether the aquaero keeps this after a restart or power loss is not known.",
+            "Sent: output{0} runs at {1} % until `coldplatectl aquaero speed --unrecorded {0} auto`. Whether the aquaero keeps this after a restart or power loss is not known.",
             &[&output, &(f64::from(value) / 100.0)],
         ),
         // i18n: printed by coldplatectl; {0} is an output's number
