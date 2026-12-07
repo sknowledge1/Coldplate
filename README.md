@@ -62,16 +62,18 @@ Everything else: the [user guide](docs/user-guide.md).
 
 ## Supported devices
 
-| Device | Status |
+| Device | What Coldplate does |
 |---|---|
-| **OCTO** | ✅ Fan and pump control, tested on firmware 1021 |
-| QUADRO, high flow NEXT, farbwerk 360 | 🧪 Settings from the command line, built from [other projects' work](CREDITS.md) and not yet tested on real hardware. Sensors the Linux kernel reads can be shown and logged. |
-| D5 NEXT | 🧪 Readings and settings from the command line, only read. Sensors the kernel reads can be shown and logged. |
-| aquaero | 🧪 PWM or DC per output from the command line; its direct speed command changed no output on firmware 2104. Its own temperatures, flows and fans, and the kernel's readings, can be shown and logged. |
-| LEAKSHIELD | 🧪 Readings and a pump speed and flow feed from the command line. Sensors the kernel reads can be shown and logged. |
-| Others | 🟡 Recognised. Sensors the Linux kernel reads can be shown and logged. |
+| **OCTO** | Fan and pump control, in the window and from the command line |
+| QUADRO, high flow NEXT, farbwerk 360 | Settings from the command line, built from [other projects' work](CREDITS.md) |
+| D5 NEXT | Readings and settings from the command line, only read |
+| aquaero 5 and 6 | PWM or DC per output from the command line; its direct speed command changed no output on firmware 2104. Its own temperatures, flows and fans show in the window. |
+| LEAKSHIELD | Readings, and a pump speed and flow fed to it, from the command line |
+| aquaero 4.00, aquastream ULTIMATE and XT, farbwerk, high flow USB and mps, poweradjust 3, VISION | Recognised |
 
-Tested on real hardware: [TESTED.md](TESTED.md). Not built yet:
+Whatever the Linux kernel reads from these devices can be shown and logged.
+Feature parity with the Windows software, and testing on real hardware,
+for each device: [TESTED.md](TESTED.md). Not built yet:
 [the user guide](docs/user-guide.md#not-there-yet).
 
 ## Install
