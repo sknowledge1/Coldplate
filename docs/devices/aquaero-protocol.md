@@ -1,8 +1,8 @@
 # aquaero USB protocol
 
 How an aquaero 5 or 6 (USB ID `0c70:f001`) takes settings over USB.
-Coldplate has read two aquaero 6 PRO, and written to neither: firmware
-2009 in issue #13 and firmware 2104 in issue #144. The other facts come from these projects, named in the
+Coldplate has read two aquaero 6 PRO: firmware 2009 in issue #13 and
+firmware 2104 in issue #144. To the second it sent only the speed command. The other facts come from these projects, named in the
 "Source" columns below:
 
 | Source | Project | What it covers |
@@ -14,10 +14,10 @@ Coldplate has read two aquaero 6 PRO, and written to neither: firmware
 | pyaquaero | pyaquaero (Eli Skeggs) | direct speed command, used on an aquaero 6 XT |
 | aquacontrol | [aquacontrol](https://github.com/raffaele-90/aquacontrol), commit `2299824`, and its issue #3 | PWM/DC switch, used on an aquaero 6 LT and 5 LT, firmware 2104 |
 
-Evidence levels: **seen** means read from one of those two, or shown by
-the manufacturer's software in issue #144. Issue #13's had a poweradjust 3
-on aquabus, issue #144's a QUADRO. **reported** means from those projects
-only. Numbers are big-endian; offsets count from the report ID.
+Evidence levels: **seen** means read from one of those two, shown by the
+manufacturer's software, or bytes posted from a USB capture in issue #144. Issue #13's had a poweradjust 3
+on aquabus, issue #144's a QUADRO. **reported** means from those projects,
+or a reporter's own analysis, only. Numbers are big-endian; offsets count from the report ID.
 
 ## Interfaces
 
@@ -119,7 +119,7 @@ rest of the report is then never written.
 
 | Offset | Field | Source |
 |---|---|---|
-| `0x03` to `0x06` | time stamp, seconds since 2009-01-01, 32 bits. The manufacturer's software sets it to the time of each write | issue #144's USB capture (**reported**); in issue #13, `0x05` and `0x06` changed at a save (**seen**). In issue #144's dumps under Linux they read 0 (**seen**) |
+| `0x03` to `0x06` | time stamp, seconds since 2009-01-01, 32 bits. The manufacturer's software sets it to the time of each write | issue #144's USB capture (**reported**); in issue #13, `0x05` and `0x06` changed at each save (**seen**); with today's high half they fit times minutes before they were posted. In issue #144's dumps under Linux they read 0 (**seen**) |
 | `0xDB + 2(n-1)`, n 1 to 8 | temperature input n's offset, signed, 0.01 °C | kernel; input 1 in issue #13 (**seen**) |
 | `0x139 + 2(n-1)`, n 1 to 4 | fan amplifier temperature n's offset | hwmon pattern file (**reported**) |
 | `0x10B + 2(n-1)`, n 1 to 4 | virtual sensor n's offset, signed, 0.01 °C | issue #144, hwmon aquaero 6 capture (**seen**) |
@@ -212,7 +212,7 @@ most likely the save. Whether the change lasts after a power loss is
 | step 2 and the clock command as an output report, in a SET_REPORT control transfer (`wValue` `0x0206`) to interface 2; the manufacturer's software does this | issue #144's USB capture (**seen**) |
 | `0x06` given only as a 7-byte output report; no feature report `0x06` | report descriptor of firmware 2009 and 2104, issues #13 and #144 (**seen**) |
 | other `0x06` commands as an output report, 7 bytes | report descriptor, pyquaero, pyaquaero |
-| A write to a hidraw node goes out on the interface's interrupt OUT endpoint if it has one, and as SET_REPORT only if not. Coldplate's `speed` writes so | Linux (`hidraw.c`, `usbhid`) |
+| A write to a hidraw node goes out on the interface's interrupt OUT endpoint if it has one. Only if not does it go as an output report in a SET_REPORT control transfer, as the manufacturer's software sends it. Coldplate's `speed` writes so | Linux (`hidraw.c`, `usbhid`) |
 
 ## Report `0x06` commands
 
@@ -226,9 +226,10 @@ most likely the save. Whether the change lasts after a power loss is
 
 | Fact | Source |
 |---|---|
-| `07`, then software sensors 1 to 8: signed, 0.01 °C, `7FFF` for none. 17 bytes. Coldplate never sends it | issue #144's USB capture (**seen**) |
-| The manufacturer's software sends it about once a second, as an output report in a SET_REPORT control transfer (`wValue` `0x0207`) | issue #144 (**reported**) |
-| Status `0x85` showed the values last sent, in all 35 reads of the capture | issue #144 (**reported**) |
+| `07`, then eight 16-bit values, `7FFF` for none; 17 bytes. Coldplate never sends it | issue #144's USB capture (**seen**) |
+| The values are software sensors 1 to 8, in 0.01 °C | issue #144's USB capture: status `0x85` matched (**reported**) |
+| The manufacturer's software sends it about once a second, as an output report in a SET_REPORT control transfer (`wValue` `0x0207`) | issue #144's USB capture (**reported**) |
+| Status `0x85` showed the values last sent, in all 35 status reports of the idle capture | issue #144's USB capture (**reported**) |
 
 Whether a held speed lasts after a restart or power loss is **open**.
 
@@ -252,7 +253,7 @@ Whether a held speed lasts after a restart or power loss is **open**.
 
 | `set` also refuses when | Why |
 |---|---|
-| a key other than `output1` to `output4`, such as `preset3` or `output1.min` | Coldplate has no recording of how the Windows software writes presets, limits, calibration or offsets |
+| a key other than `output1` to `output4`, such as `preset3` or `output1.min` | Coldplate has only a reported capture of a preset write (issue #144), and none of limits, calibration or offsets |
 | a mode byte is not `0x00`, `0x01` or `0x02`, such as `0x03` | unknown meaning |
 | PWM is asked for on an output that regulates speed (`0x01`) | the manufacturer's software offers speed and PWM control only as two different choices |
 | PWM is asked for on outputs 1 to 3 of an aquaero 5 | it has PWM on output 4 only |
@@ -305,7 +306,6 @@ An aquaero 5 LT on firmware 2104, changed from Linux:
 | aquaero 4 (`0c70:f0b0`): one interface, 552-byte status report | another device; not built here |
 | Whether report `0x06` with `02` is a save | **open** |
 | Whether the aquaero takes step 2 as a feature report, as Coldplate and the kernel send it | **open** |
-| Whether interface 2 has an interrupt OUT endpoint | **open** |
 | Whether mode byte `0x03` exists, and what it does | **open**: no source shows it |
 | What the speed command does on an output that regulates speed (`0x01`) | **open** |
 | Whether a device's slots follow its aquabus address, and what "50..53" counts | **open** |
@@ -314,5 +314,5 @@ An aquaero 5 LT on firmware 2104, changed from Linux:
 | When a virtual sensor reads `7FFF` | **open** |
 | Whether the offsets from `0xDB` run in status order, as pyquaero's do a byte later. That puts the fan amplifier offsets at `0x133`, where the hwmon pattern file says `0x139` | **open** |
 | Whether flow sensor 2 can count pulses from the aquabus's low pin; the manual says so, issue #13 saw nothing | **open** |
-| What the aquaero does with the time stamp at settings `0x03` to `0x06`, and why it read 0 in issue #144 | **open** |
+| What the aquaero does with the time stamp at settings `0x03` to `0x06`, and why it read 0 in issue #144, at a time the clock had not been set since power-on | **open** |
 | Whether settings `0x27` is the display's or the keys' brightness, 0.01 %: 2268 (22.68 %) in issue #13. pyquaero calls it the keys' | **open** |
