@@ -224,7 +224,7 @@ held speed lasts after a restart or power loss, is **open**.
 | `coldplatectl aquaero dump` | prints reports `0x01` and `0x0B` as hex, each line with its offset, the serial number set to zero. Only reads |
 | `coldplatectl aquaero set output1=pwm` | writes report `0x0B` and then `0x06` |
 | `coldplatectl aquaero set --no-save output1=pwm` | writes report `0x0B` only, then reads back and checks as `set` does |
-| `coldplatectl aquaero speed --unrecorded 1 60` | sends the speed command for outputs 1 to 4; `auto` gives an output back. It says so when the output regulates speed, and what is reported for 0 % on an output in PWM mode |
+| `coldplatectl aquaero speed --unrecorded 1 60` | sends the speed command for outputs 1 to 4; `auto` gives an output back. It says so when the output regulates speed or follows no controller, and what is reported for 0 % on an output in PWM mode. It says the command was sent, not that the output follows it |
 | the service | reads report `0x01` from the aquaero with the lowest serial number among those with a node on interface 2. It offers each temperature input, fan amplifier temperature, flow and fan as a computer value (`host/aquaero/flow5`), but no software, virtual or aquabus sensor. It takes no lock and never writes |
 | the service, with the out-of-tree driver loaded | shows fan amplifier temperatures 1 to 4 twice: in "aquaero, read by Coldplate", and as the driver's "Aquabus sensor 17" to "20" ([status report](#status-report-0x01)) |
 
