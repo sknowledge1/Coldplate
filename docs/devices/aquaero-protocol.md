@@ -208,12 +208,12 @@ power loss is **open**.
 
 | Bytes | Does | Source |
 |---|---|---|
-| `06 00 (0x63 + n) 00 00 hi lo` | holds fan *n* (1 to 12) at percent × 100 | pyaquaero |
+| `06 00 (0x63 + n) 00 00 hi lo` | holds fan *n* (1 to 12) at percent × 100 | pyaquaero. In issue #144, on firmware 2104, 50 % on output 4 (DC, controller `FFFF`) read 100.00 % and 12.05 V about 2 s and 10 s later; outputs 1 to 3 stayed at 100.00 % (**seen**) |
 | the same with `FF FF` | gives fan *n* back to the aquaero's own control | pyaquaero |
 | `06 90 88` + seconds since 2009-01-01 (32 bits) | sets the clock; Coldplate never sends it | pyquaero |
 
-The speed command does not change the stored settings. Whether a held
-speed lasts after a restart or power loss is **open**.
+Whether the speed command changes the stored settings, and whether a
+held speed lasts after a restart or power loss, is **open**.
 
 ## What Coldplate does
 
@@ -291,7 +291,7 @@ An aquaero 5 LT on firmware 2104, changed from Linux:
 | What the speed command does on an output that regulates speed (`0x01`) | **open** |
 | Whether a device's slots follow its aquabus address, and what "50..53" counts | **open** |
 | Why curve controller 2 first gave 0 % and hours later its curve's value, with its source at 50.00 °C both times and no restart. The clock was set and virtual sensor 1's reading changed in between; the settings were not read again | **open** |
-| Whether the speed command acts on firmware 2104. In issue #144 its owner sent `speed 3 50`, unasked; a status posted a minute later showed output 3, on PID controller `0x40`, at 100.00 %. It matched the status before it to the last digit, so it may be the same paste twice | **open** |
+| Whether the speed command acts on firmware 2104, or only on an output with a controller ([above](#report-0x06-commands)). Before that test, issue #144's owner sent `speed 3 50`, unasked; a status posted a minute later showed output 3, on PID controller `0x40`, at 100.00 %. It matched the status before it to the last digit, so it may be the same paste twice | **open** |
 | When a virtual sensor reads `7FFF` | **open** |
 | Whether the offsets from `0xDB` run in status order, as pyquaero's do a byte later. That puts the fan amplifier offsets at `0x133`, where the hwmon pattern file says `0x139` | **open** |
 | Whether flow sensor 2 can count pulses from the aquabus's low pin; the manual says so, issue #13 saw nothing | **open** |
