@@ -4738,7 +4738,7 @@ msgstr ""
 
 #. printed by coldplatectl before it writes; pyaquaero is the name of a program
 #: crates/coldplatectl/src/aquaero.rs
-msgid "Not yet tested on real hardware: this sends the command pyaquaero sends, which its author used on an aquaero 6 XT. It goes out on report 0x06.\n"
+msgid "Not yet seen working on real hardware: this sends the command pyaquaero sends, which its author used on an aquaero 6 XT. It goes out on report 0x06.\n"
 msgstr ""
 
 #. printed by coldplatectl before it writes; aquacomputer_d5next is the name of a Linux driver
@@ -6217,6 +6217,16 @@ msgstr ""
 msgid "Sensors:"
 msgstr ""
 
+#. printed by coldplatectl; {0} is an output's number; the command in backticks stays as it is
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Sent the command to give output{0} back to the aquaero's own settings. `coldplatectl aquaero status` shows whether it follows them."
+msgstr ""
+
+#. printed by coldplatectl; {0} is an output's number, {1} a percentage; the command in backticks stays as it is
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Sent the command to hold output{0} at {1} %. `coldplatectl aquaero status` shows whether the aquaero follows it, and `coldplatectl aquaero speed --unrecorded {0} auto` gives the output back. Whether a hold lasts after a restart or power loss is not known."
+msgstr ""
+
 #. the server took the test of an account
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Sent."
@@ -6225,16 +6235,6 @@ msgstr ""
 #. printed by coldplatectl after sending values; {0} is a pump speed such as "2400 rpm", {1} a flow such as "150.5 l/h", each or both "no value"
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Sent. The LEAKSHIELD now has: pump {0}, flow {1}"
-msgstr ""
-
-#. printed by coldplatectl; {0} is an output's number
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Sent: output{0} follows the aquaero's own settings again."
-msgstr ""
-
-#. printed by coldplatectl; {0} is an output's number, {1} a percentage; the command in backticks stays as it is
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Sent: output{0} runs at {1} % until `coldplatectl aquaero speed --unrecorded {0} auto`. Whether the aquaero keeps this after a restart or power loss is not known."
 msgstr ""
 
 #: crates/coldplate-ui/src/logchart.rs
@@ -9524,6 +9524,11 @@ msgstr ""
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/src/controller/alarms.rs
 msgid "output {0}"
+msgstr ""
+
+#. printed by coldplatectl before it sends a speed; {0} is an output's number
+#: crates/coldplatectl/src/aquaero.rs
+msgid "output{0} follows no controller. In one test, on an aquaero 6 with firmware 2104, such an output stayed at 100 % after the speed command."
 msgstr ""
 
 #. error reason; {0} is the output's number, {1} a byte such as 0x05

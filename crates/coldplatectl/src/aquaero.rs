@@ -51,9 +51,9 @@ pub enum Command {
         #[arg(long)]
         no_keep: bool,
     },
-    /// Hold an output at a speed, without changing the stored settings, or
-    /// give it back to the aquaero's own control with "auto". Whether it
-    /// lasts after a restart or power loss is not known
+    /// Ask the aquaero to hold an output at a speed, or give it back to its
+    /// own control with "auto". Whether it follows, keeps the stored
+    /// settings, or keeps a hold after a restart or power loss is not known
     Speed {
         #[arg(value_parser = clap::value_parser!(u8).range(1..=4))]
         output: u8,
@@ -678,7 +678,7 @@ fn speed(output: u8, value: &str, force: bool, unrecorded: bool) -> CommandResul
     may_write()?;
     // i18n: printed by coldplatectl before it writes; pyaquaero is the name of a program
     print(&tr(
-        "Not yet tested on real hardware: this sends the command pyaquaero sends, which its author used on an aquaero 6 XT. It goes out on report 0x06.\n",
+        "Not yet seen working on real hardware: this sends the command pyaquaero sends, which its author used on an aquaero 6 XT. It goes out on report 0x06.\n",
     ))?;
 
     let (mut device, report) = open(Access::ReadWrite)?;
@@ -688,6 +688,17 @@ fn speed(output: u8, value: &str, force: bool, unrecorded: bool) -> CommandResul
             // i18n: printed by coldplatectl before it sends a speed; {0} is an output's number
             let note = trf(
                 "output{0} regulates speed (mode byte 0x01). What the speed command does on such an output is not known.",
+                &[&output],
+            );
+            print(&format!("{note}\n"))?;
+        }
+        let no_controller = settings
+            .output_controls()
+            .is_some_and(|controls| controls[index].controller == Controller::None);
+        if no_controller && speed != FanSpeed::Auto {
+            // i18n: printed by coldplatectl before it sends a speed; {0} is an output's number
+            let note = trf(
+                "output{0} follows no controller. In one test, on an aquaero 6 with firmware 2104, such an output stayed at 100 % after the speed command.",
                 &[&output],
             );
             print(&format!("{note}\n"))?;
@@ -707,12 +718,12 @@ fn speed(output: u8, value: &str, force: bool, unrecorded: bool) -> CommandResul
     let text = match speed {
         // i18n: printed by coldplatectl; {0} is an output's number, {1} a percentage; the command in backticks stays as it is
         FanSpeed::Hundredths(value) => trf(
-            "Sent: output{0} runs at {1} % until `coldplatectl aquaero speed --unrecorded {0} auto`. Whether the aquaero keeps this after a restart or power loss is not known.",
+            "Sent the command to hold output{0} at {1} %. `coldplatectl aquaero status` shows whether the aquaero follows it, and `coldplatectl aquaero speed --unrecorded {0} auto` gives the output back. Whether a hold lasts after a restart or power loss is not known.",
             &[&output, &(f64::from(value) / 100.0)],
         ),
-        // i18n: printed by coldplatectl; {0} is an output's number
+        // i18n: printed by coldplatectl; {0} is an output's number; the command in backticks stays as it is
         FanSpeed::Auto => trf(
-            "Sent: output{0} follows the aquaero's own settings again.",
+            "Sent the command to give output{0} back to the aquaero's own settings. `coldplatectl aquaero status` shows whether it follows them.",
             &[&output],
         ),
     };
