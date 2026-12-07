@@ -211,7 +211,7 @@ fn get() -> CommandResult {
         .collect();
     // i18n: printed by coldplatectl; {0} is four bytes in hexadecimal such as "00 00 1a 2b"
     let line = trf(
-        "Settings bytes 0x03 to 0x06: {0}. What they hold is not known.",
+        "Settings bytes 0x03 to 0x06: {0}. The manufacturer's software writes the time of each write there, in seconds since 2009-01-01.",
         &[&open.join(" ")],
     );
     writeln!(text, "{line}")?;
@@ -678,7 +678,7 @@ fn speed(output: u8, value: &str, force: bool, unrecorded: bool) -> CommandResul
     may_write()?;
     // i18n: printed by coldplatectl before it writes; pyaquaero is the name of a program
     print(&tr(
-        "Not yet seen working on real hardware: this sends the command pyaquaero sends, which its author used on an aquaero 6 XT. It goes out on report 0x06.\n",
+        "Not seen working on real hardware: on an aquaero 6 PRO with firmware 2104, it changed no output. This sends the command pyaquaero sends, which its author used on an aquaero 6 XT. It goes out on report 0x06.\n",
     ))?;
 
     let (mut device, report) = open(Access::ReadWrite)?;
@@ -688,17 +688,6 @@ fn speed(output: u8, value: &str, force: bool, unrecorded: bool) -> CommandResul
             // i18n: printed by coldplatectl before it sends a speed; {0} is an output's number
             let note = trf(
                 "output{0} regulates speed (mode byte 0x01). What the speed command does on such an output is not known.",
-                &[&output],
-            );
-            print(&format!("{note}\n"))?;
-        }
-        let no_controller = settings
-            .output_controls()
-            .is_some_and(|controls| controls[index].controller == Controller::None);
-        if no_controller && speed != FanSpeed::Auto {
-            // i18n: printed by coldplatectl before it sends a speed; {0} is an output's number
-            let note = trf(
-                "output{0} follows no controller. In one test, on an aquaero 6 with firmware 2104, such an output stayed at 100 % after the speed command.",
                 &[&output],
             );
             print(&format!("{note}\n"))?;

@@ -4721,6 +4721,11 @@ msgstr ""
 msgid "Not protected"
 msgstr ""
 
+#. printed by coldplatectl before it writes; pyaquaero is the name of a program
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Not seen working on real hardware: on an aquaero 6 PRO with firmware 2104, it changed no output. This sends the command pyaquaero sends, which its author used on an aquaero 6 XT. It goes out on report 0x06.\n"
+msgstr ""
+
 #. why a change to the device is refused for now
 #: crates/coldplate-engine/src/session.rs
 msgid "Not sent: the OCTO's last status report was short or showed firmware below 1000."
@@ -4734,11 +4739,6 @@ msgstr ""
 #. printed by coldplatectl; {0} is the reason, which starts with a small letter
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Not writable: {0}. `coldplatectl aquaero set` refuses to write to it."
-msgstr ""
-
-#. printed by coldplatectl before it writes; pyaquaero is the name of a program
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Not yet seen working on real hardware: this sends the command pyaquaero sends, which its author used on an aquaero 6 XT. It goes out on report 0x06.\n"
 msgstr ""
 
 #. printed by coldplatectl before it writes; aquacomputer_d5next is the name of a Linux driver
@@ -6317,7 +6317,7 @@ msgstr ""
 
 #. printed by coldplatectl; {0} is four bytes in hexadecimal such as "00 00 1a 2b"
 #: crates/coldplatectl/src/aquaero.rs
-msgid "Settings bytes 0x03 to 0x06: {0}. What they hold is not known."
+msgid "Settings bytes 0x03 to 0x06: {0}. The manufacturer's software writes the time of each write there, in seconds since 2009-01-01."
 msgstr ""
 
 #. printed by coldplatectl
@@ -9524,11 +9524,6 @@ msgstr ""
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/src/controller/alarms.rs
 msgid "output {0}"
-msgstr ""
-
-#. printed by coldplatectl before it sends a speed; {0} is an output's number
-#: crates/coldplatectl/src/aquaero.rs
-msgid "output{0} follows no controller. In one test, on an aquaero 6 with firmware 2104, such an output stayed at 100 % after the speed command."
 msgstr ""
 
 #. error reason; {0} is the output's number, {1} a byte such as 0x05
