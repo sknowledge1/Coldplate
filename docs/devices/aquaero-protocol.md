@@ -119,7 +119,7 @@ rest of the report is then never written.
 
 | Offset | Field | Source |
 |---|---|---|
-| `0x03` to `0x06` | time stamp, seconds since 2009-01-01, 32 bits. The manufacturer's software sets it to the time of each write | issue #144's USB capture (**reported**); in issue #13, `0x05` and `0x06` changed at each save (**seen**); with today's high half they fit times minutes before they were posted. In issue #144's dumps under Linux they read 0 (**seen**) |
+| `0x03` to `0x06` | time stamp, seconds since 2009-01-01, 32 bits. The manufacturer's software sets it to the time of each write | issue #144's USB capture (**reported**); in issue #13, `0x05` and `0x06` changed at each save (**seen**); with `21B8` as the high half they fit times minutes before they were posted. In issue #144's dumps under Linux they read 0 (**seen**) |
 | `0xDB + 2(n-1)`, n 1 to 8 | temperature input n's offset, signed, 0.01 °C | kernel; input 1 in issue #13 (**seen**) |
 | `0x139 + 2(n-1)`, n 1 to 4 | fan amplifier temperature n's offset | hwmon pattern file (**reported**) |
 | `0x10B + 2(n-1)`, n 1 to 4 | virtual sensor n's offset, signed, 0.01 °C | issue #144, hwmon aquaero 6 capture (**seen**) |
