@@ -4,8 +4,8 @@ Issues and pull requests are welcome, for devices and everything else.
 
 ## Help with a device
 
-Coldplate fully supports the OCTO and recognises the other Aqua Computer
-devices. Own one of those? Help in three ways, easiest first.
+Coldplate sets up the OCTO in the window and recognises the devices the
+README lists. Own one of those? Help in three ways, easiest first.
 
 1. **Send a report.** This only reads, and leaves out your serial number:
 
@@ -23,12 +23,12 @@ devices. Own one of those? Help in three ways, easiest first.
 
 3. **Write the code.** [`docs/devices/adding-a-device.md`](docs/devices/adding-a-device.md)
    shows where everything goes. Another project's working code can stand
-   in for the device; it stays 🧪 until an owner tests it.
+   in for the device until an owner tests it.
 
-With any of these devices you can also try a 🧪 row of
-[`TESTED.md`](TESTED.md): something built, but not yet checked on real
-hardware. Read [Testing on a real device](#testing-on-a-real-device) first.
-Then say in an issue what happened, or change the row.
+Where [`TESTED.md`](TESTED.md) does not say Yes for a device's testing,
+you can also try what Coldplate does with it. Read
+[Testing on a real device](#testing-on-a-real-device) first. Then say in an
+issue what happened, or change the row.
 
 ### Let your AI assistant do it
 
@@ -129,9 +129,9 @@ Rules for every step:
 
 ## Using other projects' work
 
-If another project says a feature works, you can build it untested. Mark
-it 🧪 in [`TESTED.md`](TESTED.md), name the project in
-[`CREDITS.md`](CREDITS.md), and mark it ✅ once tried on real hardware.
+If another project says a feature works, you can build it untested. Name
+the project in [`CREDITS.md`](CREDITS.md), and update the device's row in
+[`TESTED.md`](TESTED.md) once it is tried on real hardware.
 
 ### Licences
 

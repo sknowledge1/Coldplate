@@ -25,8 +25,8 @@ manufacturer's own program for the device.
 
 aqdctl's readings were used on the real device. Its writes were checked
 only against the reports and recordings above: aqdctl never wrote to a high
-flow NEXT itself. What Coldplate builds on this is marked 🧪 in
-`TESTED.md`.
+flow NEXT itself. What Coldplate builds on this is untested on real
+hardware.
 
 All multi-byte numbers are big-endian. Offsets count from the report ID
 byte.

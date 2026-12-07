@@ -67,8 +67,9 @@ too.
 ### 6. Mark it supported
 
 Once its pages work, set the device's entry in `devices.rs` to
-`Support::Full`. Say in the README what was tested on which firmware. Add
-what you built to `TESTED.md`: ✅ if tried on the device, 🧪 if not.
+`Support::Full`. Say in the README what Coldplate does with it. In
+`TESTED.md`, set its feature parity, its testing and the firmware it was
+tried on.
 
 ## Devices without support yet
 
@@ -92,8 +93,8 @@ what you built to `TESTED.md`: ✅ if tried on the device, 🧪 if not.
 
 A wrong write can stop a pump. Until a device's limits are known, build
 only the reading side, unless another project's working code shows how it
-writes. Then build it and mark it 🧪 in `TESTED.md`. When you try writing
-on a device:
+writes. Then build it, and change its testing in `TESTED.md` once
+someone tries it. When you try writing on a device:
 
 - one setting at a time, on an output nothing depends on;
 - read back after every write;

@@ -31,8 +31,8 @@ Ideas taken without their code:
 | Stable IDs for USB sensor chips from the HID serial; a read deadline that sets a stuck chip aside | [CoolerControl](https://gitlab.com/coolercontrol/coolercontrol) |
 | A pause after any refused control report | [acm-quadro](https://github.com/roadhero/acm-quadro) |
 
-What came from these projects is 🧪 in [TESTED.md](TESTED.md) until
-tested with Coldplate on real hardware.
+What came from these projects counts as untested in
+[TESTED.md](TESTED.md) until tried with Coldplate on real hardware.
 
 ## Facts taken without code
 

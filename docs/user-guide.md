@@ -387,7 +387,7 @@ keys stay out unless `--with-serial` is given.
 
 ### Other devices
 
-These commands were built from other projects' work and are not yet tested
+These commands come from other projects' work, and most of it is untested
 on real hardware (see [TESTED.md](../TESTED.md)). Each prints a line saying
 so before it writes anything.
 
