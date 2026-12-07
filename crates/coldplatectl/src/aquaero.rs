@@ -52,8 +52,8 @@ pub enum Command {
         no_keep: bool,
     },
     /// Ask the aquaero to hold an output at a speed, or give it back to its
-    /// own control with "auto". Whether it follows, keeps the stored
-    /// settings, or keeps a hold after a restart or power loss is not known
+    /// own control with "auto". On firmware 2104 it changed no output in a
+    /// test. Whether a hold lasts after a restart or power loss is not known
     Speed {
         #[arg(value_parser = clap::value_parser!(u8).range(1..=4))]
         output: u8,
@@ -211,7 +211,7 @@ fn get() -> CommandResult {
         .collect();
     // i18n: printed by coldplatectl; {0} is four bytes in hexadecimal such as "00 00 1a 2b"
     let line = trf(
-        "Settings bytes 0x03 to 0x06: {0}. The manufacturer's software writes the time of each write there, in seconds since 2009-01-01.",
+        "Settings bytes 0x03 to 0x06: {0}. Most likely the time of the last save from the manufacturer's software, in seconds since 2009-01-01.",
         &[&open.join(" ")],
     );
     writeln!(text, "{line}")?;

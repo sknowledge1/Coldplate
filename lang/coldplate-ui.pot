@@ -6317,7 +6317,7 @@ msgstr ""
 
 #. printed by coldplatectl; {0} is four bytes in hexadecimal such as "00 00 1a 2b"
 #: crates/coldplatectl/src/aquaero.rs
-msgid "Settings bytes 0x03 to 0x06: {0}. The manufacturer's software writes the time of each write there, in seconds since 2009-01-01."
+msgid "Settings bytes 0x03 to 0x06: {0}. Most likely the time of the last save from the manufacturer's software, in seconds since 2009-01-01."
 msgstr ""
 
 #. printed by coldplatectl
