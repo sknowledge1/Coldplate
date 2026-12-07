@@ -44,7 +44,7 @@ with no sensor.
 
 | Offset | Field | Source |
 |---|---|---|
-| `0x01` | clock, seconds since 2009-01-01, 32 bits. In issue #144 it first counted from 2014-01-05 00:00:06 when `0x11` read 0. Hours later, with no restart, it read 2026-12-06 15:26:59, minutes before the read was posted. Something had set it; Coldplate never does | pyquaero; issue #144 (**seen**) |
+| `0x01` | clock, seconds since 2009-01-01, 32 bits. In issue #144 it first counted from 2014-01-05 00:00:06 when `0x11` read 0. Hours later, with no restart, it read 2026-12-06 15:26:59, minutes before the read was posted. Something had set it, likely the manufacturer's software, which sends the [clock command](#report-0x06-commands); Coldplate never does | pyquaero; issue #144 (**seen**) |
 | `0x05` | structure version: 1200 on firmware 2007 to 2104 | pyquaero, hwmon captures; 1200 in issues #13 and #144 (**seen**) |
 | `0x0B` | firmware version | kernel, pyquaero; 2009 in issue #13, 2104 in issue #144 (**seen**) |
 | `0x0D` | bootloader version: 102 on hardware 5600 and 200 on hardware 6000 in hwmon issue 68. Issue #13's aquaero 6 reads 102 and issue #144's 200, so it does not tell an aquaero 5 from a 6 | hwmon, pyquaero (**reported**); 102 in issue #13, 200 in issue #144 (**seen**) |
@@ -119,6 +119,7 @@ rest of the report is then never written.
 
 | Offset | Field | Source |
 |---|---|---|
+| `0x03` to `0x06` | time stamp, seconds since 2009-01-01, 32 bits. The manufacturer's software sets it to the time of each write | issue #144's USB capture (**reported**); in issue #13, `0x05` and `0x06` changed at a save (**seen**). In issue #144's dumps under Linux they read 0 (**seen**) |
 | `0xDB + 2(n-1)`, n 1 to 8 | temperature input n's offset, signed, 0.01 °C | kernel; input 1 in issue #13 (**seen**) |
 | `0x139 + 2(n-1)`, n 1 to 4 | fan amplifier temperature n's offset | hwmon pattern file (**reported**) |
 | `0x10B + 2(n-1)`, n 1 to 4 | virtual sensor n's offset, signed, 0.01 °C | issue #144, hwmon aquaero 6 capture (**seen**) |
@@ -191,29 +192,45 @@ fits hwmon's number and pyquaero's bit 0 alike; they differ only on
 
 | Step | Report | Source |
 |---|---|---|
-| 1 | feature report `0x0B`, all 2707 bytes | kernel |
-| 2 | report `0x06`: `06 00 02 00 00 00 00` | kernel |
+| 1 | feature report `0x0B`, all 2707 bytes | kernel; issue #144's USB capture (**seen**) |
+| 2 | report `0x06`: `06 00 02 00 00 00 00` | kernel; issue #144's USB capture (**seen**) |
 
-The kernel says the manufacturer's software sends step 2 after every
-change, so it is most likely the save. Whether the change lasts after a
-power loss is **open**.
+The manufacturer's software sends step 2 after every change, so it is
+most likely the save. Whether the change lasts after a power loss is
+**open**.
+
+| In issue #144's USB capture, firmware 2104 | Source |
+|---|---|
+| The manufacturer's software changed preset 3 six times. Each time it sent step 1, then step 2 about 4.1 s later | **reported** |
+| Each new preset value showed in the status report before step 2 | **reported** |
+| Between two writes, only the preset value and settings `0x03` to `0x06` changed | **reported** |
+| When it started, it read the settings and wrote them back, changing only `0x03` to `0x06` | **reported** |
 
 | How report `0x06` is sent | Source |
 |---|---|
 | step 2 as a feature report; Coldplate does this | kernel, hwmon |
+| step 2 and the clock command as an output report, in a SET_REPORT control transfer (`wValue` `0x0206`) to interface 2; the manufacturer's software does this | issue #144's USB capture (**seen**) |
 | `0x06` given only as a 7-byte output report; no feature report `0x06` | report descriptor of firmware 2009 and 2104, issues #13 and #144 (**seen**) |
 | other `0x06` commands as an output report, 7 bytes | report descriptor, pyquaero, pyaquaero |
+| A write to a hidraw node goes out on the interface's interrupt OUT endpoint if it has one, and as SET_REPORT only if not. Coldplate's `speed` writes so | Linux (`hidraw.c`, `usbhid`) |
 
 ## Report `0x06` commands
 
 | Bytes | Does | Source |
 |---|---|---|
-| `06 00 (0x63 + n) 00 00 hi lo` | holds fan *n* (1 to 12) at percent × 100 | pyaquaero. In issue #144, on firmware 2104, 50 % on output 4 (DC, controller `FFFF`) read 100.00 % and 12.05 V about 2 s and 10 s later; outputs 1 to 3 stayed at 100.00 % (**seen**) |
+| `06 00 (0x63 + n) 00 00 hi lo` | holds fan *n* (1 to 12) at percent × 100 | pyaquaero. In issue #144, on firmware 2104, 50 % on output 4 (DC, controller `FFFF`) read 100.00 % and 12.05 V about 2 s and 10 s later; outputs 1 to 3 stayed at 100.00 %. 50 % on output 3 (PWM, PID controller `0x40`) left it at 100.00 % and 1480 rpm in the same way, and the settings read after matched those before (**seen**) |
 | the same with `FF FF` | gives fan *n* back to the aquaero's own control | pyaquaero |
-| `06 90 88` + seconds since 2009-01-01 (32 bits) | sets the clock; Coldplate never sends it | pyquaero |
+| `06 90 88` + seconds since 2009-01-01 (32 bits) | sets the clock; Coldplate never sends it | pyquaero; issue #144's USB capture, at the capture's time (**seen**) |
 
-Whether the speed command changes the stored settings, and whether a
-held speed lasts after a restart or power loss, is **open**.
+## Report `0x07`: software sensors
+
+| Fact | Source |
+|---|---|
+| `07`, then software sensors 1 to 8: signed, 0.01 °C, `7FFF` for none. 17 bytes. Coldplate never sends it | issue #144's USB capture (**seen**) |
+| The manufacturer's software sends it about once a second, as an output report in a SET_REPORT control transfer (`wValue` `0x0207`) | issue #144 (**reported**) |
+| Status `0x85` showed the values last sent, in all 35 reads of the capture | issue #144 (**reported**) |
+
+Whether a held speed lasts after a restart or power loss is **open**.
 
 ## What Coldplate does
 
@@ -287,13 +304,15 @@ An aquaero 5 LT on firmware 2104, changed from Linux:
 |---|---|
 | aquaero 4 (`0c70:f0b0`): one interface, 552-byte status report | another device; not built here |
 | Whether report `0x06` with `02` is a save | **open** |
+| Whether the aquaero takes step 2 as a feature report, as Coldplate and the kernel send it | **open** |
+| Whether interface 2 has an interrupt OUT endpoint | **open** |
 | Whether mode byte `0x03` exists, and what it does | **open**: no source shows it |
 | What the speed command does on an output that regulates speed (`0x01`) | **open** |
 | Whether a device's slots follow its aquabus address, and what "50..53" counts | **open** |
 | Why curve controller 2 first gave 0 % and hours later its curve's value, with its source at 50.00 °C both times and no restart. The clock was set and virtual sensor 1's reading changed in between; the settings were not read again | **open** |
-| Whether the speed command acts on firmware 2104, or only on an output with a controller ([above](#report-0x06-commands)). Before that test, issue #144's owner sent `speed 3 50`, unasked; a status posted a minute later showed output 3, on PID controller `0x40`, at 100.00 %. It matched the status before it to the last digit, so it may be the same paste twice | **open** |
+| Whether the speed command acts on firmware 2104 at all. From Linux it changed no output in issue #144 ([above](#report-0x06-commands)). If interface 2 has an interrupt OUT endpoint, it went out there, not in a control transfer as the manufacturer's software sends report `0x06` | **open** |
 | When a virtual sensor reads `7FFF` | **open** |
 | Whether the offsets from `0xDB` run in status order, as pyquaero's do a byte later. That puts the fan amplifier offsets at `0x133`, where the hwmon pattern file says `0x139` | **open** |
 | Whether flow sensor 2 can count pulses from the aquabus's low pin; the manual says so, issue #13 saw nothing | **open** |
-| Settings `0x03` to `0x06`: `0x05` and `0x06` changed when the Windows software saved in issue #13. A time stamp fits | **open** |
+| What the aquaero does with the time stamp at settings `0x03` to `0x06`, and why it read 0 in issue #144 | **open** |
 | Whether settings `0x27` is the display's or the keys' brightness, 0.01 %: 2268 (22.68 %) in issue #13. pyquaero calls it the keys' | **open** |
