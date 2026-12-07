@@ -221,8 +221,8 @@ does not send it yet.
 ## What Coldplate does with it
 
 `coldplatectl quadro` has `status`, `get`, `set`, `name`, `dump` and
-`restore`. It warns that its QUADRO support is not yet tested on real
-hardware. Every change reads the report from the device first. It changes
+`restore`. Before a write it warns that it has never written to a real
+QUADRO. Every change reads the report from the device first. It changes
 only the bytes asked for, sets the checksum, writes the report, reads it
 back and compares it byte for byte. Then, unless `--no-save` is given, it
 waits 3.8 s and sends the save. Names are always saved.

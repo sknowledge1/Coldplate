@@ -20,7 +20,7 @@ use crate::{
     print, refuse_foreign_bytes, save_after, save_file, unknown_bytes, unknown_setup_bits,
 };
 
-const UNTESTED: &str = "Note: Coldplate's QUADRO support is not yet tested on real hardware.\n";
+const UNTESTED: &str = "Note: Coldplate has read a real QUADRO, but has not yet written to one.\n";
 const FOLLOW_CHECK_TIME: Duration = Duration::from_secs(4);
 
 #[derive(Subcommand)]

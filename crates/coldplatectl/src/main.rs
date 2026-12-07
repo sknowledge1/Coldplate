@@ -238,7 +238,7 @@ enum Command {
     /// status 0: it runs with the OCTO; 1: it runs without; 2: it does not
     /// run or does not answer
     Service,
-    /// Commands for the QUADRO (not yet tested on real hardware)
+    /// Commands for the QUADRO (reading tried on real hardware, writing not yet)
     Quadro {
         #[command(subcommand)]
         command: quadro::Command,
@@ -260,7 +260,7 @@ enum Command {
         #[command(subcommand)]
         command: farbwerk360::Command,
     },
-    /// Commands for the aquaero (not yet tested on real hardware)
+    /// Commands for the aquaero (reading tried on real hardware, writing not shown to work yet)
     Aquaero {
         #[command(subcommand)]
         command: aquaero::Command,

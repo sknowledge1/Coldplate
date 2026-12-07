@@ -35,13 +35,13 @@
       zu installieren, oder zeigt die Befehle dafür.
     </p>
     <p>
-      Other Aqua Computer devices have no settings pages yet. They can be set
-      from the command line, which has not been tested on them.
+      Other Aqua Computer devices have no settings pages yet. Some of them can
+      be set from the command line, which is not yet shown to work on them.
     </p>
     <p xml:lang="de">
-      Andere Geräte von Aqua Computer haben noch keine Einstellungsseiten. Sie
-      lassen sich über die Befehlszeile einstellen, was an ihnen noch nicht
-      getestet ist.
+      Andere Geräte von Aqua Computer haben noch keine Einstellungsseiten.
+      Einige lassen sich über die Befehlszeile einstellen; dass das an ihnen
+      funktioniert, ist noch nicht gezeigt.
     </p>
     <p>
       Coldplate is independent. It is not made, endorsed or supported by Aqua
