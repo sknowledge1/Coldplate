@@ -11,6 +11,8 @@ mod page_file;
 mod page_import;
 #[path = "../../crates/coldplate-ui/src/pages/palette.rs"]
 mod palette;
+#[path = "../../crates/coldplate-ui/src/pages/render.rs"]
+mod render;
 #[path = "../../crates/coldplate-ui/src/pages/ring.rs"]
 mod ring;
 #[path = "../../crates/coldplate-ui/src/pages/sensor_import.rs"]
@@ -50,9 +52,24 @@ fn draw(elements: &[model::Element]) {
         decimals: 1,
         language: 0,
     };
+    let shown = render::Shown {
+        title: "Fan 1",
+        number: "42.5",
+        unit: "%",
+        statistics: None,
+        decimals: 1,
+    };
     for element in elements {
-        if let model::Look::Drawing { node } = &element.look {
-            let _ = drawing::lay_out(node, element.w, element.h, &bound);
+        match &element.look {
+            model::Look::Drawing { node } => {
+                let _ = drawing::lay_out(node, element.w, element.h, &bound);
+            }
+            model::Look::Value(look) if look.style == model::Style::Chart => {
+                for readings in [&[][..], &[Some(42.5), Some(42.5)][..]] {
+                    let _ = render::chart(look, element.w, element.h, &shown, readings, &[]);
+                }
+            }
+            _ => {}
         }
     }
 }
