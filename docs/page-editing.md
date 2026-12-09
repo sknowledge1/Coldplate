@@ -104,11 +104,13 @@ An unlocked page's side panel has the page's name and grid size, and
 
 "Open this page at start" is on for at most one page, written to
 `pages.json` at once. The window opens on that page. Without it the window
-opens with no page shown or chosen; the last page looked at is not
-remembered. The starting page made for a new device does not have it. So a
-new installation opens blank until a page is chosen or given the switch.
-Pages kept by older versions lack it too. The page on the desktop comes back
-by itself either way.
+opens with no page chosen; the last page looked at is not remembered. The
+starting page made for a new device does not have it, and neither do pages
+kept by older versions. A window with no page to open shows why no OCTO
+can be used, as the OCTO pages do. It does so when no OCTO is connected
+and no other device is found, or when access is refused. Otherwise it asks
+to choose a page on the left. The page on the desktop comes back by itself
+either way.
 
 Each time Coldplate reads `pages.json`, it brings each page's grid size into
 range. It reads the elements' numbers as in a `ColdplateElement` entry (see
