@@ -76,9 +76,8 @@ next read.
 **Writing readings to a file** the window names, as CSV or as XML in the
 analysis chart's layout (`crates/coldplate-ipc/src/logfile.rs`). The
 service writes it from the log on its own thread, so nothing large crosses
-the socket and sampling goes on. The request is answered at once. A
-`log-exported` event follows, and the window says where the file went or
-why it was not written. In the Flatpak the file is one the file dialog's
+the socket and sampling goes on. A `log-exported` event then tells the
+window where the file went or why it was not written. In the Flatpak the file is one the file dialog's
 portal opened to the application; that the service reaches it is untested.
 
 ## The analysis chart and the log chart element
@@ -211,11 +210,11 @@ waiting for the device, or holding back for another Coldplate. GNOME shows
 it under the app in its background apps.
 
 **Autostart.** A login entry (`~/.config/autostart`) starts the service,
-the window, or both. The service answers its socket at once but starts work
-only after its start delay. That is 5 seconds by default and at most ten
-minutes, set on the Service page and counted from every start. Until then
-it opens no device, reads no sensors and runs no automation. Then it looks
-for the computer's sensors anew. A window wait of 0 to 300 seconds makes
+the window, or both. The service answers its socket at once. Until its
+start delay ends it opens no device, reads no sensors and runs no
+automation. The delay is 5 seconds by default, at most ten minutes, set on
+the Service page and counted from every start. Then the service looks for
+the computer's sensors anew. A window wait of 0 to 300 seconds makes
 its entry run `sh -c 'sleep N; exec …'`. With `--demo` the window keeps its
 login entries in a folder under the temporary folder.
 
@@ -353,11 +352,10 @@ settings. The service keeps these per serial number in its state
   pumps by the service's marks and names.
 - **Sleep.** The service follows logind's `PrepareForSleep` signal on the
   system bus (`sleep.rs`), holding a delay lock while the computer is
-  awake. When the computer is about to sleep, an owed save is sent at once
-  and the lock let go. So settings written in the last 3.8 seconds survive
-  a suspend that cuts the device's power. After waking nothing else is
-  needed: a device that lost power has started again. The checks above then
-  compare all its settings with the profile, RGBpx included. Alerting
+  awake. Before sleep, an owed save is sent at once and the lock let go.
+  So settings written in the last 3.8 seconds survive a suspend that cuts
+  the device's power. After waking, the checks above compare all settings,
+  RGBpx included, with the profile. Alerting
   output actions wait for a while after waking and after a service start;
   see `docs/automation-behaviour.md`.
 
@@ -377,9 +375,9 @@ The device facts behind these are in `docs/devices/octo-protocol.md`.
 
 **Software sensors.** The packet is filled by the unit table for
 temperatures, percentages, rpm, flow and watts. Scale and offset apply in
-the source's own unit, before converting. They are finite numbers: an
-`engine.toml` with any other does not load, and the service does not start.
-A result that is no number is sent as no value. Sources are offered only in the
+the source's own unit, before converting. They must be finite, or
+`engine.toml` does not load. A result that is no number is sent as no value.
+Sources are offered only in the
 units of that table, K, mbar and plain numbers. K is sent as 0.01 °C, unit
 3, as °F is. Other units, also from an older configuration, are sent whole,
 with unit 0.
@@ -521,12 +519,10 @@ is shown.
 | An overview page's value element | `crates/coldplate-ui/src/pages/render.rs`. Its statistics and chart use the readings the window keeps (at most fifteen minutes, handed over on connect) and say how long a stretch they cover |
 | Drawing | Vello on the GPU (Vulkan), falling back to FemtoVG (OpenGL) where Vello cannot start |
 
-`coldplate --bench` measures frame times. On a 240 Hz 4K display it holds
-240 fps on the Fans page while it scrolls or its chart pans. So does an
-overview page with two copies of the sample dashboard, the default. With
-eight copies, an overview page runs at 120 fps while anything on it moves:
-each frame draws every element in view again. While the window changes
-size on the Fans page, it runs at about 200 fps.
+`coldplate --bench` measures frame times on a 240 Hz 4K display. The Fans
+page holds 240 fps, and so does an overview page with the sample dashboard
+twice. With it eight times, the page runs at 120 fps: each frame redraws all
+in view. Resizing the Fans page runs at about 200 fps.
 
 ## Texts are English in the source, and translated from catalogues
 
