@@ -124,9 +124,12 @@ impl Seen {
                 &["live"]
             }
             Event::HostSensors { sensors } => {
+                let old = self.host.iter().map(|sensor| &sensor.id);
+                if !old.eq(sensors.iter().map(|sensor| &sensor.id)) {
+                    self.host_values.clear();
+                }
                 self.host.clone_from(sensors);
-                self.host_values.clear();
-                &["sources", "fans", "sensors"]
+                &["sources", "fans", "sensors", "live"]
             }
             Event::SoftwareSensors {
                 sources,

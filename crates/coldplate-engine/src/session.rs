@@ -1025,26 +1025,32 @@ impl Session {
 
     fn sensors_changed(&mut self) -> Vec<Event> {
         let new = Self::all_sensors(&self.hardware, &self.config);
-        let places: Vec<Option<usize>> = new
+        let moved = !new
             .iter()
-            .map(|sensor| self.host_sensors.iter().position(|old| old.id == sensor.id))
-            .collect();
-        for sample in &mut self.history {
-            sample.host = places
+            .map(|sensor| &sensor.id)
+            .eq(self.host_sensors.iter().map(|sensor| &sensor.id));
+        if moved {
+            let places: Vec<Option<usize>> = new
                 .iter()
-                .map(|place| place.and_then(|place| sample.host.get(place).copied().flatten()))
+                .map(|sensor| self.host_sensors.iter().position(|old| old.id == sensor.id))
                 .collect();
+            for sample in &mut self.history {
+                sample.host = places
+                    .iter()
+                    .map(|place| place.and_then(|place| sample.host.get(place).copied().flatten()))
+                    .collect();
+            }
         }
         self.host_sensors = new;
         let units_changed = self.remember_software_units(Instant::now());
-        let mut events = vec![
-            Event::HostSensors {
-                sensors: self.host_sensors.clone(),
-            },
-            Event::History {
+        let mut events = vec![Event::HostSensors {
+            sensors: self.host_sensors.clone(),
+        }];
+        if moved {
+            events.push(Event::History {
                 samples: self.history.iter().cloned().collect(),
-            },
-        ];
+            });
+        }
         if units_changed {
             events.push(self.software_sensors_event());
         }
