@@ -63,13 +63,15 @@ struct Cli {
     #[arg(
         long,
         default_value_t = 6.0,
-        help = "How long the frame-time test measures, in seconds"
+        value_parser = |text: &str| number_in(text, 1.0, 3600.0),
+        help = "How long the frame-time test measures, in seconds, 1 to 3600"
     )]
     seconds: f32,
     #[arg(
         long,
         default_value_t = 240.0,
-        help = "Refresh rate of the display the test runs on, in Hz"
+        value_parser = |text: &str| number_in(text, 1.0, 1000.0),
+        help = "Refresh rate of the display the test runs on, in Hz, 1 to 1000"
     )]
     refresh: f32,
     #[arg(
@@ -488,6 +490,13 @@ fn save_snapshot(window: &AppWindow, path: &Path) -> Result<(), Box<dyn std::err
         .write_header()?
         .write_image_data(picture.as_bytes())?;
     Ok(())
+}
+
+fn number_in(text: &str, low: f32, high: f32) -> Result<f32, String> {
+    text.parse::<f32>()
+        .ok()
+        .filter(|value| (low..=high).contains(value))
+        .ok_or_else(|| format!("must be a number from {low} to {high}"))
 }
 
 fn ask_service(request: &coldplate_ipc::Request) -> Result<(), String> {
