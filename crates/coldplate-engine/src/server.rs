@@ -32,6 +32,7 @@ use crate::hotkeys::{Keys, Report};
 use crate::notify::Notify;
 use crate::session::{Port, Session, problem_kind, upper_first};
 use crate::sleep::Sleep;
+use crate::threads;
 use crate::tray::Shown;
 use crate::web::{Asking, Web};
 
@@ -49,6 +50,7 @@ const LOOK_INTERVAL: Duration = Duration::from_secs(5);
 const CHOICE_INTERVAL: Duration = Duration::from_secs(1);
 const DESKTOP_INTERVAL: Duration = Duration::from_millis(200);
 const CLIENT_QUEUE: usize = 1024;
+const CLIENT_PAUSE: Duration = Duration::from_millis(100);
 const DROPPED_SOON: Duration = Duration::from_secs(30);
 const DROPPED_IN_A_ROW: u8 = 3;
 const STAYED: Duration = Duration::from_secs(60);
@@ -159,8 +161,8 @@ pub fn bind(path: &Path) -> io::Result<UnixListener> {
     UnixListener::bind(path)
 }
 
-pub fn accept_clients(listener: UnixListener, commands: Sender<Command>) {
-    thread::spawn(move || {
+pub fn accept_clients(listener: UnixListener, commands: Sender<Command>) -> io::Result<()> {
+    threads::spawn("coldplate-accept", move || {
         let mut next_client = 0u64;
         let mut refusing = false;
         for stream in listener.incoming() {
@@ -183,11 +185,16 @@ pub fn accept_clients(listener: UnixListener, commands: Sender<Command>) {
                     refusing = false;
                 }
                 Ok(()) => {}
-                Err(_) if refusing => {}
-                Err(error) => eprintln!("could not take a client: {error}"),
+                Err(error) => {
+                    if !refusing {
+                        eprintln!("could not take a client: {error}");
+                    }
+                    thread::sleep(CLIENT_PAUSE);
+                }
             }
         }
-    });
+    })?;
+    Ok(())
 }
 
 fn serve_client(client: u64, stream: UnixStream, commands: Sender<Command>) -> io::Result<()> {
@@ -198,20 +205,20 @@ fn serve_client(client: u64, stream: UnixStream, commands: Sender<Command>) -> i
         sender: sender.clone(),
         stream: stream.try_clone()?,
     };
-    if commands.send(joined).is_err() {
-        return Ok(());
-    }
-
-    thread::spawn(move || {
+    threads::spawn("coldplate-client", move || {
         for line in outbox {
             if writer.write_all(line.as_bytes()).is_err() {
                 break;
             }
         }
         let _ = writer.shutdown(Shutdown::Both);
-    });
+    })?;
+    if commands.send(joined).is_err() {
+        return Ok(());
+    }
 
-    thread::spawn(move || {
+    let left = commands.clone();
+    let reading = threads::spawn("coldplate-client", move || {
         let mut reader = BufReader::new(stream);
         loop {
             match read_message::<Request>(&mut reader) {
@@ -233,6 +240,10 @@ fn serve_client(client: u64, stream: UnixStream, commands: Sender<Command>) -> i
         }
         let _ = commands.send(Command::Left { client });
     });
+    if let Err(error) = reading {
+        let _ = left.send(Command::Left { client });
+        return Err(error);
+    }
     Ok(())
 }
 

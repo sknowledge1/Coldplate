@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 #![warn(clippy::unwrap_used, clippy::expect_used)]
+#![deny(clippy::disallowed_methods)]
 
 use std::error::Error;
 use std::io::{self, Write as _};
@@ -276,7 +277,7 @@ fn run(
     let _socket_file = SocketFile(socket.clone());
     eprintln!("listening at {}", socket.display());
     let (sender, commands) = mpsc::channel();
-    server::accept_clients(listener, sender.clone());
+    server::accept_clients(listener, sender.clone())?;
 
     let mut waits = Waits {
         commands: &commands,

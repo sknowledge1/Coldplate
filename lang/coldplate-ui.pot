@@ -9889,6 +9889,11 @@ msgid_plural "the service begins its work {n} seconds after it started"
 msgstr[0] ""
 msgstr[1] ""
 
+#. why something was not done; {0} is what the system said went wrong
+#: crates/coldplate-engine/src/threads.rs
+msgid "the service cannot start a thread: {0}"
+msgstr ""
+
 #. after "The desktop cannot be asked for hotkeys:"
 #: crates/coldplate-engine/src/hotkeys.rs
 msgid "the service is stopping"
@@ -10040,6 +10045,11 @@ msgstr ""
 #. {0} is the kind of device the file names, in quotes
 #: crates/coldplate-proto/src/octo/backup.rs
 msgid "this is a backup of a {0}, not of an OCTO"
+msgstr ""
+
+#. why an account test was not run
+#: crates/coldplate-engine/src/effects.rs
+msgid "too many account tests are running already"
 msgstr ""
 
 #. printed by coldplatectl after "controller:"; {0} is a two-point controller's number from 1 to 16, {1} its id such as 0x0048

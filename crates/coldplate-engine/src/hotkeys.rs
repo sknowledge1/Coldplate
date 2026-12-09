@@ -1,6 +1,5 @@
 use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
-use std::thread;
 use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::{tr, trf};
@@ -8,6 +7,8 @@ use coldplate_ipc::{Deed, Hotkey};
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::zvariant::{ObjectPath, OwnedValue, Value};
 use zbus::{MatchRule, message};
+
+use crate::threads;
 
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
@@ -166,7 +167,7 @@ impl Keys {
     pub fn start(report: impl Fn(Report) + Send + 'static) -> Self {
         let (sender, inbox) = mpsc::channel();
         let own = sender.clone();
-        thread::spawn(move || {
+        let started = threads::start("coldplate-hotkeys", report, move |report| {
             Worker {
                 inbox,
                 own,
@@ -183,6 +184,14 @@ impl Keys {
             }
             .run();
         });
+        if let Err((report, error)) = started {
+            eprintln!("cannot follow hotkeys: {error}");
+            // i18n: a line of the event log; {0} says what went wrong
+            report(Report::Note(trf(
+                "The desktop cannot be asked for hotkeys: {0}",
+                &[&threads::problem(&error)],
+            )));
+        }
         Self { sender }
     }
 
@@ -314,7 +323,7 @@ impl Worker {
         let signals = MessageIterator::for_match_rule(rule, &connection, Some(64))
             .map_err(|error| error.to_string())?;
         let own = self.own.clone();
-        thread::spawn(move || {
+        threads::spawn("coldplate-portal", move || {
             for signal in signals.flatten() {
                 let header = signal.header();
                 let (Some(interface), Some(member)) = (header.interface(), header.member()) else {
@@ -344,7 +353,8 @@ impl Worker {
                     return;
                 }
             }
-        });
+        })
+        .map_err(|error| threads::problem(&error))?;
         let nothing: HashMap<&str, Value<'_>> = HashMap::new();
         let _ = connection.call_method(
             Some(PORTAL),

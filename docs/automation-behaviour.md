@@ -300,9 +300,9 @@ message, shutdown or restart that fails.
 
 Coldplate -> Accounts holds the accounts e-mail and MQTT actions use. The
 service sends, so mails and messages go out with the window closed, each
-over a connection of its own. Passwords stay with the service in
-`accounts.json`, readable only by the user. The window sends a new one once
-and is never told it again.
+over its own connection. Passwords stay in the service's
+`accounts.json`, readable only by the user. The window sends a new one once;
+it never comes back.
 
 An e-mail account has a name, server, port, connection, user name,
 password, sender name and sender address. A port is a whole number up to
@@ -381,7 +381,7 @@ Coldplate publishes nothing on its own and subscribes to nothing.
 | MQTT | `Account Test, <account name>` under `coldplate/test`, QoS 0, not retained |
 
 Each account has a test button. The page shows "Sending…", then "Sent." or
-the error.
+the error. Only 32 tests run at once; more fail.
 
 ## Hotkeys
 

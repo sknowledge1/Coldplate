@@ -9,6 +9,8 @@ use coldplate_ipc::i18n::trf;
 use coldplate_ipc::{AUDIO_BANDS, Audio, AudioFilter};
 use libloading::Library;
 
+use crate::threads;
+
 pub const RATE: u32 = 44_100;
 const WINDOW: usize = 4096;
 const HOP: usize = 2048;
@@ -400,13 +402,23 @@ impl Capture {
             let (stop, levels, problem) =
                 (Arc::clone(&stop), Arc::clone(&levels), Arc::clone(&problem));
             let (device, filters) = (audio.device.clone(), audio.filters.clone());
-            thread::spawn(move || listen(&device, &filters, &stop, &levels, &problem))
+            threads::spawn("coldplate-audio", move || {
+                listen(&device, &filters, &stop, &levels, &problem);
+            })
+        };
+        let thread = match thread {
+            Ok(thread) => Some(thread),
+            Err(error) => {
+                *problem.lock().unwrap_or_else(PoisonError::into_inner) =
+                    Some(threads::problem(&error));
+                None
+            }
         };
         Self {
             stop,
             levels,
             problem,
-            thread: Some(thread),
+            thread,
         }
     }
 }
