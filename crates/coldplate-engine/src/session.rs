@@ -62,6 +62,8 @@ const PUT_BACK_SPAN: Duration = Duration::from_secs(600);
 const FOREIGN_NOTE_GAP: Duration = Duration::from_secs(60);
 const REFRESH_TRIES: u8 = 3;
 const VIRTUAL_LIMIT: f64 = 9.0e15;
+const OFFSET_LIMIT: f64 = 100.0;
+const SCALE_LIMIT: f64 = 10.0;
 const SOFTWARE_SOURCE_FIRST: i32 = 5;
 const NOT_TAKEN_AFTER: u8 = 20;
 const SAVE_SHOWN_WITHIN: Duration = Duration::from_secs(5);
@@ -2563,11 +2565,13 @@ impl Session {
                     0
                 }
             };
+            let offset =
+                |value: f64| fitted(value * 100.0, -OFFSET_LIMIT * 100.0, OFFSET_LIMIT * 100.0);
             *fan = Override {
-                input_offset: fitted(input * 100.0, -32_000.0, 32_000.0),
-                output_offset: fitted(output * 100.0, -10_000.0, 10_000.0),
+                input_offset: offset(input),
+                output_offset: offset(output),
                 output_scale: if scale.is_finite() {
-                    fitted(scale * 1000.0, 0.0, 32_000.0)
+                    fitted(scale * 1000.0, 0.0, SCALE_LIMIT * 1000.0)
                 } else {
                     Override::NONE.output_scale
                 },
@@ -2608,9 +2612,9 @@ impl Session {
         {
             return refused;
         }
-        let numbers_ok = settings.input_offset.abs() <= 100.0
-            && settings.output_offset.abs() <= 100.0
-            && (0.0..=10.0).contains(&settings.output_scale);
+        let numbers_ok = settings.input_offset.abs() <= OFFSET_LIMIT
+            && settings.output_offset.abs() <= OFFSET_LIMIT
+            && (0.0..=SCALE_LIMIT).contains(&settings.output_scale);
         if !numbers_ok || !Self::override_ids_ok(&settings) {
             return Outcome::failed(tr(
                 "An input offset is up to 100 K either way, an output offset up to 100 % either \
@@ -2635,7 +2639,9 @@ impl Session {
         if !(1..=STRIP_COUNT).contains(&number) {
             return Outcome::failed(trf("There is no strip {0}.", &[&strip]));
         }
-        if !(0.0..=10.0).contains(&settings.output_scale) || !Self::override_ids_ok(&settings) {
+        if !(0.0..=SCALE_LIMIT).contains(&settings.output_scale)
+            || !Self::override_ids_ok(&settings)
+        {
             return Outcome::failed(tr("An output scale is between 0 and 10."));
         }
         if !settings.is_none()
@@ -6877,6 +6883,70 @@ mod tests {
                 ..Override::NONE
             }
         );
+    }
+
+    #[test]
+    fn a_linked_override_is_held_to_the_typed_ranges() {
+        let mut f = fixture();
+        let mut big = input("big");
+        big.unit = Unit::Number;
+        big.minimum = -1000.0;
+        big.maximum = 1000.0;
+        handle(&mut f, Request::SetInputs { inputs: vec![big] });
+        let settings = FanOverride {
+            linked: true,
+            input_source: "host/input/big".into(),
+            output_source: "host/input/big".into(),
+            scale_source: "host/input/big".into(),
+            ..FanOverride::default()
+        };
+        handle(&mut f, Request::SetOverride { fan: 8, settings });
+        let strip = FanOverride {
+            linked: true,
+            scale_source: "host/input/big".into(),
+            ..FanOverride::default()
+        };
+        handle(
+            &mut f,
+            Request::SetStripOverride {
+                strip: 1,
+                settings: strip,
+            },
+        );
+        let neutral = [Override::NONE; OVERRIDE_CHANNELS];
+        for (time, value, offset, scale) in [(1, 500.0, 10_000, 10_000), (2, -500.0, -10_000, 0)] {
+            handle(
+                &mut f,
+                Request::SetInput {
+                    id: "big".into(),
+                    value,
+                },
+            );
+            f.session
+                .sample(
+                    time,
+                    Some(&status_holding(&neutral)),
+                    vec![Some(6550); 4],
+                    Some(&mut f.port),
+                )
+                .unwrap();
+            let sent = f.port.overrides.last().expect("the override was sent");
+            assert_eq!(
+                sent[7],
+                Override {
+                    input_offset: offset,
+                    output_offset: offset,
+                    output_scale: scale
+                }
+            );
+            assert_eq!(
+                sent[8],
+                Override {
+                    output_scale: scale,
+                    ..Override::NONE
+                }
+            );
+        }
     }
 
     fn recorded(text: &str) -> Vec<u8> {

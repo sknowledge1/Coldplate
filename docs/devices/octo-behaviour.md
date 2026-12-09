@@ -365,12 +365,12 @@ fan's power, the alarm state and the profile.
 | Output scale | percentages and values without a unit | a percentage is a share (20.8 % is 0.208); a value without a unit is the factor itself (profile 2 is a scale of 2) |
 | Input offset | those, and temperatures | as it is; a temperature is a step: in K or °C the offset in kelvin as it is, in °F five ninths of it (9 °F is 5 K), nothing taken off for a scale's zero |
 
-A value that goes missing gives its part the neutral number at once (no
-offset, scale 1). Making input values for an override replaces the link of
-each part asked for and keeps the others. Those values start at their
-startup value, not their last one, each time the service starts. When the
-service stops it sends nothing; the device keeps its override until it
-loses power.
+A missing value gives its part the neutral number at once (no offset,
+scale 1). One past the typed range gives the nearest end of it. Making
+input values for an override replaces the link of each part asked for and
+keeps the others. Those values start at their startup value, not their
+last one, each time the service starts. When the service stops it sends
+nothing; the device keeps its override until it loses power.
 
 ## What the RGBpx page takes
 
@@ -382,11 +382,11 @@ brightness is 0 to 100 %, stored as the percentage times 2.55.
 
 **Brightness override.** A scale from 0 to 10 with three decimals (1.2345
 becomes 1.235) multiplies each strip's brightness. It is typed and applied,
-or taken from a value offered and read as for a fan's output scale. The
-service lays it over the strip as it does a fan's override; a strip has no
-offsets. "Make an Input Value and Link It" makes `OCTO.Strip n.Output scale`,
-0 to 2, starting at 1, two decimals, and links the scale to it. The row
-shows the scale and the brightness the device reports.
+or follows a value as a fan's output scale does. The service lays it over
+the strip as it does a fan's override; a strip has no offsets. "Make an
+Input Value and Link It" makes `OCTO.Strip n.Output scale`, 0 to 2,
+starting at 1, two decimals, and links the scale to it. The row shows the
+scale and the brightness the device reports.
 
 **LED controllers.** Up to six per strip, each on a run of its 90 LEDs;
 runs may overlap. A name goes into names slots 8 to 19, up to the 23
