@@ -1,9 +1,10 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::Read as _;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use coldplate_ipc::{AccountKind, Category, MailAccount, MqttAccount, Power};
@@ -344,10 +345,13 @@ fn bus_problem(said: &str, status: &str) -> String {
 
 const HOST_LIST_AGE: Duration = Duration::from_secs(3);
 
+const LIST_WAIT: Duration = Duration::from_millis(500);
+
 #[derive(Default)]
 pub struct System {
     reaches_out: Option<bool>,
-    outside: Option<(Instant, HashSet<String>)>,
+    programs: Option<(Instant, HashSet<String>)>,
+    listing: Option<mpsc::Receiver<Option<HashSet<String>>>>,
     told_programs: bool,
     on_screen: Arc<OnScreen>,
     taking_away: bool,
@@ -367,13 +371,106 @@ impl Drop for System {
     }
 }
 
-fn program_names(listing: &str) -> HashSet<String> {
-    listing
-        .lines()
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .map(str::to_string)
-        .collect()
+const COMMAND_LINE_READ: u64 = 4096;
+
+const KERNEL_NAME_CUT: usize = 15;
+
+const HOST_NAMES: &str = "LC_ALL=C; set --; for p in /proc/[0-9]*; do \
+     IFS= read -r c < \"$p/comm\" 2>/dev/null || continue; \
+     printf '==> %s <==\\n%s\\n' \"$p/comm\" \"$c\"; \
+     [ ${#c} -eq 15 ] && set -- \"$@\" \"$p/cmdline\"; \
+     done; [ $# -eq 0 ] || head -v -c 4096 \"$@\" 2>/dev/null";
+
+fn full_name(cut: &[u8], command_line: &[u8]) -> Option<String> {
+    command_line
+        .split(|&byte| byte == 0)
+        .take(2)
+        .filter_map(|argument| {
+            argument
+                .rsplit(|&byte| byte == b'/' || byte == b'\\')
+                .next()
+        })
+        .find(|name| name.len() > cut.len() && name.starts_with(cut))
+        .map(|name| String::from_utf8_lossy(name).into_owned())
+}
+
+fn host_names(listing: &[u8]) -> HashSet<String> {
+    let mut names = HashSet::new();
+    let mut cut = HashMap::new();
+    let Some(listing) = listing.strip_prefix(b"==> ") else {
+        return names;
+    };
+    let mut rest = listing;
+    while !rest.is_empty() {
+        let end = rest
+            .windows(5)
+            .position(|window| window == b"\n==> ")
+            .unwrap_or(rest.len());
+        let (file, next) = rest.split_at(end);
+        rest = next.get(5..).unwrap_or_default();
+        let Some(split) = file.windows(5).position(|window| window == b" <==\n") else {
+            continue;
+        };
+        let (path, content) = (&file[..split], &file[split + 5..]);
+        let Some(slash) = path.iter().rposition(|&byte| byte == b'/') else {
+            continue;
+        };
+        let process = &path[..slash];
+        match &path[slash + 1..] {
+            b"comm" => {
+                let name = content.strip_suffix(b"\n").unwrap_or(content);
+                if !name.is_empty() {
+                    names.insert(String::from_utf8_lossy(name.trim_ascii_end()).into_owned());
+                    cut.insert(process, name);
+                }
+            }
+            b"cmdline" => {
+                names.extend(cut.get(process).and_then(|name| full_name(name, content)));
+            }
+            _ => {}
+        }
+    }
+    names
+}
+
+fn own_names() -> Option<HashSet<String>> {
+    let entries = fs::read_dir("/proc").ok()?;
+    let mut names = HashSet::new();
+    for entry in entries.flatten().filter(|entry| {
+        entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.bytes().all(|byte| byte.is_ascii_digit()))
+    }) {
+        let process = entry.path();
+        let Ok(name) = fs::read(process.join("comm")) else {
+            continue;
+        };
+        let name = name.strip_suffix(b"\n").unwrap_or(&name);
+        names.insert(String::from_utf8_lossy(name.trim_ascii_end()).into_owned());
+        if name.len() != KERNEL_NAME_CUT {
+            continue;
+        }
+        let mut command_line = Vec::new();
+        if fs::File::open(process.join("cmdline"))
+            .and_then(|file| file.take(COMMAND_LINE_READ).read_to_end(&mut command_line))
+            .is_ok()
+        {
+            names.extend(full_name(name, &command_line));
+        }
+    }
+    Some(names)
+}
+
+fn outside_names() -> Option<HashSet<String>> {
+    Command::new("flatpak-spawn")
+        .args(["--host", "sh", "-c", HOST_NAMES])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .map(|output| host_names(&output.stdout))
+        .filter(|names| !names.is_empty())
 }
 
 impl System {
@@ -731,43 +828,46 @@ impl Doer for System {
     }
 
     fn processes(&mut self) -> HashSet<String> {
-        if self.reaches_out() {
-            if let Some((asked, names)) = &self.outside
-                && asked.elapsed() < HOST_LIST_AGE
-            {
-                return names.clone();
-            }
-            let names = Command::new("flatpak-spawn")
-                .args(["--host", "ps", "-eo", "comm="])
-                .stdin(Stdio::null())
-                .stderr(Stdio::null())
-                .output()
-                .ok()
-                .filter(|output| output.status.success())
-                .map(|output| program_names(&String::from_utf8_lossy(&output.stdout)))
-                .or_else(|| self.outside.take().map(|(_, names)| names))
-                .unwrap_or_default();
-            self.outside = Some((Instant::now(), names.clone()));
-            return names;
-        }
-        if coldplate_ipc::sandbox::host_closed() && !self.told_programs {
+        let outside = self.reaches_out();
+        if !outside && coldplate_ipc::sandbox::host_closed() && !self.told_programs {
             self.told_programs = true;
             self.noter(Failure::Programs)(false);
         }
-        let Ok(entries) = fs::read_dir("/proc") else {
-            return HashSet::new();
-        };
-        entries
-            .flatten()
-            .filter(|entry| {
-                entry
-                    .file_name()
-                    .to_str()
-                    .is_some_and(|name| name.bytes().all(|byte| byte.is_ascii_digit()))
-            })
-            .filter_map(|entry| fs::read_to_string(entry.path().join("comm")).ok())
-            .map(|name| name.trim_end().to_string())
-            .collect()
+        let due = self
+            .programs
+            .as_ref()
+            .is_none_or(|(asked, _)| asked.elapsed() >= HOST_LIST_AGE);
+        let asking = due && self.listing.is_none();
+        if asking {
+            let (send, receive) = mpsc::channel();
+            std::thread::spawn(move || {
+                let names = if outside {
+                    outside_names()
+                } else {
+                    own_names()
+                };
+                send.send(names).ok();
+            });
+            self.listing = Some(receive);
+        }
+        if let Some(receive) = &self.listing {
+            let wait = if asking { LIST_WAIT } else { Duration::ZERO };
+            match receive.recv_timeout(wait) {
+                Ok(names) => {
+                    self.listing = None;
+                    let names = names
+                        .or_else(|| self.programs.take().map(|(_, names)| names))
+                        .unwrap_or_default();
+                    self.programs = Some((Instant::now(), names));
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => self.listing = None,
+            }
+        }
+        self.programs
+            .as_ref()
+            .map(|(_, names)| names.clone())
+            .unwrap_or_default()
     }
 
     fn clock(&self) -> Clock {
