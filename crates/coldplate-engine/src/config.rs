@@ -153,13 +153,20 @@ pub enum ConfigError {
         path: PathBuf,
         error: io::Error,
     },
-    Syntax(toml::de::Error),
+    Syntax {
+        path: PathBuf,
+        error: toml::de::Error,
+    },
     Json {
         path: PathBuf,
         error: serde_json::Error,
     },
-    UnknownSoftwareSensor(String),
+    UnknownSoftwareSensor {
+        path: PathBuf,
+        key: String,
+    },
     NotFinite {
+        path: PathBuf,
         key: String,
         field: &'static str,
     },
@@ -173,16 +180,19 @@ impl fmt::Display for ConfigError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Read { path, error } => write!(f, "cannot read {}: {error}", path.display()),
-            Self::Syntax(error) => write!(f, "{error}"),
+            Self::Syntax { path, error } => write!(f, "{} is damaged: {error}", path.display()),
             Self::Json { path, error } => write!(f, "{} is damaged: {error}", path.display()),
-            Self::UnknownSoftwareSensor(key) => write!(
+            Self::UnknownSoftwareSensor { path, key } => write!(
                 f,
-                "{key:?} is not a software sensor; use soft1 to soft{}",
+                "{}: {key:?} is not a software sensor; use soft1 to soft{}",
+                path.display(),
                 SoftwareSensor::COUNT
             ),
-            Self::NotFinite { key, field } => {
-                write!(f, "{key:?}: {field} has to be a finite number")
-            }
+            Self::NotFinite { path, key, field } => write!(
+                f,
+                "{}: {key:?}: {field} has to be a finite number",
+                path.display()
+            ),
             Self::Newer { version, error } => write!(
                 f,
                 "{error}; these settings come from a newer Coldplate \
@@ -471,17 +481,20 @@ fn keep_copy(folder: &Path, files: &[(PathBuf, bool)]) -> io::Result<()> {
 
 impl Config {
     fn from_text(
+        path: &Path,
         text: &str,
         newer: bool,
     ) -> Result<(Self, Vec<OldVirtual>, Vec<OldRule>), ConfigError> {
+        let damaged = |error| ConfigError::Syntax {
+            path: path.to_path_buf(),
+            error,
+        };
         let file: File = if newer {
-            let mut table: toml::Table = toml::from_str(text).map_err(ConfigError::Syntax)?;
+            let mut table: toml::Table = toml::from_str(text).map_err(damaged)?;
             table.retain(|key, _| File::KEYS.contains(&key));
-            toml::Value::Table(table)
-                .try_into()
-                .map_err(ConfigError::Syntax)?
+            toml::Value::Table(table).try_into().map_err(damaged)?
         } else {
-            toml::from_str(text).map_err(ConfigError::Syntax)?
+            toml::from_str(text).map_err(damaged)?
         };
         let mut config = Self {
             logs: file.log,
@@ -513,7 +526,10 @@ impl Config {
                 .strip_prefix("soft")
                 .and_then(|number| number.parse().ok())
                 .and_then(SoftwareSensor::from_number)
-                .ok_or_else(|| ConfigError::UnknownSoftwareSensor(key.clone()))?;
+                .ok_or_else(|| ConfigError::UnknownSoftwareSensor {
+                    path: path.to_path_buf(),
+                    key: key.clone(),
+                })?;
             let (source, scaling) = match source {
                 SoftwareSource::Plain(source) => (source, SensorScaling::NONE),
                 SoftwareSource::Scaled {
@@ -525,7 +541,11 @@ impl Config {
                 }
                 SoftwareSource::Scaled { scale, .. } => {
                     let field = if scale.is_finite() { "offset" } else { "scale" };
-                    return Err(ConfigError::NotFinite { key, field });
+                    return Err(ConfigError::NotFinite {
+                        path: path.to_path_buf(),
+                        key,
+                        field,
+                    });
                 }
             };
             config.software_sensors[sensor.index()] = Some(source);
@@ -535,13 +555,18 @@ impl Config {
             for (field, number) in [("scale", old.scale), ("offset", old.offset)] {
                 if !number.is_finite() {
                     let key = old.id.clone();
-                    return Err(ConfigError::NotFinite { key, field });
+                    return Err(ConfigError::NotFinite {
+                        path: path.to_path_buf(),
+                        key,
+                        field,
+                    });
                 }
             }
         }
         if let Some(old) = file.old_rules.iter().find(|old| !old.threshold.is_finite()) {
             let key = old.name.clone();
             return Err(ConfigError::NotFinite {
+                path: path.to_path_buf(),
                 key,
                 field: "threshold",
             });
@@ -553,13 +578,6 @@ impl Config {
             .iter_mut()
             .for_each(AudioFilter::tidy);
         Ok((config, file.old_virtual, file.old_rules))
-    }
-
-    pub fn parse(text: &str) -> Result<Self, ConfigError> {
-        let (mut config, sensors, rules) = Self::from_text(text, false)?;
-        config.play.take_old(sensors, rules);
-        config.play.bring_up_to_date();
-        Ok(config)
     }
 
     fn automation_path(path: &Path) -> PathBuf {
@@ -623,7 +641,7 @@ impl Config {
     }
 
     fn read_all(path: &Path, text: &str, newer: bool) -> Result<Self, ConfigError> {
-        let (mut config, sensors, rules) = Self::from_text(text, newer)?;
+        let (mut config, sensors, rules) = Self::from_text(path, text, newer)?;
         config.play = read_json(&Self::automation_path(path))?;
         config.play.take_old(sensors, rules);
         config.play.bring_up_to_date();

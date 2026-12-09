@@ -814,7 +814,7 @@ fn main() -> Result<(), slint::PlatformError> {
         window.global::<App>().set_demo(true);
         let seed = cli.demo_config.as_deref().map(|path| {
             coldplate_engine::config::Config::load(path).unwrap_or_else(|error| {
-                eprintln!("coldplate: cannot read {}: {error}", path.display());
+                eprintln!("coldplate: {error}");
                 std::process::exit(2);
             })
         });
