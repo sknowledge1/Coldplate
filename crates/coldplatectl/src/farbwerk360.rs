@@ -90,7 +90,9 @@ fn open(access: Access) -> Result<Farbwerk360, Box<dyn Error>> {
         Access::ReadOnly => Farbwerk360::open_read_only(node),
         Access::ReadWrite => Farbwerk360::open_read_write(node),
     };
-    opened.map_err(|error| hidraw::open_refused(node, &error).into())
+    opened.map_err(|error| {
+        hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install).into()
+    })
 }
 
 fn status() -> CommandResult {

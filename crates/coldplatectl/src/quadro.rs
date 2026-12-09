@@ -142,7 +142,9 @@ fn open(access: Access) -> Result<Quadro, Box<dyn Error>> {
         Access::ReadOnly => Quadro::open_read_only(node),
         Access::ReadWrite => Quadro::open_read_write(node),
     };
-    opened.map_err(|error| hidraw::open_refused(node, &error).into())
+    opened.map_err(|error| {
+        hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install).into()
+    })
 }
 
 fn status() -> CommandResult {

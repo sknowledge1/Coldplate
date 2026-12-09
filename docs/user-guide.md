@@ -110,13 +110,16 @@ and the event log say so. What the newer version then offers is under
 ## Access to the device
 
 The device can only be opened once Coldplate's udev rule is installed.
-Without it, the device pages say so and offer "Allow Access". That installs
-the rule (`packaging/udev/70-coldplate.rules`) to `/etc/udev/rules.d`,
-reloads the rules and applies them to what is plugged in. It asks once for
-an administrator password through `pkexec`. The AppImage's
-`--install-udev-rule` does the same from a terminal. If the device is still
-not found after a few seconds, unplug it and plug it in again. For the
-Flatpak, see [The Flatpak](#the-flatpak).
+The rule goes to `/etc/udev/rules.d` and applies to what is plugged in. If
+the device is still not found after a few seconds, unplug it and plug it in
+again. These install the rule or say how:
+
+| Where | What it does |
+|---|---|
+| The OCTO's page | Says the rule is missing and offers "Allow Access", which installs it. It asks once for an administrator password through `pkexec`. For the Flatpak, see [The Flatpak](#the-flatpak). |
+| The AppImage | `--install-udev-rule` installs it from a terminal. |
+| `coldplatectl` | When it cannot open a device, it says how: the AppImage's `--install-udev-rule`, or else the commands to run in a terminal; from the Flatpak, one outside it. |
+| An aquaero's page | Names the AppImage's option, or else points to the README. |
 
 The rule serves only whoever sits at the computer (`uaccess`). A service
 without a desktop session, one that keeps running after logout, or one of

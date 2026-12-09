@@ -1741,6 +1741,11 @@ msgstr ""
 msgid "Coldplate {0} is the newest version."
 msgstr ""
 
+#. follows "Install the Coldplate udev rule, then try again."
+#: crates/coldplate-ipc/src/udev.rs
+msgid "Coldplate's README shows how to install it"
+msgstr ""
+
 #: crates/coldplate-engine/src/web.rs
 #: crates/coldplate-engine/src/web/page.js
 msgid "Coldplate's service did not answer."
@@ -8401,6 +8406,25 @@ msgstr ""
 msgid "To Front"
 msgstr ""
 
+#. the commands follow on the next lines; keep them as they are
+#: crates/coldplate-ipc/src/udev.rs
+msgid ""
+"To install it, run these commands in a terminal outside the Flatpak:\n"
+"{0}"
+msgstr ""
+
+#. the commands follow on the next lines; keep them as they are
+#: crates/coldplate-ipc/src/udev.rs
+msgid ""
+"To install it, run these commands in a terminal:\n"
+"{0}"
+msgstr ""
+
+#. {0} is the AppImage's file; --install-udev-rule is an option, keep it as it is
+#: crates/coldplate-ipc/src/udev.rs
+msgid "To install it, run {0} --install-udev-rule"
+msgstr ""
+
 #. {0} is the file of the AppImage
 #: crates/coldplate-ui/src/choice.rs
 msgid "To remove the AppImage, delete {0}."
@@ -9449,9 +9473,9 @@ msgstr ""
 msgid "no file chosen yet"
 msgstr ""
 
-#. {0} is a device file such as /dev/hidraw3
+#. {0} is a device file such as /dev/hidraw3, {1} how to install the rule
 #: crates/coldplate-device/src/hidraw.rs
-msgid "no permission to open {0}. Install the Coldplate udev rule (packaging/udev/install-udev-rule.sh) and try again"
+msgid "no permission to open {0}. Install the Coldplate udev rule, then try again. {1}"
 msgstr ""
 
 #. shown in place of a reading the LEAKSHIELD has not been given

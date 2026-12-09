@@ -68,7 +68,9 @@ fn open() -> Result<LeakShield, Box<dyn Error>> {
         // i18n: error printed by coldplatectl
         return Err(tr("no LEAKSHIELD is connected").into());
     };
-    LeakShield::open_read_only(node).map_err(|error| hidraw::open_refused(node, &error).into())
+    LeakShield::open_read_only(node).map_err(|error| {
+        hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install).into()
+    })
 }
 
 fn decimal(raw: i32, places: u32) -> String {

@@ -135,10 +135,15 @@ fn open_reading(
         let mut device = match opened {
             Ok(device) => device,
             Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
-                return Err(hidraw::open_refused(node, &error).into());
+                return Err(hidraw::open_refused(
+                    node,
+                    &error,
+                    coldplate_ipc::udev::how_to_install,
+                )
+                .into());
             }
             Err(error) => {
-                failure = hidraw::open_refused(node, &error);
+                failure = hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install);
                 continue;
             }
         };

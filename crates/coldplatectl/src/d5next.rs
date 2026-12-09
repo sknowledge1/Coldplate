@@ -43,7 +43,9 @@ fn open() -> Result<D5Next, Box<dyn Error>> {
     let Some(node) = nodes.first() else {
         return Err("no D5 NEXT is connected".into());
     };
-    D5Next::open_read_only(node).map_err(|error| hidraw::open_refused(node, &error).into())
+    D5Next::open_read_only(node).map_err(|error| {
+        hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install).into()
+    })
 }
 
 fn centi(raw: impl Into<i32>) -> String {

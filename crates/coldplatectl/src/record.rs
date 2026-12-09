@@ -54,7 +54,9 @@ fn chosen(node: Option<&Path>) -> Result<(Found, PathBuf), Box<dyn Error>> {
 }
 
 fn opened(path: &Path) -> Result<Hidraw, Box<dyn Error>> {
-    Hidraw::open_read_only(path).map_err(|error| hidraw::open_refused(path, &error).into())
+    Hidraw::open_read_only(path).map_err(|error| {
+        hidraw::open_refused(path, &error, coldplate_ipc::udev::how_to_install).into()
+    })
 }
 
 fn each_report(
