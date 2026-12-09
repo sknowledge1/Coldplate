@@ -104,11 +104,17 @@ pub fn tick_values(low: f32, high: f32, most: usize) -> Vec<f32> {
         .into_iter()
         .find(|step| span / step <= most as f32)
         .unwrap_or(span);
-    let mut value = (low / step).ceil() * step;
-    let mut ticks = Vec::new();
-    while value <= high + 1e-3 {
+    let first = (low / step).ceil();
+    let mut ticks: Vec<f32> = Vec::new();
+    for index in 0..=most + 1 {
+        let value = (first + index as f32) * step;
+        if !value.is_finite() || value > high + 1e-3 {
+            break;
+        }
+        if ticks.last().is_some_and(|last| value <= *last) {
+            return Vec::new();
+        }
         ticks.push(value);
-        value += step;
     }
     ticks
 }

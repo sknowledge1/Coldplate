@@ -90,6 +90,12 @@ Angles are whole degrees; decimals are rounded.
 | The angle field | Refuses a number outside the range | Refuses less than 50; takes more than a full turn as a full turn |
 | Read from a file | Brought into range | 0 degrees becomes 50; 720 a full turn, keeping its track all the way round |
 
+## Chart axes
+
+A chart's value axis spans at least 0.01, or a millionth of a millionth of
+its values when they are larger. A narrower range, from a file or from
+steady readings, is drawn that wide. The page keeps the range as written.
+
 ## The page itself
 
 An unlocked page's side panel has the page's name and grid size, and

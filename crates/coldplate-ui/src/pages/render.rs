@@ -756,15 +756,24 @@ pub fn axis_values(low: f64, high: f64, most: usize) -> Vec<f64> {
         .map(|factor| factor * magnitude)
         .find(|step| span / step <= most as f64)
         .unwrap_or(span);
-    let mut values = Vec::new();
-    let mut value = (low / step).ceil() * step;
-    while value <= high + step * 1e-6 {
+    if !step.is_finite() || step <= 0.0 {
+        return Vec::new();
+    }
+    let first = (low / step).ceil();
+    let mut values: Vec<f64> = Vec::new();
+    for index in 0..=most + 1 {
+        let value = (first + index as f64) * step;
+        if !value.is_finite() || value > high + step * 1e-6 {
+            break;
+        }
+        if values.last().is_some_and(|last| value <= *last) {
+            return Vec::new();
+        }
         values.push(if value.abs() < step * 1e-9 {
             0.0
         } else {
             value
         });
-        value += step;
     }
     values
 }
@@ -806,7 +815,12 @@ pub fn chart_range(look: &ValueLook, values: &[Option<f32>]) -> (f64, f64) {
             }))
         },
     );
-    let set = (look.low, look.high.max(look.low + f64::MIN_POSITIVE));
+    let least = |scale: f64| (scale.abs() * 1e-12).max(0.01);
+    let set = (
+        look.low,
+        look.high
+            .max(look.low + least(look.low.abs().max(look.high.abs()))),
+    );
     match (look.range, measured) {
         (ChartRange::Manual, Some((lowest, highest))) if look.grow => {
             (set.0.min(lowest), set.1.max(highest))
@@ -814,11 +828,13 @@ pub fn chart_range(look: &ValueLook, values: &[Option<f32>]) -> (f64, f64) {
         (ChartRange::Manual, _) | (_, None) => set,
         (ChartRange::Auto | ChartRange::AtLeast, Some((lowest, highest))) => {
             let smallest = match look.range {
-                ChartRange::AtLeast => look.smallest.max(f64::MIN_POSITIVE),
+                ChartRange::AtLeast => look.smallest,
                 _ => 1.0,
             };
             let middle = (lowest + highest) / 2.0;
-            let reach = ((highest - lowest) / 2.0 * 1.06).max(smallest);
+            let reach = ((highest - lowest) / 2.0 * 1.06)
+                .max(smallest)
+                .max(least(middle) / 2.0);
             (middle - reach, middle + reach)
         }
     }
