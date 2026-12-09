@@ -741,6 +741,18 @@ pub struct AudioFilter {
     pub sensitivity: f64,
 }
 
+impl AudioFilter {
+    pub fn tidy(&mut self) {
+        self.first_band = self.first_band.min(23);
+        self.last_band = self.last_band.clamp(self.first_band, 23);
+        self.sensitivity = if self.sensitivity.is_finite() {
+            self.sensitivity.clamp(0.0, 100.0)
+        } else {
+            70.0
+        };
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default)]
 pub struct Modules {

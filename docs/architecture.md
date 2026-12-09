@@ -377,7 +377,9 @@ The device facts behind these are in `docs/devices/octo-protocol.md`.
 
 **Software sensors.** The packet is filled by the unit table for
 temperatures, percentages, rpm, flow and watts. Scale and offset apply in
-the source's own unit, before converting. Sources are offered only in the
+the source's own unit, before converting. They are finite numbers: an
+`engine.toml` with any other does not load, and the service does not start.
+A result that is no number is sent as no value. Sources are offered only in the
 units of that table, K, mbar and plain numbers. K is sent as 0.01 °C, unit
 3, as °F is. Other units, also from an older configuration, are sent whole,
 with unit 0.
@@ -495,7 +497,7 @@ and video page.
 | Values | once a second, the mean since the last reading, in percent |
 | Channel level | empty 60 dB below full scale |
 | Band | empty 80 dB below; bin power divided by the window's spread of 1.5, so a sine reads its own level |
-| Filter | its loudest band in a range; its sensitivity, 0 to 100, puts the bar's start 20 to 100 dB below full scale |
+| Filter | its loudest band in a range; its sensitivity, 0 to 100, puts the bar's start 20 to 100 dB below full scale. A sensitivity that is no number counts as 70 |
 | IDs | ordinary values under "Audio"; filter IDs count from 10 and stay when a filter is renamed or removed |
 
 ## The window shows changes before they are confirmed

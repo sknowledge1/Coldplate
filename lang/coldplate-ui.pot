@@ -7711,6 +7711,10 @@ msgstr ""
 msgid "The sample data keeps its pages to itself; a page is put on the desktop from Coldplate started without --demo."
 msgstr ""
 
+#: crates/coldplate-engine/src/session.rs
+msgid "The scale and the offset have to be numbers."
+msgstr ""
+
 #. a line of the event log; {0} is the name of a sensor chip of the computer, such as
 #. drivetemp, {1} a number of seconds
 #: crates/coldplate-engine/src/server.rs

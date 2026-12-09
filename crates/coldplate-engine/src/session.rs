@@ -13,11 +13,11 @@ use coldplate_ipc::play::{MQTT_TEST_TOPIC, is_id};
 use coldplate_ipc::taking;
 use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
-    AccountKind, Accounts, Action, ChangedNotice, Deed, DeviceInfo, Event, ExportFormat, ExportSet,
-    FanOverride, GlobalProfiles, HostSensorInfo, Hotkey, InputControl, InputValue, LOG_INTERVAL,
-    LOG_KEEP, LogSet, LogState, OutputAction, PageValues, Payload, Power, ProblemKind, PumpFloor,
-    Request, RestartChoice, Sample, SeenDevice, SensorScaling, ServiceSettings, Unit,
-    VirtualSensor, hex, i18n,
+    AccountKind, Accounts, Action, AudioFilter, ChangedNotice, Deed, DeviceInfo, Event,
+    ExportFormat, ExportSet, FanOverride, GlobalProfiles, HostSensorInfo, Hotkey, InputControl,
+    InputValue, LOG_INTERVAL, LOG_KEEP, LogSet, LogState, OutputAction, PageValues, Payload, Power,
+    ProblemKind, PumpFloor, Request, RestartChoice, Sample, SeenDevice, SensorScaling,
+    ServiceSettings, Unit, VirtualSensor, hex, i18n,
 };
 use coldplate_proto::octo::{
     AlarmRisk, CurvePoint, FIRST_STRIP_CHANNEL, Fan, MAX_NAME_LEN, NameSlot, Names,
@@ -345,24 +345,27 @@ fn software_sensor_value(
     hundredths: i64,
     unit: Unit,
     scaling: SensorScaling,
-) -> SoftwareSensorValue {
+) -> Option<SoftwareSensorValue> {
     let value = values::to_held_unit(
         hundredths as f64 / 100.0 * scaling.scale + scaling.offset,
         unit,
     );
+    if value.is_nan() {
+        return None;
+    }
     let shifted = value * 10f64.powi(i32::from(values::places_sent(unit)));
     // Recorded: cut toward zero, not rounded; the 1e-6 stops 0.29 losing a unit to binary.
     let cut = (shifted + shifted.signum() * 1e-6).trunc();
     let limit = f64::from(SOFTWARE_SENSOR_LIMIT);
     let raw = cut.clamp(-limit, limit) as i16;
-    match values::held_unit(unit) {
+    Some(match values::held_unit(unit) {
         Unit::Celsius => SoftwareSensorValue::Temperature(Temperature(raw)),
         Unit::Percent => SoftwareSensorValue::Percent(raw),
         Unit::Rpm => SoftwareSensorValue::Rpm(raw),
         Unit::LitrePerHour => SoftwareSensorValue::Flow(raw),
         Unit::Watt => SoftwareSensorValue::Watts(raw),
         _ => SoftwareSensorValue::Number(raw),
-    }
+    })
 }
 
 fn followed_software_sensors(settings: &Settings) -> [bool; SoftwareSensor::COUNT] {
@@ -1999,15 +2002,7 @@ impl Session {
         {
             return Outcome::failed(tr("The audio filters are not set up sensibly."));
         }
-        for filter in filters.iter_mut() {
-            filter.first_band = filter.first_band.min(23);
-            filter.last_band = filter.last_band.clamp(filter.first_band, 23);
-            filter.sensitivity = if filter.sensitivity.is_finite() {
-                filter.sensitivity.clamp(0.0, 100.0)
-            } else {
-                70.0
-            };
-        }
+        filters.iter_mut().for_each(AudioFilter::tidy);
         let monitor_changed = settings.monitor != self.config.service.monitor
             || settings.audio != self.config.service.audio;
         let maintenance_changed = settings.maintenance != self.config.service.maintenance;
@@ -3671,7 +3666,7 @@ impl Session {
             return Outcome::failed(trf("There is no software sensor {0}.", &[&sensor]));
         };
         if !scaling.scale.is_finite() || !scaling.offset.is_finite() {
-            return Outcome::failed("The scale and the offset have to be numbers.".to_string());
+            return Outcome::failed(tr("The scale and the offset have to be numbers."));
         }
         if self.config.software_sensors[sensor.index()].is_none() {
             return Outcome::failed(tr(
@@ -5206,11 +5201,11 @@ impl Session {
             if followed[sensor] && !values::fed_in_hundredths(unit) {
                 continue;
             }
-            *value = Some(software_sensor_value(
+            *value = software_sensor_value(
                 hundredths,
                 self.host_sensors[index].unit,
                 self.config.software_scaling[sensor],
-            ));
+            );
         }
         values
     }
@@ -6161,7 +6156,7 @@ mod tests {
     #[test]
     fn software_sensors_get_value_times_scale_plus_offset_as_measured() {
         let scaled = |hundredths: i64, unit: Unit, scale: f64, offset: f64| {
-            software_sensor_value(hundredths, unit, SensorScaling { scale, offset })
+            software_sensor_value(hundredths, unit, SensorScaling { scale, offset }).unwrap()
         };
         let celsius = |raw: i16| SoftwareSensorValue::Temperature(Temperature(raw));
         assert_eq!(scaled(0, Unit::Celsius, 2.0, 25.5), celsius(2550));
@@ -6193,6 +6188,32 @@ mod tests {
     }
 
     #[test]
+    fn a_software_sensor_scaled_into_no_number_sends_no_value() {
+        let mut f = fixture();
+        feed(&mut f, 1, "hwmon/cpu/temp1");
+        feed(&mut f, 2, "hwmon/board/fan1");
+        feed(&mut f, 3, "cpu/load");
+        f.session.config.software_scaling[0] = SensorScaling {
+            scale: f64::NAN,
+            offset: 0.0,
+        };
+        f.session.config.software_scaling[1] = SensorScaling {
+            scale: 1.0,
+            offset: f64::NAN,
+        };
+        f.session
+            .sample(
+                1,
+                Some(&status_report()),
+                vec![Some(0), Some(4000), Some(1234), Some(90_000)],
+                Some(&mut f.port),
+            )
+            .unwrap();
+        let percent = Some(SoftwareSensorValue::Percent(1234));
+        assert_eq!(f.port.sent.last().unwrap()[..3], [None, None, percent]);
+    }
+
+    #[test]
     fn a_kernel_flow_in_tenths_is_sent_as_flow_and_its_rpm_value_stays() {
         let dir = tempfile::tempdir().unwrap();
         let chip = dir.path().join("hwmon0");
@@ -6214,7 +6235,7 @@ mod tests {
         let sensor = |id: &str| sensors.iter().find(|sensor| sensor.id == id).unwrap();
         let sent = |id: &str| {
             let sensor = sensor(id);
-            software_sensor_value(sensor.read().unwrap(), sensor.unit, SensorScaling::NONE)
+            software_sensor_value(sensor.read().unwrap(), sensor.unit, SensorScaling::NONE).unwrap()
         };
         assert_eq!(sensor("hwmon/quadro/flow5").read().unwrap(), 15_000);
         assert_eq!(sent("hwmon/quadro/flow5"), SoftwareSensorValue::Flow(1500));
