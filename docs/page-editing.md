@@ -139,7 +139,10 @@ Coldplate serves one OCTO.
 Pages are exported as page files (`.page`): XML with the page's name, its
 grid size and one item per element. An item has the element's place, size,
 stacking order, opacity, grid, value and its kind's settings, under that
-format's names.
+format's names. The page's name and `FallbackName` lose the characters
+XML cannot hold. Those are control characters other than tab and line
+ends, and U+FFFE and U+FFFF. A value whose name held one is found only
+by its ID.
 
 | Coldplate element | Item in the file |
 | --- | --- |

@@ -19,6 +19,8 @@ fn escaped(text: &str) -> String {
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
             '\'' => out.push_str("&apos;"),
+            '\t' | '\n' | '\r' => out.push(c),
+            '\0'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => {}
             c => out.push(c),
         }
     }
@@ -579,6 +581,9 @@ fn item(w: &mut Writer, element: &Element, z_order: usize, name: Option<&str>) {
         w.value("FallbackName", name.unwrap_or(""));
     }
     if let Ok(own) = serde_json::to_string(element) {
+        let own = own
+            .replace('\u{fffe}', "\\ufffe")
+            .replace('\u{ffff}', "\\uffff");
         w.value(OWN_ENTRY, &own);
     }
     w.depth -= 1;
