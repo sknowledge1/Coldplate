@@ -521,8 +521,12 @@ is shown.
 | An overview page's value element | `crates/coldplate-ui/src/pages/render.rs`. Its statistics and chart use the readings the window keeps (at most fifteen minutes, handed over on connect) and say how long a stretch they cover |
 | Drawing | Vello on the GPU (Vulkan), falling back to FemtoVG (OpenGL) where Vello cannot start |
 
-The frame-time test, `coldplate --bench`, holds 240 fps on a 240 Hz 4K
-display.
+`coldplate --bench` measures frame times. On a 240 Hz 4K display it holds
+240 fps on the Fans page while it scrolls or its chart pans. So does an
+overview page with two copies of the sample dashboard, the default. With
+eight copies, an overview page runs at 120 fps while anything on it moves:
+each frame draws every element in view again. While the window changes
+size on the Fans page, it runs at about 200 fps.
 
 ## Texts are English in the source, and translated from catalogues
 

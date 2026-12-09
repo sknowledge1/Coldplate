@@ -134,9 +134,9 @@ The **device** runs the fan curves, even with Coldplate closed. Only the
 sensors, feeds in temperatures, runs automations and writes logs. The
 **window** shows it all and never touches USB.
 
-Native Rust, drawn on the GPU with [Slint](https://slint.dev): a frame per
-refresh at 240 Hz and 4K, none when nothing changes
-([architecture](docs/architecture.md)).
+Native Rust, drawn on the GPU with [Slint](https://slint.dev). Nothing is
+drawn while nothing changes (frame times:
+[architecture](docs/architecture.md#the-window-shows-changes-before-they-are-confirmed)).
 
 ## Help out
 
