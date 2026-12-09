@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
 use coldplate_ipc::{
-    Accounts, Action, ExportSet, FanOverride, GlobalProfiles, Hotkey, InputValue, LogSet,
-    OutputAction, SensorScaling, ServiceSettings, Unit, VirtualSensor,
+    Accounts, Action, AudioFilter, ExportSet, FanOverride, GlobalProfiles, Hotkey, InputValue,
+    LogSet, OutputAction, SensorScaling, ServiceSettings, Unit, VirtualSensor,
 };
 use coldplate_proto::octo::SoftwareSensor;
 use serde::{Deserialize, Deserializer, Serialize};
@@ -159,6 +159,10 @@ pub enum ConfigError {
         error: serde_json::Error,
     },
     UnknownSoftwareSensor(String),
+    NotFinite {
+        key: String,
+        field: &'static str,
+    },
     Newer {
         version: u32,
         error: Box<ConfigError>,
@@ -176,6 +180,9 @@ impl fmt::Display for ConfigError {
                 "{key:?} is not a software sensor; use soft1 to soft{}",
                 SoftwareSensor::COUNT
             ),
+            Self::NotFinite { key, field } => {
+                write!(f, "{key:?}: {field} has to be a finite number")
+            }
             Self::Newer { version, error } => write!(
                 f,
                 "{error}; these settings come from a newer Coldplate \
@@ -513,11 +520,38 @@ impl Config {
                     source,
                     scale,
                     offset,
-                } => (source, SensorScaling { scale, offset }),
+                } if scale.is_finite() && offset.is_finite() => {
+                    (source, SensorScaling { scale, offset })
+                }
+                SoftwareSource::Scaled { scale, .. } => {
+                    let field = if scale.is_finite() { "offset" } else { "scale" };
+                    return Err(ConfigError::NotFinite { key, field });
+                }
             };
             config.software_sensors[sensor.index()] = Some(source);
             config.software_scaling[sensor.index()] = scaling;
         }
+        for old in &file.old_virtual {
+            for (field, number) in [("scale", old.scale), ("offset", old.offset)] {
+                if !number.is_finite() {
+                    let key = old.id.clone();
+                    return Err(ConfigError::NotFinite { key, field });
+                }
+            }
+        }
+        if let Some(old) = file.old_rules.iter().find(|old| !old.threshold.is_finite()) {
+            let key = old.name.clone();
+            return Err(ConfigError::NotFinite {
+                key,
+                field: "threshold",
+            });
+        }
+        config
+            .service
+            .audio
+            .filters
+            .iter_mut()
+            .for_each(AudioFilter::tidy);
         Ok((config, file.old_virtual, file.old_rules))
     }
 

@@ -1,4 +1,4 @@
-use std::io::BufReader;
+use std::io::{self, BufReader};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt as _;
@@ -142,7 +142,15 @@ fn serve(
         let wish = Arc::clone(wish);
         move || {
             let mut reader = BufReader::new(stream);
-            while let Ok(Some(event)) = read_message::<Event>(&mut reader) {
+            loop {
+                let event = match read_message::<Event>(&mut reader) {
+                    Ok(Some(event)) => event,
+                    Err(error) if error.kind() == io::ErrorKind::InvalidData => {
+                        eprintln!("coldplate: skipped a message from the service: {error}");
+                        continue;
+                    }
+                    _ => break,
+                };
                 if event == Event::Stopping {
                     *wish.lock().unwrap_or_else(PoisonError::into_inner) = Wish::Stopped;
                 }
