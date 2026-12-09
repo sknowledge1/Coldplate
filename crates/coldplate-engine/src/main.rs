@@ -261,7 +261,7 @@ fn run(
     }
     let socket = socket
         .or_else(coldplate_ipc::socket_path)
-        .ok_or("cannot tell where to listen: XDG_RUNTIME_DIR is not set")?;
+        .ok_or("cannot tell where to listen: XDG_RUNTIME_DIR is not set or not absolute")?;
 
     let stop = Arc::new(AtomicBool::new(false));
     for signal in [
