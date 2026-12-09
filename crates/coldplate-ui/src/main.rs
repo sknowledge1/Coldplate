@@ -1084,11 +1084,11 @@ fn main() -> Result<(), slint::PlatformError> {
             }
         };
         let put = Rc::new(put);
-        if !demo
-            && !choice::held_back()
-            && let Some(page) = controller.borrow().desktop_page()
-        {
-            put(Some(page));
+        if !demo && !choice::held_back() {
+            let saved = controller.borrow().desktop_page();
+            if let Some(page) = saved {
+                put(Some(page));
+            }
         }
         if !demo {
             controller.borrow_mut().set_changes_desktop();
