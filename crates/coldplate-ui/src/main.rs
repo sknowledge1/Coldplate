@@ -122,7 +122,7 @@ struct Cli {
         default_value = "1600x1000",
         value_parser = snapshot_size,
         requires = "snapshot",
-        help = "With --snapshot: the window size in whole logical pixels, from 1100x700 to 4096x4096"
+        help = "With --snapshot: the window size in whole logical pixels, from 1024x600 to 4096x4096"
     )]
     size: SnapshotSize,
     #[arg(
@@ -496,10 +496,10 @@ fn snapshot_size(text: &str) -> Result<SnapshotSize, String> {
             .ok()
             .filter(|value| (least..=SNAPSHOT_MOST).contains(value))
     };
-    match (within(width, 1100), within(height, 700)) {
+    match (within(width, 1024), within(height, 600)) {
         (Some(width), Some(height)) => Ok(SnapshotSize { width, height }),
         _ => Err(format!(
-            "give whole pixels from 1100x700 to {SNAPSHOT_MOST}x{SNAPSHOT_MOST}"
+            "give whole pixels from 1024x600 to {SNAPSHOT_MOST}x{SNAPSHOT_MOST}"
         )),
     }
 }
@@ -1210,6 +1210,9 @@ fn main() -> Result<(), slint::PlatformError> {
     });
     if remembers {
         placement::restore(window.window());
+    }
+    if attended {
+        placement::fit_to_screen(&window);
     }
     window.show()?;
     slint::run_event_loop_until_quit()?;

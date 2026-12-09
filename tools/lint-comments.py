@@ -46,6 +46,7 @@ BUDGETS = {
     "crates/coldplate-ui/src/demo.rs": 1,
     "crates/coldplate-ui/src/firmware.rs": 1,
     "crates/coldplate-ui/src/pages/page_import.rs": 2,
+    "crates/coldplate-ui/src/placement.rs": 1,
     "crates/coldplate-ui/src/shortcuts.rs": 1,
     "crates/coldplate-ui/ui/elements.slint": 1,
     "crates/coldplate-ui/ui/fans-page.slint": 1,

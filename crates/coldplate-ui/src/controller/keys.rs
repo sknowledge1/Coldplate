@@ -12,7 +12,7 @@ const ZOOM_STEP: u32 = 10;
 const LEAST_ZOOM: u32 = 50;
 const MOST_ZOOM: u32 = 300;
 // The window's minimum size in app.slint.
-const SMALLEST_WINDOW: (f64, f64) = (1100.0, 700.0);
+const SMALLEST_WINDOW: (f64, f64) = (1024.0, 600.0);
 
 impl Controller {
     pub fn start_keys(&mut self) {
