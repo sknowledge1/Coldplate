@@ -4,7 +4,6 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::thread;
 
 use coldplate_ipc::Finish;
 use zbus::blocking::Connection;
@@ -12,6 +11,7 @@ use zbus::blocking::connection::Builder;
 use zbus::fdo::RequestNameFlags;
 use zbus::zvariant::{OwnedValue, Value};
 
+use crate::threads;
 use crate::tray::{Shown, Tray};
 
 pub const APP_ID: &str = "io.github.sknowledge1.Coldplate";
@@ -113,10 +113,15 @@ impl Desktop {
             ..Shown::default()
         };
         let tray = Tray::start(Arc::clone(ask), shown);
-        let statuses = std::env::var_os("FLATPAK_ID").is_some().then(|| {
+        let statuses = std::env::var_os("FLATPAK_ID").and_then(|_| {
             let (statuses, inbox) = mpsc::channel();
-            thread::spawn(move || tell_statuses(&inbox));
-            statuses
+            match threads::spawn("coldplate-status", move || tell_statuses(&inbox)) {
+                Ok(_) => Some(statuses),
+                Err(error) => {
+                    eprintln!("cannot tell the desktop what the service does: {error}");
+                    None
+                }
+            }
         });
         Self {
             _connection: connection,
@@ -260,9 +265,12 @@ pub fn open_window(token: Option<&str>) {
         .process_group(0);
     match command.spawn() {
         Ok(mut child) => {
-            thread::spawn(move || {
+            let waited = threads::spawn("coldplate-window", move || {
                 let _ = child.wait();
             });
+            if let Err(error) = waited {
+                eprintln!("cannot follow the window: {error}");
+            }
         }
         Err(error) => eprintln!("cannot open the window: {error}"),
     }

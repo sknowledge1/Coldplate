@@ -1,8 +1,8 @@
-use std::thread;
-
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::zvariant::OwnedFd;
 use zbus::{MatchRule, message};
+
+use crate::threads;
 
 const LOGIN: &str = "org.freedesktop.login1";
 const LOGIN_PATH: &str = "/org/freedesktop/login1";
@@ -14,11 +14,14 @@ pub enum Sleep {
 }
 
 pub fn watch(send: impl Fn(Sleep) -> bool + Send + 'static) {
-    thread::spawn(move || {
+    let started = threads::spawn("coldplate-sleep", move || {
         if let Err(error) = follow(&send) {
             eprintln!("cannot follow the computer going to sleep: {error}");
         }
     });
+    if let Err(error) = started {
+        eprintln!("cannot follow the computer going to sleep: {error}");
+    }
 }
 
 fn delay_lock(connection: &Connection) -> Option<OwnedFd> {

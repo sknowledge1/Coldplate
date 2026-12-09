@@ -17,7 +17,9 @@ everything in order, so requests never interleave on the wire. Its work
 with the device is in `session.rs`, written against the `Port` trait so
 tests and the demo can use a stand-in. Reading the data logs back and
 listening to an aquaero run on threads of their own, so neither holds up
-sampling. Neither writes to a device.
+sampling. Neither writes to a device. When no thread can be started, only
+the task that needs one fails, and the service runs on. So Clippy refuses
+`std::thread::spawn` in its crate.
 
 Once a second the service takes a *sample*: the device's status report plus
 one value per sensor of the computer. It keeps fifteen minutes of samples

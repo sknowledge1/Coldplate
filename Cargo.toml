@@ -19,6 +19,7 @@ fn_params_excessive_bools = "warn"
 unnecessary_wraps = "warn"
 allow_attributes = "warn"
 allow_attributes_without_reason = "warn"
+disallowed_methods = "allow"
 
 [workspace.dependencies]
 coldplate-i18n = { path = "crates/coldplate-i18n" }

@@ -1,4 +1,5 @@
 #![warn(clippy::unwrap_used, clippy::expect_used)]
+#![deny(clippy::disallowed_methods)]
 
 pub mod aquaero;
 pub mod audio;
@@ -27,6 +28,7 @@ pub mod session;
 pub mod sleep;
 pub mod sounds;
 pub mod state;
+mod threads;
 mod tray;
 pub mod typed;
 pub mod web;

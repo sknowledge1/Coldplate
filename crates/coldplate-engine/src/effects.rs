@@ -3,17 +3,24 @@ use std::fs;
 use std::io::Read as _;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
+use coldplate_ipc::i18n::tr;
 use coldplate_ipc::{AccountKind, Category, MailAccount, MqttAccount, Power};
 
 pub use crate::mail::Mail;
 pub use crate::mqtt::Message;
 use crate::play::Clock;
 use crate::sounds;
+use crate::threads;
 use crate::{mail, mqtt};
+
+const MOST_TESTS: usize = 32;
+
+static TESTING: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shown {
@@ -86,6 +93,16 @@ fn start_then(
     arguments: &[&str],
     ended: impl FnOnce(bool) + Send + 'static,
 ) -> bool {
+    let (give, child) = mpsc::sync_channel::<Child>(1);
+    let waiting = threads::spawn("coldplate-wait", move || {
+        if let Ok(mut child) = child.recv() {
+            ended(child.wait().is_ok_and(|status| status.success()));
+        }
+    });
+    if let Err(error) = waiting {
+        eprintln!("cannot start {program}: {error}");
+        return false;
+    }
     let started = crate::notify::not_inherited(&mut Command::new(program))
         .args(arguments)
         .stdin(Stdio::null())
@@ -93,13 +110,52 @@ fn start_then(
         .stderr(Stdio::null())
         .spawn();
     match started {
-        Ok(mut child) => {
-            std::thread::spawn(move || {
-                ended(child.wait().is_ok_and(|status| status.success()));
-            });
-            true
-        }
+        Ok(child) => give.send(child).is_ok(),
         Err(_) => false,
+    }
+}
+
+fn deliver(
+    delivered: &Arc<Mutex<Vec<Delivery>>>,
+    errand: Errand,
+    send: impl FnOnce() -> Result<(), String> + Send + 'static,
+) {
+    let push = |delivered: &Mutex<Vec<Delivery>>, errand, result| {
+        delivered
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(Delivery { errand, result });
+    };
+    let testing = if matches!(errand, Errand::Test(..)) {
+        if TESTING.fetch_add(1, Ordering::Relaxed) >= MOST_TESTS {
+            TESTING.fetch_sub(1, Ordering::Relaxed);
+            eprintln!("cannot test an account: too many tests are running already");
+            // i18n: why an account test was not run
+            let problem = tr("too many account tests are running already");
+            push(delivered, errand, Err(problem));
+            return;
+        }
+        Some(Testing)
+    } else {
+        None
+    };
+    let sink = Arc::clone(delivered);
+    let sending = threads::start("coldplate-delivery", errand, move |errand| {
+        let _testing = testing;
+        let result = send();
+        push(&sink, errand, result);
+    });
+    if let Err((errand, error)) = sending {
+        eprintln!("cannot send a message: {error}");
+        push(delivered, errand, Err(threads::problem(&error)));
+    }
+}
+
+struct Testing;
+
+impl Drop for Testing {
+    fn drop(&mut self) {
+        TESTING.fetch_sub(1, Ordering::Relaxed);
     }
 }
 
@@ -628,13 +684,15 @@ impl Doer for System {
             text.clone(),
         ];
         if seconds.is_some() && !self.taking_away {
-            self.taking_away = true;
             let on_screen = Arc::clone(&self.on_screen);
-            std::thread::spawn(move || on_screen.take_away());
+            self.taking_away = threads::spawn("coldplate-notifications", move || {
+                on_screen.take_away();
+            })
+            .is_ok();
         }
         let on_screen = Arc::clone(&self.on_screen);
         let source = note.source.to_string();
-        std::thread::spawn(move || {
+        let shown = threads::spawn("coldplate-notification", move || {
             let body = if *on_screen.markup.get_or_init(reads_markup) {
                 plain_markup(&text)
             } else {
@@ -694,6 +752,9 @@ impl Doer for System {
                 }
             }
         });
+        if let Err(error) = shown {
+            eprintln!("cannot show a notification: {error}");
+        }
     }
 
     fn journal(&mut self, source: &str, text: &str, category: Category) {
@@ -748,7 +809,35 @@ impl Doer for System {
             Power::Suspend => "Suspend",
             Power::Hibernate => "Hibernate",
         };
-        let asked = crate::notify::not_inherited(&mut Command::new("gdbus"))
+        let failed = Arc::clone(&self.failed);
+        let action = action.to_string();
+        let refused = move |problem: String| {
+            eprintln!("cannot ask the system to {method}: {problem}");
+            failed
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(Failure::Power(action, what, problem));
+        };
+        let (give, asked) = mpsc::sync_channel::<std::io::Result<Child>>(1);
+        let waited = threads::start("coldplate-power", refused, move |refused| {
+            match asked.recv() {
+                Ok(Ok(child)) => match child.wait_with_output() {
+                    Ok(answer) if answer.status.success() => {}
+                    Ok(answer) => refused(bus_problem(
+                        &String::from_utf8_lossy(&answer.stderr),
+                        &answer.status.to_string(),
+                    )),
+                    Err(error) => refused(error.to_string()),
+                },
+                Ok(Err(error)) => refused(format!("gdbus: {error}")),
+                Err(_) => {}
+            }
+        });
+        if let Err((refused, error)) = waited {
+            refused(threads::problem(&error));
+            return;
+        }
+        let started = crate::notify::not_inherited(&mut Command::new("gdbus"))
             .args([
                 "call",
                 "--system",
@@ -764,57 +853,28 @@ impl Doer for System {
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn();
-        let failed = Arc::clone(&self.failed);
-        let action = action.to_string();
-        let refused = move |problem: String| {
-            eprintln!("cannot ask the system to {method}: {problem}");
-            failed
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(Failure::Power(action, what, problem));
-        };
-        match asked {
-            Ok(child) => {
-                std::thread::spawn(move || match child.wait_with_output() {
-                    Ok(answer) if answer.status.success() => {}
-                    Ok(answer) => refused(bus_problem(
-                        &String::from_utf8_lossy(&answer.stderr),
-                        &answer.status.to_string(),
-                    )),
-                    Err(error) => refused(error.to_string()),
-                });
-            }
-            Err(error) => refused(format!("gdbus: {error}")),
-        }
+        let _ = give.send(started);
     }
 
     fn mail(&mut self, account: &MailAccount, mail: &Mail, errand: Errand) {
         let (account, mail) = (account.clone(), mail.clone());
-        let delivered = Arc::clone(&self.delivered);
-        std::thread::spawn(move || {
+        deliver(&self.delivered, errand, move || {
             let result = mail::send(&account, &mail);
             if let Err(error) = &result {
                 eprintln!("cannot send the e-mail through {}: {error}", account.name);
             }
-            delivered
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(Delivery { errand, result });
+            result
         });
     }
 
     fn mqtt(&mut self, account: &MqttAccount, message: &Message, errand: Errand) {
         let (account, message) = (account.clone(), message.clone());
-        let delivered = Arc::clone(&self.delivered);
-        std::thread::spawn(move || {
+        deliver(&self.delivered, errand, move || {
             let result = mqtt::publish(&account, &message);
             if let Err(error) = &result {
                 eprintln!("cannot publish to {}: {error}", account.name);
             }
-            delivered
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(Delivery { errand, result });
+            result
         });
     }
 
@@ -840,7 +900,7 @@ impl Doer for System {
         let asking = due && self.listing.is_none();
         if asking {
             let (send, receive) = mpsc::channel();
-            std::thread::spawn(move || {
+            let started = threads::spawn("coldplate-programs", move || {
                 let names = if outside {
                     outside_names()
                 } else {
@@ -848,7 +908,9 @@ impl Doer for System {
                 };
                 send.send(names).ok();
             });
-            self.listing = Some(receive);
+            if started.is_ok() {
+                self.listing = Some(receive);
+            }
         }
         if let Some(receive) = &self.listing {
             let wait = if asking { LIST_WAIT } else { Duration::ZERO };
