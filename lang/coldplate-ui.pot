@@ -7028,6 +7028,11 @@ msgstr ""
 msgid "That is not the password."
 msgstr ""
 
+#. a program sent the service a message too long to read; the service then closes the connection
+#: crates/coldplate-engine/src/server.rs
+msgid "That request is too long"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller.rs
 msgid "The Coldplate service did not start."
 msgstr ""

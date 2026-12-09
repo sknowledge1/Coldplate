@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use coldplate_ipc::{Event, Request, read_message, write_message};
+use coldplate_ipc::{Event, MOST_EVENT_LINE, Request, read_message, write_message};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Incoming {
@@ -145,7 +145,7 @@ fn serve(
         move || {
             let mut reader = BufReader::new(stream);
             loop {
-                let event = match read_message::<Event>(&mut reader) {
+                let event = match read_message::<Event>(&mut reader, MOST_EVENT_LINE) {
                     Ok(Some(event)) => event,
                     Err(error) if error.kind() == io::ErrorKind::InvalidData => {
                         eprintln!("coldplate: skipped a message from the service: {error}");

@@ -30,7 +30,8 @@ use coldplate_device::octo::{Octo, OctoBulk, SAVE_DELAY};
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_ipc::folders::{self, Folders};
 use coldplate_ipc::{
-    Event, FAN_PROGRAMS, Request, SettingChange, hex, is_pump, package, read_message, write_message,
+    Event, FAN_PROGRAMS, MOST_EVENT_LINE, Request, SettingChange, hex, is_pump, package,
+    read_message, write_message,
 };
 use coldplate_proto::octo::{
     Difference, Fan, NAMES_REPORT_ID, NAMES_REPORT_LEN, NameSlot, Names, OVERRIDE_CHANNELS,
@@ -673,7 +674,7 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
             if Instant::now() > until {
                 return Err(LATE.into());
             }
-            match read_message::<Event>(&mut self.reader) {
+            match read_message::<Event>(&mut self.reader, MOST_EVENT_LINE) {
                 Ok(Some(event)) => return Ok(event),
                 Ok(None) => return Err("the Coldplate service closed the connection".into()),
                 Err(error) => match error.kind() {
@@ -2999,7 +3000,7 @@ fn save_file(dir: &Path, name: &str, report: &[u8], summary: &mut String) -> Com
 mod tests {
     use std::io::Cursor;
 
-    use coldplate_ipc::DeviceInfo;
+    use coldplate_ipc::{DeviceInfo, MOST_REQUEST_LINE};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::FanMode;
     use coldplate_proto::quadro;
@@ -3138,7 +3139,8 @@ mod tests {
 
     fn sent(service: Service<Cursor<Vec<u8>>, Vec<u8>>) -> Vec<Request> {
         let mut sent = Cursor::new(service.writer);
-        std::iter::from_fn(|| read_message::<Request>(&mut sent).unwrap()).collect()
+        std::iter::from_fn(|| read_message::<Request>(&mut sent, MOST_REQUEST_LINE).unwrap())
+            .collect()
     }
 
     #[test]

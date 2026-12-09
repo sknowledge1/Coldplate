@@ -433,7 +433,12 @@ decodes it into computer values such as `host/aquaero/flow5`. A setting
 change names the setting as `coldplatectl get` prints it and gives the
 device's integer, so nothing is rounded. Every request
 except `subscribe` gets exactly one `done` or `failed`, after the events it
-caused.
+caused. Each message is one line of JSON:
+
+| Line | Longest | Past that |
+|---|---|---|
+| A request | 4 MiB (`MOST_REQUEST_LINE`) | the service answers `failed` and closes the connection |
+| An event | 64 MiB (`MOST_EVENT_LINE`) | the client drops the connection |
 
 ## Values have one naming scheme
 

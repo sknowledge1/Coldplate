@@ -530,7 +530,7 @@ fn ask_service(request: &coldplate_ipc::Request) -> Result<(), String> {
     use std::io::BufReader;
     use std::os::unix::net::UnixStream;
 
-    use coldplate_ipc::{Event, read_message, write_message};
+    use coldplate_ipc::{Event, MOST_EVENT_LINE, read_message, write_message};
 
     let path = coldplate_ipc::socket_path().ok_or("XDG_RUNTIME_DIR is not set or not absolute")?;
     let stream = UnixStream::connect(&path)
@@ -541,7 +541,7 @@ fn ask_service(request: &coldplate_ipc::Request) -> Result<(), String> {
     write_message(&stream, request).map_err(|error| error.to_string())?;
     let mut reader = BufReader::new(stream);
     loop {
-        match read_message::<Event>(&mut reader) {
+        match read_message::<Event>(&mut reader, MOST_EVENT_LINE) {
             Ok(Some(Event::Done)) => return Ok(()),
             Ok(Some(Event::Failed { message })) => return Err(message),
             Ok(Some(_)) => {}
@@ -565,7 +565,7 @@ impl taking::Service for Running {
         use std::io::BufReader;
         use std::os::unix::net::UnixStream;
 
-        use coldplate_ipc::{Event, Request, read_message, write_message};
+        use coldplate_ipc::{Event, MOST_EVENT_LINE, Request, read_message, write_message};
 
         let stream = UnixStream::connect(coldplate_ipc::socket_path()?).ok()?;
         stream.set_read_timeout(Some(VERSION_PATIENCE)).ok()?;
@@ -574,7 +574,7 @@ impl taking::Service for Running {
         let mut asked = false;
         let mut reader = BufReader::new(stream);
         while Instant::now() < until {
-            match read_message::<Event>(&mut reader) {
+            match read_message::<Event>(&mut reader, MOST_EVENT_LINE) {
                 Ok(Some(Event::Hello { protocol, .. }))
                     if protocol >= coldplate_ipc::FOLDER_SINCE =>
                 {

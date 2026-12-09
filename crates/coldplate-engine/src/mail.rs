@@ -33,12 +33,16 @@ fn base64(bytes: &[u8]) -> String {
     text
 }
 
+const MOST_ANSWER: usize = 64 * 1024;
+
 fn answer(stream: &mut impl Read) -> Result<(u16, Vec<String>), String> {
     let mut lines = Vec::new();
+    let mut read = 0;
     loop {
         let mut line = Vec::new();
         let mut byte = [0u8; 1];
         loop {
+            read += 1;
             match stream.read(&mut byte) {
                 // i18n: what went wrong with sending an e-mail
                 Ok(0) => return Err(tr("the server hung up")),
@@ -46,7 +50,7 @@ fn answer(stream: &mut impl Read) -> Result<(u16, Vec<String>), String> {
                 Ok(_) => line.push(byte[0]),
                 Err(error) => return Err(error.to_string()),
             }
-            if line.len() > 2000 {
+            if line.len() > 2000 || read > MOST_ANSWER {
                 // i18n: what went wrong with sending an e-mail; SMTP is the language of mail servers
                 return Err(tr("the server does not speak SMTP"));
             }
