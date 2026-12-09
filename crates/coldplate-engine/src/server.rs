@@ -283,6 +283,9 @@ impl Hub {
 
     fn broadcast(&mut self, events: &[Event]) {
         self.web.tell(events);
+        if !self.clients.values().any(|client| client.subscribed) {
+            return;
+        }
         let mut stalled = Vec::new();
         for event in events {
             let line = line_of(event);
