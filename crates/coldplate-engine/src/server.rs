@@ -53,6 +53,7 @@ const DROPPED_SOON: Duration = Duration::from_secs(30);
 const DROPPED_IN_A_ROW: u8 = 3;
 const STAYED: Duration = Duration::from_secs(60);
 const GONE_LONG: Duration = Duration::from_secs(30);
+const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
 pub enum Command {
     Joined {
@@ -161,13 +162,29 @@ pub fn bind(path: &Path) -> io::Result<UnixListener> {
 pub fn accept_clients(listener: UnixListener, commands: Sender<Command>) {
     thread::spawn(move || {
         let mut next_client = 0u64;
+        let mut refusing = false;
         for stream in listener.incoming() {
-            let Ok(stream) = stream else {
-                continue;
+            let stream = match stream {
+                Ok(stream) => stream,
+                Err(error) if error.kind() == io::ErrorKind::ConnectionAborted => continue,
+                Err(error) => {
+                    if !refusing {
+                        eprintln!("could not take a client, waiting: {error}");
+                        refusing = true;
+                    }
+                    thread::sleep(ACCEPT_PAUSE);
+                    continue;
+                }
             };
             next_client += 1;
-            if let Err(error) = serve_client(next_client, stream, commands.clone()) {
-                eprintln!("could not take a client: {error}");
+            match serve_client(next_client, stream, commands.clone()) {
+                Ok(()) if refusing => {
+                    eprintln!("taking clients again");
+                    refusing = false;
+                }
+                Ok(()) => {}
+                Err(_) if refusing => {}
+                Err(error) => eprintln!("could not take a client: {error}"),
             }
         }
     });

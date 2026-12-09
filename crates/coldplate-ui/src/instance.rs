@@ -1,4 +1,4 @@
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{BufRead as _, BufReader, ErrorKind, Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -33,7 +33,15 @@ pub fn listen(path: &Path, asked: impl Fn(Option<String>) + Send + 'static) -> b
         return false;
     };
     thread::spawn(move || {
-        for mut stream in listener.incoming().flatten() {
+        for stream in listener.incoming() {
+            let mut stream = match stream {
+                Ok(stream) => stream,
+                Err(error) if error.kind() == ErrorKind::ConnectionAborted => continue,
+                Err(_) => {
+                    thread::sleep(Duration::from_millis(100));
+                    continue;
+                }
+            };
             let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
             let mut request = String::new();
             let read = BufReader::new((&stream).take(1024)).read_line(&mut request);
