@@ -56,7 +56,7 @@ For the OCTO. What each setting does on the device is measured in
 | Zoom | Ctrl++, Ctrl+- and Ctrl with the mouse wheel, in steps of 10 %; Ctrl+0 goes back to 100 %. The window keeps its size, so the zoom stops where everything still fits. Settings → Zoom does the same, and the level is kept. |
 | Keys | Ctrl+Q quits the window, Ctrl+W closes it, F1 opens Help, Ctrl+Shift+, opens Settings. Settings → Keyboard Shortcuts changes them. |
 | Keyboard | Tab reaches every control; Space or Return presses it. Arrow, Page and Home/End keys step values and move through choices and lists. Esc closes pop-ups and dialogs. Screen readers are not supported; [screen-readers.md](screen-readers.md) says why. |
-| Window | Keeps its size between starts, and its place on X11. A second start brings the open window to the front. The desktop's title bar is hidden at first: the page heading moves the window and has its own minimise, maximise and close buttons. Settings → Design brings the title bar back. |
+| Window | Keeps its size between starts, and its place on X11. It opens maximised when it is larger than the screen. A second start brings the open window to the front. The desktop's title bar is hidden at first: the page heading moves the window and has its own minimise, maximise and close buttons. Settings → Design brings the title bar back. |
 | Language | English, German, or the system's language. Translations are made with an AI assistant; [corrections are welcome](translating.md#correcting-a-translation). [translating.md](translating.md) adds more. |
 | Audio analysis | Off by default: what the computer plays in 24 bands, as values to show, log and use. No sound is kept. |
 | Screenshots | A camera button saves a picture of the window. |
