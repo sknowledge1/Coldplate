@@ -176,7 +176,7 @@ window, and takes it off again. It is a window of its own (see
 | | The desktop page |
 | --- | --- |
 | Input | None: its input region (on X11, input shape) is empty, so clicks, right clicks included, reach the desktop below. Where the window system refuses that, a line on standard error says so |
-| On KDE Plasma | A KWin script keeps it below other windows, out of the task bar and window switcher, on every virtual desktop. It covers the whole screen at one pixel per unit, its top left corner the screen's; panels stay above it |
+| On KDE Plasma | A KWin script keeps it below other windows, out of the task bar and window switcher, on every virtual desktop. It covers the whole screen at one pixel per unit, its top left corner the screen's; panels stay above it. It follows that screen's resolution and scale. While that screen is off, it covers another one and goes back when the screen returns |
 | Elsewhere | A frameless window placed by the compositor's own rules |
 | Ground | The page's own, opaque. On KDE Plasma it covers the wallpaper and desktop icons, and a click on it reaches what lies hidden below, an icon included |
 | Lifetime | It shows live values while the main window is hidden and goes when Coldplate quits. Which page is on the desktop is kept and put back at the next start |

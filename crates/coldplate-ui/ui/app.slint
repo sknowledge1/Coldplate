@@ -300,8 +300,8 @@ export component AppWindow inherits Window {
     title: root.desktop-mode ? @tr("Coldplate Desktop Page") : "Coldplate";
     no-frame: root.desktop-mode || root.own-title-bar;
     resize-border-width: root.own-title-bar && !root.desktop-mode && !root.maximized ? 6px : 0px;
-    min-width: 1100px;
-    min-height: 700px;
+    min-width: root.desktop-mode ? 0px : 1100px;
+    min-height: root.desktop-mode ? 0px : 700px;
     preferred-width: 1600px;
     preferred-height: 1000px;
     background: Theme.window;

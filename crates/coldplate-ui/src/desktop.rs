@@ -6,8 +6,32 @@ const SCRIPT_NAME: &str = "coldplate-desktop-page";
 
 fn script() -> String {
     format!(
-        r#"function settle(window) {{
-    if (window.resourceClass !== "{APP_ID}") {{
+        r#"var homes = {{}};
+function page(window) {{
+    return window.resourceClass === "{APP_ID}";
+}}
+function home(window) {{
+    var name = homes[window.internalId];
+    var screens = workspace.screens;
+    for (var i = 0; i < screens.length; i++) {{
+        if (screens[i].name === name) {{
+            return screens[i];
+        }}
+    }}
+    return window.output;
+}}
+function fit(window) {{
+    var area = workspace.clientArea(KWin.FullScreenArea, home(window), workspace.currentDesktop);
+    var now = window.frameGeometry;
+    if (now.x !== area.x || now.y !== area.y || now.width !== area.width || now.height !== area.height) {{
+        window.frameGeometry = area;
+    }}
+}}
+function fitAll() {{
+    workspace.windowList().filter(page).forEach(fit);
+}}
+function settle(window) {{
+    if (!page(window)) {{
         return;
     }}
     window.noBorder = true;
@@ -16,10 +40,21 @@ fn script() -> String {
     window.skipPager = true;
     window.skipSwitcher = true;
     window.onAllDesktops = true;
-    window.frameGeometry = workspace.clientArea(KWin.FullScreenArea, window);
+    if (!(window.internalId in homes)) {{
+        homes[window.internalId] = window.output.name;
+    }}
+    window.frameGeometryChanged.connect(function () {{
+        fit(window);
+    }});
+    fit(window);
 }}
 workspace.windowList().forEach(settle);
 workspace.windowAdded.connect(settle);
+workspace.windowRemoved.connect(function (window) {{
+    delete homes[window.internalId];
+}});
+workspace.screensChanged.connect(fitAll);
+workspace.virtualScreenGeometryChanged.connect(fitAll);
 "#
     )
 }
