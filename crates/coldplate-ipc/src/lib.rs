@@ -743,8 +743,9 @@ pub struct AudioFilter {
 
 impl AudioFilter {
     pub fn tidy(&mut self) {
-        self.first_band = self.first_band.min(23);
-        self.last_band = self.last_band.clamp(self.first_band, 23);
+        let top = (AUDIO_BANDS.len() - 1) as u8;
+        self.first_band = self.first_band.min(top);
+        self.last_band = self.last_band.clamp(self.first_band, top);
         self.sensitivity = if self.sensitivity.is_finite() {
             self.sensitivity.clamp(0.0, 100.0)
         } else {
