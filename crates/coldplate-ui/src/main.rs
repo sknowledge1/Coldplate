@@ -116,10 +116,13 @@ struct Cli {
     snapshot: Option<PathBuf>,
     #[arg(
         long,
+        value_name = "WIDTHxHEIGHT",
         default_value = "1600x1000",
-        help = "Window size in logical pixels for --snapshot, as WIDTHxHEIGHT"
+        value_parser = snapshot_size,
+        requires = "snapshot",
+        help = "With --snapshot: the window size in whole logical pixels, from 1100x700 to 4096x4096"
     )]
-    size: String,
+    size: SnapshotSize,
     #[arg(
         long,
         value_name = "CODE",
@@ -470,10 +473,34 @@ fn choose_renderer() -> Result<String, slint::PlatformError> {
 }
 
 const SNAPSHOT_DELAY: Duration = Duration::from_millis(1500);
+const SNAPSHOT_MOST: u16 = 4096;
 const FOLDER_PATIENCE: Duration = Duration::from_secs(10);
 const VERSION_PATIENCE: Duration = Duration::from_secs(2);
 const QUIT_PATIENCE: Duration = Duration::from_secs(5);
 const UNATTENDED_PATIENCE: Duration = Duration::from_secs(60);
+
+#[derive(Clone, Copy)]
+struct SnapshotSize {
+    width: u16,
+    height: u16,
+}
+
+fn snapshot_size(text: &str) -> Result<SnapshotSize, String> {
+    let (width, height) = text
+        .split_once('x')
+        .ok_or("give it as WIDTHxHEIGHT, such as 1600x1000")?;
+    let within = |part: &str, least: u16| {
+        part.parse::<u16>()
+            .ok()
+            .filter(|value| (least..=SNAPSHOT_MOST).contains(value))
+    };
+    match (within(width, 1100), within(height, 700)) {
+        (Some(width), Some(height)) => Ok(SnapshotSize { width, height }),
+        _ => Err(format!(
+            "give whole pixels from 1100x700 to {SNAPSHOT_MOST}x{SNAPSHOT_MOST}"
+        )),
+    }
+}
 
 fn save_snapshot(window: &AppWindow, path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let picture = window.window().take_snapshot()?;
@@ -984,24 +1011,23 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
-    if let Some(path) = cli.snapshot.clone() {
-        if let Some((width, height)) = cli.size.split_once('x')
-            && let (Ok(width), Ok(height)) = (width.parse::<f32>(), height.parse::<f32>())
-        {
-            window
-                .window()
-                .set_size(slint::LogicalSize::new(width, height));
-        }
+    let snapshot = cli.snapshot.clone().map(|path| {
+        window.window().set_size(slint::LogicalSize::new(
+            f32::from(cli.size.width),
+            f32::from(cli.size.height),
+        ));
+        let outcome = Rc::new(RefCell::new(Err("the window closed first".to_owned())));
         let weak = window.as_weak();
+        let told = Rc::clone(&outcome);
         slint::Timer::single_shot(SNAPSHOT_DELAY, move || {
-            if let Some(window) = weak.upgrade()
-                && let Err(error) = save_snapshot(&window, &path)
-            {
-                eprintln!("coldplate: cannot save the snapshot: {error}");
-            }
+            *told.borrow_mut() = match weak.upgrade() {
+                Some(window) => save_snapshot(&window, &path).map_err(|error| error.to_string()),
+                None => Err("the window is gone".to_owned()),
+            };
             let _ = slint::quit_event_loop();
         });
-    }
+        outcome
+    });
 
     let _behind = cli.desktop.as_deref().map(|page| {
         if !controller.borrow_mut().show_page_named(page) {
@@ -1184,6 +1210,12 @@ fn main() -> Result<(), slint::PlatformError> {
     window.hide()?;
     if start.in_the_way {
         serve_after_quit();
+    }
+    if let Some(outcome) = snapshot
+        && let Err(error) = &*outcome.borrow()
+    {
+        eprintln!("coldplate: cannot save the snapshot: {error}");
+        std::process::exit(1);
     }
 
     if let Some(bench) = bench {

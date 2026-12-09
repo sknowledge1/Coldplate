@@ -515,6 +515,7 @@ is shown.
 | "Follow the system" | follows the desktop (`crates/coldplate-ui/src/appearance.rs`, settings portal `org.freedesktop.appearance` `color-scheme`). With no preference there, a dark GTK theme gives dark and anything else light |
 | Colours the same in both designs | content colours (page elements, profiles, blocks, starter cards) and an overview page's dark ground (`Card` in `theme.slint`). Analysis chart lines without a colour of their own take one of the design's |
 | `--snapshot`, `--bench` | dark unless `--design` says otherwise |
+| A snapshot's `--size` | whole logical pixels from 1100x700, the window's least, to 4096x4096, so a scaled display stays within common GPU texture limits. Anything else is refused before the window opens. A picture not saved ends with exit status 1 |
 | Charts | path commands made in Rust for the plot's exact pixel size, because Slint keeps a path's proportions when fitting it |
 | An overview page's value element | `crates/coldplate-ui/src/pages/render.rs`. Its statistics and chart use the readings the window keeps (at most fifteen minutes, handed over on connect) and say how long a stretch they cover |
 | Drawing | Vello on the GPU (Vulkan), falling back to FemtoVG (OpenGL) where Vello cannot start |
