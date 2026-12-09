@@ -3,7 +3,7 @@
 use std::io::ErrorKind;
 
 use coldplate_ipc::graph::{Graph, Runner, World};
-use coldplate_ipc::{Event, Request, hex, read_message};
+use coldplate_ipc::{Event, MOST_EVENT_LINE, MOST_REQUEST_LINE, Request, hex, read_message};
 use coldplate_proto::octo;
 use libfuzzer_sys::fuzz_target;
 
@@ -77,7 +77,7 @@ fn handle(request: Request) {
 fuzz_target!(|data: &[u8]| {
     let mut reader = data;
     loop {
-        match read_message::<Request>(&mut reader) {
+        match read_message::<Request>(&mut reader, MOST_REQUEST_LINE) {
             Ok(Some(request)) => handle(request),
             Ok(None) => break,
             Err(error) if error.kind() == ErrorKind::InvalidData => {}
@@ -86,7 +86,7 @@ fuzz_target!(|data: &[u8]| {
     }
     let mut reader = data;
     loop {
-        match read_message::<Event>(&mut reader) {
+        match read_message::<Event>(&mut reader, MOST_EVENT_LINE) {
             Ok(Some(event)) => drop(format!("{event:?}")),
             Ok(None) => break,
             Err(error) if error.kind() == ErrorKind::InvalidData => {}

@@ -14,7 +14,7 @@ pub mod values;
 
 use std::collections::BTreeMap;
 use std::env;
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 
@@ -1269,12 +1269,29 @@ pub fn write_message<T: Serialize>(mut writer: impl Write, message: &T) -> io::R
     writer.flush()
 }
 
-pub fn read_message<T: DeserializeOwned>(mut reader: impl BufRead) -> io::Result<Option<T>> {
-    let mut line = String::new();
-    if reader.read_line(&mut line)? == 0 {
+pub const MOST_REQUEST_LINE: u64 = 4 * 1024 * 1024;
+pub const MOST_EVENT_LINE: u64 = 64 * 1024 * 1024;
+
+pub fn read_message<T: DeserializeOwned>(
+    mut reader: impl BufRead,
+    most: u64,
+) -> io::Result<Option<T>> {
+    let mut line = Vec::new();
+    if reader
+        .by_ref()
+        .take(most.saturating_add(1))
+        .read_until(b'\n', &mut line)?
+        == 0
+    {
         return Ok(None);
     }
-    serde_json::from_str(&line)
+    if line.last() != Some(&b'\n') && line.len() as u64 > most {
+        return Err(io::Error::new(
+            io::ErrorKind::FileTooLarge,
+            "the line is too long",
+        ));
+    }
+    serde_json::from_slice(&line)
         .map(Some)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }

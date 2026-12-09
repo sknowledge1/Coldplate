@@ -14,7 +14,8 @@ use coldplate_device::octo::{Error as DeviceError, Octo, OctoBulk};
 use coldplate_device::{hidraw, usbfs};
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::{
-    Audio, DeviceInfo, Event, HostSensorInfo, ProblemKind, Request, SeenDevice, read_message,
+    Audio, DeviceInfo, Event, HostSensorInfo, MOST_REQUEST_LINE, ProblemKind, Request, SeenDevice,
+    read_message,
 };
 use coldplate_proto::devices::{self, USB_VENDOR_ID};
 use coldplate_proto::octo::USB_PRODUCT_ID;
@@ -214,7 +215,7 @@ fn serve_client(client: u64, stream: UnixStream, commands: Sender<Command>) -> i
     thread::spawn(move || {
         let mut reader = BufReader::new(stream);
         loop {
-            match read_message::<Request>(&mut reader) {
+            match read_message::<Request>(&mut reader, MOST_REQUEST_LINE) {
                 Ok(Some(request)) => {
                     if commands.send(Command::Request { client, request }).is_err() {
                         break;
@@ -227,6 +228,16 @@ fn serve_client(client: u64, stream: UnixStream, commands: Sender<Command>) -> i
                         message: trf("That is not a request: {0}", &[&error]),
                     };
                     let _ = sender.try_send(line_of(&failed));
+                }
+                Err(error) if error.kind() == io::ErrorKind::FileTooLarge => {
+                    let _ = reader.get_ref().shutdown(Shutdown::Read);
+                    let failed = Event::Failed {
+                        // i18n: a program sent the service a message too long to read; the service then closes the connection
+                        message: tr("That request is too long"),
+                    };
+                    let _ = sender.try_send(line_of(&failed));
+                    thread::sleep(Duration::from_millis(150));
+                    break;
                 }
                 Err(_) => break,
             }
