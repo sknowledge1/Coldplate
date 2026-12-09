@@ -4985,7 +4985,7 @@ impl Session {
             Source::parse(id, &self.host_sensors, &self.config.software_sensors)
                 .and_then(|source| source.read(status, host))
         };
-        let prune = time >= self.prune_at;
+        let prune = time >= self.prune_at || time + PRUNE_INTERVAL < self.prune_at;
         if prune {
             self.prune_at = time + PRUNE_INTERVAL;
         }

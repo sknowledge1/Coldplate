@@ -51,6 +51,10 @@ fn files_in(dir: &Path) -> Vec<(u64, PathBuf)> {
     files
 }
 
+fn holds_some(started: u64, from: u64, to: u64) -> bool {
+    started <= to && started.saturating_add(FILE_SPAN) > from
+}
+
 fn whole_lines(file: File) -> impl Iterator<Item = String> {
     let mut reader = BufReader::new(file);
     std::iter::from_fn(move || {
@@ -82,9 +86,8 @@ impl LogFiles {
         mut each: impl FnMut(u64, f64) -> io::Result<()>,
     ) -> io::Result<()> {
         let files = files_in(&self.dir);
-        for (index, (started, path)) in files.iter().enumerate() {
-            let ends = files.get(index + 1).map_or(u64::MAX, |next| next.0);
-            if *started > to || ends < from {
+        for (started, path) in &files {
+            if !holds_some(*started, from, to) {
                 continue;
             }
             let Ok(file) = File::open(path) else {
@@ -136,9 +139,8 @@ impl LogFiles {
 
         let end = from.saturating_add(step.saturating_mul(steps as u64));
         let files = files_in(&self.dir);
-        for (index, (started, path)) in files.iter().enumerate() {
-            let ends = files.get(index + 1).map_or(u64::MAX, |next| next.0);
-            if *started > to || ends < from {
+        for (started, path) in &files {
+            if !holds_some(*started, from, to) {
                 continue;
             }
             if dropped.load(Ordering::Relaxed) {
@@ -281,7 +283,7 @@ impl DataLog {
         }
 
         let open = match self.open.as_mut() {
-            Some(open) if open.columns == columns && time < open.started + FILE_SPAN => open,
+            Some(open) if open.columns == columns && holds_some(open.started, time, time) => open,
             _ => {
                 let fresh = self.begin(time, columns)?;
                 self.open.insert(fresh)
@@ -304,18 +306,25 @@ impl DataLog {
 
     fn begin(&self, time: u64, columns: &[String]) -> io::Result<Open> {
         fs::create_dir_all(&self.dir)?;
-        if let Some((started, path)) = self.files().pop()
-            && time >= started
-            && time < started + FILE_SPAN
+        let files = self.files();
+        let later = files.partition_point(|(started, _)| *started <= time);
+        if let Some((started, path)) = later.checked_sub(1).map(|index| &files[index])
+            && holds_some(*started, time, time)
         {
             let mut first_line = String::new();
-            BufReader::new(File::open(&path)?).read_line(&mut first_line)?;
+            BufReader::new(File::open(path)?).read_line(&mut first_line)?;
             if first_line.trim_end() == header(columns) {
                 return Ok(Open {
-                    file: OpenOptions::new().append(true).open(&path)?,
-                    started,
+                    file: OpenOptions::new().append(true).open(path)?,
+                    started: *started,
                     columns: columns.to_vec(),
                 });
+            }
+            if *started == time {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    format!("{time}.csv holds other values"),
+                ));
             }
         }
         let path = self.dir.join(format!("{time}.csv"));
@@ -343,9 +352,8 @@ impl DataLog {
     pub fn delete(&mut self, value: &str, from: u64, to: u64) -> io::Result<usize> {
         let files = self.files();
         let mut deleted = 0;
-        for (index, (started, path)) in files.iter().enumerate() {
-            let ends = files.get(index + 1).map_or(u64::MAX, |next| next.0);
-            if *started > to || ends < from {
+        for (started, path) in &files {
+            if !holds_some(*started, from, to) {
                 continue;
             }
             let text = fs::read_to_string(path)?;
@@ -438,7 +446,7 @@ impl DataLog {
         let oldest_kept = now.saturating_sub(keep);
         let files = self.files();
         let mut deleted = 0;
-        for (index, (started, path)) in files.iter().enumerate() {
+        for (started, path) in &files {
             if *started >= oldest_kept {
                 break;
             }
@@ -449,10 +457,7 @@ impl DataLog {
             {
                 self.open = None;
             }
-            let all_older = files
-                .get(index + 1)
-                .is_some_and(|next| next.0 <= oldest_kept);
-            deleted += if all_older {
+            deleted += if !holds_some(*started, oldest_kept, u64::MAX) {
                 let rows = BufReader::new(File::open(path)?).lines().count();
                 fs::remove_file(path)?;
                 rows.saturating_sub(1)
@@ -479,7 +484,7 @@ impl DataLog {
                 .and_then(|field| field.parse::<u64>().ok());
             match time {
                 Some(time) if time >= oldest_kept => {
-                    first.get_or_insert(time);
+                    first = Some(first.map_or(time, |first: u64| first.min(time)));
                     kept.push_str(&line);
                     kept.push('\n');
                 }

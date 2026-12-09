@@ -48,10 +48,10 @@ they go on while the window is closed. A row goes to disk when it is taken.
 
 | Part | How |
 |---|---|
-| Files | a folder of CSV files per log, one row per interval (a second to an hour), a new file every hour |
+| Files | a folder of CSV files per log, one row per interval (a second to an hour). A file is named after its first second and holds rows of the hour that follows. A new file starts every hour, when the logged values change, and when the clock goes back to a time no file's hour holds. Two files' hours can overlap |
 | Rows | every row has every column; an unreadable value is an empty field, so a stretch without rows is a time the service was not running |
 | Keeping | everything, or a span from an hour to a thousand days |
-| Pruning | every three minutes and when the logs are set up anew. Files holding only older rows go whole; the oldest file still needed is rewritten and named after its new first row. So the oldest row can be up to three minutes older than the span |
+| Pruning | every three minutes, after the clock goes back, and when the logs are set up anew. Files whose hour is all older go whole; a file whose hour reaches into the span is rewritten and named after its earliest kept row. So the oldest row can be up to three minutes older than the span |
 | Deleting one value's readings over a stretch | leaves `-` in its fields. Runs on the device's thread, in order with new rows, and holds up sampling while it rewrites files |
 | Exports | write to a full path. A missing folder is made only inside `exports` of the folder in use. Each is tried again at its next time. The event log notes once when one stops and once when it works again. The exports event carries the reason to the window |
 | Exports in the Flatpak | a new export's path is in `exports` of the folder Coldplate uses, made by the window, as outside the Flatpak. "Choose the Folder…" picks a folder through the file chooser portal (`rfd`), a persistent document of the document portal. The service has the same application ID, so it writes there at its `/run/user/<uid>/doc/` path, temporary file and rename included. The window shows the path on the computer from the attribute `user.document-portal.host-path`. So do the notice, the problem and the event log line of an "Export Data" file. A service outside the Flatpak writes to that path instead (`portal.rs`) |
