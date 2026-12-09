@@ -496,7 +496,7 @@ fn ask_service(request: &coldplate_ipc::Request) -> Result<(), String> {
 
     use coldplate_ipc::{Event, read_message, write_message};
 
-    let path = coldplate_ipc::socket_path().ok_or("XDG_RUNTIME_DIR is not set")?;
+    let path = coldplate_ipc::socket_path().ok_or("XDG_RUNTIME_DIR is not set or not absolute")?;
     let stream = UnixStream::connect(&path)
         .map_err(|error| format!("the Coldplate service is not running ({error})"))?;
     stream

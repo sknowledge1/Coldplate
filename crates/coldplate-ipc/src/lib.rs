@@ -1213,10 +1213,10 @@ pub struct Sample {
 }
 
 pub fn socket_path() -> Option<PathBuf> {
-    if let Some(path) = env::var_os("COLDPLATE_SOCKET") {
+    if let Some(path) = chosen_socket() {
         return Some(PathBuf::from(path));
     }
-    let runtime = PathBuf::from(env::var_os("XDG_RUNTIME_DIR")?);
+    let runtime = folders::runtime()?;
     Some(match env::var_os("FLATPAK_ID") {
         Some(id) => runtime.join("app").join(id).join("engine.sock"),
         None => runtime.join("coldplate").join("engine.sock"),
@@ -1225,15 +1225,16 @@ pub fn socket_path() -> Option<PathBuf> {
 
 pub const APP_ID: &str = "io.github.sknowledge1.Coldplate";
 
+fn chosen_socket() -> Option<std::ffi::OsString> {
+    env::var_os("COLDPLATE_SOCKET").filter(|path| !path.is_empty())
+}
+
 pub fn socket_paths() -> Vec<PathBuf> {
     let mut paths: Vec<PathBuf> = socket_path().into_iter().collect();
-    if env::var_os("COLDPLATE_SOCKET").is_none()
-        && let Some(runtime) = env::var_os("XDG_RUNTIME_DIR")
+    if chosen_socket().is_none()
+        && let Some(runtime) = folders::runtime()
     {
-        let packaged = PathBuf::from(runtime)
-            .join("app")
-            .join(APP_ID)
-            .join("engine.sock");
+        let packaged = runtime.join("app").join(APP_ID).join("engine.sock");
         if !paths.contains(&packaged) {
             paths.push(packaged);
         }

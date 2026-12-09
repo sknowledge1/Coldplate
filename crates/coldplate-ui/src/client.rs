@@ -67,7 +67,9 @@ pub fn start(deliver: Deliver) -> Client {
 
 fn run(queue: &Receiver<Request>, deliver: &Deliver, wish: &Arc<Mutex<Wish>>) {
     let Some(path) = coldplate_ipc::socket_path() else {
-        eprintln!("coldplate: XDG_RUNTIME_DIR is not set, so the service cannot be reached");
+        eprintln!(
+            "coldplate: XDG_RUNTIME_DIR is not set or not absolute, so the service cannot be reached"
+        );
         return;
     };
     let mut launched = false;

@@ -77,9 +77,9 @@ pub fn leave_mount() {
     let name = words.next().unwrap_or_else(|| "coldplated".into());
     let moved = || -> io::Result<io::Error> {
         let pid = std::process::id();
-        let folder = env::var_os("XDG_RUNTIME_DIR")
-            .map(|runtime| PathBuf::from(runtime).join(format!("coldplate/off-mount-{pid}")))
-            .ok_or_else(|| io::Error::other("XDG_RUNTIME_DIR is not set"))?;
+        let folder = crate::folders::runtime()
+            .map(|runtime| runtime.join(format!("coldplate/off-mount-{pid}")))
+            .ok_or_else(|| io::Error::other("XDG_RUNTIME_DIR is not set or not absolute"))?;
         fs::create_dir_all(&folder)?;
         let copy = folder.join("coldplated");
         let error = match fs::copy(env::current_exe()?, &copy) {

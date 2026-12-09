@@ -303,6 +303,12 @@ fn named_in(text: &str, key: &str, home: &Path) -> Option<PathBuf> {
     (path.is_absolute() && path != home).then_some(path)
 }
 
+pub fn runtime() -> Option<PathBuf> {
+    env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+}
+
 pub fn base(key: &str, fallback: &str) -> Option<PathBuf> {
     env::var_os(key)
         .map(PathBuf::from)
