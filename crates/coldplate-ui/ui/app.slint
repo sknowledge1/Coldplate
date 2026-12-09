@@ -265,6 +265,8 @@ export component AppWindow inherits Window {
     property <duration> tick: root.bench != 0 ? animation-tick() : 0ms;
     property <float> phase: Math.mod(root.tick / 1ms, 4000) / 4000;
 
+    property <bool> no-device-found: !Octo.connected && (!App.service-connected || Octo.access-denied || App.other-devices.length == 0);
+
     pure function is-device-page(page: Page) -> bool {
         return page == Page.sensors || page == Page.fans || page == Page.rgbpx || page == Page.alarms || page == Page.profiles || page == Page.system;
     }
@@ -871,7 +873,7 @@ export component AppWindow inherits Window {
                 if root.page == Page.analyze-data: AnalyzePage { }
                 if root.page == Page.log-settings: LogSettingsPage { }
                 if root.page == Page.automatic-exports: ExportPage { }
-                if root.is-device-page(root.page) && !Octo.connected: EmptyState {
+                if (root.is-device-page(root.page) && !Octo.connected) || (root.page == Page.blank && root.no-device-found): EmptyState {
                     text: App.service-connected ? Octo.problem : @tr("Waiting for the Coldplate service.");
                     action: !App.service-connected || !Octo.access-denied || Octo.access-commands != "" ? "" : Octo.allowing-access ? @tr("Waiting for the password…") : @tr("Allow Access");
                     action-enabled: !Octo.allowing-access;
@@ -880,6 +882,10 @@ export component AppWindow inherits Window {
                     act => {
                         Octo.allow-access();
                     }
+                }
+                if root.page == Page.blank && !root.no-device-found: EmptyState {
+                    // i18n: shown when the window starts without a page to open; the navigation is at the left
+                    text: @tr("Choose a page on the left.");
                 }
                 if root.page == Page.input-values && Play.inputs-running: InputValuesPage { }
                 if root.page == Page.virtual-sensors && Play.sensors-running: VirtualSensorsPage { }

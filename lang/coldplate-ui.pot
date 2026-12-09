@@ -1373,6 +1373,11 @@ msgstr ""
 msgid "Choose a kind"
 msgstr ""
 
+#. shown when the window starts without a page to open; the navigation is at the left
+#: crates/coldplate-ui/ui/app.slint
+msgid "Choose a page on the left."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Choose a saved chart in the settings"
 msgstr ""
