@@ -142,8 +142,9 @@ fn fill(decibels: f64, floor: f64) -> f64 {
 }
 
 pub fn filter_level(filter: &AudioFilter, bands: &[f64; 24]) -> f64 {
-    let first = usize::from(filter.first_band.min(23));
-    let last = usize::from(filter.last_band.clamp(filter.first_band, 23));
+    let top = bands.len() - 1;
+    let first = usize::from(filter.first_band).min(top);
+    let last = usize::from(filter.last_band).clamp(first, top);
     let loudest = bands[first..=last]
         .iter()
         .copied()

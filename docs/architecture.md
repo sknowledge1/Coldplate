@@ -497,7 +497,7 @@ and video page.
 | Values | once a second, the mean since the last reading, in percent |
 | Channel level | empty 60 dB below full scale |
 | Band | empty 80 dB below; bin power divided by the window's spread of 1.5, so a sine reads its own level |
-| Filter | its loudest band in a range; its sensitivity, 0 to 100, puts the bar's start 20 to 100 dB below full scale. A sensitivity that is no number counts as 70 |
+| Filter | its loudest band in a range; its sensitivity, 0 to 100, puts the bar's start 20 to 100 dB below full scale. A sensitivity that is no number counts as 70. Bands count from 0; in `engine.toml`, a band above 23 counts as 23, and a last band below the first as the first |
 | IDs | ordinary values under "Audio"; filter IDs count from 10 and stay when a filter is renamed or removed |
 
 ## The window shows changes before they are confirmed
