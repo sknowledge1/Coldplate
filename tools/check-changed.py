@@ -24,7 +24,7 @@ FUZZ_ALSO = ("fuzz/", "crates/coldplate-ui/src/pages/")
 EVERY_JOB = {".github/workflows/ci.yml", "tools/check-changed.py"}
 NO_RUST = ("docs/", ".github/", "packaging/", "tools/")
 BUILT_IN = {
-    "packaging/udev/": ("coldplate-ui",),
+    "packaging/udev/": ("coldplate-ipc", "coldplate-ui"),
     "packaging/release-key.pub": ("coldplate-ui",),
     "assets/icons/": ("coldplate-engine", "coldplate-ui"),
 }

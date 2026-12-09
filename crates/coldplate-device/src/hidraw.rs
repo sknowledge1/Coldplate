@@ -131,12 +131,12 @@ pub fn hidden_from_dev(node: &Path, error: &io::Error) -> bool {
             .is_some_and(|name| Path::new("/sys/class/hidraw").join(name).exists())
 }
 
-pub fn open_refused(node: &Path, error: &io::Error) -> String {
+pub fn open_refused(node: &Path, error: &io::Error, how_to_install: fn() -> String) -> String {
     if error.kind() == io::ErrorKind::PermissionDenied {
-        // i18n: {0} is a device file such as /dev/hidraw3
+        // i18n: {0} is a device file such as /dev/hidraw3, {1} how to install the rule
         trf(
-            "no permission to open {0}. Install the Coldplate udev rule (packaging/udev/install-udev-rule.sh) and try again",
-            &[&node.display()],
+            "no permission to open {0}. Install the Coldplate udev rule, then try again. {1}",
+            &[&node.display(), &how_to_install()],
         )
     } else if hidden_from_dev(node, error) {
         // i18n: {0} is a device file such as /dev/hidraw3; coldplatectl is a program name

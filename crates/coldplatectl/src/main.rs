@@ -605,7 +605,7 @@ fn open_octo(access: Access) -> Result<Octo, Box<dyn Error>> {
         if error.kind() == io::ErrorKind::ResourceBusy {
             busy(&error)
         } else {
-            hidraw::open_refused(node, &error).into()
+            hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install).into()
         }
     })
 }

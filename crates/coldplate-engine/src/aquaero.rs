@@ -271,7 +271,11 @@ fn listen(node: &Path, stop: &AtomicBool, latest: &Latest, problem: &Problem) {
     let mut device = match AquaeroListener::open(node) {
         Ok(device) => device,
         Err(error) => {
-            say(hidraw::open_refused(node, &error));
+            say(hidraw::open_refused(
+                node,
+                &error,
+                coldplate_ipc::udev::how_to_install_briefly,
+            ));
             return;
         }
     };

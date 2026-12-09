@@ -1587,7 +1587,7 @@ impl Controller {
             octo.set_problem(device_problem_text(reason, *kind).into());
             octo.set_access_denied(access_denied(reason));
             octo.set_access_commands(if coldplate_ipc::sandbox::host_closed() {
-                crate::access::commands().into()
+                coldplate_ipc::udev::commands().into()
             } else {
                 SharedString::new()
             });

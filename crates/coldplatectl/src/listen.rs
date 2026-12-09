@@ -28,8 +28,8 @@ pub fn listen(heard: &Heard) -> Result<Listened, Box<dyn Error>> {
     let Some(node) = nodes.first() else {
         return Ok(Listened::NoDevice);
     };
-    let mut hid =
-        Hidraw::open_read_only(node).map_err(|error| hidraw::open_refused(node, &error))?;
+    let mut hid = Hidraw::open_read_only(node)
+        .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
     let until = Instant::now() + LISTEN;
     while let Some(left) = until.checked_duration_since(Instant::now()) {
         let Some(report) = hid.read_input_report(left)? else {
