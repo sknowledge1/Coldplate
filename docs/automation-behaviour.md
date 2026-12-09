@@ -78,7 +78,7 @@ fractional power.
 | Block | What it does |
 | --- | --- |
 | Data source | The value. While it cannot be read, the fallback value (100) stands in: from the start until the first reading, and once it has been missing for the fallback time (10 s), the last reading holding until then. A fallback time of 0 gives the fallback value always. Set to no value, it gives none in those times; a block after it, a filter, rate limit or memory too, takes nothing from them (a switch only through its selector or the side it takes; not measured). See [No value instead of a fallback](#no-value-instead-of-a-fallback). |
-| Process | 1 while a program of that whole name runs, case ignored. A Flatpak that may not reach outside its sandbox sees only Coldplate's own programs, and the event log says so once. |
+| Process | 1 while a program of that name runs, case ignored. The kernel keeps 15 characters of a program's name. When those fill all 15, a file name in the program's first two arguments that starts with them counts too, so `Cyberpunk2077.exe` matches under Wine or Proton. The running programs are looked up every 3 s; while a lookup hangs, the last list stands. A Flatpak that may not reach outside its sandbox sees only Coldplate's own programs, and the event log says so once. |
 | Random number | Three decimals. With the limits the wrong way round, between the first limit and the first limit plus their distance. |
 | Ramp, triangle, square, sawtooth, sine | One round every T seconds; the sine swings between 0 and 1, starting at 0.5 and rising. While EN ≤ 0 or RES > 0 the output is 0, and the generator starts from the beginning when it runs again. With T = 0 a ramp is 1 at once, the square flips between 1 and 0 every second starting with 1, and triangle, sawtooth and sine go as with T = 10. |
 | Counter | +1 for every T seconds during which CNT > 0 and EN on, however far above 0. RES > 0 sets it to 0. T = 0 counts every second. |
@@ -452,7 +452,7 @@ marked green, a failing one red, those below the deciding rule not at all.
 | Compare | A value compares as chosen with a number |
 | Time of day | The time lies between a start and an end on a chosen day |
 | Interval | The time lies in a chosen part of a repeating round |
-| Programs | One, all or none of a comma-separated list run, as chosen. A Flatpak that may not reach outside its sandbox sees only Coldplate's own |
+| Programs | One, all or none of a comma-separated list run, as chosen, each name matched as in a virtual sensor's Process block. A Flatpak that may not reach outside its sandbox sees only Coldplate's own |
 
 **Compare:** less than, less than or equal to, equal, greater than or equal
 to, greater than, unequal, or in the range of two numbers. They are offered

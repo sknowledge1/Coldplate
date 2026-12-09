@@ -38,6 +38,13 @@ struct ActionState {
     waiting: Option<String>,
 }
 
+fn runs(processes: &HashSet<String>, process: &str) -> bool {
+    processes.contains(process)
+        || processes
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case(process))
+}
+
 struct Scope<'a> {
     read: &'a dyn Fn(&str) -> Option<f64>,
     processes: &'a HashSet<String>,
@@ -54,11 +61,7 @@ impl World for Scope<'_> {
     }
 
     fn runs(&self, process: &str) -> bool {
-        self.processes.contains(process)
-            || self
-                .processes
-                .iter()
-                .any(|name| name.eq_ignore_ascii_case(process))
+        runs(self.processes, process)
     }
 
     fn stored(&self, block: u32) -> Option<f64> {
@@ -496,7 +499,7 @@ impl Runtime {
                         )
                     }
                     RuleCondition::Process { name, need } => {
-                        (need.holds(name, |name| processes.contains(name)), 0, 0)
+                        (need.holds(name, |name| runs(processes, name)), 0, 0)
                     }
                     RuleCondition::Time { from, to, days } => (
                         RuleCondition::time_holds(*from, *to, *days, clock.seconds, clock.weekday),
