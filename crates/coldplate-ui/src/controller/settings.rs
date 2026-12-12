@@ -1399,6 +1399,7 @@ impl Controller {
             .get_other_devices()
             .row_data(app.get_other_selected() as usize);
         self.follow_quadro(&app, selected.as_ref());
+        self.show_quadro_feed(&app);
         let mut rows = Vec::new();
         let mut fans = BTreeMap::<usize, crate::FanReadings>::new();
         if let Some(device) =
@@ -1408,6 +1409,10 @@ impl Controller {
                 let Some(slot) = info.id.strip_prefix(device.prefix.as_str()) else {
                     continue;
                 };
+                if device.quadro && slot.starts_with("soft") && self.reading_raw(&info.id).is_none()
+                {
+                    continue;
+                }
                 let value = self.value_text(info, self.reading(&info.id)).into();
                 if let Some((fan, part)) = slot
                     .strip_prefix("fan")

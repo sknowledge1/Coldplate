@@ -139,6 +139,7 @@ impl Seen {
                 sources,
                 scaling,
                 units,
+                ..
             } => {
                 self.fed_by.clone_from(sources);
                 self.scaling.clone_from(scaling);

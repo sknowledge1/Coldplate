@@ -351,6 +351,21 @@ export struct ChannelName {
     problem: string,
 }
 
+export struct QuadroFeed {
+    sensor: int,
+    source: int,
+    multiplier: int,
+    offset: int,
+    saved: string,
+    input: string,
+    preview: string,
+    received: string,
+    outputs: string,
+    problem: string,
+    dirty: bool,
+    paused: bool,
+}
+
 export struct SensorSetup {
     offsets: [int],
     pulses: int,
@@ -395,6 +410,13 @@ export global App {
     in property <[FanSetup]> fan-setups;
     in property <[ChannelName]> channel-names;
     in property <bool> can-name-quadro;
+    in property <bool> can-feed-quadro;
+    in property <QuadroFeed> quadro-feed;
+    in property <[string]> feed-slots;
+    in property <[string]> feed-sources;
+    in property <int> feed-session;
+    callback edit-quadro-feed(field: string, value: int);
+    callback apply-quadro-feed();
     in property <string> channel-error;
     callback edit-channel(index: int, value: string);
     in property <SensorSetup> sensor-setup;

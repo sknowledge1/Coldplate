@@ -424,6 +424,26 @@ impl Session {
         Ok(proposed)
     }
 
+    pub(super) fn blocked_for_quadro(&self) -> Reached {
+        let mut reached = self.sources(&self.config);
+        for id in self
+            .config
+            .play
+            .sensors
+            .iter()
+            .flat_map(|s| s.graph.sources())
+        {
+            if let Some(host) = id.strip_prefix("host/")
+                && (host.starts_with("quadro/") && host.contains("/soft")
+                    || host.starts_with("hwmon/quadro"))
+            {
+                reached.hosts.insert(host.to_owned());
+            }
+        }
+        reached.trace_active(&self.config, self.device.as_ref());
+        reached
+    }
+
     fn sources(&self, config: &Config) -> Reached {
         let mut reached = Reached::default();
         if let Some(access) = self.access_in(config) {

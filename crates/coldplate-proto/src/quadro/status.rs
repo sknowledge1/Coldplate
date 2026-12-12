@@ -41,6 +41,7 @@ pub struct Status {
     pub flow_decilitres_per_hour: u16,
     pub temperatures: [Option<Temperature>; TemperatureSensor::COUNT],
     pub software_sensors: [Option<Temperature>; SoftwareSensor::COUNT],
+    pub software_units: [u8; SoftwareSensor::COUNT],
     pub fans: [FanStatus; Fan::COUNT],
     pub profile: Option<u8>,
 }
@@ -86,6 +87,7 @@ impl Status {
         }
         for (index, slot) in status.software_sensors.iter_mut().enumerate() {
             *slot = sensor(SOFTWARE_SENSORS_OFFSET + 2 * index);
+            status.software_units[index] = report[0x5c + index];
         }
         let has_controllers = report.len() >= CONTROLLERS_OFFSET + CONTROLLER_LEN * Fan::COUNT;
         for (index, fan) in status.fans.iter_mut().enumerate() {

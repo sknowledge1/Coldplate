@@ -45,7 +45,7 @@ for page in $pages; do
         quadro) args=(--page other-device --other 3 --demo-quadros 2) ;;
         quadro-overview) args=(--page overview --other 3 --demo-quadros 2) ;;
         quadro-curve) args=(--page fans --other 3 --demo-quadros 2 --fan 2) ;;
-        quadro-sensors) args=(--page sensors --other 3 --demo-quadros 2) ;;
+        quadro-sensors) args=(--page sensors --other 3 --demo-quadros 2 --size 1350x1450) ;;
         quadro-details) args=(--page system --other 3 --demo-quadros 2) ;;
     esac
     for design in light dark; do

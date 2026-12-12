@@ -1,3 +1,4 @@
+mod feeds;
 mod names;
 
 use std::collections::HashMap;
@@ -37,6 +38,8 @@ pub(super) struct Read {
     names: Option<Names>,
     previous_names: HashMap<Target, Edit<Names>>,
     undo: HashMap<Target, Edit>,
+    feeds: Vec<coldplate_ipc::quadro::Feeds>,
+    draft: Option<coldplate_ipc::quadro::Feed>,
 }
 
 impl Read {
@@ -133,6 +136,8 @@ impl Controller {
         {
             let app = window.global::<App>();
             self.quadro.edit = None;
+            self.quadro.draft = None;
+            app.set_quadro_feed(Default::default());
             self.quadro.view = None;
             self.quadro.names = None;
             app.set_channel_names(ModelRc::default());
@@ -345,6 +350,7 @@ impl Controller {
         let fans: Vec<_> = Fan::all().map(|fan| setup(&edit.after, fan)).collect();
         app.set_fan_setups(fans.as_slice().into());
         app.set_sensor_setup(sensors(&edit.after));
+        self.show_quadro_feed(app);
         app.set_setup_file("".into());
         app.set_has_setup_copy(self.setup_copy().is_some_and(|path| path.is_file()));
         app.set_can_restore_setup(

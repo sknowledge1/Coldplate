@@ -81,6 +81,8 @@ enum SoftwareSource {
 struct File {
     #[serde(default)]
     software_sensors: BTreeMap<String, SoftwareSource>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    quadro_feeds: Vec<coldplate_ipc::quadro::Feeds>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     device_descriptions: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -105,12 +107,13 @@ struct File {
     old_rules: Vec<OldRule>,
 }
 
-const SETTINGS_VERSION: u32 = 6;
+const SETTINGS_VERSION: u32 = 7;
 
 const NEWER_COPY: &str = "newer-settings";
 
 impl File {
-    const KEYS: [&str; 8] = [
+    const KEYS: [&str; 9] = [
+        "quadro_feeds",
         "software_sensors",
         "device_descriptions",
         "pump_outputs",
@@ -137,6 +140,7 @@ pub struct Automation {
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Config {
+    pub quadro_feeds: Vec<coldplate_ipc::quadro::Feeds>,
     pub software_sensors: [Option<String>; SoftwareSensor::COUNT],
     pub software_scaling: [SensorScaling; SoftwareSensor::COUNT],
     pub descriptions: BTreeMap<String, String>,
@@ -166,6 +170,7 @@ pub enum ConfigError {
         path: PathBuf,
         key: String,
     },
+    QuadroFeeds(PathBuf),
     NotFinite {
         path: PathBuf,
         key: String,
@@ -192,6 +197,11 @@ impl fmt::Display for ConfigError {
             Self::NotFinite { path, key, field } => write!(
                 f,
                 "{}: {key:?}: {field} has to be a finite number",
+                path.display()
+            ),
+            Self::QuadroFeeds(path) => write!(
+                f,
+                "{}: invalid or duplicate QUADRO software sensors",
                 path.display()
             ),
             Self::Newer { version, error } => write!(
@@ -478,7 +488,14 @@ impl Config {
         } else {
             toml::from_str(text).map_err(damaged)?
         };
+        let mut targets = std::collections::HashSet::new();
+        for feeds in &file.quadro_feeds {
+            if !feeds.valid() || !targets.insert(&feeds.target.serial) {
+                return Err(ConfigError::QuadroFeeds(path.to_owned()));
+            }
+        }
         let mut config = Self {
+            quadro_feeds: file.quadro_feeds,
             logs: file.log,
             exports: file
                 .export
@@ -675,6 +692,7 @@ impl Config {
             })
             .collect();
         let file = File {
+            quadro_feeds: self.quadro_feeds.clone(),
             software_sensors,
             device_descriptions: self
                 .descriptions

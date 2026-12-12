@@ -78,7 +78,7 @@ pub fn hundredths(readings: &Readings, slot: Slot) -> Option<i64> {
                 fan.power_centiwatts,
             ))
         }
-        Slot::Supply | Slot::Firmware | Slot::Profile => None,
+        Slot::Supply | Slot::Firmware | Slot::Profile | Slot::Software(_) => None,
     }
 }
 

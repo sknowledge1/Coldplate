@@ -1,6 +1,7 @@
 // Parts of this file are derived from open-aqua (https://github.com/lamba92/open-aqua,
 // commit ac7ca99), Copyright Lamberto Basti, licensed under the Apache License 2.0.
 
+mod bulk;
 mod names;
 mod setting;
 mod settings;
@@ -8,6 +9,7 @@ mod status;
 
 use std::fmt;
 
+pub use bulk::{SoftwareValues, software_sensor_packet};
 pub use names::{NameSlot, Names, NamesError, ParseNameSlotError};
 pub use setting::{Kind, ParseSettingError, Setting};
 pub use settings::{Difference, Settings, SettingsError, ValueError};

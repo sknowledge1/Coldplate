@@ -1,6 +1,6 @@
 import { App, ChartData, DeviceView, FanConfig, FanSetup } from "state.slint";
 import { ChannelEditor } from "quadro-names.slint";
-import { Calibration, Backups } from "quadro-sensors.slint";
+import { Calibration, Backups, SoftwareSensors } from "quadro-sensors.slint";
 import { AreaChart, Button, KeyFocus, Panel, SelectableText, Units, NumberField, Toggle, Slider } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
@@ -400,6 +400,7 @@ export component QuadroSetup inherits VerticalLayout {
     if root.sensors && App.fan-setups.length > 0 && !root.reviewing: Calibration {
         editable: root.editing;
     }
+    if root.sensors && !root.reviewing && App.can-feed-quadro && App.quadro-feed.sensor > 0: SoftwareSensors { }
     if root.fans && App.fan-setups.length > 0 && root.editing: Editor { setup: root.setup; }
     if root.fans && App.fan-setups.length > 0 && !App.can-edit-setup: Panel {
         title: App.other-fan < App.other-fans.length ? App.other-fans[App.other-fan].name : @tr("Fan {0}", App.other-fan + 1);

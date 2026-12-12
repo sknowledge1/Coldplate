@@ -7,11 +7,13 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use coldplate_device::hidraw::{self, Found};
-use coldplate_device::quadro::Monitor;
+use coldplate_device::quadro::{Feed, Monitor};
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::quadro::Target;
 use coldplate_ipc::{Event, HostSensorInfo, Request, hex};
 use coldplate_proto::quadro::{
-    Fan, Names, STATUS_REPORT_ID, Settings, Status, TemperatureSensor, USB_PRODUCT_ID,
+    Fan, Names, STATUS_REPORT_ID, Settings, SoftwareSensor, Status, TemperatureSensor,
+    USB_PRODUCT_ID,
 };
 use coldplate_proto::versions::{self, Look};
 
@@ -25,6 +27,7 @@ fn slots() -> impl Iterator<Item = Slot> {
         .chain([Slot::Flow(0), Slot::Supply])
         .chain((0..Fan::COUNT).flat_map(|fan| FanPart::ALL.map(|part| Slot::Fan(fan, part))))
         .chain([Slot::Firmware, Slot::Profile])
+        .chain((0..SoftwareSensor::COUNT).map(Slot::Software))
 }
 
 pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
@@ -37,6 +40,10 @@ pub fn values(status: Option<&Status>) -> impl Iterator<Item = Option<i64>> {
         let status = status?;
         match slot {
             Slot::Temperature(index) => Some(i64::from(status.temperatures[index]?.0)),
+            Slot::Software(index) => {
+                let value = status.software_sensors[index]?;
+                (status.software_units[index] == 3).then_some(i64::from(value.0))
+            }
             Slot::Flow(_) => Some(i64::from(status.flow_decilitres_per_hour) * 10),
             Slot::Supply => Some(i64::from(status.supply_centivolts)),
             Slot::Firmware => Some(i64::from(status.firmware) * 100),
@@ -130,6 +137,8 @@ impl Kind {
 
 struct Reader {
     found: Found,
+    feed: Option<Feed>,
+    feed_problem: String,
     hid: Option<Arc<Monitor>>,
     last: Instant,
     status: Option<Status>,
@@ -143,6 +152,8 @@ impl Reader {
     fn new(found: &Found) -> Self {
         Self {
             found: found.clone(),
+            feed: None,
+            feed_problem: String::new(),
             hid: None,
             last: Instant::now(),
             status: None,
@@ -154,8 +165,37 @@ impl Reader {
     }
 
     fn invalidate(&mut self) {
+        self.feed = None;
+        self.feed_problem.clear();
         self.connection = Arc::default();
         self.reviews.clear();
+    }
+
+    fn target(&self) -> Option<Target> {
+        if self.last.elapsed() > Duration::from_secs(3) {
+            return None;
+        }
+        self.status.as_ref().map(Target::from_status)
+    }
+
+    fn send(&mut self, session: &crate::session::Session) -> std::io::Result<()> {
+        let Some(values) = self.target().and_then(|t| session.quadro_values(&t)) else {
+            self.feed = None;
+            return Ok(());
+        };
+        let empty = values.iter().all(Option::is_none);
+        if self.feed.is_none() && empty {
+            return Ok(());
+        }
+        let feed = match &self.feed {
+            Some(feed) => feed,
+            None => self.feed.insert(Feed::claim(&self.found)?),
+        };
+        feed.send(values)?;
+        if empty {
+            self.feed = None;
+        }
+        Ok(())
     }
 
     fn open(&mut self) {
@@ -249,6 +289,42 @@ pub(crate) struct Watch {
 }
 
 impl Watch {
+    pub fn target(&self, serial: &str) -> Option<Target> {
+        self.readers.get(serial).and_then(Reader::target)
+    }
+
+    pub fn feed_problem(&self, serial: &str) -> String {
+        self.readers
+            .get(serial)
+            .map(|reader| reader.feed_problem.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn feed(&mut self, session: &mut crate::session::Session) -> bool {
+        let mut changed = false;
+        for reader in self.readers.values_mut() {
+            let problem = match reader.send(session) {
+                Ok(()) => String::new(),
+                Err(error) => {
+                    reader.feed = None;
+                    let name = Source::quadro(&reader.found.serial).name;
+                    trf(
+                        "Cannot send software sensors to {0}. Check USB access and close other programs using the interface. {1}",
+                        &[&name, &error],
+                    )
+                }
+            };
+            if reader.feed_problem != problem {
+                if !problem.is_empty() {
+                    session.note(&problem);
+                }
+                reader.feed_problem = problem;
+                changed = true;
+            }
+        }
+        changed
+    }
+
     pub fn look(&mut self, nodes: &[Found], on: bool) -> bool {
         let mut previous = std::mem::take(&mut self.readers);
         for found in nodes
@@ -295,13 +371,15 @@ impl Watch {
         let mut changed = false;
         for reader in self.readers.values_mut() {
             let before = reader.problem.clone();
+            let identity = |r: &Reader| r.status.as_ref().map(|s| (s.firmware, s.profile));
+            let previous = identity(reader);
             if let Err(problem) = reader.read(now) {
                 if reader.status.take().is_some() {
                     reader.invalidate();
                 }
                 reader.problem = problem;
             }
-            changed |= before != reader.problem;
+            changed |= before != reader.problem || previous != identity(reader);
         }
         changed
     }

@@ -12,6 +12,7 @@ use coldplate_proto::quadro::{
 };
 
 use crate::hidraw::{self, Hidraw};
+use crate::usbfs;
 
 pub use crate::octo::SAVE_DELAY;
 
@@ -65,6 +66,34 @@ pub struct Quadro {
 }
 
 pub struct Monitor(Hidraw);
+
+pub struct Feed(usbfs::Interface);
+
+impl Feed {
+    pub fn claim(found: &hidraw::Found) -> io::Result<Self> {
+        let gone = || io::Error::from(io::ErrorKind::NotConnected);
+        let node = found.node.as_ref().ok_or_else(gone)?;
+        let path = usbfs::node_of_hidraw(node)?;
+        let interface = usbfs::Interface::claim(&path, 0)?;
+        let nodes = hidraw::nodes(USB_VENDOR_ID)?;
+        let mut matches = nodes
+            .iter()
+            .filter(|d| d.product_id == USB_PRODUCT_ID && d.serial == found.serial);
+        if found.serial.is_empty()
+            || matches.next() != Some(found)
+            || matches.next().is_some()
+            || usbfs::node_of_hidraw(node)? != path
+        {
+            return Err(gone());
+        }
+        Ok(Self(interface))
+    }
+
+    pub fn send(&self, values: &coldplate_proto::quadro::SoftwareValues) -> io::Result<()> {
+        let packet = coldplate_proto::quadro::software_sensor_packet(values);
+        self.0.bulk_out(0x02, &packet, Duration::from_millis(100))
+    }
+}
 
 impl Monitor {
     pub fn open(path: impl Into<PathBuf>) -> io::Result<Self> {
