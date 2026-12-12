@@ -13,6 +13,7 @@ pub enum AlarmWait {
     },
     Profile(u8),
     Forget(u16),
+    Resolve(coldplate_ipc::AlarmRecovery, bool),
     CopyFan(u8),
 }
 
@@ -70,6 +71,8 @@ impl Controller {
             AlarmWait::Profile(_) => 1,
             AlarmWait::Forget(_) => 2,
             AlarmWait::CopyFan(_) => 3,
+            AlarmWait::Resolve(_, true) => 4,
+            AlarmWait::Resolve(_, false) => 5,
         });
         octo.set_alarm_question(lines.into());
         self.alarm_wait = Some(wait);
@@ -90,6 +93,13 @@ impl Controller {
                 );
             }
             Some(AlarmWait::Forget(alarms)) => self.forget_alarms(alarms, true),
+            Some(AlarmWait::Resolve(recovery, switch_on)) => self.send(
+                Request::ResolveAlarm {
+                    recovery,
+                    switch_on,
+                },
+                Awaiting::Other,
+            ),
             Some(AlarmWait::CopyFan(fan)) => self.copy_fan(fan, true),
             None => {}
         }

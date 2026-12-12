@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -28,11 +29,13 @@ pub struct Stored {
     pub read: BTreeMap<String, BTreeSet<String>>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AlarmsOff {
     pub alarms: u16,
     pub checksum: u16,
+    pub expected: Option<String>,
+    pub failed: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -83,6 +86,15 @@ impl State {
     }
 
     pub fn save(&mut self) -> io::Result<()> {
+        self.write(!self.stored.alarms_off.is_empty())
+    }
+
+    pub fn save_durable(&mut self) -> io::Result<()> {
+        self.touch(Instant::now());
+        self.write(true)
+    }
+
+    fn write(&mut self, durable: bool) -> io::Result<()> {
         if self.changed.is_none() {
             return Ok(());
         }
@@ -91,8 +103,22 @@ impl State {
                 fs::create_dir_all(folder)?;
             }
             let temporary = path.with_extension("json.tmp");
-            fs::write(&temporary, serde_json::to_string_pretty(&self.stored)?)?;
+            let bytes = serde_json::to_vec_pretty(&self.stored)?;
+            let mut file = fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .mode(0o600)
+                .truncate(true)
+                .custom_flags(libc::O_NOFOLLOW)
+                .open(&temporary)?;
+            file.write_all(&bytes)?;
+            if durable {
+                file.sync_all()?;
+            }
             fs::rename(temporary, path)?;
+            if durable && let Some(folder) = path.parent() {
+                fs::File::open(folder)?.sync_all()?;
+            }
         }
         self.changed = None;
         Ok(())

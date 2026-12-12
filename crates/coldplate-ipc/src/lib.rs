@@ -190,6 +190,10 @@ pub enum Request {
         fan: u8,
         pump: Option<bool>,
     },
+    ResolveAlarm {
+        recovery: AlarmRecovery,
+        switch_on: bool,
+    },
     ForgetAlarms {
         alarms: u16,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -223,10 +227,11 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
 pub const PAGE_VALUES_SINCE: u32 = 1;
 pub const FOLDER_SINCE: u32 = 2;
 pub const HOME_ASSISTANT_SINCE: u32 = 3;
+pub const ALARM_RECOVERY_SINCE: u32 = 4;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default)]
@@ -234,6 +239,40 @@ pub struct HomeAssistantSwitches {
     pub on: bool,
     pub other_networks: bool,
     pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlarmRecovery {
+    pub serial: String,
+    pub alarms: u16,
+    pub report: String,
+    pub name: String,
+}
+
+impl AlarmRecovery {
+    pub fn text(&self) -> String {
+        // i18n: {0} is the name of a sensor, a fan output or the flow meter
+        i18n::trf(
+            "Coldplate could not confirm that the alarm for {0} is back on. Settings and names cannot be saved until you decide what to do.",
+            &[&self.name],
+        )
+    }
+
+    pub fn question(&self, switch_on: bool) -> String {
+        if switch_on {
+            // i18n: {0} is the name of a sensor, a fan output or the flow meter
+            i18n::trf(
+                "Switch the alarm for {0} back on? This can act on the signal output at once.",
+                &[&self.name],
+            )
+        } else {
+            // i18n: {0} is the name of a sensor, a fan output or the flow meter
+            i18n::trf(
+                "Leave the alarm for {0} off? You may miss a cooling failure. The next save will keep it off.",
+                &[&self.name],
+            )
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -322,6 +361,9 @@ pub enum Event {
     ProfileAlarms {
         profile: u8,
         risks: Vec<String>,
+    },
+    AlarmRecovery {
+        recovery: Option<AlarmRecovery>,
     },
     ForgetAlarmRisks {
         alarms: u16,
