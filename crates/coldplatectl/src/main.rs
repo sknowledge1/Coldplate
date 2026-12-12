@@ -270,6 +270,9 @@ enum Command {
     },
     /// Commands for the high flow NEXT (not yet tested on real hardware)
     Highflow {
+        /// USB serial number from Device Details. Required with several high flow NEXT meters
+        #[arg(long)]
+        serial: Option<String>,
         #[command(subcommand)]
         command: highflow::Command,
     },
@@ -333,7 +336,19 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     if let Some((heard, writing)) = heard_for(&cli.command) {
-        let listened = if let Command::Quadro { serial, .. } = &mut cli.command {
+        let listened = if let Command::Highflow { serial, .. } = &mut cli.command {
+            coldplate_device::highflow::HighFlow::selected(serial.as_deref())
+                .map_err(Box::<dyn Error>::from)
+                .and_then(|selected| {
+                    if !selected.serial.is_empty() {
+                        *serial = Some(selected.serial);
+                    }
+                    let node = selected
+                        .node
+                        .ok_or("the selected high flow NEXT has no hidraw device file")?;
+                    listen::on_node(&heard, &node)
+                })
+        } else if let Command::Quadro { serial, .. } = &mut cli.command {
             quadro::selected(serial.as_deref()).and_then(|selected| {
                 *serial = Some(selected.serial);
                 let node = selected
@@ -438,7 +453,7 @@ fn main() -> ExitCode {
         }),
         Command::Quadro { command, serial } => quadro::run(command, serial.as_deref()),
         Command::D5Next { command } => d5next::run(command),
-        Command::Highflow { command } => highflow::run(command),
+        Command::Highflow { command, serial } => highflow::run(command, serial.as_deref()),
         Command::Farbwerk360 { command } => farbwerk360::run(command),
         Command::Aquaero { command } => aquaero::run(command),
         Command::Leakshield { command } => leakshield::run(command),
@@ -479,7 +494,7 @@ fn writes(command: &Command) -> bool {
                 | quadro::Command::Name { .. }
                 | quadro::Command::Restore { apply: true, .. }
         ),
-        Command::Highflow { command } => matches!(
+        Command::Highflow { command, .. } => matches!(
             command,
             highflow::Command::Set { .. }
                 | highflow::Command::Name { .. }
@@ -590,7 +605,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         Command::D5Next {
             command: d5next::Command::Get { .. } | d5next::Command::Dump { .. },
         } => d5next,
-        Command::Highflow { command } => match command {
+        Command::Highflow { command, .. } => match command {
             highflow::Command::Get { .. }
             | highflow::Command::Dump { .. }
             | highflow::Command::Restore { apply: false, .. } => highflow,

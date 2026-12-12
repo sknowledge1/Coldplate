@@ -406,6 +406,7 @@ export struct FanSetup {
 export struct OtherDevice {
     expanded: bool,
     quadro: bool,
+    highflow: bool,
     hwmon: bool,
     identity: string,
     name: string,
@@ -418,6 +419,24 @@ export struct OtherDevice {
     prefix: string,
     location: string,
     reading: string,
+}
+
+export struct FlowPoint {
+    rate: int,
+    correction: int,
+}
+
+export struct FlowSetup {
+    session: int,
+    fields: [PropRow],
+    points: [FlowPoint],
+    device: string,
+    problem: string,
+    changes: string,
+    reading: bool,
+    saving: bool,
+    saved: bool,
+    previous: bool,
 }
 
 export global App {
@@ -434,6 +453,12 @@ export global App {
     in property <bool> can-name-quadro;
     in property <bool> can-feed-quadro;
     in property <bool> can-light-quadro;
+    in property <bool> can-calibrate-flow;
+    in property <FlowSetup> flow-setup;
+    callback read-flow();
+    callback edit-flow(key: string, raw: string);
+    callback restore-flow(previous: bool);
+    callback apply-flow();
     in property <bool> only-lighting;
     in property <bool> strip-on;
     in property <int> strip-brightness;

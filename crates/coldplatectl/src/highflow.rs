@@ -110,18 +110,18 @@ struct RestoreFlags {
     keep: Keep,
 }
 
-pub fn run(command: Command) -> CommandResult {
+pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
     match command {
-        Command::Status => status(),
-        Command::Get { filter } => get(filter.as_deref()),
+        Command::Status => status(serial),
+        Command::Get { filter } => get(serial, filter.as_deref()),
         Command::Set {
             changes,
             no_save,
             force,
             no_keep,
-        } => set(&changes, !no_save, force, Keep::unless(no_keep)),
-        Command::Name { names, no_keep } => name(&names, Keep::unless(no_keep)),
-        Command::Dump { dir } => dump(&dir),
+        } => set(serial, &changes, !no_save, force, Keep::unless(no_keep)),
+        Command::Name { names, no_keep } => name(serial, &names, Keep::unless(no_keep)),
+        Command::Dump { dir } => dump(serial, &dir),
         Command::Restore {
             file,
             apply,
@@ -130,6 +130,7 @@ pub fn run(command: Command) -> CommandResult {
             unknown_bytes,
             no_keep,
         } => restore(
+            serial,
             &file,
             RestoreFlags {
                 apply,
@@ -139,22 +140,25 @@ pub fn run(command: Command) -> CommandResult {
                 keep: Keep::unless(no_keep),
             },
         ),
-        Command::ResetVolume { yes } => reset_volume(yes),
+        Command::ResetVolume { yes } => reset_volume(serial, yes),
     }
 }
 
-fn open(access: Access) -> Result<HighFlow, Box<dyn Error>> {
-    let nodes = HighFlow::find()?;
-    let Some(node) = nodes.first() else {
-        return Err("no high flow NEXT is connected".into());
-    };
-    let opened = match access {
+fn open(serial: Option<&str>, access: Access) -> Result<HighFlow, Box<dyn Error>> {
+    let found = HighFlow::selected(serial)?;
+    let node = found
+        .node
+        .as_ref()
+        .ok_or("the selected high flow NEXT has no hidraw device file")?;
+    let mut device = match access {
         Access::ReadOnly => HighFlow::open_read_only(node),
         Access::ReadWrite => HighFlow::open_read_write(node),
-    };
-    opened.map_err(|error| {
-        hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install).into()
-    })
+    }
+    .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
+    if serial.is_some() || access == Access::ReadWrite {
+        device.verified_status(&found, STATUS_TIMEOUT)?;
+    }
+    Ok(device)
 }
 
 pub(crate) fn wrapped(text: &str) -> String {
@@ -227,8 +231,8 @@ fn raised(alarms: Alarms) -> String {
     }
 }
 
-fn status() -> CommandResult {
-    let mut device = open(Access::ReadOnly)?;
+fn status(serial: Option<&str>) -> CommandResult {
+    let mut device = open(serial, Access::ReadOnly)?;
     let status = device.read_status(STATUS_TIMEOUT)?;
     let reading = |value: Option<String>, unit: &str| {
         value.map_or_else(
@@ -307,8 +311,8 @@ fn shown(setting: Setting, raw: i32) -> String {
     }
 }
 
-fn get(filter: Option<&str>) -> CommandResult {
-    let device = open(Access::ReadOnly)?;
+fn get(serial: Option<&str>, filter: Option<&str>) -> CommandResult {
+    let device = open(serial, Access::ReadOnly)?;
     let settings = device.read_settings()?;
     let names = device.read_names()?;
     let wanted = |key: &str| filter.is_none_or(|filter| key.contains(filter));
@@ -416,7 +420,13 @@ fn finish_write(device: &mut HighFlow, save: bool) -> CommandResult {
     save_after(SAVE_DELAY, told, || Ok(device.save()?))
 }
 
-fn set(changes: &[String], save: bool, force: bool, keep: Keep) -> CommandResult {
+fn set(
+    serial: Option<&str>,
+    changes: &[String],
+    save: bool,
+    force: bool,
+    keep: Keep,
+) -> CommandResult {
     let mut wanted = Vec::new();
     for change in changes {
         let (key, value) = change
@@ -429,7 +439,7 @@ fn set(changes: &[String], save: bool, force: bool, keep: Keep) -> CommandResult
         wanted.push((setting, raw));
     }
 
-    let mut device = open(Access::ReadWrite)?;
+    let mut device = open(serial, Access::ReadWrite)?;
     let before = device.read_settings()?;
     let mut after = before.clone();
     for &(setting, raw) in &wanted {
@@ -486,7 +496,7 @@ fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>,
     Ok(Some(after))
 }
 
-fn name(names: &[String], keep: Keep) -> CommandResult {
+fn name(serial: Option<&str>, names: &[String], keep: Keep) -> CommandResult {
     let mut wanted = Vec::new();
     for entry in names {
         let (key, text) = entry.split_once('=').ok_or_else(|| {
@@ -495,7 +505,7 @@ fn name(names: &[String], keep: Keep) -> CommandResult {
         })?;
         wanted.push((key.parse::<NameSlot>()?, text));
     }
-    let mut device = open(Access::ReadWrite)?;
+    let mut device = open(serial, Access::ReadWrite)?;
     let before = device.read_names()?;
     let Some(after) = renamed(&before, &wanted)? else {
         return Ok(());
@@ -506,8 +516,8 @@ fn name(names: &[String], keep: Keep) -> CommandResult {
     finish_write(&mut device, true)
 }
 
-fn dump(dir: &Path) -> CommandResult {
-    let mut device = open(Access::ReadOnly)?;
+fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {
+    let mut device = open(serial, Access::ReadOnly)?;
     fs::create_dir_all(dir).map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
 
     let mut summary = String::new();
@@ -520,16 +530,19 @@ fn dump(dir: &Path) -> CommandResult {
     print(&summary)
 }
 
-fn restore(file: &Path, flags: RestoreFlags) -> CommandResult {
+fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandResult {
     let report =
         fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
     let wanted =
         Settings::from_report(&report).map_err(|error| format!("{}: {error}", file.display()))?;
-    let mut device = open(if flags.apply {
-        Access::ReadWrite
-    } else {
-        Access::ReadOnly
-    })?;
+    let mut device = open(
+        serial,
+        if flags.apply {
+            Access::ReadWrite
+        } else {
+            Access::ReadOnly
+        },
+    )?;
     let current = device.read_settings()?;
 
     let differences = current.differences(&wanted);
@@ -576,12 +589,15 @@ fn restore(file: &Path, flags: RestoreFlags) -> CommandResult {
     finish_write(&mut device, flags.save)
 }
 
-fn reset_volume(yes: bool) -> CommandResult {
-    let mut device = open(if yes {
-        Access::ReadWrite
-    } else {
-        Access::ReadOnly
-    })?;
+fn reset_volume(serial: Option<&str>, yes: bool) -> CommandResult {
+    let mut device = open(
+        serial,
+        if yes {
+            Access::ReadWrite
+        } else {
+            Access::ReadOnly
+        },
+    )?;
     let before = device.read_status(STATUS_TIMEOUT)?;
     print(&format!(
         "Volume counter: {}.\nA reset sets all three to 0. It cannot be undone.\n",

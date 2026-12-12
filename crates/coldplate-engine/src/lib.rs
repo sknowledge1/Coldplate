@@ -11,6 +11,7 @@ pub mod effects;
 pub mod events;
 pub mod fans;
 pub mod guard;
+mod highflow;
 pub mod host;
 pub mod hotkeys;
 pub mod icons;

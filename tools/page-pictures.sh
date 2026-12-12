@@ -24,6 +24,9 @@ pages="${PAGES:-$(awk '
 
 if [[ "$pages" == *other-device* ]]; then
     pages+=" aquaero"
+    if [[ "$help" == *"5 high flow NEXT"* ]]; then
+        pages+=" highflow-sensors"
+    fi
     if [[ "$help" == *--demo-quadros* ]]; then
         pages+=" quadro leakshield-sensors"
         if [[ "$help" == *"other-device, overview,"* ]]; then
@@ -47,6 +50,7 @@ for page in $pages; do
         quadro-overview) args=(--page overview --other 3 --demo-quadros 2) ;;
         quadro-curve) args=(--page fans --other 3 --demo-quadros 2 --fan 2 --size 1350x1250) ;;
         quadro-sensors) args=(--page sensors --other 3 --demo-quadros 2 --size 1350x1450) ;;
+        highflow-sensors) args=(--page sensors --other 5 --size 1350x1560) ;;
         quadro-details) args=(--page system --other 3 --demo-quadros 2) ;;
         quadro-rgbpx)
             view=system

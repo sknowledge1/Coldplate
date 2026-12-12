@@ -1346,6 +1346,7 @@ impl Controller {
                 crate::OtherDevice {
                     expanded: previous.iter().any(|d| d.expanded && d.usb_id == usb_id && d.identity == identity),
                     quadro: seen.product == coldplate_proto::quadro::USB_PRODUCT_ID,
+                    highflow: seen.product == coldplate_proto::highflow::USB_PRODUCT_ID,
                     hwmon: seen.hwmon.is_some(),
                     identity: identity.into(),
                     name: name.into(),
@@ -1424,6 +1425,7 @@ impl Controller {
         };
         if window.get_page() != crate::Page::OtherDevice {
             self.clear_quadro();
+            self.clear_flow();
             return;
         }
         let app = window.global::<crate::App>();
@@ -1431,6 +1433,7 @@ impl Controller {
             .get_other_devices()
             .row_data(app.get_other_selected() as usize);
         self.follow_quadro(&app, selected.as_ref());
+        self.follow_flow(&app, selected.as_ref());
         self.show_quadro_feed(&app);
         let mut rows = Vec::new();
         let mut fans = BTreeMap::<usize, crate::FanReadings>::new();
