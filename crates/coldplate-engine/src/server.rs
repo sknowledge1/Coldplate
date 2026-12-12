@@ -20,7 +20,7 @@ use coldplate_ipc::{
 use coldplate_proto::devices::{self, USB_VENDOR_ID};
 use coldplate_proto::octo::USB_PRODUCT_ID;
 use coldplate_proto::octo::{
-    Names, OVERRIDE_CHANNELS, Override, STATUS_FIRMWARE_OFFSET, STATUS_REPORT_ID,
+    LedController, Names, OVERRIDE_CHANNELS, Override, STATUS_FIRMWARE_OFFSET, STATUS_REPORT_ID,
     STATUS_REPORT_LEN, Settings, SoftwareSensor, SoftwareSensorValue, Status,
 };
 use coldplate_proto::versions::{self, Listening, NotRunning};
@@ -616,6 +616,10 @@ impl Port for OctoPort {
         Ok(self.bulk.send_overrides(overrides)?)
     }
 
+    fn send_sound(&mut self, levels: &[u8; LedController::COUNT]) -> Result<(), DeviceError> {
+        Ok(self.bulk.send_sound(levels)?)
+    }
+
     fn holders(&mut self) -> Vec<String> {
         crate::host::holders_of(&self.node)
     }
@@ -891,6 +895,7 @@ impl Service {
                     self.handle(command);
                     (!self.stopping()).then(Instant::now)
                 });
+                self.send_sound();
             } else {
                 self.note_long_loss(now);
                 self.listen();
@@ -1285,7 +1290,9 @@ impl Service {
 
     fn latest_status(&mut self) -> Result<Option<Vec<u8>>, DeviceError> {
         let mut latest = None;
-        let mut wait = POLL;
+        let mut wait = self.session.sound_due().map_or(POLL, |due| {
+            due.saturating_duration_since(Instant::now()).min(POLL)
+        });
         for _ in 0..64 {
             let Some(port) = &mut self.port else { break };
             let report = match port.octo.read_status_report(wait) {
@@ -1301,6 +1308,17 @@ impl Service {
             self.session.keep_latest_status(&mut latest, report)?;
         }
         Ok(latest)
+    }
+
+    fn send_sound(&mut self) {
+        let heard = self.audio.as_ref().and_then(|(capture, _)| capture.heard());
+        let Some(port) = self.port.as_mut() else {
+            return;
+        };
+        let heard = heard.as_ref().map(|(frame, at)| (frame, *at));
+        if let Err(error) = self.session.send_sound(heard, port, Instant::now()) {
+            self.lose_device(&error);
+        }
     }
 
     fn read_device(&mut self) {

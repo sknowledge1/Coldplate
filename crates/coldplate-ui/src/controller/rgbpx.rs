@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf};
-use coldplate_ipc::{FanOverride, Request, Unit};
+use coldplate_ipc::{FanOverride, Request, SoundSource, Unit};
 use coldplate_proto::octo::{
     CURVE_LIMIT, Effect, FIRST_STRIP_CHANNEL, FLAG_BRIGHTNESS_BY_SOURCE, FLAG_SPEED_BY_SOURCE, Hsv,
     LED_SOURCE_NONE, LedController, LedField, LedRecord, MAX_NAME_LEN, NameSlot, STRIP_COUNT,
@@ -208,11 +208,15 @@ fn controls(effect: Effect) -> Vec<Control> {
             Switch(0x08, REVERSE),
             Switch(0x10, tr_later("Reverse the rotation")),
         ],
-        Effect::SoundBars
-        | Effect::SoundFlash
-        | Effect::SoundSlider
-        | Effect::SoundShift
-        | Effect::Ambient => Vec::new(),
+        Effect::SoundBars => vec![
+            Fixed(0, BACKGROUND),
+            Limits,
+            Switch(0x02, tr_later("Show the bar")),
+            Switch(0x04, tr_later("Show the parts")),
+        ],
+        Effect::SoundFlash | Effect::SoundSlider | Effect::SoundShift | Effect::Ambient => {
+            Vec::new()
+        }
     }
 }
 
@@ -555,12 +559,7 @@ impl Controller {
             sync_props(&self.rgbpx.settings, rows);
             return;
         };
-        if effect.follows_sound() {
-            rows.push(note_row(&tr(
-                "This effect follows the sound the computer plays, which Coldplate cannot send \
-                 to the device yet. It stays on the device as it is.",
-            )));
-        } else if effect.follows_screen() {
+        if effect.follows_screen() {
             rows.push(note_row(&tr(
                 "This effect follows what the computer's screen shows, which Coldplate cannot \
                  send to the device. It stays on the device as it is.",
@@ -626,7 +625,7 @@ impl Controller {
                             (-f64::from(CURVE_LIMIT), f64::from(CURVE_LIMIT)),
                         )
                     };
-                    let fixed_ends = effect == Effect::ColourGradient;
+                    let fixed_ends = matches!(effect, Effect::ColourGradient | Effect::SoundBars);
                     if !fixed_ends {
                         rows.push(number(
                             &format!("p{}", limits.minimum),
@@ -670,10 +669,105 @@ impl Controller {
                 }
             }
         }
-        if !(effect.follows_sound() || effect.follows_screen()) {
+        if effect.follows_sound() {
+            self.sound_rows(controller, &record, effect, &mut rows);
+        } else if !effect.follows_screen() {
             self.source_rows(&record, effect, &mut rows);
         }
         sync_props(&self.rgbpx.settings, rows);
+    }
+
+    fn sound_choices(&self, current: SoundSource) -> Vec<SoundSource> {
+        let mut choices = vec![
+            SoundSource::None,
+            SoundSource::Both,
+            SoundSource::Left,
+            SoundSource::Right,
+        ];
+        choices.extend(
+            self.play
+                .service
+                .audio
+                .filters
+                .iter()
+                .map(|filter| SoundSource::Filter(filter.id)),
+        );
+        if !choices.contains(&current) {
+            choices.push(current);
+        }
+        choices
+    }
+
+    fn sound_source(&self, controller: LedController) -> SoundSource {
+        self.sound_sources
+            .get(controller.index())
+            .copied()
+            .unwrap_or_default()
+    }
+
+    fn sound_rows(
+        &self,
+        controller: LedController,
+        record: &LedRecord,
+        effect: Effect,
+        rows: &mut Vec<PropRow>,
+    ) {
+        // i18n: a heading on the LED controller of a sound effect
+        rows.push(heading_row(&tr("Sound")));
+        if !self.can_send_sound {
+            rows.push(note_row(&tr(
+                "This service cannot send sound to the device. Update and restart the Coldplate \
+                 service.",
+            )));
+            return;
+        }
+        let current = self.sound_source(controller);
+        let choices = self.sound_choices(current);
+        let filters = &self.play.service.audio.filters;
+        let names: Vec<String> = choices.iter().map(|choice| choice.name(filters)).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        rows.push(picker_row(
+            "sound-source",
+            // i18n: what an LED controller of a sound effect follows: both channels, one of them or a filter of the audio analysis
+            &trc("sound effect", "Follows"),
+            &names,
+            choices
+                .iter()
+                .position(|choice| *choice == current)
+                .unwrap_or(0),
+        ));
+        if !self.play.service.audio.enabled {
+            rows.push(note_row(&tr(
+                "The audio analysis is off, so the device gets no sound.",
+            )));
+            rows.push(button_row(
+                "sound-audio-on",
+                &tr("Switch On the Audio Analysis"),
+            ));
+        } else if current == SoundSource::None {
+            rows.push(note_row(&tr(
+                "With none chosen, Coldplate sends this controller no sound.",
+            )));
+        }
+        if effect == Effect::SoundBars {
+            rows.push(slider_row(
+                "rising",
+                &tr("Attenuation of rising values"),
+                i32::from(record.rising),
+                (1, 100),
+            ));
+            rows.push(slider_row(
+                "falling",
+                &tr("Attenuation of falling values"),
+                i32::from(record.falling),
+                (1, 100),
+            ));
+        } else {
+            rows.push(note_row(&tr(
+                "Coldplate does not know the other settings of this effect yet. They keep the \
+                 values the effect starts with.",
+            )));
+        }
     }
 
     fn source_rows(&self, record: &LedRecord, effect: Effect, rows: &mut Vec<PropRow>) {
@@ -930,10 +1024,18 @@ impl Controller {
                 else {
                     return;
                 };
-                if effect.follows_sound() || effect.follows_screen() {
+                if effect.follows_screen() {
                     self.problem(&tr(
-                        "Coldplate cannot send the sound or the screen this effect follows, so \
-                         it does not set it up.",
+                        "Coldplate cannot send what the computer's screen shows, so it does not \
+                         set this effect up.",
+                    ));
+                    self.refresh_led_settings();
+                    return;
+                }
+                if effect.follows_sound() && !self.can_send_sound {
+                    self.problem(&tr(
+                        "This service cannot send sound to the device. Update and restart the \
+                         Coldplate service.",
                     ));
                     self.refresh_led_settings();
                     return;
@@ -967,6 +1069,32 @@ impl Controller {
                 if record.remove_limit() {
                     self.write_record(controller, &record);
                 }
+            }
+            "sound-source" => {
+                let current = self.sound_source(controller);
+                let Some(source) = whole
+                    .and_then(|place| usize::try_from(place).ok())
+                    .and_then(|place| self.sound_choices(current).get(place).copied())
+                else {
+                    return;
+                };
+                if source != current {
+                    self.send(
+                        Request::SetSoundSource {
+                            led: controller.number() as u8,
+                            source,
+                        },
+                        Awaiting::Sound,
+                    );
+                }
+                return;
+            }
+            "sound-audio-on" => {
+                self.play.service.audio.enabled = true;
+                self.send_service();
+                self.refresh_audio_settings();
+                self.refresh_led_settings();
+                return;
             }
             "source" => {
                 let Some(raw) = whole

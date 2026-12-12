@@ -104,6 +104,7 @@ enum Awaiting {
     PageValues,
     HomeAssistant,
     Pairing,
+    Sound,
     Other,
 }
 
@@ -164,12 +165,14 @@ pub struct Controller {
     profile_names: Vec<String>,
     profile_matches: bool,
     pump_marks: Vec<Option<bool>>,
+    sound_sources: Vec<coldplate_ipc::SoundSource>,
     changed_notice: Option<ChangedNotice>,
     alarm_recovery: Option<AlarmRecovery>,
     state_recovery: Option<coldplate_ipc::state::Recovery>,
     import_offer: Option<coldplate_proto::octo::Backup>,
     import_alarms: Vec<coldplate_ipc::octo::Alarm>,
     can_import: bool,
+    can_send_sound: bool,
     alarm_wait: Option<alarms::AlarmWait>,
     history: VecDeque<Moment>,
 
@@ -324,12 +327,14 @@ impl Controller {
             profile_names: Vec::new(),
             profile_matches: true,
             pump_marks: Vec::new(),
+            sound_sources: Vec::new(),
             changed_notice: None,
             alarm_recovery: None,
             state_recovery: None,
             import_offer: None,
             import_alarms: Vec::new(),
             can_import: false,
+            can_send_sound: false,
             alarm_wait: None,
             history: VecDeque::new(),
             awaiting: VecDeque::new(),
@@ -898,6 +903,7 @@ impl Controller {
         self.clear_quadro();
         self.disconnect_flow();
         self.can_import = false;
+        self.can_send_sound = false;
         self.pending.clear();
         self.settings_in_flight = 0;
         self.names_in_flight = 0;
@@ -916,6 +922,7 @@ impl Controller {
         self.description.clear();
         self.flow_other = false;
         self.pump_marks.clear();
+        self.sound_sources.clear();
         self.changed_notice = None;
         self.alarm_recovery = None;
         self.refresh_changed_notice();
@@ -1076,6 +1083,7 @@ impl Controller {
                     self.problem(&coldplate_ipc::newer_settings_text(&folder));
                 }
                 self.can_import = protocol >= coldplate_ipc::OCTO_REVIEW_SINCE;
+                self.can_send_sound = protocol >= coldplate_ipc::OCTO_SOUND_SINCE;
                 let own = env!("CARGO_PKG_VERSION");
                 let order = version_numbers(&version).cmp(&version_numbers(own));
                 self.service_takes_page_values(
@@ -1218,6 +1226,10 @@ impl Controller {
             Event::PumpMarks { marks } => {
                 self.pump_marks = marks;
                 self.refresh_static();
+            }
+            Event::SoundSources { sources } => {
+                self.sound_sources = sources;
+                self.refresh_led_settings();
             }
             Event::StateRecovery { recovery } => {
                 if self.state_recovery != recovery
@@ -1384,6 +1396,11 @@ impl Controller {
                 }
             }
             Some(Awaiting::Pairing) => self.pairing_settled(),
+            Some(Awaiting::Sound) => {
+                if failure.is_some() {
+                    self.refresh_led_settings();
+                }
+            }
             Some(Awaiting::Other) | None => {}
         }
     }

@@ -20,10 +20,10 @@ use coldplate_ipc::{
     i18n,
 };
 use coldplate_proto::octo::{
-    CurvePoint, FIRST_STRIP_CHANNEL, Fan, MAX_NAME_LEN, NameSlot, Names, OVERRIDE_CHANNELS,
-    Override, SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET, STATUS_REPORT_ID,
-    STATUS_REPORT_LEN, STRIP_COUNT, Setting, Settings, SoftwareSensor, SoftwareSensorValue, Status,
-    Temperature,
+    CurvePoint, FIRST_STRIP_CHANNEL, Fan, LedController, MAX_NAME_LEN, NameSlot, Names,
+    OVERRIDE_CHANNELS, Override, SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET,
+    STATUS_REPORT_ID, STATUS_REPORT_LEN, STRIP_COUNT, Setting, Settings, SoftwareSensor,
+    SoftwareSensorValue, Status, Temperature,
 };
 use coldplate_proto::versions::{self, Listening, Look, NotRunning, OCTO_OVERRIDE_FROM};
 
@@ -51,6 +51,7 @@ mod remote;
 mod saves;
 mod scales;
 mod scheduling;
+mod sound;
 mod writes;
 
 pub use asks::{Ask, Asked};
@@ -93,6 +94,7 @@ pub trait Port {
         &mut self,
         overrides: &[Override; OVERRIDE_CHANNELS],
     ) -> Result<(), DeviceError>;
+    fn send_sound(&mut self, levels: &[u8; LedController::COUNT]) -> Result<(), DeviceError>;
     fn holders(&mut self) -> Vec<String> {
         Vec::new()
     }
@@ -203,6 +205,7 @@ pub struct Session {
     home_assistant_seen: crate::web::Followed,
     home_assistant_told: Option<Event>,
     assistant: assistant::Assistant,
+    sound: sound::Sound,
 }
 
 pub fn upper_first(text: &str) -> String {
@@ -634,6 +637,7 @@ impl Session {
             home_assistant_seen: crate::web::Followed::default(),
             home_assistant_told: None,
             assistant: assistant::Assistant::default(),
+            sound: sound::Sound::default(),
         };
         if !session.config.logs.is_empty()
             && let Err(error) = session.configure_logs(None, session.config.logs.clone())
@@ -818,6 +822,9 @@ impl Session {
     pub fn finish(&mut self, port: Option<&mut dyn Port>) -> Vec<Event> {
         let mut events = Vec::new();
         if let Some(port) = port {
+            if let Err(error) = self.let_go_of_sound(port) {
+                eprintln!("could not end the sound packets: {error}");
+            }
             match self.save_now(port) {
                 Ok(back) => events = back,
                 Err(error) => eprintln!("could not tell the OCTO to keep its settings: {error}"),
@@ -2834,6 +2841,7 @@ impl Session {
         self.sent_software = [false; SoftwareSensor::COUNT];
         self.not_taken = [0; SoftwareSensor::COUNT];
         self.not_taken_noted = false;
+        self.sound = sound::Sound::default();
         self.device = Some(Device {
             save_held: self.held_saves.contains(&info.serial),
             info,
@@ -2860,6 +2868,7 @@ impl Session {
     pub fn disconnected(&mut self) -> Vec<Event> {
         self.park_save();
         self.device = None;
+        self.sound = sound::Sound::default();
         self.forget_until = None;
         self.reopen = false;
         self.sent_software = [false; SoftwareSensor::COUNT];
@@ -3015,6 +3024,7 @@ impl Session {
             Self::profiles_event(device),
             self.pump_marks_event(),
             self.scales_event(),
+            self.sound_sources_event(),
             self.state_event(),
             self.alarm_event(),
             Event::DeviceChanged {
@@ -3759,6 +3769,7 @@ impl Session {
             Request::SetService { settings } => self.set_service(settings),
             Request::SetSpeedScale { key, action } => self.set_speed_scale(key, action),
             Request::MarkPump { fan, pump } => self.mark_pump(fan, pump),
+            Request::SetSoundSource { led, source } => self.set_sound_source(led, source),
             Request::KeepDeviceSettings => {
                 if let Err(message) = self.remote_settings(None, None) {
                     return Outcome::failed(message);
@@ -4655,7 +4666,9 @@ impl Session {
         // i18n: a line of the event log
         self.events.note(&tr("The computer is going to sleep."));
         let result = match port {
-            Some(port) => self.save_now(port),
+            Some(port) => self
+                .let_go_of_sound(port)
+                .and_then(|()| self.save_now(port)),
             None => Ok(Vec::new()),
         };
         self.logs.flush(&self.events);
@@ -4745,11 +4758,11 @@ mod tests {
     use coldplate_ipc::SettingChange;
     use coldplate_ipc::graph::{Block, Graph, Input, Kind, Missing};
     use coldplate_ipc::octo::{Change, Review};
-    use coldplate_ipc::{Category, MailAccount, MqttAccount};
+    use coldplate_ipc::{Category, MailAccount, MqttAccount, SoundSource};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::{
-        FanMode, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
-        STATUS_REPORT_ID, STATUS_REPORT_LEN, TemperatureSensor,
+        Effect, FanMode, LedField, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID,
+        SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_LEN, TemperatureSensor,
     };
 
     use super::alarms::FORGET_WITHIN;
@@ -4828,6 +4841,7 @@ mod tests {
         looked: Vec<String>,
         sent: Vec<[Option<SoftwareSensorValue>; SoftwareSensor::COUNT]>,
         overrides: Vec<[Override; OVERRIDE_CHANNELS]>,
+        sound: Vec<[u8; LedController::COUNT]>,
         fail_writes: bool,
         lose_answers: bool,
         fail_reads: bool,
@@ -4854,6 +4868,7 @@ mod tests {
                 looked: Vec::new(),
                 sent: Vec::new(),
                 overrides: Vec::new(),
+                sound: Vec::new(),
                 fail_writes: false,
                 lose_answers: false,
                 fail_reads: false,
@@ -4939,6 +4954,11 @@ mod tests {
             overrides: &[Override; OVERRIDE_CHANNELS],
         ) -> Result<(), DeviceError> {
             self.overrides.push(*overrides);
+            Ok(())
+        }
+
+        fn send_sound(&mut self, levels: &[u8; LedController::COUNT]) -> Result<(), DeviceError> {
+            self.sound.push(*levels);
             Ok(())
         }
     }
@@ -8234,6 +8254,134 @@ mod tests {
             firmware: 1021,
             hardware: 1000,
         }
+    }
+
+    fn listening(f: &mut Fixture, effects: &[(usize, Effect)]) {
+        let mut service = f.session.config.service.clone();
+        service.audio.enabled = true;
+        handle(f, Request::SetService { settings: service });
+        let settings = &mut f.session.device.as_mut().unwrap().settings;
+        for (number, effect) in effects {
+            let controller = LedController::from_number(*number).unwrap();
+            settings
+                .set(
+                    Setting::Led(controller, LedField::Effect),
+                    i32::from(effect.code()),
+                )
+                .unwrap();
+        }
+    }
+
+    fn heard(left: f64, right: f64, both: f64) -> crate::audio::Frame {
+        let peak = |decibels: f64| 10f64.powf(decibels / 20.0);
+        crate::audio::Frame {
+            left: peak(left),
+            right: peak(right),
+            both: peak(both),
+            bands: [-120.0; 24],
+        }
+    }
+
+    fn send_sound_at(f: &mut Fixture, frame: &crate::audio::Frame, millis: u64) {
+        let now = f.start + Duration::from_millis(millis);
+        f.session
+            .send_sound(Some((frame, now)), &mut f.port, now)
+            .unwrap();
+    }
+
+    #[test]
+    fn each_sound_controller_gets_the_level_of_its_source_in_its_slot_every_32_ms() {
+        let mut f = fixture();
+        listening(
+            &mut f,
+            &[
+                (1, Effect::SoundBars),
+                (2, Effect::SoundFlash),
+                (3, Effect::RotatingRainbow),
+                (4, Effect::SoundSlider),
+                (12, Effect::SoundShift),
+            ],
+        );
+        for (led, source) in [
+            (2, SoundSource::Left),
+            (4, SoundSource::None),
+            (12, SoundSource::Right),
+        ] {
+            let outcome = handle(&mut f, Request::SetSoundSource { led, source });
+            assert_eq!(outcome.reply, [Event::Done]);
+        }
+        let frame = heard(-5.2034, -12.474, -11.224);
+        send_sound_at(&mut f, &frame, 0);
+        send_sound_at(&mut f, &frame, 20);
+        send_sound_at(&mut f, &frame, 32);
+        let mut levels = [0; LedController::COUNT];
+        levels[0] = 191;
+        levels[1] = 225;
+        levels[11] = 184;
+        assert_eq!(f.port.sound, [levels, levels]);
+
+        let saved = Config::load_or_default(&f.config_path).unwrap();
+        assert_eq!(saved.sound_sources, f.session.config.sound_sources);
+    }
+
+    #[test]
+    fn silence_sends_49_zero_packets_then_one_every_620_ms_until_sound_returns() {
+        let mut f = fixture();
+        listening(&mut f, &[(1, Effect::SoundBars)]);
+        let loud = heard(-5.2034, -5.2034, -5.2034);
+        let silent = heard(-200.0, -200.0, -200.0);
+        send_sound_at(&mut f, &loud, 0);
+        for packet in 1..=49 {
+            send_sound_at(&mut f, &silent, packet * 32);
+        }
+        send_sound_at(&mut f, &silent, 50 * 32);
+        send_sound_at(&mut f, &silent, 49 * 32 + 619);
+        assert_eq!(f.port.sound.len(), 50);
+        send_sound_at(&mut f, &silent, 49 * 32 + 620);
+        assert_eq!(f.port.sound.len(), 51);
+        assert!(f.port.sound[1..].iter().all(|levels| *levels == [0; 12]));
+
+        send_sound_at(&mut f, &loud, 49 * 32 + 700);
+        assert_eq!(f.port.sound.len(), 52);
+        assert_eq!(f.port.sound[51][0], 225);
+    }
+
+    #[test]
+    fn sound_heard_too_long_ago_sends_silence() {
+        let mut f = fixture();
+        listening(&mut f, &[(1, Effect::SoundBars)]);
+        let loud = heard(-5.2034, -5.2034, -5.2034);
+        let then = f.start;
+        let now = then + Duration::from_millis(300);
+        f.session
+            .send_sound(Some((&loud, then)), &mut f.port, now)
+            .unwrap();
+        assert_eq!(f.port.sound, [[0; LedController::COUNT]]);
+    }
+
+    #[test]
+    fn letting_go_of_sound_sends_one_zero_packet_and_none_without_a_sound_effect() {
+        let mut f = fixture();
+        let loud = heard(-5.2034, -5.2034, -5.2034);
+        listening(&mut f, &[(1, Effect::RotatingRainbow)]);
+        send_sound_at(&mut f, &loud, 0);
+        assert!(f.port.sound.is_empty());
+
+        listening(&mut f, &[(1, Effect::SoundBars)]);
+        send_sound_at(&mut f, &loud, 0);
+        let mut service = f.session.config.service.clone();
+        service.audio.enabled = false;
+        handle(&mut f, Request::SetService { settings: service });
+        send_sound_at(&mut f, &loud, 32);
+        send_sound_at(&mut f, &loud, 64);
+        assert_eq!(f.port.sound.len(), 2);
+        assert_eq!(f.port.sound[1], [0; LedController::COUNT]);
+
+        listening(&mut f, &[(1, Effect::SoundBars)]);
+        send_sound_at(&mut f, &loud, 96);
+        f.session.finish(Some(&mut f.port));
+        assert_eq!(f.port.sound.len(), 4);
+        assert_eq!(f.port.sound[3], [0; LedController::COUNT]);
     }
 
     #[test]

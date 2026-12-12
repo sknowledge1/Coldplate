@@ -28,7 +28,7 @@ use std::path::PathBuf;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-use i18n::{tr_static, trc, trf, trn};
+use i18n::{tr, tr_static, trc, trf, trn};
 pub use play::{
     AccountKind, Accounts, Action, AutoRule, Category, Compare, ControlKind, Deed, FanOverride,
     GlobalProfile, GlobalProfiles, HomeAssistant, Hotkey, InputControl, InputValue, MailAccount,
@@ -236,6 +236,10 @@ pub enum Request {
         fan: u8,
         pump: Option<bool>,
     },
+    SetSoundSource {
+        led: u8,
+        source: SoundSource,
+    },
     ReadState,
     ConfirmState {
         recovery: state::Recovery,
@@ -288,7 +292,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 16;
+pub const PROTOCOL: u32 = 17;
+pub const OCTO_SOUND_SINCE: u32 = 17;
 pub const SPEED_SCALES_SINCE: u32 = 16;
 pub const HIGH_FLOW_ALARMS_SINCE: u32 = 15;
 pub const HIGH_FLOW_DISPLAY_SINCE: u32 = 14;
@@ -545,6 +550,9 @@ pub enum Event {
     },
     PumpMarks {
         marks: Vec<Option<bool>>,
+    },
+    SoundSources {
+        sources: Vec<SoundSource>,
     },
     DeviceChanged {
         notice: Option<ChangedNotice>,
@@ -959,6 +967,78 @@ impl AudioFilter {
         } else {
             70.0
         };
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub enum SoundSource {
+    None,
+    #[default]
+    Both,
+    Left,
+    Right,
+    Filter(u32),
+}
+
+impl SoundSource {
+    pub fn key(self) -> String {
+        match self {
+            Self::None => "none".to_string(),
+            Self::Both => "both".to_string(),
+            Self::Left => "left".to_string(),
+            Self::Right => "right".to_string(),
+            Self::Filter(id) => format!("filter{id}"),
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        Some(match key {
+            "none" => Self::None,
+            "both" => Self::Both,
+            "left" => Self::Left,
+            "right" => Self::Right,
+            _ => {
+                let digits = key.strip_prefix("filter")?;
+                if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+                    return None;
+                }
+                Self::Filter(digits.parse().ok()?)
+            }
+        })
+    }
+
+    pub fn name(self, filters: &[AudioFilter]) -> String {
+        match self {
+            // i18n: the sound source of an LED controller: none, so the device gets no sound for it
+            Self::None => tr("None"),
+            // i18n: the sound source of an LED controller: the level of both channels mixed
+            Self::Both => tr("Both channels"),
+            // i18n: the sound source of an LED controller: the level of the left channel
+            Self::Left => tr("Left channel"),
+            // i18n: the sound source of an LED controller: the level of the right channel
+            Self::Right => tr("Right channel"),
+            Self::Filter(id) => match filters.iter().find(|filter| filter.id == id) {
+                // i18n: {0} is the name of a filter of the audio analysis
+                Some(filter) => trf("Filter: {0}", &[&filter.name]),
+                // i18n: the sound source of an LED controller: a filter of the audio analysis that was removed; {0} is its number
+                None => trf("Removed filter {0}", &[&id]),
+            },
+        }
+    }
+}
+
+impl TryFrom<String> for SoundSource {
+    type Error = String;
+
+    fn try_from(key: String) -> Result<Self, Self::Error> {
+        Self::from_key(&key).ok_or_else(|| format!("{key:?} is not a sound source"))
+    }
+}
+
+impl From<SoundSource> for String {
+    fn from(source: SoundSource) -> Self {
+        source.key()
     }
 }
 

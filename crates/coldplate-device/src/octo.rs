@@ -5,10 +5,10 @@ use std::thread;
 use std::time::Duration;
 
 use coldplate_proto::octo::{
-    DEVICE_QUERY, DeviceInfo, NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, NamesError,
+    DEVICE_QUERY, DeviceInfo, LedController, NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, NamesError,
     OVERRIDE_CHANNELS, Override, ParseError, SAVE_REPORT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
     Settings, SettingsError, SoftwareSensor, SoftwareSensorValue, Status, USB_PRODUCT_ID,
-    USB_VENDOR_ID, override_packet, software_sensor_packet,
+    USB_VENDOR_ID, override_packet, software_sensor_packet, sound_packet,
 };
 
 use coldplate_i18n::{tr, trf, trn};
@@ -257,6 +257,11 @@ impl OctoBulk {
     pub fn send_overrides(&self, overrides: &[Override; OVERRIDE_CHANNELS]) -> io::Result<()> {
         self.interface
             .bulk_out(BULK_OUT_ENDPOINT, &override_packet(overrides), BULK_TIMEOUT)
+    }
+
+    pub fn send_sound(&self, levels: &[u8; LedController::COUNT]) -> io::Result<()> {
+        self.interface
+            .bulk_out(BULK_OUT_ENDPOINT, &sound_packet(levels), BULK_TIMEOUT)
     }
 
     pub fn query(&self) -> io::Result<DeviceInfo> {
