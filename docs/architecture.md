@@ -585,7 +585,7 @@ and video page.
 | Nothing sent | with the audio analysis off, in safe mode, while the computer sleeps, or without such a controller |
 | Letting go | one packet of zeros, if the last one held a level, when the last such controller goes, the analysis stops, the computer sleeps or the service stops |
 | Requests | `set-sound-source` from protocol 17 (`OCTO_SOUND_SINCE`); a filter must exist. `sound-sources` gives one source per controller |
-| A failed send | loses the device, as a failed software sensor send does |
+| A failed send | Allow 32 ms per send. Log the first failure and retry in five seconds. Keep the OCTO open and save before sleep |
 
 ## The window shows changes before they are confirmed
 

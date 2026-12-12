@@ -10,6 +10,7 @@ use crate::audio::{self, Frame};
 const SOUND_EVERY: Duration = Duration::from_millis(32);
 const QUIET_EVERY: Duration = Duration::from_millis(620);
 const QUIET_AFTER: u32 = 49;
+const RETRY_AFTER: Duration = Duration::from_secs(5);
 const HEARD_FOR: Duration = Duration::from_millis(250);
 
 type Levels = [u8; LedController::COUNT];
@@ -19,6 +20,7 @@ pub(super) struct Sound {
     next: Option<Instant>,
     quiet: u32,
     lit: bool,
+    failed: bool,
 }
 
 fn levels_of(sources: &[SoundSource], frame: Option<&Frame>, filters: &[AudioFilter]) -> Levels {
@@ -102,9 +104,10 @@ impl Session {
         heard: Option<(&Frame, Instant)>,
         port: &mut dyn Port,
         now: Instant,
-    ) -> Result<(), DeviceError> {
+    ) {
         let Some(sources) = self.sound_heard() else {
-            return self.let_go_of_sound(port);
+            self.let_go_of_sound(port);
+            return;
         };
         let frame = heard
             .filter(|(_, at)| now.saturating_duration_since(*at) <= HEARD_FOR)
@@ -117,9 +120,18 @@ impl Session {
             .next
             .is_some_and(|next| now < next && !(loud && quiet))
         {
-            return Ok(());
+            return;
         }
-        port.send_sound(&levels)?;
+        if let Err(error) = port.send_sound(&levels) {
+            if !self.sound.failed {
+                self.note_sound_error(&error);
+            }
+            self.sound.failed = true;
+            self.sound.quiet = 0;
+            self.sound.next = Some(now + RETRY_AFTER);
+            return;
+        }
+        self.sound.failed = false;
         self.sound.quiet = if loud {
             0
         } else {
@@ -137,14 +149,22 @@ impl Session {
             .filter(|next| *next <= now && now < *next + every)
             .unwrap_or(now);
         self.sound.next = Some(from + every);
-        Ok(())
     }
 
-    pub(super) fn let_go_of_sound(&mut self, port: &mut dyn Port) -> Result<(), DeviceError> {
-        if std::mem::take(&mut self.sound).lit {
-            port.send_sound(&[0; LedController::COUNT])?;
+    fn note_sound_error(&self, error: &DeviceError) {
+        // i18n: event log, {0} is the USB error
+        self.note(&trf(
+            "Could not send sound levels to the OCTO. {0}",
+            &[error],
+        ));
+    }
+
+    pub(super) fn let_go_of_sound(&mut self, port: &mut dyn Port) {
+        if std::mem::take(&mut self.sound).lit
+            && let Err(error) = port.send_sound(&[0; LedController::COUNT])
+        {
+            self.note_sound_error(&error);
         }
-        Ok(())
     }
 
     pub(super) fn set_sound_source(&mut self, led: u8, source: SoundSource) -> Outcome {

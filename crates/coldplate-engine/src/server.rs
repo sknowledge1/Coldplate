@@ -1316,9 +1316,7 @@ impl Service {
             return;
         };
         let heard = heard.as_ref().map(|(frame, at)| (frame, *at));
-        if let Err(error) = self.session.send_sound(heard, port, Instant::now()) {
-            self.lose_device(&error);
-        }
+        self.session.send_sound(heard, port, Instant::now());
     }
 
     fn read_device(&mut self) {

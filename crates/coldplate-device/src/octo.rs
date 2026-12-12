@@ -260,8 +260,11 @@ impl OctoBulk {
     }
 
     pub fn send_sound(&self, levels: &[u8; LedController::COUNT]) -> io::Result<()> {
-        self.interface
-            .bulk_out(BULK_OUT_ENDPOINT, &sound_packet(levels), BULK_TIMEOUT)
+        self.interface.bulk_out(
+            BULK_OUT_ENDPOINT,
+            &sound_packet(levels),
+            Duration::from_millis(32),
+        )
     }
 
     pub fn query(&self) -> io::Result<DeviceInfo> {

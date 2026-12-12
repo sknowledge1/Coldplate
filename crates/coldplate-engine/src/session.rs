@@ -822,9 +822,7 @@ impl Session {
     pub fn finish(&mut self, port: Option<&mut dyn Port>) -> Vec<Event> {
         let mut events = Vec::new();
         if let Some(port) = port {
-            if let Err(error) = self.let_go_of_sound(port) {
-                eprintln!("could not end the sound packets: {error}");
-            }
+            self.let_go_of_sound(port);
             match self.save_now(port) {
                 Ok(back) => events = back,
                 Err(error) => eprintln!("could not tell the OCTO to keep its settings: {error}"),
@@ -4666,9 +4664,10 @@ impl Session {
         // i18n: a line of the event log
         self.events.note(&tr("The computer is going to sleep."));
         let result = match port {
-            Some(port) => self
-                .let_go_of_sound(port)
-                .and_then(|()| self.save_now(port)),
+            Some(port) => {
+                self.let_go_of_sound(port);
+                self.save_now(port)
+            }
             None => Ok(Vec::new()),
         };
         self.logs.flush(&self.events);
@@ -4842,6 +4841,7 @@ mod tests {
         sent: Vec<[Option<SoftwareSensorValue>; SoftwareSensor::COUNT]>,
         overrides: Vec<[Override; OVERRIDE_CHANNELS]>,
         sound: Vec<[u8; LedController::COUNT]>,
+        fail_sound: bool,
         fail_writes: bool,
         lose_answers: bool,
         fail_reads: bool,
@@ -4869,6 +4869,7 @@ mod tests {
                 sent: Vec::new(),
                 overrides: Vec::new(),
                 sound: Vec::new(),
+                fail_sound: false,
                 fail_writes: false,
                 lose_answers: false,
                 fail_reads: false,
@@ -4959,6 +4960,9 @@ mod tests {
 
         fn send_sound(&mut self, levels: &[u8; LedController::COUNT]) -> Result<(), DeviceError> {
             self.sound.push(*levels);
+            if self.fail_sound {
+                return Err(DeviceError::Io(io::Error::other("sound stalled")));
+            }
             Ok(())
         }
     }
@@ -8284,9 +8288,7 @@ mod tests {
 
     fn send_sound_at(f: &mut Fixture, frame: &crate::audio::Frame, millis: u64) {
         let now = f.start + Duration::from_millis(millis);
-        f.session
-            .send_sound(Some((frame, now)), &mut f.port, now)
-            .unwrap();
+        f.session.send_sound(Some((frame, now)), &mut f.port, now);
     }
 
     #[test]
@@ -8347,15 +8349,37 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_sound_packet_waits_before_retrying_and_does_not_prevent_a_save_at_sleep() {
+        let mut f = fixture();
+        listening(&mut f, &[(1, Effect::SoundBars)]);
+        let loud = heard(-5.2034, -5.2034, -5.2034);
+        f.port.fail_sound = true;
+        send_sound_at(&mut f, &loud, 0);
+        send_sound_at(&mut f, &loud, 4999);
+        assert_eq!(f.port.sound.len(), 1);
+        assert_eq!(
+            f.session.sound_due(),
+            Some(f.start + Duration::from_secs(5))
+        );
+        f.port.fail_sound = false;
+        send_sound_at(&mut f, &loud, 5000);
+        assert_eq!(f.port.sound.len(), 2);
+        assert_eq!(f.port.sound[1][0], 225);
+        f.port.fail_sound = true;
+        handle(&mut f, set("fan8.power", 500));
+        f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+        assert_eq!(f.port.sound[2], [0; LedController::COUNT]);
+        assert_eq!(f.port.log, ["write settings", "save"]);
+    }
+
+    #[test]
     fn sound_heard_too_long_ago_sends_silence() {
         let mut f = fixture();
         listening(&mut f, &[(1, Effect::SoundBars)]);
         let loud = heard(-5.2034, -5.2034, -5.2034);
         let then = f.start;
         let now = then + Duration::from_millis(300);
-        f.session
-            .send_sound(Some((&loud, then)), &mut f.port, now)
-            .unwrap();
+        f.session.send_sound(Some((&loud, then)), &mut f.port, now);
         assert_eq!(f.port.sound, [[0; LedController::COUNT]]);
     }
 
