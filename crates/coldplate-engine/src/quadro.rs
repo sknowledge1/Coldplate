@@ -1,4 +1,7 @@
+mod write;
+
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::{Arc, Weak};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -6,8 +9,10 @@ use std::time::{Duration, Instant};
 use coldplate_device::hidraw::{self, Found};
 use coldplate_device::quadro::Monitor;
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::{Event, HostSensorInfo, hex};
-use coldplate_proto::quadro::{Fan, STATUS_REPORT_ID, Status, TemperatureSensor, USB_PRODUCT_ID};
+use coldplate_ipc::{Event, HostSensorInfo, Request, hex};
+use coldplate_proto::quadro::{
+    Fan, STATUS_REPORT_ID, Settings, Status, TemperatureSensor, USB_PRODUCT_ID,
+};
 use coldplate_proto::versions::{self, Look};
 
 use crate::readings::{FanPart, Slot, Source};
@@ -62,6 +67,8 @@ struct Reader {
     status: Option<Status>,
     problem: String,
     listed: bool,
+    connection: Arc<()>,
+    reviews: BTreeMap<u64, (u32, Settings)>,
 }
 
 impl Reader {
@@ -73,7 +80,14 @@ impl Reader {
             status: None,
             problem: tr("Waiting for the first QUADRO status report."),
             listed: false,
+            connection: Arc::default(),
+            reviews: BTreeMap::new(),
         }
+    }
+
+    fn invalidate(&mut self) {
+        self.connection = Arc::default();
+        self.reviews.clear();
     }
 
     fn open(&mut self) {
@@ -97,7 +111,7 @@ impl Reader {
     }
 
     fn read(&mut self, now: Instant) -> Result<(), String> {
-        let Some(hid) = &self.hid else {
+        let Some(hid) = self.hid.clone() else {
             return Ok(());
         };
         for _ in 0..64 {
@@ -130,6 +144,14 @@ impl Reader {
                     "The serial numbers in the QUADRO status report and on USB differ.",
                 ));
             }
+            if self
+                .status
+                .as_ref()
+                .is_some_and(|old| !old.same_session(&status))
+                || now.saturating_duration_since(self.last) > STALE
+            {
+                self.invalidate();
+            }
             self.last = now;
             self.status = Some(status);
             self.listed = true;
@@ -142,24 +164,18 @@ impl Reader {
     }
 }
 
-struct Read {
-    device: Weak<Monitor>,
-    profile: Option<u8>,
-    worker: JoinHandle<Result<String, String>>,
+struct Job {
+    connection: Weak<()>,
+    writing: bool,
+    worker: JoinHandle<Result<Settings, String>>,
     clients: BTreeMap<u64, u32>,
-}
-
-impl Read {
-    fn matches(&self, hid: &Arc<Monitor>, status: &Status) -> bool {
-        self.device.ptr_eq(&Arc::downgrade(hid)) && self.profile == status.profile
-    }
 }
 
 #[derive(Default)]
 pub(crate) struct Watch {
     readers: BTreeMap<String, Reader>,
     listed: Vec<String>,
-    reads: BTreeMap<String, Read>,
+    jobs: BTreeMap<String, Job>,
 }
 
 impl Watch {
@@ -199,7 +215,7 @@ impl Watch {
         true
     }
 
-    pub fn woke(&mut self) {
+    pub fn invalidate(&mut self) {
         for reader in self.readers.values_mut() {
             *reader = Reader::new(&reader.found);
         }
@@ -207,19 +223,13 @@ impl Watch {
 
     pub fn check(&mut self, now: Instant) -> bool {
         let mut changed = false;
-        for (serial, reader) in &mut self.readers {
+        for reader in self.readers.values_mut() {
             let before = reader.problem.clone();
             if let Err(problem) = reader.read(now) {
-                reader.status = None;
+                if reader.status.take().is_some() {
+                    reader.invalidate();
+                }
                 reader.problem = problem;
-            }
-            if let Some(read) = self.reads.get_mut(serial)
-                && reader
-                    .status
-                    .as_ref()
-                    .is_none_or(|s| s.profile != read.profile)
-            {
-                read.device = Weak::new();
             }
             changed |= before != reader.problem;
         }
@@ -236,75 +246,125 @@ impl Watch {
         )
     }
 
-    fn live(&self, serial: &str) -> Option<(&Arc<Monitor>, &Status)> {
-        let reader = self.readers.get(serial)?;
-        if reader.last.elapsed() > STALE {
-            return None;
-        }
-        Some((reader.hid.as_ref()?, reader.status.as_ref()?))
-    }
-
-    pub fn read_settings(&mut self, serial: &str, client: u64, query: u32) -> Result<(), String> {
-        let Some((hid, status)) = self.live(serial) else {
+    pub fn settings(
+        &mut self,
+        request: &Request,
+        client: u64,
+        folder: &Path,
+    ) -> Result<(), String> {
+        let (serial, query) = match request {
+            Request::ReadQuadroSettings { serial, query }
+            | Request::ApplyQuadroSettings { serial, query, .. } => (serial, *query),
+            _ => return Err(write::changed()),
+        };
+        let Some(reader) = self
+            .readers
+            .get_mut(serial)
+            .filter(|r| r.last.elapsed() <= STALE)
+        else {
             return Err(tr("Wait for live readings from this QUADRO and try again."));
         };
-        if let Some(read) = self.reads.get(serial) {
-            if !read.matches(hid, status) {
-                return Err(tr("The QUADRO changed during the read. Try again."));
+        let status = reader.status.as_ref().ok_or_else(write::changed)?;
+        let connection = Arc::downgrade(&reader.connection);
+        let writing = matches!(request, Request::ApplyQuadroSettings { .. });
+        if let Some(job) = self.jobs.get_mut(serial) {
+            if job.writing || writing || !job.connection.ptr_eq(&connection) {
+                return Err(tr(
+                    "This QUADRO is busy. Wait for it to finish and read its settings again.",
+                ));
             }
-        } else {
-            let device = Arc::downgrade(hid);
-            let profile = status.profile;
-            let hid = Arc::clone(hid);
-            let worker = crate::threads::spawn("QUADRO settings", move || {
-                hid.settings()
-                    .map(|settings| hex::encode(settings.as_report()))
-                    .map_err(|error| {
-                        // i18n: {0} is the system or report error
-                        trf("Cannot read the QUADRO settings: {0}", &[&error])
-                    })
+            job.clients.insert(client, query);
+            reader.reviews.remove(&client);
+            return Ok(());
+        }
+        let worker = if let Request::ApplyQuadroSettings {
+            read,
+            changes,
+            allow_low,
+            ..
+        } = request
+        {
+            let (_, before) = reader
+                .reviews
+                .remove(&client)
+                .filter(|(q, _)| q == read)
+                .ok_or_else(write::changed)?;
+            let after = coldplate_ipc::quadro::checked(&before, changes, *allow_low)?;
+            let found = reader.found.clone();
+            let expected = status.clone();
+            let connection = connection.clone();
+            let folder = folder.to_owned();
+            reader.reviews.clear();
+            crate::threads::spawn("QUADRO write", move || {
+                write::run(found, expected, connection, folder, before, after)
             })
-            .map_err(|error| crate::threads::problem(&error))?;
-            self.reads.insert(
-                serial.into(),
-                Read {
-                    device,
-                    profile,
-                    worker,
-                    clients: BTreeMap::new(),
-                },
-            );
+        } else {
+            reader.reviews.remove(&client);
+            let hid = reader.hid.clone().ok_or_else(write::changed)?;
+            crate::threads::spawn("QUADRO settings", move || {
+                hid.settings().map_err(|error| {
+                    // i18n: {0} is the system or report error
+                    trf("Cannot read the QUADRO settings: {0}", &[&error])
+                })
+            })
         }
-        if let Some(read) = self.reads.get_mut(serial) {
-            read.clients.insert(client, query);
-        }
+        .map_err(|error| crate::threads::problem(&error))?;
+        self.jobs.insert(
+            serial.to_owned(),
+            Job {
+                connection,
+                writing,
+                worker,
+                clients: BTreeMap::from([(client, query)]),
+            },
+        );
         Ok(())
     }
 
     pub fn left(&mut self, client: u64) {
-        for read in self.reads.values_mut() {
-            read.clients.remove(&client);
+        for job in self.jobs.values_mut() {
+            job.clients.remove(&client);
+        }
+        for reader in self.readers.values_mut() {
+            reader.reviews.remove(&client);
+        }
+    }
+
+    pub fn finish(&mut self) {
+        for job in std::mem::take(&mut self.jobs)
+            .into_values()
+            .filter(|j| j.writing)
+        {
+            let _ = job.worker.join();
         }
     }
 
     pub fn settings_answers(&mut self) -> Vec<(u64, Event)> {
         let mut answers = Vec::new();
-        let ready: Vec<_> = self
-            .reads
-            .extract_if(.., |_, read| read.worker.is_finished())
-            .collect();
-        for (serial, read) in ready {
-            let report = if self
-                .live(&serial)
-                .is_some_and(|(hid, status)| read.matches(hid, status))
-            {
-                read.worker
-                    .join()
-                    .unwrap_or_else(|_| Err(tr("Reading the QUADRO settings failed.")))
-            } else {
-                Err(tr("The QUADRO changed during the read. Try again."))
+        for (serial, job) in self.jobs.extract_if(.., |_, job| job.worker.is_finished()) {
+            let failed = || {
+                if job.writing {
+                    write::uncertain()
+                } else {
+                    write::changed()
+                }
             };
-            for (client, query) in read.clients {
+            let mut reader = self.readers.get_mut(&serial).filter(|r| {
+                job.connection.ptr_eq(&Arc::downgrade(&r.connection)) && r.last.elapsed() <= STALE
+            });
+            let result = if reader.is_some() {
+                job.worker.join().unwrap_or_else(|_| Err(failed()))
+            } else {
+                Err(failed())
+            };
+            let report = result
+                .as_ref()
+                .map(|s| hex::encode(s.as_report()))
+                .map_err(Clone::clone);
+            for (client, query) in job.clients {
+                if let (Some(reader), Ok(settings)) = (&mut reader, &result) {
+                    reader.reviews.insert(client, (query, settings.clone()));
+                }
                 answers.push((
                     client,
                     Event::QuadroSettings {

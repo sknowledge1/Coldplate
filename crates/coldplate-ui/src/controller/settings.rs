@@ -319,7 +319,7 @@ fn other_note(product: u16) -> String {
         coldplate_proto::quadro::USB_PRODUCT_ID => {
             // i18n: aquabus is the name of a connection between devices
             tr(
-                "For settings and backups, coldplatectl quadro uses the first QUADRO it finds. Selecting a device here does not change that. If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs.",
+                "Choose Fans to edit this QUADRO. With several connected, use coldplatectl quadro --serial NUMBER for command-line operations. If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs.",
             )
         }
         AQUAERO_4 => {

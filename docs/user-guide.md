@@ -49,7 +49,9 @@ For the OCTO. What each setting does on the device is measured in
 | Desktop mode | The monitor symbol shows a page on the desktop behind other windows: kept there on KDE Plasma, a frameless window elsewhere. |
 | Quick view | Every value at a glance. |
 | QUADRO and aquaero | Expand the device for Sensors, Fans (Outputs on an aquaero) and Device Details. A short code tells several QUADROs apart. Find the same codes under “This computer”. Each family has a switch under Service → Hardware Monitoring. The kernel driver’s readings appear separately under Mainboard. |
-| QUADRO → Fans | Select a fan to inspect its preset, target, curve or link to another fan. The table shows all four outputs, their limits, fallback and start boost. Live readings update on their own. Choose Read Again after changing a setting elsewhere. An aquaero connected by aquabus can control the outputs. |
+| QUADRO → Fans | Select a fan. Choose a preset, a target temperature, a curve or another fan to follow. Drag a point or enter its temperature and power. Set limits, fallback and start boost. Changes stay on this page until you apply them. |
+| Review Changes | Check the device code, firmware, profile if known, and affected outputs. A pump can be on any of them. Apply and Save keeps a copy in `before-write` and sends the changes. QUADRO writes still need a hardware test. Check the live outputs after the save. An aquaero on aquabus may control them. |
+| Restore Previous | In the same window, preview the previous settings and confirm them as above. The current report must still match the last change. After a failed or uncertain save, choose Read Again. An older copy can be opened with `coldplatectl quadro restore`. |
 | Analysis chart | The data log with zoom, pan, lines and notes, saved by name. Exports CSV, XML or a picture. On the focused chart, arrow keys pan, + and - zoom, Home shows it all. |
 | Tray icon | Copper, black or white. It comes with the service, so it stays while the window is closed; closing the window closes only the window. Its menu opens the window, switches global profiles, sets input values and quits Coldplate (service and window). It asks for attention while a device alarm is active. |
 | Task bar icon | The black or white icon also goes to the task bar and the application menu. |
@@ -76,7 +78,7 @@ Service page shows whether the service runs, and Stop there ends it.
 | Device | Not built yet |
 |---|---|
 | OCTO | RGBpx effects that follow sound or the screen (shown, not set up). Backup files the Windows software accepts: their hash is of unknown derivation. |
-| QUADRO | Editing settings and names and managing backups in the window. `coldplatectl quadro` uses the first QUADRO it finds, regardless of the selection in the window. Lighting, switching device profiles, feeding its software sensors, setting its aquabus address by hand. |
+| QUADRO | Sensor settings, names and backups in the window. Lighting, device profile switching, software sensor feeds and manual aquabus addressing. |
 | aquaero 5 and 6 | Pages for its settings. Setting an output's power. Controllers, alarms, device profiles, lighting, the display, the aquabus setup, restoring its settings, feeding its software sensors. |
 | D5 NEXT | Any write. Pages in the window, lighting, the display, device profiles, feeding its software sensors. |
 | high flow NEXT | Pages in the window: its settings, display, alarms and backups are set, and its volume counter reset, from the command line. Device profiles, feeding its software sensors. |
@@ -163,8 +165,8 @@ writes the report itself, without saving.
 | Another program writes without saving | The settings are read again every 5 seconds, so the window shows them. The event log says so, at most once a minute. Its next write changes the status report too; Coldplate then compares as above, and says so once until it writes itself or you answer. |
 | The profile is put back | At most three times in ten minutes; then Coldplate asks instead, so two programs do not take turns. Set it on the Service page. |
 | Programs it names | `coolercontrold`, `fan2go`, `fancontrol` and `liquidctl` by process name, and programs of your own user holding the OCTO's `hidraw` node. |
-| `coldplatectl` writes to a device other than the OCTO | It first names these programs, and those holding that device. That can be the service, which opens aquaero and QUADRO nodes for reading only. From the Flatpak it says that programs outside cannot be seen. Before an aquaero's `set` or `speed`, when it names a fan program or runs from the Flatpak, it adds that a write to the driver's `pwm` files changes a controller preset, which may drive several outputs. It never refuses for them. |
-| Another program sets a QUADRO, D5 NEXT or aquaero fan through the driver | The service writes to one OCTO. Its QUADRO and aquaero pages are read-only. On a QUADRO or D5 NEXT the driver's `pwmN` also sets output N's power preset, with the same save as on the OCTO. On the OCTO, QUADRO and D5 NEXT the preset acts only in power-preset mode, and the out-of-tree driver's `pwmN_enable` sets the mode. On a D5 NEXT `pwm1` is the pump and `pwm2` the fan. On an aquaero the driver's `pwmN` is preset N, not output N, and whether a write lasts through a power cut is open. From the driver's source, not seen on a device: a write changes every output on preset N and can move output N onto it ([the aquaero's protocol page](devices/aquaero-protocol.md#controllers-and-presets)). `probe` says so when it finds a fan program and an aquaero chip. Also from the source: on an aquaero the out-of-tree driver's `pwmN_mode` sets output N's DC or PWM. It reads DC with speed regulation as PWM, and any write to it clears speed regulation. |
+| `coldplatectl` writes to a device other than the OCTO | It first names these programs, and those holding that device. That can be the service, which monitors aquaero and QUADRO nodes. From the Flatpak it says that programs outside cannot be seen. Before an aquaero's `set` or `speed`, when it names a fan program or runs from the Flatpak, it adds that a write to the driver's `pwm` files changes a controller preset, which may drive several outputs. It never refuses for them. |
+| Another program sets a QUADRO, D5 NEXT or aquaero fan through the driver | The service writes to one OCTO and to the selected QUADRO. The aquaero pages are read-only. On a QUADRO or D5 NEXT the driver's `pwmN` also sets output N's power preset, with the same save as on the OCTO. On the OCTO, QUADRO and D5 NEXT the preset acts only in power-preset mode, and the out-of-tree driver's `pwmN_enable` sets the mode. On a D5 NEXT `pwm1` is the pump and `pwm2` the fan. On an aquaero the driver's `pwmN` is preset N, not output N, and whether a write lasts through a power cut is open. From the driver's source, not seen on a device: a write changes every output on preset N and can move output N onto it ([the aquaero's protocol page](devices/aquaero-protocol.md#controllers-and-presets)). `probe` says so when it finds a fan program and an aquaero chip. Also from the source: on an aquaero the out-of-tree driver's `pwmN_mode` sets output N's DC or PWM. It reads DC with speed regulation as PWM, and any write to it clears speed regulation. |
 | An aquaero controller follows a software sensor | Coldplate sends no values to an aquaero's software sensors. After its timeout each reads its fallback, stored on the aquaero, and the controllers act on that. In [issue #144](devices/aquaero-protocol.md#compared-with-the-manufacturers-software-issue-144) fans then ran at 100 %, held their minimum or stopped. |
 | An aquaero is connected too | An OCTO or D5 NEXT linked to it by aquabus is controlled by the aquaero; what is written over USB then has no effect on its outputs (the maker's product page). The event log says so. `coldplatectl` warns before an OCTO's `set`, `restore --apply` and `override`. `probe` names an OCTO or D5 NEXT next to an aquaero. Nothing is refused. The QUADRO is in [its protocol page](devices/quadro-protocol.md#aquabus). |
 | `sensors` does not show a device | `coldplatectl probe` says whether the driver is loaded, in-tree or out-of-tree. It lists each device's hwmon chips, their `pwm` files and what those set. For each device it names the Linux release that added it to the driver, and says when the running kernel is older ([table](#devices-by-linux-release)). |
@@ -438,7 +440,7 @@ connection. The service applies its own overrides at start.
 | How `coldplatectl` writes | What it keeps first |
 |---|---|
 | Directly, with `set`, `name` or `restore`: to the OCTO with the service stopped, and to every other device | The settings or names report it read, in `before-write` in Coldplate's folder, a folder per device. The newest 20 of each stay. `restore` of the OCTO, QUADRO, high flow NEXT or farbwerk 360 takes a settings copy. A copy that cannot be written stops the change; `--no-keep` writes without one. |
-| Through the service | Nothing; the service keeps the profiles. |
+| Through the service | For a QUADRO, the same settings copy as above. For the OCTO, the service keeps the profiles. |
 
 `set`, `restore --apply` and `override` leave alone the fans Coldplate
 takes for pumps, as the fan page shows them. The same goes for fans whose
@@ -466,7 +468,7 @@ on real hardware (see [TESTED.md](../TESTED.md)). Each prints a line saying
 so before it writes anything.
 
 ```sh
-coldplatectl quadro status|get|set|name|dump|restore
+coldplatectl quadro [--serial NUMBER] status|get|set|name|dump|restore
 coldplatectl highflow status|get|set|name|dump|restore|reset-volume
 coldplatectl farbwerk360 status|get|set|dump|restore
 coldplatectl d5next status|get|dump          # only reads
@@ -476,6 +478,8 @@ coldplatectl leakshield status|feed          # feed sends pump speed and flow
 
 | Device | Safety |
 |---|---|
+| QUADRO selection | With several QUADROs, give `--serial` before the command. Use the serial number in Device Details. The selection in the window is separate. |
+| QUADRO writes | With USB monitoring on, `set` uses the service from protocol 9. It opens the device directly with an older service, with monitoring off, without a service, or with `--no-save` or `--no-keep`. Names and file restores use the device directly. All take the same device lock. |
 | QUADRO | Any output may drive a pump. So `set` and `restore` refuse a minimum, maximum or fallback power, a power preset or a curve point below 20 %, and switching off "hold minimum power", unless `--force` is given. The 20 % is a power, not a pump speed. `restore` keeps the device's aquabus address. |
 | high flow NEXT | Changing the signal output, a USB current above 500 mA, or an alarm that would be raised at once needs `--force`. So do `system.standby.without-aquabus=on`, and a change that leaves the flow alarm on while the device may watch it with the computer off. |
 | farbwerk 360 | `restore` shows each changed temperature offset in °C. These offsets are known. Only the whole report can restore them |

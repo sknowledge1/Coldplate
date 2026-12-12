@@ -220,24 +220,17 @@ does not send it yet.
 
 ## What Coldplate does with it
 
-`coldplatectl quadro` has `status`, `get`, `set`, `name`, `dump` and
-`restore`. Before a write it warns that it has never written to a real
-QUADRO. Every change reads the report from the device first. It changes
-only the bytes asked for, sets the checksum, writes the report, reads it
-back and compares it byte for byte. Then, unless `--no-save` is given, it
-waits 3.8 s and sends the save. Names are always saved.
+The [user guide](../user-guide.md#the-command-line) covers device
+selection and when `coldplatectl quadro` uses the service.
 
-After a fan's power preset changes, `set` watches the status for 4 s. It
-warns when the fan's power does not move.
-
-A QUADRO may drive a pump from any of its four outputs, and Coldplate cannot
-tell which. So `set` and `restore --apply` refuse, unless `--force` is
-given:
-
-- a minimum, maximum or fallback power, a power preset, or a curve point's
-  output below 20 %, on any fan;
-- switching off "hold minimum power", which lets the output stop when the
-  controller asks for nothing.
+| Step | Check |
+|---|---|
+| Before a write | Coldplate warns that writes are untested. The [service](../architecture.md) checks both serials, firmware, power-up count and profile when present. The report must still match the one shown. |
+| Fan settings | The window, `set` and `restore --apply` refuse loops and reversed power limits on affected outputs. A target or curve needs a source. Curve temperatures must increase. |
+| Pump risk | Any output may drive a pump. Minimum, maximum, fallback, preset or curve power below 20 %, or switching off hold minimum, needs `--force`. Changing mode also checks the power settings it activates. The window asks about every affected output, including followers. |
+| Write | The window and `set` change only the requested fields and the checksum. Each write is read back and compared byte for byte. |
+| Save | Wait 3.8 s unless `--no-save` was given. Names are always saved. The service compares settings before and after sending the save. This cannot prove persistence after power loss. |
+| After a preset change | `set` watches the status for 4 s. It warns if the fan power stays put. |
 
 | What `restore` checks | What it does |
 |---|---|

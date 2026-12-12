@@ -672,7 +672,14 @@ impl Controller {
         connect!(c, app, on_other_device_shown, |this| this
             .refresh_other_readings());
         connect!(c, app, on_read_setup, |this| this.read_quadro());
+        connect!(c, app, on_edit_setup, |this, fan, field, value| this
+            .edit_setup(fan, &field, value));
+        connect!(c, app, on_restore_setup, |this, undo| this
+            .restore_setup(undo));
+        connect!(c, app, on_apply_setup, |this, allow_low| this
+            .apply_setup(allow_low));
         app.on_setup_chart(quadro::plot);
+        app.on_nearest_setup_point(quadro::nearest);
         connect!(c, app, on_open_screenshots, |this| this
             .open_folder_of("screenshots"));
         connect!(c, play, on_set_service_setting, |this, key, value| this
@@ -835,6 +842,10 @@ impl Controller {
         self.awaiting.clear();
         if let Some(window) = self.window.upgrade() {
             window.global::<App>().set_can_read_setup(false);
+            window.global::<App>().set_can_edit_setup(false);
+        }
+        if let Some(message) = self.quadro.disconnected() {
+            self.problem(&message);
         }
         self.clear_quadro();
         self.can_import = false;
@@ -967,6 +978,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_read_setup(protocol >= coldplate_ipc::QUADRO_SETTINGS_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_edit_setup(protocol >= coldplate_ipc::QUADRO_EDITS_SINCE);
                     window
                         .global::<Play>()
                         .set_service_version(version.as_str().into());

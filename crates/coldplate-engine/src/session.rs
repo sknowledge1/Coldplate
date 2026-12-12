@@ -857,6 +857,10 @@ impl Session {
         self.standing_by
     }
 
+    pub(crate) fn before_write(&self) -> &std::path::Path {
+        &self.folders.before_write
+    }
+
     pub fn monitor(&self) -> coldplate_ipc::Monitor {
         self.config.service.monitor
     }
@@ -3555,7 +3559,9 @@ impl Session {
                 broadcast: Vec::new(),
                 reply: self.snapshot(),
             },
-            Request::ReadQuadroSettings { .. } => Outcome::failed(tr("No QUADRO is available.")),
+            Request::ReadQuadroSettings { .. } | Request::ApplyQuadroSettings { .. } => {
+                Outcome::failed(tr("No QUADRO is available."))
+            }
             Request::Quit => {
                 self.quit = true;
                 Outcome::done(Vec::new())

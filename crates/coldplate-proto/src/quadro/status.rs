@@ -5,6 +5,7 @@ use super::{Fan, ParseError, STATUS_REPORT_ID, SoftwareSensor, Temperature, Temp
 
 const SERIAL_OFFSET: usize = 0x03;
 const FIRMWARE_OFFSET: usize = 0x0D;
+const POWER_UPS_OFFSET: usize = 0x18;
 const TEMP_SENSORS_OFFSET: usize = 0x34;
 const SOFTWARE_SENSORS_OFFSET: usize = 0x3C;
 const SUPPLY_VOLTAGE_OFFSET: usize = 0x6C;
@@ -35,6 +36,7 @@ pub struct FanStatus {
 pub struct Status {
     pub serial: (u16, u16),
     pub firmware: u16,
+    pub power_ups: u32,
     pub supply_centivolts: u16,
     pub flow_decilitres_per_hour: u16,
     pub temperatures: [Option<Temperature>; TemperatureSensor::COUNT],
@@ -44,6 +46,13 @@ pub struct Status {
 }
 
 impl Status {
+    pub fn same_session(&self, other: &Self) -> bool {
+        self.serial == other.serial
+            && self.firmware == other.firmware
+            && self.power_ups == other.power_ups
+            && self.profile == other.profile
+    }
+
     pub fn parse(report: &[u8]) -> Result<Self, ParseError> {
         if report.len() < STATUS_REPORT_MIN_LEN {
             return Err(ParseError::TooShort {
@@ -65,6 +74,8 @@ impl Status {
         let mut status = Self {
             serial: (u16_at(SERIAL_OFFSET), u16_at(SERIAL_OFFSET + 2)),
             firmware: u16_at(FIRMWARE_OFFSET),
+            power_ups: (u32::from(u16_at(POWER_UPS_OFFSET)) << 16)
+                | u32::from(u16_at(POWER_UPS_OFFSET + 2)),
             supply_centivolts: u16_at(SUPPLY_VOLTAGE_OFFSET),
             flow_decilitres_per_hour: u16_at(FLOW_OFFSET),
             profile: report.get(PROFILE_OFFSET).copied(),
