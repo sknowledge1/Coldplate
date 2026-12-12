@@ -293,7 +293,7 @@ The service writes on its own account only in four cases the user sets up:
 
 | Case | When |
 |---|---|
-| A global profile that loads a device profile | By hand, rule, hotkey, output action or at start; only when the device is in another profile |
+| A global profile that loads a device profile | Only when the device is in another profile. An absent OCTO's serial waits in memory until a sample settles the restart watch, alarm recovery and the current rule. An empty serial matches the first ready OCTO. See [waiting for an OCTO](automation-behaviour.md#waiting-for-an-octo) |
 | A controller override or a strip brightness override | Always, as the device does not keep them |
 | Putting the active profile back | When the device has other settings, if chosen over being asked |
 | Switching a forgotten alarm back on | Below |

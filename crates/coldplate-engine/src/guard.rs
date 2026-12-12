@@ -21,6 +21,12 @@ pub struct Held {
     other_settings: bool,
 }
 
+impl Held {
+    pub fn settled(self) -> bool {
+        !self.restarted && !self.other_settings
+    }
+}
+
 pub fn look(
     last: &mut Option<DeviceSeen>,
     pending: &mut Option<Held>,

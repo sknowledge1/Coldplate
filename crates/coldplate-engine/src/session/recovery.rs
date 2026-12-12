@@ -172,6 +172,7 @@ impl Session {
         );
         self.start_profile = Self::startup_profile(&self.config, &self.state);
         self.active_profile = 0;
+        self.pending_profiles.clear();
         self.restart_pending = None;
         self.fresh = true;
         if let Some(device) = &self.device

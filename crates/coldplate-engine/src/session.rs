@@ -157,6 +157,7 @@ pub struct Session {
     virtual_last: Vec<Option<i64>>,
     reading: (Option<Status>, Vec<Option<i64>>),
     active_profile: u8,
+    pending_profiles: HashSet<String>,
     start_profile: Option<u8>,
     state: State,
     events: EventLog,
@@ -624,6 +625,7 @@ impl Session {
             export_problems: BTreeMap::new(),
             input_values,
             active_profile: 0,
+            pending_profiles: HashSet::new(),
             start_profile,
             state,
             events,
@@ -1787,6 +1789,15 @@ impl Session {
         match self.commit_play(changed) {
             Ok(()) => {
                 self.runtime.start_rounds_over();
+                let profiles = &self.config.play.profiles;
+                if profiles.has(self.active_profile) {
+                    let active = &profiles.profiles[usize::from(self.active_profile) - 1];
+                    self.pending_profiles.retain(|target| {
+                        active.actions.iter().any(|deed| {
+                            matches!(deed, Deed::DeviceProfile { serial, .. } if serial == target)
+                        })
+                    });
+                }
                 Outcome::done(vec![self.global_profiles_event()])
             }
             Err(message) => Outcome::failed(message),
@@ -1829,6 +1840,9 @@ impl Session {
             return Outcome::failed(message);
         }
         self.active_profile = GlobalProfiles::renumbered(self.active_profile, profile).unwrap_or(0);
+        if self.active_profile == 0 {
+            self.pending_profiles.clear();
+        }
         let chosen = GlobalProfiles::renumbered(self.state.stored.profile, profile).unwrap_or(0);
         if chosen != self.state.stored.profile {
             self.state.stored.profile = chosen;
@@ -1891,55 +1905,45 @@ impl Session {
         self.events
             // i18n: a line of the event log; {0} is the name of the hotkey
             .note(&trf("Hotkey {0} was pressed", &[&in_quotes(&pressed.name)]));
-        Ok(self.do_deeds(&pressed.actions, &pressed.name, port, now))
+        Ok(self.do_deeds(&pressed.actions, &pressed.name, false, port, now))
     }
 
     fn do_deeds(
         &mut self,
         deeds: &[Deed],
         whose: &str,
+        global: bool,
         mut port: Option<&mut dyn Port>,
         now: Instant,
     ) -> Vec<Event> {
         let mut events = Vec::new();
-        let status = self.reading.0.clone();
         for deed in deeds {
             let done = match deed {
                 Deed::GlobalProfile { profile } => self
                     .switch_global(*profile, Chosen::Hand, lend(&mut port), now)
                     .map(|changed| events.extend(changed)),
                 Deed::DeviceProfile { profile, serial } => {
-                    if let Some(port) = lend(&mut port) {
-                        events.extend(self.alarms_back(port));
-                    }
-                    let blocked = self.alarms_pending().then(|| self.alarm_blocked());
-                    match (blocked, lend(&mut port), self.device.as_mut()) {
-                        (Some(message), ..) => Err(message),
-                        (_, _, Some(device))
-                            if !serial.is_empty() && *serial != device.info.serial =>
-                        {
-                            Ok(())
+                    let ready = self.ready_for_profile()
+                        && self.device.as_ref().is_some_and(|device| {
+                            serial.is_empty() || *serial == device.info.serial
+                        });
+                    if let Some(port) = lend(&mut port).filter(|_| ready) {
+                        if !global {
+                            self.cancel_device_profile();
                         }
-                        (_, _, Some(device))
-                            if device.settings.get(Setting::ActiveProfile)
-                                == i32::from(*profile) =>
-                        {
-                            Ok(())
+                        self.apply_device_profile(*profile, port, now)
+                            .map(|changed| events.extend(changed))
+                    } else if global && !self.state.holds_settings() {
+                        if self.pending_profiles.insert(serial.clone()) {
+                            // i18n: {0} is the global profile number
+                            self.events.note(&trf(
+                                "Global profile {0} is waiting for its OCTO before loading a device profile.",
+                                &[&self.active_profile],
+                            ));
                         }
-                        (_, Some(port), Some(device)) => {
-                            let before = device.settings.clone();
-                            let risks = Self::profile_alarms(device, *profile, status.as_ref());
-                            Self::look_before_switching(port, false);
-                            let switched = Self::load_profile(device, port, *profile);
-                            if device.settings != before {
-                                device.save_at = Some(now + SAVE_DELAY);
-                            }
-                            if switched.is_ok() {
-                                self.warn_profile_alarms(*profile, &risks);
-                            }
-                            switched.map(|changed| events.extend(changed))
-                        }
-                        _ => Ok(()),
+                        Ok(())
+                    } else {
+                        Err(tr("Device profile skipped. The OCTO is not ready."))
                     }
                 }
                 Deed::Press { input, control } => self.press_control(input, control, now),
@@ -1965,6 +1969,94 @@ impl Session {
             }
         }
         events
+    }
+
+    fn ready_for_profile(&self) -> bool {
+        self.restart_pending.is_some_and(guard::Held::settled)
+            && !self.reopen
+            && !self.listening.pending()
+            && self.changed_notice().is_none()
+            && !self.alarms_pending()
+            && self.device.as_ref().is_some_and(|device| !device.save_held)
+    }
+
+    fn cancel_device_profile(&mut self) {
+        if let Some(device) = &self.device {
+            self.pending_profiles.remove(&device.info.serial);
+            self.pending_profiles.remove("");
+        }
+    }
+
+    fn pending_device_profiles(&mut self, port: &mut dyn Port, now: Instant) -> Vec<Event> {
+        if self.pending_profiles.is_empty() || !self.ready_for_profile() {
+            return Vec::new();
+        }
+        let profiles = &self.config.play.profiles;
+        let Some(device) = &self.device else {
+            return Vec::new();
+        };
+        if !profiles.has(self.active_profile) {
+            return Vec::new();
+        }
+        let specific = self.pending_profiles.remove(&device.info.serial);
+        let any = self.pending_profiles.remove("");
+        if !specific && !any {
+            return Vec::new();
+        }
+        let active = &profiles.profiles[usize::from(self.active_profile) - 1];
+        let wanted: Vec<u8> = active
+            .actions
+            .iter()
+            .filter_map(|deed| match deed {
+                Deed::DeviceProfile { profile, serial }
+                    if (any && serial.is_empty())
+                        || (specific && *serial == device.info.serial) =>
+                {
+                    Some(*profile)
+                }
+                _ => None,
+            })
+            .collect();
+        let mut events = Vec::new();
+        for profile in wanted {
+            match self.apply_device_profile(profile, port, now) {
+                Ok(changed) => {
+                    events.extend(changed);
+                    self.events
+                        // i18n: {0} is the device profile number
+                        .note(&trf("The OCTO is on profile {0}.", &[&profile]));
+                }
+                Err(message) => {
+                    // i18n: {0} is the device profile number, {1} is the error
+                    self.events.note(&trf(
+                        "Could not confirm profile {0} on the OCTO. Check the device before loading it again. {1}",
+                        &[&profile, &message],
+                    ));
+                    break;
+                }
+            }
+        }
+        events
+    }
+
+    fn apply_device_profile(
+        &mut self,
+        profile: u8,
+        port: &mut dyn Port,
+        now: Instant,
+    ) -> Result<Vec<Event>, String> {
+        let Some(device) = self.device.as_mut() else {
+            return Err(tr("No OCTO is connected."));
+        };
+        if device.settings.get(Setting::ActiveProfile) == i32::from(profile) {
+            return Ok(Vec::new());
+        }
+        let risks = Self::profile_alarms(device, profile, self.reading.0.as_ref());
+        Self::look_before_switching(port, false);
+        let events = Self::load_profile(device, port, profile)?;
+        device.save_at = Some(now + SAVE_DELAY);
+        self.warn_profile_alarms(profile, &risks);
+        Ok(events)
     }
 
     fn set_service(&mut self, mut settings: ServiceSettings) -> Outcome {
@@ -2238,8 +2330,9 @@ impl Session {
         };
         self.events.note(&line);
         self.active_profile = profile;
+        self.pending_profiles.clear();
         let mut events = vec![self.global_profiles_event()];
-        events.extend(self.do_deeds(&loaded.actions, &loaded.name, port, now));
+        events.extend(self.do_deeds(&loaded.actions, &loaded.name, true, port, now));
         Ok(events)
     }
 
@@ -3877,6 +3970,7 @@ impl Session {
                     self.events.note(&tr(
                         "The OCTO keeps the settings it has, at the user's word.",
                     ));
+                    self.cancel_device_profile();
                 }
                 Outcome::done(self.set_changed_notice(None, now))
             }
@@ -4015,6 +4109,7 @@ impl Session {
                 }
                 let before = device.settings.clone();
                 let switches = matches!(request, Request::SwitchProfile { .. });
+                let replaces = matches!(request, Request::WriteSettings { .. });
                 let asked = self
                     .state
                     .stored
@@ -4042,6 +4137,8 @@ impl Session {
                     }
                 }
                 if switches {
+                    self.pending_profiles.remove(&device.info.serial);
+                    self.pending_profiles.remove("");
                     Self::look_before_switching(port, true);
                 }
                 let answer = match request {
@@ -4060,6 +4157,9 @@ impl Session {
                         }
                         if let Some((profile, risks)) = warned.filter(|_| wrote) {
                             self.warn_profile_alarms(profile, &risks);
+                        }
+                        if replaces {
+                            self.cancel_device_profile();
                         }
                         if switches {
                             events.extend(self.set_changed_notice(None, now));
@@ -4876,6 +4976,12 @@ impl Session {
                         .note(&trf("Cannot switch profile: {0}", &[&message])),
                 }
             }
+        }
+        if running.profiles
+            && status.is_some()
+            && let Some(port) = port
+        {
+            events.extend(self.pending_device_profiles(port, now));
         }
         if let Some(read) = self.mark_read(status.as_ref(), now) {
             events.push(read);
@@ -6818,6 +6924,248 @@ mod tests {
     }
 
     #[test]
+    fn the_start_profile_writes_once_in_either_connection_order() {
+        for host_first in [true, false] {
+            let mut f = fixture();
+            f.session.config.play.profiles.profiles[0].actions = vec![
+                device_profile(3),
+                Deed::ShowPage {
+                    page: "Water".into(),
+                },
+            ];
+            let mut events = Vec::new();
+            if host_first {
+                f.session.disconnected();
+                events.extend(f.session.sample(1, None, vec![None; 4], None).unwrap());
+                assert!(f.port.log.is_empty());
+                connect_again(&mut f);
+            }
+            events.extend(sample_report(&mut f, 2, &status_report()));
+            assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
+            connect_again(&mut f);
+            events.extend(sample_report(&mut f, 3, &status_report()));
+            assert_eq!(f.port.log, ["write settings"]);
+            assert_eq!(
+                events
+                    .iter()
+                    .filter(|event| matches!(event, Event::ShowPage { .. }))
+                    .count(),
+                1
+            );
+        }
+    }
+
+    fn choose_away(f: &mut Fixture, profile: u8, again: bool) {
+        f.session.disconnected();
+        let outcome = f.session.handle(
+            Request::SwitchGlobalProfile { profile, again },
+            None,
+            f.start,
+        );
+        assert_eq!(outcome.reply, [Event::Done]);
+    }
+
+    #[test]
+    fn only_the_current_choice_reaches_the_matching_octo_when_profiles_resume() {
+        let mut f = fixture();
+        let mut profiles = GlobalProfiles::default();
+        let target = |profile| Deed::DeviceProfile {
+            profile,
+            serial: octo().serial,
+        };
+        profiles.profiles[0].actions = vec![device_profile(2)];
+        profiles.profiles[1].actions = vec![target(3)];
+        f.session.config.play.profiles = profiles.clone();
+        choose_away(&mut f, 1, false);
+        choose_away(&mut f, 2, false);
+        let other = DeviceInfo {
+            serial: "99999-00001".into(),
+            ..octo()
+        };
+        f.session.connected(&mut f.port, other).unwrap();
+        sample_report(&mut f, 1, &status_report());
+        profiles.profiles[1].actions = vec![target(4)];
+        assert_eq!(
+            handle(&mut f, Request::SetGlobalProfiles { profiles }).reply,
+            [Event::Done]
+        );
+        connect_again(&mut f);
+        f.session.config.service.maintenance = true;
+        sample_report(&mut f, 2, &status_report());
+        f.session.config.service.maintenance = false;
+        f.session.config.service.modules.profiles = false;
+        sample_report(&mut f, 3, &status_report());
+        assert!(f.port.log.is_empty());
+        f.session.config.service.modules.profiles = true;
+        sample_report(&mut f, 4, &status_report());
+        assert_eq!(f.port.log, ["write settings"]);
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), 4);
+    }
+
+    #[test]
+    fn a_manual_device_choice_stands_until_the_global_profile_is_loaded_again() {
+        let mut f = fixture();
+        f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
+        for again in [false, true] {
+            choose_away(&mut f, 1, again);
+            connect_again(&mut f);
+            if !again {
+                handle(
+                    &mut f,
+                    Request::SwitchProfile {
+                        profile: 2,
+                        alarm_now: false,
+                    },
+                );
+            }
+            sample_report(&mut f, 2, &status_report());
+            connect_again(&mut f);
+            sample_report(&mut f, 3, &status_report());
+            assert_eq!(
+                f.port.settings.get(Setting::ActiveProfile),
+                if again { 3 } else { 2 }
+            );
+            assert_eq!(f.port.log, ["write settings"]);
+            f.port.log.clear();
+        }
+    }
+
+    #[test]
+    fn the_restart_question_and_the_settings_as_found_come_before_a_waiting_load() {
+        let mut f = fixture();
+        sample_report(&mut f, 1, &before_restart());
+        f.session.config.play.profiles.profiles[1].actions = vec![device_profile(3)];
+        choose_away(&mut f, 2, false);
+        f.port
+            .settings
+            .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 500)
+            .unwrap();
+        connect_again(&mut f);
+        sample_report(&mut f, 2, &after_restart());
+        assert!(f.port.log.is_empty());
+        let events = sample_report(&mut f, 3, &later(&after_restart(), 1, None));
+        assert!(notice_in(&events).flatten().is_some());
+        let found = fs::read_dir(f.session.folders.found.join(octo().serial))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap();
+        assert_eq!(fs::read(found.path()).unwrap(), f.port.settings.as_report());
+        handle(&mut f, Request::KeepDeviceSettings);
+        sample_report(&mut f, 4, &later(&after_restart(), 2, None));
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn a_waiting_profile_cannot_write_over_an_unresolved_alarm() {
+        let mut f = failed_alarm_restore();
+        f.session.config.play.profiles.profiles[1].actions = vec![device_profile(3)];
+        choose_away(&mut f, 2, false);
+        connect_again(&mut f);
+        sample_report(&mut f, 3, &status_report());
+        sample_report(&mut f, 4, &status_report());
+        assert!(f.session.alarm_recovery().is_some());
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn a_waiting_profile_cannot_replace_a_later_restore_or_import() {
+        for restore in [true, false] {
+            let mut f = fixture();
+            f.session.config.play.profiles.profiles[1].actions = vec![device_profile(3)];
+            choose_away(&mut f, 2, false);
+            connect_again(&mut f);
+            let (settings, _) = backup(&f);
+            let request = if restore {
+                reviewed(
+                    &f,
+                    Change::Restore {
+                        settings: hex::encode(settings.as_report()),
+                        force: false,
+                        alarm_now: false,
+                    },
+                )
+            } else {
+                import(&f, &settings, None)
+            };
+            assert_eq!(handle(&mut f, request).reply, [Event::Done]);
+            sample_report(&mut f, 1, &status_report());
+            assert_eq!(f.port.log, ["write settings"]);
+            assert_eq!(f.port.settings, settings);
+        }
+    }
+
+    #[test]
+    fn neither_a_removed_profile_nor_a_direct_hotkey_writes_on_connect() {
+        let mut f = fixture();
+        let profiles = &mut f.session.config.play.profiles.profiles;
+        let mut extra = profiles[0].clone();
+        extra.actions = vec![device_profile(3)];
+        profiles.push(extra);
+        choose_away(&mut f, 5, false);
+        let removed = f
+            .session
+            .handle(Request::RemoveGlobalProfile { profile: 5 }, None, f.start);
+        assert_eq!(removed.reply, [Event::Done]);
+        f.session.config.play.hotkeys.push(Hotkey {
+            id: "test".into(),
+            name: "Test".into(),
+            keys: String::new(),
+            actions: vec![device_profile(2)],
+        });
+        let pressed = f.session.handle(
+            Request::PressHotkey {
+                hotkey: "test".into(),
+            },
+            None,
+            f.start,
+        );
+        assert_eq!(pressed.reply, [Event::Done]);
+        connect_again(&mut f);
+        sample_report(&mut f, 1, &status_report());
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn the_latest_rule_runs_before_a_waiting_device_write() {
+        let mut f = fixture();
+        let mut profiles = GlobalProfiles::default();
+        profiles.profiles[0].actions = vec![device_profile(4)];
+        profiles.profiles[1].actions = vec![device_profile(3)];
+        profiles.automatic = true;
+        profiles.rules = vec![rule_on_load(2)];
+        handle(&mut f, Request::SetGlobalProfiles { profiles });
+        f.session.disconnected();
+        for (time, load) in [(1, None), (2, Some(8000))] {
+            f.session
+                .sample(time, None, vec![None, None, load, None], None)
+                .unwrap();
+        }
+        assert_eq!(f.session.active_profile, 2);
+        connect_again(&mut f);
+        sample_report(&mut f, 3, &status_report());
+        assert_eq!(f.port.log, ["write settings"]);
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), 4);
+    }
+
+    #[test]
+    fn a_lost_reply_does_not_repeat_the_profile_write_on_reconnect() {
+        let mut f = fixture();
+        f.session.config.play.profiles.profiles[1].actions = vec![device_profile(3)];
+        choose_away(&mut f, 2, false);
+        connect_again(&mut f);
+        let original = f.port.settings.clone();
+        f.port.lose_answers = true;
+        sample_report(&mut f, 1, &status_report());
+        f.port.lose_answers = false;
+        f.port.settings = original;
+        connect_again(&mut f);
+        sample_report(&mut f, 2, &status_report());
+        assert_eq!(f.port.log, ["write settings"]);
+        assert_eq!(f.port.settings.get(Setting::ActiveProfile), 1);
+    }
+
+    #[test]
     fn a_global_profile_does_nothing_again_and_writes_only_what_differs() {
         let mut f = fixture();
         let mut profiles = GlobalProfiles::default();
@@ -6831,6 +7179,7 @@ mod tests {
             serial: "12345-00042".into(),
         }];
         handle(&mut f, Request::SetGlobalProfiles { profiles });
+        sample_report(&mut f, 1, &status_report());
         let switch = |f: &mut Fixture, profile: u8, again: bool| {
             handle(f, Request::SwitchGlobalProfile { profile, again })
         };

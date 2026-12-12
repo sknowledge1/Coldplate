@@ -213,10 +213,14 @@ impl Session {
         let Some(device) = self.device.as_ref() else {
             return Outcome::failed(stale());
         };
+        let replaces_settings = matches!(change, Change::Import { .. } | Change::Restore { .. });
         let wanted = match self.prepare(device, change) {
             Ok(wanted) => wanted,
             Err(message) => return Outcome::failed(message),
         };
+        if replaces_settings {
+            self.cancel_device_profile();
+        }
         self.transfer(port, wanted, now)
     }
 
