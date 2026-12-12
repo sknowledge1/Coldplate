@@ -18,6 +18,7 @@ mod aquaero;
 mod d5next;
 mod farbwerk360;
 mod highflow;
+mod homeassistant;
 mod leakshield;
 mod listen;
 mod quadro;
@@ -271,6 +272,13 @@ enum Command {
         #[command(subcommand)]
         command: leakshield::Command,
     },
+    /// Switch the read-only Home Assistant API on or off and print what
+    /// pairing needs. Goes through the Coldplate service
+    #[command(name = "homeassistant")]
+    HomeAssistant {
+        #[command(subcommand)]
+        command: homeassistant::Command,
+    },
 }
 
 #[derive(Debug)]
@@ -291,6 +299,14 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     if matches!(cli.command, Command::Service) {
         return through::state();
+    }
+    if matches!(
+        cli.command,
+        Command::HomeAssistant {
+            command: homeassistant::Command::Status
+        }
+    ) {
+        return homeassistant::status();
     }
     if writes(&cli.command)
         && let Some(look) = package::Look::read()
@@ -400,6 +416,7 @@ fn main() -> ExitCode {
         Command::Farbwerk360 { command } => farbwerk360::run(command),
         Command::Aquaero { command } => aquaero::run(command),
         Command::Leakshield { command } => leakshield::run(command),
+        Command::HomeAssistant { command } => homeassistant::run(command),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -445,6 +462,10 @@ fn writes(command: &Command) -> bool {
             )
         }
         Command::Leakshield { command } => matches!(command, leakshield::Command::Feed { .. }),
+        Command::HomeAssistant { command } => !matches!(
+            command,
+            homeassistant::Command::Status | homeassistant::Command::Pairing
+        ),
         _ => false,
     }
 }

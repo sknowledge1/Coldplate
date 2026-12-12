@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::PathBuf;
@@ -24,6 +24,8 @@ pub struct Stored {
     pub running_boot: Option<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub alarms_off: BTreeMap<String, AlarmsOff>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub read: BTreeMap<String, BTreeSet<String>>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

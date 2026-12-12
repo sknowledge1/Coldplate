@@ -18,7 +18,7 @@ use crate::{CommandResult, SERVICE_TIMEOUT, Service, print, refusal};
 
 type Socket = Service<BufReader<UnixStream>, UnixStream>;
 
-fn connect() -> io::Result<Option<(Socket, PathBuf)>> {
+pub(crate) fn connect() -> io::Result<Option<(Socket, PathBuf)>> {
     for path in coldplate_ipc::socket_paths() {
         let Ok(stream) = UnixStream::connect(&path) else {
             continue;
@@ -34,7 +34,7 @@ fn connect() -> io::Result<Option<(Socket, PathBuf)>> {
     Ok(None)
 }
 
-fn needed() -> Result<Socket, Box<dyn Error>> {
+pub(crate) fn needed() -> Result<Socket, Box<dyn Error>> {
     match connect()? {
         Some((service, _)) => Ok(service),
         // i18n: error printed by coldplatectl when a command that goes through the service finds none
