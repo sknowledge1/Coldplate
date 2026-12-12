@@ -17,7 +17,39 @@ impl Session {
             .device
             .as_mut()
             .ok_or_else(|| tr("No OCTO is connected."))?;
-        Self::write_settings(device, port, settings)
+        let kept = Self::kept_profile(device, &settings);
+        Self::write_settings(device, port, settings)?;
+        self.keep_in_profile(kept);
+        let device = self
+            .device
+            .as_ref()
+            .ok_or_else(|| tr("No OCTO is connected."))?;
+        Ok(Self::settings_events(device))
+    }
+
+    pub(super) fn kept_profile(device: &Device, next: &Settings) -> Option<u8> {
+        let active = device.settings.get(Setting::ActiveProfile);
+        if next.get(Setting::ActiveProfile) != active || *next == device.settings {
+            return None;
+        }
+        let profile = u8::try_from(active)
+            .ok()
+            .filter(|profile| (1..=PROFILE_COUNT).contains(profile))?;
+        let stored = Settings::from_report(&device.profiles.load(profile).ok()??).ok()?;
+        (Self::as_profile(&stored, profile) == device.settings).then_some(profile)
+    }
+
+    pub(super) fn keep_in_profile(&mut self, kept: Option<u8>) {
+        let (Some(profile), Some(device)) = (kept, self.device.as_ref()) else {
+            return;
+        };
+        if device.settings.get(Setting::ActiveProfile) != i32::from(profile) {
+            return;
+        }
+        if let Err(error) = device.profiles.save(profile, device.settings.as_report()) {
+            let line = trf("Cannot save the profile: {0}", &[&error]);
+            self.events.note(&line);
+        }
     }
 
     pub(super) fn handle_device_request(

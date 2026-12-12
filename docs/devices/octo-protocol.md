@@ -470,6 +470,8 @@ The Windows software keeps the four profiles on the PC as full copies of
 the settings, each with its number at `0x65C`. All were filled from the
 device when first met. That is **assumed**: profiles 3 and 4 still hold its
 earlier settings, first saved 0.33 ms apart; 1 and 2 were saved over since.
+The OCTO's manual (section 13.3) says every change goes into the active
+profile.
 
 Switching sends the device query and reads the names report. It then writes
 the stored settings with the new number at `0x65C`, and the save command.

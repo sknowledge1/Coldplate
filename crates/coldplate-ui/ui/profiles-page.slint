@@ -273,9 +273,17 @@ export component ProfilesPage inherits Rectangle {
                     }
                 }
 
+                SelectableText {
+                    // i18n: below the buttons that choose one of the device's four profiles
+                    text: @tr("Changes to the device's settings are also stored in the active profile.");
+                    font-size: 12px;
+                    color: Theme.text-dim;
+                    wrap: word-wrap;
+                }
+
                 if Octo.profile-modified: Notice {
                     // i18n: {} is the number of a profile, 1 to 4
-                    text: @tr("The device's settings differ from what is stored as profile {}. Switching to another profile discards the difference unless it is saved into a profile first.", Octo.active-profile);
+                    text: @tr("The device's settings differ from what is stored as profile {}, so changes are not stored in it. Switching to another profile discards the difference unless it is saved into a profile first.", Octo.active-profile);
                 }
             }
         }

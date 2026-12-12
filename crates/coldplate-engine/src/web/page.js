@@ -1323,10 +1323,12 @@ function profilesPage() {
   return [
     panel(
       tr("Profile Selection"),
+      // i18n: below the buttons that choose one of the device's four profiles
+      h("div", { class: "small dim" }, tr("Changes to the device's settings are also stored in the active profile.")),
       topic.modified
         ? note(
             trf(
-              "The device's settings differ from what is stored as profile {}. Switching to another profile discards the difference unless it is saved into a profile first.",
+              "The device's settings differ from what is stored as profile {}, so changes are not stored in it. Switching to another profile discards the difference unless it is saved into a profile first.",
               topic.active,
             ),
           )
