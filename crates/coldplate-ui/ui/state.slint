@@ -414,6 +414,7 @@ export global App {
     in property <[string]> setup-sources;
     in property <int> setup-session;
     callback read-setup();
+    callback add-quadro-page(string);
     callback edit-setup(fan: int, field: string, value: int);
     callback calibrate-setup(input: int, value: int);
     callback save-setup-file();

@@ -444,6 +444,10 @@ msgstr ""
 msgid "Add Data to Chart"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Add Overview Page"
+msgstr ""
+
 #. a screen reader's name for the round + above the blocks, which shows the kinds of blocks to add
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Add a Block"
@@ -514,6 +518,10 @@ msgstr ""
 msgid "Add a control"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Add a page with this QUADRO’s temperatures, flow and fans. Your other pages stay as they are."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Add an E-Mail Account"
 msgstr ""
@@ -534,6 +542,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Add an MQTT Account"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Add an OCTO Overview Page"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -567,10 +579,6 @@ msgstr ""
 #. printed by coldplatectl homeassistant status; {0} is a list of network addresses
 #: crates/coldplatectl/src/homeassistant.rs
 msgid "Addresses: {0}"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Adds the device's starting page at the end of the list of overview pages and keeps the pages that are there. A device Coldplate has seen before need not be plugged in."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -686,6 +694,10 @@ msgstr ""
 msgid "Alt"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "An OCTO Coldplate has seen before can be unplugged. For a QUADRO, choose Add Overview Page on its System page."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller.rs
 msgid "An OCTO is plugged in but sends no status reports. Coldplate sends it nothing until it does."
 msgstr ""
@@ -789,10 +801,6 @@ msgstr ""
 #. where a value is used, in a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "An overview page"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/pages.rs
-msgid "An overview page can be generated once a device is connected."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
@@ -1556,6 +1564,10 @@ msgstr ""
 msgid "Choose a controller for fan {0}."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/pages.rs
+msgid "Choose a fan speed from an OCTO or QUADRO for the fan element."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Choose a global profile with at most one OCTO profile and no button or profile actions."
 msgstr ""
@@ -2117,6 +2129,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Confirm Changes"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/pages.rs
+msgid "Connect an OCTO first. For a QUADRO, add an overview page from its System page."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -3168,6 +3184,7 @@ msgstr ""
 #. what a fan output is called while it has no name
 #. a row on a controller's page; {0} is the number of the fan
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -4809,10 +4826,6 @@ msgstr ""
 msgid "Make the Curve"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Make the Starting Page for the Device Again"
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Makes an input value from 0 to 2 in the automation, starting at 1, and links the output scale to it. It can then be set from overview pages and the tray."
 msgstr ""
@@ -5931,6 +5944,7 @@ msgid "Outputs"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 msgid "Overview Pages"
 msgstr ""
@@ -8476,10 +8490,6 @@ msgstr ""
 msgid "The fallback value is used while the value cannot be read: at the start, and after it has been missing for the fallback time. At 0 s it is always used. Choose it on purpose: a fallback of 100 makes \"greater than 60\" hold and \"less than 30\" fail."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/pages.rs
-msgid "The fan element shows a fan's speed; choose a fan's speed for it."
-msgstr ""
-
 #. {0} is what the system said went wrong
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "The file cannot be written: {0}. A folder that is not there is not made; the export is tried again at its next time."
@@ -10160,6 +10170,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/quadro.rs
 msgid "Wait for live readings from this QUADRO and try again."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/pages.rs
+msgid "Wait for readings from this QUADRO before adding an overview page."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs

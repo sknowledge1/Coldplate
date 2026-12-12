@@ -1173,6 +1173,22 @@ export component OtherDevicePage inherits Rectangle {
 
         if root.showing && root.device.quadro: QuadroSetup { }
 
+        if root.showing && root.device.quadro && App.other-view == DeviceView.details: Panel {
+            title: @tr("Overview Pages");
+            HorizontalLayout {
+                spacing: 12px;
+                Label {
+                    horizontal-stretch: 1;
+                    text: @tr("Add a page with this QUADRO’s temperatures, flow and fans. Your other pages stay as they are.");
+                }
+                Button {
+                    text: @tr("Add Overview Page");
+                    enabled: !App.saving-setup && App.setup-review == "";
+                    clicked => { App.add-quadro-page(root.device.serial); }
+                }
+            }
+        }
+
         if App.other-view == DeviceView.details: Panel {
             title: @tr("Helping to Get It Supported");
             Label {

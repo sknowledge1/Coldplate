@@ -68,7 +68,7 @@ Everything else: the [user guide](docs/user-guide.md).
 | Device | What Coldplate does |
 |---|---|
 | **OCTO** | Fan and pump control, in the window and from the command line |
-| QUADRO | Live readings, fan control, sensor calibration, channel names and settings backups for each QUADRO in the window. Writes still need a hardware test. |
+| QUADRO | An overview page, live readings, fan control, sensor calibration, channel names and settings backups for each QUADRO in the window. Writes still need a hardware test. |
 | high flow NEXT, farbwerk 360 | Settings from the command line, built from [other projects' work](CREDITS.md) |
 | D5 NEXT | Readings and settings from the command line, only read |
 | aquaero 5 and 6 | PWM or DC per output from the command line; its direct speed command changed no output on firmware 2104. Its own temperatures, flows and fans show in the window. |
@@ -111,8 +111,8 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 </details>
 
-Then open Coldplate from the application menu: your device appears on the
-left, with a starter page.
+Then open Coldplate from the application menu. Select your device on the
+left. OCTO and QUADRO have [starting pages](docs/page-editing.md#the-devices-starting-page).
 
 **Updates:** the AppImage updates itself after a click; the Flatpak only
 says a new version is out. See [Updates](docs/user-guide.md#updates).

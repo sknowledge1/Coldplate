@@ -1,4 +1,7 @@
+use std::collections::BTreeSet;
+
 use coldplate_ipc::i18n::{tr, tr_static};
+use coldplate_proto::quadro;
 use serde::{Deserialize, Serialize};
 
 use super::drawing::{Align, Compare, Condition, DEPTH, Kind, Motion, Node, Paint, Part, Track};
@@ -770,15 +773,22 @@ pub struct PagesFile {
     #[serde(default)]
     pub version: u32,
     pub pages: Vec<PageDef>,
+    #[serde(
+        default,
+        rename = "quadro-starters",
+        skip_serializing_if = "BTreeSet::is_empty"
+    )]
+    pub quadro_starters: BTreeSet<String>,
 }
 
 impl PagesFile {
     pub const VERSION: u32 = 1;
 
-    pub fn new(pages: Vec<PageDef>) -> Self {
+    pub fn new(pages: Vec<PageDef>, quadro_starters: BTreeSet<String>) -> Self {
         Self {
             version: Self::VERSION,
             pages,
+            quadro_starters,
         }
     }
 
@@ -926,6 +936,65 @@ pub fn alarm_tile() -> Node {
         ],
         ..Node::default()
     }
+}
+
+pub fn starter_quadro(prefix: &str) -> Vec<Element> {
+    let mut elements = Vec::new();
+    let mut tile = |place, key: &str, look: ValueLook| {
+        elements.push(Element::new(
+            place,
+            &format!("{prefix}{key}"),
+            Look::Value(look),
+        ));
+    };
+    let colours = [SERIES[0], SERIES[5], SERIES[1], SERIES[2]];
+    for input in quadro::TemperatureSensor::all() {
+        tile(
+            (10.0 + input.index() as f32 * 200.0, 10.0, 190.0, 85.0),
+            &format!("temp{}", input.number()),
+            ValueLook {
+                colour: colours[input.index()],
+                size: 28.0,
+                ..ValueLook::default()
+            },
+        );
+    }
+    let flow = SERIES[0];
+    tile(
+        (10.0, 105.0, 390.0, 135.0),
+        "flow1",
+        ValueLook {
+            style: Style::Chart,
+            size: 16.0,
+            range: ChartRange::Auto,
+            line: flow,
+            area: [flow.faded(0.08), flow.faded(0.45)],
+            x_labels: true,
+            ..ValueLook::default()
+        },
+    );
+    for (left, key) in [(410.0, "supply"), (610.0, "profile")] {
+        tile(
+            (left, 105.0, 190.0, 135.0),
+            key,
+            ValueLook {
+                size: 30.0,
+                ..ValueLook::default()
+            },
+        );
+    }
+    for fan in quadro::Fan::all() {
+        let x = 10.0 + 400.0 * (fan.index() % 2) as f32;
+        let y = 250.0 + 175.0 * (fan.index() / 2) as f32;
+        elements.push(Element::new(
+            (x, y, 390.0, 165.0),
+            &format!("{prefix}fan{}/speed", fan.number()),
+            Look::Fan {
+                colour: colours[fan.index()],
+            },
+        ));
+    }
+    elements
 }
 
 pub fn starter_octo(left: f32, top: f32) -> Vec<Element> {

@@ -1,14 +1,15 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use coldplate_engine::config::Config;
+use coldplate_engine::readings::Source as DeviceSource;
 use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc_static, trf};
 use coldplate_ipc::values::{FanValue, Source, ValueInfo};
 use coldplate_ipc::{ControlKind, InputControl, PageValues, Request};
-use coldplate_proto::octo::Setting;
+use coldplate_proto::{octo::Setting, quadro};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 mod looks;
@@ -24,7 +25,8 @@ use crate::pages::drawing::{
 };
 use crate::pages::model::{
     ChartRange, ControlFace, DIAL_SWEEP, Element, Exchange, Handle, Look, NameLook, NumberLook,
-    PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_octo, whole_degrees,
+    PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_octo, starter_quadro,
+    whole_degrees,
 };
 use crate::pages::palette::Colour;
 use crate::pages::render::{self, Shown};
@@ -38,6 +40,23 @@ pub(super) use edit::connect as connect_editing;
 const FAN_MARGINS: (f32, f32) = (150.0, 54.0);
 const FAN_SAMPLES: usize = 300;
 const NO_VALUE: &str = "- - -";
+
+fn quadro_value(value: &str) -> Option<(&str, &str)> {
+    let (device, key) = value.strip_prefix("host/quadro/")?.split_once('/')?;
+    if device.len() != 16 || !device.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some((&device[..6], key))
+}
+
+fn quadro_fan(value: &str) -> Option<(&str, quadro::Fan)> {
+    let (device, key) = quadro_value(value)?;
+    let number = key.strip_prefix("fan")?.strip_suffix("/speed")?;
+    if number.len() != 1 {
+        return None;
+    }
+    Some((device, quadro::Fan::from_number(number.parse().ok()?)?))
+}
 
 struct Nested {
     prims: Rc<VecModel<Prim>>,
@@ -64,6 +83,11 @@ pub(super) struct PagesState {
     read_at: Option<std::time::SystemTime>,
     pages: Vec<PageDef>,
     starter_pending: bool,
+    quadro_starters: BTreeSet<String>,
+    auto_quadro: bool,
+    check_quadros: bool,
+    requested_quadro: Option<usize>,
+    open_quadro: Option<DeviceSource>,
     newer_notice: Option<String>,
     starter_blocks: usize,
     unsaved: bool,
@@ -173,8 +197,10 @@ fn palette() -> Vec<Swatch> {
 }
 
 impl PagesState {
-    pub(super) fn install(pages: &Pages, path: Option<PathBuf>) -> Self {
-        let text = path.as_ref().and_then(|path| fs::read_to_string(path).ok());
+    pub(super) fn install(pages: &Pages, path: Option<PathBuf>, desktop: bool) -> Self {
+        let read = path.as_ref().map(fs::read_to_string).transpose();
+        let can_start = !desktop && !matches!(&read, Err(e) if e.kind() != io::ErrorKind::NotFound);
+        let text = read.ok().flatten();
         let parsed = text.as_deref().map(PagesFile::parse);
         let newer_notice = path
             .as_deref()
@@ -204,20 +230,27 @@ impl PagesState {
                 ),
             })
         });
-        let stored = parsed
-            .and_then(Result::ok)
-            .map(|file| file.pages)
-            .filter(|pages| !pages.is_empty());
-        let starter_pending = !unreadable && stored.is_none();
+        let stored = parsed.and_then(Result::ok).unwrap_or_default();
+        let can_start = can_start && newer_notice.is_none();
+        let starter_pending = can_start && stored.pages.is_empty();
         let read_at = path
             .as_ref()
             .and_then(|path| fs::metadata(path).and_then(|file| file.modified()).ok());
         let state = Self {
             path,
             read_at,
-            // i18n: the name the first overview page starts out with
-            pages: stored.unwrap_or_else(|| vec![PageDef::new(&tr("Page"), Vec::new())]),
+            pages: if stored.pages.is_empty() {
+                // i18n: the name the first overview page starts out with
+                vec![PageDef::new(&tr("Page"), Vec::new())]
+            } else {
+                stored.pages
+            },
             starter_pending,
+            quadro_starters: stored.quadro_starters,
+            auto_quadro: can_start,
+            check_quadros: false,
+            open_quadro: None,
+            requested_quadro: None,
             newer_notice,
             starter_blocks: 1,
             unsaved: false,
@@ -246,6 +279,15 @@ impl PagesState {
         self.pages.iter().position(|page| page.autoload)
     }
 
+    fn current_on_disk(&self) -> bool {
+        self.path.as_ref().is_none_or(|path| {
+            match fs::metadata(path).and_then(|file| file.modified()) {
+                Ok(written) => Some(written) == self.read_at,
+                Err(e) => self.read_at.is_none() && e.kind() == io::ErrorKind::NotFound,
+            }
+        })
+    }
+
     fn save(&mut self) -> io::Result<()> {
         self.unsaved = false;
         let Some(path) = &self.path else {
@@ -260,7 +302,7 @@ impl PagesState {
         if fs::read_to_string(path).is_ok_and(|text| PagesFile::is_newer(&text)) {
             Config::keep_newer_file(path)?;
         }
-        let file = PagesFile::new(self.pages.clone());
+        let file = PagesFile::new(self.pages.clone(), self.quadro_starters.clone());
         let temporary = path.with_extension("json.tmp");
         fs::write(&temporary, serde_json::to_string_pretty(&file)?)?;
         fs::rename(temporary, path)?;
@@ -1558,24 +1600,161 @@ impl Controller {
         self.push_starter_page();
     }
 
+    pub fn open_quadro_overview(&mut self, place: usize) {
+        self.pages.requested_quadro = Some(place);
+    }
+
+    pub(super) fn resolve_quadro_overview(&mut self) {
+        if let Some(place) = self.pages.requested_quadro.take() {
+            self.pages.open_quadro = self
+                .seen
+                .iter()
+                .filter(|d| !d.supported)
+                .nth(place)
+                .and_then(|device| self.quadro_source(device));
+        }
+    }
+
+    pub(super) fn quadro_inventory_changed(&mut self) {
+        self.pages.check_quadros = true;
+    }
+
+    fn quadro_source(&self, device: &coldplate_ipc::SeenDevice) -> Option<DeviceSource> {
+        if device.product != quadro::USB_PRODUCT_ID
+            || device.serial.is_empty()
+            || device.unreachable
+            || !device.reading.is_empty()
+            || self
+                .seen
+                .iter()
+                .filter(|d| d.product == device.product && d.serial == device.serial)
+                .count()
+                != 1
+        {
+            return None;
+        }
+        Some(DeviceSource::quadro(&device.serial))
+    }
+
+    fn quadro_live(&self, source: &DeviceSource) -> bool {
+        self.reading_raw(&format!("host/{}firmware", source.prefix))
+            .is_some_and(|value| value > 0.0)
+    }
+
+    fn append_quadro_page(&mut self, source: &DeviceSource) {
+        let elements = starter_quadro(&format!("host/{}", source.prefix));
+        self.append_starter(&source.name, elements);
+        self.pages.quadro_starters.insert(source.prefix.clone());
+    }
+
+    fn quadro_page(&self, source: &DeviceSource) -> Option<usize> {
+        let prefix = format!("host/{}", source.prefix);
+        self.pages
+            .pages
+            .iter()
+            .enumerate()
+            .rev()
+            .map(|(index, page)| {
+                let count = page
+                    .elements
+                    .iter()
+                    .filter(|e| e.value.starts_with(&prefix))
+                    .count();
+                (index, count)
+            })
+            .max_by_key(|&(_, count)| count)
+            .filter(|&(_, count)| count > 0)
+            .map(|(index, _)| index)
+    }
+
+    pub(super) fn check_quadro_pages(&mut self) {
+        if !std::mem::take(&mut self.pages.check_quadros) || !self.pages.auto_quadro {
+            return;
+        }
+        let mut added = false;
+        for index in 0..self.seen.len() {
+            let Some(source) = self.quadro_source(&self.seen[index]) else {
+                continue;
+            };
+            if !self.pages.quadro_starters.contains(&source.prefix) {
+                if !self.quadro_live(&source) {
+                    self.pages.check_quadros = true;
+                    continue;
+                }
+                if !added && !self.pages.current_on_disk() {
+                    return;
+                }
+                let speeds = quadro::Fan::all()
+                    .map(|fan| format!("host/{}fan{}/speed", source.prefix, fan.number()))
+                    .collect::<Vec<_>>();
+                if self.pages.pages.iter().any(|page| {
+                    speeds.iter().all(|speed| {
+                        page.elements
+                            .iter()
+                            .any(|e| &e.value == speed && matches!(e.look, Look::Fan { .. }))
+                    })
+                }) {
+                    self.pages.quadro_starters.insert(source.prefix);
+                } else {
+                    self.append_quadro_page(&source);
+                }
+                added = true;
+            }
+        }
+        if added {
+            self.save_pages();
+            self.refresh_pages();
+        }
+        if let Some(source) = self.pages.open_quadro.take()
+            && let Some(window) = self.window.upgrade()
+            && window.get_page() == crate::Page::Overview
+        {
+            if let Some(index) = self.quadro_page(&source) {
+                self.show_page(index as i32);
+            } else if self.pages.check_quadros && !self.quadro_live(&source) {
+                self.pages.open_quadro = Some(source);
+            }
+        }
+    }
+
+    pub(super) fn add_quadro_page(&mut self, serial: &str) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<crate::App>();
+        if !app.get_service_connected()
+            || app.get_saving_setup()
+            || !app.get_setup_review().is_empty()
+        {
+            return;
+        }
+        let Some(source) = self
+            .seen
+            .iter()
+            .filter(|d| !d.supported)
+            .nth(app.get_other_selected() as usize)
+            .filter(|d| d.serial == serial)
+            .and_then(|device| self.quadro_source(device))
+            .filter(|source| self.quadro_live(source))
+        else {
+            self.problem(&tr(
+                "Wait for readings from this QUADRO before adding an overview page.",
+            ));
+            return;
+        };
+        self.append_quadro_page(&source);
+        self.save_pages();
+        window.set_page(crate::Page::Overview);
+        self.show_page(self.pages.pages.len() as i32 - 1);
+    }
+
     fn push_starter_page(&mut self) {
         let mut elements = Vec::new();
         for block in 0..self.pages.starter_blocks {
             let (column, row) = ((block % 2) as f32, (block / 2) as f32);
             elements.extend(starter_octo(1670.0 * column, 890.0 * row));
         }
-        let device = self.device_name();
-        let name = (1..)
-            .map(|number| {
-                if number == 1 {
-                    device.clone()
-                } else {
-                    format!("{device} {number}")
-                }
-            })
-            .find(|name| self.pages.pages.iter().all(|page| &page.name != name))
-            .expect("there is always an unused number");
-        self.pages.pages.push(PageDef::new(&name, elements));
+        self.append_starter(&self.device_name(), elements);
         let index = self.pages.pages.len() - 1;
         if let Some(window) = self.window.upgrade() {
             window.global::<Pages>().set_current(index as i32);
@@ -1585,10 +1764,24 @@ impl Controller {
         self.save_pages();
     }
 
+    fn append_starter(&mut self, device: &str, elements: Vec<Element>) {
+        let name = (1..)
+            .map(|number| {
+                if number == 1 {
+                    device.to_owned()
+                } else {
+                    format!("{device} {number}")
+                }
+            })
+            .find(|name| self.pages.pages.iter().all(|page| &page.name != name))
+            .expect("there is always an unused number");
+        self.pages.pages.push(PageDef::new(&name, elements));
+    }
+
     pub(super) fn add_starter_page(&mut self) {
         if self.device.is_none() && self.play.ui.known_device.is_empty() {
             self.problem(&tr(
-                "An overview page can be generated once a device is connected.",
+                "Connect an OCTO first. For a QUADRO, add an overview page from its System page.",
             ));
             return;
         }
@@ -1688,6 +1881,17 @@ impl Controller {
         self.refresh_pages();
     }
 
+    fn fan_source(&self, value: &str) -> bool {
+        match Source::parse(value, &self.host_sensors, &self.host_sources) {
+            Some(Source::Fan(_, FanValue::Speed)) => true,
+            Some(Source::Host(index)) => {
+                quadro_fan(value).is_some()
+                    && self.host_sensors[index].unit == coldplate_ipc::Unit::Rpm
+            }
+            _ => false,
+        }
+    }
+
     pub(super) fn add_element(&mut self, kind: i32, value: &str) {
         const COLOURS: [Colour; 8] = crate::pages::model::SERIES;
         let current = self.current_page();
@@ -1696,14 +1900,9 @@ impl Controller {
         let Some(mut element) = new_element(kind, value, colour) else {
             return;
         };
-        if matches!(element.look, Look::Fan { .. })
-            && !matches!(
-                Source::parse(value, &self.host_sensors, &self.host_sources),
-                Some(Source::Fan(_, FanValue::Speed))
-            )
-        {
+        if matches!(element.look, Look::Fan { .. }) && !self.fan_source(value) {
             self.problem(&tr(
-                "The fan element shows a fan's speed; choose a fan's speed for it.",
+                "Choose a fan speed from an OCTO or QUADRO for the fan element.",
             ));
             return;
         }
@@ -1978,10 +2177,16 @@ impl Controller {
         let Some(&index) = self.pages.selection.last() else {
             return;
         };
-        let Some(element) = self.pages.pages[current].elements.get_mut(index) else {
+        let Some(element) = self.pages.pages[current].elements.get(index) else {
             return;
         };
-        element.value = id.to_string();
+        if matches!(element.look, Look::Fan { .. }) && !self.fan_source(id) {
+            self.problem(&tr(
+                "Choose a fan speed from an OCTO or QUADRO for the fan element.",
+            ));
+            return;
+        }
+        self.pages.pages[current].elements[index].value = id.to_string();
         if let Some(window) = self.pages_global() {
             window.global::<Pages>().set_picking(false);
         }
@@ -2131,8 +2336,7 @@ impl Controller {
         let Some(stored) = fs::read_to_string(&path)
             .ok()
             .and_then(|text| PagesFile::parse(&text).ok())
-            .map(|file| file.pages)
-            .filter(|pages| !pages.is_empty())
+            .filter(|file| !file.pages.is_empty())
         else {
             return;
         };
@@ -2141,7 +2345,8 @@ impl Controller {
             .pages
             .get(self.current_page())
             .map(|page| page.name.clone());
-        self.pages.pages = stored;
+        self.pages.pages = stored.pages;
+        self.pages.quadro_starters = stored.quadro_starters;
         self.pages.selection.clear();
         let index = looked_at
             .and_then(|name| self.pages.pages.iter().position(|page| page.name == name))
@@ -2177,8 +2382,12 @@ impl Controller {
                 .iter()
                 .map(|prim| self.pages.prim_row(prim))
                 .collect();
-            let nested = &self.pages.nested[index];
-            sync(&nested.prims, prims);
+            let nested = &mut self.pages.nested[index];
+            if !matches!(drawn.row.kind, 1 | 3) {
+                sync(&nested.prims, prims);
+            } else if nested.prims.iter().ne(prims.iter().cloned()) {
+                nested.prims = Rc::new(VecModel::from(prims));
+            }
             sync(&nested.y_ticks, drawn.y_ticks);
             sync(&nested.x_ticks, drawn.x_ticks);
             sync(&nested.ring, drawn.ring);
@@ -2409,7 +2618,11 @@ impl Controller {
                 ));
             }
             Look::Value(look) => {
-                let title = look.title.as_deref().unwrap_or(name);
+                let short = quadro_value(&element.value).map(|(device, key)| {
+                    let label = info.map_or(key, |info| info.name.as_str());
+                    format!("{label} · {device}")
+                });
+                let title = look.title.as_deref().or(short.as_deref()).unwrap_or(name);
                 let text = number(look.decimals);
                 let visible = (usize::from(look.minutes.max(1)) * 60).min(super::HISTORY_LEN);
                 let marked = look.style == Style::Gauge && look.marker;
@@ -2626,7 +2839,14 @@ impl Controller {
             scale = f64::from(settings.get(Setting::ChartMaximumSpeed(fan))).max(1.0);
         }
         row.kind = 3;
-        let title = info.map_or(element.value.as_str(), |info| info.title.as_str());
+        let quadro = quadro_fan(&element.value);
+        let label = quadro.map(|(device, fan)| {
+            let fan = trf("Fan {0}", &[&fan.number()]);
+            format!("{fan} · {device}")
+        });
+        let title = label
+            .as_deref()
+            .unwrap_or_else(|| info.map_or(element.value.as_str(), |info| info.title.as_str()));
         let value = info.map_or_else(|| NO_VALUE.to_string(), |info| info.text(reading));
         row.title = title.into();
         row.colour = color(colour);
@@ -2652,23 +2872,36 @@ impl Controller {
             row.pan_max = chart.pan_max;
         }
         let mut sides = [String::new(), String::new(), String::new()];
-        if let Some(Source::Fan(fan, _)) = source {
+        let prefix = match source {
+            Some(Source::Fan(fan, _)) => Some(format!("octo/fan{}", fan.number())),
+            _ if quadro.is_some() => element.value.strip_suffix("/speed").map(str::to_owned),
+            _ => None,
+        };
+        let mut output = None;
+        if let Some(prefix) = prefix {
             for (side, key) in sides.iter_mut().zip(["current", "voltage", "power"]) {
-                let id = format!("octo/fan{}/{key}", fan.number());
+                let id = format!("{prefix}/{key}");
                 if let Some(info) = self.catalogue.iter().find(|info| info.id == id) {
                     *side = info.text(self.reading(&id));
+                } else if quadro.is_some() {
+                    *side = NO_VALUE.to_owned();
                 }
             }
-            let output = self.reading(&format!("octo/fan{}/output", fan.number()));
+            output = self.reading(&format!("{prefix}/output"));
             row.fraction = output.map_or(0.0, |percent| (percent / 100.0) as f32);
         }
+        let percent = if output.is_none() && quadro.is_some() {
+            NO_VALUE.to_owned()
+        } else {
+            format!("{:.0} %", row.fraction * 100.0)
+        };
         drawn.prims = render::fan_words(
             (element.w, element.h),
             title,
             &value,
             scale as f32,
             [&sides[0], &sides[1], &sides[2]],
-            &format!("{:.0} %", row.fraction * 100.0),
+            &percent,
             colour,
         );
     }

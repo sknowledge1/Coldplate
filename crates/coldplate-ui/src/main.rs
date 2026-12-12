@@ -88,7 +88,7 @@ struct Cli {
         long,
         value_name = "N",
         value_parser = clap::value_parser!(u8).range(1..),
-        help = "Select device N for --page other-device, fans, sensors or system. In the demo 1 is LEAKSHIELD, 2 is aquaero and 3 is QUADRO"
+        help = "Select device N for --page other-device, overview, fans, sensors, names or system. In the demo 1 is LEAKSHIELD, 2 is aquaero and 3 is QUADRO"
     )]
     other: Option<u8>,
     #[arg(
@@ -980,7 +980,16 @@ fn main() -> Result<(), slint::PlatformError> {
                 .borrow_mut()
                 .open_other_device_when_seen(place, view);
         }
-        Some(StartPage::Overview) => window.set_page(Page::Overview),
+        Some(StartPage::Overview) => {
+            window.set_page(Page::Overview);
+            if let Some(place) = cli.other
+                && cli.desktop.is_none()
+            {
+                controller
+                    .borrow_mut()
+                    .open_quadro_overview(usize::from(place) - 1);
+            }
+        }
         Some(StartPage::QuickView) => window.set_page(Page::QuickView),
         Some(StartPage::Analyze) => window.set_page(Page::AnalyzeData),
         Some(StartPage::LogSettings) => window.set_page(Page::LogSettings),

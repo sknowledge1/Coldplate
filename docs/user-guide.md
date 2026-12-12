@@ -45,7 +45,7 @@ For the OCTO. What each setting does on the device is measured in
 
 | Part | What Coldplate does |
 |---|---|
-| Overview pages | Values (headline, text, bar, chart, gauge), saved log charts, input controls, images, texts and shapes. Each element has settings and can be duplicated, restacked, exported and imported. A first start gets a starter page. Page files (`.page`) are imported, layout code included. |
+| Overview pages | Values (headline, text, bar, chart, gauge), saved log charts, input controls, images, texts and shapes. Each element has settings and can be duplicated, restacked, exported and imported. See [starting pages for OCTO and QUADRO](page-editing.md#the-devices-starting-page). Page files (`.page`) are imported, layout code included. |
 | Desktop mode | The monitor symbol shows a page on the desktop behind other windows: kept there on KDE Plasma, a frameless window elsewhere. |
 | Quick view | Every value at a glance. |
 | QUADRO and aquaero | Expand a QUADRO for Sensors, Fans, Names and System. An aquaero has Sensors, Outputs and Device Details. A short code tells several QUADROs apart. Find the same codes under “This computer”. Each family has a switch under Service → Hardware Monitoring. The kernel driver’s readings appear separately under Mainboard. |
