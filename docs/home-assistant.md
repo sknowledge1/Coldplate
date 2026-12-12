@@ -1,9 +1,9 @@
 # Home Assistant's API
 
 The service answers Home Assistant on the web page's port. Version 1
-only reads: no route changes a setting, a profile or a value. The
-integration lives in its own repository, Coldplate_HA, and is coming.
-This file is the contract both sides keep.
+only reads. No route changes a setting, a profile or a value. The
+[integration](https://github.com/sknowledge1/Coldplate_HA) and the
+service share this contract.
 
 Keep the MQTT output action for events. Use the integration for readings.
 
@@ -21,7 +21,7 @@ Keep the MQTT output action for events. Use the integration for readings.
 | Per computer | kept in `accounts.json` under `home-assistant`, by the computer's mark. Another computer that reads the same folder has its own entry, off until switched on there. Without a mark it cannot be switched on |
 | Not kept | when Home Assistant was last heard, and from where. The window shows both; the event log, exports and `accounts.json` never hold them |
 | The event log | one line each for on, off and a new key |
-| The listener | one for the page and the API, on the page's port, IPv4. It runs while either switch is on. Flipping one switch does not restart it |
+| The listener | The page and the API share a port while either is on. See [Who is near](#who-is-near) |
 | Firewall | the page's line and "Open the Port" serve either switch. `coldplatectl homeassistant status` says the firewall was not checked |
 | Safe mode | leaves the switch alone: version 1 has nothing that acts |
 | The demo | `coldplate --demo` serves the API for its made-up OCTO on port 3194, with the mark `00000000` |
@@ -81,6 +81,7 @@ answers 404 or nothing.
 
 | Point | How |
 |---|---|
+| Listening | One socket per address, checked every 5 s. Always 127.0.0.1, plus private and link-local IPv4 on Ethernet-type interfaces. The page or the switch for other private networks includes those addresses on other interfaces too |
 | Own interfaces | IPv4 addresses and netmasks from `getifaddrs`, read at each new API connection. `/sys/class/net/<if>/type` reads `1`, and the flags hold neither point-to-point nor no-ARP. WireGuard, tun and PPP do not count |
 | Nothing readable | only loopback passes |
 | The page | keeps its own rule: loopback, private and link-local |
@@ -165,12 +166,12 @@ No serial number, path or host name travels.
 
 | Field | Holds |
 |---|---|
-| `id` | the value's ID, as `coldplatectl values` names it |
+| `id` | the ID from `coldplatectl values`, or a flag below that only the API carries |
 | `device` | the device ID; absent on the computer's values |
-| `unit` | a unit name below. Absent on the kinds `alarm`, `profile` and `global-profile`. Any other value without a unit, such as torque, does not travel |
+| `unit` | a unit name below. Absent on flags, alarms and profiles. Any other value without a unit, such as torque, does not travel |
 | `name` | only what the owner typed: names of sensors, flow, fans, software and virtual sensors, inputs |
 | `fan`, `pump` | the fan's number, and whether it is a pump |
-| `shown` | enabled at first: `octo/alarm`, the profiles; a sensor once it has read; flow once it read above 0 or its alarm is on; a fan's speed and output once its speed read above 0, or on a pump |
+| `shown` | enabled at first: `octo/alarm`, each enabled alarm, the profiles; a sensor once it has read; flow once it read above 0 or its alarm is on; a fan's speed and output once its speed read above 0, or on a pump |
 | `extra` | every other value, registered disabled |
 | Kept | the device's part stays while the device is away. Its state then reads `connected:false` with nulls |
 
@@ -179,6 +180,9 @@ No serial number, path or host name travels.
 | `temperature` | `octo/sensorN` |
 | `flow`, `speed`, `output`, `voltage`, `current`, `power` | the device's flow and fan values |
 | `alarm` | `octo/alarm`: 0, 1 after an alarm, 2 during one |
+| `alarm` flags | `octo/alarms/fanN`, `octo/alarms/sensorN`, `octo/alarms/flow` while enabled. True while raised |
+| `stalled`, `boosting` | `octo/fanN/stalled` means no speed signal. It does not prove a stall. `octo/fanN/boosting` means start boost. Both are flags |
+| `temperature-difference` | a virtual sensor that directly subtracts two temperatures in the same unit |
 | `profile` | `octo/profile` |
 | `global-profile` | `host/coldplate/global-profile`; -1 is none |
 | `value` | everything else; the unit tells |
@@ -206,7 +210,7 @@ hour day millibar bar times
 | `time` | the last sample's time, in Unix seconds |
 | `resting` | maintenance mode, safe mode, or the automation's profiles part not running |
 | `changed` | the window's notice of changed settings is up |
-| Values | numbers rounded to their decimals; `null` without a reading. Measurements are every kind but `alarm`, `profile` and `global-profile` |
+| Values | Numbers rounded to their decimals, flags as booleans, `null` without a reading. Flags, alarms and profiles are not measurements |
 
 ## Not protected
 
@@ -217,7 +221,7 @@ hour day millibar bar times
 | Traffic changed on its way | can block it, and delay a reading or an alarm by up to 45 s |
 | Connection slots | a device in the network can take them, with the same effect |
 | Tunnels | a VPN that emulates Ethernet, such as tap, or rewrites the source address, passes as local. So does any tunnel with private addresses once "Answer Home Assistant in other private networks too" is on. 100.64/10, as Tailscale uses, never passes |
-| A public address | the port shows as open from the internet. Such a peer is refused unread, but takes a slot until then |
+| A public address | Coldplate never listens on it. A proxy or router can still relay connections. Never forward the port or publish it through a proxy |
 | Home Assistant | whoever can log in there sees the values, also through its remote access. What it passes on, by its cloud link, a voice assistant or a database export, is its own |
 | The key in clear | Home Assistant and its backups hold it. So does `accounts.json`, and a synced documents folder carries it |
 | Outside the network | installing and updating the integration talks to GitHub. The API's own traffic does not leave the network |

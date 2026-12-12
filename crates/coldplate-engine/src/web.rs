@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read as _, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, TcpListener, TcpStream, UdpSocket};
+use std::os::fd::AsRawFd;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender, SyncSender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -46,7 +47,6 @@ const WRITE_WAIT: Duration = Duration::from_secs(10);
 const KEEP_ALIVE: Duration = Duration::from_secs(15);
 const ANSWER_WAIT: Duration = Duration::from_secs(10);
 const WRONG_PASSWORD_WAIT: Duration = Duration::from_millis(300);
-const RETRY: Duration = Duration::from_secs(5);
 const LOOK: Duration = Duration::from_secs(5);
 const SECURITY: &str = "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n";
 
@@ -597,9 +597,13 @@ impl Server {
             if self.stop.load(Ordering::Relaxed) {
                 return;
             }
-            let Ok(stream) = stream else {
-                thread::sleep(Duration::from_millis(100));
-                continue;
+            let stream = match stream {
+                Ok(stream) => stream,
+                Err(error) if error.kind() == io::ErrorKind::InvalidInput => return,
+                Err(_) => {
+                    thread::sleep(Duration::from_millis(100));
+                    continue;
+                }
             };
             if self.connections.fetch_add(1, Ordering::Relaxed) >= MOST_CONNECTIONS {
                 self.connections.fetch_sub(1, Ordering::Relaxed);
@@ -782,20 +786,59 @@ impl Server {
     }
 }
 
+struct Listener(Arc<TcpListener>);
+
+impl Drop for Listener {
+    fn drop(&mut self) {
+        // SAFETY: the Arc keeps the descriptor alive. On Linux shutdown wakes a blocked accept.
+        unsafe { libc::shutdown(self.0.as_raw_fd(), libc::SHUT_RDWR) };
+    }
+}
+
 struct Serving {
     port: u16,
     server: Arc<Server>,
+    listeners: BTreeMap<Ipv4Addr, Listener>,
+}
+
+impl Serving {
+    fn bind(&mut self, address: Ipv4Addr) -> io::Result<()> {
+        if let std::collections::btree_map::Entry::Vacant(slot) = self.listeners.entry(address) {
+            let socket = Arc::new(TcpListener::bind((address, self.port))?);
+            let listener = Listener(Arc::clone(&socket));
+            let server = Arc::clone(&self.server);
+            thread::Builder::new()
+                .name(THREAD.to_string())
+                .spawn(move || server.accept(&socket))?;
+            slot.insert(listener);
+        }
+        Ok(())
+    }
+
+    fn refresh(&mut self, own: &[near::Interface], wide: bool) -> Option<String> {
+        let mut addresses = vec![Ipv4Addr::LOCALHOST];
+        for interface in own {
+            let address = interface.address;
+            if (wide || interface.ethernet) && (address.is_private() || address.is_link_local()) {
+                addresses.push(address);
+            }
+        }
+        self.listeners
+            .retain(|address, _| addresses.contains(address));
+        let mut problem = None;
+        for address in addresses {
+            if let Err(error) = self.bind(address) {
+                problem.get_or_insert_with(|| format!("{address}: {error}"));
+            }
+        }
+        problem
+    }
 }
 
 impl Drop for Serving {
     fn drop(&mut self) {
         self.server.stop.store(true, Ordering::Relaxed);
         self.server.board.end();
-        // The listener's thread waits in accept until one more connection comes.
-        let _ = TcpStream::connect_timeout(
-            &(Ipv4Addr::LOCALHOST, self.port).into(),
-            Duration::from_millis(200),
-        );
     }
 }
 
@@ -806,9 +849,8 @@ pub struct Web {
     password: String,
     shown: (Vec<String>, Option<String>),
     near: (Vec<String>, bool),
-    next_try: Instant,
     next_look: Instant,
-    next_near: Instant,
+    wide: bool,
 }
 
 impl Web {
@@ -821,9 +863,8 @@ impl Web {
             password: String::new(),
             shown: (Vec::new(), None),
             near: (Vec::new(), false),
-            next_try: now,
             next_look: now,
-            next_near: now,
+            wide: false,
         }
     }
 
@@ -831,8 +872,7 @@ impl Web {
         Self::new(Arc::new(|_| false))
     }
 
-    fn start(&mut self, port: u16, snapshot: &[Event]) -> io::Result<()> {
-        let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))?;
+    fn start(&mut self, port: u16, snapshot: &[Event]) {
         let server = Arc::new(Server {
             board: Arc::clone(&self.board),
             hand: Arc::clone(&self.hand),
@@ -841,16 +881,11 @@ impl Web {
             peers: Mutex::new(HashMap::new()),
         });
         self.board.begin(snapshot);
-        let accepting = Arc::clone(&server);
-        let spawned = thread::Builder::new()
-            .name(THREAD.to_string())
-            .spawn(move || accepting.accept(&listener));
-        self.serving = Some(Serving { port, server });
-        if let Err(error) = spawned {
-            self.serving = None;
-            return Err(error);
-        }
-        Ok(())
+        self.serving = Some(Serving {
+            port,
+            server,
+            listeners: BTreeMap::new(),
+        });
     }
 
     pub fn follow(
@@ -861,25 +896,63 @@ impl Web {
         now: Instant,
         snapshot: impl FnOnce() -> Vec<Event>,
     ) -> Followed {
-        self.board
-            .set_switches(wanted.on && !password.is_empty(), api, now);
-        let (addresses, problem) = self.follow_page(wanted, password, api, now, snapshot);
-        if !api.on {
+        let page = wanted.on && !password.is_empty();
+        let on = page || (api.on && api.key.is_some());
+        let wide = page || api.other_networks;
+        self.board.set_switches(page, api, now);
+        if password != self.password {
+            self.password = password.to_string();
+            self.board.set_password(password);
+        }
+        if !on {
+            self.serving = None;
+            self.shown = (Vec::new(), None);
             self.near = (Vec::new(), false);
-            self.next_near = now;
-        } else if now >= self.next_near {
-            self.next_near = now + LOOK;
-            let own = near::interfaces();
-            self.near = (
-                near::own_addresses(&own, &lan_addresses()),
-                near::public(&own),
-            );
+        } else {
+            if self
+                .serving
+                .as_ref()
+                .is_none_or(|serving| serving.port != wanted.port)
+            {
+                self.serving = None;
+                self.start(wanted.port, &snapshot());
+                self.next_look = now;
+            }
+            if (now >= self.next_look || wide != self.wide)
+                && let Some(serving) = &mut self.serving
+            {
+                self.next_look = now + LOOK;
+                self.wide = wide;
+                let own = near::interfaces();
+                let problem = serving.refresh(&own, wide);
+                let public = near::public(&own);
+                let bound: Vec<_> = own
+                    .into_iter()
+                    .filter(|interface| serving.listeners.contains_key(&interface.address))
+                    .collect();
+                let lan = lan_addresses();
+                let addresses = near::own_addresses(&bound, &lan);
+                let page_addresses = lan
+                    .into_iter()
+                    .filter(|address| {
+                        address
+                            .parse::<Ipv4Addr>()
+                            .is_ok_and(|ip| serving.listeners.contains_key(&ip))
+                    })
+                    .collect();
+                self.shown = (page_addresses, problem);
+                self.near = (addresses, public);
+            }
         }
         Followed {
-            addresses,
-            problem,
-            api_addresses: self.near.0.clone(),
-            public: self.near.1,
+            addresses: self.shown.0.clone(),
+            problem: self.shown.1.clone(),
+            api_addresses: if api.on {
+                self.near.0.clone()
+            } else {
+                Vec::new()
+            },
+            public: api.on && self.near.1,
             heard: self.board.api_heard(),
         }
     }
@@ -894,47 +967,6 @@ impl Web {
 
     pub fn bye(&self) {
         self.board.api_end(true);
-    }
-
-    fn follow_page(
-        &mut self,
-        wanted: WebPage,
-        password: &str,
-        api: &ApiWanted,
-        now: Instant,
-        snapshot: impl FnOnce() -> Vec<Event>,
-    ) -> (Vec<String>, Option<String>) {
-        let on = (wanted.on && !password.is_empty()) || (api.on && api.key.is_some());
-        if self
-            .serving
-            .as_ref()
-            .is_some_and(|serving| !on || serving.port != wanted.port)
-        {
-            self.serving = None;
-            self.next_try = now;
-        }
-        if password != self.password {
-            self.password = password.to_string();
-            self.board.set_password(password);
-        }
-        if !on {
-            self.shown = (Vec::new(), None);
-            self.next_try = now;
-            return self.shown.clone();
-        }
-        if self.serving.is_none() && now >= self.next_try {
-            self.next_try = now + RETRY;
-            self.next_look = now;
-            self.shown.1 = self
-                .start(wanted.port, &snapshot())
-                .err()
-                .map(|error| error.to_string());
-        }
-        if self.serving.is_some() && now >= self.next_look {
-            self.next_look = now + LOOK;
-            self.shown.0 = lan_addresses();
-        }
-        self.shown.clone()
     }
 
     pub fn tell(&self, events: &[Event]) {

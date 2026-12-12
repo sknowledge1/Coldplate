@@ -45,7 +45,7 @@ count as part of their device.
 
 | Part | Tested |
 |---|---|
-| Home Assistant's API | With `coldplate --demo` only; not on real hardware with Home Assistant |
+| Home Assistant's API | Home Assistant 2026.12.2 paired with `coldplate --demo` and read its values. No real hardware |
 
 ## Updating this file
 

@@ -8564,6 +8564,12 @@ msgstr ""
 msgid "This computer"
 msgstr ""
 
+#. printed by coldplatectl homeassistant status
+#: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "This computer has a public address. Coldplate does not listen on it. Keep the port private and do not forward it on the router."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "This computer has no address in a home or office network right now."
 msgstr ""
@@ -8571,15 +8577,6 @@ msgstr ""
 #. why the Home Assistant group cannot be switched on
 #: crates/coldplate-engine/src/session/remote.rs
 msgid "This computer has no machine ID in /etc/machine-id, so Home Assistant cannot be switched on."
-msgstr ""
-
-#. printed by coldplatectl homeassistant status
-#: crates/coldplatectl/src/homeassistant.rs
-msgid "This computer holds a public IPv4 address. Make sure the port cannot be reached from the internet."
-msgstr ""
-
-#: crates/coldplate-ui/ui/app-pages.slint
-msgid "This computer holds a public internet address, so the port shows as open from the internet. Coldplate refuses such connections, but each one takes a place until then. Let the port in only from this network."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint

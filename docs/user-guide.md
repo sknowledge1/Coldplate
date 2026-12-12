@@ -290,12 +290,12 @@ open.
 | Part | How it works |
 |---|---|
 | Switching it on | "Answer Home Assistant in this network" in the Home Assistant group on the Remote page. Home Assistant can then read values, alarms and profiles, and change nothing. |
-| The integration | Coldplate's integration for Home Assistant is coming, in its own repository, Coldplate_HA. |
+| The integration | Install [Coldplate for Home Assistant](https://github.com/sknowledge1/Coldplate_HA). The web page can stay off. |
 | Pairing | "Copy the Pairing String" and paste it into the integration. "Show" shows it for a minute. The string holds the address, the port and the key. |
 | Who reaches it | Home Assistant on this computer, or in the network of its Ethernet or Wi-Fi. "Answer Home Assistant in other private networks too" also lets in other private addresses, as for the web page. |
 | Key | Coldplate makes it, one per computer. "New Key" makes another; pair again then. It is kept in clear in `accounts.json`. |
 | Last heard | The group shows when Home Assistant was last heard, and from where. Nothing else keeps it. |
-| Port and firewall | Those of the web page. The group warns when this computer holds a public address. |
+| Port and firewall | Shared with the web page. Coldplate never listens on a public address. Keep the firewall open only to your LAN. Never forward the port or put it behind a public proxy. |
 | No encryption | Plain HTTP: others in the network can read the values. Pair from the local network. What else is not protected: [Home Assistant's API](home-assistant.md#not-protected). |
 
 ## The Flatpak

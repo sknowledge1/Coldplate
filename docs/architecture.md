@@ -568,7 +568,7 @@ language to the service. See `docs/translating.md`.
 
 | Part | How |
 |---|---|
-| Server | `crates/coldplate-engine/src/web.rs`, on the standard library's sockets: a thread per connection, 32 at most. It runs while the page or Home Assistant is switched on, for both on one port |
+| Server | `crates/coldplate-engine/src/web.rs`, on the standard library's sockets: a thread per connection, 32 at most. The page and Home Assistant share a port. While either is on, one thread accepts per local IPv4 address. The limit holds across all addresses |
 | Home Assistant | `web/api.rs` and `web/near.rs` serve `/api…`. The contract is [home-assistant.md](home-assistant.md) |
 | Page | `web/page.html`, `page.css` and `page.js` beside it, built into the service and sent as they are. No build step, no script from elsewhere |
 | Fonts | the window's Noto Sans in two weights, cut down to Latin letters by `tools/web-fonts.py`: about 21 KB each. Other letters are drawn in the browser's font |
@@ -588,7 +588,7 @@ language to the service. See `docs/translating.md`.
 
 | Rule | How |
 |---|---|
-| Who may connect | loopback, private and link-local addresses; every other peer gets 403. The API's rule is narrower |
+| Who may connect | Only loopback, private and link-local IPv4 addresses. The [API](home-assistant.md#who-is-near) has a narrower rule |
 | Each switch | opens only its own routes. With the page off, its paths answer 404, whatever password is kept. With Home Assistant off, `/api…` answers 403 `switched-off` |
 | Password | 16 characters from `/dev/urandom`. It is never sent: it is the key of an HMAC-SHA256 over session, count, method, path and body. The header is `Authorization: Coldplate <session>.<count>.<signature>`. The Home Assistant key is refused here, and the password on `/api…` |
 | Replays | a session takes each count once, within the last 64. A wrong signature is answered after 300 ms. An unknown session is answered at once, and the page begins a new one |

@@ -216,7 +216,7 @@ fn lines(shown: Shown) -> Vec<String> {
     if shown.public {
         // i18n: printed by coldplatectl homeassistant status
         lines.push(tr(
-            "This computer holds a public IPv4 address. Make sure the port cannot be reached from the internet.",
+            "This computer has a public address. Coldplate does not listen on it. Keep the port private and do not forward it on the router.",
         ));
     }
     lines.extend(shown.problem);
