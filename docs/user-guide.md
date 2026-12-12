@@ -401,7 +401,8 @@ coldplatectl homeassistant status         # switches, address, port, last heard;
 | OCTO import on the System page | Review the backup and any warnings. Coldplate checks settings and names together. It keeps the second flow name. If the settings fail, no names are sent |
 | Changed OCTO names | Saved at once, including any pending settings. A settings change alone waits 3.8 seconds. With an older service, restart it after updating before importing, restoring or renaming |
 | An interrupted import or a save warning | Check both the settings and the names while the service is still running. Retry Save on the System page keeps the current values. It does not repeat the import. If only the settings changed, import again to finish the names |
-| `restore --apply` | Needs `--unknown-bytes` when the file differs in bytes Coldplate does not know, unless it is the device's own dump: an `input-01.bin` beside it, as `dump` saves it, holds the serial number the device reports. Also through the service |
+| `restore --apply` on OCTO, QUADRO, high flow NEXT and farbwerk 360 | Preview with `restore` first. Unexplained changes need `--unknown-bytes` unless the file is the device's own dump. This also applies through the service |
+| Matching a dump | Keep `input-01.bin` beside the settings file. The saved and live status reports must both be readable for that device, of equal length and with the same nonblank serial number |
 
 Changes take effect at once. `set`, `name` and `restore` also keep them
 across power loss unless `--no-save` is given. While the service runs, it
@@ -464,8 +465,9 @@ coldplatectl leakshield status|feed          # feed sends pump speed and flow
 
 | Device | Safety |
 |---|---|
-| QUADRO | Any output may drive a pump. So `set` and `restore` refuse a minimum, maximum or fallback power, a power preset or a curve point below 20 %, and switching off "hold minimum power", unless `--force` is given. The 20 % is a power, not a pump speed. `restore` keeps the device's aquabus address. `restore --apply` needs `--unknown-bytes` for bytes Coldplate does not know, unless the file is the device's own dump. |
-| high flow NEXT | Changing the signal output, a USB current above 500 mA, or an alarm that would be raised at once needs `--force`. So do `system.standby.without-aquabus=on`, and a change that leaves the flow alarm on while the device may watch it with the computer off. `restore --apply` needs `--unknown-bytes` for bytes Coldplate does not know, unless the file is the device's own dump. |
+| QUADRO | Any output may drive a pump. So `set` and `restore` refuse a minimum, maximum or fallback power, a power preset or a curve point below 20 %, and switching off "hold minimum power", unless `--force` is given. The 20 % is a power, not a pump speed. `restore` keeps the device's aquabus address. |
+| high flow NEXT | Changing the signal output, a USB current above 500 mA, or an alarm that would be raised at once needs `--force`. So do `system.standby.without-aquabus=on`, and a change that leaves the flow alarm on while the device may watch it with the computer off. |
+| farbwerk 360 | `restore` shows each changed temperature offset in °C. These offsets are known. Only the whole report can restore them |
 | D5 NEXT | It drives a pump, so Coldplate only reads it for now. |
 | aquaero | Switching an output to DC needs `--force`, since a pump or fan that needs PWM can stop. `speed` needs `--unrecorded`, since Coldplate has no recording of the command. Below 100 % it also needs `--force`: an output may drive a pump. |
 | LEAKSHIELD | Coldplate cannot check `feed` against the pump. Give the pump's real speed. A speed below 1000 rpm needs `--force`. |

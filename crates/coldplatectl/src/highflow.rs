@@ -10,10 +10,9 @@ use std::time::{Duration, Instant};
 use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::highflow::{HighFlow, SAVE_DELAY};
-use coldplate_i18n::{tr, trf, trn};
+use coldplate_i18n::{tr, trf};
 use coldplate_proto::highflow::{
-    Alarms, Difference, NameSlot, Names, STATUS_REPORT_ID, Setting, Settings, Status,
-    alarms_firing_at_once,
+    Alarms, Difference, NameSlot, Names, Setting, Settings, Status, alarms_firing_at_once,
 };
 use coldplate_proto::versions;
 
@@ -548,40 +547,19 @@ fn restore(file: &Path, flags: RestoreFlags) -> CommandResult {
     ));
     let mut own = true;
     if !unexplained.is_empty() {
-        let file_status = fs::read(file.with_file_name(STATUS_FILE)).ok();
-        let device_status = device.read_status_report(STATUS_TIMEOUT).ok();
         own = own_dump(
-            STATUS_REPORT_ID,
-            file_status.as_deref(),
-            device_status.as_deref(),
+            file,
+            || device.read_status_report(STATUS_TIMEOUT).ok(),
+            |report| Status::parse(report).ok().map(|s| s.serial),
         );
         if !own {
-            // i18n: coldplatectl highflow restore; {n} is a count of bytes. input-01.bin is a file name and stays as it is
-            let line = trn(
-                "Coldplate cannot tell that this file is this high flow NEXT's own dump: no \
-                 input-01.bin beside it holds the serial number the device reports. {n} byte \
-                 Coldplate does not know differs.",
-                "Coldplate cannot tell that this file is this high flow NEXT's own dump: no \
-                 input-01.bin beside it holds the serial number the device reports. {n} bytes \
-                 Coldplate does not know differ.",
-                unexplained.len(),
-                &[],
-            );
-            text.push_str(&wrapped(&line));
+            text.push_str(&crate::dump_warning());
         }
     }
     text.push_str(&address_warning(&differences));
     print(&text)?;
     if !flags.apply {
-        print(&format!(
-            "Nothing written. Add --apply to write these {count} differences.\n"
-        ))?;
-        if !own && !flags.unknown_bytes {
-            // i18n: coldplatectl restore without --apply, after the line that the file may not be the device's own dump. --apply and --unknown-bytes stay as they are
-            let line = tr("For these bytes, --apply needs --unknown-bytes too.");
-            print(&format!("{line}\n"))?;
-        }
-        return Ok(());
+        return crate::preview_restore(count, own, flags.unknown_bytes);
     }
     refuse_foreign_bytes(own, unexplained.len(), flags.unknown_bytes)?;
     check_risks(&mut device, &current, &wanted, flags.force)?;

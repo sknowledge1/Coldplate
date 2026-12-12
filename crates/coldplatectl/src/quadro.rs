@@ -7,10 +7,10 @@ use std::time::{Duration, Instant};
 use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::quadro::{Quadro, SAVE_DELAY};
-use coldplate_i18n::{tr, trf, trn};
+use coldplate_i18n::{tr, trf};
 use coldplate_proto::quadro::{
     Coolant, Difference, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, NameSlot, Names, PumpRisk,
-    STATUS_REPORT_ID, Setting, Settings, Status, pump_risk,
+    Setting, Settings, Status, pump_risk,
 };
 use coldplate_proto::versions;
 
@@ -651,40 +651,19 @@ fn restore(file: &Path, flags: RestoreFlags) -> CommandResult {
             wanted.as_report(),
             |_| None,
         ));
-        let file_status = fs::read(file.with_file_name(STATUS_FILE)).ok();
-        let device_status = device.read_status_report(STATUS_TIMEOUT).ok();
         own = own_dump(
-            STATUS_REPORT_ID,
-            file_status.as_deref(),
-            device_status.as_deref(),
+            file,
+            || device.read_status_report(STATUS_TIMEOUT).ok(),
+            |report| Status::parse(report).ok().map(|s| s.serial),
         );
         if !own {
-            // i18n: coldplatectl quadro restore; {n} is a count of bytes. input-01.bin is a file name and stays as it is
-            let line = trn(
-                "Coldplate cannot tell that this file is this QUADRO's own dump: no input-01.bin \
-                 beside it holds the serial number the device reports. {n} byte Coldplate does not \
-                 know differs.",
-                "Coldplate cannot tell that this file is this QUADRO's own dump: no input-01.bin \
-                 beside it holds the serial number the device reports. {n} bytes Coldplate does not \
-                 know differ.",
-                unexplained.len(),
-                &[],
-            );
-            writeln!(text, "{line}")?;
+            text.push_str(&crate::dump_warning());
         }
     }
     print(&text)?;
     let count = differences.len() + unexplained.len() + address;
     if !flags.apply {
-        print(&format!(
-            "Nothing written. Add --apply to write these {count} differences.\n"
-        ))?;
-        if !own && !flags.unknown_bytes {
-            // i18n: coldplatectl restore without --apply, after the line that the file may not be the device's own dump. --apply and --unknown-bytes stay as they are
-            let line = tr("For these bytes, --apply needs --unknown-bytes too.");
-            print(&format!("{line}\n"))?;
-        }
-        return Ok(());
+        return crate::preview_restore(count, own, flags.unknown_bytes);
     }
     refuse_out_of_range(&wanted, &current)?;
     refuse_foreign_bytes(own, unexplained.len(), flags.unknown_bytes)?;

@@ -1666,24 +1666,12 @@ fn own_octo_dump(
     if unknown == 0 {
         return (true, String::new());
     }
-    let file_status = fs::read(file.with_file_name(STATUS_FILE)).ok();
-    if own_dump(
-        STATUS_REPORT_ID,
-        file_status.as_deref(),
-        device_status().as_deref(),
-    ) {
+    if own_dump(file, device_status, |report| {
+        Status::parse(report).ok().map(|s| s.serial)
+    }) {
         return (true, String::new());
     }
-    // i18n: coldplatectl restore of an OCTO; {n} is a count of bytes. input-01.bin is a file name and stays as it is
-    let line = trn(
-        "Coldplate cannot tell that this file is this OCTO's own dump: no input-01.bin beside it \
-         holds the serial number the device reports. {n} byte Coldplate does not know differs.",
-        "Coldplate cannot tell that this file is this OCTO's own dump: no input-01.bin beside it \
-         holds the serial number the device reports. {n} bytes Coldplate does not know differ.",
-        unknown,
-        &[],
-    );
-    (false, highflow::wrapped(&line))
+    (false, dump_warning())
 }
 
 fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> CommandResult {
@@ -1739,15 +1727,7 @@ fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> 
     text.push_str(&line);
     print(&text)?;
     if !apply {
-        print(&format!(
-            "Nothing written. Add --apply to write these {count} differences.\n"
-        ))?;
-        if !own && !lifted.unknown_bytes {
-            // i18n: coldplatectl restore without --apply, after the line that the file may not be the device's own dump. --apply and --unknown-bytes stay as they are
-            let line = tr("For these bytes, --apply needs --unknown-bytes too.");
-            print(&format!("{line}\n"))?;
-        }
-        return Ok(());
+        return preview_restore(count, own, lifted.unknown_bytes);
     }
     warn_octo_if_aquaero_present()?;
     check_limits(&wanted, &current)?;
@@ -1828,31 +1808,46 @@ pub(crate) fn without_serial(report: &mut [u8], octo: bool, serial: Option<[u8; 
 }
 
 pub(crate) const STATUS_FILE: &str = "input-01.bin";
-const DUMP_SERIAL: std::ops::Range<usize> = 0x03..0x07;
 
-pub(crate) fn own_dump(
-    report_id: u8,
-    file_status: Option<&[u8]>,
-    device_status: Option<&[u8]>,
+fn own_dump(
+    file: &Path,
+    device_status: impl FnOnce() -> Option<Vec<u8>>,
+    serial: impl Fn(&[u8]) -> Option<(u16, u16)>,
 ) -> bool {
-    let serial = |report: &[u8]| {
-        if report.first() == Some(&report_id) {
-            report.get(DUMP_SERIAL).map(<[u8]>::to_vec)
-        } else {
-            None
-        }
+    let Ok(saved) = fs::read(file.with_file_name(STATUS_FILE)) else {
+        return false;
     };
-    match (file_status.and_then(serial), device_status.and_then(serial)) {
-        (Some(file), Some(device)) => file == device,
-        _ => false,
+    let Some(expected) = serial(&saved).filter(|pair| *pair != (0, 0)) else {
+        return false;
+    };
+    device_status().is_some_and(|live| live.len() == saved.len() && serial(&live) == Some(expected))
+}
+
+fn dump_warning() -> String {
+    // i18n: coldplatectl restore. input-01.bin is the status file saved by the dump command
+    let line = tr(
+        "Coldplate cannot match input-01.bin beside this file to the connected device. Check the report length and serial number.",
+    );
+    highflow::wrapped(&line)
+}
+
+fn preview_restore(count: usize, own: bool, allowed: bool) -> CommandResult {
+    print(&format!(
+        "Nothing written. Add --apply to write these {count} differences.\n"
+    ))?;
+    if !own && !allowed {
+        // i18n: coldplatectl restore without --apply, after the line that the file may not be the device's own dump. --apply and --unknown-bytes stay as they are
+        let line = tr("For these bytes, --apply needs --unknown-bytes too.");
+        print(&format!("{line}\n"))?;
     }
+    Ok(())
 }
 
 pub(crate) fn refuse_foreign_bytes(own: bool, unknown: usize, allowed: bool) -> CommandResult {
     if own || unknown == 0 || allowed {
         return Ok(());
     }
-    // i18n: coldplatectl restore --apply of an OCTO, QUADRO or high flow NEXT; follows the line that the file may not be the device's own dump. --unknown-bytes stays as it is
+    // i18n: coldplatectl restore --apply of an OCTO, QUADRO, high flow NEXT or farbwerk 360; follows the line that the file may not be the device's own dump. --unknown-bytes stays as it is
     let refused = tr("Refused: nothing written. To write these bytes, add --unknown-bytes.");
     Err(refused.into())
 }
@@ -3131,24 +3126,41 @@ mod tests {
     use coldplate_ipc::{DeviceInfo, MOST_REQUEST_LINE};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::FanMode;
-    use coldplate_proto::quadro;
+    use coldplate_proto::{highflow, quadro};
 
     use super::*;
 
+    const DUMP_SERIAL: std::ops::Range<usize> = 0x03..0x07;
+
     #[test]
     fn unknown_bytes_from_a_file_that_is_not_the_devices_own_dump_need_a_flag() {
-        let report_id = quadro::STATUS_REPORT_ID;
-        let status = |serial: [u8; 4]| {
-            let mut report = vec![0; 0xA1];
-            report[0] = report_id;
-            report[DUMP_SERIAL].copy_from_slice(&serial);
-            report
+        let folder = env::temp_dir().join(format!("coldplate-dump-check-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("feature-03.bin");
+        let path = folder.join(STATUS_FILE);
+        let check = |size, serial: fn(&[u8]) -> Option<(u16, u16)>| {
+            let mut device = vec![0; size];
+            device[0] = 1;
+            device[DUMP_SERIAL].copy_from_slice(&[1, 2, 3, 4]);
+            let own = || own_dump(&file, || Some(device.clone()), serial);
+            assert!(!own());
+            fs::write(&path, &device).unwrap();
+            assert!(own());
+            fs::write(&path, &device[..7]).unwrap();
+            assert!(!own());
+            let mut other = device.clone();
+            other[DUMP_SERIAL.end - 1] = 5;
+            fs::write(&path, other).unwrap();
+            assert!(!own());
+            fs::remove_file(&path).unwrap();
         };
-        let device = status([0x01, 0x02, 0x03, 0x04]);
-        let other = status([0x01, 0x02, 0x03, 0x05]);
-        assert!(own_dump(report_id, Some(&device), Some(&device)));
-        assert!(!own_dump(report_id, Some(&other), Some(&device)));
-        assert!(!own_dump(report_id, None, Some(&device)));
+        check(quadro::STATUS_REPORT_MIN_LEN, |report| {
+            quadro::Status::parse(report).ok().map(|s| s.serial)
+        });
+        check(highflow::STATUS_REPORT_MIN_LEN, |report| {
+            highflow::Status::parse(report).ok().map(|s| s.serial)
+        });
+        fs::remove_dir_all(&folder).unwrap();
 
         assert!(refuse_foreign_bytes(false, 1, false).is_err());
         assert!(refuse_foreign_bytes(false, 1, true).is_ok());
