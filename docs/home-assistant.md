@@ -1,11 +1,6 @@
 # Home Assistant's API
 
-The service answers Home Assistant on the web page's port. Version 1
-only reads. No route changes a setting, a profile or a value. The
-[integration](https://github.com/sknowledge1/Coldplate_HA) and the
-service share this contract.
-
-Keep the MQTT output action for events. Use the integration for readings.
+The [integration](https://github.com/sknowledge1/Coldplate_HA) starts with read access only.
 
 ## Switching it on
 
@@ -23,7 +18,10 @@ Keep the MQTT output action for events. Use the integration for readings.
 | The event log | one line each for on, off and a new key |
 | The listener | The page and the API share a port while either is on. See [Who is near](#who-is-near) |
 | Firewall | the page's line and "Open the Port" serve either switch. `coldplatectl homeassistant status` says the firewall was not checked |
-| Safe mode | leaves the switch alone: version 1 has nothing that acts |
+| Permissions | "Allow changes to selected profiles and inputs" and "Accept readings from Home Assistant". Both start off. Every holder of the pairing key gets the same permissions |
+| Safe mode | keeps readings available. It bars commands. Leaving it does not grant permissions |
+| Discovery | "Announce Coldplate on this network" starts off. Allow UDP 5353 only on the LAN. Pairing by address works without it |
+| Controls on older services | local protocol 7 or newer is needed. The window hides these controls on older services |
 | The demo | `coldplate --demo` serves the API for its made-up OCTO on port 3194, with the mark `00000000` |
 | An older service | its `hello` names a protocol below 3. The window hides the group, and `coldplatectl homeassistant` refuses |
 
@@ -35,6 +33,7 @@ Keep the MQTT output action for events. Use the integration for readings.
 | `POST /api/1/begin` | no | `{"session":"<name>"}`. It keeps nothing |
 | `GET /api/1/info` | yes | [`info`](#info) |
 | `GET /api/1/events` | yes | server-sent events: `catalogue`, `state`, `alive`, `bye` |
+| `POST /api/1/command` | yes | [One command](#commands) from a current stream |
 | `POST /api/1/alive` | yes | takes `{"number":"<1 to 64 hex digits>"}`, answers `{"ok":true}`, and sends an `alive` frame with that number on the session's stream at once |
 
 | Rule | How |
@@ -96,7 +95,7 @@ answers 404 or nothing.
 | Number | 32 lowercase hex digits, 128 random bits Home Assistant draws per session |
 | An entry | made by the first rightly signed request, which fixes the number. At most 16; a signed newcomer ends the one used longest ago |
 | Idle | an entry ends 90 s after its last rightly signed request. An open stream alone does not keep it; `alive` posts do |
-| It also ends | at New Key, the switch going off, before sleep, at a wake, at a stop, when the listener stops, and at a gap of over 5 s or a step back in the sample's time |
+| It also ends | when its stream closes, at a change of permissions or controls, at New Key, the switch going off, before sleep, at a wake, at a stop, when the listener stops, and at a gap of over 5 s or a step back in the sample's time |
 | Ending | closes its stream, after `bye` where the frame list says so |
 | The floor | the highest ended number. An unknown name at or below it is `no-session`. So recorded traffic cannot make an ended session again |
 | A restart | a new secret: every older name is `no-session` |
@@ -152,7 +151,8 @@ frame:    "coldplate-api-1 frame\n{name}\n{number}\n{count}\n{topic}\n" + data
 ```
 
 `devices` lists the OCTO seen since the service started, once it has an ID.
-No serial number, path or host name travels.
+No serial number, path or host name travels. `scopes` always includes
+`read`. The switches can add `control` and `values`.
 
 ### catalogue
 
@@ -212,6 +212,73 @@ hour day millibar bar times
 | `changed` | the window's notice of changed settings is up |
 | Values | Numbers rounded to their decimals, flags as booleans, `null` without a reading. Flags, alarms and profiles are not measurements |
 
+## Commands
+
+The catalogue lists `controls` by `id`. State sets `blocked` for unsafe links.
+
+| Type | Fields |
+|---|---|
+| `select` | Allowed profiles as `options` with numeric `key` and `name` |
+| `number` | Input `name`, `min`, `max`, `step` and `unit` |
+| `feed` | As above with `age` in seconds in place of `step` |
+
+Send one JSON object. Use the count of a signed frame received in the
+last 30 seconds on this session's open stream for `seen`. The service
+checks the stream and permissions again before acting.
+
+```json
+{"do":"load-profile","profile":2,"seen":17}
+```
+
+```json
+{"do":"set-input","id":"host/input/boost","value":55.5,"seen":18}
+```
+
+```json
+{"do":"feed-value","values":{"host/remote/room":{"value":20.5,"unit":"celsius"}},"seen":19}
+```
+
+| Command | What holds |
+|---|---|
+| `load-profile` | Needs `control` and manual profile choice. Four requests a minute and 30 an hour at most. It leaves the start profile alone |
+| `set-input` | Needs `control`. The input keeps its value after disconnection. The owner can reset it in Remote |
+| `feed-value` | Needs `values`. All readings must fit their units and limits. A refusal renews none. A reading expires at its age, a restart, a wake, a gap in sampling, a new key or when switched off |
+| Rate | Each input and each reading can change once a second |
+| Result | A signed answer with `ok`. A refusal gives a `code` and a `message`. Wait for fresh state after a lost reply. Never repeat a change blindly |
+
+### Checks on the PC
+
+The service follows a value through virtual and software sensors, fan
+controllers, followers and overrides. It checks the OCTO and its saved
+profiles. A value may reach neither a pump nor a fan that can stop or has
+a speed alarm. It may reach no profile rule or action that makes changes.
+The same checks apply to local edits, imports and restores.
+
+A global profile may show pages and choose at most one OCTO profile.
+The OCTO must be ready, with no alarm or pending change. A profile that
+changes a pump, its leader, an alarm or a fan with a speed alarm is refused.
+The comparison uses both the live settings and the stored active profile.
+Only the checked bytes can be written.
+
+The service checks again each second. If a link has become unsafe, the
+Remote page says what to disconnect. Affected overrides read neutral.
+Affected actions and rules stop using the value. Putting back settings
+after a restart still works.
+
+A pump or protected fan already on such a software sensor needs a local
+source. Until then Coldplate tries to hold the highest power the controller
+can give. It feeds a temperature directly and compares the output with
+the expected power. This lasts through unbinding, safe mode and maintenance.
+If there is no common holding temperature, or the service stops feeding,
+the OCTO uses its fallback power after 15 seconds. Check that power first.
+
+### Discovery
+
+The service advertises `_coldplate._tcp.local.` on the private IPv4
+network of the default route. Its TXT fields give the instance as `id`
+and `api=1`. It stays silent with a public address. Discovery gives no
+access. The integration checks the signed instance before pairing.
+
 ## Not protected
 
 | What | So |
@@ -223,5 +290,6 @@ hour day millibar bar times
 | Tunnels | a VPN that emulates Ethernet, such as tap, or rewrites the source address, passes as local. So does any tunnel with private addresses once "Answer Home Assistant in other private networks too" is on. 100.64/10, as Tailscale uses, never passes |
 | A public address | Coldplate never listens on it. A proxy or router can still relay connections. Never forward the port or publish it through a proxy |
 | Home Assistant | whoever can log in there sees the values, also through its remote access. What it passes on, by its cloud link, a voice assistant or a database export, is its own |
+| A copied key | permits every allowed change. Make a new key before granting more access if anyone else has the old one |
 | The key in clear | Home Assistant and its backups hold it. So does `accounts.json`, and a synced documents folder carries it |
 | Outside the network | installing and updating the integration talks to GitHub. The API's own traffic does not leave the network |

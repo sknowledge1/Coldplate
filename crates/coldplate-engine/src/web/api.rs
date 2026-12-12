@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use coldplate_ipc::assistant::Command;
+use std::collections::{HashMap, VecDeque};
 use std::io::{self, Write};
 use std::net::IpAddr;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
@@ -291,7 +292,38 @@ struct Kept {
     items: Vec<Item>,
 }
 
+const FRESH: Duration = Duration::from_secs(30);
+
+pub struct Pending {
+    name: String,
+    stream: u64,
+    command: Command,
+    queued: Instant,
+}
+
+impl Pending {
+    pub(super) fn answer(
+        self,
+        board: &Board,
+        session: &mut crate::session::Session,
+        port: Option<&mut dyn crate::session::Port>,
+        now: Instant,
+    ) -> (Vec<coldplate_ipc::Event>, String) {
+        let current = session.home_assistant_wanted();
+        let fresh = {
+            let api = &board.lock().api;
+            api.keeps_session(&current)
+                && api.fresh(&self.name, self.command.seen(), now) == Some(self.stream)
+        };
+        if !fresh || now.saturating_duration_since(self.queued) > super::ANSWER_WAIT {
+            return (Vec::new(), json!({"ok":false,"code":"stale","message":coldplate_ipc::i18n::tr("Wait for a new reading and try again.")}).to_string());
+        }
+        session.apply_home_assistant(self.command, port, now)
+    }
+}
+
 struct Entry {
+    sent: VecDeque<(u64, Instant)>,
     n: u64,
     number: String,
     counts: Session,
@@ -381,7 +413,9 @@ fn item(info: &ValueInfo, seen: &Seen, device: Option<&str>) -> Option<Item> {
         Source::Fan(fan, _) => fan_name(fan),
         Source::Temperature(_) | Source::Flow | Source::Software(..) => info.name.clone(),
         Source::Host(_)
-            if info.id.starts_with("host/virtual/") || info.id.starts_with("host/input/") =>
+            if info.id.starts_with("host/virtual/")
+                || info.id.starts_with("host/input/")
+                || info.id.starts_with("host/remote/") =>
         {
             info.name.clone()
         }
@@ -475,15 +509,20 @@ impl Api {
         self.open
     }
 
+    fn keeps_session(&self, wanted: &ApiWanted) -> bool {
+        wanted.on
+            && wanted.key.is_some()
+            && wanted.key == self.wanted.key
+            && wanted.access == self.wanted.access
+            && wanted.controls == self.wanted.controls
+            && (!self.wanted.other_networks || wanted.other_networks)
+    }
+
     pub(super) fn set(&mut self, wanted: &ApiWanted) -> bool {
         if self.wanted == *wanted {
             return false;
         }
-        let stays = wanted.on
-            && wanted.key.is_some()
-            && wanted.key == self.wanted.key
-            && (!self.wanted.other_networks || wanted.other_networks);
-        if self.on() && !stays {
+        if self.on() && !self.keeps_session(wanted) {
             self.end_all(true);
         }
         self.wanted = wanted.clone();
@@ -596,6 +635,7 @@ impl Api {
         self.entries.insert(
             signer.name.clone(),
             Entry {
+                sent: VecDeque::new(),
                 n: signed.n,
                 number: signer.number.clone(),
                 counts,
@@ -640,7 +680,15 @@ impl Api {
         let mut device = Vec::new();
         for info in &infos {
             if info.id.starts_with("host/") {
-                host.extend(item(info, seen, None));
+                if let Some(mut item) = item(info, seen, None) {
+                    if self.wanted.input_values.contains_key(&info.id) {
+                        item.measurement = false;
+                    }
+                    if info.id.starts_with("host/remote/") || info.id.starts_with("host/virtual/") {
+                        item.decimals = item.decimals.max(2);
+                    }
+                    host.push(item);
+                }
             } else if let Some(id) = &id {
                 device.extend(item(info, seen, Some(id)));
             }
@@ -669,7 +717,9 @@ impl Api {
             .chain(&self.items)
             .map(|item| &item.entry)
             .collect();
-        let text: Arc<str> = json!({ "values": entries }).to_string().into();
+        let text: Arc<str> = json!({ "values": entries, "controls": self.wanted.controls })
+            .to_string()
+            .into();
         self.catalogue = Some(Arc::clone(&text));
         text
     }
@@ -678,6 +728,9 @@ impl Api {
         let read = |item: &Item, live: bool| {
             if !live {
                 return (Value::Null, None);
+            }
+            if let Some(value) = self.wanted.input_values.get(&item.id) {
+                return (value.clone(), value.as_f64());
             }
             if let Some(flag) = item.flag {
                 return (
@@ -731,12 +784,14 @@ impl Api {
         let resting = seen.maintenance || seen.safe_mode || !seen.profiles_running;
         let text = json!({
             "time": seen.time,
+            "blocked": self.wanted.blocked,
             "resting": resting,
             "devices": devices,
             "values": host,
         })
         .to_string();
         let fixed = json!({
+            "blocked": self.wanted.blocked,
             "resting": resting,
             "devices": fixed_devices,
             "values": fixed_host,
@@ -813,8 +868,18 @@ impl Api {
         if let Some(entry) = self.entries.get_mut(name)
             && entry.stream.as_ref().is_some_and(|(open, _)| *open == id)
         {
-            entry.stream = None;
+            self.end(name, false);
         }
+    }
+
+    fn fresh(&self, name: &str, seen: u64, now: Instant) -> Option<u64> {
+        let entry = self.entries.get(name)?;
+        let (stream, _) = entry.stream.as_ref()?;
+        entry
+            .sent
+            .iter()
+            .any(|&(frame, sent)| frame == seen && now.saturating_duration_since(sent) <= FRESH)
+            .then_some(*stream)
     }
 
     pub(super) fn alive(&mut self, name: &str, number: &str) -> bool {
@@ -853,7 +918,14 @@ impl Api {
             Value::from(self.wanted.instance.as_str()),
         );
         info.insert("version".into(), Value::from(env!("CARGO_PKG_VERSION")));
-        info.insert("scopes".into(), json!(["read"]));
+        let mut scopes = vec!["read"];
+        if self.wanted.access.control {
+            scopes.push("control");
+        }
+        if self.wanted.access.values {
+            scopes.push("values");
+        }
+        info.insert("scopes".into(), json!(scopes));
         info.insert("devices".into(), Value::from(devices));
         Value::Object(info).to_string()
     }
@@ -942,6 +1014,7 @@ impl Drop for Opened<'_> {
 }
 
 struct Frames<'a> {
+    record: Option<(&'a Board, u64)>,
     signer: &'a Signer,
     count: u64,
     at: Instant,
@@ -960,7 +1033,22 @@ impl Frames<'_> {
             "event: {topic}\nid: {}.{signature}\ndata: {data}\n\n",
             self.count
         );
-        stream.write_all(frame.as_bytes())
+        stream.write_all(frame.as_bytes())?;
+        if let Some((board, id)) = self.record
+            && let Some(entry) = board.lock().api.entries.get_mut(&signer.name)
+            && entry.stream.as_ref().is_some_and(|(open, _)| *open == id)
+        {
+            while entry
+                .sent
+                .front()
+                .is_some_and(|(_, at)| self.at.saturating_duration_since(*at) > FRESH)
+                || entry.sent.len() >= 1024
+            {
+                entry.sent.pop_front();
+            }
+            entry.sent.push_back((self.count, self.at));
+        }
+        Ok(())
     }
 }
 
@@ -1061,7 +1149,7 @@ impl Server {
         let method = request.method.as_str();
         let wanted = match request.path.as_str() {
             "/api" => "GET",
-            "/api/1/begin" | "/api/1/alive" => "POST",
+            "/api/1/begin" | "/api/1/alive" | "/api/1/command" => "POST",
             "/api/1/info" | "/api/1/events" => "GET",
             _ => return refuse(stream, "404 Not Found", "unknown").map(|()| false),
         };
@@ -1113,6 +1201,36 @@ impl Server {
             Verdict::Yes(signer) => signer,
         };
         match request.path.as_str() {
+            "/api/1/command" => {
+                let Ok(command) = serde_json::from_slice::<Command>(&request.body) else {
+                    return refuse_signed(stream, &signer, "400 Bad Request", "bad-body")
+                        .map(|()| false);
+                };
+                let queued = Instant::now();
+                let Some(id) = self
+                    .board
+                    .lock()
+                    .api
+                    .fresh(&signer.name, command.seen(), queued)
+                else {
+                    return refuse_signed(stream, &signer, "409 Conflict", "stale").map(|()| false);
+                };
+                let (reply, answered) = mpsc::channel();
+                let ask = super::WebRequest::Command(Pending {
+                    name: signer.name.clone(),
+                    stream: id,
+                    command,
+                    queued,
+                });
+                if (self.hand)(super::Asking { ask, reply })
+                    && let Ok(body) = answered.recv_timeout(super::ANSWER_WAIT)
+                {
+                    answer(stream, &signer, "200 OK", &body).map(|()| false)
+                } else {
+                    refuse_signed(stream, &signer, "503 Service Unavailable", "busy")
+                        .map(|()| false)
+                }
+            }
             "/api/1/info" => {
                 answer(stream, &signer, "200 OK", &self.board.api_info()).map(|()| false)
             }
@@ -1154,6 +1272,7 @@ impl Server {
         );
         stream.write_all(head.as_bytes())?;
         let mut frames = Frames {
+            record: Some((&self.board, joined.id)),
             signer,
             count: 0,
             at: Instant::now(),
@@ -1326,6 +1445,7 @@ mod tests {
             "9f5f83e17f0a04919ef3418217c448df4b519ad41a5806c5090d96849165c6e8"
         );
         let mut frames = Frames {
+            record: None,
             signer: &signer,
             count: 0,
             at: Instant::now(),
@@ -1345,6 +1465,49 @@ mod tests {
             sign(&KEY, &message),
             "62ca551212bde24934c252109607c4dc00b958ac08e3521d492645dabda357c2"
         );
+    }
+
+    #[test]
+    fn a_command_needs_a_recorded_frame_of_the_same_open_stream_since_the_last_wake() {
+        let board = Board::default();
+        let now = Instant::now();
+        let mut shown = board.lock();
+        let api = &mut shown.api;
+        api.set(&wanted());
+        let name = api.begin().unwrap();
+        let signer = signer(api.check(&info(&name, NUMBER, 1), now, HERE));
+        let stream = api.join(&name, &Seen::default()).unwrap();
+        assert!(api.fresh(&name, 1, now).is_none());
+        drop(shown);
+        let mut frames = Frames {
+            signer: &signer,
+            record: Some((&board, stream.id)),
+            count: 0,
+            at: now,
+        };
+        frames
+            .send(&mut Vec::new(), "state", r#"{"time":1}"#)
+            .unwrap();
+        let mut shown = board.lock();
+        let api = &mut shown.api;
+        assert_eq!(api.fresh(&name, 1, frames.at), Some(stream.id));
+        assert!(api.fresh(&name, 2, frames.at).is_none());
+        assert!(
+            api.fresh(&name, 1, frames.at + Duration::from_secs(31))
+                .is_none()
+        );
+        api.closed(&name, stream.id);
+        assert!(api.fresh(&name, 1, frames.at).is_none());
+        assert!(api.join(&name, &Seen::default()).is_err());
+        let new = api.begin().unwrap();
+        assert!(matches!(
+            api.check(&info(&new, NUMBER, 1), now, HERE),
+            Verdict::Yes(_)
+        ));
+        let _joined = api.join(&new, &Seen::default()).unwrap();
+        api.entries.get_mut(&new).unwrap().sent.push_back((1, now));
+        api.end_all(false);
+        assert!(api.fresh(&new, 1, now).is_none());
     }
 
     #[test]

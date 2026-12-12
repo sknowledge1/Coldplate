@@ -19,6 +19,8 @@ pub struct Stored {
     pub shutdown_times: Vec<u64>,
     pub software_units: Vec<Option<Unit>>,
     pub devices: BTreeMap<String, DeviceSeen>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub held_sensors: BTreeMap<String, BTreeMap<usize, u8>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub running_boot: Option<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]

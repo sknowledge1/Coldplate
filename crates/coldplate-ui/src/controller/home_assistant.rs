@@ -1,10 +1,13 @@
 use std::time::Duration;
 
+use coldplate_ipc::assistant::RemoteValue;
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::{HomeAssistantSwitches, Request};
+use coldplate_ipc::{HomeAssistantSwitches, Request, Unit};
 use slint::{ComponentHandle as _, SharedString};
 
-use super::props::{note_row, switch_row, sync_props, text_row};
+use super::props::{
+    button_row, choice_row, heading_row, note_row, number_row, switch_row, sync_props, text_row,
+};
 use super::{Awaiting, Controller};
 use crate::PropRow;
 
@@ -21,6 +24,9 @@ pub enum PairingUse {
 #[derive(Default)]
 pub struct HomeAssistantShown {
     pub offered: bool,
+    pub controls: bool,
+    editing: Option<RemoteValue>,
+    water: usize,
     pub switches: HomeAssistantSwitches,
     pub confirmed: HomeAssistantSwitches,
     pub port: u16,
@@ -104,11 +110,111 @@ impl Controller {
     pub(super) fn set_home_assistant_setting(&mut self, key: &str, text: &str) {
         let on = text == "1";
         let mut switches = self.play.home_assistant.switches.clone();
-        match key {
-            "ha-on" => switches.on = on,
-            "ha-other-networks" => switches.other_networks = on,
-            "ha-name" => switches.name = clean_name(text),
-            _ => return,
+        let access = &mut switches.access;
+        let shown = &mut self.play.home_assistant;
+        if let Some(id) = key
+            .strip_prefix("ha-profile-")
+            .and_then(|id| id.parse::<u8>().ok())
+        {
+            if on {
+                access.profiles.insert(id);
+            } else {
+                access.profiles.remove(&id);
+            }
+        } else if let Some(id) = key.strip_prefix("ha-input-") {
+            if on {
+                access.inputs.insert(id.to_owned());
+            } else {
+                access.inputs.remove(id);
+            }
+        } else if let Some(id) = key.strip_prefix("ha-reset-") {
+            self.send(
+                Request::ResetHomeAssistantInput { id: id.into() },
+                Awaiting::Other,
+            );
+            return;
+        } else if let Some(id) = key.strip_prefix("ha-edit-") {
+            shown.editing = access.sources.iter().find(|item| item.id == id).cloned();
+        } else if let Some(id) = key.strip_prefix("ha-remove-") {
+            access.sources.retain(|item| item.id != id);
+            shown.editing = None;
+        } else if let Some(room) = key.strip_prefix("ha-delta-") {
+            let water = shown.water as u8 + 1;
+            self.send(
+                Request::MakeWaterDifference {
+                    room: room.into(),
+                    water,
+                },
+                Awaiting::Other,
+            );
+            return;
+        } else {
+            match key {
+                "ha-announce" => access.announce = on,
+                "ha-control" => access.control = on,
+                "ha-values" => access.values = on,
+                "ha-water" => shown.water = text.parse().unwrap_or_default(),
+                "ha-add" => {
+                    let mut id = "room".to_owned();
+                    for n in 2..=65 {
+                        if access.sources.iter().all(|item| item.id != id) {
+                            break;
+                        }
+                        id = format!("value-{n}");
+                    }
+                    shown.editing = Some(RemoteValue {
+                        id,
+                        name: tr("Room temperature"),
+                        unit: Unit::Celsius,
+                        min_hundredths: -2000,
+                        max_hundredths: 6000,
+                        age: 90,
+                    });
+                }
+                "ha-cancel" => shown.editing = None,
+                "ha-save" => {
+                    if let Some(item) = &shown.editing {
+                        if !item.valid()
+                            || !access.sources.iter().any(|source| source.id == item.id)
+                                && access.sources.len() >= 64
+                        {
+                            self.problem(&tr("Check the value ID, name and limits. Use letters, numbers and hyphens for the ID."));
+                            return;
+                        }
+                        access.sources.retain(|source| source.id != item.id);
+                        access.sources.push(item.clone());
+                        shown.editing = None;
+                    }
+                }
+                "ha-on" => switches.on = on,
+                "ha-other-networks" => switches.other_networks = on,
+                "ha-name" => switches.name = clean_name(text),
+                _ => {
+                    let Some(item) = shown.editing.as_mut() else {
+                        return;
+                    };
+                    match key {
+                        "ha-source-id" => item.id = text.trim().to_owned(),
+                        "ha-source-name" => item.name = clean_name(text),
+                        "ha-source-unit" => {
+                            item.unit = text
+                                .parse::<usize>()
+                                .ok()
+                                .and_then(|i| Unit::ALL.get(i))
+                                .copied()
+                                .unwrap_or_default()
+                        }
+                        "ha-low" => {
+                            item.min_hundredths = text.parse().unwrap_or(item.min_hundredths)
+                        }
+                        "ha-high" => {
+                            item.max_hundredths = text.parse().unwrap_or(item.max_hundredths)
+                        }
+                        "ha-age" => item.age = text.parse().unwrap_or(item.age),
+                        _ => return,
+                    }
+                }
+            }
         }
         if switches == self.play.home_assistant.switches {
             self.refresh_home_assistant();
@@ -223,7 +329,7 @@ impl Controller {
         let play = window.global::<crate::Play>();
         let shown = &self.play.home_assistant;
         let switches = &shown.switches;
-        let rows = vec![
+        let mut rows = vec![
             switch_row(
                 "ha-on",
                 &tr("Answer Home Assistant in this network"),
@@ -246,6 +352,153 @@ impl Controller {
                 "Left empty, Home Assistant shows \u{201c}Coldplate\u{201d}.",
             )),
         ];
+        if shown.controls {
+            let access = &switches.access;
+            rows.push(switch_row(
+                "ha-announce",
+                &tr("Announce Coldplate on this network"),
+                access.announce,
+            ));
+            if access.announce {
+                rows.push(note_row(&tr(
+                    "Discovery uses UDP port 5353. Open it only on the local network.",
+                )));
+            }
+            rows.push(heading_row(&tr("Permissions")));
+            rows.push(note_row(&tr("Anyone with the pairing key can use the new permissions. Make a new key if anyone else has it.")));
+            rows.push(switch_row(
+                "ha-control",
+                &tr("Allow changes to selected profiles and inputs"),
+                access.control,
+            ));
+            rows.push(switch_row(
+                "ha-values",
+                &tr("Accept readings from Home Assistant"),
+                access.values,
+            ));
+            if access.control || !access.profiles.is_empty() || !access.inputs.is_empty() {
+                rows.push(heading_row(&tr("Global Profiles")));
+                if self.play.profiles.automatic {
+                    rows.push(note_row(&tr(
+                        "The rules choose the global profile while they switch profiles.",
+                    )));
+                }
+                for (index, profile) in self.play.profiles.profiles.iter().enumerate() {
+                    let n = (index + 1) as u8;
+                    rows.push(switch_row(
+                        &format!("ha-profile-{n}"),
+                        &trf("Profile {0}  {1}", &[&n, &profile.name]),
+                        access.profiles.contains(&n),
+                    ));
+                }
+                rows.push(heading_row(&tr("Input Values")));
+                rows.push(note_row(&tr(
+                    "Changes stay in effect until the value is changed again.",
+                )));
+                for input in self.play.inputs.iter().filter(|item| item.active) {
+                    let marked = access.inputs.contains(&input.id);
+                    rows.push(switch_row(
+                        &format!("ha-input-{}", input.id),
+                        &input.name,
+                        marked,
+                    ));
+                    if marked {
+                        rows.push(button_row(
+                            &format!("ha-reset-{}", input.id),
+                            &trf("Return {0} to its startup value", &[&input.name]),
+                        ));
+                    }
+                }
+            }
+            if access.values || !access.sources.is_empty() || shown.editing.is_some() {
+                rows.push(heading_row(&tr("Values from Home Assistant")));
+                rows.push(note_row(&tr("When a reading expires, Coldplate stops using it. Check the fallback power before linking a fan.")));
+                for source in &access.sources {
+                    rows.push(note_row(&format!(
+                        "{}   ·   {}   ·   {} … {} {}   ·   {} s",
+                        source.name,
+                        source.id,
+                        source.min_hundredths as f64 / 100.0,
+                        source.max_hundredths as f64 / 100.0,
+                        source.unit.symbol(),
+                        source.age
+                    )));
+                    rows.push(button_row(
+                        &format!("ha-edit-{}", source.id),
+                        &trf("Edit {0}", &[&source.name]),
+                    ));
+                }
+                if let Some(item) = &shown.editing {
+                    if !access.sources.iter().any(|s| s.id == item.id) {
+                        rows.push(text_row("ha-source-id", &tr("Value ID"), &item.id));
+                    }
+                    rows.push(text_row("ha-source-name", &tr("Name"), &item.name));
+                    let units: Vec<_> = Unit::ALL.iter().map(|u| u.name()).collect();
+                    rows.push(choice_row(
+                        "ha-source-unit",
+                        &tr("Unit"),
+                        &units,
+                        Unit::ALL
+                            .iter()
+                            .position(|u| *u == item.unit)
+                            .unwrap_or_default(),
+                    ));
+                    rows.push(number_row(
+                        "ha-low",
+                        &tr("Lowest value"),
+                        item.min_hundredths as f64 / 100.0,
+                        100,
+                        2,
+                        (-1e7, 1e7),
+                    ));
+                    rows.push(number_row(
+                        "ha-high",
+                        &tr("Highest value"),
+                        item.max_hundredths as f64 / 100.0,
+                        100,
+                        2,
+                        (-1e7, 1e7),
+                    ));
+                    rows.push(number_row(
+                        "ha-age",
+                        &tr("Seconds until the reading expires"),
+                        f64::from(item.age),
+                        1,
+                        0,
+                        (1.0, 600.0),
+                    ));
+                    rows.push(button_row("ha-save", &tr("Save")));
+                    rows.push(button_row("ha-cancel", &tr("Cancel")));
+                    if access.sources.iter().any(|s| s.id == item.id) {
+                        rows.push(button_row(
+                            &format!("ha-remove-{}", item.id),
+                            &trf("Remove {0}", &[&item.name]),
+                        ));
+                    }
+                } else if access.sources.len() < 64 {
+                    rows.push(button_row("ha-add", &tr("Add a Reading")));
+                }
+                if access.sources.iter().any(|s| s.unit == Unit::Celsius)
+                    && !self.play.sensors.iter().any(|s| s.id == "water-minus-room")
+                {
+                    rows.push(choice_row(
+                        "ha-water",
+                        &tr("Water temperature sensor on the OCTO"),
+                        &["1", "2", "3", "4"],
+                        shown.water,
+                    ));
+                    for source in access.sources.iter().filter(|s| s.unit == Unit::Celsius) {
+                        rows.push(button_row(
+                            &format!("ha-delta-{}", source.id),
+                            &trf("Make Water minus room using {0}", &[&source.name]),
+                        ));
+                    }
+                }
+            }
+            for message in &switches.activity {
+                rows.push(note_row(message));
+            }
+        }
         sync_props(&self.play.home_assistant_settings, rows);
         let heard = match (shown.heard, &shown.heard_from) {
             // i18n: {0} is a date and time, {1} the network address Home Assistant asked from

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 #![warn(clippy::unwrap_used, clippy::expect_used)]
 
+pub mod assistant;
 pub mod folders;
 pub mod graph;
 pub mod i18n;
@@ -233,12 +234,24 @@ pub enum Request {
     SetHomeAssistant {
         settings: HomeAssistantSwitches,
     },
+    MakeWaterDifference {
+        room: String,
+        water: u8,
+    },
+    SupplyHomeAssistantValue {
+        id: String,
+        reading: assistant::Reading,
+    },
+    ResetHomeAssistantInput {
+        id: String,
+    },
     NewHomeAssistantKey,
     HomeAssistantPairing,
     Quit,
 }
 
-pub const PROTOCOL: u32 = 6;
+pub const PROTOCOL: u32 = 7;
+pub const HOME_CONTROL_SINCE: u32 = 7;
 pub const OCTO_REVIEW_SINCE: u32 = 6;
 pub const PAGE_VALUES_SINCE: u32 = 1;
 pub const FOLDER_SINCE: u32 = 2;
@@ -249,6 +262,9 @@ pub const STATE_RECOVERY_SINCE: u32 = 5;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default)]
 pub struct HomeAssistantSwitches {
+    pub access: Box<assistant::Access>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub activity: Vec<String>,
     pub on: bool,
     pub other_networks: bool,
     pub name: String,

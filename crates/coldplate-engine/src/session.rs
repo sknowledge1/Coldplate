@@ -42,6 +42,7 @@ use crate::state::{AlarmsOff, State};
 mod alarms;
 mod apply;
 mod asks;
+mod assistant;
 mod recovery;
 mod remote;
 mod saves;
@@ -191,6 +192,7 @@ pub struct Session {
     mark: Option<String>,
     home_assistant_seen: crate::web::Followed,
     home_assistant_told: Option<Event>,
+    assistant: assistant::Assistant,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -659,6 +661,7 @@ impl Session {
             mark: None,
             home_assistant_seen: crate::web::Followed::default(),
             home_assistant_told: None,
+            assistant: assistant::Assistant::default(),
         };
         session.remember_software_units(Instant::now());
         session.note_old_scale_uses();
@@ -881,6 +884,9 @@ impl Session {
     }
 
     pub fn stand_by(&mut self, on: bool) -> bool {
+        if on {
+            self.clear_readings();
+        }
         std::mem::replace(&mut self.standing_by, on) != on
     }
 
@@ -1013,7 +1019,11 @@ impl Session {
     }
 
     fn sensors_changed(&mut self) -> Vec<Event> {
-        let new = Self::all_sensors(&self.hardware, &self.config);
+        let mut new = Self::all_sensors(&self.hardware, &self.config);
+        let tail = new
+            .split_off(new.len() - self.config.play.inputs.len() - self.config.play.sensors.len());
+        self.append_sources(&mut new);
+        new.extend(tail);
         let moved = !new
             .iter()
             .map(|sensor| &sensor.id)
@@ -1158,8 +1168,14 @@ impl Session {
         }
     }
 
-    fn commit(&mut self, changed: Config) -> Result<Config, String> {
+    fn commit(&mut self, mut changed: Config) -> Result<Config, String> {
+        self.check_change(&mut changed)?;
         self.save_config(&changed)?;
+        if changed.accounts.home_assistant != self.config.accounts.home_assistant
+            || changed.service.safe_mode
+        {
+            self.clear_readings();
+        }
         let previous = std::mem::replace(&mut self.config, changed);
         self.rediscover |= self.old_scale_listing_changes();
         Ok(previous)
@@ -2051,9 +2067,15 @@ impl Session {
         if device.settings.get(Setting::ActiveProfile) == i32::from(profile) {
             return Ok(Vec::new());
         }
-        let risks = Self::profile_alarms(device, profile, self.reading.0.as_ref());
+        let next = Self::stored_profile(device, profile)?;
+        let risks = alarms_raised_at_once(&device.settings, &next, self.reading.0.as_ref());
+        self.remote_settings(Some(&next), None)?;
+        let device = self
+            .device
+            .as_mut()
+            .ok_or_else(|| tr("No OCTO is connected."))?;
         Self::look_before_switching(port, false);
-        let events = Self::load_profile(device, port, profile)?;
+        let events = Self::write_settings(device, port, next)?;
         device.save_at = Some(now + SAVE_DELAY);
         self.warn_profile_alarms(profile, &risks);
         Ok(events)
@@ -2092,6 +2114,15 @@ impl Session {
         let language_changed = settings.language != self.config.service.language;
         let mut changed = self.config.clone();
         changed.service = settings;
+        if changed.service.safe_mode
+            && let Some(entry) = self
+                .mark
+                .as_ref()
+                .and_then(|mark| changed.accounts.home_assistant.get_mut(mark))
+        {
+            entry.access.control = false;
+            entry.access.values = false;
+        }
         if let Err(message) = self.commit(changed) {
             return Outcome::failed(message);
         }
@@ -2996,6 +3027,12 @@ impl Session {
 
     pub fn feeds_software_sensors(&self) -> bool {
         self.config.software_sensors.iter().any(Option::is_some)
+            || self.device.as_ref().is_some_and(|device| {
+                self.state
+                    .stored
+                    .held_sensors
+                    .contains_key(&device.info.serial)
+            })
     }
 
     fn keep_profiles(
@@ -3344,6 +3381,11 @@ impl Session {
         };
         if marks.is_empty() {
             changed.pump_marks.remove(&serial);
+        }
+        if pump != Some(true)
+            && let Err(message) = self.remote_settings(None, None)
+        {
+            return Outcome::failed(message);
         }
         if let Err(message) = self.commit(changed) {
             return Outcome::failed(message);
@@ -3839,6 +3881,13 @@ impl Session {
             }
             Request::NewWebPassword => self.new_web_password(),
             Request::SetHomeAssistant { settings } => self.set_home_assistant(settings),
+            Request::MakeWaterDifference { room, water } => {
+                self.make_water_difference(&room, water)
+            }
+            Request::SupplyHomeAssistantValue { id, reading } => {
+                self.supply_reading(id, reading, now)
+            }
+            Request::ResetHomeAssistantInput { id } => self.reset_remote_input(&id),
             Request::NewHomeAssistantKey => self.new_home_assistant_key(),
             Request::HomeAssistantPairing => self.home_assistant_pairing(),
             Request::SetSoftwareSensor { sensor, source } => {
@@ -3962,6 +4011,9 @@ impl Session {
             Request::SetService { settings } => self.set_service(settings),
             Request::MarkPump { fan, pump } => self.mark_pump(fan, pump),
             Request::KeepDeviceSettings => {
+                if let Err(message) = self.remote_settings(None, None) {
+                    return Outcome::failed(message);
+                }
                 if self.device.is_none() {
                     return Outcome::failed(tr("No OCTO is connected."));
                 }
@@ -4145,10 +4197,13 @@ impl Session {
                     Request::SwitchProfile { profile, .. } if asked == Some(profile) => {
                         Self::load_profile(device, port, profile)
                     }
-                    request => Self::handle_device_request(request, device, port),
+                    request => self.handle_device_request(request, port),
                 };
                 match answer {
                     Ok(answered) => {
+                        let Some(device) = self.device.as_mut() else {
+                            return Outcome::failed(tr("No OCTO is connected."));
+                        };
                         let mut events = back;
                         events.extend(answered);
                         let wrote = device.settings != before;
@@ -4175,11 +4230,28 @@ impl Session {
         }
     }
 
+    fn checked_write(
+        &mut self,
+        port: &mut dyn Port,
+        settings: Settings,
+    ) -> Result<Vec<Event>, String> {
+        self.remote_settings(Some(&settings), None)?;
+        let device = self
+            .device
+            .as_mut()
+            .ok_or_else(|| tr("No OCTO is connected."))?;
+        Self::write_settings(device, port, settings)
+    }
+
     fn handle_device_request(
+        &mut self,
         request: Request,
-        device: &mut Device,
         port: &mut dyn Port,
     ) -> Result<Vec<Event>, String> {
+        let device = self
+            .device
+            .as_ref()
+            .ok_or_else(|| tr("No OCTO is connected."))?;
         match request {
             Request::SetSettings { changes } => {
                 let mut settings = device.settings.clone();
@@ -4191,13 +4263,14 @@ impl Session {
                         .set(setting, change.value)
                         .map_err(|error| error.to_string())?;
                 }
-                Self::write_settings(device, port, settings)
+                self.checked_write(port, settings)
             }
             Request::WriteSettings { report } => {
                 let settings = Self::checked_settings(device, &report)?;
-                Self::write_settings(device, port, settings)
+                self.checked_write(port, settings)
             }
             Request::SaveProfile { profile } => {
+                self.remote_settings(None, None)?;
                 Self::check_profile(profile)?;
                 device
                     .profiles
@@ -4213,7 +4286,7 @@ impl Session {
                 if device.settings.get(Setting::ActiveProfile) == i32::from(profile) {
                     return Ok(Self::settings_events(device));
                 }
-                Self::load_profile(device, port, profile)
+                self.checked_write(port, Self::stored_profile(device, profile)?)
             }
             _ => Err("That is not something a device is asked.".to_string()),
         }
@@ -4521,6 +4594,11 @@ impl Session {
                 reply: vec![copy(false), Event::Done],
             };
         }
+        for (_, after) in &copies {
+            if let Err(message) = self.remote_settings(Some(after), None) {
+                return Outcome::failed(message);
+            }
+        }
         for (profile, after) in &copies {
             if let Err(error) = device.profiles.save(*profile, after.as_report()) {
                 return Outcome::failed(trf("Cannot save the profile: {0}", &[&error]));
@@ -4744,6 +4822,7 @@ impl Session {
         if let Some(last) = last
             && (slept || time <= last)
         {
+            self.clear_readings();
             let follow = |at: u64| (at + time).saturating_sub(last + 1);
             self.alerts_from = self.alerts_from.map(follow);
             self.hold_until = self.hold_until.map(follow);
@@ -4769,6 +4848,8 @@ impl Session {
         host.push(Some(if self.device.is_some() { 100 } else { 0 }));
         let running = self.running();
 
+        let reached = self.remote_sample(&mut host, now);
+        let unsafe_link = self.assistant.problem.is_some();
         let first_input = host.len();
         let inputs: Vec<Option<i64>> = self
             .config
@@ -4788,6 +4869,11 @@ impl Session {
         self.virtual_last
             .resize(self.config.play.sensors.len(), None);
         host.extend(self.virtual_last.iter().copied());
+        for (index, sensor) in self.config.play.sensors.iter().enumerate() {
+            if reached.blocks(&format!("host/{}", sensor.host_id())) {
+                host[first_virtual + index] = None;
+            }
+        }
         let processes: HashSet<String> =
             if (running.virtual_sensors || running.outputs || running.profiles)
                 && Runtime::needs_processes(&self.config.play)
@@ -4811,6 +4897,10 @@ impl Session {
                     Source::parse(id, &self.host_sensors, &self.config.software_sensors)
                         .and_then(|source| source.read(status.as_ref(), &host))
                 };
+                if reached.missing(sensor, &read) {
+                    host[slot] = None;
+                    continue;
+                }
                 self.runtime.sensor(
                     index,
                     sensor,
@@ -4854,7 +4944,20 @@ impl Session {
         if let Some(port) = port.as_deref_mut()
             && self.feeds_software_sensors()
         {
-            let values = self.software_sensor_values(&device_host);
+            let mut values = self.software_sensor_values(&device_host);
+            if unsafe_link {
+                for (value, id) in values.iter_mut().zip(&self.config.software_sensors) {
+                    if id
+                        .as_ref()
+                        .is_some_and(|id| reached.blocks(&format!("host/{id}")))
+                    {
+                        *value = None;
+                    }
+                }
+            }
+            if let Some(status) = status.as_ref() {
+                self.protect_sensors(&reached, status, now, &mut values);
+            }
             port.send_software_sensors(&values)?;
             sent = values.map(|value| value.is_some());
         }
@@ -4868,6 +4971,9 @@ impl Session {
                     seen.to_mut()[first_input..first_input + inputs.len()].copy_from_slice(&inputs);
                 }
                 let read = |id: &str| {
+                    if unsafe_link && reached.blocks(id) {
+                        return None;
+                    }
                     Source::parse(id, &self.host_sensors, &self.config.software_sensors)
                         .and_then(|source| source.read(Some(status), &seen))
                 };
@@ -4926,8 +5032,16 @@ impl Session {
                     Source::parse(id, &self.host_sensors, &self.config.software_sensors)
                         .and_then(|source| source.read(status.as_ref(), &host))
                 };
+                let mut actions = std::borrow::Cow::Borrowed(self.config.play.actions.as_slice());
+                if unsafe_link {
+                    for action in actions.to_mut() {
+                        if reached.unsafe_action(action) {
+                            action.active = false;
+                        }
+                    }
+                }
                 self.runtime.actions(
-                    &self.config.play.actions,
+                    &actions,
                     time,
                     &read,
                     &processes,
@@ -4954,8 +5068,20 @@ impl Session {
                     Source::parse(id, &self.host_sensors, &self.config.software_sensors)
                         .and_then(|source| source.read(status.as_ref(), &host))
                 };
+                let mut profiles = std::borrow::Cow::Borrowed(&self.config.play.profiles);
+                if unsafe_link {
+                    for rule in &mut profiles.to_mut().rules {
+                        if rule
+                            .conditions
+                            .iter()
+                            .any(|condition| reached.unsafe_condition(condition))
+                        {
+                            rule.conditions.clear();
+                        }
+                    }
+                }
                 self.runtime.profile(
-                    &self.config.play.profiles,
+                    &profiles,
                     time,
                     self.doer.clock(),
                     &read,
@@ -5269,6 +5395,7 @@ impl Session {
         &mut self,
         port: Option<&mut dyn Port>,
     ) -> Result<Vec<Event>, DeviceError> {
+        self.clear_readings();
         self.asleep = true;
         if let Some(device) = &mut self.device {
             device.saved = None;
@@ -5282,6 +5409,7 @@ impl Session {
     }
 
     pub fn woke(&mut self) {
+        self.clear_readings();
         self.asleep = false;
         self.woke = true;
         // i18n: a line of the event log; {0} is a number of seconds
@@ -8097,6 +8225,278 @@ mod tests {
         let held = sample_report(f, time, report);
         assert_eq!(notice_in(&held), None, "one report is not enough");
         sample_report(f, time, &later(report, 1, None))
+    }
+
+    fn remote_fixture() -> Fixture {
+        let mut f = fixture();
+        f.session.set_mark(Some("demo".into()));
+        let mut settings = coldplate_ipc::HomeAssistantSwitches {
+            on: true,
+            ..Default::default()
+        };
+        settings.access.control = true;
+        settings.access.values = true;
+        settings
+            .access
+            .sources
+            .push(coldplate_ipc::assistant::RemoteValue {
+                id: "room".into(),
+                name: "Room".into(),
+                unit: Unit::Celsius,
+                min_hundredths: -2000,
+                max_hundredths: 6000,
+                age: 10,
+            });
+        assert_eq!(
+            handle(&mut f, Request::SetHomeAssistant { settings }).reply,
+            vec![Event::Done]
+        );
+        f
+    }
+
+    fn assistant_command(f: &mut Fixture, command: serde_json::Value) -> serde_json::Value {
+        let (_, reply) = f.session.apply_home_assistant(
+            serde_json::from_value(command).unwrap(),
+            Some(&mut f.port),
+            f.start,
+        );
+        serde_json::from_str(&reply).unwrap()
+    }
+
+    #[test]
+    fn a_remote_reading_expires_through_two_virtual_sensors_even_with_fallbacks() {
+        let mut f = remote_fixture();
+        let sensors = [("one", "host/remote/room"), ("two", "host/virtual/one")]
+            .map(|(id, source)| VirtualSensor {
+                id: id.into(),
+                name: id.into(),
+                active: true,
+                unit: Unit::Celsius,
+                keep: true,
+                graph: graph_of(vec![reading(2, source)]),
+            })
+            .to_vec();
+        assert_eq!(
+            handle(&mut f, Request::SetVirtualSensors { sensors }).reply,
+            vec![Event::Done]
+        );
+        assert_eq!(feed(&mut f, 1, "virtual/two").reply, vec![Event::Done]);
+        let packet = |f: &mut Fixture, time| {
+            f.session
+                .sample(time, Some(&status_report()), vec![], Some(&mut f.port))
+                .unwrap();
+            f.port.sent.last().unwrap()[0]
+        };
+        let value = serde_json::json!({"do":"feed-value","seen":1,"values":{"host/remote/room":{"value":21.5,"unit":"celsius"}}});
+        for invalid in [
+            serde_json::json!({"value":23,"unit":"percent"}),
+            serde_json::json!({"value":1000,"unit":"celsius"}),
+        ] {
+            let mut bad = value.clone();
+            bad["values"]["host/remote/room"] = invalid;
+            assert_eq!(assistant_command(&mut f, bad)["ok"], false);
+        }
+        assert_eq!(assistant_command(&mut f, value.clone())["ok"], true);
+        assert_eq!(assistant_command(&mut f, value.clone())["ok"], false);
+        assert_eq!(
+            packet(&mut f, 1),
+            Some(SoftwareSensorValue::Temperature(Temperature(2150)))
+        );
+        f.session.woke();
+        assert_eq!(packet(&mut f, 2), None);
+        f.start += Duration::from_secs(2);
+        assert_eq!(assistant_command(&mut f, value.clone())["ok"], true);
+        assert_eq!(packet(&mut f, 20), None);
+        f.start -= Duration::from_secs(20);
+        f.session.assistant.last.clear();
+        assert_eq!(assistant_command(&mut f, value)["ok"], true);
+        assert_eq!(packet(&mut f, 21), None);
+    }
+
+    #[test]
+    fn no_remote_software_sensor_can_drive_a_pump_or_a_fan_it_follows() {
+        let mut f = remote_fixture();
+        handle(
+            &mut f,
+            Request::SetName {
+                slot: "fan7".into(),
+                name: "Pump".into(),
+            },
+        );
+        let fan = Fan::from_number(3).unwrap();
+        assert_eq!(feed(&mut f, 1, "remote/room").reply, vec![Event::Done]);
+        let mut report = f.port.settings.clone();
+        report.set_mode(pump(), FanMode::Follows(fan)).unwrap();
+        report.set_mode(fan, FanMode::Curve).unwrap();
+        report
+            .set(Setting::Source(fan), SOFTWARE_SOURCE_FIRST)
+            .unwrap();
+        report.set(Setting::HoldMinimumPower(fan), 1).unwrap();
+        report.set(Setting::MinimumPower(fan), 3000).unwrap();
+        report.set(Setting::MaximumPower(fan), 10000).unwrap();
+        report.set(Setting::FallbackPower(fan), 10000).unwrap();
+        let before = f.port.settings.clone();
+        let outcome = handle(
+            &mut f,
+            Request::WriteSettings {
+                report: hex::encode(report.as_report()),
+            },
+        );
+        assert!(matches!(&outcome.reply[..], [Event::Failed { .. }]));
+        assert_eq!(before, f.port.settings);
+    }
+
+    #[test]
+    fn an_external_change_cannot_pass_a_remote_temperature_to_a_pump_even_after_unbinding() {
+        let mut f = remote_fixture();
+        assert_eq!(feed(&mut f, 1, "remote/room").reply, vec![Event::Done]);
+        let fan = Fan::from_number(8).unwrap();
+        let mut report = f.port.settings.clone();
+        report.set_mode(fan, FanMode::Curve).unwrap();
+        report
+            .set(Setting::Source(fan), SOFTWARE_SOURCE_FIRST)
+            .unwrap();
+        report.set(Setting::MaximumPower(fan), 10000).unwrap();
+        report.set(Setting::FallbackPower(fan), 0).unwrap();
+        for point in coldplate_proto::octo::CurvePoint::all() {
+            let n = point.index() as i32;
+            report
+                .set(Setting::CurveTemperature(fan, point), 2000 + 100 * n)
+                .unwrap();
+            report
+                .set(Setting::CurvePower(fan, point), 1000 + 600 * n)
+                .unwrap();
+        }
+        let take = |f: &mut Fixture, time| {
+            f.session
+                .sample(time, Some(&status_report()), vec![], Some(&mut f.port))
+                .unwrap();
+            f.port.sent.last().unwrap()[0]
+        };
+        let set = |f: &mut Fixture, s: &Settings| {
+            f.port.settings = s.clone();
+            f.session.device.as_mut().unwrap().settings = s.clone();
+        };
+        let holding = Some(SoftwareSensorValue::Temperature(Temperature(3500)));
+        let value = serde_json::json!({"do":"feed-value","seen":1,"values":{"host/remote/room":{"value":21.5,"unit":"celsius"}}});
+        assert_eq!(assistant_command(&mut f, value.clone())["ok"], true);
+        set(&mut f, &report);
+        assert_eq!(take(&mut f, 1), holding);
+        assert_eq!(assistant_command(&mut f, value)["ok"], false);
+        assert_eq!(
+            handle(
+                &mut f,
+                Request::MarkPump {
+                    fan: 8,
+                    pump: Some(true)
+                }
+            )
+            .reply,
+            vec![Event::Done]
+        );
+        assert_eq!(take(&mut f, 2), holding);
+        assert_eq!(
+            handle(
+                &mut f,
+                Request::SetHomeAssistant {
+                    settings: Default::default()
+                }
+            )
+            .reply,
+            vec![Event::Done]
+        );
+        assert_eq!(
+            handle(
+                &mut f,
+                Request::SetSoftwareSensor {
+                    sensor: 1,
+                    source: None
+                }
+            )
+            .reply,
+            vec![Event::Done]
+        );
+        f.session.config.service.safe_mode = true;
+        assert_eq!(take(&mut f, 3), holding);
+        let other = Fan::from_number(3).unwrap();
+        report.set_mode(other, FanMode::TargetTemperature).unwrap();
+        report
+            .set(Setting::Source(other), SOFTWARE_SOURCE_FIRST)
+            .unwrap();
+        report.set(Setting::FactorP(other), 1000).unwrap();
+        set(&mut f, &report);
+        assert_eq!(take(&mut f, 4), None);
+        report.set_mode(other, FanMode::PowerPreset).unwrap();
+        set(&mut f, &report);
+        assert_eq!(take(&mut f, 5), holding);
+        report.set_mode(fan, FanMode::PowerPreset).unwrap();
+        set(&mut f, &report);
+        assert_eq!(take(&mut f, 6), None);
+        assert!(!f.session.feeds_software_sensors());
+    }
+
+    #[test]
+    fn a_remote_profile_cannot_change_a_pump_or_an_alarm_or_keep_the_start_profile() {
+        let mut f = remote_fixture();
+        handle(
+            &mut f,
+            Request::SetName {
+                slot: "fan7".into(),
+                name: "Pump".into(),
+            },
+        );
+        handle(&mut f, Request::SaveProfile { profile: 1 });
+        let mut target = f.port.settings.clone();
+        let fan = Fan::from_number(8).unwrap();
+        target.set(Setting::PowerPreset(fan), 2500).unwrap();
+        let store = |f: &Fixture, report: &Settings| {
+            f.session
+                .device
+                .as_ref()
+                .unwrap()
+                .profiles
+                .save(2, report.as_report())
+                .unwrap()
+        };
+        store(&f, &target);
+        let mut profiles = GlobalProfiles::default();
+        profiles.profiles[1].actions = vec![device_profile(2)];
+        handle(&mut f, Request::SetGlobalProfiles { profiles });
+        let mark = f
+            .session
+            .config
+            .accounts
+            .home_assistant
+            .get_mut("demo")
+            .unwrap();
+        mark.access.profiles.insert(2);
+        let load = |f: &mut Fixture| {
+            assistant_command(
+                f,
+                serde_json::json!({"do":"load-profile","seen":1,"profile":2}),
+            )
+        };
+        let before = f.port.settings.clone();
+        assert_eq!(load(&mut f)["code"], "not-settled");
+        f.session
+            .sample(1, Some(&status_report()), vec![], Some(&mut f.port))
+            .unwrap();
+        f.session.reading.0 = Status::parse(&status_with_alarms(1, 1)).ok();
+        assert_eq!(load(&mut f)["code"], "not-settled");
+        f.session.reading.0 = Status::parse(&status_report()).ok();
+        for setting in [Setting::PowerPreset(pump()), Setting::FanSpeedAlarm(fan)] {
+            let mut bad = target.clone();
+            bad.set(setting, 1).unwrap();
+            store(&f, &bad);
+            assert_eq!(load(&mut f)["ok"], false);
+            assert_eq!(f.port.settings, before);
+        }
+        store(&f, &target);
+        let start = f.session.state.stored.profile;
+        let result = load(&mut f);
+        assert_eq!(result["ok"], true, "{result}");
+        assert_eq!(f.session.state.stored.profile, start);
+        assert_eq!(fan8_power(&f.port), 2500);
     }
 
     fn pump() -> Fan {

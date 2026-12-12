@@ -409,6 +409,12 @@ fn run(
     let kept =
         Config::keep_newer(&config_path).map_err(|error| (Config::newer_copy(&config_path), error));
     if safe_mode {
+        if let Some(mark) = folders::own_mark()
+            && let Some(entry) = config.accounts.home_assistant.get_mut(&mark)
+        {
+            entry.access.control = false;
+            entry.access.values = false;
+        }
         config.service = config.service.clone().in_safe_mode();
         config.save(&config_path)?;
     }

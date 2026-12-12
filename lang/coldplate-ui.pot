@@ -363,6 +363,10 @@ msgstr ""
 msgid "Absolute"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Accept readings from Home Assistant"
+msgstr ""
+
 #. {0} is what the system said went wrong
 #: crates/coldplate-ui/src/controller.rs
 msgid "Access could not be allowed: {0}"
@@ -488,6 +492,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Add a Profile"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Add a Reading"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -655,6 +663,10 @@ msgstr ""
 msgid "Allow Saves"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Allow changes to selected profiles and inputs"
+msgstr ""
+
 #. a key held with another key, as a keyboard names it
 #. the Alt key, as written in this language
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -777,6 +789,10 @@ msgid "Angle"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Announce Coldplate on this network"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Answer Home Assistant in other private networks too"
 msgstr ""
 
@@ -791,6 +807,12 @@ msgid ""
 "{0} --hotkey \"NAME\"\n"
 "and this one makes global profile 1 the active one:\n"
 "{0} --switch-profile 1"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/remote.rs
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Anyone with the pairing key can use the new permissions. Make a new key if anyone else has it."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -1163,11 +1185,16 @@ msgid "CSV Log File"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/profiles-page.slint
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Cancel"
+msgstr ""
+
+#: crates/coldplate-engine/src/web.rs
+msgid "Cannot announce Coldplate on this network. {0}"
 msgstr ""
 
 #. {0} is what went wrong
@@ -1367,6 +1394,10 @@ msgstr ""
 msgid "Change {}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Changes stay in effect until the value is changed again."
+msgstr ""
+
 #. one button: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/props.slint
@@ -1405,6 +1436,10 @@ msgstr ""
 msgid "Check for Updates"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Check the value ID, name and limits. Use letters, numbers and hyphens for the ID."
+msgstr ""
+
 #: crates/coldplate-ui/src/update.rs
 msgid "Checking…"
 msgstr ""
@@ -1429,6 +1464,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Choose a Value"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Choose a global profile with at most one OCTO profile and no button or profile actions."
 msgstr ""
 
 #. the first entry of the list of kinds of control, shown until one is chosen
@@ -1456,6 +1495,18 @@ msgstr ""
 #. a screen reader's name for the button that opens the icons to choose from; {} is the setting
 #: crates/coldplate-ui/ui/props.slint
 msgid "Choose an Icon for {}"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Choose an OCTO temperature sensor and a room temperature in degrees Celsius."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Choose an active input value or an existing global profile."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Choose another source for software sensor {0} or change the controller. Outputs and fallback power in brackets: {1}. {2}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
@@ -1674,6 +1725,14 @@ msgstr ""
 #. a line of the event log; {0} is "AppImage" or "Flatpak"
 #: crates/coldplate-engine/src/main.rs
 msgid "Coldplate is now set to use the {0}; this service stops and leaves the device to it."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Coldplate is sending a holding temperature to keep the controller at its highest power."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Coldplate is sending a holding temperature. Check the output power. It differs from the expected power."
 msgstr ""
 
 #. printed by coldplatectl; {0} is the kind of installation chosen, {1} this one ("AppImage" or "Flatpak"), {2} a command
@@ -1948,6 +2007,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Condition {0}"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Connect the OCTO to check the fans first."
 msgstr ""
 
 #. a screen reader's name for the dot of a block's input while a wire is being drawn by keyboard; {} is the input
@@ -2398,6 +2461,14 @@ msgstr ""
 msgid "Dial"
 msgstr ""
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Disconnect the Home Assistant value from the pump on output {0}."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Discovery uses UDP port 5353. Open it only on the local network."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Display"
@@ -2586,6 +2657,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Edit Page"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Edit {0}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -2909,9 +2984,17 @@ msgstr ""
 msgid "Fan {0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Fan {0} can stop. Disconnect its Home Assistant value."
+msgstr ""
+
 #. a value a controller measures; {0} is the number of its fan
 #: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} current"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Fan {0} has a speed alarm. Disconnect its Home Assistant value."
 msgstr ""
 
 #. a value a controller measures, in percent; {0} is the number of its fan
@@ -3326,6 +3409,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Global Profiles"
@@ -3493,6 +3577,10 @@ msgctxt "audio filter"
 msgid "High"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Highest value"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Highest value shown"
 msgstr ""
@@ -3524,6 +3612,14 @@ msgstr ""
 msgid "Home Assistant can no longer read Coldplate with the old key. Copy the new pairing string afterwards and paste it in Home Assistant to connect it again."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Home Assistant chose global profile {0}."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Home Assistant could not make a change. {0}"
+msgstr ""
+
 #. why no pairing string is given
 #. printed by coldplatectl homeassistant status
 #: crates/coldplate-engine/src/session/remote.rs
@@ -3534,6 +3630,10 @@ msgstr ""
 #. printed by coldplatectl homeassistant status
 #: crates/coldplatectl/src/homeassistant.rs
 msgid "Home Assistant is switched on."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Home Assistant set {0} to {1}."
 msgstr ""
 
 #. a line of the event log
@@ -3813,6 +3913,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/play-pages.slint
@@ -4089,6 +4190,10 @@ msgstr ""
 msgid "Last heard"
 msgstr ""
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Last reading for {0} was {1} {2}."
+msgstr ""
+
 #. label; when the device's settings were last saved into this profile follows. Not an update of software
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/profiles-page.slint
@@ -4110,6 +4215,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Leave It Off"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Leave safe mode before allowing changes from Home Assistant."
 msgstr ""
 
 #. {0} is the name of a sensor, a fan output or the flow meter
@@ -4153,10 +4262,6 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Let the rules switch profiles"
-msgstr ""
-
-#: crates/coldplate-ui/ui/app-pages.slint
-msgid "Lets Home Assistant in this network read the sensors, fans and profiles. Home Assistant needs Coldplate's integration for it."
 msgstr ""
 
 #. a value of the audio analysis: how loud the left channel is
@@ -4362,6 +4467,10 @@ msgstr ""
 msgid "Lower limit"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Lowest value"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Lowest value shown"
 msgstr ""
@@ -4409,6 +4518,10 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Make It the Active Profile"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Make Water minus room using {0}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -4691,6 +4804,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/audio.rs
 #: crates/coldplate-ui/src/controller/data.rs
+#: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 #: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -5608,6 +5722,10 @@ msgstr ""
 msgid "Peak value"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Permissions"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quick-view-page.slint
 msgid "Pick a value above to see its last ten minutes."
 msgstr ""
@@ -5822,6 +5940,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Profile {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Profile {0}  {1}"
 msgstr ""
 
 #. a line of the event log and a notification; {0} is the number of a device profile
@@ -6141,6 +6263,10 @@ msgstr ""
 msgid "Remove the Controller"
 msgstr ""
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Remove the Home Assistant value from the rule or output action that can make changes."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Remove the Last Colour"
@@ -6156,6 +6282,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Remove this action"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Remove {0}"
 msgstr ""
 
 #. a screen reader's name for the × beside a series of the chart; {} is the series
@@ -6263,6 +6393,10 @@ msgstr ""
 msgid "Retry Save"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Return {0} to its startup value"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Reverse direction"
 msgstr ""
@@ -6299,6 +6433,10 @@ msgstr ""
 #. how much a rate limit block's output may rise each second
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Rise per second"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Room temperature"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -6385,6 +6523,10 @@ msgstr ""
 msgid "Saturday"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Save"
+msgstr ""
+
 #: crates/coldplate-ui/src/files.rs
 msgid "Save Chart as Picture"
 msgstr ""
@@ -6404,6 +6546,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Save the Chart Under This Name"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Save the OCTO profile on this computer first."
 msgstr ""
 
 #: crates/coldplate-ui/src/pages/model.rs
@@ -6457,6 +6603,10 @@ msgstr ""
 #. printed by coldplatectl highflow status, under the flow, only when the report's second flow value differs from it; {0} is a flow such as 120.5. 0x53 stays as it is
 #: crates/coldplatectl/src/highflow.rs
 msgid "Second flow value (0x53): {0} l/h"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Seconds until the reading expires"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -7917,6 +8067,10 @@ msgstr ""
 msgid "The icon in the tray changes at once. The task bar and the application menu show the icon the desktop finds for Coldplate: for black or white, a copy is put into your own icon folder and the desktop is told to look again. A window that is open keeps the icon it was opened with."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "The input value is outside its limits."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "The input values are switched off."
@@ -7950,6 +8104,10 @@ msgstr ""
 #. a line of the event log; {0} is a number of status reports, about one a second; {1} lists software sensor numbers such as "1, 4"
 #: crates/coldplate-engine/src/session.rs
 msgid "The last {0} status reports of the OCTO show no value for software sensors Coldplate sends values to ({1}). Fans that follow them run at fallback power."
+msgstr ""
+
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "The limits must be numbers."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -8083,6 +8241,14 @@ msgstr ""
 msgid "The port has to be between {0} and {1}."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "The reading is outside its limits."
+msgstr ""
+
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "The reading must be a number."
+msgstr ""
+
 #. a line of the event log; {0} is a file, {1} what went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "The readings could not be written to {0}: {1}"
@@ -8107,6 +8273,7 @@ msgid "The rule is not met now."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "The rules choose the global profile while they switch profiles."
 msgstr ""
 
@@ -8333,6 +8500,10 @@ msgstr ""
 msgid "The tray has the white icon now, but the copy for the task bar could not be written: {0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "The unit does not match the value in Coldplate."
+msgstr ""
+
 #. {0} and {1} are version numbers
 #: crates/coldplate-ui/src/update.rs
 msgid "The update to Coldplate {0} did not take effect: this is still {1}."
@@ -8420,6 +8591,10 @@ msgstr[1] ""
 #. {0} is the name of an account
 #: crates/coldplate-engine/src/session.rs
 msgid "There is no MQTT account {0}."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "There is no common holding temperature. The OCTO falls back after 15 seconds."
 msgstr ""
 
 #. {0} is the name of an account
@@ -8626,6 +8801,10 @@ msgstr ""
 msgid "This computer has no machine ID in /etc/machine-id, so Home Assistant cannot be switched on."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "This control is not available to Home Assistant."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "This copy of Coldplate cannot add itself to the programs started at login. The service still starts with this window."
 msgstr ""
@@ -8743,6 +8922,18 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "This page is shown on the desktop. Take it off the desktop to see and arrange it here."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "This profile changes a fan with a speed alarm."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "This profile changes a pump or a fan it follows."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "This profile changes an alarm or could set one off."
 msgstr ""
 
 #. the heading of a question before a device profile is switched; the reasons follow
@@ -8917,6 +9108,10 @@ msgstr ""
 msgid "To the value"
 msgstr ""
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Too many changes from Home Assistant. Wait before trying again."
+msgstr ""
+
 #. why a chart is not read: too many such requests are waiting
 #: crates/coldplate-engine/src/session.rs
 msgid "Too much is being read from the data logs already."
@@ -9062,6 +9257,7 @@ msgstr ""
 msgid "Under the message the e-mail lists each data source with its value and unit, after the line “Sensors:”."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Unit"
@@ -9118,6 +9314,10 @@ msgstr ""
 msgid "Update Downloaded"
 msgstr ""
 
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Update and restart the Coldplate service to use these controls."
+msgstr ""
+
 #. a button in the navigation; {0} is the version Coldplate can be updated to
 #: crates/coldplate-ui/src/update.rs
 msgid "Update to {0}"
@@ -9145,6 +9345,14 @@ msgstr ""
 #. a button; {0} is "AppImage" or "Flatpak"
 #: crates/coldplate-ui/src/choice.rs
 msgid "Use This {0} Instead"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Use the Coldplate integration to read sensors, fans and profiles. You choose which values and profiles Home Assistant can change."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Use up to 64 different value IDs, a low and high limit and an age from 1 to 600 seconds."
 msgstr ""
 
 #. a sensor of the computer: the share of a drive that is in use
@@ -9185,6 +9393,10 @@ msgstr ""
 msgid "Value Axis {0} ({1})"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Value ID"
+msgstr ""
+
 #. the line at the side of a chart that its values are read off
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Value axis"
@@ -9211,6 +9423,11 @@ msgstr ""
 #. a screen reader's name for the list of every value Coldplate knows
 #: crates/coldplate-ui/ui/value-tree.slint
 msgid "Values"
+msgstr ""
+
+#: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Values from Home Assistant"
 msgstr ""
 
 #. a line of the event log
@@ -9287,6 +9504,14 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/recovery.rs
 msgid "Wait for a full OCTO status report before reviewing the state."
+msgstr ""
+
+#: crates/coldplate-engine/src/web/api.rs
+msgid "Wait for a new reading and try again."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Wait for the OCTO to settle and check its alarms and settings."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/backup.rs
@@ -9369,6 +9594,18 @@ msgstr ""
 msgid "Water"
 msgstr ""
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Water minus room"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Water minus room already exists. Edit it in Virtual Sensors."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Water temperature sensor on the OCTO"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Wave"
 msgstr ""
@@ -9419,6 +9656,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "When This Profile Is Loaded"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "When a reading expires, Coldplate stops using it. Check the fallback power before linking a fan."
 msgstr ""
 
 #. the label of what the rules do when none of them holds
@@ -10750,6 +10991,10 @@ msgstr ""
 #. {0} is the name of an input value, {1} the ID of a control
 #: crates/coldplate-engine/src/session.rs
 msgid "{0} has no button or action {1} to press."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "{0} has no current value."
 msgstr ""
 
 #. error; {0} is an output's name such as output2

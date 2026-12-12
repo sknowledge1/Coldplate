@@ -113,6 +113,9 @@ fn handle(request: Request) {
 }
 
 fuzz_target!(|data: &[u8]| {
+    if let Ok(command) = serde_json::from_slice::<coldplate_ipc::assistant::Command>(data) {
+        let _ = command.seen();
+    }
     let mut reader = data;
     loop {
         match read_message::<Request>(&mut reader, MOST_REQUEST_LINE) {

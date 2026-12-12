@@ -156,6 +156,9 @@ impl Session {
             }
             Change::RetrySave => {}
         }
+        if !retry {
+            self.remote_settings(Some(&settings), Some(&names))?;
+        }
         Ok(Candidate {
             settings,
             names,

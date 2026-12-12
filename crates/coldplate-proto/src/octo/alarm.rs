@@ -165,7 +165,7 @@ fn fan_output(fan: Fan) -> impl Iterator<Item = Setting> {
     }))
 }
 
-fn output_differs(before: &Settings, after: &Settings, fan: Fan) -> bool {
+pub fn output_differs(before: &Settings, after: &Settings, fan: Fan) -> bool {
     let own = |fan: Fan| fan_output(fan).any(|setting| before.get(setting) != after.get(setting));
     own(fan) || after.mode(fan).leader().is_some_and(own)
 }

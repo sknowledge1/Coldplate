@@ -28,7 +28,7 @@ For the OCTO. What each setting does on the device is measured in
 | Data logs | Any number, each with its own values, interval and time to keep, as CSV files. |
 | Automatic exports | Any number of XML, JSON or CSV files, on disk or in shared memory. |
 | Web page | Sensors, Fans, Profiles and Global Profiles in a browser, on a phone or another computer in the same network, to read and to change. Off until switched on; see [Web page](#web-page). |
-| Home Assistant | Lets Home Assistant in the same network read values, alarms and profiles. Off until switched on; see [Home Assistant](#home-assistant). |
+| Home Assistant | Shares readings in the same network. You can allow changes to selected profiles and values. Off until switched on; see [Home Assistant](#home-assistant). |
 
 ### Automation
 
@@ -287,13 +287,23 @@ open.
 
 ## Home Assistant
 
+`coldplatectl homeassistant status` shows access and recent readings.
+
 | Part | How it works |
 |---|---|
-| Switching it on | "Answer Home Assistant in this network" in the Home Assistant group on the Remote page. Home Assistant can then read values, alarms and profiles, and change nothing. |
+| Switching it on | "Answer Home Assistant in this network" in the Home Assistant group on the Remote page. Home Assistant can then read values, alarms and profiles. All other permissions start off. |
 | The integration | Install [Coldplate for Home Assistant](https://github.com/sknowledge1/Coldplate_HA). The web page can stay off. |
 | Pairing | "Copy the Pairing String" and paste it into the integration. "Show" shows it for a minute. The string holds the address, the port and the key. |
 | Who reaches it | Home Assistant on this computer, or in the network of its Ethernet or Wi-Fi. "Answer Home Assistant in other private networks too" also lets in other private addresses, as for the web page. |
 | Key | Coldplate makes it, one per computer. "New Key" makes another; pair again then. It is kept in clear in `accounts.json`. |
+| Find the PC | "Announce Coldplate on this network" lets Home Assistant find it. Allow mDNS on UDP port 5353 on the LAN only. In a Flatpak too, change the firewall on the host. |
+| Permissions | Anyone with the key gets the same access. Use "New Key" before adding permissions if someone else has the key. |
+| Change a profile | Turn on "Allow changes to selected profiles and inputs". Mark each global profile. Leave automatic choice off. Changes last until the next switch. The start profile stays the same. |
+| Change an input | Mark the input under the same switch. Unmarking leaves the value in place. Use the button below it to return to its startup value. |
+| Room temperature | Turn on "Accept readings from Home Assistant". Add a reading in °C. In Home Assistant, add a binding to a room thermometer. Choose the water sensor in Coldplate and make "Water minus room". |
+| A missing reading | Its value and the difference go blank when its age runs out. On a software sensor the OCTO can hold the last value for 15 more seconds. Check the fallback power before linking a fan. |
+| A refused change | Look in Remote. A link to a pump, a fan that can stop or one with a speed alarm is refused. See [Checks on the PC](home-assistant.md#checks-on-the-pc). |
+| Turn it off | Withdraw marks or turn off each permission. Turn off the main switch to close the API and discovery. Check the firewall if the web page is off too. |
 | Last heard | The group shows when Home Assistant was last heard, and from where. Nothing else keeps it. |
 | Port and firewall | Shared with the web page. Coldplate never listens on a public address. Keep the firewall open only to your LAN. Never forward the port or put it behind a public proxy. |
 | No encryption | Plain HTTP: others in the network can read the values. Pair from the local network. What else is not protected: [Home Assistant's API](home-assistant.md#not-protected). |

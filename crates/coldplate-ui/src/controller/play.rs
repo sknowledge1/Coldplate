@@ -436,6 +436,7 @@ impl Controller {
     pub(super) fn inputs_arrived(&mut self, inputs: Vec<InputValue>) {
         self.play.confirmed.inputs.clone_from(&inputs);
         self.play.inputs = inputs;
+        self.refresh_home_assistant();
         self.refresh_play();
         self.refresh_profiles_page();
         self.refresh_hotkeys();
@@ -444,6 +445,7 @@ impl Controller {
     pub(super) fn virtual_sensors_arrived(&mut self, sensors: Vec<VirtualSensor>) {
         self.play.confirmed.sensors.clone_from(&sensors);
         self.play.sensors = sensors;
+        self.refresh_home_assistant();
         self.refresh_play();
     }
 
@@ -476,6 +478,7 @@ impl Controller {
     pub(super) fn global_profiles_arrived(&mut self, profiles: GlobalProfiles, active: u8) {
         self.play.confirmed.profiles.clone_from(&profiles);
         self.play.profiles = profiles;
+        self.refresh_home_assistant();
         self.play.active_profile = active;
         self.refresh_profiles_page();
         self.refresh_hotkeys();

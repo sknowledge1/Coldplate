@@ -60,6 +60,8 @@ fn by_the_minute(event: &Event) -> Event {
 impl Session {
     pub fn set_mark(&mut self, mark: Option<String>) {
         self.mark = mark.filter(|mark| !mark.is_empty());
+        self.clear_readings();
+        self.sensors_changed();
         self.home_assistant_told = None;
     }
 
@@ -71,7 +73,35 @@ impl Session {
         let Some(entry) = self.home_assistant() else {
             return ApiWanted::default();
         };
+        let mut access = entry.access.clone();
+        if self.config.service.safe_mode {
+            access.control = false;
+            access.values = false;
+        }
         ApiWanted {
+            blocked: self.assistant.problem.is_some() || !self.assistant.warnings.is_empty(),
+            controls: self.catalogue_controls(&access),
+            access,
+            input_values: self
+                .config
+                .play
+                .inputs
+                .iter()
+                .zip(&self.input_values)
+                .filter(|(input, _)| {
+                    !self.config.service.safe_mode
+                        && entry.access.control
+                        && self.running().inputs
+                        && input.active
+                        && entry.access.inputs.contains(&input.id)
+                })
+                .map(|(input, value)| {
+                    (
+                        format!("host/{}", input.host_id()),
+                        serde_json::json!(value),
+                    )
+                })
+                .collect(),
             on: entry.on,
             other_networks: entry.other_networks,
             key: key_of(entry),
@@ -107,12 +137,17 @@ impl Session {
         } else if entry.on && key_of(&entry).is_none() {
             Some(damaged_key())
         } else if entry.on {
-            seen.problem.clone()
+            self.assistant
+                .problem
+                .clone()
+                .or_else(|| seen.problem.clone())
         } else {
             None
         };
         Event::HomeAssistant {
             settings: HomeAssistantSwitches {
+                access: Box::new(entry.access),
+                activity: self.activity(),
                 on: entry.on,
                 other_networks: entry.other_networks,
                 name: entry.name,
@@ -164,6 +199,24 @@ impl Session {
         };
         let before = self.home_assistant().cloned();
         let mut entry = before.clone().unwrap_or_default();
+        if ((settings.on && !entry.on)
+            || settings.access.control && !entry.access.control
+            || settings.access.values && !entry.access.values
+            || !settings.access.inputs.is_subset(&entry.access.inputs)
+            || !settings.access.profiles.is_subset(&entry.access.profiles)
+            || settings
+                .access
+                .sources
+                .iter()
+                .any(|s| !entry.access.sources.contains(s)))
+            && let Err(message) = self.check_access(&settings.access)
+        {
+            return Outcome::failed(message);
+        }
+        let sources_changed = entry.access.sources != settings.access.sources;
+        let widening = (!entry.access.control && settings.access.control)
+            || (!entry.access.values && settings.access.values);
+        entry.access = *settings.access;
         entry.on = settings.on;
         entry.other_networks = settings.other_networks;
         entry.name = settings.name;
@@ -197,7 +250,14 @@ impl Session {
                 self.events.note(&tr("Home Assistant switched off."));
             }
         }
-        Outcome::done(vec![self.home_assistant_told_now()])
+        if widening {
+            self.events.note(&tr("Anyone with the pairing key can use the new permissions. Make a new key if anyone else has it."));
+        }
+        let mut events = vec![self.home_assistant_told_now()];
+        if sources_changed {
+            events.extend(self.sensors_changed());
+        }
+        Outcome::done(events)
     }
 
     pub(super) fn new_home_assistant_key(&mut self) -> Outcome {

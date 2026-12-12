@@ -960,6 +960,7 @@ impl Controller {
                 self.service_takes_page_values(
                     order.is_ge() && protocol >= coldplate_ipc::PAGE_VALUES_SINCE,
                 );
+                self.play.home_assistant.controls = protocol >= coldplate_ipc::HOME_CONTROL_SINCE;
                 self.home_assistant_offered(
                     order.is_ge() && protocol >= coldplate_ipc::HOME_ASSISTANT_SINCE,
                 );
