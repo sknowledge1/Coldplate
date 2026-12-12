@@ -40,6 +40,7 @@ use crate::profiles::{self, PROFILE_COUNT, ProfileStore};
 use crate::state::{AlarmsOff, State};
 
 mod asks;
+mod remote;
 
 pub use asks::{Ask, Asked};
 

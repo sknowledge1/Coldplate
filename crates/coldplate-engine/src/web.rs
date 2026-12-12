@@ -1,6 +1,6 @@
 mod view;
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, TcpListener, TcpStream, UdpSocket};
@@ -71,6 +71,41 @@ pub fn new_password() -> io::Result<String> {
         .map(|group| group.iter().collect())
         .collect();
     Ok(groups.join("-"))
+}
+
+pub fn new_key() -> io::Result<[u8; 16]> {
+    random::<16>()
+}
+
+pub fn new_instance() -> io::Result<String> {
+    Ok(hex(&random::<6>()?))
+}
+
+pub fn new_device_id() -> io::Result<String> {
+    Ok(format!("d-{}", hex(&random::<4>()?)))
+}
+
+pub fn pairing(address: &str, port: u16, key: &[u8; 16]) -> String {
+    format!("coldplate:1:{address}:{port}:{}", hex(key))
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ApiWanted {
+    pub on: bool,
+    pub other_networks: bool,
+    pub key: Option<[u8; 16]>,
+    pub name: String,
+    pub instance: String,
+    pub devices: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Followed {
+    pub addresses: Vec<String>,
+    pub problem: Option<String>,
+    pub api_addresses: Vec<String>,
+    pub public: bool,
+    pub heard: Option<(u64, String)>,
 }
 
 pub fn answer(asked: &Asked) -> String {
@@ -744,10 +779,33 @@ impl Web {
         &mut self,
         wanted: WebPage,
         password: &str,
+        api: &ApiWanted,
+        now: Instant,
+        snapshot: impl FnOnce() -> Vec<Event>,
+    ) -> Followed {
+        let (addresses, problem) = self.follow_page(wanted, password, api, now, snapshot);
+        Followed {
+            addresses,
+            problem,
+            ..Followed::default()
+        }
+    }
+
+    pub fn sleeping(&self) {}
+
+    pub fn woke(&self) {}
+
+    pub fn bye(&self) {}
+
+    fn follow_page(
+        &mut self,
+        wanted: WebPage,
+        password: &str,
+        api: &ApiWanted,
         now: Instant,
         snapshot: impl FnOnce() -> Vec<Event>,
     ) -> (Vec<String>, Option<String>) {
-        let on = wanted.on && !password.is_empty();
+        let on = (wanted.on && !password.is_empty()) || (api.on && api.key.is_some());
         if self
             .serving
             .as_ref()

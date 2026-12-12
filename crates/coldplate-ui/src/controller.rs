@@ -952,6 +952,9 @@ impl Controller {
                 self.web_arrived(addresses, password, problem);
                 self.look_at_firewall(on, port);
             }
+            Event::HomeAssistant { .. }
+            | Event::HomeAssistantPairing { .. }
+            | Event::HasRead { .. } => {}
             Event::Stopping => {
                 let _ = slint::quit_event_loop();
             }

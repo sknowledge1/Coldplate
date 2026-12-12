@@ -1399,12 +1399,16 @@ impl Service {
 
     fn follow_web(&mut self, now: Instant) {
         let (wanted, password) = self.session.web_wanted();
+        let api = self.session.home_assistant_wanted();
         let session = &self.session;
-        let (addresses, problem) = self
+        let followed = self
             .hub
             .web
-            .follow(wanted, &password, now, || session.snapshot());
-        let events = self.session.web_is(addresses, problem);
+            .follow(wanted, &password, &api, now, || session.snapshot());
+        let mut events = self
+            .session
+            .web_is(followed.addresses.clone(), followed.problem.clone());
+        events.extend(self.session.home_assistant_is(&followed));
         self.hub.broadcast(&events);
     }
 

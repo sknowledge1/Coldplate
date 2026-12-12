@@ -107,9 +107,16 @@ fn pass(web: &Web, deliver: &Deliver, events: Vec<Event>) {
 fn follow_web(web: &mut Web, device: &mut Device, deliver: &Deliver, running: bool) {
     let (mut wanted, password) = device.session.web_wanted();
     wanted.on &= running;
+    let mut api = device.session.home_assistant_wanted();
+    api.on &= running;
     let session = &device.session;
-    let (addresses, problem) = web.follow(wanted, &password, Instant::now(), || session.snapshot());
-    let events = device.session.web_is(addresses, problem);
+    let followed = web.follow(wanted, &password, &api, Instant::now(), || {
+        session.snapshot()
+    });
+    let mut events = device
+        .session
+        .web_is(followed.addresses.clone(), followed.problem.clone());
+    events.extend(device.session.home_assistant_is(&followed));
     pass(web, deliver, events);
 }
 
@@ -641,6 +648,7 @@ fn accounts() -> Accounts {
             ..MailAccount::default()
         }],
         web_password: String::new(),
+        home_assistant: std::collections::BTreeMap::new(),
         mqtt: vec![MqttAccount {
             name: "Home broker".into(),
             server: "broker.local".into(),

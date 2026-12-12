@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::Unit;
@@ -1151,6 +1153,25 @@ pub struct Accounts {
     pub mqtt: Vec<MqttAccount>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub web_password: String,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub home_assistant: BTreeMap<String, HomeAssistant>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct HomeAssistant {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub instance: String,
+    pub on: bool,
+    pub other_networks: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_made: Option<u64>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub devices: BTreeMap<String, String>,
 }
 
 impl Accounts {
@@ -1163,6 +1184,7 @@ impl Accounts {
             account.password.clear();
         }
         shown.web_password.clear();
+        shown.home_assistant.clear();
         shown
     }
 
@@ -1182,6 +1204,7 @@ impl Accounts {
             }
         }
         self.web_password.clone_from(&held.web_password);
+        self.home_assistant.clone_from(&held.home_assistant);
         self
     }
 }
