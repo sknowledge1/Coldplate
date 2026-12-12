@@ -133,6 +133,10 @@ msgstr ""
 msgid "10 min"
 msgstr ""
 
+#: crates/coldplate-engine/src/readings.rs
+msgid "12 V supply"
+msgstr ""
+
 #. a choice after "Delete data after"
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "12 hours"
@@ -406,6 +410,10 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Active now"
+msgstr ""
+
+#: crates/coldplate-engine/src/readings.rs
+msgid "Active profile"
 msgstr ""
 
 #. coldplatectl quadro status; {0} is the number of the profile the device uses
@@ -1239,6 +1247,11 @@ msgstr ""
 msgid "Cannot put the page on the desktop: {0}"
 msgstr ""
 
+#. {0} is the system's error message
+#: crates/coldplate-engine/src/quadro.rs
+msgid "Cannot read the QUADRO: {0}"
+msgstr ""
+
 #. {0} is what the system said went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "Cannot read the log's data: {0}"
@@ -1706,10 +1719,6 @@ msgstr ""
 msgid "Coldplate knows the speed command only from pyaquaero and has no recording of it from an aquaero. Nothing was sent. To send it anyway, repeat with --unrecorded"
 msgstr ""
 
-#: crates/coldplate-ui/ui/app-pages.slint
-msgid "Coldplate learns a device from what the device itself sends. The command below reads what this device says about itself, changes nothing on it, and prints a report. Attach that report to an issue on the project's page; the file CONTRIBUTING.md there says what else helps."
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/audio.rs
 msgid "Coldplate listens to what this computer plays, through the sound server, and takes it apart into 24 bands from 18 Hz to 4.7 kHz. Nothing of the sound is kept. Each filter below, each band and the level of each channel is a value that can be shown, logged and used in the automation."
 msgstr ""
@@ -1724,6 +1733,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate looks for new versions only as an AppImage or a Flatpak. Update this installation the way it was installed."
+msgstr ""
+
+#: crates/coldplate-engine/src/quadro.rs
+msgid "Coldplate needs a unique USB serial number to tell this QUADRO apart."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -2129,6 +2142,7 @@ msgstr ""
 #. a value of a fan: the electric current
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Current"
 msgstr ""
@@ -2846,8 +2860,8 @@ msgstr ""
 msgid "Fan Setup"
 msgstr ""
 
-#. a value an aquaero measures; {0} is the number of its fan amplifier
-#: crates/coldplate-engine/src/aquaero.rs
+#. a value a controller measures; {0} is the number of its fan amplifier
+#: crates/coldplate-engine/src/readings.rs
 msgid "Fan amplifier temperature {0}"
 msgstr ""
 
@@ -2888,35 +2902,34 @@ msgid "Fan programs running: {0}."
 msgstr ""
 
 #. what a fan output is called while it has no name
-#. a row on an aquaero's page with a fan's speed, output, voltage, current and
-#. power consumption; {0} is the number of the fan
+#. a row on a controller's page; {0} is the number of the fan
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Fan {0}"
 msgstr ""
 
-#. a value an aquaero measures; {0} is the number of its fan
-#: crates/coldplate-engine/src/aquaero.rs
+#. a value a controller measures; {0} is the number of its fan
+#: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} current"
 msgstr ""
 
-#. a value an aquaero measures, in percent; {0} is the number of its fan
-#: crates/coldplate-engine/src/aquaero.rs
+#. a value a controller measures, in percent; {0} is the number of its fan
+#: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} output"
 msgstr ""
 
-#. a value an aquaero measures, in watts; {0} is the number of its fan
-#: crates/coldplate-engine/src/aquaero.rs
+#. a value a controller measures, in watts; {0} is the number of its fan
+#: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} power consumption"
 msgstr ""
 
-#. a value an aquaero measures; {0} is the number of its fan
-#: crates/coldplate-engine/src/aquaero.rs
+#. a value a controller measures; {0} is the number of its fan
+#: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} speed"
 msgstr ""
 
-#. a value an aquaero measures; {0} is the number of its fan
-#: crates/coldplate-engine/src/aquaero.rs
+#. a value a controller measures; {0} is the number of its fan
+#: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} voltage"
 msgstr ""
 
@@ -2927,6 +2940,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 msgid "Fans"
 msgstr ""
@@ -3024,6 +3038,10 @@ msgstr ""
 msgid "Firmware Update"
 msgstr ""
 
+#: crates/coldplate-engine/src/readings.rs
+msgid "Firmware version"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "First LED"
 msgstr ""
@@ -3065,8 +3083,8 @@ msgstr ""
 msgid "Flow received"
 msgstr ""
 
-#. a value an aquaero measures; {0} is the number of its flow slot
-#: crates/coldplate-engine/src/aquaero.rs
+#. a value a controller measures; {0} is the number of its flow slot
+#: crates/coldplate-engine/src/readings.rs
 msgid "Flow {0}"
 msgstr ""
 
@@ -3125,6 +3143,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Font weight"
+msgstr ""
+
+#. aquabus is the name of a connection between devices
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "For settings and backups, coldplatectl quadro uses the first QUADRO it finds. Selecting a device here does not change that. If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -5310,6 +5333,7 @@ msgstr ""
 
 #. how much power a fan is given
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Output"
@@ -5667,6 +5691,7 @@ msgstr ""
 
 #. a kind of block: A to the power of B
 #: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ui/ui/app-pages.slint
 msgid "Power"
 msgstr ""
 
@@ -5888,6 +5913,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Puts the overview pages and the devices in the navigation in another order. The sections themselves keep their places."
+msgstr ""
+
+#. QUADRO is the name of a device
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "QUADRO over USB: its own sensors and fans"
 msgstr ""
 
 #. the name of a sound of the desktop's sound theme
@@ -6839,6 +6869,7 @@ msgstr ""
 
 #. a value of a fan
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Speed"
 msgstr ""
@@ -7192,6 +7223,10 @@ msgstr ""
 msgid "Target temperature"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Tell us which control you need and what it should do. Leave out serial numbers and screenshots. For a read-only report, run the command below and follow the privacy checks in issue #68 before sharing anything."
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Temperature"
@@ -7213,8 +7248,8 @@ msgstr ""
 msgid "Temperature in {}"
 msgstr ""
 
-#. a value an aquaero measures; {0} is the number of its temperature input
-#: crates/coldplate-engine/src/aquaero.rs
+#. a value a controller measures; {0} is the number of its temperature input
+#: crates/coldplate-engine/src/readings.rs
 msgid "Temperature input {0}"
 msgstr ""
 
@@ -7474,6 +7509,22 @@ msgstr ""
 #. a line of the event log; {0} is a number of seconds
 #: crates/coldplate-engine/src/session/saves.rs
 msgid "The OCTO's status report still does not show the checksum of the settings saved {0} s ago. They may not survive a power cut."
+msgstr ""
+
+#: crates/coldplate-engine/src/quadro.rs
+msgid "The QUADRO disconnected."
+msgstr ""
+
+#: crates/coldplate-engine/src/quadro.rs
+msgid "The QUADRO has no hidraw device file."
+msgstr ""
+
+#: crates/coldplate-engine/src/quadro.rs
+msgid "The QUADRO has stopped sending status reports."
+msgstr ""
+
+#: crates/coldplate-engine/src/quadro.rs
+msgid "The QUADRO has yet to report a running firmware version."
 msgstr ""
 
 #. the heading of a notice at the start
@@ -8044,6 +8095,10 @@ msgstr ""
 msgid "The sensor offsets are only shown: set does not change them, and restore writes them back with the rest of the file."
 msgstr ""
 
+#: crates/coldplate-engine/src/quadro.rs
+msgid "The serial numbers in the QUADRO status report and on USB differ."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The server keeps the message"
 msgstr ""
@@ -8051,6 +8106,10 @@ msgstr ""
 #. the event log of what Coldplate's service did
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The service"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "The service has no readings for this device."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -8391,8 +8450,7 @@ msgstr ""
 msgid "These settings were last used on another computer; they are used here now, as chosen in the window."
 msgstr ""
 
-#. on an aquaero's page, below its readings; {0} and {1} are places in the lists of
-#. values, such as "This computer › Mainboard"
+#. below a device's readings; {0} and {1} are places in the list of values
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "These values are listed under \"{0}\". The kernel driver's values of this device, if it gives any, are listed under \"{1}\"."
 msgstr ""
@@ -8630,6 +8688,10 @@ msgstr ""
 msgid "This page is empty. Unlock it with the lock next to its name to add elements."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "This page is read-only."
+msgstr ""
+
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "This page is shown on the desktop. Take it off the desktop to see and arrange it here."
 msgstr ""
@@ -8769,6 +8831,10 @@ msgstr ""
 #. {0} is the AppImage's file; --install-udev-rule is an option, keep it as it is
 #: crates/coldplate-ipc/src/udev.rs
 msgid "To install it, run {0} --install-udev-rule"
+msgstr ""
+
+#: crates/coldplate-engine/src/quadro.rs
+msgid "To read this device, switch on QUADRO over USB on the Service page."
 msgstr ""
 
 #. {0} is the file of the AppImage
@@ -9131,6 +9197,7 @@ msgstr ""
 #. a value of a fan
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Voltage"
 msgstr ""
@@ -9171,6 +9238,10 @@ msgstr ""
 #. the status line under Coldplate in the desktop's list of background apps; at most 96 characters
 #: crates/coldplate-engine/src/server.rs
 msgid "Waiting for the device"
+msgstr ""
+
+#: crates/coldplate-engine/src/quadro.rs
+msgid "Waiting for the first QUADRO status report."
 msgstr ""
 
 #. a button: lets the port of the web page and of Home Assistant through the computer's firewall
@@ -10774,8 +10845,8 @@ msgstr ""
 msgid "{0}, from {1}"
 msgstr ""
 
-#. a folder of values; {0} is a device's name, aquaero, kept as it is
-#: crates/coldplate-engine/src/aquaero.rs
+#. a folder of values; {0} is a device name, such as aquaero or QUADRO
+#: crates/coldplate-engine/src/readings.rs
 msgid "{0}, read by Coldplate"
 msgstr ""
 

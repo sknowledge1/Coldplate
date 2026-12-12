@@ -627,6 +627,7 @@ pub struct Service {
     audio_problem: Option<String>,
     aquaero: Watch,
     aquaero_shown: aquaero::Shown,
+    quadros: crate::quadro::Watch,
     work_begun: bool,
     discover: Box<dyn Fn(coldplate_ipc::Monitor) -> Vec<HostSensor>>,
     released: Box<dyn FnMut() -> Option<String>>,
@@ -634,31 +635,6 @@ pub struct Service {
     desktop: Option<Desktop>,
     next_desktop: Instant,
     notify: Notify,
-}
-
-fn seen_devices(aquaero: &Watch, aquaero_on: bool) -> Vec<SeenDevice> {
-    hidraw::list(USB_VENDOR_ID)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|found| {
-            let known = devices::lookup(found.product_id);
-            let reading = if found.product_id == coldplate_proto::aquaero::USB_PRODUCT_ID {
-                aquaero.state(&found.serial, aquaero_on).text()
-            } else {
-                String::new()
-            };
-            SeenDevice {
-                product: found.product_id,
-                name: devices::shown_name(found.product_id, &found.name),
-                kind: known.map_or_else(String::new, |known| tr(known.kind)),
-                serial: found.serial,
-                supported: known.is_some_and(|known| known.support == devices::Support::Full),
-                kernel_driver: found.driver == "aquacomputer_d5next",
-                unreachable: found.node.is_none(),
-                reading,
-            }
-        })
-        .collect()
 }
 
 fn end_of(serial: &str) -> String {
@@ -718,6 +694,7 @@ impl Service {
             audio_problem: None,
             aquaero: Watch::default(),
             aquaero_shown: aquaero::Shown::default(),
+            quadros: crate::quadro::Watch::default(),
             work_begun: false,
             discover: Box::new(crate::host::discover_all),
             released: Box::new(|| None),
@@ -1383,11 +1360,24 @@ impl Service {
             self.session.note(&line);
         }
         self.rediscover_due |= readings.moved;
-        readings.values
+        let mut values = readings.values;
+        values.extend(self.quadros.values());
+        values
+    }
+
+    fn hardware(&self) -> Vec<HostSensorInfo> {
+        let mut sensors = host_sensor_infos(&self.host);
+        sensors.extend(self.quadros.sensors());
+        sensors
+    }
+
+    fn tell_hardware(&mut self) {
+        let events = self.session.set_hardware(self.hardware());
+        self.hub.broadcast(&events);
     }
 
     fn rediscover(&mut self, tell: bool) {
-        let before = host_sensor_infos(&self.host);
+        let before = self.hardware();
         self.host = (self.discover)(self.session.monitor());
         let own = self
             .port
@@ -1407,7 +1397,7 @@ impl Service {
                 .extend(crate::host::aquaero_sensors(&latest, &slots));
         }
         self.reader.set(&self.host);
-        let found = host_sensor_infos(&self.host);
+        let found = self.hardware();
         if tell || found != before {
             let events = self.session.set_hardware(found);
             self.hub.broadcast(&events);
@@ -1421,14 +1411,42 @@ impl Service {
                 .extend(crate::host::aquaero_sensors(&latest, &slots));
         }
         self.reader.set(&self.host);
-        let events = self.session.set_hardware(host_sensor_infos(&self.host));
-        self.hub.broadcast(&events);
+        self.tell_hardware();
     }
 
     fn tell_seen(&mut self) {
-        let on = self.session.monitor().aquaero;
-        self.aquaero_shown = self.aquaero.key(on);
-        let events = self.session.set_seen(seen_devices(&self.aquaero, on));
+        let monitor = self.session.monitor();
+        let nodes = hidraw::nodes(USB_VENDOR_ID).unwrap_or_default();
+        if self.quadros.look(&nodes, monitor.quadro) {
+            self.tell_hardware();
+        }
+        self.aquaero_shown = self.aquaero.key(monitor.aquaero);
+        let devices = hidraw::devices(nodes)
+            .into_iter()
+            .map(|found| {
+                let known = devices::lookup(found.product_id);
+                let reading = match found.product_id {
+                    coldplate_proto::aquaero::USB_PRODUCT_ID => {
+                        self.aquaero.state(&found.serial, monitor.aquaero).text()
+                    }
+                    coldplate_proto::quadro::USB_PRODUCT_ID => {
+                        self.quadros.problem(&found.serial, monitor.quadro)
+                    }
+                    _ => String::new(),
+                };
+                SeenDevice {
+                    product: found.product_id,
+                    name: devices::shown_name(found.product_id, &found.name),
+                    kind: known.map_or_else(String::new, |known| tr(known.kind)),
+                    serial: found.serial,
+                    supported: known.is_some_and(|known| known.support == devices::Support::Full),
+                    kernel_driver: found.driver == "aquacomputer_d5next",
+                    unreachable: found.node.is_none(),
+                    reading,
+                }
+            })
+            .collect();
+        let events = self.session.set_seen(devices);
         self.hub.broadcast(&events);
     }
 
@@ -1531,6 +1549,8 @@ impl Service {
                 self.session.woke();
                 crate::nvidia::forget();
                 self.aquaero.woke();
+                self.quadros.woke();
+                self.next_look = Instant::now();
                 self.rediscover_due = true;
             }
             Command::Desktop(asked) => self.asked(asked),
@@ -1576,7 +1596,8 @@ impl Service {
     fn do_what_is_due(&mut self) {
         let now = Instant::now();
         self.follow_web(now);
-        if now >= self.next_look {
+        let changed = self.session.take_rediscover();
+        if now >= self.next_look || changed {
             self.next_look = now + LOOK_INTERVAL;
             self.tell_seen();
             self.note_aquaero();
@@ -1592,7 +1613,7 @@ impl Service {
             }
         }
         let work_begins = !std::mem::replace(&mut self.work_begun, true);
-        if self.session.take_rediscover() || work_begins {
+        if changed || work_begins {
             self.follow_audio();
             self.follow_aquaero();
             self.rediscover_due = false;
@@ -1622,7 +1643,9 @@ impl Service {
         if grown {
             self.list_aquaero();
         }
-        if self.aquaero.key(self.session.monitor().aquaero) != self.aquaero_shown {
+        if self.quadros.check(now)
+            || self.aquaero.key(self.session.monitor().aquaero) != self.aquaero_shown
+        {
             self.tell_seen();
         }
         let Some(port) = &mut self.port else {

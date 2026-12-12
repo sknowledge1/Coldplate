@@ -1,0 +1,156 @@
+use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::{HostSensorInfo, Unit, hex};
+use coldplate_proto::{aquaero, quadro};
+use ring::digest::{SHA256, digest};
+
+pub struct Source {
+    pub name: String,
+    pub prefix: String,
+    pub folder: String,
+}
+
+impl Source {
+    fn new(prefix: String, name: &str) -> Self {
+        Self {
+            prefix,
+            name: name.to_owned(),
+            // i18n: a folder of values; {0} is a device name, such as aquaero or QUADRO
+            folder: trf("{0}, read by Coldplate", &[&name]),
+        }
+    }
+
+    pub fn aquaero() -> Self {
+        Self::new("aquaero/".into(), "aquaero")
+    }
+
+    pub fn quadro(serial: &str) -> Self {
+        let id = hex::encode(&digest(&SHA256, serial.as_bytes()).as_ref()[..8]);
+        Self::new(format!("quadro/{id}/"), &format!("QUADRO {}", &id[..6]))
+    }
+
+    pub fn of(product: u16, serial: &str) -> Option<Self> {
+        match product {
+            aquaero::USB_PRODUCT_ID => Some(Self::aquaero()),
+            quadro::USB_PRODUCT_ID => Some(Self::quadro(serial)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn info(&self, slot: Slot) -> HostSensorInfo {
+        HostSensorInfo {
+            id: format!("{}{}", self.prefix, slot.key()),
+            name: slot.name(),
+            unit: slot.unit(),
+            folder: vec![self.folder.clone()],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum FanPart {
+    Speed,
+    Output,
+    Voltage,
+    Current,
+    Power,
+}
+
+impl FanPart {
+    pub(crate) const ALL: [Self; 5] = [
+        Self::Speed,
+        Self::Output,
+        Self::Voltage,
+        Self::Current,
+        Self::Power,
+    ];
+
+    pub(crate) fn hundredths(
+        self,
+        rpm: u16,
+        output: u16,
+        voltage: u16,
+        milliamps: u16,
+        power: u16,
+    ) -> i64 {
+        match self {
+            Self::Speed => i64::from(rpm) * 100,
+            Self::Output => i64::from(output),
+            Self::Voltage => i64::from(voltage),
+            Self::Current => (i64::from(milliamps) + 5) / 10,
+            Self::Power => i64::from(power),
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Speed => "speed",
+            Self::Output => "output",
+            Self::Voltage => "voltage",
+            Self::Current => "current",
+            Self::Power => "power",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Slot {
+    Temperature(usize),
+    Amplifier(usize),
+    Flow(usize),
+    Fan(usize, FanPart),
+    Supply,
+    Firmware,
+    Profile,
+}
+
+impl Slot {
+    fn key(self) -> String {
+        match self {
+            Self::Supply => "supply".into(),
+            Self::Firmware => "firmware".into(),
+            Self::Profile => "profile".into(),
+            Self::Temperature(index) => format!("temp{}", index + 1),
+            Self::Amplifier(index) => format!("amplifier{}", index + 1),
+            Self::Flow(index) => format!("flow{}", index + 1),
+            Self::Fan(index, part) => format!("fan{}/{}", index + 1, part.key()),
+        }
+    }
+
+    fn name(self) -> String {
+        match self {
+            Self::Supply => tr("12 V supply"),
+            Self::Firmware => tr("Firmware version"),
+            Self::Profile => tr("Active profile"),
+            // i18n: a value a controller measures; {0} is the number of its temperature input
+            Self::Temperature(index) => trf("Temperature input {0}", &[&(index + 1)]),
+            // i18n: a value a controller measures; {0} is the number of its fan amplifier
+            Self::Amplifier(index) => trf("Fan amplifier temperature {0}", &[&(index + 1)]),
+            // i18n: a value a controller measures; {0} is the number of its flow slot
+            Self::Flow(index) => trf("Flow {0}", &[&(index + 1)]),
+            // i18n: a value a controller measures; {0} is the number of its fan
+            Self::Fan(index, FanPart::Speed) => trf("Fan {0} speed", &[&(index + 1)]),
+            // i18n: a value a controller measures, in percent; {0} is the number of its fan
+            Self::Fan(index, FanPart::Output) => trf("Fan {0} output", &[&(index + 1)]),
+            // i18n: a value a controller measures; {0} is the number of its fan
+            Self::Fan(index, FanPart::Voltage) => trf("Fan {0} voltage", &[&(index + 1)]),
+            // i18n: a value a controller measures; {0} is the number of its fan
+            Self::Fan(index, FanPart::Current) => trf("Fan {0} current", &[&(index + 1)]),
+            // i18n: a value a controller measures, in watts; {0} is the number of its fan
+            Self::Fan(index, FanPart::Power) => trf("Fan {0} power consumption", &[&(index + 1)]),
+        }
+    }
+
+    pub fn unit(self) -> Unit {
+        match self {
+            Self::Supply => Unit::Volt,
+            Self::Firmware | Self::Profile => Unit::Number,
+            Self::Temperature(_) | Self::Amplifier(_) => Unit::Celsius,
+            Self::Flow(_) => Unit::LitrePerHour,
+            Self::Fan(_, FanPart::Speed) => Unit::Rpm,
+            Self::Fan(_, FanPart::Output) => Unit::Percent,
+            Self::Fan(_, FanPart::Voltage) => Unit::Volt,
+            Self::Fan(_, FanPart::Current) => Unit::Ampere,
+            Self::Fan(_, FanPart::Power) => Unit::Watt,
+        }
+    }
+}

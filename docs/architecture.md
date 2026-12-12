@@ -451,8 +451,8 @@ survive a change of the correction factor.
 
 Messages (`crates/coldplate-ipc`) carry device reports as hexadecimal text,
 decoded on each side by `coldplate-proto`, so every layout has one
-definition. An aquaero's status report is the exception: the service
-decodes it into computer values such as `host/aquaero/flow5`. A setting
+definition. The service turns aquaero and QUADRO status reports into
+computer values such as `host/aquaero/flow5`. A setting
 change names the setting as `coldplatectl get` prints it and gives the
 device's integer, so nothing is rounded. Every request
 except `subscribe` gets exactly one `done` or `failed`, after the events it
@@ -485,7 +485,7 @@ Service page, taking effect at once:
 | Drives (off by default) | file system fill; temperatures, read every second like every chip. Such a read can keep some hard disks from going to sleep (the kernel's `Documentation/hwmon/drivetemp.rst`) |
 | Network (off by default) | per interface: speed and data each way since up, link utilization, card chip temperature |
 | Power supplies (off by default) | chips such as `corsairpsu`, batteries |
-| aquaero (follows Mainboard in older settings) | an aquaero's own temperatures, flows and fans, read over USB |
+| aquaero and QUADRO (separate switches, each follows Mainboard in older settings) | temperatures, flows and fans read over USB |
 | Always there | local and UTC time, Unix time, uptime, and the active global profile (-1 for none). Under Coldplate: seconds since the service started (`coldplate/running`) and since the computer woke, else since the start (`coldplate/awake`); 1 while the OCTO is open, else 0 (`coldplate/device`) |
 
 | Topic | How |
@@ -501,9 +501,10 @@ Service page, taking effect at once:
 | Chips coming and going | `/sys/class/hwmon` is compared every 5 s. A change that holds for 5 s, a renamed chip, or waking from sleep finds the chips again |
 | OCTOs | the readings of the OCTO Coldplate has open are left out, matched by its `hidraw` node; another OCTO's show |
 | An aquaero's own readings | its status report `0x01`, read on a thread of its own (`aquaero.rs`) from USB interface 2. It opens the node read-only, takes no lock and sends nothing. Of several aquaeros with a node on interface 2, the one with the lowest serial number is read. Only a report of 871 or 903 bytes with structure 1200 is decoded. Another report, an open error, a lost node or no node on interface 2 gives one event log line per problem. The aquaero's page shows its slots, one row per fan, or the same sentence: `State::text`, sent as `SeenDevice.reading`. The page also says when the service waits for the first report, heard none for 10 s, reads another aquaero or is switched off. That sentence holds no changing number, since the device list is sent again on each change. A failed listener starts again after 5 s, doubling up to 5 minutes. A slot is listed once it has held a value, until the aquaero goes. An empty slot or a reading older than 10 s counts as missing. Waking from sleep drops the reading. Its folder is "aquaero, read by Coldplate"; the kernel driver's readings of it are not affected |
+| Each QUADRO | `quadro.rs` opens its hidraw file read-only. It polls without waiting and sends nothing. Report `0x01` must match a unique USB serial number. The first match adds the values under `host/quadro/<id>/`. The ID is the first eight bytes of the serial number's SHA-256 hash in hex. Invalid reports, wake and silence over 10 s clear the readings. Unplugging removes the values. The kernel driver's values stay separate |
 | Wi-Fi utilization | from the bit rate the kernel last sent with (`crates/coldplate-engine/src/wifi.rs`, nl80211, as `iw dev <if> link` shows it). An unplugged cable has no speed and no utilization |
 | Power supplies in a configuration without that group | read with the mainboard's chips |
-| Samples | hundredths of the unit as 64-bit numbers, as Unix time in hundredths does not fit 32 bits. Lists show one decimal; counts, the time and the uptime none |
+| Samples | hundredths of the unit as 64-bit numbers. Unix time in hundredths needs more than 32 bits. Lists show one decimal, none for counts, time and uptime. Direct USB readings of an aquaero or QUADRO show whole rpm and two decimals for volts, amps and watts |
 | Bytes | sizes in powers of 1024, labelled GiB and MiB, as `df -h` and `free -h` give them; network speed in MB/s of 1,000,000 bytes |
 | Folders | each value sits in the folders of its group and its hardware: the processor's model, a graphics card, a drive's model, a memory module (`DIMM #1`, by slot), a network interface, an Aqua Computer device the kernel driver reads (`QUADRO`) or the mainboard. Two drives of one model add the kernel's name, `(nvme0n1)` |
 | Names | a chip measuring one piece of hardware names values by what they measure (`Core (Tctl/Tdie)`, `Temperature`). Mainboard chips share its folder, prefixed with the chip's name. IDs do not change with folders or names |

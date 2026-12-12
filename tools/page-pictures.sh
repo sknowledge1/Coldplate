@@ -15,20 +15,34 @@ mkdir -p "$out"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-pages="${PAGES:-$("$bin" --help | awk '
+help=$("$bin" --help)
+pages="${PAGES:-$(awk '
     /^ +--page / { on = 1; next }
     on && /^ +--/ { exit }
-    on && $1 == "-" { sub(/:$/, "", $2); print $2 }')}"
+    on && $1 == "-" { sub(/:$/, "", $2); print $2 }' <<< "$help")}"
 [ -n "$pages" ] || { echo "page-pictures: $bin --help names no pages" >&2; exit 1; }
+
+if [[ "$pages" == *other-device* ]]; then
+    pages+=" aquaero"
+    if [[ "$help" == *--demo-quadros* ]]; then
+        pages+=" quadro"
+    fi
+fi
 
 failed=0
 for page in $pages; do
+    args=(--page "$page")
+    case "$page" in
+        service) args+=(--size 1500x3900 --zoom 90) ;;
+        aquaero) args=(--page other-device --other 2) ;;
+        quadro) args=(--page other-device --other 3 --demo-quadros 2) ;;
+    esac
     for design in light dark; do
         file="$out/$page-$design.png"
         if ! env XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" \
             XDG_STATE_HOME="$work/state" XDG_CACHE_HOME="$work/cache" \
             COLDPLATE_FOLDER="$work/coldplate" \
-            timeout 120 "$bin" --demo --snapshot "$file" --page "$page" --design "$design" \
+            timeout 120 "$bin" --demo --snapshot "$file" "${args[@]}" --design "$design" \
             2> "$work/stderr" || [ ! -s "$file" ]; then
             echo "FAILED: $page, $design" >&2
             cat "$work/stderr" >&2

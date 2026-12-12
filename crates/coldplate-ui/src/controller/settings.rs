@@ -11,7 +11,7 @@ use coldplate_ipc::{
     MailAccount, MqttAccount, Request, RestartChoice, RuleCondition, Security, WhenNone,
 };
 use serde::{Deserialize, Serialize};
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 
 use super::data::free_id;
 use super::play::{Pick, Tested};
@@ -314,6 +314,12 @@ fn other_note(product: u16) -> String {
             // i18n: on an aquaero's page; aquabus is the name of a connection between devices
             tr(
                 "An OCTO, QUADRO or D5 NEXT connected to an aquaero by aquabus is controlled by the aquaero. What is written to it over USB then has no effect on its outputs.",
+            )
+        }
+        coldplate_proto::quadro::USB_PRODUCT_ID => {
+            // i18n: aquabus is the name of a connection between devices
+            tr(
+                "For settings and backups, coldplatectl quadro uses the first QUADRO it finds. Selecting a device here does not change that. If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs.",
             )
         }
         AQUAERO_4 => {
@@ -1290,22 +1296,57 @@ impl Controller {
         };
         let app = window.global::<crate::App>();
         app.set_device_name(self.device_name().into());
+        let selected = app
+            .get_other_devices()
+            .row_data(app.get_other_selected() as usize);
         let others: Vec<crate::OtherDevice> = self
             .seen
             .iter()
             .filter(|seen| !seen.supported)
-            .map(|seen| crate::OtherDevice {
-                name: seen.name.as_str().into(),
-                kind: seen.kind.as_str().into(),
-                usb_id: format!("0c70:{:04x}", seen.product).into(),
-                serial: seen.serial.as_str().into(),
-                kernel_driver: seen.kernel_driver,
-                unreachable: seen.unreachable,
-                note: other_note(seen.product).into(),
-                readable: seen.product == coldplate_proto::aquaero::USB_PRODUCT_ID,
-                reading: seen.reading.as_str().into(),
+            .map(|seen| {
+                let source = coldplate_engine::readings::Source::of(seen.product, &seen.serial);
+                let mut name = seen.name.as_str();
+                let mut prefix = String::new();
+                let mut location = String::new();
+                if let Some(source) = &source {
+                    if seen.product == coldplate_proto::quadro::USB_PRODUCT_ID
+                        && self.seen.iter().filter(|device| device.product == seen.product).count() > 1 {
+                        name = &source.name;
+                    }
+                    prefix = format!("host/{}", source.prefix);
+                    let place = |folder: &str| format!("{} › {folder}", tr("This computer"));
+                    // i18n: below a device's readings; {0} and {1} are places in the list of values
+                    location = trf(
+                        "These values are listed under \"{0}\". The kernel driver's values of this device, if it gives any, are listed under \"{1}\".",
+                        &[&place(&source.folder), &place(&tr("Mainboard"))],
+                    );
+                }
+                crate::OtherDevice {
+                    name: name.into(),
+                    kind: seen.kind.as_str().into(),
+                    usb_id: format!("0c70:{:04x}", seen.product).into(),
+                    serial: seen.serial.as_str().into(),
+                    kernel_driver: seen.kernel_driver,
+                    unreachable: seen.unreachable,
+                    note: other_note(seen.product).into(),
+                    prefix: prefix.into(),
+                    location: location.into(),
+                    reading: seen.reading.as_str().into(),
+                }
             })
             .collect();
+        if window.get_page() == crate::Page::OtherDevice
+            && let Some(selected) = selected
+        {
+            if let Some(place) = others.iter().position(|device| {
+                device.usb_id == selected.usb_id && device.serial == selected.serial
+            }) {
+                app.set_other_selected(place as i32);
+            } else {
+                app.set_other_selected(0);
+                window.set_page(crate::Page::Overview);
+            }
+        }
         if let Some((page, place)) = self.other_page_waits
             && place < others.len()
         {
@@ -1324,19 +1365,6 @@ impl Controller {
         app.set_other_devices(slint::ModelRc::from(std::rc::Rc::new(
             slint::VecModel::from(others),
         )));
-        let place = |folder: String| format!("{} › {folder}", tr("This computer"));
-        app.set_other_readings_where(
-            // i18n: on an aquaero's page, below its readings; {0} and {1} are places in the lists of
-            // i18n: values, such as "This computer › Mainboard"
-            trf(
-                "These values are listed under \"{0}\". The kernel driver's values of this device, if it gives any, are listed under \"{1}\".",
-                &[
-                    &place(coldplate_engine::aquaero::folder_name()),
-                    &place(tr("Mainboard")),
-                ],
-            )
-            .into(),
-        );
         self.refresh_other_readings();
         app.set_probe_command(
             match packaging() {
@@ -1355,39 +1383,49 @@ impl Controller {
         if window.get_page() != crate::Page::OtherDevice {
             return;
         }
-        let mut rows: Vec<crate::HostSensor> = Vec::new();
-        let mut fan_shown = None;
-        for info in &self.catalogue {
-            let Some(slot) = info.id.strip_prefix("host/aquaero/") else {
-                continue;
-            };
-            let value = self.value_text(info, self.reading(&info.id));
-            let fan = slot
-                .strip_prefix("fan")
-                .and_then(|rest| rest.split_once('/'))
-                .map(|(number, _)| number);
-            match (fan, rows.last_mut()) {
-                (Some(number), Some(row)) if fan_shown == Some(number) => {
-                    row.value = format!("{} · {value}", row.value).into();
-                }
-                (Some(number), _) => {
-                    fan_shown = Some(number);
-                    rows.push(crate::HostSensor {
-                        id: format!("host/aquaero/fan{number}").into(),
-                        // i18n: a row on an aquaero's page with a fan's speed, output, voltage, current and
-                        // i18n: power consumption; {0} is the number of the fan
+        let app = window.global::<crate::App>();
+        let selected = app
+            .get_other_devices()
+            .row_data(app.get_other_selected() as usize);
+        let mut rows = Vec::new();
+        let mut fans = BTreeMap::<usize, crate::FanReadings>::new();
+        if let Some(device) =
+            selected.filter(|device| !device.prefix.is_empty() && device.reading.is_empty())
+        {
+            for info in &self.catalogue {
+                let Some(slot) = info.id.strip_prefix(device.prefix.as_str()) else {
+                    continue;
+                };
+                let value = self.value_text(info, self.reading(&info.id)).into();
+                if let Some((fan, part)) = slot
+                    .strip_prefix("fan")
+                    .and_then(|rest| rest.split_once('/'))
+                    && let Ok(number) = fan.parse::<usize>()
+                {
+                    let row = fans.entry(number).or_insert_with(|| crate::FanReadings {
+                        // i18n: a row on a controller's page; {0} is the number of the fan
                         name: trf("Fan {0}", &[&number]).into(),
-                        value: value.into(),
+                        ..Default::default()
+                    });
+                    match part {
+                        "speed" => row.speed = value,
+                        "output" => row.output = value,
+                        "voltage" => row.voltage = value,
+                        "current" => row.current = value,
+                        "power" => row.power = value,
+                        _ => {}
+                    }
+                } else {
+                    rows.push(crate::HostSensor {
+                        id: info.id.as_str().into(),
+                        name: info.name.as_str().into(),
+                        value,
                     });
                 }
-                (None, _) => rows.push(crate::HostSensor {
-                    id: info.id.as_str().into(),
-                    name: info.name.as_str().into(),
-                    value: value.into(),
-                }),
             }
         }
         sync(&self.models.other_readings, rows);
+        sync(&self.models.other_fans, fans.into_values().collect());
     }
 
     fn other_keys(&self) -> Vec<String> {
@@ -2949,6 +2987,12 @@ impl Controller {
                 monitor.aquaero,
             ),
             switch_row(
+                "quadro",
+                // i18n: QUADRO is the name of a device
+                &tr("QUADRO over USB: its own sensors and fans"),
+                monitor.quadro,
+            ),
+            switch_row(
                 "drives",
                 &tr("Drives: how full, temperature"),
                 monitor.drives,
@@ -3044,6 +3088,7 @@ impl Controller {
             "boards" => service.monitor.boards = on,
             "power-supplies" => service.monitor.power_supplies = on,
             "aquaero" => service.monitor.aquaero = on,
+            "quadro" => service.monitor.quadro = on,
             "web-on" => service.web.on = on,
             "web-port" => {
                 let Ok(port) = text.trim().parse::<f64>() else {

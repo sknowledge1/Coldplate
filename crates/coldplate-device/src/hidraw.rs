@@ -1,6 +1,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::fd::AsRawFd;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::thread;
@@ -112,15 +113,19 @@ pub fn report_descriptor(device: &Found) -> io::Result<Vec<u8>> {
 }
 
 pub fn list(vendor_id: u16) -> io::Result<Vec<Found>> {
+    Ok(devices(nodes(vendor_id)?))
+}
+
+pub fn devices(nodes: Vec<Found>) -> Vec<Found> {
     let mut found: Vec<Found> = Vec::new();
-    for device in nodes(vendor_id)? {
+    for device in nodes {
         match found.iter_mut().find(|other| other.same_device(&device)) {
             Some(other) if other.node.is_none() && device.node.is_some() => *other = device,
             Some(_) => {}
             None => found.push(device),
         }
     }
-    Ok(found)
+    found
 }
 
 pub fn hidden_from_dev(node: &Path, error: &io::Error) -> bool {
@@ -158,18 +163,22 @@ pub struct Hidraw {
 
 impl Hidraw {
     pub fn open_read_only(path: impl Into<PathBuf>) -> io::Result<Self> {
-        let path = path.into();
-        let file = File::open(&path)?;
-        Ok(Self {
-            file,
-            path,
-            pacing: Pacing::new(),
-        })
+        Self::open(path.into(), OpenOptions::new().read(true))
+    }
+
+    pub fn open_read_only_nonblocking(path: impl Into<PathBuf>) -> io::Result<Self> {
+        Self::open(
+            path.into(),
+            OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK),
+        )
     }
 
     pub fn open_read_write(path: impl Into<PathBuf>) -> io::Result<Self> {
-        let path = path.into();
-        let file = OpenOptions::new().read(true).write(true).open(&path)?;
+        Self::open(path.into(), OpenOptions::new().read(true).write(true))
+    }
+
+    fn open(path: PathBuf, options: &OpenOptions) -> io::Result<Self> {
+        let file = options.open(&path)?;
         Ok(Self {
             file,
             path,

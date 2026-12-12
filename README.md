@@ -67,7 +67,8 @@ Everything else: the [user guide](docs/user-guide.md).
 | Device | What Coldplate does |
 |---|---|
 | **OCTO** | Fan and pump control, in the window and from the command line |
-| QUADRO, high flow NEXT, farbwerk 360 | Settings from the command line, built from [other projects' work](CREDITS.md) |
+| QUADRO | Each controller's four fans, temperatures, flow and supply voltage in the window. Settings, names and backups from the command line. |
+| high flow NEXT, farbwerk 360 | Settings from the command line, built from [other projects' work](CREDITS.md) |
 | D5 NEXT | Readings and settings from the command line, only read |
 | aquaero 5 and 6 | PWM or DC per output from the command line; its direct speed command changed no output on firmware 2104. Its own temperatures, flows and fans show in the window. |
 | LEAKSHIELD | Readings, and a pump speed and flow fed to it, from the command line |
@@ -142,7 +143,7 @@ drawn while nothing changes (frame times:
 
 ## Help out
 
-- 🧪 **Try it** on your hardware and say what works. No device? Start it with `--demo`.
+- 🧪 **Try it** on your hardware and say what works. No device? Start it with `--demo`. Try `--demo --demo-quadros 2` for two QUADROs beside the OCTO.
 - 🔌 **Own another Aqua Computer device?** Answer a
   [read-only request](https://github.com/sknowledge1/Coldplate/issues/68)
   or [describe a missing control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).

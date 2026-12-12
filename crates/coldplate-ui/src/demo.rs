@@ -11,6 +11,7 @@ use coldplate_engine::config::{Automation, Config};
 use coldplate_engine::effects::{Delivery, Doer, Errand, Mail, Message, Note};
 use coldplate_engine::host::{self, HostSensor};
 use coldplate_engine::play::Clock;
+use coldplate_engine::quadro;
 use coldplate_engine::server::host_sensor_infos;
 use coldplate_engine::session::{Port, Session};
 use coldplate_engine::web::{self, Asking, Web};
@@ -51,6 +52,12 @@ pub enum AquaeroTrouble {
     Silent,
 }
 
+#[derive(Clone, Copy)]
+pub struct Controllers {
+    pub aquaero: Option<AquaeroTrouble>,
+    pub quadros: u8,
+}
+
 enum Asked {
     Request(Request),
     Stop,
@@ -77,7 +84,7 @@ pub fn start(
     live: bool,
     seed: Option<Config>,
     problem: Option<ProblemKind>,
-    aquaero: Option<AquaeroTrouble>,
+    controllers: Controllers,
 ) -> Demo {
     let (requests, queue) = mpsc::channel();
     let asks = requests.clone();
@@ -91,7 +98,7 @@ pub fn start(
             live && problem.is_none(),
             seed,
             problem,
-            aquaero,
+            controllers,
             web,
         );
     });
@@ -127,10 +134,10 @@ fn run(
     live: bool,
     seed: Option<Config>,
     problem: Option<ProblemKind>,
-    aquaero: Option<AquaeroTrouble>,
+    controllers: Controllers,
     mut web: Web,
 ) {
-    let mut device = Device::new(seed, aquaero);
+    let mut device = Device::new(seed, controllers);
     let connect = |device: &mut Device| {
         deliver(Incoming::Connected);
         for event in device.snapshot() {
@@ -385,7 +392,7 @@ pub struct Device {
     clock: Vec<HostSensor>,
     aquaero_noise: Noise,
     aquaero_drift: f32,
-    aquaero_trouble: Option<AquaeroTrouble>,
+    controllers: Controllers,
     folder: PathBuf,
 }
 
@@ -451,7 +458,46 @@ fn aquaero_state(on: bool, trouble: Option<AquaeroTrouble>) -> State {
     }
 }
 
-fn host_sensors(clock: &[HostSensor], aquaero: &[Slot]) -> Vec<HostSensorInfo> {
+fn quadro_serial(index: u8) -> String {
+    format!("00000-{:05}", index + 4)
+}
+
+fn quadro_status(index: u8, time: u64) -> coldplate_proto::quadro::Status {
+    use coldplate_proto::quadro::{FanStatus, Status};
+
+    let offset = u16::from(index) * 100;
+    let drift = ((time as f64 / 8.0).sin() * 12.0) as i16;
+    let fan = |rpm: u16, power: u16, current: u16| FanStatus {
+        rpm: (rpm + offset).saturating_add_signed(drift),
+        power_centipercent: power,
+        voltage_centivolts: 1200,
+        current_milliamps: current,
+        power_centiwatts: current * 12 / 10,
+        ..FanStatus::default()
+    };
+    Status {
+        firmware: 1034,
+        serial: (0, u16::from(index) + 4),
+        supply_centivolts: 1205,
+        flow_decilitres_per_hour: 865 + offset,
+        temperatures: [
+            Some(Temperature(3050 + offset as i16 + drift)),
+            Some(Temperature(2840 + drift)),
+            Some(Temperature(2230)),
+            None,
+        ],
+        fans: [
+            fan(915, 4500, 128),
+            fan(1100, 5200, 168),
+            fan(1245, 6150, 201),
+            fan(730, 3800, 95),
+        ],
+        profile: Some(1 + index),
+        ..Status::default()
+    }
+}
+
+fn host_sensors(clock: &[HostSensor], aquaero: &[Slot], quadros: u8) -> Vec<HostSensorInfo> {
     [
         ("demo/cpu", "CPU", Unit::Celsius),
         ("demo/gpu", "Graphics card", Unit::Celsius),
@@ -472,11 +518,12 @@ fn host_sensors(clock: &[HostSensor], aquaero: &[Slot]) -> Vec<HostSensorInfo> {
         folder: vec![tr("Drives"), "NVMe SSD".into()],
     }])
     .chain(aquaero.iter().map(|&slot| aquaero::info(slot)))
+    .chain((0..quadros).flat_map(|index| quadro::sensors(&quadro_serial(index))))
     .chain(host_sensor_infos(clock))
     .collect()
 }
 
-fn other_devices(aquaero: &State) -> Vec<SeenDevice> {
+fn other_devices(aquaero: &State, quadros: u8, on: bool) -> Vec<SeenDevice> {
     let seen = |product: u16, serial: &str, reading: String| SeenDevice {
         product,
         name: coldplate_proto::devices::shown_name(product, ""),
@@ -488,7 +535,7 @@ fn other_devices(aquaero: &State) -> Vec<SeenDevice> {
         unreachable: false,
         reading,
     };
-    vec![
+    let mut devices = vec![
         seen(
             coldplate_proto::leakshield::USB_PRODUCT_ID,
             "00000-00002",
@@ -499,7 +546,15 @@ fn other_devices(aquaero: &State) -> Vec<SeenDevice> {
             "00000-00003",
             aquaero.text(),
         ),
-    ]
+    ];
+    for index in 0..quadros {
+        devices.push(seen(
+            coldplate_proto::quadro::USB_PRODUCT_ID,
+            &quadro_serial(index),
+            if on { String::new() } else { quadro::off() },
+        ));
+    }
+    devices
 }
 
 const FACTORY_LED_RECORDS: [&str; CONTROLLERS_PER_STRIP] = [
@@ -735,7 +790,7 @@ fn automation() -> Automation {
 }
 
 impl Device {
-    pub fn new(seed: Option<Config>, aquaero_trouble: Option<AquaeroTrouble>) -> Self {
+    pub fn new(seed: Option<Config>, controllers: Controllers) -> Self {
         static COUNT: AtomicU32 = AtomicU32::new(0);
         let folder = std::env::temp_dir().join(format!(
             "coldplate-demo-{}-{}",
@@ -763,7 +818,8 @@ impl Device {
         }
         let mut hardware = hardware();
         let clock = host::time_sensors();
-        let aquaero = aquaero_state(config.service.monitor.aquaero, aquaero_trouble);
+        let monitor = config.service.monitor;
+        let aquaero = aquaero_state(monitor.aquaero, controllers.aquaero);
         let slots = if aquaero == State::Reading {
             aquaero_layout()
         } else {
@@ -773,7 +829,15 @@ impl Device {
             config,
             Some(folder.join("config").join("engine.toml")),
             Folders::apart(&folder.join("config"), &folder.join("data"), &folder),
-            host_sensors(&clock, &slots),
+            host_sensors(
+                &clock,
+                &slots,
+                if monitor.quadro {
+                    controllers.quadros
+                } else {
+                    0
+                },
+            ),
             Box::new(Quiet::default()),
         );
         session.set_mark(Some("00000000".into()));
@@ -788,7 +852,7 @@ impl Device {
                 },
             )
             .expect("the made-up device answers");
-        session.set_seen(other_devices(&aquaero));
+        session.set_seen(other_devices(&aquaero, controllers.quadros, monitor.quadro));
         if matches!(aquaero, State::NoInterface | State::Failed(_)) {
             session.note(&aquaero.text());
         }
@@ -805,7 +869,7 @@ impl Device {
             clock,
             aquaero_noise: Noise(0x5A17_C0DE),
             aquaero_drift: 0.0,
-            aquaero_trouble,
+            controllers,
             folder,
         };
         let end = now();
@@ -961,7 +1025,7 @@ impl Device {
     }
 
     fn aquaero_state(&self) -> State {
-        aquaero_state(self.session.monitor().aquaero, self.aquaero_trouble)
+        aquaero_state(self.session.monitor().aquaero, self.controllers.aquaero)
     }
 
     fn aquaero(&mut self) -> Vec<Option<i64>> {
@@ -982,6 +1046,8 @@ impl Device {
 
     fn step(&mut self, time: u64, clock: Vec<Option<i64>>) -> Vec<Event> {
         let mut events = Vec::new();
+        let on = self.session.monitor().quadro;
+        let quadros = if on { self.controllers.quadros } else { 0 };
         if self.session.take_rediscover() {
             let aquaero = self.aquaero_state();
             let slots = if aquaero == State::Reading {
@@ -989,8 +1055,14 @@ impl Device {
             } else {
                 Vec::new()
             };
-            events = self.session.set_hardware(host_sensors(&self.clock, &slots));
-            events.extend(self.session.set_seen(other_devices(&aquaero)));
+            events = self
+                .session
+                .set_hardware(host_sensors(&self.clock, &slots, quadros));
+            events.extend(self.session.set_seen(other_devices(
+                &aquaero,
+                self.controllers.quadros,
+                on,
+            )));
         }
         self.cpu =
             (self.cpu + self.noise.next() * 2.0 + (52.0 - self.cpu) * 0.05).clamp(30.0, 95.0);
@@ -1001,6 +1073,9 @@ impl Device {
             Some(5261),
         ];
         host.extend(self.aquaero());
+        for index in 0..quadros {
+            host.extend(quadro::values(Some(&quadro_status(index, time))));
+        }
         host.extend(clock);
         let report = self.status().to_report();
         events.extend(
