@@ -283,7 +283,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 13;
+pub const PROTOCOL: u32 = 14;
+pub const HIGH_FLOW_DISPLAY_SINCE: u32 = 14;
 pub const HIGH_FLOW_SINCE: u32 = 13;
 pub const QUADRO_RGBPX_SINCE: u32 = 12;
 pub const QUADRO_FEEDS_SINCE: u32 = 11;

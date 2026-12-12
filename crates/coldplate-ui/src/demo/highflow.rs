@@ -2,7 +2,7 @@ use coldplate_ipc::highflow::{Edit, Snapshot, apply};
 use coldplate_ipc::i18n::tr;
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::highflow::{
-    CalibrationPoint, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting, Settings,
+    CalibrationPoint, Chart, Page, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting, Settings,
 };
 
 pub(super) struct Meter {
@@ -18,6 +18,25 @@ impl Meter {
         bytes[2] = 1;
         seal_report(&mut bytes);
         let mut settings = Settings::from_report(&bytes).expect("made-up high flow NEXT settings");
+        for (setting, value) in [
+            (Setting::PageChange, 10),
+            (Setting::IdleBrightness, 2),
+            (Setting::AutoInvert, 1),
+        ] {
+            settings.set(setting, value).expect("valid display setting");
+        }
+        for page in Page::all().filter(|p| matches!(p.number(), 2 | 3 | 6 | 9 | 13 | 14)) {
+            settings.set(Setting::Page(page), 1).expect("valid page");
+        }
+        for (chart, (source, interval)) in Chart::all().zip([(0, 10), (1, 50), (4, 600), (3, 3000)])
+        {
+            settings
+                .set(Setting::ChartSource(chart), source)
+                .expect("valid chart source");
+            settings
+                .set(Setting::ChartInterval(chart), interval)
+                .expect("valid chart interval");
+        }
         let rates = [200, 300, 500, 700, 1000, 1250, 1500, 2000, 2500, 3000];
         for (p, rate) in CalibrationPoint::all().zip(rates) {
             settings

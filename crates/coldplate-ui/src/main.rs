@@ -88,7 +88,7 @@ struct Cli {
         long,
         value_name = "N",
         value_parser = clap::value_parser!(u8).range(1..),
-        help = "Select device N for --page other-device, overview, fans, sensors, names, rgbpx or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT and 5 high flow NEXT"
+        help = "Select device N for --page other-device, overview, fans, sensors, names, rgbpx, display or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT and 5 high flow NEXT"
     )]
     other: Option<u8>,
     #[arg(
@@ -288,6 +288,8 @@ enum StartPage {
     MenuOrder,
     #[value(help = "Edit the channel names of a QUADRO selected by --other")]
     Names,
+    #[value(help = "Set the display of a high flow NEXT selected by --other")]
+    Display,
     #[value(help = "Show fans or device details for the device selected by --other")]
     OtherDevice,
 }
@@ -693,12 +695,14 @@ fn run_service() -> std::io::Error {
 fn main() -> Result<(), slint::PlatformError> {
     let token = activation::from_environment();
     let cli = Cli::parse();
-    let other = matches!(cli.page, Some(StartPage::OtherDevice | StartPage::Names))
-        || (cli.other.is_some()
-            && matches!(
-                cli.page,
-                Some(StartPage::Fans | StartPage::Sensors | StartPage::System | StartPage::Rgbpx)
-            ));
+    let other = matches!(
+        cli.page,
+        Some(StartPage::OtherDevice | StartPage::Names | StartPage::Display)
+    ) || (cli.other.is_some()
+        && matches!(
+            cli.page,
+            Some(StartPage::Fans | StartPage::Sensors | StartPage::System | StartPage::Rgbpx)
+        ));
     if other
         && cli
             .fan
@@ -968,6 +972,7 @@ fn main() -> Result<(), slint::PlatformError> {
             | StartPage::Rgbpx
             | StartPage::System
             | StartPage::OtherDevice
+            | StartPage::Display
             | StartPage::Names,
         ) if other && cli.desktop.is_none() && cli.bench.is_none() => {
             let place = cli.other.map_or(0, |other| usize::from(other) - 1);
@@ -975,6 +980,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 Some(StartPage::Sensors) => DeviceView::Sensors,
                 Some(StartPage::System) => DeviceView::Details,
                 Some(StartPage::Names) => DeviceView::Names,
+                Some(StartPage::Display) => DeviceView::Display,
                 Some(StartPage::Rgbpx) => DeviceView::Rgbpx,
                 _ => DeviceView::Fans,
             };
@@ -1014,7 +1020,7 @@ fn main() -> Result<(), slint::PlatformError> {
         Some(StartPage::Profiles) => window.set_page(Page::Profiles),
         Some(StartPage::System) => window.set_page(Page::System),
         Some(StartPage::MenuOrder) => window.set_page(Page::Sorting),
-        Some(StartPage::OtherDevice | StartPage::Names) => {}
+        Some(StartPage::OtherDevice | StartPage::Names | StartPage::Display) => {}
         None => {}
     }
     if cli.demo_star_ask {
