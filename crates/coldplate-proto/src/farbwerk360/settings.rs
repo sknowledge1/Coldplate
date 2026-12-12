@@ -615,7 +615,11 @@ impl Settings {
             known[ROUTES_OFFSET..ROUTES_END].fill(true);
         }
         (0..SETTINGS_REPORT_LEN - 2)
-            .filter(|&offset| self.report[offset] != other.report[offset] && !known[offset])
+            .filter(|&offset| {
+                self.report[offset] != other.report[offset]
+                    && !known[offset]
+                    && Self::temperature_offset_sensor(offset).is_none()
+            })
             .collect()
     }
 }

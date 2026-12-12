@@ -244,4 +244,4 @@ given:
 | aquabus address, `0x03` | keeps the device's; `--file-address` writes the file's, with a warning. `get` prints it as `aquabus.address` |
 | the pump rule above | applies to the values that would change |
 | flow pulses per litre, sensor offsets | refuses a value outside the limits, unless the device already holds it |
-| bytes outside the known settings | lists each with the device's and the file's value. `--apply` needs `--unknown-bytes`, unless the file is the device's own dump: an `input-01.bin` beside it, as `dump` saves it, holds the serial number the device reports |
+| bytes outside the known settings | lists each with the device's and the file's value. `--apply` needs `--unknown-bytes`, unless [the dump matches](../user-guide.md#the-command-line) |

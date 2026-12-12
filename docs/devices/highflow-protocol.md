@@ -117,7 +117,7 @@ back.
 
 | What `restore` checks | What it does |
 |---|---|
-| bytes outside the known settings | lists each with the device's and the file's value. `--apply` needs `--unknown-bytes`, unless the file is the device's own dump: an `input-01.bin` beside it, as `dump` saves it, holds the serial number the device reports |
+| bytes outside the known settings | lists each with the device's and the file's value. `--apply` needs `--unknown-bytes`, unless [the dump matches](../user-guide.md#the-command-line) |
 | the `--force` rules below | apply to the values that would change |
 
 Bytes `0x01..0x02` are `00 01` in every report aqdctl read. Coldplate takes

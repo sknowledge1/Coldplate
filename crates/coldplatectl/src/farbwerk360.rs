@@ -7,12 +7,13 @@ use clap::Subcommand;
 use coldplate_device::farbwerk360::{Farbwerk360, SAVE_DELAY};
 use coldplate_device::hidraw;
 use coldplate_i18n::tr;
-use coldplate_proto::farbwerk360::{Controller, Difference, Setting, Settings};
+use coldplate_proto::farbwerk360::{Controller, Difference, Setting, Settings, Status};
 use coldplate_proto::versions;
 
 use crate::{
-    Access, CommandResult, DriverPwm, Keep, STATUS_TIMEOUT, before_write_notice, firmware_note,
-    keep_before_write, print, save_after, save_file,
+    Access, CommandResult, DriverPwm, Keep, STATUS_FILE, STATUS_TIMEOUT, before_write_notice,
+    firmware_note, keep_before_write, own_dump, preview_restore, print, refuse_foreign_bytes,
+    save_after, save_file,
 };
 
 const UNTESTED: &str = "Coldplate's farbwerk 360 support is not yet tested on real hardware.\n";
@@ -52,6 +53,10 @@ pub enum Command {
         /// Actually write; without this the changes are only listed
         #[arg(long)]
         apply: bool,
+        /// Write bytes Coldplate does not know from a file that is not this
+        /// farbwerk 360's own dump
+        #[arg(long)]
+        unknown_bytes: bool,
         /// Do not make the device keep the change across a power loss
         #[arg(long)]
         no_save: bool,
@@ -75,9 +80,10 @@ pub fn run(command: Command) -> CommandResult {
         Command::Restore {
             file,
             apply,
+            unknown_bytes,
             no_save,
             no_keep,
-        } => restore(&file, apply, !no_save, Keep::unless(no_keep)),
+        } => restore(&file, apply, unknown_bytes, !no_save, Keep::unless(no_keep)),
     }
 }
 
@@ -268,20 +274,67 @@ fn set(changes: &[String], save: bool, keep: Keep) -> CommandResult {
     write_and_save(&mut device, &before, &after, save, keep)
 }
 
-fn describe_differences(from: &Settings, to: &Settings) -> (usize, String) {
+fn describe_differences(from: &Settings, to: &Settings) -> (usize, usize, String) {
     let differences = from.differences(to);
     let unexplained = from.unexplained_differences(to);
     let mut text = list_differences(&differences);
+    let mut count = differences.len() + unexplained.len();
+    let offsets = from.temperature_offsets_centidegrees();
+    for (index, (before, after)) in offsets
+        .into_iter()
+        .zip(to.temperature_offsets_centidegrees())
+        .enumerate()
+    {
+        if before != after {
+            let _ = writeln!(
+                text,
+                "{}: {:.2} °C -> {:.2} °C",
+                offset_key(index),
+                f64::from(before) / 100.0,
+                f64::from(after) / 100.0
+            );
+            count += 1;
+        }
+    }
     text.push_str(&crate::unknown_bytes(
         &unexplained,
         from.as_report(),
         to.as_report(),
-        |offset| Settings::temperature_offset_sensor(offset).map(offset_key),
+        |_| None,
     ));
-    (differences.len() + unexplained.len(), text)
+    (count, unexplained.len(), text)
 }
 
-fn restore(file: &Path, apply: bool, save: bool, keep: Keep) -> CommandResult {
+fn check_restore(
+    file: &Path,
+    current: &Settings,
+    wanted: &Settings,
+    apply: bool,
+    allowed: bool,
+    device_status: impl FnOnce() -> Option<Vec<u8>>,
+) -> Result<bool, Box<dyn Error>> {
+    let (count, unknown, mut text) = describe_differences(current, wanted);
+    if count == 0 {
+        print("The device already matches this file. Nothing written.\n")?;
+        return Ok(false);
+    }
+    let own = unknown == 0
+        || own_dump(file, device_status, |report| {
+            Status::parse(report).ok().map(|s| s.serial)
+        });
+    if !own {
+        text.push_str(&crate::dump_warning());
+    }
+    print(&text)?;
+    if !apply {
+        preview_restore(count, own, allowed)?;
+        return Ok(false);
+    }
+    refuse_foreign_bytes(own, unknown, allowed)?;
+    Ok(true)
+}
+
+fn restore(file: &Path, apply: bool, allowed: bool, save: bool, keep: Keep) -> CommandResult {
     let report =
         fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
     let wanted =
@@ -293,17 +346,12 @@ fn restore(file: &Path, apply: bool, save: bool, keep: Keep) -> CommandResult {
     })?;
     let current = device.read_settings()?;
 
-    let (count, text) = describe_differences(&current, &wanted);
-    if count == 0 {
-        return print("The device already matches this file. Nothing written.\n");
+    if check_restore(file, &current, &wanted, apply, allowed, || {
+        device.read_status_report(STATUS_TIMEOUT).ok()
+    })? {
+        write_and_save(&mut device, &current, &wanted, save, keep)?;
     }
-    print(&text)?;
-    if !apply {
-        return print(&format!(
-            "Nothing written. Add --apply to write these {count} differences.\n"
-        ));
-    }
-    write_and_save(&mut device, &current, &wanted, save, keep)
+    Ok(())
 }
 
 fn dump(dir: &Path) -> CommandResult {
@@ -312,8 +360,86 @@ fn dump(dir: &Path) -> CommandResult {
 
     let mut summary = String::new();
     let status = device.read_status_report(STATUS_TIMEOUT)?;
-    save_file(dir, "input-01.bin", &status, &mut summary)?;
+    save_file(dir, STATUS_FILE, &status, &mut summary)?;
     let settings = device.read_settings()?;
     save_file(dir, "feature-03.bin", settings.as_report(), &mut summary)?;
     print(&summary)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use coldplate_proto::checksum::seal_report;
+    use coldplate_proto::farbwerk360::{
+        SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_LEN,
+    };
+
+    fn settings(offset: i16, unknown: u8) -> Settings {
+        let mut report = vec![0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[2] = 1;
+        report[8..10].copy_from_slice(&offset.to_be_bytes());
+        report[14..16].copy_from_slice(&(-offset).to_be_bytes());
+        report[0x11] = unknown;
+        seal_report(&mut report);
+        Settings::from_report(&report).unwrap()
+    }
+
+    #[test]
+    fn a_restore_of_temperature_offsets_alone_needs_no_unknown_byte_permission() {
+        let file = Path::new("feature-03.bin");
+        let current = settings(0, 0);
+        let wanted = settings(-150, 0);
+        let (count, unknown, text) = describe_differences(&current, &wanted);
+        assert_eq!((count, unknown), (2, 0));
+        assert!(text.contains("sensor1.offset: 0.00 °C -> -1.50 °C"));
+        assert!(text.contains("sensor4.offset: 0.00 °C -> 1.50 °C"));
+        let no_status = || panic!("known changes need no status report");
+        assert!(!check_restore(file, &current, &current, true, false, no_status).unwrap());
+        assert!(check_restore(file, &current, &wanted, true, false, no_status).unwrap());
+    }
+
+    #[test]
+    fn restoring_unexplained_bytes_needs_a_matching_status_or_permission() {
+        let folder =
+            std::env::temp_dir().join(format!("coldplate-farbwerk-restore-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("feature-03.bin");
+        let path = folder.join(STATUS_FILE);
+        let current = settings(0, 0);
+        let wanted = settings(-150, 0xab);
+        let (count, unknown, text) = describe_differences(&current, &wanted);
+        assert_eq!((count, unknown), (3, 1));
+        assert!(text.contains("0x011: 00 -> ab"));
+        let mut live = vec![0; STATUS_REPORT_LEN];
+        live[0] = STATUS_REPORT_ID;
+        live[3..7].copy_from_slice(&[1, 2, 3, 4]);
+        let check = |apply, allowed| {
+            check_restore(&file, &current, &wanted, apply, allowed, || {
+                Some(live.clone())
+            })
+        };
+        assert!(!check(false, false).unwrap());
+        assert!(check(true, false).is_err());
+        assert!(check(true, true).unwrap());
+        for byte in [0, 3, 6] {
+            let mut other = live.clone();
+            other[byte] ^= 1;
+            fs::write(&path, other).unwrap();
+            assert!(check(true, false).is_err());
+        }
+        for len in [0, 7, STATUS_REPORT_LEN - 1] {
+            fs::write(&path, &live[..len]).unwrap();
+            assert!(check(true, false).is_err());
+        }
+        let mut blank = live.clone();
+        blank[3..7].fill(0);
+        fs::write(&path, &blank).unwrap();
+        assert!(check_restore(&file, &current, &wanted, true, false, || Some(blank)).is_err());
+        fs::write(&path, &live).unwrap();
+        assert!(check_restore(&file, &current, &wanted, true, false, || None).is_err());
+        assert!(!check(false, true).unwrap());
+        assert!(check(true, false).unwrap());
+        fs::remove_dir_all(&folder).unwrap();
+    }
 }
