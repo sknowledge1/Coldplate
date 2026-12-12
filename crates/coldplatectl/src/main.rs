@@ -65,8 +65,23 @@ enum AlarmChoice {
     LeaveOff,
 }
 
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum StateChoice {
+    Retry,
+    Reset,
+    AcceptAlarms,
+}
+
 #[derive(Subcommand)]
 enum Command {
+    /// Review unreadable service state or the OCTO alarms after a reset
+    StateRecovery {
+        #[arg(value_enum)]
+        choice: Option<StateChoice>,
+        /// Confirm a state reset or accept the current alarm switches
+        #[arg(long, requires = "choice")]
+        confirm: bool,
+    },
     /// Review an alarm the service could not switch back on
     AlarmRecovery {
         #[arg(value_enum)]
@@ -351,6 +366,7 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Command::Status => status(),
         Command::AlarmRecovery { choice, confirm } => alarm_recovery(choice, confirm),
+        Command::StateRecovery { choice, confirm } => state_recovery(choice, confirm),
         Command::Get { filter } => get(filter.as_deref()),
         Command::Set {
             changes,
@@ -450,6 +466,9 @@ fn writes(command: &Command) -> bool {
         | Command::Feed { .. }
         | Command::Override { .. }
         | Command::Restore { apply: true, .. }
+        | Command::StateRecovery {
+            choice: Some(_), ..
+        }
         | Command::AlarmRecovery {
             choice: Some(_),
             confirm: true,
@@ -820,6 +839,53 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
     }
 }
 
+fn state_recovery(choice: Option<StateChoice>, confirm: bool) -> CommandResult {
+    use coldplate_ipc::state::Recovery;
+    let mut service = service()?.ok_or("start the Coldplate service to review its state")?;
+    let recovery = service.held(|event| match event {
+        Event::Hello { protocol, .. } if protocol < coldplate_ipc::STATE_RECOVERY_SINCE => Some(
+            Err("update and restart the Coldplate service to review its state"),
+        ),
+        Event::StateRecovery { recovery } => Some(Ok(recovery)),
+        _ => None,
+    })??;
+    let Some(recovery) = recovery else {
+        return print("No service state needs a decision now.\n");
+    };
+    print(&format!("{}\n", recovery.text()))?;
+    if let Some(question) = recovery.question() {
+        print(&format!("{question}\n"))?;
+    }
+    let request = match (&recovery, choice) {
+        (Recovery::Alarms { .. }, None) => {
+            return print("Use state-recovery accept-alarms --confirm to allow saves.\n");
+        }
+        (Recovery::Inaccessible, None) => {
+            return print("Use state-recovery retry after restoring access.\n");
+        }
+        (Recovery::Damaged { .. }, None) => {
+            return print(
+                "Use state-recovery retry after restoring the file, or state-recovery reset --confirm to start fresh.\n",
+            );
+        }
+        (Recovery::Inaccessible | Recovery::Damaged { .. }, Some(StateChoice::Retry)) => {
+            Request::ReadState
+        }
+        (Recovery::Damaged { .. }, Some(StateChoice::Reset))
+        | (Recovery::Alarms { .. }, Some(StateChoice::AcceptAlarms)) => {
+            if !confirm {
+                return print("Nothing changed. Add --confirm to accept.\n");
+            }
+            Request::ConfirmState { recovery }
+        }
+        _ => return Err("this choice does not apply. Review coldplatectl state-recovery".into()),
+    };
+    service.ask(&request)?;
+    print(
+        "State decision accepted. Run coldplatectl state-recovery to check for any remaining alarm review.\n",
+    )
+}
+
 fn alarm_recovery(choice: Option<AlarmChoice>, confirm: bool) -> CommandResult {
     let mut service = service()?.ok_or("start the Coldplate service to review the alarm")?;
     let recovery = service.held(|event| match event {
@@ -851,27 +917,27 @@ fn alarm_recovery(choice: Option<AlarmChoice>, confirm: bool) -> CommandResult {
 }
 
 fn check_alarm_file(path: &Path, serial: &str) -> CommandResult {
-    #[derive(Deserialize)]
-    struct Records {
-        #[serde(default)]
-        alarms_off: BTreeMap<String, serde::de::IgnoredAny>,
-    }
-    let records = match fs::read(path) {
-        Ok(bytes) => serde_json::from_slice::<Records>(&bytes).map_err(|error| {
+    let records = coldplate_ipc::state::read(path)
+        .and_then(|bytes| {
+            bytes
+                .map(|bytes| coldplate_ipc::state::Stored::decode(&bytes))
+                .transpose()
+        })
+        .map_err(|error| {
             format!(
-                "cannot check the alarm record in {}: {error}",
+                "cannot check {}: {error}. Start the service and run coldplatectl state-recovery",
                 path.display()
             )
-        })?,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => {
-            return Err(format!(
-                "cannot check the alarm record in {}: {error}",
-                path.display()
-            )
-            .into());
-        }
+        })?;
+    let Some(records) = records else {
+        return Ok(());
     };
+    if records.check_alarms {
+        return Err(
+            "review the OCTO alarms first. Start the service and run coldplatectl state-recovery"
+                .into(),
+        );
+    }
     if records.alarms_off.contains_key(serial) {
         return Err("an OCTO alarm may still be off. Start the Coldplate service and run coldplatectl alarm-recovery".into());
     }
@@ -3603,8 +3669,10 @@ mod tests {
         .unwrap();
         assert!(check_alarm_file(&file, "12345-00042").is_err());
         assert!(check_alarm_file(&file, "12345-00043").is_ok());
-        fs::write(&file, "{").unwrap();
-        assert!(check_alarm_file(&file, "12345-00043").is_err());
+        for data in ["{", r#"{"check_alarms":true}"#, r#"{"shutdowns":"lost"}"#] {
+            fs::write(&file, data).unwrap();
+            assert!(check_alarm_file(&file, "12345-00043").is_err());
+        }
         fs::remove_dir_all(folder).unwrap();
     }
 

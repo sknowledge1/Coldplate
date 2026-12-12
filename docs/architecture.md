@@ -312,6 +312,7 @@ at the plain socket or the Flatpak's (`coldplate_ipc::socket_paths`):
 | Command | While a service answers | Without one |
 |---|---|---|
 | `set`, `name`, `restore --apply` | take the settings or names from the service and send the change as the window's requests (`set-settings`, `set-name`, `write-settings`), so the service's copy and its restart watch know the write. `--no-save` is refused | check the serial for an unfinished alarm change before writing or saving |
+| `state-recovery` | retry a read or confirm a state or alarm decision (protocol 5) | refused |
 | `alarm-recovery` | review the alarm or confirm a decision with `resolve-alarm` (protocol 4) | refused |
 | `profile N`, `input ID=VALUE`, `hotkey` | send the window's requests (`switch-global-profile`, `set-input`, `press-hotkey`). They do what the automation is set up to do | refused |
 | `profile`, `input ID`, `values`, `service` | subscribe and print what the events say, also while the service has no device open | `service` exits with 2, the others are refused |
@@ -331,6 +332,15 @@ Without a service, `name` keeps "pump" in an unmarked pump's name.
 | pump | the fan page's switch; or the service, for an unmarked output whose name holds "pump", when it reads the names at opening, after a start, at a change from elsewhere and after a rename. One whose names were lost before the service saw them gets no mark |
 | not a pump | the fan page's switch turned off. The service never changes it |
 | none | a pump while its name holds "pump". The window takes a mark away when its switch agrees with the name; the service then marks a named pump again |
+
+## The service keeps its state across restarts
+
+| State operation | Rule |
+|---|---|
+| Read | The service and direct OCTO commands share a reader. Only a missing file means a first start. Damage or lost access holds settings, names, saves and automatic profile loads. Sensor feeds continue |
+| Save | A worker syncs a private file after five seconds, replaces the old file and syncs its directory. Boot IDs, temporary alarms and guarded shutdowns wait for the worker and save synchronously |
+| Read again | Restore saved inputs, profile selection and pending questions |
+| Reset | Check the reviewed file and keep its bytes before replacing it. Hold saves across restarts until the user accepts the connected OCTO's live alarm switches |
 
 ## The device is watched for restarts
 
@@ -689,7 +699,8 @@ choice keeps a second service away.
 | Data logs, a folder of CSV per log | `logs/` |
 | What `coldplatectl` read before a direct write, a folder per device, named by a short hash of its serial number, the newest 20 of each report, `<UTC time>-feature-<id>.bin` | `before-write/` |
 | Event logs | `events/events-window.log`, `events.log`, `events-outputs.log` |
-| Service state: input values, active global profile, last software sensor values, each device's last start and settings info, the boot ID while the service runs | `state/state.json` |
+| Service state, including input values, the chosen global profile, pending alarms and restart questions, shutdown count and running boot ID | `state/state.json` |
+| Damaged state kept before an explicit reset, up to three private copies | `state/state.json.damaged-1` through `-3` |
 | The window's size and place | `state/window.json` |
 | The lock a service holds from its start to its end | `state/service.lock` |
 | A mark while an older set is being copied in, naming its settings folder and the computer; once the copy is whole, until what is left of it has gone, it says `copied` too | `taking` |

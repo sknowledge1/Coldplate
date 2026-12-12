@@ -8,6 +8,7 @@ pub mod logfile;
 pub mod package;
 pub mod play;
 pub mod sandbox;
+pub mod state;
 pub mod taking;
 pub mod udev;
 pub mod values;
@@ -190,6 +191,10 @@ pub enum Request {
         fan: u8,
         pump: Option<bool>,
     },
+    ReadState,
+    ConfirmState {
+        recovery: state::Recovery,
+    },
     ResolveAlarm {
         recovery: AlarmRecovery,
         switch_on: bool,
@@ -227,11 +232,12 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 4;
+pub const PROTOCOL: u32 = 5;
 pub const PAGE_VALUES_SINCE: u32 = 1;
 pub const FOLDER_SINCE: u32 = 2;
 pub const HOME_ASSISTANT_SINCE: u32 = 3;
 pub const ALARM_RECOVERY_SINCE: u32 = 4;
+pub const STATE_RECOVERY_SINCE: u32 = 5;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default)]
@@ -361,6 +367,9 @@ pub enum Event {
     ProfileAlarms {
         profile: u8,
         risks: Vec<String>,
+    },
+    StateRecovery {
+        recovery: Option<state::Recovery>,
     },
     AlarmRecovery {
         recovery: Option<AlarmRecovery>,

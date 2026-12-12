@@ -11,12 +11,13 @@ use super::{
 
 impl Session {
     pub(super) fn alarms_pending(&self) -> bool {
-        self.device.as_ref().is_some_and(|device| {
-            self.state
-                .stored
-                .alarms_off
-                .contains_key(&device.info.serial)
-        })
+        self.state.holds_settings()
+            || self.device.as_ref().is_some_and(|device| {
+                self.state
+                    .stored
+                    .alarms_off
+                    .contains_key(&device.info.serial)
+            })
     }
 
     pub(super) fn alarm_recovery(&self) -> Option<AlarmRecovery> {
@@ -37,6 +38,9 @@ impl Session {
     }
 
     pub(super) fn alarm_blocked(&self) -> String {
+        if let Some(problem) = self.state_recovery() {
+            return problem.text();
+        }
         self.alarm_recovery().map_or_else(
             || tr("An alarm is being switched back on. Try again in a moment."),
             |recovery| recovery.text(),
@@ -98,6 +102,9 @@ impl Session {
         port: &mut dyn Port,
         choice: Option<bool>,
     ) -> Result<bool, String> {
+        if self.state.holds_settings() {
+            return Ok(false);
+        }
         let Some(record) = self.state.stored.alarms_off.get(serial).cloned() else {
             return Ok(false);
         };
@@ -161,7 +168,8 @@ impl Session {
     }
 
     pub(super) fn alarms_back(&mut self, port: &mut dyn Port) -> Vec<Event> {
-        if !self.alarms_pending() || self.alarm_recovery().is_some() {
+        if self.state.holds_settings() || !self.alarms_pending() || self.alarm_recovery().is_some()
+        {
             return Vec::new();
         }
         self.finish_alarm(port, None).broadcast
@@ -247,6 +255,9 @@ impl Session {
     }
 
     pub(super) fn observe_alarm(&mut self, events: &mut Vec<Event>) {
+        if self.state.stored.check_alarms && !events.is_empty() {
+            events.push(self.state_event());
+        }
         if let Some(recovery) = self.alarm_recovery() {
             if self
                 .device

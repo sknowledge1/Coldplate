@@ -1,0 +1,196 @@
+use std::path::Path;
+use std::time::Instant;
+
+use coldplate_ipc::Event;
+use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::state::Recovery;
+
+use super::{
+    Config, EventLog, Note, Outcome, Port, SHUTDOWN_STREAK, Session, Shown, State, alarm_switches,
+    switched_alarms,
+};
+
+impl Session {
+    pub(super) fn startup_profile(config: &Config, state: &State) -> Option<u8> {
+        let profiles = &config.play.profiles;
+        (!profiles.automatic && !state.holds_settings()).then(|| {
+            Some(state.stored.profile)
+                .filter(|profile| profiles.restore && profiles.has(*profile))
+                .unwrap_or_else(|| profiles.default_or_first())
+        })
+    }
+
+    pub(super) fn guard_start(
+        config: &mut Config,
+        path: Option<&Path>,
+        state: &mut State,
+        events: &EventLog,
+    ) {
+        if !config.service.guard_shutdown || state.stored.shutdowns < SHUTDOWN_STREAK {
+            return;
+        }
+        config.service.maintenance = true;
+        events.note(&tr(
+            "An output action has shut the computer down three times in a row. \
+             Maintenance mode is on; switch it off on the Service page.",
+        ));
+        if let Some(path) = path
+            && let Err(error) = config.save(path)
+        {
+            // i18n: {0} is a file, {1} what the system said went wrong
+            events.note(&trf("Cannot save {0}: {1}", &[&path.display(), &error]));
+            return;
+        }
+        state.stored.shutdowns = 0;
+        state.touch(Instant::now());
+    }
+
+    pub(super) fn state_recovery(&self) -> Option<Recovery> {
+        if self.state.blocked() {
+            return Some(
+                self.state
+                    .damaged()
+                    .map_or(Recovery::Inaccessible, |digest| Recovery::Damaged {
+                        digest,
+                    }),
+            );
+        }
+        let device = self.device.as_ref()?;
+        self.state.stored.check_alarms.then(|| Recovery::Alarms {
+            serial: device.info.serial.clone(),
+            enabled: alarm_switches(switched_alarms(&device.settings))
+                .map(|setting| setting.to_string())
+                .collect(),
+        })
+    }
+
+    pub(super) fn state_event(&self) -> Event {
+        Event::StateRecovery {
+            recovery: self.state_recovery(),
+        }
+    }
+
+    pub(super) fn warn_state(&mut self, text: &str) {
+        self.events
+            .note_as(coldplate_ipc::Category::Warning.name(), text);
+        self.doer.notify(&Note {
+            source: "service-state",
+            title: &tr("Check Coldplate’s service state"),
+            text,
+            category: coldplate_ipc::Category::Warning,
+            marked: false,
+            shown: Shown::Stays,
+        });
+    }
+
+    pub(super) fn recover_state(
+        &mut self,
+        choice: Option<Recovery>,
+        port: Option<&mut dyn Port>,
+    ) -> Outcome {
+        let mut events = Vec::new();
+        let result = self.review_state(choice, port, &mut events);
+        if result.is_ok()
+            && !self.alarms_pending()
+            && let Some(device) = &self.device
+        {
+            if let Err(error) = self.keep_profiles(
+                &device.info,
+                &device.settings,
+                &device.names,
+                &device.profiles,
+            ) {
+                self.events
+                    // i18n: {0} is the error when opening or creating the device profiles
+                    .note(&trf("Cannot prepare the OCTO profiles: {0}", &[&error]));
+            }
+            events.push(Self::profiles_event(device));
+        }
+        events.push(self.state_event());
+        match result {
+            Ok(()) => Outcome::done(events),
+            Err(message) => Outcome {
+                broadcast: events,
+                ..Outcome::failed(message)
+            },
+        }
+    }
+
+    fn review_state(
+        &mut self,
+        choice: Option<Recovery>,
+        port: Option<&mut dyn Port>,
+        events: &mut Vec<Event>,
+    ) -> Result<(), String> {
+        if !self.state.holds_settings() {
+            return Err(tr("There is no service state to recover this way."));
+        }
+        if self.device.is_some() {
+            let port = port.ok_or_else(|| {
+                tr("Wait for a full OCTO status report before reviewing the state.")
+            })?;
+            events.extend(self.read_again(port).map_err(|error| error.to_string())?);
+        }
+        if choice.is_some() && choice != self.state_recovery() {
+            return Err(tr(
+                "The service state or the alarms changed. Review them again.",
+            ));
+        }
+        match choice {
+            Some(Recovery::Alarms { .. }) => {
+                self.state.stored.check_alarms = false;
+                if let Err(error) = self.state.save_durable() {
+                    self.state.stored.check_alarms = true;
+                    return Err(error.to_string());
+                }
+                return Ok(());
+            }
+            Some(Recovery::Damaged { digest }) => {
+                self.state.reset(&digest).map_err(|error| {
+                    // i18n: {0} is the error when keeping a copy or replacing the state
+                    trf("Coldplate could not reset the service state. Check access and read it again. {0}", &[&error])
+                })?;
+            }
+            None if self.state.blocked() => {
+                if !self.state.retry() {
+                    return Err(self.alarm_blocked());
+                }
+            }
+            _ => return Err(tr("There is no service state to recover this way.")),
+        }
+        Self::guard_start(
+            &mut self.config,
+            self.config_path.as_deref(),
+            &mut self.state,
+            &self.events,
+        );
+        self.input_values = Self::starting_inputs(&self.config.play.inputs, &self.state);
+        self.virtual_last = Self::starting_sensors(
+            &self.config.play.sensors,
+            &self.state,
+            self.config.service.running().virtual_sensors,
+        );
+        self.start_profile = Self::startup_profile(&self.config, &self.state);
+        self.active_profile = 0;
+        self.restart_pending = None;
+        self.fresh = true;
+        if let Some(device) = &self.device
+            && let Some(record) = self.state.stored.alarms_off.get_mut(&device.info.serial)
+        {
+            record.failed = true;
+            self.observe_alarm(events);
+        }
+        self.remember_software_units(Instant::now());
+        self.note_unexpected_end();
+        events.extend([
+            self.inputs_event(),
+            self.global_profiles_event(),
+            self.service_event(),
+            self.alarm_event(),
+            Event::DeviceChanged {
+                notice: self.changed_notice().cloned(),
+            },
+        ]);
+        Ok(())
+    }
+}
