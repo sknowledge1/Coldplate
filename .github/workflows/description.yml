@@ -20,12 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2
           persist-credentials: false
-      - name: Warn about missing answers and pictures
+      - name: Warn about missing answers
         shell: bash
         run: |
-          files="$(git diff --name-only 'HEAD^1' HEAD -- crates/coldplate-ui/src/ crates/coldplate-ui/ui/)"
-          args=()
-          if [ -n "$files" ]; then args+=(--window); fi
-          jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" | python3 tools/lint-pr.py "${args[@]}"
+          jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" | python3 tools/lint-pr.py

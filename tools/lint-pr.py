@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check a pull request description against the template.
 
-    python3 tools/lint-pr.py [--window] < description.md
+    python3 tools/lint-pr.py < description.md
 
 GitHub Actions gets warnings. Locally, any warning gives exit status 1.
 """
@@ -14,7 +14,6 @@ from pathlib import Path
 
 TEMPLATE = Path(__file__).resolve().parents[1] / ".github/pull_request_template.md"
 OPTIONAL = "Anything else a reviewer should know"
-IMAGE = re.compile(r"""(?:!\[[^\[\]]*\]\(\s*|<img\b[^<>]*?\bsrc\s*=\s*["']?)([^\s)"'>]+)""", re.I)
 FOOTER = re.compile(r"^🤖\s*Generated (with|by)\b", re.I)
 
 
@@ -33,12 +32,11 @@ def visible_lines(text):
             yield raw
 
 
-def warnings(body, window):
+def warnings(body):
     template = TEMPLATE.read_text(encoding="utf-8").splitlines()
     headings = [line[3:] for line in template if line.startswith("## ")]
     prompts = {line for line in template if line.startswith("- ")}
     answers = set()
-    pictures = set()
     section = None
     unfinished = footer = routine = False
     lines = list(visible_lines(body))
@@ -53,7 +51,6 @@ def warnings(body, window):
             footer = True
         elif line.casefold() not in {"todo", "tbd", "...", "…"}:
             answers.add(section)
-            pictures.update(IMAGE.findall(line))
             if section == "How it was checked":
                 words = set(re.findall(r"\w+", line.lower()))
                 if {"fmt", "clippy"} <= words and words & {"test", "tests"} and words & {"pass", "passed"}:
@@ -68,15 +65,12 @@ def warnings(body, window):
         yield "Skip routine fmt, Clippy and test results already shown in CI."
     if footer:
         yield "Name each contributing AI model once and remove the generated footer."
-    if window and len(pictures) < 2:
-        yield "If the window changed, upload labelled before and after --demo pictures to the description."
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Check a pull request description from standard input.")
-    parser.add_argument("--window", action="store_true", help="look for before and after pictures")
-    args = parser.parse_args()
-    problems = list(warnings(sys.stdin.read(), args.window))
+    parser.parse_args()
+    problems = list(warnings(sys.stdin.read()))
     if os.environ.get("GITHUB_ACTIONS") == "true":
         for problem in problems:
             print(f"::warning title=Pull request description::{problem}")
