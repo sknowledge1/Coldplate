@@ -243,6 +243,7 @@ driver, as `sensors` shows them, keep working beside Coldplate. Source:
 | Files | Where |
 |---|---|
 | Settings, automation, accounts, pages and charts | `Coldplate/settings` in your documents folder |
+| A save was interrupted | Start this version again before switching to an older one. It undoes unfinished changes. If recovery fails, leave the hidden folders in place, correct the file error and restart. |
 | Profiles, and each device's settings as first found | `Coldplate/profiles` and `Coldplate/baselines` |
 | Data logs and event logs | `Coldplate/logs` and `Coldplate/events` |
 | The Flatpak | The same folder, so the AppImage and the Flatpak share everything. Without the permission to reach it, its own folders under `~/.var/app/io.github.sknowledge1.Coldplate`; Settings shows the command that allows it. |

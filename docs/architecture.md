@@ -743,6 +743,13 @@ choice keeps a second service away.
 | `coldplated run --config` naming a settings file of the older folder | once the folder is in use, the service reads and saves the file of that name in its `settings/`, and says so on standard error. A file the move does not take, as `test.toml`, stays where it is |
 | The folder is missing while `folder.toml` names it | the service waits as for the folder's lock and writes nothing; it notifies once. The window waits ten seconds, then says so, starts no service and saves nothing. `coldplatectl` refuses a write that needs the pump marks |
 
+| Saving service settings (`settings.rs`) | What holds |
+|---|---|
+| A save or a move | Locks the settings directory exclusively. Readers such as the CLI checking pump marks take a shared lock. The service starts in the system language until it can read the settings. |
+| A change to automation, the engine file or accounts | The service checks the whole set. It syncs changed files and private copies of their originals in `.coldplate-stage`. It renames that to `.coldplate-pending` and syncs the folder before replacing files, automation first. |
+| Commit | Sync the destination, rename the pending directory back to the staging name and sync the parent. Cleanup can wait. A refresh of `newer-settings` has its own commit. |
+| An error or a stop before commit | Restore the previous bytes and permissions or remove a file that was absent. Only the exclusive lock holder may do this. A pending directory bars reads until recovery, including before a folder move. |
+
 The version in `automation.json` covers all three files. While it is
 newer than this build knows, a save first refreshes `newer-settings`, or
 fails. The window does the same for `pages.json` (`config.rs`).

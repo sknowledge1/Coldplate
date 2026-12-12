@@ -6010,6 +6010,11 @@ msgstr ""
 msgid "Recording {0} at {1} for {2} s. Nothing is sent to it."
 msgstr ""
 
+#. {0} is a folder of settings, {1} is a file error
+#: crates/coldplate-ipc/src/settings.rs
+msgid "Recovery of the settings in {0} is incomplete. Leave the files in place, fix the file error and restart Coldplate. {1}"
+msgstr ""
+
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Rectangle"
