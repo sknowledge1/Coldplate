@@ -25,7 +25,7 @@ pages="${PAGES:-$(awk '
 if [[ "$pages" == *other-device* ]]; then
     pages+=" aquaero"
     if [[ "$help" == *--demo-quadros* ]]; then
-        pages+=" quadro"
+        pages+=" quadro leakshield-sensors"
         if [[ "$help" == *"other-device, overview,"* ]]; then
             pages+=" quadro-overview"
         fi
@@ -42,6 +42,7 @@ for page in $pages; do
         service) args+=(--size 1500x3900 --zoom 90) ;;
         names) args+=(--other 3 --demo-quadros 2) ;;
         aquaero) args=(--page other-device --other 2) ;;
+        leakshield-sensors) args=(--page sensors --other 1 --size 1350x940) ;;
         quadro) args=(--page other-device --other 3 --demo-quadros 2) ;;
         quadro-overview) args=(--page overview --other 3 --demo-quadros 2) ;;
         quadro-curve) args=(--page fans --other 3 --demo-quadros 2 --fan 2 --size 1350x1250) ;;

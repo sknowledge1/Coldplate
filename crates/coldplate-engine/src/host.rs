@@ -34,6 +34,7 @@ pub struct HostSensor {
 struct Chip {
     name: String,
     hidraw: Option<String>,
+    hid: Option<std::ffi::OsString>,
 }
 
 #[derive(Debug, Clone)]
@@ -280,7 +281,31 @@ const FLOW_IN_TENTHS: [&str; 8] = [
 ];
 const FLOW_LABEL_END: &str = "[dL/h]";
 const NO_FLOW: i64 = 0x7FFF;
-const IN_OWN_UNITS: [(&str, &str, &str, Unit, i64, i64); 3] = [
+const IN_OWN_UNITS: [(&str, &str, &str, Unit, i64, i64); 6] = [
+    (
+        "aquastreamultimate",
+        "Pressure [mbar]",
+        "pressure",
+        Unit::Millibar,
+        100,
+        1,
+    ),
+    (
+        "highflownext",
+        "Water quality [%]",
+        "quality",
+        Unit::Percent,
+        1,
+        1,
+    ),
+    (
+        "highflownext",
+        "Conductivity [nS/cm]",
+        "conductivity",
+        Unit::Rational,
+        10,
+        1,
+    ),
     (
         "leakshield",
         "Pressure [ubar]",
@@ -1214,7 +1239,7 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
 
     let chip_ids = chip_ids(&chips);
     let mut sensors = Vec::new();
-    for (chip, chip_id) in chips.into_iter().zip(chip_ids) {
+    for (chip, chip_id) in chips.into_iter().zip(&chip_ids) {
         let Ok(name) = fs::read_to_string(chip.join("name")) else {
             continue;
         };
@@ -1261,10 +1286,29 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
             .map(|(_, product)| product);
         let temperatures_wrap =
             aqua_computer_product.is_some() && TEMPERATURES_READ_UNSIGNED.contains(&name);
+        let hwmon = Chip {
+            name: name.to_owned(),
+            hidraw,
+            hid: device_path
+                .as_deref()
+                .filter(|_| aqua_computer_product.is_some())
+                .and_then(Path::file_name)
+                .map(ToOwned::to_owned),
+        };
         let cooling = aqua_computer_product
             .and_then(|product| u16::from_str_radix(product, 16).ok())
             .and_then(coldplate_proto::devices::lookup)
-            .map(|known| known.name.to_string());
+            .map(|known| {
+                if let Some((model, code)) = chip_code(chip_id)
+                    && chip_ids
+                        .iter()
+                        .any(|id| id != chip_id && id.starts_with(model))
+                {
+                    format!("{} {code}", known.name)
+                } else {
+                    known.name.to_owned()
+                }
+            });
         let (hardware, own) = match (group, &interface, module) {
             (Group::Network, Some(interface), _) => (Some(interface.clone()), true),
             // i18n: a memory module, as a folder of values; {0} is its number
@@ -1320,8 +1364,10 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                             .iter()
                             .find(|row| row.0 == name && row.1 == label)
                             .map(|row| {
-                                let words =
-                                    row.1.split_once(" [").map_or(row.1, |(words, _)| words);
+                                let words = match row.2 {
+                                    "conductivity" => tr_static("Conductivity"),
+                                    _ => row.1.split_once(" [").map_or(row.1, |(words, _)| words),
+                                };
                                 (row.2, words, row.3, row.4, row.5)
                             })
                     })
@@ -1343,10 +1389,7 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                         },
                         group,
                         drive: drive.clone(),
-                        hwmon: Some(Chip {
-                            name: name.to_string(),
-                            hidraw: hidraw.clone(),
-                        }),
+                        hwmon: Some(hwmon.clone()),
                     });
                 sensors.push(HostSensor {
                     id: format!("hwmon/{chip_id}/{kind}{number}"),
@@ -1370,10 +1413,7 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                     },
                     group,
                     drive: drive.clone(),
-                    hwmon: Some(Chip {
-                        name: name.to_string(),
-                        hidraw: hidraw.clone(),
-                    }),
+                    hwmon: Some(hwmon.clone()),
                 });
                 sensors.extend(corrected);
             }
@@ -1383,13 +1423,21 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
 }
 
 pub fn corrected_of(id: &str, ids: &[&str]) -> Option<String> {
+    corrected(id, ids, coldplate_ipc::values::offered_to_software_sensors)
+}
+
+pub fn raw_duplicate(id: &str, ids: &[&str]) -> bool {
+    corrected(id, ids, |_| true).is_some()
+}
+
+fn corrected(id: &str, ids: &[&str], include: fn(Unit) -> bool) -> Option<String> {
     let (chip, input) = id.strip_prefix("hwmon/")?.rsplit_once('/')?;
     let number = input.strip_prefix("fan")?;
     std::iter::once("flow")
         .chain(
             IN_OWN_UNITS
                 .iter()
-                .filter(|row| coldplate_ipc::values::offered_to_software_sensors(row.3))
+                .filter(|row| include(row.3))
                 .map(|row| row.2),
         )
         .map(|stem| format!("hwmon/{chip}/{stem}{number}"))
@@ -1427,6 +1475,10 @@ fn usb_hid_parts(device: &str) -> Option<(&str, &str)> {
         && hex(product)
         && hex(counter))
     .then_some((vendor, product))
+}
+
+pub fn chip_code(id: &str) -> Option<(&str, &str)> {
+    id.split_once("-sn").or_else(|| id.split_once("-port"))
 }
 
 fn lasting_chip_id(name: &str, device: &Path, by_port: bool) -> Option<String> {
@@ -1803,6 +1855,13 @@ fn clock_part(part: ClockPart) -> io::Result<i64> {
 }
 
 impl HostSensor {
+    pub(crate) fn chip_on(&self, hid: &Path) -> Option<&str> {
+        if self.hwmon.as_ref()?.hid.as_deref()? != hid.file_name()? {
+            return None;
+        }
+        Some(self.id.rsplit_once('/')?.0)
+    }
+
     pub fn on_hidraw(&self, node: &Path) -> bool {
         let hidraw = self.hwmon.as_ref().and_then(|chip| chip.hidraw.as_deref());
         hidraw.is_some() && node.file_name().and_then(|name| name.to_str()) == hidraw

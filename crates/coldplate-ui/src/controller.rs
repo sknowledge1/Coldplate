@@ -124,7 +124,7 @@ struct Models {
     sensors: Rc<VecModel<SensorInfo>>,
     host: Rc<VecModel<HostSensor>>,
     host_offered: Rc<VecModel<HostSensor>>,
-    other_readings: Rc<VecModel<HostSensor>>,
+    other_readings: Rc<VecModel<crate::DeviceReading>>,
     other_fans: Rc<VecModel<crate::FanReadings>>,
     profiles: Rc<VecModel<ProfileInfo>>,
     alarm_states: Rc<VecModel<i32>>,

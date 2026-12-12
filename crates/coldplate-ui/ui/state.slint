@@ -93,6 +93,7 @@ export struct SensorInfo {
 export struct SourceChoice { raw: int, name: string, value: string }
 
 export struct HostSensor { id: string, name: string, value: string }
+export struct DeviceReading { heading: string, name: string, value: string, missing: bool }
 
 export struct ProfileInfo { saved: string, name: string, named: bool }
 
@@ -405,6 +406,8 @@ export struct FanSetup {
 export struct OtherDevice {
     expanded: bool,
     quadro: bool,
+    hwmon: bool,
+    identity: string,
     name: string,
     kind: string,
     usb-id: string,
@@ -474,7 +477,8 @@ export global App {
     callback apply-setup(allow-low: bool);
     pure callback nearest-setup-point([PlotPoint], float, float) -> int;
     pure callback setup-chart([PlotPoint], float, float) -> ChartData;
-    in property <[HostSensor]> other-readings;
+    in property <[DeviceReading]> other-readings;
+    in property <bool> monitor-boards;
     in property <[FanReadings]> other-fans;
     callback other-device-shown();
     in property <[int]> device-places: [-1];

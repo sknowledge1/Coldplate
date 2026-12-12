@@ -49,6 +49,7 @@ For the OCTO. What each setting does on the device is measured in
 | Desktop mode | The monitor symbol shows a page on the desktop behind other windows: kept there on KDE Plasma, a frameless window elsewhere. |
 | Quick view | Every value at a glance. |
 | QUADRO and aquaero | Expand a QUADRO for Sensors, Fans, RGBpx, Names and System. An aquaero has Sensors, Outputs and Device Details. A short code tells several QUADROs apart. Find the same codes under “This computer”. Each family has a switch under Service → Hardware Monitoring. The kernel driver’s readings appear separately under Mainboard. |
+| Sensors on other devices | Expand the device and choose Sensors. For two of the same model, match the code in the sidebar with the one under Mainboard. Without a serial number it follows the USB port. The values come from the Linux driver. Find them under This computer → Mainboard for pages, logs and automation. To turn them on or off, use Service → Hardware Monitoring → Mainboard and other sensor chips. This affects every chip in that group. |
 | QUADRO → Sensors | Adjust each temperature input by up to ±15 K. For flow, enter 10 to 1000 pulses per litre and a correction of up to ±10 %. The named presets use OCTO rates. Check the rate for your sensor, coolant and fittings. |
 | Software Sensors on a QUADRO | Choose a sensor and a local temperature in °C. Set the multiplier and offset, then review the preview and fallback power. Save and Send replaces all 16 values. Stop other senders first. Check Received against the preview on the next sample. Only sensors 1 to 8 are confirmed for fan curves. |
 | Turn Off | Select the software sensor and review the change. When sending stops, a fan can fall back after about 5 to 10 s. A pump could stop. The service keeps sources across restarts, separately from backups. Sending pauses on a different firmware or reported profile. Switch back or clear the saved sources. |
@@ -87,10 +88,10 @@ Service page shows whether the service runs, and Stop there ends it.
 | OCTO | RGBpx effects that follow sound or the screen (shown, not set up). Backup files the Windows software accepts: their hash is of unknown derivation. |
 | QUADRO | Adding LED controllers, changing effects or the number of thresholds, device profile switching, non-temperature feeds and manual aquabus addressing. |
 | aquaero 5 and 6 | Pages for its settings. Setting an output's power. Controllers, alarms, device profiles, lighting, the display, the aquabus setup, restoring its settings, feeding its software sensors. |
-| D5 NEXT | Any write. Pages in the window, lighting, the display, device profiles, feeding its software sensors. |
-| high flow NEXT | Pages in the window: its settings, display, alarms and backups are set, and its volume counter reset, from the command line. Device profiles, feeding its software sensors. |
-| farbwerk 360 | Pages in the window: its lighting and backups are set from the command line. Adding or removing LED controllers, device profiles, the flow sensor, feeding its software sensors. |
-| LEAKSHIELD | Pages in the window: the pump speed and flow fed to it are set from the command line. Its mode, actions, alarms, display, lighting and backups: their bytes are unknown. |
+| D5 NEXT | Any write. Settings in the window, lighting, the display, device profiles and feeding its software sensors. |
+| high flow NEXT | The window lacks settings, display controls, alarms, backups and a volume counter reset. These work from the command line. Device profiles and feeding its software sensors are missing. |
+| farbwerk 360 | Lighting and backups in the window. These work from the command line. Adding or removing LED controllers, device profiles, the flow sensor and feeding its software sensors. |
+| LEAKSHIELD | Sending pump speed and flow from the window. Use the command line for that. The bytes for its mode, actions, alarms, display, lighting and backups are unknown. |
 | Every other device in [TESTED.md](../TESTED.md) | Everything beyond what the Linux kernel reads, and what an aquaero reads of a poweradjust on its aquabus. Most need a `coldplatectl probe` from an owner first. |
 
 Backup files of the Windows software are read for the OCTO only

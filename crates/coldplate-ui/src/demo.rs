@@ -19,7 +19,7 @@ use coldplate_engine::session::{Port, Session};
 use coldplate_engine::web::{Asking, Web};
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
-use coldplate_ipc::i18n::tr;
+use coldplate_ipc::i18n::{tr, tr_later};
 use coldplate_ipc::{
     Accounts, Action, Category, ControlKind, DeviceInfo, Event, HostSensorInfo, InputControl,
     InputValue, LogSet, MailAccount, MqttAccount, OutputAction, Power, Press, ProblemKind, Request,
@@ -484,7 +484,119 @@ fn quadro_serial(index: u8) -> String {
     format!("00000-{:05}", index + 4)
 }
 
-fn host_sensors(clock: &[HostSensor], aquaero: &[Slot], quadros: u8) -> Vec<HostSensorInfo> {
+const LINUX_DEVICES: [(u16, &str, &str); 3] = [
+    (
+        coldplate_proto::leakshield::USB_PRODUCT_ID,
+        "00000-00002",
+        "hwmon/leakshield@demo",
+    ),
+    (
+        coldplate_proto::d5next::USB_PRODUCT_ID,
+        "00000-00010",
+        "hwmon/d5next@demo",
+    ),
+    (
+        coldplate_proto::highflow::USB_PRODUCT_ID,
+        "00000-00011",
+        "hwmon/highflownext@demo",
+    ),
+];
+
+fn linux_readings() -> impl Iterator<Item = (usize, &'static str, &'static str, Unit, Option<i64>)>
+{
+    [
+        (
+            0,
+            "pressure1",
+            tr_later("Pressure"),
+            Unit::Millibar,
+            Some(32750),
+        ),
+        (
+            0,
+            "volume4",
+            tr_later("Reservoir Volume"),
+            Unit::Number,
+            Some(47000),
+        ),
+        (
+            0,
+            "filled5",
+            tr_later("Reservoir Filled"),
+            Unit::Number,
+            Some(30900),
+        ),
+        (
+            0,
+            "temp1",
+            tr_later("Temperature 1"),
+            Unit::Celsius,
+            Some(2840),
+        ),
+        (
+            0,
+            "temp2",
+            tr_later("Temperature 2"),
+            Unit::Celsius,
+            Some(2910),
+        ),
+        (
+            1,
+            "temp1",
+            tr_later("Coolant Temperature"),
+            Unit::Celsius,
+            Some(2820),
+        ),
+        (1, "fan1", tr_later("Pump Speed"), Unit::Rpm, Some(284000)),
+        (1, "fan2", tr_later("Fan Speed"), Unit::Rpm, Some(0)),
+        (1, "power1", tr_later("Pump Power"), Unit::Watt, Some(714)),
+        (1, "in0", tr_later("Pump Voltage"), Unit::Volt, Some(1202)),
+        (1, "curr1", tr_later("Pump Current"), Unit::Ampere, Some(59)),
+        (
+            2,
+            "flow1",
+            tr_later("Flow"),
+            Unit::LitrePerHour,
+            Some(12450),
+        ),
+        (
+            2,
+            "quality2",
+            tr_later("Water Quality"),
+            Unit::Percent,
+            Some(8549),
+        ),
+        (
+            2,
+            "conductivity3",
+            tr_later("Conductivity"),
+            Unit::Rational,
+            Some(3490),
+        ),
+        (
+            2,
+            "temp1",
+            tr_later("Coolant Temperature"),
+            Unit::Celsius,
+            Some(2820),
+        ),
+        (
+            2,
+            "temp2",
+            tr_later("External Temperature"),
+            Unit::Celsius,
+            None,
+        ),
+    ]
+    .into_iter()
+}
+
+fn host_sensors(
+    clock: &[HostSensor],
+    aquaero: &[Slot],
+    quadros: u8,
+    boards: bool,
+) -> Vec<HostSensorInfo> {
     [
         ("demo/cpu", "CPU", Unit::Celsius),
         ("demo/gpu", "Graphics card", Unit::Celsius),
@@ -506,11 +618,27 @@ fn host_sensors(clock: &[HostSensor], aquaero: &[Slot], quadros: u8) -> Vec<Host
     }])
     .chain(aquaero.iter().map(|&slot| aquaero::info(slot)))
     .chain((0..quadros).flat_map(|index| quadro::sensors(&quadro_serial(index))))
+    .chain(
+        linux_readings()
+            .filter(|_| boards)
+            .map(|(index, slot, name, unit, _)| {
+                let (product, _, chip) = LINUX_DEVICES[index];
+                HostSensorInfo {
+                    id: format!("{chip}/{slot}"),
+                    name: tr(name),
+                    unit,
+                    folder: vec![
+                        tr("Mainboard"),
+                        coldplate_proto::devices::shown_name(product, ""),
+                    ],
+                }
+            }),
+    )
     .chain(host_sensor_infos(clock))
     .collect()
 }
 
-fn other_devices(aquaero: &State, quadros: u8, on: bool) -> Vec<SeenDevice> {
+fn other_devices(aquaero: &State, quadros: u8, monitor: coldplate_ipc::Monitor) -> Vec<SeenDevice> {
     let seen = |product: u16, serial: &str, reading: String| SeenDevice {
         feed_problem: String::new(),
         quadro_target: None,
@@ -521,15 +649,23 @@ fn other_devices(aquaero: &State, quadros: u8, on: bool) -> Vec<SeenDevice> {
         serial: serial.into(),
         supported: false,
         kernel_driver: true,
+        hwmon: None,
         unreachable: false,
         reading,
     };
+    let linux = |(product, serial, chip): (u16, &str, &str)| SeenDevice {
+        hwmon: Some(coldplate_ipc::LinuxSensors {
+            port: String::new(),
+            chip: if monitor.boards {
+                chip.into()
+            } else {
+                String::new()
+            },
+        }),
+        ..seen(product, serial, String::new())
+    };
     let mut devices = vec![
-        seen(
-            coldplate_proto::leakshield::USB_PRODUCT_ID,
-            "00000-00002",
-            String::new(),
-        ),
+        linux(LINUX_DEVICES[0]),
         seen(
             coldplate_proto::aquaero::USB_PRODUCT_ID,
             "00000-00003",
@@ -540,9 +676,14 @@ fn other_devices(aquaero: &State, quadros: u8, on: bool) -> Vec<SeenDevice> {
         devices.push(seen(
             coldplate_proto::quadro::USB_PRODUCT_ID,
             &quadro_serial(index),
-            if on { String::new() } else { quadro::off() },
+            if monitor.quadro {
+                String::new()
+            } else {
+                quadro::off()
+            },
         ));
     }
+    devices.extend(LINUX_DEVICES.into_iter().skip(1).map(linux));
     devices
 }
 
@@ -826,6 +967,7 @@ impl Device {
                 } else {
                     0
                 },
+                monitor.boards,
             ),
             Box::new(Quiet::default()),
         );
@@ -841,7 +983,7 @@ impl Device {
                 },
             )
             .expect("the made-up device answers");
-        session.set_seen(other_devices(&aquaero, controllers.quadros, monitor.quadro));
+        session.set_seen(other_devices(&aquaero, controllers.quadros, monitor));
         if matches!(aquaero, State::NoInterface | State::Failed(_)) {
             session.note(&aquaero.text());
         }
@@ -887,11 +1029,10 @@ impl Device {
         let mut devices = other_devices(
             &self.aquaero_state(),
             self.controllers.quadros,
-            self.session.monitor().quadro,
+            self.session.monitor(),
         );
         if self.reversed {
-            let start = devices.len() - self.quadros.len();
-            devices[start..].reverse();
+            devices[2..2 + self.quadros.len()].reverse();
         }
         devices
     }
@@ -1129,9 +1270,12 @@ impl Device {
             } else {
                 Vec::new()
             };
-            events = self
-                .session
-                .set_hardware(host_sensors(&self.clock, &slots, quadros));
+            events = self.session.set_hardware(host_sensors(
+                &self.clock,
+                &slots,
+                quadros,
+                self.session.monitor().boards,
+            ));
             events.extend(self.session.set_seen(self.seen()));
         }
         self.cpu =
@@ -1145,6 +1289,9 @@ impl Device {
         host.extend(self.aquaero());
         for device in self.quadros.iter_mut().take(usize::from(quadros)) {
             host.extend(quadro::values(Some(&device.status(time))));
+        }
+        if self.session.monitor().boards {
+            host.extend(linux_readings().map(|(_, _, _, _, value)| value));
         }
         host.extend(clock);
         let report = self.status().to_report();

@@ -2169,6 +2169,11 @@ msgstr ""
 msgid "Condition {0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/host.rs
+#: crates/coldplate-ui/src/demo.rs
+msgid "Conductivity"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Confirm Changes"
 msgstr ""
@@ -2261,8 +2266,13 @@ msgstr ""
 
 #. what flows through the flow sensor
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Coolant"
+msgstr ""
+
+#: crates/coldplate-ui/src/demo.rs
+msgid "Coolant Temperature"
 msgstr ""
 
 #. a finish of Coldplate's icon
@@ -3109,6 +3119,10 @@ msgstr ""
 msgid "Export…"
 msgstr ""
 
+#: crates/coldplate-ui/src/demo.rs
+msgid "External Temperature"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Factor D"
@@ -3208,6 +3222,10 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Fan Setup"
+msgstr ""
+
+#: crates/coldplate-ui/src/demo.rs
+msgid "Fan Speed"
 msgstr ""
 
 #. a value a controller measures; {0} is the number of its fan amplifier
@@ -3458,6 +3476,7 @@ msgid "Flat"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/src/demo.rs
 msgid "Flow"
 msgstr ""
 
@@ -4697,6 +4716,15 @@ msgstr ""
 msgid "Line width"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Linux has no sensor driver active for this device. See Device Details for the diagnostic command."
+msgstr ""
+
+#. {0} is the path to a folder of sensor readings
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Linux supplies these readings. Find them under “{0}” to add them to a page, a log or an automation."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "List in the tray menu"
 msgstr ""
@@ -4887,6 +4915,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/host.rs
 #: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/demo.rs
 msgid "Mainboard"
 msgstr ""
 
@@ -5398,6 +5427,7 @@ msgstr ""
 msgid "No output action has shut the computer down or restarted it yet."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "No reading"
 msgstr ""
@@ -6377,6 +6407,7 @@ msgid "Press to type another value."
 msgstr ""
 
 #. the coolant pressure the LEAKSHIELD measures, corrected for the air pressure
+#: crates/coldplate-ui/src/demo.rs
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Pressure"
 msgstr ""
@@ -6545,6 +6576,22 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Pulses per litre"
+msgstr ""
+
+#: crates/coldplate-ui/src/demo.rs
+msgid "Pump Current"
+msgstr ""
+
+#: crates/coldplate-ui/src/demo.rs
+msgid "Pump Power"
+msgstr ""
+
+#: crates/coldplate-ui/src/demo.rs
+msgid "Pump Speed"
+msgstr ""
+
+#: crates/coldplate-ui/src/demo.rs
+msgid "Pump Voltage"
 msgstr ""
 
 #. the pump speed the computer last sent to the LEAKSHIELD
@@ -6886,6 +6933,14 @@ msgstr ""
 #. error reason, after "the aquaero did not take the change"
 #: crates/coldplate-device/src/aquaero.rs
 msgid "Report 0x06 was refused too"
+msgstr ""
+
+#: crates/coldplate-ui/src/demo.rs
+msgid "Reservoir Filled"
+msgstr ""
+
+#: crates/coldplate-ui/src/demo.rs
+msgid "Reservoir Volume"
 msgstr ""
 
 #. how much coolant is in the LEAKSHIELD's reservoir now
@@ -7707,6 +7762,10 @@ msgctxt "LED effect"
 msgid "Speed"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Speed and Power"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Speed there in %"
 msgstr ""
@@ -8105,6 +8164,14 @@ msgstr ""
 msgid "Temperature #{0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/demo.rs
+msgid "Temperature 1"
+msgstr ""
+
+#: crates/coldplate-ui/src/demo.rs
+msgid "Temperature 2"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Temperature Offsets"
 msgstr ""
@@ -8150,6 +8217,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Temperature thresholds from {0} to {1} °C, lowest first."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Temperatures"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -9125,6 +9196,10 @@ msgid "The service"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
+msgid "The service could not match a Linux sensor chip to this device. Check the driver and USB connection, then allow a few seconds for the service to scan again."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
 msgid "The service has no readings for this device."
 msgstr ""
 
@@ -9959,6 +10034,10 @@ msgstr ""
 msgid "To remove this Flatpak: {0}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "To see these readings, turn on “Mainboard and other sensor chips” on the Service page."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "To the value"
 msgstr ""
@@ -10520,6 +10599,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/sensors-page.slint
 #: crates/coldplatectl/src/quadro.rs
 msgid "Water"
+msgstr ""
+
+#: crates/coldplate-ui/src/demo.rs
+msgid "Water Quality"
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
