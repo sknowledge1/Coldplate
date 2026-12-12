@@ -34,6 +34,7 @@ impl Session {
     pub(super) fn resume_save(&mut self) {
         if !self.alarms_pending()
             && let Some(device) = &mut self.device
+            && !device.save_held
             && let Some(owed) = self.parked_saves.remove(&device.info.serial)
             && owed.settings == device.settings
             && owed.names == device.names
@@ -50,6 +51,7 @@ impl Session {
             && !self.listening.pending()
             && !self.alarms_pending()
             && let Some(device) = &mut self.device
+            && !device.save_held
             && device.save_at.is_some_and(|due| now >= due)
         {
             port.save()?;
@@ -68,6 +70,7 @@ impl Session {
         if !self.listening.pending()
             && !self.alarms_pending()
             && let Some(device) = &mut self.device
+            && !device.save_held
             && device.save_at.is_some()
         {
             port.save()?;

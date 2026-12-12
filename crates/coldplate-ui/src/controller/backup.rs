@@ -1,9 +1,12 @@
 use coldplate_engine::guard::lowered_power;
+use coldplate_ipc::i18n::tr;
+use coldplate_ipc::octo::{Alarm, Change, Review};
+use coldplate_ipc::{Request, hex};
 use coldplate_proto::octo::Backup;
 use slint::ComponentHandle;
 
 use super::alarms::risk_lines;
-use super::{Controller, time_text};
+use super::{Awaiting, Controller, time_text};
 use crate::{ImportOffer, Octo};
 
 fn created_text(time: &str) -> String {
@@ -14,7 +17,41 @@ fn created_text(time: &str) -> String {
 }
 
 impl Controller {
+    fn reviewed(&self) -> Option<Review> {
+        if !self.pending.is_empty() || self.settings_in_flight != 0 || self.names_in_flight != 0 {
+            return None;
+        }
+        Some(Review::new(
+            self.device.as_ref()?,
+            self.confirmed.as_ref()?,
+            self.names_confirmed.as_ref()?,
+        ))
+    }
+
     pub fn offer_import(&mut self, backup: Backup) {
+        if self.awaiting.iter().any(|a| matches!(a, Awaiting::Import)) {
+            return;
+        }
+        if !self.can_import {
+            self.problem(&tr("This service cannot check settings and names together. Update and restart the Coldplate service before importing."));
+            return;
+        }
+        self.import_offer = Some(backup);
+        self.send_pending();
+        self.refresh_import_offer();
+    }
+
+    pub(super) fn refresh_import_offer(&mut self) {
+        if self.awaiting.iter().any(|a| matches!(a, Awaiting::Import)) {
+            return;
+        }
+        let Some(backup) = &self.import_offer else {
+            return;
+        };
+        self.close_import();
+        if self.reviewed().is_none() {
+            return;
+        }
         let Some(window) = self.window.upgrade() else {
             return;
         };
@@ -33,9 +70,12 @@ impl Controller {
             (Some(now), Some(names)) => lowered_power(now, &backup.settings, names),
             _ => Vec::new(),
         };
-        let alarms = self.confirmed.as_ref().map_or_else(String::new, |now| {
-            risk_lines(&self.alarm_risks(now, &backup.settings))
-        });
+        let risks = self
+            .confirmed
+            .as_ref()
+            .map_or_else(Vec::new, |now| self.alarm_risks(now, &backup.settings));
+        self.import_alarms = risks.iter().map(Alarm::from).collect();
+        let alarms = risk_lines(&risks);
         let offer = ImportOffer {
             title: backup.title.as_str().into(),
             comment: backup.comment.as_str().into(),
@@ -48,35 +88,66 @@ impl Controller {
             lowers: lowers.join("\n").into(),
             alarms: alarms.into(),
         };
-        self.import_offer = Some(backup);
         let octo = window.global::<Octo>();
         octo.set_import_offer(offer);
         octo.set_import_offered(true);
     }
 
-    pub(super) fn refresh_import_offer(&mut self) {
-        if let Some(backup) = self.import_offer.take() {
-            self.offer_import(backup);
-        }
-    }
-
-    pub(super) fn confirm_import(&mut self, alarms_shown: bool) {
-        let Some(backup) = self.import_offer.take() else {
-            self.close_import();
+    pub(super) fn confirm_import(&mut self, risks_shown: bool) {
+        let Some(review) = self.reviewed() else {
+            self.send_pending();
+            self.refresh_import_offer();
             return;
         };
-        if !alarms_shown
-            && let Some(now) = &self.confirmed
-            && !self.alarm_risks(now, &backup.settings).is_empty()
+        let (Some(backup), Some(now)) = (&self.import_offer, &self.confirmed) else {
+            return;
+        };
+        let risks = self.alarm_risks(now, &backup.settings);
+        if risks
+            .iter()
+            .map(Alarm::from)
+            .ne(self.import_alarms.iter().cloned())
+            || (!risks_shown && !risks.is_empty())
         {
-            self.offer_import(backup);
+            self.refresh_import_offer();
             if let Some(window) = self.window.upgrade() {
                 window.global::<Octo>().set_import_asking(true);
             }
             return;
         }
+        let change = Change::Import {
+            settings: hex::encode(backup.settings.as_report()),
+            names: backup
+                .names
+                .as_ref()
+                .map(|names| hex::encode(names.as_report())),
+            lower: risks_shown,
+            alarms: self.import_alarms.clone(),
+        };
         self.close_import();
-        self.restore(&backup.settings, backup.names.as_ref());
+        self.send(
+            Request::ApplyOcto {
+                review: Box::new(review),
+                change,
+            },
+            Awaiting::Import,
+        );
+    }
+
+    pub(super) fn retry_save(&mut self) {
+        let Some(review) = self.reviewed() else {
+            self.problem(&tr(
+                "Wait for the OCTO's settings and names before retrying the save.",
+            ));
+            return;
+        };
+        self.send(
+            Request::ApplyOcto {
+                review: Box::new(review),
+                change: Change::RetrySave,
+            },
+            Awaiting::Other,
+        );
     }
 
     pub(super) fn cancel_import(&mut self) {

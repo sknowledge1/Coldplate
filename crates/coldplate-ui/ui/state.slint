@@ -507,7 +507,9 @@ export global Octo {
     in property <bool> import-offered;
     in property <ImportOffer> import-offer;
     in-out property <bool> import-asking;
-    callback confirm-import(alarms-shown: bool);
+    callback confirm-import(risks-shown: bool);
+    in property <bool> save-held;
+    callback retry-save();
     callback cancel-import();
     in property <string> alarm-question;
     in property <int> alarm-question-kind;

@@ -5,6 +5,7 @@ pub mod folders;
 pub mod graph;
 pub mod i18n;
 pub mod logfile;
+pub mod octo;
 pub mod package;
 pub mod play;
 pub mod sandbox;
@@ -41,6 +42,10 @@ pub enum Request {
     Subscribe,
     SetSettings {
         changes: Vec<SettingChange>,
+    },
+    ApplyOcto {
+        review: Box<octo::Review>,
+        change: octo::Change,
     },
     WriteSettings {
         report: String,
@@ -233,7 +238,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 5;
+pub const PROTOCOL: u32 = 6;
+pub const OCTO_REVIEW_SINCE: u32 = 6;
 pub const PAGE_VALUES_SINCE: u32 = 1;
 pub const FOLDER_SINCE: u32 = 2;
 pub const HOME_ASSISTANT_SINCE: u32 = 3;
@@ -336,6 +342,9 @@ pub enum Event {
     },
     Devices {
         devices: Vec<SeenDevice>,
+    },
+    OctoSaveHeld {
+        held: bool,
     },
     DeviceProblem {
         message: String,

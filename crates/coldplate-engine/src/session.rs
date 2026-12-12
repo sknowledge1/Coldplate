@@ -40,6 +40,7 @@ use crate::profiles::{self, PROFILE_COUNT, ProfileStore};
 use crate::state::{AlarmsOff, State};
 
 mod alarms;
+mod apply;
 mod asks;
 mod recovery;
 mod remote;
@@ -98,6 +99,7 @@ struct Device {
     written: VecDeque<u16>,
     told: Option<Vec<PumpFloor>>,
     save_at: Option<Instant>,
+    save_held: bool,
     saved: Option<(Instant, u16)>,
 }
 
@@ -145,6 +147,7 @@ pub struct Session {
     unlisted_old: Vec<String>,
     history: VecDeque<Sample>,
     parked_saves: HashMap<String, saves::Owed>,
+    held_saves: HashSet<String>,
     logs: HashMap<String, DataLog>,
     prune_at: u64,
     exported_at: HashMap<String, u64>,
@@ -614,6 +617,7 @@ impl Session {
             device: None,
             history: VecDeque::new(),
             parked_saves: HashMap::new(),
+            held_saves: HashSet::new(),
             logs,
             prune_at: 0,
             exported_at: HashMap::new(),
@@ -2979,6 +2983,7 @@ impl Session {
         self.not_taken = [0; SoftwareSensor::COUNT];
         self.not_taken_noted = false;
         self.device = Some(Device {
+            save_held: self.held_saves.contains(&info.serial),
             info,
             settings,
             names,
@@ -3139,6 +3144,9 @@ impl Session {
             },
             Event::Names {
                 report: hex::encode(device.names.as_report()),
+            },
+            Event::OctoSaveHeld {
+                held: device.save_held,
             },
             Self::profiles_event(device),
             self.pump_marks_event(),
@@ -4000,7 +4008,12 @@ impl Session {
                 let Some(device) = self.device.as_mut() else {
                     return Outcome::failed(tr("No device is connected."));
                 };
-                let before = (device.settings.clone(), device.names.clone());
+                if matches!(request, Request::ApplyOcto { .. } | Request::SetName { .. }) {
+                    let mut outcome = self.apply_octo(request, port, now);
+                    outcome.broadcast.splice(..0, back);
+                    return outcome;
+                }
+                let before = device.settings.clone();
                 let switches = matches!(request, Request::SwitchProfile { .. });
                 let asked = self
                     .state
@@ -4041,9 +4054,8 @@ impl Session {
                     Ok(answered) => {
                         let mut events = back;
                         events.extend(answered);
-                        let renamed = device.names != before.1;
-                        let wrote = device.settings != before.0;
-                        if renamed || wrote {
+                        let wrote = device.settings != before;
+                        if wrote {
                             device.save_at = Some(now + SAVE_DELAY);
                         }
                         if let Some((profile, risks)) = warned.filter(|_| wrote) {
@@ -4051,9 +4063,6 @@ impl Session {
                         }
                         if switches {
                             events.extend(self.set_changed_notice(None, now));
-                        }
-                        if renamed {
-                            events.extend(self.mark_named_pumps());
                         }
                         Outcome::done(events)
                     }
@@ -4085,35 +4094,8 @@ impl Session {
                 Self::write_settings(device, port, settings)
             }
             Request::WriteSettings { report } => {
-                let bytes = hex::decode(&report)
-                    .ok_or_else(|| tr("The settings are not valid hex text."))?;
-                let settings = Settings::from_report(&bytes).map_err(|error| error.to_string())?;
-                let refused = settings.refused_changes(&device.settings);
-                if !refused.is_empty() {
-                    return Err(refused
-                        .iter()
-                        .map(ToString::to_string)
-                        .collect::<Vec<_>>()
-                        .join("; "));
-                }
+                let settings = Self::checked_settings(device, &report)?;
                 Self::write_settings(device, port, settings)
-            }
-            Request::SetName { slot, name } => {
-                let slot: NameSlot =
-                    slot.parse()
-                        .map_err(|error: coldplate_proto::octo::ParseNameSlotError| {
-                            error.to_string()
-                        })?;
-                let mut names = device.names.clone();
-                names.set(slot, &name).map_err(|error| error.to_string())?;
-                if names != device.names {
-                    port.write_names(&names)
-                        .map_err(|error| error.to_string())?;
-                    device.names = names;
-                }
-                Ok(vec![Event::Names {
-                    report: hex::encode(device.names.as_report()),
-                }])
             }
             Request::SaveProfile { profile } => {
                 Self::check_profile(profile)?;
@@ -4281,6 +4263,9 @@ impl Session {
         let (Some(port), Some(device)) = (port, self.device.as_ref()) else {
             return Outcome::failed(tr("No device is connected."));
         };
+        if device.save_held {
+            return Outcome::failed(Self::save_held_message());
+        }
         if alarms.count_ones() != 1 {
             // i18n: an answer to a request to forget alarms
             return Outcome::failed(tr("Forget one alarm at a time."));
@@ -4495,6 +4480,9 @@ impl Session {
         port: &mut dyn Port,
         settings: Settings,
     ) -> Result<Vec<Event>, String> {
+        if device.save_held {
+            return Err(Self::save_held_message());
+        }
         if settings != device.settings {
             port.write_settings(&settings)
                 .map_err(|error| error.to_string())?;
@@ -4550,10 +4538,11 @@ impl Session {
             return Outcome::failed(message);
         }
         self.remember_software_units(now);
-        let mut broadcast = vec![self.software_sensors_event()];
+        let broadcast = vec![self.software_sensors_event()];
 
         if !self.alarms_pending()
-            && let (Some(host), Some(port), Some(device)) = (host, port, self.device.as_mut())
+            && let (Some(host), Some(port), Some(device)) = (host, port, self.device.as_ref())
+            && !device.save_held
         {
             let name: String = host
                 .name
@@ -4561,16 +4550,18 @@ impl Session {
                 .filter(|c| (' '..='~').contains(c))
                 .take(MAX_NAME_LEN)
                 .collect();
-            let mut names = device.names.clone();
-            if names.set(NameSlot::SoftwareSensor(sensor), &name).is_ok()
-                && names != device.names
-                && port.write_names(&names).is_ok()
-            {
-                device.names = names;
-                device.save_at = Some(now + SAVE_DELAY);
-                broadcast.push(Event::Names {
-                    report: hex::encode(device.names.as_report()),
-                });
+            let slot = NameSlot::SoftwareSensor(sensor);
+            if device.names.get(slot) != name {
+                let mut outcome = self.apply_octo(
+                    Request::SetName {
+                        slot: slot.to_string(),
+                        name,
+                    },
+                    port,
+                    now,
+                );
+                outcome.broadcast.splice(..0, broadcast);
+                return outcome;
             }
         }
         Outcome::done(broadcast)
@@ -5262,6 +5253,7 @@ mod tests {
 
     use coldplate_ipc::SettingChange;
     use coldplate_ipc::graph::{Block, Graph, Input, Kind, Missing};
+    use coldplate_ipc::octo::{Change, Review};
     use coldplate_ipc::{Category, MailAccount, MqttAccount};
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::{
@@ -5348,6 +5340,9 @@ mod tests {
         lose_answers: bool,
         fail_reads: bool,
         fail_saves: bool,
+        fail_names: bool,
+        lose_names_reply: bool,
+        unplug_after_settings: bool,
     }
 
     impl FakePort {
@@ -5371,6 +5366,9 @@ mod tests {
                 lose_answers: false,
                 fail_reads: false,
                 fail_saves: false,
+                fail_names: false,
+                lose_names_reply: false,
+                unplug_after_settings: false,
             }
         }
     }
@@ -5390,6 +5388,10 @@ mod tests {
             }
             self.settings = settings.clone();
             self.log.push("write settings".into());
+            if self.unplug_after_settings {
+                self.fail_reads = true;
+                self.fail_names = true;
+            }
             if self.lose_answers {
                 return Err(DeviceError::Io(io::Error::other("the read-back failed")));
             }
@@ -5398,6 +5400,9 @@ mod tests {
 
         fn read_names(&mut self) -> Result<Names, DeviceError> {
             self.looked.push("read names".into());
+            if self.unplug_after_settings && self.fail_reads {
+                return Err(DeviceError::Io(io::Error::other("unplugged")));
+            }
             Ok(self.names.clone())
         }
 
@@ -5410,8 +5415,14 @@ mod tests {
         }
 
         fn write_names(&mut self, names: &Names) -> Result<(), DeviceError> {
+            if self.fail_names {
+                return Err(DeviceError::Io(io::Error::other("name transfer failed")));
+            }
             self.names = names.clone();
             self.log.push("write names".into());
+            if self.lose_names_reply {
+                return Err(DeviceError::Io(io::Error::other("name read-back failed")));
+            }
             Ok(())
         }
 
@@ -5669,8 +5680,235 @@ mod tests {
         );
     }
 
+    fn reviewed(f: &Fixture, change: Change) -> Request {
+        Request::ApplyOcto {
+            review: Box::new(Review::new(&octo(), &f.port.settings, &f.port.names)),
+            change,
+        }
+    }
+
+    fn import(f: &Fixture, settings: &Settings, names: Option<&Names>) -> Request {
+        reviewed(
+            f,
+            Change::Import {
+                settings: hex::encode(settings.as_report()),
+                names: names.map(|n| hex::encode(n.as_report())),
+                lower: false,
+                alarms: Vec::new(),
+            },
+        )
+    }
+
+    fn backup(f: &Fixture) -> (Settings, Names) {
+        let mut settings = f.port.settings.clone();
+        settings
+            .set(Setting::PowerPreset(Fan::from_number(8).unwrap()), 500)
+            .unwrap();
+        let mut names = f.port.names.clone();
+        for (index, slot) in NameSlot::all().into_iter().enumerate() {
+            names.set(slot, &format!("Slot {index}")).unwrap();
+        }
+        (settings, names)
+    }
+
     #[test]
-    fn a_new_name_is_written_and_saved_like_a_setting() {
+    fn an_import_writes_one_names_report_preserving_the_second_flow_and_unknown_bytes() {
+        let mut f = fixture();
+        let (settings, mut names) = backup(&f);
+        let mut raw = names.as_report().to_vec();
+        raw[1] = 119;
+        seal_report(&mut raw);
+        let incoming = Names::from_report(&raw).unwrap();
+        assert_eq!(NameSlot::all().len(), 42);
+        let request = import(&f, &settings, Some(&incoming));
+        let outcome = handle(&mut f, request);
+        assert_eq!(outcome.reply, [Event::Done]);
+        names.set(NameSlot::SecondFlow, "").unwrap();
+        assert_eq!(f.port.names, names);
+        assert_eq!(f.port.settings, settings);
+        assert_eq!(f.port.log, ["write settings", "write names", "save"]);
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+            .unwrap();
+        f.session.save_now(&mut f.port).unwrap();
+        let again = import(&f, &settings, Some(&incoming));
+        assert_eq!(handle(&mut f, again).reply, [Event::Done]);
+        assert_eq!(f.port.log.len(), 3);
+    }
+
+    #[test]
+    fn neither_report_is_written_for_a_stale_import_or_a_bad_last_name() {
+        let mut f = fixture();
+        let (settings, names) = backup(&f);
+        let mut changes = vec![("fan8".into(), "Rear".into())];
+        changes.push(("flow".into(), "x".repeat(MAX_NAME_LEN + 1)));
+        let mut invalid = names.as_report().to_vec();
+        invalid[3 + 41 * 24] = 1;
+        seal_report(&mut invalid);
+        let bad = Names::from_report(&invalid).unwrap();
+        for request in [
+            import(&f, &settings, Some(&bad)),
+            reviewed(&f, Change::Rename { changes }),
+        ] {
+            assert!(matches!(
+                handle(&mut f, request).reply.as_slice(),
+                [Event::Failed { .. }]
+            ));
+        }
+        let stale = import(&f, &settings, Some(&names));
+        f.port.names.set(NameSlot::Flow, "Changed").unwrap();
+        let outcome = handle(&mut f, stale);
+        assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+        assert!(outcome.broadcast.iter().any(|e| matches!(e, Event::Names { report } if report == &hex::encode(f.port.names.as_report()))));
+        let mut wrong = import(&f, &settings, Some(&names));
+        if let Request::ApplyOcto { review, .. } = &mut wrong {
+            review.device.serial.push('1');
+        }
+        assert!(matches!(
+            handle(&mut f, wrong).reply.as_slice(),
+            [Event::Failed { .. }]
+        ));
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn a_bad_setting_or_an_unreviewed_alarm_keeps_both_reports_unchanged() {
+        let mut f = fixture();
+        let (mut settings, names) = backup(&f);
+        let mut bad = settings.as_report().to_vec();
+        bad[6..8].copy_from_slice(&1001u16.to_be_bytes());
+        seal_report(&mut bad);
+        let bad = Settings::from_report(&bad).unwrap();
+        settings.set(Setting::SignalOutput, 3).unwrap();
+        for candidate in [bad, settings] {
+            let request = import(&f, &candidate, Some(&names));
+            assert!(matches!(
+                handle(&mut f, request).reply.as_slice(),
+                [Event::Failed { .. }]
+            ));
+        }
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn a_restore_rechecks_the_pump_and_its_leader_in_the_service() {
+        let mut f = fixture();
+        f.port
+            .settings
+            .set_mode(
+                Fan::from_number(7).unwrap(),
+                FanMode::Follows(Fan::from_number(8).unwrap()),
+            )
+            .unwrap();
+        f.port
+            .names
+            .set(NameSlot::Fan(Fan::from_number(7).unwrap()), "Pump")
+            .unwrap();
+        connect_again(&mut f);
+        let (settings, _) = backup(&f);
+        let request = reviewed(
+            &f,
+            Change::Restore {
+                settings: hex::encode(settings.as_report()),
+                force: false,
+                alarm_now: false,
+            },
+        );
+        assert!(matches!(
+            handle(&mut f, request).reply.as_slice(),
+            [Event::Failed { .. }]
+        ));
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn an_import_stops_at_a_refused_or_unconfirmed_settings_write() {
+        for refused in [true, false] {
+            let mut f = fixture();
+            let (settings, names) = backup(&f);
+            f.port.fail_writes = refused;
+            f.port.lose_answers = !refused;
+            let request = import(&f, &settings, Some(&names));
+            let outcome = handle(&mut f, request);
+            assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+            assert_eq!(f.port.names, FakePort::new().names);
+            f.session
+                .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+                .unwrap();
+            f.session.save_now(&mut f.port).unwrap();
+            assert_eq!(f.port.log.len(), 1);
+            assert_eq!(f.session.device.as_ref().unwrap().save_held, !refused);
+        }
+    }
+
+    #[test]
+    fn after_a_partial_import_only_an_explicit_reviewed_save_goes_out() {
+        for failure in 0..4 {
+            let mut f = fixture();
+            let (settings, names) = backup(&f);
+            f.port.unplug_after_settings = failure == 0;
+            f.port.fail_names = failure == 1;
+            f.port.lose_names_reply = failure == 2;
+            f.port.fail_saves = failure == 3;
+            let request = import(&f, &settings, Some(&names));
+            let outcome = handle(&mut f, request);
+            assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+            assert!(
+                outcome
+                    .broadcast
+                    .contains(&Event::OctoSaveHeld { held: true })
+            );
+            f.port.fail_reads = false;
+            f.port.fail_names = false;
+            f.port.fail_saves = false;
+            f.port.unplug_after_settings = false;
+            let count = f.port.log.len();
+            connect_again(&mut f);
+            assert!(matches!(
+                handle(&mut f, set("fan8.power", 600)).reply.as_slice(),
+                [Event::Failed { .. }]
+            ));
+            f.session
+                .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+                .unwrap();
+            f.session.save_now(&mut f.port).unwrap();
+            assert_eq!(f.port.log.len(), count);
+            let retry = reviewed(&f, Change::RetrySave);
+            assert_eq!(handle(&mut f, retry.clone()).reply, [Event::Done]);
+            assert!(matches!(
+                handle(&mut f, retry).reply.as_slice(),
+                [Event::Failed { .. }]
+            ));
+            assert_eq!(&f.port.log[count..], ["save"]);
+        }
+    }
+
+    #[test]
+    fn a_names_only_change_saves_the_earlier_settings_once() {
+        let mut f = fixture();
+        let (settings, names) = backup(&f);
+        let just_settings = import(&f, &settings, None);
+        assert_eq!(handle(&mut f, just_settings).reply, [Event::Done]);
+        assert_eq!(f.port.log, ["write settings"]);
+        let just_names = import(&f, &settings, Some(&names));
+        assert_eq!(handle(&mut f, just_names).reply, [Event::Done]);
+        assert_eq!(f.port.log, ["write settings", "write names", "save"]);
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+            .unwrap();
+        assert_eq!(f.port.log.len(), 3);
+        handle(
+            &mut f,
+            Request::SetSoftwareSensor {
+                sensor: 1,
+                source: Some("cpu/load".into()),
+            },
+        );
+        assert_eq!(&f.port.log[3..], ["write names", "save"]);
+    }
+
+    #[test]
+    fn a_new_name_is_saved_before_the_request_finishes() {
         let mut f = fixture();
         let request = Request::SetName {
             slot: "fan8".into(),
@@ -5683,6 +5921,7 @@ mod tests {
                 .get(NameSlot::Fan(Fan::from_number(8).unwrap())),
             "Rear fan"
         );
+        assert_eq!(f.port.log, ["write names", "save"]);
 
         f.session
             .tick(Some(&mut f.port), f.start + SAVE_DELAY)

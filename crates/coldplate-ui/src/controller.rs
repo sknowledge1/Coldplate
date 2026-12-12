@@ -90,6 +90,7 @@ pub struct Installation {
 }
 
 enum Awaiting {
+    Import,
     Settings,
     Name,
     Play,
@@ -162,6 +163,8 @@ pub struct Controller {
     alarm_recovery: Option<AlarmRecovery>,
     state_recovery: Option<coldplate_ipc::state::Recovery>,
     import_offer: Option<coldplate_proto::octo::Backup>,
+    import_alarms: Vec<coldplate_ipc::octo::Alarm>,
+    can_import: bool,
     alarm_wait: Option<alarms::AlarmWait>,
     history: VecDeque<Moment>,
 
@@ -316,6 +319,8 @@ impl Controller {
             alarm_recovery: None,
             state_recovery: None,
             import_offer: None,
+            import_alarms: Vec::new(),
+            can_import: false,
             alarm_wait: None,
             history: VecDeque::new(),
             awaiting: VecDeque::new(),
@@ -458,8 +463,9 @@ impl Controller {
             .send(Request::KeepDeviceSettings, Awaiting::Other));
         connect!(c, octo, on_save_profile, |this, profile| this
             .profile_request(profile, false));
-        connect!(c, octo, on_confirm_import, |this, alarms_shown| this
-            .confirm_import(alarms_shown));
+        connect!(c, octo, on_confirm_import, |this, risks_shown| this
+            .confirm_import(risks_shown));
+        connect!(c, octo, on_retry_save, |this| this.retry_save());
         connect!(c, octo, on_confirm_alarm_change, |this| this
             .confirm_alarm_change());
         connect!(c, octo, on_cancel_alarm_change, |this| this
@@ -821,6 +827,7 @@ impl Controller {
 
     fn forget_requests(&mut self) {
         self.awaiting.clear();
+        self.can_import = false;
         self.pending.clear();
         self.settings_in_flight = 0;
         self.names_in_flight = 0;
@@ -847,6 +854,7 @@ impl Controller {
         self.close_alarm_question();
         if let Some(window) = self.window.upgrade() {
             window.global::<Octo>().set_device_description("".into());
+            window.global::<Octo>().set_save_held(false);
             window.global::<Octo>().set_import_offered(false);
             window.global::<Octo>().set_import_asking(false);
             window
@@ -868,6 +876,9 @@ impl Controller {
                 {
                     self.play.ui.known_device.clone_from(known);
                     self.save_ui();
+                }
+                if self.device != device {
+                    self.cancel_import();
                 }
                 self.device = device;
                 self.refresh_device_names();
@@ -912,6 +923,15 @@ impl Controller {
                     self.refresh_static();
                     self.refresh_changed_notice();
                 }
+                self.refresh_import_offer();
+            }
+            Event::OctoSaveHeld { held } => {
+                if let Some(window) = self.window.upgrade() {
+                    window.global::<Octo>().set_save_held(held);
+                }
+                if held {
+                    self.cancel_import();
+                }
             }
             Event::Sample(sample) => {
                 self.history.push_back(moment(sample));
@@ -934,6 +954,7 @@ impl Controller {
                 if let Some(folder) = newer_settings {
                     self.problem(&coldplate_ipc::newer_settings_text(&folder));
                 }
+                self.can_import = protocol >= coldplate_ipc::OCTO_REVIEW_SINCE;
                 let own = env!("CARGO_PKG_VERSION");
                 let order = version_numbers(&version).cmp(&version_numbers(own));
                 self.service_takes_page_values(
@@ -1167,6 +1188,13 @@ impl Controller {
             self.problem(message);
         }
         match self.awaiting.pop_front() {
+            Some(Awaiting::Import) => {
+                if failure.is_some() {
+                    self.refresh_import_offer();
+                } else {
+                    self.cancel_import();
+                }
+            }
             Some(Awaiting::Settings) => {
                 self.settings_in_flight = self.settings_in_flight.saturating_sub(1);
                 if failure.is_some() {
@@ -1176,6 +1204,7 @@ impl Controller {
                 if self.settings_in_flight == 0 {
                     self.shown.clone_from(&self.confirmed);
                     self.refresh_static();
+                    self.refresh_import_offer();
                 }
             }
             Some(Awaiting::Name) => {
@@ -1183,6 +1212,7 @@ impl Controller {
                 if self.names_in_flight == 0 {
                     self.names.clone_from(&self.names_confirmed);
                     self.refresh_static();
+                    self.refresh_import_offer();
                 }
             }
             Some(Awaiting::Play) => {
@@ -1332,9 +1362,10 @@ impl Controller {
             return;
         };
         let source = (!id.is_empty()).then(|| id.to_string());
+        self.names_in_flight += 1;
         self.send(
             Request::SetSoftwareSensor { sensor, source },
-            Awaiting::Other,
+            Awaiting::Name,
         );
     }
 
@@ -1416,25 +1447,6 @@ impl Controller {
         };
         self.send_pending();
         self.send(request, Awaiting::Other);
-    }
-
-    pub fn restore(&mut self, settings: &Settings, names: Option<&Names>) {
-        self.send_pending();
-        self.send(
-            Request::WriteSettings {
-                report: hex::encode(settings.as_report()),
-            },
-            Awaiting::Other,
-        );
-        let (Some(names), Some(current)) = (names, self.names.clone()) else {
-            return;
-        };
-        for slot in NameSlot::all() {
-            let name = names.get(slot);
-            if name != current.get(slot) {
-                self.set_name(&slot.to_string(), &name);
-            }
-        }
     }
 
     fn selected_fan(&self) -> Option<Fan> {

@@ -131,6 +131,21 @@ export component SystemPage inherits Rectangle {
 
         Panel {
             title: @tr("Device Settings");
+            if Octo.save-held: VerticalLayout {
+                spacing: 6px;
+                Label {
+                    text: @tr("The OCTO may lose changes at power off. Check the current settings and names. Retry Save keeps both without repeating the changes.");
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        text: @tr("Retry Save");
+                        clicked => { Octo.retry-save(); }
+                    }
+                }
+            }
+
             Rectangle {
                 property <bool> both-fit: export-button.width + 8px + import-button.width <= self.width;
                 height: self.both-fit ? 23px : 54px;
@@ -150,6 +165,7 @@ export component SystemPage inherits Rectangle {
                     x: parent.both-fit ? export-button.width + 8px : 0px;
                     y: parent.both-fit ? 0px : 31px;
                     text: @tr("Import Settings From File");
+                    enabled: !Octo.save-held;
                     clicked => {
                         Octo.import-settings();
                     }
@@ -356,7 +372,7 @@ export component SystemPage inherits Rectangle {
                     }
 
                     Label {
-                        text: @tr("Importing puts the backup's settings and names on the device in place of everything it holds now.");
+                        text: @tr("Coldplate checks the settings and names together. It writes the settings first, then any changed names. The second flow name stays as it is.");
                         wrap: word-wrap;
                     }
 
@@ -413,7 +429,7 @@ export component SystemPage inherits Rectangle {
                                 : @tr("Import Anyway");
                             clicked => {
                                 Octo.import-asking = false;
-                                Octo.confirm-import(Octo.import-offer.alarms != "");
+                                Octo.confirm-import(true);
                             }
                         }
 

@@ -29,6 +29,7 @@ use coldplate_device::hidraw::{self, Found};
 use coldplate_device::octo::{Octo, OctoBulk, SAVE_DELAY};
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_ipc::folders::{self, Folders};
+use coldplate_ipc::octo::{Change, Review, touched};
 use coldplate_ipc::{
     Event, FAN_PROGRAMS, MOST_EVENT_LINE, Request, SettingChange, hex, is_pump, package,
     read_message, write_message,
@@ -89,6 +90,8 @@ enum Command {
         #[arg(long, requires = "choice")]
         confirm: bool,
     },
+    /// Ask the service to save the current OCTO settings and names after a failed transfer
+    RetrySave,
     /// Print the current readings of the connected OCTO
     Status,
     /// Print the settings and names stored on the OCTO
@@ -347,6 +350,7 @@ fn main() -> ExitCode {
     }
     let result = match cli.command {
         Command::Status => status(),
+        Command::RetrySave => retry_save(),
         Command::AlarmRecovery { choice, confirm } => alarm_recovery(choice, confirm),
         Command::StateRecovery { choice, confirm } => state_recovery(choice, confirm),
         Command::Get { filter } => get(filter.as_deref()),
@@ -439,6 +443,7 @@ fn writes(command: &Command) -> bool {
     match command {
         Command::Set { .. }
         | Command::Name { .. }
+        | Command::RetrySave
         | Command::Feed { .. }
         | Command::Override(_)
         | Command::Restore { apply: true, .. }
@@ -547,6 +552,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         | Command::Restore { apply: false, .. } => octo,
         Command::Set { .. }
         | Command::Name { .. }
+        | Command::RetrySave
         | Command::Feed { .. }
         | Command::Override(_)
         | Command::Restore { apply: true, .. }
@@ -794,12 +800,34 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
         Ok((serial, settings, Names::from_report(&names)?))
     }
 
-    fn names(&mut self) -> Result<Names, Box<dyn Error>> {
-        let report = self.held(|event| match event {
-            Event::Names { report } => hex::decode(&report),
+    fn reviewed(&mut self) -> Result<(Review, Settings, Names), Box<dyn Error>> {
+        let (mut protocol, mut device, mut settings) = (0, None, None);
+        let names = self.held(|event| match event {
+            Event::Hello { protocol: number, .. } => {
+                protocol = number;
+                None
+            }
+            Event::Device { device: Some(info) } => {
+                if protocol < coldplate_ipc::OCTO_REVIEW_SINCE {
+                    return Some(Err("This service cannot check the reviewed settings and names together. Update and restart the Coldplate service.".to_string()));
+                }
+                device = Some(info);
+                settings = None;
+                None
+            }
+            Event::Settings { report } => {
+                settings = hex::decode(&report);
+                None
+            }
+            Event::Names { report } if device.is_some() && settings.is_some() => {
+                Some(hex::decode(&report).ok_or_else(|| "Invalid names from service".to_string()))
+            }
             _ => None,
-        })?;
-        Ok(Names::from_report(&report)?)
+        })??;
+        let settings = Settings::from_report(&settings.unwrap_or_default())?;
+        let names = Names::from_report(&names)?;
+        let review = Review::new(&device.ok_or("No OCTO connected")?, &settings, &names);
+        Ok((review, settings, names))
     }
 
     fn ask(&mut self, request: &Request) -> CommandResult {
@@ -1212,6 +1240,16 @@ fn set_through<R: BufRead, W: io::Write>(
     written_by_service()
 }
 
+fn retry_save() -> CommandResult {
+    let mut service = service()?.ok_or("The Coldplate service is not running.")?;
+    let (review, _, _) = service.reviewed()?;
+    service.ask(&Request::ApplyOcto {
+        review: Box::new(review),
+        change: Change::RetrySave,
+    })?;
+    print("Save sent for the current settings and names.\n")
+}
+
 fn name(names: &[String], save: bool, force: bool, keep: Keep) -> CommandResult {
     let mut wanted = Vec::new();
     for entry in names {
@@ -1224,15 +1262,18 @@ fn name(names: &[String], save: bool, force: bool, keep: Keep) -> CommandResult 
 
     if let Some(mut service) = service()? {
         saved_by_service(save)?;
-        if renamed(&service.names()?, &wanted)?.is_none() {
+        let (review, _, names) = service.reviewed()?;
+        if renamed(&names, &wanted)?.is_none() {
             return Ok(());
         }
-        for (slot, new_name) in wanted {
-            service.ask(&Request::SetName {
-                slot: slot.to_string(),
-                name: new_name.to_string(),
-            })?;
-        }
+        let changes = wanted
+            .into_iter()
+            .map(|(slot, name)| (slot.to_string(), name.to_owned()))
+            .collect();
+        service.ask(&Request::ApplyOcto {
+            review: Box::new(review),
+            change: Change::Rename { changes },
+        })?;
         return written_by_service();
     }
     let pumps = Pumps::read(force, &engine_files(force)?)?;
@@ -1246,8 +1287,39 @@ fn name(names: &[String], save: bool, force: bool, keep: Keep) -> CommandResult 
     }
     check_direct_alarm(&mut device)?;
     keep_before_write(keep, "octo", device.path(), before.as_report(), true)?;
-    device.write_names(&after)?;
-    finish_write(&mut device, save)
+    if let Err(error) = device.write_names(&after) {
+        let settings = device.read_settings();
+        let names = device.read_names();
+        let result = match names {
+            Ok(names) if names == before => "The previous names are still on the OCTO.",
+            Ok(names) if names == after => {
+                "The requested names are on the OCTO but have not been saved."
+            }
+            _ => "The names on the OCTO are uncertain.",
+        };
+        let check = if settings.is_ok() {
+            ""
+        } else {
+            " Settings could not be read."
+        };
+        return Err(
+            format!("{error}. {result}{check} Check the device before another write.").into(),
+        );
+    }
+    if !save {
+        return finish_write(&mut device, false);
+    }
+    if let Err(error) = device.save() {
+        let settings = device.read_settings();
+        let names = device.read_names();
+        let check = if settings.is_ok() && names.as_ref().is_ok_and(|names| names == &after) {
+            "The OCTO holds the requested names. They may be lost at power off."
+        } else {
+            "Check the settings and names before writing again."
+        };
+        return Err(format!("The save was not confirmed. {check} {error}").into());
+    }
+    print("Names written and read back. Save sent.\n")
 }
 
 fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>, Box<dyn Error>> {
@@ -1516,41 +1588,6 @@ impl Pumps {
     }
 }
 
-fn fan_of(setting: Setting) -> Option<Fan> {
-    match setting {
-        Setting::HoldMinimumPower(fan)
-        | Setting::StartBoost(fan)
-        | Setting::MinimumPower(fan)
-        | Setting::MaximumPower(fan)
-        | Setting::FallbackPower(fan)
-        | Setting::ChartMaximumSpeed(fan)
-        | Setting::Mode(fan)
-        | Setting::PowerPreset(fan)
-        | Setting::Source(fan)
-        | Setting::TargetTemperature(fan)
-        | Setting::FactorP(fan)
-        | Setting::FactorI(fan)
-        | Setting::FactorD(fan)
-        | Setting::ResetTime(fan)
-        | Setting::Hysteresis(fan)
-        | Setting::StartupTemperature(fan)
-        | Setting::CurveTemperature(fan, _)
-        | Setting::CurvePower(fan, _)
-        | Setting::FanSpeedAlarm(fan) => Some(fan),
-        _ => None,
-    }
-}
-
-fn touched(before: &Settings, after: &Settings) -> Vec<Fan> {
-    let mut fans: Vec<Fan> = before
-        .differences(after)
-        .iter()
-        .filter_map(|difference| fan_of(difference.setting))
-        .collect();
-    fans.dedup();
-    fans
-}
-
 fn load_settings(file: &Path) -> Result<Settings, Box<dyn Error>> {
     let report =
         fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
@@ -1657,12 +1694,8 @@ fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> 
     )?;
     if apply && let Some(mut service) = service()? {
         saved_by_service(save)?;
-        let (serial, current, names) = if pumps.is_some() {
-            let (serial, current, names) = service.device()?;
-            (serial, current, Some(names))
-        } else {
-            (String::new(), service.settings()?, None)
-        };
+        let (review, current, names) = service.reviewed()?;
+        let serial = &review.device.serial;
         let (count, mut text) = describe_differences(&current, &wanted);
         if count == 0 {
             return print("The device already matches this file. Nothing written.\n");
@@ -1674,12 +1707,17 @@ fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> 
         warn_octo_if_aquaero_present()?;
         check_limits(&wanted, &current)?;
         refuse_foreign_bytes(own, unknown, lifted.unknown_bytes)?;
-        if let (Some(pumps), Some(names)) = (&pumps, names) {
-            pumps.check(&serial, &current, &names, &touched(&current, &wanted))?;
+        if let Some(pumps) = &pumps {
+            pumps.check(serial, &current, &names, &touched(&current, &wanted))?;
         }
         check_alarms(&current, &wanted, lifted.alarms, || service.status())?;
-        service.ask(&Request::WriteSettings {
-            report: hex::encode(wanted.as_report()),
+        service.ask(&Request::ApplyOcto {
+            review: Box::new(review),
+            change: Change::Restore {
+                settings: hex::encode(wanted.as_report()),
+                force: lifted.pumps,
+                alarm_now: lifted.alarms,
+            },
         })?;
         return written_by_service();
     }
