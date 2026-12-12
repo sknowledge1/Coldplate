@@ -22,10 +22,16 @@ sampling. Neither writes to a device. When no thread can be started, only
 the task that needs one fails, and the service runs on. So Clippy refuses
 `std::thread::spawn` in its crate.
 
-Once a second the service takes a *sample*: the device's status report plus
-one value per sensor of the computer. It keeps fifteen minutes of samples
-for clients that connect later. Each sample feeds the device's software
-sensors, runs the automation, and goes to the data logs and exports.
+Each second the service samples the newest status report and the computer's
+sensors. It feeds software sensors, runs automation, logs and exports.
+Clients get fifteen minutes of history.
+
+| Queued work | Service order |
+|---|---|
+| Device edits | Check for a report after 100 ms or when the next sample is due. Finish each request with its read-back. A single slow request can still delay a sample. |
+| Several reports ready | Check each for identity and running firmware. Only the newest accepted report drives a sample. |
+| Full queue | Socket readers wait for space. The web page gets a busy reply. |
+| Sleep or stop | Go ahead of queued edits after the current request. After the sleep save, work waits for the wake signal, at most five seconds of running time. On quit the connection closes. An unanswered edit has no confirmation. |
 
 | The device shows | The service |
 |---|---|

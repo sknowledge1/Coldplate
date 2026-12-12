@@ -7975,6 +7975,10 @@ msgstr ""
 msgid "The service is running in safe mode."
 msgstr ""
 
+#: crates/coldplate-engine/src/server.rs
+msgid "The service is stopping. It did not carry out this request."
+msgstr ""
+
 #. {} is a command to type
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "The service says what it does on its standard error; under systemd, read it with: {}"

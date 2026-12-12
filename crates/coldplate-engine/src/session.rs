@@ -4654,6 +4654,26 @@ impl Session {
         Outcome::done(broadcast)
     }
 
+    pub(crate) fn keep_latest_status(
+        &mut self,
+        latest: &mut Option<Vec<u8>>,
+        report: Vec<u8>,
+    ) -> Result<(), DeviceError> {
+        if let Some(older) = latest.replace(report) {
+            self.hear_status(&older)?;
+        }
+        Ok(())
+    }
+
+    fn hear_status(&mut self, raw: &[u8]) -> Result<bool, DeviceError> {
+        let look = versions::look(raw, STATUS_REPORT_ID, FIRMWARE_OFFSET, STATUS_REPORT_LEN);
+        match self.listening.hear(look) {
+            Some(Err(not)) => Err(DeviceError::NotRunning(not)),
+            None => Ok(look == Look::NotAStatus),
+            Some(Ok(_)) => Ok(true),
+        }
+    }
+
     pub fn sample(
         &mut self,
         time: u64,
@@ -4663,13 +4683,10 @@ impl Session {
     ) -> Result<Vec<Event>, DeviceError> {
         let mut port = port;
         let now = Instant::now();
-        if let Some(raw) = report {
-            let look = versions::look(raw, STATUS_REPORT_ID, FIRMWARE_OFFSET, STATUS_REPORT_LEN);
-            match self.listening.hear(look) {
-                Some(Err(not)) => return Err(DeviceError::NotRunning(not)),
-                None if look != Look::NotAStatus => return Ok(Vec::new()),
-                _ => {}
-            }
+        if let Some(raw) = report
+            && !self.hear_status(raw)?
+        {
+            return Ok(Vec::new());
         }
         if self.started.is_none() {
             self.started = Some(time);
@@ -6274,6 +6291,84 @@ mod tests {
     }
 
     #[test]
+    fn queued_edits_leave_time_for_software_sensor_packets_and_the_sleep_save() {
+        use crate::server::{self, Command};
+        use crate::sleep::Sleep;
+
+        let mut f = fixture();
+        feed(&mut f, 1, "hwmon/cpu/temp1");
+        let (sender, inbox) = server::channel();
+        for edit in 1..=42 {
+            assert!(sender.send(Command::Request {
+                client: 1,
+                request: set("fan8.power", 500 + edit),
+            }));
+        }
+
+        let mut now = f.start;
+        let mut last = now;
+        let mut due = now;
+        let mut longest = Duration::ZERO;
+        let mut edits = 0;
+        while edits < 42 {
+            if now >= due {
+                let seconds = (due - f.start).as_secs();
+                let report = later(&status_report(), seconds as u32, None);
+                let before = f.port.sent.len();
+                sample_report(&mut f, seconds + 1, &report);
+                assert_eq!(f.port.sent.len(), before + 1);
+                assert_eq!(
+                    f.port.sent[before][0],
+                    Some(SoftwareSensorValue::Temperature(Temperature(4000)))
+                );
+                longest = longest.max(now - last);
+                last = now;
+                due += Duration::from_secs(1);
+            }
+            inbox.batch(now, last, |command| {
+                let Command::Request { request, .. } = command else {
+                    panic!()
+                };
+                let outcome = f.session.handle(request, Some(&mut f.port), now);
+                assert!(outcome.reply.contains(&Event::Done));
+                edits += 1;
+                assert_eq!(fan8_power(&f.port), 500 + edits);
+                now += Duration::from_millis(400);
+                Some(now)
+            });
+            assert!(now - last <= Duration::from_secs(2));
+            now += Duration::from_millis(20);
+        }
+        assert!(f.port.sent.len() >= 17);
+        assert!(longest <= Duration::from_secs(2));
+
+        assert!(sender.send(Command::Request {
+            client: 1,
+            request: set("fan8.power", 600)
+        }));
+        assert!(sender.send(Command::Sleep(Sleep::Going(None))));
+        inbox.batch(now, last, |command| {
+            assert!(matches!(command, Command::Sleep(Sleep::Going(_))));
+            f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+            Some(now)
+        });
+        assert_eq!(fan8_power(&f.port), 542);
+        assert_eq!(f.port.log.last().unwrap(), "save");
+        let (reply, _) = std::sync::mpsc::sync_channel(1);
+        assert!(sender.send(Command::Quit {
+            client: 1,
+            sender: reply,
+            submitted: 1
+        }));
+        inbox.batch(now, last, |command| {
+            assert!(matches!(command, Command::Quit { .. }));
+            f.session.finish(Some(&mut f.port));
+            Some(now)
+        });
+        assert_eq!(fan8_power(&f.port), 542);
+    }
+
+    #[test]
     fn nothing_is_sent_while_no_software_sensor_has_a_source() {
         let mut f = fixture();
         f.session
@@ -6774,6 +6869,28 @@ mod tests {
         f.port.log.clear();
         f.port.sent.clear();
         f.port.overrides.clear();
+    }
+
+    #[test]
+    fn buffered_reports_feed_once_and_still_check_each_firmware() {
+        let mut f = fixture();
+        fed_and_overridden(&mut f);
+        let mut latest = None;
+        let fresh = later(&before_restart(), 2, None);
+        for report in [before_restart(), with_firmware(1), fresh.clone()] {
+            f.session.keep_latest_status(&mut latest, report).unwrap();
+        }
+        assert_eq!(latest.as_ref(), Some(&fresh));
+        sample_report(&mut f, 1, &latest.take().unwrap());
+        assert_eq!(f.port.sent.len(), 1);
+        for _ in 0..3 {
+            f.session
+                .keep_latest_status(&mut latest, with_firmware(1))
+                .unwrap();
+        }
+        let result = f.session.keep_latest_status(&mut latest, fresh);
+        assert!(matches!(result, Err(DeviceError::NotRunning(_))));
+        assert_eq!(f.port.sent.len(), 1);
     }
 
     #[test]
