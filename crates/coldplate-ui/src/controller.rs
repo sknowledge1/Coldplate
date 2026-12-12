@@ -27,8 +27,8 @@ use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf, trn};
 use coldplate_ipc::values::{self, NO_VALUE, ValueInfo};
 pub use coldplate_ipc::values::{host_text, measured_text};
 use coldplate_ipc::{
-    ChangedNotice, DeviceInfo, Event, FanOverride, HostSensorInfo, ProblemKind, Request,
-    SensorScaling, SettingChange, Unit, hex, is_pump,
+    AlarmRecovery, ChangedNotice, DeviceInfo, Event, FanOverride, HostSensorInfo, ProblemKind,
+    Request, SensorScaling, SettingChange, Unit, hex, is_pump,
 };
 use coldplate_proto::octo::{
     Coolant, CurvePoint, Fan, FanMode, FanStatus, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN,
@@ -158,6 +158,7 @@ pub struct Controller {
     profile_matches: bool,
     pump_marks: Vec<Option<bool>>,
     changed_notice: Option<ChangedNotice>,
+    alarm_recovery: Option<AlarmRecovery>,
     import_offer: Option<coldplate_proto::octo::Backup>,
     alarm_wait: Option<alarms::AlarmWait>,
     history: VecDeque<Moment>,
@@ -306,6 +307,7 @@ impl Controller {
             profile_matches: true,
             pump_marks: Vec::new(),
             changed_notice: None,
+            alarm_recovery: None,
             import_offer: None,
             alarm_wait: None,
             history: VecDeque::new(),
@@ -422,6 +424,12 @@ impl Controller {
         connect!(c, octo, on_copy_fan_to_profiles, |this, fan| {
             if let Some(fan) = fan_at(fan) {
                 this.copy_fan(fan.number() as u8, false);
+            }
+        });
+        connect!(c, octo, on_resolve_alarm, |this, switch_on| {
+            if let Some(recovery) = this.alarm_recovery.clone() {
+                let question = recovery.question(switch_on);
+                this.ask_about_alarms(alarms::AlarmWait::Resolve(recovery, switch_on), &question);
             }
         });
         connect!(c, octo, on_put_profile_back, |this| {
@@ -815,6 +823,7 @@ impl Controller {
         self.flow_other = false;
         self.pump_marks.clear();
         self.changed_notice = None;
+        self.alarm_recovery = None;
         self.refresh_changed_notice();
         self.import_offer = None;
         self.alarm_wait = None;
@@ -1046,6 +1055,15 @@ impl Controller {
                 self.pump_marks = marks;
                 self.refresh_static();
             }
+            Event::AlarmRecovery { recovery } => {
+                if self.alarm_recovery != recovery
+                    && matches!(self.alarm_wait, Some(alarms::AlarmWait::Resolve(..)))
+                {
+                    self.cancel_alarm_change();
+                }
+                self.alarm_recovery = recovery;
+                self.refresh_changed_notice();
+            }
             Event::DeviceChanged { notice } => {
                 self.changed_notice = notice;
                 self.refresh_changed_notice();
@@ -1088,6 +1106,11 @@ impl Controller {
             return;
         };
         let octo = window.global::<Octo>();
+        octo.set_recover_alarm(self.alarm_recovery.is_some());
+        if let Some(recovery) = &self.alarm_recovery {
+            octo.set_changed_notice(recovery.text().into());
+            return;
+        }
         let Some(notice) = &self.changed_notice else {
             octo.set_changed_notice("".into());
             return;

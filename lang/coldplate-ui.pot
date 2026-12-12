@@ -671,14 +671,13 @@ msgstr ""
 msgid "An Older Coldplate Used These Settings"
 msgstr ""
 
-#. an answer to a request to forget an alarm
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "An alarm is being switched back on. Try again in a moment."
 msgstr ""
 
 #. the title of a notification
 #: crates/coldplate-engine/src/session.rs
-msgid "An alarm is still off"
+msgid "An alarm needs attention"
 msgstr ""
 
 #. a line of the event log; aquabus is the name of a connection between devices
@@ -1566,6 +1565,16 @@ msgstr[1] ""
 #. {0} is a folder, {1} what the system said went wrong
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate cannot write into the folder the AppImage is in, {0}: {1}"
+msgstr ""
+
+#. a line of the event log and a notification; {0} is the name of a sensor, the flow or a fan output, {1} says what went wrong
+#: crates/coldplate-engine/src/session.rs
+msgid "Coldplate could not confirm that the alarm for {0} is back on. Open Coldplate to review it. {1}"
+msgstr ""
+
+#. {0} is the name of a sensor, a fan output or the flow meter
+#: crates/coldplate-ipc/src/lib.rs
+msgid "Coldplate could not confirm that the alarm for {0} is back on. Settings and names cannot be saved until you decide what to do."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -4037,6 +4046,15 @@ msgstr ""
 msgid "Latest data"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Leave It Off"
+msgstr ""
+
+#. {0} is the name of a sensor, a fan output or the flow meter
+#: crates/coldplate-ipc/src/lib.rs
+msgid "Leave the alarm for {0} off? You may miss a cooling failure. The next save will keep it off."
+msgstr ""
+
 #. the left and the right channel of the sound
 #. where a text stands in the room it has
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -4737,6 +4755,7 @@ msgid "No OCTO can be used right now: {0}."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/asks.rs
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-engine/src/web/view.rs
@@ -6152,6 +6171,10 @@ msgstr ""
 msgid "Reverse the rotation"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Review the Alarm"
+msgstr ""
+
 #. the left and the right channel of the sound
 #. where a text stands in the room it has
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -6998,12 +7021,21 @@ msgstr ""
 msgid "Switch Anyway"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Switch It Back On"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Switch off what gets in the way of other monitoring programs, or what you do not want read."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/overrides.rs
 msgid "Switch on at least one part to make an input for."
+msgstr ""
+
+#. {0} is the name of a sensor, a fan output or the flow meter
+#: crates/coldplate-ipc/src/lib.rs
+msgid "Switch the alarm for {0} back on? This can act on the signal output at once."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
@@ -7402,19 +7434,13 @@ msgstr ""
 msgid "The accounts are not set up sensibly."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/alarms.rs
+msgid "The alarm has changed. Check the current settings."
+msgstr ""
+
 #. a line of the event log; {0} is the name of a sensor, the flow or a fan output
 #: crates/coldplate-engine/src/session.rs
 msgid "The alarm of {0} is off for a moment, so the OCTO forgets that it was raised earlier."
-msgstr ""
-
-#. a line of the event log and a notification; {0} is the name of a sensor, the flow or a fan output, {1} says what went wrong
-#: crates/coldplate-engine/src/session.rs
-msgid "The alarm of {0} stays off until it is switched on again on the Alarms page. Switching it back on failed: {1}"
-msgstr ""
-
-#. a line of the event log; {0} is the name of a sensor, the flow or a fan output
-#: crates/coldplate-engine/src/session.rs
-msgid "The alarm of {0} was left off as found: the OCTO's settings changed after Coldplate switched it off for a moment."
 msgstr ""
 
 #. an answer to a request to forget an alarm; {0} says what went wrong
@@ -8016,6 +8042,10 @@ msgstr ""
 msgid "The settings as they were are kept in {0}."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/alarms.rs
+msgid "The settings changed while the alarm was off."
+msgstr ""
+
 #. {0} is a folder, {1} what the system said went wrong
 #: crates/coldplate-ipc/src/lib.rs
 msgid "The settings come from a newer Coldplate, and no copy of them can be kept in {0}: {1}. They are not saved until one can be."
@@ -8084,6 +8114,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "The square root of A; 0 for a number below 0."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/alarms.rs
+msgid "The stored alarm number is invalid."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs

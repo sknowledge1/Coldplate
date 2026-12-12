@@ -39,6 +39,7 @@ use crate::play::Runtime;
 use crate::profiles::{self, PROFILE_COUNT, ProfileStore};
 use crate::state::{AlarmsOff, State};
 
+mod alarms;
 mod asks;
 mod remote;
 
@@ -1937,21 +1938,23 @@ impl Session {
                     .map(|changed| events.extend(changed)),
                 Deed::DeviceProfile { profile, serial } => {
                     if let Some(port) = lend(&mut port) {
-                        events.extend(self.alarms_back(port, now));
+                        events.extend(self.alarms_back(port));
                     }
-                    match (lend(&mut port), self.device.as_mut()) {
-                        (_, Some(device))
+                    let blocked = self.alarms_pending().then(|| self.alarm_blocked());
+                    match (blocked, lend(&mut port), self.device.as_mut()) {
+                        (Some(message), ..) => Err(message),
+                        (_, _, Some(device))
                             if !serial.is_empty() && *serial != device.info.serial =>
                         {
                             Ok(())
                         }
-                        (_, Some(device))
+                        (_, _, Some(device))
                             if device.settings.get(Setting::ActiveProfile)
                                 == i32::from(*profile) =>
                         {
                             Ok(())
                         }
-                        (Some(port), Some(device)) => {
+                        (_, Some(port), Some(device)) => {
                             let before = device.settings.clone();
                             let risks = Self::profile_alarms(device, *profile, status.as_ref());
                             Self::look_before_switching(port, false);
@@ -2917,67 +2920,49 @@ impl Session {
         if let Look::Not(not) = versions::of_firmware(info.firmware) {
             return Err(DeviceError::NotRunning(not));
         }
-        let found = port.read_settings()?;
-        let mut settings = found.clone();
+        let mut settings = port.read_settings()?;
         let names = port.read_names()?;
-        let mut restored = None;
-        if let Some(off) = self.state.stored.alarms_off.remove(&info.serial) {
-            self.state.touch(Instant::now());
-            self.keep_state();
-            let name = Self::alarm_name(&names, off.alarms.trailing_zeros());
-            match alarms_switched_on(&found, off.alarms) {
-                Ok(back) if back == found => {}
-                Ok(back) if found.checksum() == off.checksum => {
-                    match port.write_settings(&back) {
-                        Ok(()) => {
-                            restored = Some(back.checksum());
-                            settings = back;
-                        }
-                        Err(error) => self.alarm_left_off(&name, &error.to_string()),
-                    }
+        let restored = match self.reconcile_alarm(&info.serial, &mut settings, port, None) {
+            Ok(written) => written.then(|| settings.checksum()),
+            Err(error) => {
+                if let Some(record) = self.state.stored.alarms_off.get(&info.serial) {
+                    let name = Self::alarm_name(&names, record.alarms.trailing_zeros());
+                    self.alarm_left_off(&name, &error);
                 }
-                Ok(_) => self.events.note_as(
-                    coldplate_ipc::Category::Warning.name(),
-                    // i18n: a line of the event log; {0} is the name of a sensor, the flow or a fan output
-                    &trf(
-                        "The alarm of {0} was left off as found: the OCTO's settings changed after Coldplate switched it off for a moment.",
-                        &[&in_quotes(&name)],
-                    ),
-                ),
-                Err(error) => self.alarm_left_off(&name, &error.to_string()),
+                None
             }
-        }
-        match profiles::keep_baseline(
-            &self.folders.baselines,
-            &info.serial,
-            info.firmware,
-            settings.as_report(),
-            names.as_report(),
-        ) {
-            Ok(false) => {}
-            // i18n: a line of the event log; {0} is a firmware version number
-            Ok(true) => self.events.note(&trf(
-                "Kept a copy of the OCTO's settings and names as found (firmware {0}).",
-                &[&info.firmware],
-            )),
-            // i18n: a line of the event log; {0} says what went wrong
-            Err(error) => self.events.note(&trf(
-                "Cannot keep a copy of the OCTO's settings: {0}",
-                &[&error],
-            )),
-        }
+        };
         let profiles = ProfileStore::new(&self.folders.profiles, &info.serial);
-        for profile in 1..=PROFILE_COUNT {
-            if profiles.load(profile)?.is_none() {
-                profiles.save(profile, Self::as_profile(&settings, profile).as_report())?;
+        if !self.state.stored.alarms_off.contains_key(&info.serial) {
+            match profiles::keep_baseline(
+                &self.folders.baselines,
+                &info.serial,
+                info.firmware,
+                settings.as_report(),
+                names.as_report(),
+            ) {
+                Ok(false) => {}
+                // i18n: a line of the event log; {0} is a firmware version number
+                Ok(true) => self.events.note(&trf(
+                    "Kept a copy of the OCTO's settings and names as found (firmware {0}).",
+                    &[&info.firmware],
+                )),
+                // i18n: a line of the event log; {0} says what went wrong
+                Err(error) => self.events.note(&trf(
+                    "Cannot keep a copy of the OCTO's settings: {0}",
+                    &[&error],
+                )),
+            }
+            for profile in 1..=PROFILE_COUNT {
+                if profiles.load(profile)?.is_none() {
+                    profiles.save(profile, Self::as_profile(&settings, profile).as_report())?;
+                }
             }
         }
-        let owed = self.save_owed.take().filter(|owed| {
-            owed.serial == info.serial && owed.settings == found && owed.names == names
-        });
-        let (mut written, save_at) = match self.device.take() {
-            Some(before) if before.info.serial == info.serial => (before.written, self.save_at),
-            _ => (VecDeque::new(), owed.map(|owed| owed.due)),
+        self.park_save();
+        let mut written = match self.device.take() {
+            Some(before) if before.info.serial == info.serial => before.written,
+            _ => VecDeque::new(),
         };
         if let Some(checksum) = restored {
             written.push_back(checksum);
@@ -3000,7 +2985,7 @@ impl Session {
             written,
             told: None,
         });
-        self.save_at = save_at;
+        self.resume_save();
         self.fresh = true;
         self.reopen = false;
         self.restart_pending = None;
@@ -3011,20 +2996,13 @@ impl Session {
     }
 
     pub fn disconnected(&mut self) -> Vec<Event> {
-        let device = self.device.take();
+        self.park_save();
+        self.device = None;
         self.forget_until = None;
         self.reopen = false;
         self.saved = None;
         self.sent_software = [false; SoftwareSensor::COUNT];
         self.not_taken = [0; SoftwareSensor::COUNT];
-        if let (Some(due), Some(device)) = (self.save_at.take(), device) {
-            self.save_owed = Some(SaveOwed {
-                serial: device.info.serial,
-                settings: device.settings,
-                names: device.names,
-                due,
-            });
-        }
         vec![Event::Device { device: None }]
     }
 
@@ -3091,6 +3069,7 @@ impl Session {
             self.events
                 .note_as(coldplate_ipc::Category::Warning.name(), &said);
         }
+        self.observe_alarm(&mut events);
         Ok(events)
     }
 
@@ -3156,6 +3135,7 @@ impl Session {
             },
             Self::profiles_event(device),
             self.pump_marks_event(),
+            self.alarm_event(),
             Event::DeviceChanged {
                 notice: self.changed_notice().cloned(),
             },
@@ -3294,6 +3274,7 @@ impl Session {
         let mut seen = seen;
         if seen.restarted || seen.other_settings {
             events.extend(self.read_again(port)?);
+            self.observe_alarm(&mut events);
         }
         if let Some(device) = self.device.as_mut()
             && !seen.restarted
@@ -3612,7 +3593,10 @@ impl Session {
         port: &mut dyn Port,
         now: Instant,
     ) -> Vec<Event> {
-        let back = self.alarms_back(port, now);
+        let back = self.alarms_back(port);
+        if self.alarms_pending() {
+            return back;
+        }
         let Some(device) = self.device.as_mut() else {
             return back;
         };
@@ -3861,8 +3845,15 @@ impl Session {
                 Err(message) => Outcome::failed(message),
             },
             Request::SetOverride { fan, settings } => self.set_override(fan, settings),
+            Request::ResolveAlarm {
+                recovery,
+                switch_on,
+            } => self.resolve_alarm(port, recovery, switch_on),
             Request::ForgetAlarms { alarms, confirmed } => {
                 self.forget_alarms(alarms, confirmed, port, held, now)
+            }
+            Request::CopyFanToProfiles { .. } if self.alarms_pending() => {
+                Outcome::failed(self.alarm_blocked())
             }
             Request::CopyFanToProfiles { fan, confirmed } => self.copy_fan(fan, confirmed),
             Request::SetStripOverride { strip, settings } => {
@@ -4014,7 +4005,13 @@ impl Session {
                 let Some(port) = port else {
                     return Outcome::failed(tr("No device is connected."));
                 };
-                let back = self.alarms_back(port, now);
+                let back = self.alarms_back(port);
+                if self.alarms_pending() {
+                    return Outcome {
+                        broadcast: back,
+                        ..Outcome::failed(self.alarm_blocked())
+                    };
+                }
                 let Some(device) = self.device.as_mut() else {
                     return Outcome::failed(tr("No device is connected."));
                 };
@@ -4205,19 +4202,23 @@ impl Session {
     }
 
     fn alarm_name(names: &Names, alarm: u32) -> String {
-        match alarm_switch(alarm) {
-            Some(Setting::FanSpeedAlarm(fan)) => names.get(NameSlot::Fan(fan)),
-            Some(Setting::TemperatureAlarm(sensor)) => {
-                names.get(NameSlot::TemperatureSensor(sensor))
-            }
-            _ => names.get(NameSlot::Flow),
+        let slot = match alarm_switch(alarm) {
+            Some(Setting::FanSpeedAlarm(fan)) => NameSlot::Fan(fan),
+            Some(Setting::TemperatureAlarm(sensor)) => NameSlot::TemperatureSensor(sensor),
+            _ => NameSlot::Flow,
+        };
+        let name = names.get(slot);
+        if name.trim().is_empty() {
+            slot.to_string()
+        } else {
+            name
         }
     }
 
     fn alarm_left_off(&mut self, name: &str, error: &str) {
         // i18n: a line of the event log and a notification; {0} is the name of a sensor, the flow or a fan output, {1} says what went wrong
         let line = trf(
-            "The alarm of {0} stays off until it is switched on again on the Alarms page. Switching it back on failed: {1}",
+            "Coldplate could not confirm that the alarm for {0} is back on. Open Coldplate to review it. {1}",
             &[&in_quotes(name), &error],
         );
         self.events
@@ -4225,7 +4226,7 @@ impl Session {
         self.doer.notify(&Note {
             source: "alarm-left-off",
             // i18n: the title of a notification
-            title: &tr("An alarm is still off"),
+            title: &tr("An alarm needs attention"),
             text: &line,
             category: coldplate_ipc::Category::Warning,
             marked: false,
@@ -4300,10 +4301,7 @@ impl Session {
             return Outcome::failed(tr("Forget one alarm at a time."));
         }
         if self.alarms_pending() {
-            // i18n: an answer to a request to forget an alarm
-            return Outcome::failed(tr(
-                "An alarm is being switched back on. Try again in a moment.",
-            ));
+            return Outcome::failed(self.alarm_blocked());
         }
         let Some(status) = self.reading.0.clone() else {
             // i18n: an answer to a request to forget an alarm
@@ -4346,10 +4344,11 @@ impl Session {
         let record = AlarmsOff {
             alarms: chosen,
             checksum: off.checksum(),
+            expected: Some(hex::encode(off.as_report())),
+            failed: false,
         };
         self.state.stored.alarms_off.insert(serial.clone(), record);
-        self.state.touch(now);
-        if let Err(error) = self.state.save() {
+        if let Err(error) = self.state.save_durable() {
             self.state.stored.alarms_off.remove(&serial);
             // i18n: an answer to a request to forget an alarm; {0} says what went wrong
             return Outcome::failed(trf(
@@ -4357,6 +4356,7 @@ impl Session {
                 &[&error],
             ));
         }
+        self.park_save();
         self.forget_until = Some(now + FORGET_WITHIN);
         let Some(device) = self.device.as_mut() else {
             return Outcome::failed(tr("No device is connected."));
@@ -4474,71 +4474,6 @@ impl Session {
         }
     }
 
-    fn alarms_pending(&self) -> bool {
-        self.device.as_ref().is_some_and(|device| {
-            self.state
-                .stored
-                .alarms_off
-                .contains_key(&device.info.serial)
-        })
-    }
-
-    fn watch_forgetting(
-        &mut self,
-        status: &Status,
-        port: &mut dyn Port,
-        now: Instant,
-    ) -> Vec<Event> {
-        let Some(off) = self
-            .device
-            .as_ref()
-            .and_then(|device| self.state.stored.alarms_off.get(&device.info.serial))
-        else {
-            return Vec::new();
-        };
-        let gone = status.alarms_seen.0 & off.alarms == 0;
-        let due = self.forget_until.is_none_or(|until| now >= until);
-        if gone || due {
-            self.alarms_back(port, now)
-        } else {
-            Vec::new()
-        }
-    }
-
-    fn alarms_back(&mut self, port: &mut dyn Port, now: Instant) -> Vec<Event> {
-        let Some(device) = self.device.as_ref() else {
-            return Vec::new();
-        };
-        let serial = device.info.serial.clone();
-        let Some(off) = self.state.stored.alarms_off.remove(&serial) else {
-            return Vec::new();
-        };
-        let name = Self::alarm_name(&device.names, off.alarms.trailing_zeros());
-        self.forget_until = None;
-        self.state.touch(now);
-        self.keep_state();
-        let Some(device) = self.device.as_mut() else {
-            return Vec::new();
-        };
-        let written = alarms_switched_on(&device.settings, off.alarms)
-            .and_then(|back| port.write_settings(&back).map(|()| back));
-        match written {
-            Ok(back) => {
-                device.written.push_back(back.checksum());
-                if device.written.len() > WRITTEN_KEPT {
-                    device.written.pop_front();
-                }
-                device.settings = back;
-                device.told = None;
-                Self::settings_events(device)
-            }
-            Err(error) => {
-                self.alarm_left_off(&name, &error.to_string());
-                Vec::new()
-            }
-        }
-    }
-
     fn stored_profile(device: &Device, profile: u8) -> Result<Settings, String> {
         Self::check_profile(profile)?;
         let stored = device
@@ -4632,7 +4567,9 @@ impl Session {
         self.remember_software_units(now);
         let mut broadcast = vec![self.software_sensors_event()];
 
-        if let (Some(host), Some(port), Some(device)) = (host, port, self.device.as_mut()) {
+        if !self.alarms_pending()
+            && let (Some(host), Some(port), Some(device)) = (host, port, self.device.as_mut())
+        {
             let name: String = host
                 .name
                 .chars()
@@ -5302,7 +5239,7 @@ impl Session {
     pub fn save_now(&mut self, port: &mut dyn Port) -> Result<Vec<Event>, DeviceError> {
         let mut events = Vec::new();
         if !self.listening.pending() {
-            events = self.alarms_back(port, Instant::now());
+            events = self.alarms_back(port);
         }
         self.keep_state();
         if self.save_at.is_some() && !self.listening.pending() && !self.alarms_pending() {
@@ -5459,6 +5396,7 @@ mod tests {
         looked: Vec<String>,
         sent: Vec<[Option<SoftwareSensorValue>; SoftwareSensor::COUNT]>,
         overrides: Vec<[Override; OVERRIDE_CHANNELS]>,
+        fail_writes: bool,
         lose_answers: bool,
         fail_reads: bool,
         fail_saves: bool,
@@ -5481,6 +5419,7 @@ mod tests {
                 looked: Vec::new(),
                 sent: Vec::new(),
                 overrides: Vec::new(),
+                fail_writes: false,
                 lose_answers: false,
                 fail_reads: false,
                 fail_saves: false,
@@ -5497,6 +5436,10 @@ mod tests {
         }
 
         fn write_settings(&mut self, settings: &Settings) -> Result<(), DeviceError> {
+            if self.fail_writes {
+                self.log.push("refused settings".into());
+                return Err(DeviceError::Io(io::Error::other("the write failed")));
+            }
             self.settings = settings.clone();
             self.log.push("write settings".into());
             if self.lose_answers {
@@ -6003,6 +5946,162 @@ mod tests {
         session.connected(&mut f.port, octo()).unwrap();
         assert_eq!(alarm_flags(&f.port), [0x00, 0x00]);
         assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    }
+
+    fn failed_alarm_restore() -> Fixture {
+        let mut f = fan8_alarm_raised_earlier();
+        handle(&mut f, set("fan8.power", 500));
+        let start = f.start;
+        forget_fan8(&mut f, false, start);
+        f.port.fail_writes = true;
+        sample_report(&mut f, 2, &status_with_alarms(0, 0));
+        assert_eq!(f.port.log.last().unwrap(), "refused settings");
+        f.port.fail_writes = false;
+        f.port.log.clear();
+        assert!(f.session.alarm_recovery().is_some());
+        assert!(f.session.save_at.is_none());
+        f
+    }
+
+    #[test]
+    fn an_alarm_left_off_blocks_settings_names_and_saves_until_verified() {
+        let mut f = failed_alarm_restore();
+        let due = f.start + SAVE_DELAY * 2;
+        for second in 3..13 {
+            sample_report(&mut f, second, &status_with_alarms(0, 0));
+            f.session.tick(Some(&mut f.port), due).unwrap();
+        }
+        for request in [
+            set("fan8.power", 600),
+            Request::SetName {
+                slot: "fan8".into(),
+                name: "New".into(),
+            },
+            Request::SwitchProfile {
+                profile: 2,
+                alarm_now: true,
+            },
+            Request::SaveProfile { profile: 2 },
+            Request::CopyFanToProfiles {
+                fan: 8,
+                confirmed: true,
+            },
+        ] {
+            assert!(matches!(
+                handle(&mut f, request).reply.first(),
+                Some(Event::Failed { .. })
+            ));
+        }
+        feed(&mut f, 1, "hwmon/cpu/temp1");
+        sample_report(&mut f, 13, &status_report());
+        assert!(!f.port.sent.is_empty());
+        f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+        f.session.woke();
+        f.session.disconnected();
+        f.session.connected(&mut f.port, octo()).unwrap();
+        f.session.finish(Some(&mut f.port));
+        assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+        let state = State::load(Some(f.session.folders.state.clone()));
+        assert!(state.stored.alarms_off[&octo().serial].failed);
+        f.port
+            .settings
+            .set(Setting::FanSpeedAlarm(Fan::from_number(8).unwrap()), 1)
+            .unwrap();
+        f.session.refresh(&mut f.port).unwrap();
+        assert!(!f.session.alarms_pending());
+        f.session.tick(Some(&mut f.port), due).unwrap();
+        assert_eq!(f.port.log, ["save"]);
+    }
+
+    #[test]
+    fn a_failed_read_with_an_alarm_off_never_authorises_a_retry_or_save() {
+        let mut f = fan8_alarm_raised_earlier();
+        handle(&mut f, set("fan8.power", 500));
+        let start = f.start;
+        forget_fan8(&mut f, false, start);
+        f.port.log.clear();
+        f.port.fail_reads = true;
+        sample_report(&mut f, 2, &status_with_alarms(0, 0));
+        f.port.fail_reads = false;
+        f.session.refresh(&mut f.port).unwrap();
+        sample_report(&mut f, 3, &status_with_alarms(0, 0));
+        f.session.save_now(&mut f.port).unwrap();
+        assert!(f.session.alarm_recovery().is_some());
+        assert!(f.port.log.is_empty());
+    }
+
+    #[test]
+    fn an_alarm_is_not_switched_off_without_a_durable_record() {
+        let mut f = fan8_alarm_raised_earlier();
+        fs::create_dir_all(f.session.folders.state.with_extension("json.tmp")).unwrap();
+        let start = f.start;
+        let answer = forget_fan8(&mut f, false, start);
+        assert!(matches!(answer.reply.first(), Some(Event::Failed { .. })));
+        assert!(f.port.log.is_empty());
+        assert_eq!(alarm_flags(&f.port), [0, 0x80]);
+    }
+
+    #[test]
+    fn a_lost_reply_on_switching_an_alarm_back_on_needs_only_a_read() {
+        let mut f = fan8_alarm_raised_earlier();
+        let start = f.start;
+        forget_fan8(&mut f, false, start);
+        f.port.lose_answers = true;
+        sample_report(&mut f, 2, &status_with_alarms(0, 0));
+        assert!(!f.session.alarms_pending());
+        assert_eq!(f.port.log, ["write settings", "write settings"]);
+        assert_eq!(alarm_flags(&f.port), [0, 0x80]);
+    }
+
+    #[test]
+    fn only_the_reviewed_alarm_can_be_left_off_or_switched_back_on() {
+        for switch_on in [false, true] {
+            let mut f = failed_alarm_restore();
+            let reviewed = f.session.alarm_recovery().unwrap();
+            f.port.settings.set(Setting::SignalOutput, 1).unwrap();
+            let stale = handle(
+                &mut f,
+                Request::ResolveAlarm {
+                    recovery: reviewed,
+                    switch_on,
+                },
+            );
+            assert!(matches!(stale.reply.first(), Some(Event::Failed { .. })));
+            assert!(f.port.log.is_empty());
+            let recovery = f.session.alarm_recovery().unwrap();
+            let answer = handle(
+                &mut f,
+                Request::ResolveAlarm {
+                    recovery,
+                    switch_on,
+                },
+            );
+            assert_eq!(answer.reply, [Event::Done]);
+            assert!(!f.session.alarms_pending());
+            assert_eq!(f.port.settings.get(Setting::SignalOutput), 1);
+            assert_eq!(alarm_flags(&f.port), [0, if switch_on { 0x80 } else { 0 }]);
+            f.session.finish(Some(&mut f.port));
+            assert_eq!(f.port.log.len(), usize::from(switch_on));
+        }
+    }
+
+    #[test]
+    fn a_failed_record_clear_keeps_an_owed_save_blocked() {
+        let mut f = failed_alarm_restore();
+        let temporary = f.session.folders.state.with_extension("json.tmp");
+        fs::create_dir(&temporary).unwrap();
+        f.port
+            .settings
+            .set(Setting::FanSpeedAlarm(Fan::from_number(8).unwrap()), 1)
+            .unwrap();
+        f.session.refresh(&mut f.port).unwrap();
+        f.session.save_now(&mut f.port).unwrap();
+        assert!(f.session.alarms_pending());
+        assert!(f.port.log.is_empty());
+        fs::remove_dir(temporary).unwrap();
+        f.session.refresh(&mut f.port).unwrap();
+        f.session.save_now(&mut f.port).unwrap();
+        assert_eq!(f.port.log, ["save"]);
     }
 
     #[test]

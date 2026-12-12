@@ -15,7 +15,7 @@ For the OCTO. What each setting does on the device is measured in
 | Fans | Live readings and history. Modes: power preset, target temperature, curve, or "use settings of" another fan. Curves by dragged points, table or generator. Your own controller speeds or factors; minimum, maximum and fallback power; start boost; names. Each mode shows only its own settings, and warns when a fan has power but no speed. The page says when a fan gets its fallback power, when its curve waits for the startup temperature, and when the start boost holds a fan without a speed signal at full power. |
 | Controller override | Input offset, output offset and output scale, fixed or following any value. |
 | Sensors | Names, temperature offsets, flow calibration, and the computer value behind each software sensor. |
-| Alarms | Temperature, flow and fan speed, current or earlier. Forget clears an earlier mark. Outside the speed signal mode, an alarm change that would act on the signal output at once is asked about first. |
+| Alarms | Temperature, flow and fan speed, current or earlier. Forget briefly switches the alarm off to clear an earlier mark. If Coldplate cannot confirm it is back on, review the warning before saving settings or names. Leaving it off can hide a cooling failure. Outside the speed signal mode, an alarm change that would act on the signal output at once is asked about first. |
 | Profiles | The four device profiles, with names. Each holds every setting of the device, sensor offsets, flow calibration, alarms and the signal output too. Fan and sensor names are not part of it. A fan output's settings, alarm switch aside, can be copied into the other stored profiles from Fan Setup on the Fans page; the question first names any output that could then run lower, pumps first. |
 | RGBpx | Twelve LED controllers dragged into place on their strips, each with effect, colours and data source; a brightness per strip. |
 | All settings | Export and import, as device backup files. |
@@ -368,6 +368,8 @@ coldplatectl record reports.txt --seconds 300       # every report sent, only re
 coldplatectl record --node /dev/hidraw3 --changes   # which bytes change
 coldplated sensors                        # what this computer can measure
 coldplatectl profile 2                    # global profile 2, as the window does
+coldplatectl alarm-recovery               # review an alarm that may still be off
+coldplatectl alarm-recovery switch-on     # or leave-off. Add --confirm to act
 coldplatectl input fan-boost=30           # set an input value; without =, print it
 coldplatectl hotkey "Quiet"               # what that hotkey does
 coldplatectl values --json --watch        # every value the service has, each second

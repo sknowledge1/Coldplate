@@ -445,6 +445,8 @@ export global Octo {
     callback copy-fan-to-profiles(fan: int);
 
     in property <string> changed-notice;
+    in property <bool> recover-alarm;
+    callback resolve-alarm(switch-on: bool);
     in property <int> changed-profile;
     callback put-profile-back();
     callback keep-device-settings();

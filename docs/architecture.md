@@ -301,16 +301,18 @@ The service writes on its own account only in four cases the user sets up:
 | Forgetting an alarm raised earlier | How |
 |---|---|
 | Which | One alarm at a time that is switched on, marked as raised earlier and not raised now. Asked about first: a pump's speed alarm, the flow alarm, a signal output that pulses, and a switch that would act on the signal output at once |
-| Off | Its switch is written off without a save. Saves owed wait meanwhile. `state.json` keeps it until it is back on |
-| Back on | Once the status report no longer marks it, after 5 s, before any other settings write or save, at a stop, before sleep, and once the device is back after a loss or a restart of the service. Always written, even when the service's copy shows it on |
-| Left off | After a loss or restart, when the settings found differ from those written with it off: kept as found, and the event log says so. When the write back fails: the event log and a notification say so; it is not tried again |
+| Off | First sync the serial, alarm and expected settings to disk. Then switch the alarm off without saving. Hold any save owed for the same settings and names |
+| Back on | Read the settings when the mark goes, after 5 s, before another write, at stop or sleep and on reconnect. Switch the alarm back on only if the settings still match. Check a lost reply by reading again |
+| Unconfirmed | Record the attempt before writing. Never repeat it on a timer or reconnect. Keep feeding sensors but hold saves, writes to settings and names, and profile changes until a read shows the alarm on or the user decides |
+| Decision | The window and `coldplatectl alarm-recovery` offer to switch the alarm back on or leave it off. Check the serial, alarm and reports again before acting. Sync the cleared record before releasing a matching save |
 
 `coldplatectl` reads the device itself. For writes it looks for a service
 at the plain socket or the Flatpak's (`coldplate_ipc::socket_paths`):
 
 | Command | While a service answers | Without one |
 |---|---|---|
-| `set`, `name`, `restore --apply` | take the settings or names from the service and send the change as the window's requests (`set-settings`, `set-name`, `write-settings`), so the service's copy and its restart watch know the write. `--no-save` is refused | write and save the report itself |
+| `set`, `name`, `restore --apply` | take the settings or names from the service and send the change as the window's requests (`set-settings`, `set-name`, `write-settings`), so the service's copy and its restart watch know the write. `--no-save` is refused | check the serial for an unfinished alarm change before writing or saving |
+| `alarm-recovery` | review the alarm or confirm a decision with `resolve-alarm` (protocol 4) | refused |
 | `profile N`, `input ID=VALUE`, `hotkey` | send the window's requests (`switch-global-profile`, `set-input`, `press-hotkey`). They do what the automation is set up to do | refused |
 | `profile`, `input ID`, `values`, `service` | subscribe and print what the events say, also while the service has no device open | `service` exits with 2, the others are refused |
 | `homeassistant on`, `off`, `new-key`, `other-networks` | send the window's requests (`set-home-assistant`, `new-home-assistant-key`), to a service whose `hello` names protocol 3 or later (`HOME_ASSISTANT_SINCE`). They need no device | refused |

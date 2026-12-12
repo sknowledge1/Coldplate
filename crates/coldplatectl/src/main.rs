@@ -59,8 +59,22 @@ struct Cli {
     command: Command,
 }
 
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum AlarmChoice {
+    SwitchOn,
+    LeaveOff,
+}
+
 #[derive(Subcommand)]
 enum Command {
+    /// Review an alarm the service could not switch back on
+    AlarmRecovery {
+        #[arg(value_enum)]
+        choice: Option<AlarmChoice>,
+        /// Confirm the choice, including any immediate signal output
+        #[arg(long, requires = "choice")]
+        confirm: bool,
+    },
     /// Print the current readings of the connected OCTO
     Status,
     /// Print the settings and names stored on the OCTO
@@ -336,6 +350,7 @@ fn main() -> ExitCode {
     }
     let result = match cli.command {
         Command::Status => status(),
+        Command::AlarmRecovery { choice, confirm } => alarm_recovery(choice, confirm),
         Command::Get { filter } => get(filter.as_deref()),
         Command::Set {
             changes,
@@ -435,6 +450,10 @@ fn writes(command: &Command) -> bool {
         | Command::Feed { .. }
         | Command::Override { .. }
         | Command::Restore { apply: true, .. }
+        | Command::AlarmRecovery {
+            choice: Some(_),
+            confirm: true,
+        }
         | Command::Profile { number: Some(_) }
         | Command::Hotkey { .. } => true,
         Command::Input { input } => input.contains('='),
@@ -536,6 +555,10 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         | Command::Feed { .. }
         | Command::Override { .. }
         | Command::Restore { apply: true, .. }
+        | Command::AlarmRecovery {
+            choice: Some(_),
+            confirm: true,
+        }
         | Command::Profile { number: Some(_) }
         | Command::Hotkey { .. } => octo,
         Command::Input { input } if input.contains('=') => octo,
@@ -797,6 +820,97 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
     }
 }
 
+fn alarm_recovery(choice: Option<AlarmChoice>, confirm: bool) -> CommandResult {
+    let mut service = service()?.ok_or("start the Coldplate service to review the alarm")?;
+    let recovery = service.held(|event| match event {
+        Event::Hello { protocol, .. } if protocol < coldplate_ipc::ALARM_RECOVERY_SINCE => Some(
+            Err("update and restart the Coldplate service to review the alarm"),
+        ),
+        Event::AlarmRecovery { recovery } => Some(Ok(recovery)),
+        _ => None,
+    })??;
+    let Some(recovery) = recovery else {
+        return print("No alarm needs a decision.\n");
+    };
+    print(&format!("{}\n", recovery.text()))?;
+    let Some(choice) = choice else {
+        return print(
+            "Choose alarm-recovery switch-on or alarm-recovery leave-off to review the effect.\n",
+        );
+    };
+    let switch_on = matches!(choice, AlarmChoice::SwitchOn);
+    print(&format!("{}\n", recovery.question(switch_on)))?;
+    if !confirm {
+        return print("Nothing changed. Add --confirm to accept.\n");
+    }
+    service.ask(&Request::ResolveAlarm {
+        recovery,
+        switch_on,
+    })?;
+    print("Alarm decision accepted.\n")
+}
+
+fn check_alarm_file(path: &Path, serial: &str) -> CommandResult {
+    #[derive(Deserialize)]
+    struct Records {
+        #[serde(default)]
+        alarms_off: BTreeMap<String, serde::de::IgnoredAny>,
+    }
+    let records = match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice::<Records>(&bytes).map_err(|error| {
+            format!(
+                "cannot check the alarm record in {}: {error}",
+                path.display()
+            )
+        })?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => {
+            return Err(format!(
+                "cannot check the alarm record in {}: {error}",
+                path.display()
+            )
+            .into());
+        }
+    };
+    if records.alarms_off.contains_key(serial) {
+        return Err("an OCTO alarm may still be off. Start the Coldplate service and run coldplatectl alarm-recovery".into());
+    }
+    Ok(())
+}
+
+fn check_direct_alarm(device: &mut Octo) -> CommandResult {
+    let serial = device.read_status(STATUS_TIMEOUT)?.serial_text();
+    let named = folders::named().map(|root| Folders::under(&root));
+    let own = Folders::own();
+    let shared = Folders::shared();
+    if named.is_none() && own.is_none() && shared.is_none() {
+        return Err("cannot find the service state to check for a pending alarm".into());
+    }
+    if let (None, Some(own), Some(shared)) = (&named, &own, &shared)
+        && shared.missing(own)
+    {
+        return Err(
+            "the Coldplate folder is missing. Restore access before writing settings or names"
+                .into(),
+        );
+    }
+    let flatpak = env::var_os("HOME").map(|home| {
+        PathBuf::from(home)
+            .join(".var/app")
+            .join(APP_ID)
+            .join("data/coldplate/state.json")
+    });
+    for path in [named, own, shared]
+        .into_iter()
+        .flatten()
+        .map(|folders| folders.state)
+        .chain(flatpak)
+    {
+        check_alarm_file(&path, &serial)?;
+    }
+    Ok(())
+}
+
 fn status() -> CommandResult {
     let mut device = open_octo(Access::ReadOnly)?;
     let report = device.read_status_report(STATUS_TIMEOUT)?;
@@ -997,6 +1111,7 @@ fn set(changes: &[String], save: bool, force: bool, alarm_now: bool, keep: Keep)
     check_alarms(&before, &after, alarm_now, || {
         Ok(device.read_status(STATUS_TIMEOUT)?)
     })?;
+    check_direct_alarm(&mut device)?;
     keep_before_write(keep, "octo", device.path(), before.as_report(), false)?;
     device.write_settings(&after)?;
     finish_write(&mut device, save)
@@ -1084,6 +1199,7 @@ fn name(names: &[String], save: bool, force: bool, keep: Keep) -> CommandResult 
     if let Some(pumps) = &pumps {
         pumps.check_names_on(&mut device, &before, &after)?;
     }
+    check_direct_alarm(&mut device)?;
     keep_before_write(keep, "octo", device.path(), before.as_report(), true)?;
     device.write_names(&after)?;
     finish_write(&mut device, save)
@@ -1538,6 +1654,7 @@ fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> 
     check_alarms(&current, &wanted, lifted.alarms, || {
         Ok(device.read_status(STATUS_TIMEOUT)?)
     })?;
+    check_direct_alarm(&mut device)?;
     keep_before_write(keep, "octo", device.path(), current.as_report(), false)?;
     device.write_settings(&wanted)?;
     finish_write(&mut device, save)
@@ -3474,9 +3591,29 @@ mod tests {
     }
 
     #[test]
+    fn a_pending_alarm_blocks_direct_saves_only_for_its_octo() {
+        let folder = env::temp_dir().join(format!("coldplate-alarm-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("state.json");
+        assert!(check_alarm_file(&file, "12345-00042").is_ok());
+        fs::write(
+            &file,
+            r#"{"alarms_off":{"12345-00042":{"alarms":128,"checksum":10}}}"#,
+        )
+        .unwrap();
+        assert!(check_alarm_file(&file, "12345-00042").is_err());
+        assert!(check_alarm_file(&file, "12345-00043").is_ok());
+        fs::write(&file, "{").unwrap();
+        assert!(check_alarm_file(&file, "12345-00043").is_err());
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
     fn every_command_that_writes_listens_first_with_the_write_rule() {
         for line in [
             "set fan1.mode=pwm",
+            "alarm-recovery switch-on --confirm",
+            "alarm-recovery leave-off --confirm",
             "name fan1=Front",
             "feed soft1=30",
             "override fan1.power=50",
