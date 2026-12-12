@@ -5742,7 +5742,10 @@ mod tests {
                 alarm_now: false,
             },
         );
-        assert_eq!(outcome.reply, [Event::Done], "{outcome:?}");
+        assert!(
+            matches!(outcome.reply.as_slice(), [Event::Done]),
+            "switch to profile {profile} did not finish"
+        );
     }
 
     #[test]
@@ -5786,7 +5789,7 @@ mod tests {
             ..
         }) = outcome.reply.first()
         else {
-            panic!("{outcome:?}");
+            panic!("expected a warning before copying a lower pump speed");
         };
         let first = &lowered[0];
         assert!(first.pump && first.fan == 7, "{lowered:?}");
@@ -5890,7 +5893,7 @@ mod tests {
         let outcome = forget_fan8(&mut f, false, start);
         assert!(
             matches!(outcome.reply.first(), Some(Event::Failed { .. })),
-            "{outcome:?}"
+            "expected a failure when the alarm could not be read back"
         );
         assert_eq!(alarm_flags(&f.port), [0x00, 0x00]);
         f.port.lose_answers = false;
@@ -6122,7 +6125,7 @@ mod tests {
                 outcome.reply.first(),
                 Some(Event::ForgetAlarmRisks { alarms, risks }) if *alarms == FAN8_ALARM && risks.len() == 1
             ),
-            "{outcome:?}"
+            "expected one warning before forgetting the pump speed alarm"
         );
         assert!(f.port.log.is_empty(), "{:?}", f.port.log);
         assert_eq!(alarm_flags(&f.port), [0x00, 0x80]);
@@ -6152,7 +6155,7 @@ mod tests {
                 outcome.reply.first(),
                 Some(Event::ForgetAlarmRisks { alarms, risks }) if *alarms == FLOW_ALARM && risks.len() == 1
             ),
-            "{outcome:?}"
+            "expected one warning before forgetting the flow alarm"
         );
         assert!(f.port.log.is_empty(), "{:?}", f.port.log);
         assert_eq!(flow_on(&f), 1);
