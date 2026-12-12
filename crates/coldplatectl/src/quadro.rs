@@ -12,8 +12,8 @@ use coldplate_i18n::{tr, trf};
 use coldplate_ipc::quadro::{self, Target};
 use coldplate_ipc::{Event, Request, write_message};
 use coldplate_proto::quadro::{
-    Coolant, Difference, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, NameSlot, Names, PumpRisk,
-    Setting, Settings, Status, pump_risk,
+    Coolant, Difference, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, LedController, NameSlot,
+    Names, PumpRisk, Setting, Settings, Status, pump_risk,
 };
 use coldplate_proto::versions;
 
@@ -374,7 +374,30 @@ fn get(serial: Option<&str>, filter: Option<&str>) -> CommandResult {
     let settings = device.read_settings()?;
     let wanted = |key: &str| filter.is_none_or(|filter| key.contains(filter));
     let mut text = String::new();
-    for setting in Setting::all() {
+    for led in LedController::all() {
+        let key = format!("rgbpx.led{}", led.number());
+        let record = settings.led(led);
+        if wanted(&format!("{key}.effect")) {
+            let name = match record.effect {
+                0 => "unused".to_string(),
+                1 => "single-colour".to_string(),
+                0x12 => "colour-switch".to_string(),
+                code => format!("unknown ({code})"),
+            };
+            writeln!(text, "{key}.effect = {name}")?;
+        }
+        if record.effect == 0x12 && wanted(&format!("{key}.range")) {
+            writeln!(
+                text,
+                "{key}.range = {}..{}",
+                record.speed.from, record.speed.to
+            )?;
+        }
+        if record.effect == 0x12 && record.source == 4 && wanted(&format!("{key}.source")) {
+            writeln!(text, "{key}.source = flow")?;
+        }
+    }
+    for setting in Setting::all().into_iter().filter(|s| settings.supports(*s)) {
         let key = setting.to_string();
         if wanted(&key) {
             writeln!(text, "{key} = {}", shown(setting, settings.get(setting)))?;
@@ -776,10 +799,13 @@ fn set(
     }
 
     let found = selected(serial)?;
-    let mut writer = writer(
-        save && keep == Keep::Copy,
-        coldplate_ipc::QUADRO_EDITS_SINCE,
-    )?;
+    let lighting = wanted.iter().any(|(setting, _)| setting.is_lighting());
+    let since = if lighting {
+        coldplate_ipc::QUADRO_RGBPX_SINCE
+    } else {
+        coldplate_ipc::QUADRO_EDITS_SINCE
+    };
+    let mut writer = writer(save && keep == Keep::Copy, since)?;
     let serial = &found.serial;
     let access = if writer.is_some() {
         Access::ReadOnly
@@ -811,6 +837,9 @@ fn set(
     let differences = before.differences(&after);
     if differences.is_empty() {
         return print("The device already holds these values. Nothing written.\n");
+    }
+    if lighting && !save {
+        print("Without a save the lighting may stay unchanged until the next save.\n")?;
     }
     print(&list_differences(&differences))?;
     note_unknown_flow_rate(&differences)?;
@@ -1059,6 +1088,9 @@ fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandRes
     let count = differences.len() + unexplained.len() + address;
     if !flags.apply {
         return crate::preview_restore(count, own, flags.unknown_bytes);
+    }
+    if !flags.save && differences.iter().any(|d| d.setting.is_lighting()) {
+        print("Without a save the lighting may stay unchanged until the next save.\n")?;
     }
     refuse_out_of_range(&wanted, &current)?;
     if !differences.is_empty() {

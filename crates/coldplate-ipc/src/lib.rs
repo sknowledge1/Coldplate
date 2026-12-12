@@ -277,7 +277,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 11;
+pub const PROTOCOL: u32 = 12;
+pub const QUADRO_RGBPX_SINCE: u32 = 12;
 pub const QUADRO_FEEDS_SINCE: u32 = 11;
 pub const QUADRO_NAMES_SINCE: u32 = 10;
 pub const QUADRO_EDITS_SINCE: u32 = 9;

@@ -3,7 +3,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use coldplate_proto::quadro::{
-    CurvePoint, Fan, NameSlot, Names, Setting, Settings, Status, pump_risk,
+    CurvePoint, Fan, LedController, Lighting, NameSlot, Names, Setting, Settings, Status, pump_risk,
 };
 use serde::{Deserialize, Serialize};
 
@@ -271,16 +271,61 @@ fn output(setting: Setting) -> Option<Fan> {
     }
 }
 
+fn check_led(settings: &Settings, led: LedController) -> Result<(), String> {
+    let record = settings.led(led);
+    let Some(lighting) = Lighting::of(&record) else {
+        return Err(tr("This RGBpx effect or source cannot be edited."));
+    };
+    if record.led_count == 0 || u16::from(record.first_led) + u16::from(record.led_count) > 90 {
+        return Err(trf(
+            "Keep LED controller {0} within LEDs 1 to 90.",
+            &[&led.number()],
+        ));
+    }
+    if record.colours[..=lighting.thresholds()]
+        .iter()
+        .any(|c| c.hue >= 1536)
+    {
+        return Err(trf(
+            "Check the colours on LED controller {0}.",
+            &[&led.number()],
+        ));
+    }
+    if let Lighting::Switch {
+        thresholds,
+        low,
+        high,
+        ..
+    } = lighting
+    {
+        let values = &record.parameters[2..2 + thresholds];
+        if values[0] < low
+            || values[thresholds - 1] > high
+            || values.windows(2).any(|w| w[0] >= w[1])
+        {
+            return Err(trf(
+                "Enter increasing thresholds from {0} to {1} on LED controller {2}.",
+                &[&low, &high, &led.number()],
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, String> {
     let mut settings = before.clone();
     let mut seen = HashSet::new();
     let mut touched = [false; Fan::COUNT];
+    let mut lights = [false; LedController::COUNT];
     let mut inputs = [false; 5];
     let mut low = false;
     for change in changes {
         let key = change.name.parse::<Setting>().map_err(|e| e.to_string())?;
         if !seen.insert(key) {
             return Err(tr("The same QUADRO setting was given twice."));
+        }
+        if !before.supports(key) {
+            return Err(tr("This RGBpx effect or source cannot be edited."));
         }
         settings.set(key, change.value).map_err(|e| e.to_string())?;
         if change.value != before.get(key) {
@@ -290,10 +335,14 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
             match key {
                 Setting::TemperatureOffset(sensor) => inputs[sensor.index()] = true,
                 Setting::FlowPulsesPerLitre | Setting::FlowCorrection => inputs[4] = true,
+                Setting::Led(led, _) => lights[led.index()] = true,
                 _ => {}
             }
             low |= pump_risk(key, change.value).is_some();
         }
+    }
+    for led in LedController::all().filter(|led| lights[led.index()]) {
+        check_led(&settings, led)?;
     }
     let mut outputs = Vec::new();
     for fan in Fan::all() {
@@ -454,6 +503,122 @@ mod tests {
             name: name.into(),
             value,
         }
+    }
+
+    fn rgbpx() -> Settings {
+        let mut bytes = settings().as_report().to_vec();
+        bytes[0x18a..0x18d].copy_from_slice(&[218, 0x41, 0xa5]);
+        bytes[0x18e..0x193].copy_from_slice(&[0, 30, 0x12, 0x80, 0x10]);
+        bytes[0x197..0x19b].copy_from_slice(&[0, 20, 0, 70]);
+        bytes[0x1a4] = 2;
+        bytes[0x1a8] = 35;
+        bytes[0x1aa] = 45;
+        bytes[0x1d6] = 0xfe;
+        bytes[0x378..0x37b].copy_from_slice(&[30, 15, 1]);
+        seal_report(&mut bytes);
+        Settings::from_report(&bytes).unwrap()
+    }
+
+    #[test]
+    fn lighting_writes_only_the_active_fields_and_leaves_other_flag_bits_intact() {
+        let before = rgbpx();
+        let edits = [
+            change("rgbpx.strips", 0),
+            change("rgbpx.brightness", 77),
+            change("rgbpx.led1.first-led", 60),
+            change("rgbpx.led1.source", 3),
+            change("rgbpx.led1.fade", 1),
+            change("rgbpx.led1.blink", 1),
+            change("rgbpx.led1.brightness-by-source", 1),
+            change("rgbpx.led1.threshold2", 51),
+            change("rgbpx.led1.colour3.hue", 1023),
+            change("rgbpx.led1.colour3.saturation", 240),
+            change("rgbpx.led1.colour3.value", 35),
+            change("rgbpx.led8.led-count", 10),
+            change("rgbpx.led8.colour1.hue", 511),
+        ];
+        let after = checked(&before, &edits, false).unwrap();
+        let mut expected = before.as_report().to_vec();
+        expected[0x18a] = 77;
+        expected[0x18c] = 0xa7;
+        expected[0x18e] = 60;
+        expected[0x191..0x195].copy_from_slice(&[0xc0, 0x13, 0, 3]);
+        expected[0x1aa] = 51;
+        expected[0x1c3..0x1c7].copy_from_slice(&[3, 255, 240, 35]);
+        expected[0x379] = 10;
+        expected[0x3a5..0x3a7].copy_from_slice(&[1, 255]);
+        seal_report(&mut expected);
+        assert_eq!(after.as_report(), expected);
+        assert!(before.unexplained_differences(&after).is_empty());
+        assert_eq!(
+            checked(&after, &changes(&after, &before), false).unwrap(),
+            before
+        );
+    }
+
+    #[test]
+    fn lighting_rejects_bad_ranges_unknown_effects_and_unused_colours_even_with_force() {
+        let before = rgbpx();
+        for (field, value) in [
+            ("strips", 2),
+            ("brightness", 256),
+            ("led1.first-led", 61),
+            ("led1.led-count", 0),
+            ("led1.threshold1", 19),
+            ("led1.threshold2", 35),
+            ("led1.threshold3", 55),
+            ("led1.source", 4),
+            ("led1.colour1.hue", 1536),
+            ("led1.colour4.value", 220),
+            ("led2.first-led", 5),
+            ("led3.fade", 1),
+            ("led8.colour2.hue", 40),
+            ("led8.source", 3),
+        ] {
+            assert!(
+                checked(&before, &[change(&format!("rgbpx.{field}"), value)], true).is_err(),
+                "{field}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_backup_restores_lighting_only_for_matching_effects_and_sensor_ranges() {
+        let before = rgbpx();
+        let target = Target {
+            serial: "00000-00001".into(),
+            firmware: 1033,
+            profile: Some(1),
+            demo: true,
+        };
+        let mut saved = before.as_report().to_vec();
+        saved[0x18c] ^= 0x82;
+        saved[0x1a8] = 41;
+        saved[0x1d4] = 3;
+        saved[0x37a] = 2;
+        saved[0x3a6] = 97;
+        let restore = |bytes: &mut [u8]| {
+            seal_report(bytes);
+            let backup = target
+                .backup(&Settings::from_report(bytes).unwrap())
+                .unwrap();
+            target.restore(&backup, &before)
+        };
+        let restored = restore(&mut saved).unwrap();
+        assert_eq!(restored.skipped, 4);
+        let strip = change("rgbpx.strips", 0);
+        let threshold = change("rgbpx.led1.threshold1", 41);
+        assert_eq!(
+            restored.settings,
+            checked(&before, &[strip.clone(), threshold], false).unwrap()
+        );
+        saved[0x1a8] = 52;
+        assert!(restore(&mut saved).is_err());
+        saved[0x19a] = 90;
+        assert_eq!(
+            restore(&mut saved).unwrap().settings,
+            checked(&before, &[strip], false).unwrap()
+        );
     }
 
     #[test]

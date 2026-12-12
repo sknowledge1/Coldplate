@@ -13,8 +13,8 @@ import { LogSettingsPage, AnalyzePage, ExportPage } from "log-pages.slint";
 import { VirtualSensorsPage, InputValuesPage, OutputActionsPage, GlobalProfilesPage, HotkeysPage } from "play-pages.slint";
 import { SettingsPage, ServicePage, RemotePage, AudioVideoPage, AccountsPage, HelpPage, OtherDevicePage, SortingPage } from "app-pages.slint";
 import { RingStretch, RingFace, Updates, Choice } from "state.slint";
-import { DeviceView, FanSetup, SensorSetup, ChannelName } from "state.slint";
-export { DeviceView, FanSetup, SensorSetup, ChannelName }
+import { DeviceView, FanSetup, SensorSetup, ChannelName, QuadroLight } from "state.slint";
+export { DeviceView, FanSetup, SensorSetup, ChannelName, QuadroLight }
 import { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow } from "state.slint";
 import { App, OtherDevice, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow } from "state.slint";
 
@@ -310,6 +310,7 @@ export component AppWindow inherits Window {
             if App.other-view == DeviceView.fans { return device.name + " · " + (device.quadro ? @tr("Fans") : @tr("Outputs")); }
             if App.other-view == DeviceView.sensors { return device.name + " · " + @tr("Sensors"); }
             if App.other-view == DeviceView.names { return device.name + " · " + @tr("Names"); }
+            if App.other-view == DeviceView.rgbpx { return device.name + " · RGBpx"; }
             if device.quadro { return device.name + " · " + @tr("System"); }
             return device.name;
         }
@@ -592,6 +593,12 @@ export component AppWindow inherits Window {
                                             icon: Icons.fan;
                                             selected: other.selected && App.other-view == DeviceView.fans;
                                             clicked => { root.show-device(device-place, DeviceView.fans); }
+                                        }
+                                        if other.device.quadro: NavItem {
+                                            text: "RGBpx";
+                                            icon: Icons.bulb;
+                                            selected: other.selected && App.other-view == DeviceView.rgbpx;
+                                            clicked => { root.show-device(device-place, DeviceView.rgbpx); }
                                         }
                                         if other.device.quadro: NavItem {
                                             text: @tr("Names");

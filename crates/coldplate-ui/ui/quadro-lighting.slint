@@ -1,0 +1,144 @@
+import { App, QuadroLight } from "state.slint";
+import { KeyFocus, Panel, SelectableText, Slider, Toggle } from "widgets.slint";
+import { PropList } from "props.slint";
+import { Theme } from "theme.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    vertical-alignment: center;
+    wrap: word-wrap;
+}
+
+component Slot inherits Rectangle {
+    in property <int> index;
+    in property <QuadroLight> light;
+    property <bool> selected: root.index == App.light-index;
+    height: 44px;
+    border-radius: 4px;
+    background: root.selected ? Theme.nav-selected : touch.has-hover ? Theme.row-hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.light.name;
+    accessible-description: root.light.effect;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { App.edit-light(root.index, "select", ""); }
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 10px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            for line[i] in [root.light.name, root.light.effect]: Text {
+                text: line;
+                color: i == 0 ? Theme.text : Theme.text-dim;
+                font-weight: i == 0 ? 600 : 400;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+        VerticalLayout {
+            width: 104px;
+            spacing: 5px;
+            Text {
+                text: root.light.count == 0 ? "" : @tr("LEDs {0}–{1}", root.light.first + 1, root.light.first + root.light.count);
+                color: Theme.text;
+                font-size: 12px;
+                horizontal-alignment: right;
+            }
+            Rectangle {
+                height: 6px;
+                background: Theme.field;
+                border-radius: 2px;
+                clip: true;
+                if root.light.count > 0: Rectangle {
+                    x: parent.width * root.light.first / 90;
+                    width: parent.width * root.light.count / 90;
+                    background: Theme.accent-line;
+                }
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { App.edit-light(root.index, "select", ""); }
+    }
+    KeyFocus {
+        activate => { App.edit-light(root.index, "select", ""); }
+    }
+}
+
+export component Lighting inherits VerticalLayout {
+    in property <bool> editing;
+    property <QuadroLight> current: App.light-rows[App.light-index];
+    property <string> level: "\{(App.strip-brightness * 100 / 255).to-fixed(1)} %";
+    spacing: Theme.panel-gap;
+    Panel {
+        title: App.strip-name;
+        HorizontalLayout {
+            spacing: 14px;
+            Toggle {
+                text: @tr("Enable strip");
+                enabled: root.editing;
+                on: App.strip-on;
+                toggled(on) => { App.edit-light(App.light-index, "strips", on ? "1" : "0"); }
+            }
+            Label { text: @tr("Brightness"); }
+            Slider {
+                label: @tr("Brightness");
+                value-text: root.level;
+                enabled: root.editing;
+                maximum: 255;
+                value: App.strip-brightness;
+                horizontal-stretch: 1;
+                edited(value) => { App.edit-light(App.light-index, "brightness", "\{value}"); }
+            }
+            Label { text: root.level; width: 68px; horizontal-alignment: right; }
+        }
+        if !App.strip-on || App.strip-brightness == 0: Label {
+            text: @tr("The strip is off or its brightness is zero. The colours below are the saved or proposed settings.");
+            color: Theme.text-dim;
+        }
+    }
+    HorizontalLayout {
+        spacing: Theme.panel-gap;
+        Panel {
+            width: 40%;
+            title: @tr("LED Controllers");
+            VerticalLayout {
+                spacing: 4px;
+                for light[i] in App.light-rows: Slot {
+                    index: i;
+                    light: light;
+                }
+            }
+        }
+        Panel {
+            title: root.current.effect;
+            horizontal-stretch: 1;
+            Label { text: root.current.name; font-weight: 600; }
+            if root.current.colours.length > 0: HorizontalLayout {
+                height: 18px;
+                spacing: 3px;
+                for colour in root.current.colours: Rectangle {
+                    background: colour;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: Theme.field-border;
+                    horizontal-stretch: 1;
+                }
+            }
+            PropList {
+                scope: App.setup-session * 10 + App.light-index;
+                height: self.needed;
+                label-width: 172px;
+                enabled: root.editing;
+                settings: App.light-controls;
+                set(key, value) => { App.edit-light(App.light-index, key, value); }
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+    }
+    Label {
+        text: @tr("Ranges can overlap on the 90-LED strip. Change controller names under Names. To keep your edits, review and save them before leaving RGBpx.");
+        color: Theme.text-dim;
+    }
+}

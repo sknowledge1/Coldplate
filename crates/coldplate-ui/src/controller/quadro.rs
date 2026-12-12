@@ -1,15 +1,16 @@
 mod feeds;
+mod lighting;
 mod names;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use coldplate_engine::readings::Source;
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::quadro::{Target, changes, preview};
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::quadro::{
-    Coolant, CurvePoint, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, FlowSensorType, Names,
-    Setting, Settings, TemperatureSensor,
+    Coolant, CurvePoint, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, FlowSensorType, LedField,
+    Names, Setting, Settings, TemperatureSensor,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
@@ -40,6 +41,7 @@ pub(super) struct Read {
     undo: HashMap<Target, Edit>,
     feeds: Vec<coldplate_ipc::quadro::Feeds>,
     draft: Option<coldplate_ipc::quadro::Feed>,
+    lights: lighting::Lights,
 }
 
 impl Read {
@@ -94,11 +96,14 @@ fn description(setting: Setting) -> String {
         }
         FlowPulsesPerLitre => return tr("Pulses per litre"),
         FlowCorrection => return tr("Flow correction"),
+        LedBrightness => return tr("Strip brightness"),
+        LedStripsEnabled => return tr("RGBpx strip"),
+        Led(led, field) => return lighting::description(led, field),
     };
     trf("Fan {0} · {1}", &[&fan.number(), &label])
 }
 
-fn value(setting: Setting, raw: i32, fahrenheit: bool) -> String {
+fn value(setting: Setting, raw: i32, fahrenheit: bool, settings: &Settings) -> String {
     match setting {
         Setting::Mode(_) => match raw {
             0 => tr("Power preset"),
@@ -107,7 +112,17 @@ fn value(setting: Setting, raw: i32, fahrenheit: bool) -> String {
             3..=6 => trf("Follows fan {0}", &[&(raw - 2)]),
             _ => raw.to_string(),
         },
-        Setting::Source(_) => source(raw),
+        Setting::Source(_) | Setting::Led(_, LedField::Source) => source(raw),
+        Setting::LedBrightness => format!("{:.1} %", f64::from(raw) * 100. / 255.),
+        Setting::Led(_, LedField::FirstLed) => (raw + 1).to_string(),
+        Setting::Led(led, LedField::Threshold(_)) => {
+            let unit = if settings.led(led).source == 4 {
+                "l/h"
+            } else {
+                "°C"
+            };
+            format!("{raw} {unit}")
+        }
         Setting::TemperatureOffset(_) => format!("{:.2} K", f64::from(raw) / 100.0),
         Setting::TargetTemperature(_)
         | Setting::CurveTemperature(..)
@@ -116,7 +131,7 @@ fn value(setting: Setting, raw: i32, fahrenheit: bool) -> String {
         {
             format!("{:.2} °F", f64::from(raw) * 0.018 + 32.0)
         }
-        Setting::HoldMinimumPower(_) | Setting::StartBoost(_) => {
+        _ if setting.kind() == coldplate_proto::quadro::Kind::Switch => {
             if raw != 0 {
                 tr("On")
             } else {
@@ -137,6 +152,10 @@ impl Controller {
             let app = window.global::<App>();
             self.quadro.edit = None;
             self.quadro.draft = None;
+            self.quadro.lights = lighting::Lights::default();
+            app.set_light_rows(ModelRc::default());
+            app.set_light_controls(ModelRc::default());
+            app.set_only_lighting(false);
             app.set_quadro_feed(Default::default());
             self.quadro.view = None;
             self.quadro.names = None;
@@ -185,6 +204,9 @@ impl Controller {
         }
         self.clear_quadro();
         self.quadro.view = view;
+        if view == Some(DeviceView::Rgbpx) {
+            self.quadro.lights.attach(app);
+        }
         let mut label = trf(
             "{0}, firmware {1}",
             &[&Source::quadro(&target.serial).name, &target.firmware],
@@ -350,6 +372,7 @@ impl Controller {
         let fans: Vec<_> = Fan::all().map(|fan| setup(&edit.after, fan)).collect();
         app.set_fan_setups(fans.as_slice().into());
         app.set_sensor_setup(sensors(&edit.after));
+        self.show_lighting(app);
         self.show_quadro_feed(app);
         app.set_setup_file("".into());
         app.set_has_setup_copy(self.setup_copy().is_some_and(|path| path.is_file()));
@@ -363,32 +386,50 @@ impl Controller {
         app.set_setup_error("".into());
         app.set_low_setup(false);
         let list = edit.before.differences(&edit.after);
+        app.set_only_lighting(!list.is_empty() && list.iter().all(|d| d.setting.is_lighting()));
         let fahrenheit = self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
+        let mut colours = HashSet::new();
         let mut lines: Vec<_> = list
             .iter()
-            .map(|d| {
-                format!(
-                    "{}   {} → {}",
-                    description(d.setting),
-                    value(d.setting, d.from, fahrenheit),
-                    value(d.setting, d.to, fahrenheit)
-                )
+            .filter_map(|d| {
+                let change = if let Some((led, c)) = lighting::colour(d.setting) {
+                    if !colours.insert((led, c)) {
+                        return None;
+                    }
+                    lighting::change(
+                        edit.before.led(led).colours[c.index()],
+                        edit.after.led(led).colours[c.index()],
+                    )
+                } else {
+                    format!(
+                        "{} → {}",
+                        value(d.setting, d.from, fahrenheit, &edit.before),
+                        value(d.setting, d.to, fahrenheit, &edit.after)
+                    )
+                };
+                Some(format!("{}   {change}", description(d.setting)))
             })
             .collect();
         if !list.is_empty() {
-            match preview(&edit.before, &changes(&edit.before, &edit.after)) {
-                Ok(review) => {
-                    app.set_low_setup(review.low);
-                    let fans: Vec<_> = review
-                        .outputs
-                        .iter()
-                        .map(|f| f.number().to_string())
-                        .collect();
-                    if !fans.is_empty() {
-                        lines.insert(0, trf("Affected outputs: {0}", &[&fans.join(", ")]));
+            if !app.get_can_light_quadro() && list.iter().any(|d| d.setting.is_lighting()) {
+                app.set_setup_error(
+                    tr("Update the Coldplate service to change QUADRO lighting.").into(),
+                );
+            } else {
+                match preview(&edit.before, &changes(&edit.before, &edit.after)) {
+                    Ok(review) => {
+                        app.set_low_setup(review.low);
+                        let fans: Vec<_> = review
+                            .outputs
+                            .iter()
+                            .map(|f| f.number().to_string())
+                            .collect();
+                        if !fans.is_empty() {
+                            lines.insert(0, trf("Affected outputs: {0}", &[&fans.join(", ")]));
+                        }
                     }
+                    Err(problem) => app.set_setup_error(problem.into()),
                 }
-                Err(problem) => app.set_setup_error(problem.into()),
             }
         }
         app.set_setup_review(lines.join("\n").into());

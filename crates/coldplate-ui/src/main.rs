@@ -88,7 +88,7 @@ struct Cli {
         long,
         value_name = "N",
         value_parser = clap::value_parser!(u8).range(1..),
-        help = "Select device N for --page other-device, overview, fans, sensors, names or system. In the demo 1 is LEAKSHIELD, 2 is aquaero and 3 is QUADRO"
+        help = "Select device N for --page other-device, overview, fans, sensors, names, rgbpx or system. In the demo 1 is LEAKSHIELD, 2 is aquaero and 3 is QUADRO"
     )]
     other: Option<u8>,
     #[arg(
@@ -697,7 +697,7 @@ fn main() -> Result<(), slint::PlatformError> {
         || (cli.other.is_some()
             && matches!(
                 cli.page,
-                Some(StartPage::Fans | StartPage::Sensors | StartPage::System)
+                Some(StartPage::Fans | StartPage::Sensors | StartPage::System | StartPage::Rgbpx)
             ));
     if other
         && cli
@@ -965,6 +965,7 @@ fn main() -> Result<(), slint::PlatformError> {
         Some(
             StartPage::Fans
             | StartPage::Sensors
+            | StartPage::Rgbpx
             | StartPage::System
             | StartPage::OtherDevice
             | StartPage::Names,
@@ -974,6 +975,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 Some(StartPage::Sensors) => DeviceView::Sensors,
                 Some(StartPage::System) => DeviceView::Details,
                 Some(StartPage::Names) => DeviceView::Names,
+                Some(StartPage::Rgbpx) => DeviceView::Rgbpx,
                 _ => DeviceView::Fans,
             };
             controller

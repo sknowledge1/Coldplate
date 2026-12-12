@@ -1076,6 +1076,10 @@ msgstr ""
 msgid "Below"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Below the first threshold"
+msgstr ""
+
 #. where a ring's unit stands
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Below the value"
@@ -1109,6 +1113,7 @@ msgstr ""
 msgid "Blended"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Blink"
 msgstr ""
@@ -1184,12 +1189,17 @@ msgstr ""
 msgid "Breathing"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-lighting.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Brightness"
 msgstr ""
 
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Brightness Override"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Brightness follows the source"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -1531,8 +1541,16 @@ msgstr ""
 msgid "Check how this firmware interprets flow before relying on it for cooling."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Check the LED ranges and colours. This saves the lighting to the controller’s flash memory."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/feeds.rs
 msgid "Check the QUADRO sensor number, multiplier and offset."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "Check the colours on LED controller {0}."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
@@ -1571,6 +1589,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Choose a Value"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Choose a colour or enter it as #RRGGBB."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
@@ -1743,6 +1765,10 @@ msgstr ""
 #. {0} is what went wrong
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Coldplate cannot answer Home Assistant: {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Coldplate cannot edit this effect, source or range yet. Its settings will stay as they are."
 msgstr ""
 
 #. coldplatectl restore. input-01.bin is the status file saved by the dump command
@@ -2050,6 +2076,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/pages.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Colour"
@@ -2092,11 +2119,13 @@ msgstr ""
 msgid "Colour shift"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Colour switch"
 msgstr ""
 
 #. one colour of a list an effect goes through; {0} counts from 1
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Colour {0}"
 msgstr ""
@@ -2474,6 +2503,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/graph.rs
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/play.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -2867,6 +2897,7 @@ msgstr ""
 msgid "Effect"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Effect {0}"
 msgstr ""
@@ -2901,9 +2932,17 @@ msgstr ""
 msgid "Enable Maintenance Mode"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "Enable strip"
+msgstr ""
+
 #. what the ends of a ring look like
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Ends"
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "Enter increasing thresholds from {0} to {1} on LED controller {2}."
 msgstr ""
 
 #. a kind of block: whether A equals B
@@ -3090,6 +3129,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Fade"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Fade between colours"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -3368,6 +3411,7 @@ msgstr ""
 msgid "Firmware version"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "First LED"
 msgstr ""
@@ -3419,6 +3463,10 @@ msgstr ""
 #. the flow the computer last sent to the LEAKSHIELD
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Flow received"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Flow thresholds from {0} to {1} l/h, lowest first."
 msgstr ""
 
 #. a value a controller measures; {0} is the number of its flow slot
@@ -3559,6 +3607,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "From the value"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "From threshold {0}"
 msgstr ""
 
 #. {0} is where a value comes from, such as OCTO or the computer
@@ -4379,6 +4431,10 @@ msgstr ""
 msgid "Keep It"
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "Keep LED controller {0} within LEDs 1 to 90."
+msgstr ""
+
 #. a button; {0} is "AppImage" or "Flatpak"
 #: crates/coldplate-ui/src/choice.rs
 msgid "Keep This {0}"
@@ -4450,18 +4506,28 @@ msgid "LEAKSHIELD on {0}"
 msgstr ""
 
 #. a screen reader's name for the strip on which the LED controllers are placed
+#: crates/coldplate-ui/ui/quadro-lighting.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "LED Controllers"
 msgstr ""
 
 #. what an LED controller is called while it has no name
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "LED controller {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "LED controller {0} · {1}"
+msgstr ""
+
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "LED output"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "LEDs {0}–{1}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -5547,6 +5613,7 @@ msgstr ""
 msgid "Number"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Number of LEDs"
 msgstr ""
@@ -6510,6 +6577,12 @@ msgstr ""
 msgid "RGB controller"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "RGBpx Lighting"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
 msgid "RGBpx strip"
 msgstr ""
@@ -6546,6 +6619,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Range font size"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "Ranges can overlap on the 90-LED strip. Change controller names under Names. To keep your edits, review and save them before leaving RGBpx."
 msgstr ""
 
 #. a kind of block: it lets its output rise and fall only so fast
@@ -7110,6 +7187,10 @@ msgstr ""
 msgid "Select a source for fan {0}."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Select an LED controller. Changes appear on the strip only after saving."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages.rs
 msgctxt "font weight"
 msgid "Semibold"
@@ -7301,6 +7382,10 @@ msgstr ""
 msgid "Settings read back. Save sent. Check the live readings and fan outputs."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Settings read back. Save sent. Check the strip and any affected outputs."
+msgstr ""
+
 #. printed by coldplatectl
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Settings report 0x0b, {n} byte:"
@@ -7451,6 +7536,7 @@ msgstr ""
 msgid "Sine wave"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Single colour"
 msgstr ""
@@ -7743,6 +7829,10 @@ msgstr ""
 msgid "Straight line"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "Strip brightness"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Strip colour"
 msgstr ""
@@ -8022,6 +8112,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/values.rs
 msgid "Temperature sensors"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Temperature thresholds from {0} to {1} °C, lowest first."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -9145,6 +9239,10 @@ msgstr ""
 msgid "The stored profile is damaged: {0}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "The strip is off or its brightness is zero. The colours below are the saved or proposed settings."
+msgstr ""
+
 #. a line of the event log; {0} is the name of a unit of systemd
 #: crates/coldplate-engine/src/session.rs
 msgid "The systemd unit {0} did not start."
@@ -9456,6 +9554,10 @@ msgid "This QUADRO is busy. Wait for it to finish and read it again."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
+msgid "This RGBpx effect or source cannot be edited."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro.rs
 msgid "This backup belongs to another QUADRO. Select that controller and try again."
 msgstr ""
 
@@ -9654,6 +9756,10 @@ msgstr ""
 msgid "This service waited until the settings folder {0} was back."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "This slot is unused. Coldplate can edit existing single colours and colour switches."
+msgstr ""
+
 #. on the page of a fan output whose controller reads a software sensor; {0} is the fallback power in whole percent
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "This source comes from the computer. After the computer starts or wakes, until Coldplate's service feeds it, and from 15 seconds after the service stops, this output gets its fallback power: {0} %."
@@ -9676,6 +9782,10 @@ msgstr ""
 #. {0} is this kind of installation, {1} the other one: "AppImage" or "Flatpak"
 #: crates/coldplate-ui/src/choice.rs
 msgid "This {0} does not start its service or touch the device while the {1} is chosen, so the two never control it at the same time. Use Coldplate from the {1}, or switch to this {0}: the service of the {1} then stops and this one takes over."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Threshold {0}"
 msgstr ""
 
 #. coldplatectl, after the line naming the fan programs running
@@ -10019,6 +10129,10 @@ msgstr ""
 msgid "Unlock to Arrange"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Unused"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgctxt "rounding"
 msgid "Up"
@@ -10035,6 +10149,11 @@ msgstr ""
 
 #: crates/coldplatectl/src/homeassistant.rs
 msgid "Update and restart the Coldplate service to use these controls."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Update the Coldplate service to change QUADRO lighting."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint

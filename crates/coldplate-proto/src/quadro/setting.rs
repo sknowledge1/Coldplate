@@ -4,7 +4,9 @@
 use std::fmt;
 use std::str::FromStr;
 
-use super::{CurvePoint, Fan, ParseValueError, SoftwareSensor, TemperatureSensor};
+use super::{
+    CurvePoint, Fan, LedController, LedField, ParseValueError, SoftwareSensor, TemperatureSensor,
+};
 use crate::octo::{format_decimal, numbered, parse_decimal};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -32,6 +34,9 @@ pub enum Setting {
     StartupTemperature(Fan),
     CurveTemperature(Fan, CurvePoint),
     CurvePower(Fan, CurvePoint),
+    LedBrightness,
+    LedStripsEnabled,
+    Led(LedController, LedField),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,6 +93,13 @@ fn channel(fan: Fan) -> usize {
 }
 
 impl Setting {
+    pub fn is_lighting(self) -> bool {
+        matches!(
+            self,
+            Self::Led(..) | Self::LedBrightness | Self::LedStripsEnabled
+        )
+    }
+
     pub(crate) fn layout(self) -> Layout {
         match self {
             Self::FlowPulsesPerLitre => Layout::U16(0x06),
@@ -121,6 +133,12 @@ impl Setting {
                 Layout::I16(channel(fan) + 0x14 + 2 * point.index())
             }
             Self::CurvePower(fan, point) => Layout::U16(channel(fan) + 0x34 + 2 * point.index()),
+            Self::LedBrightness => Layout::U8(0x18a),
+            Self::LedStripsEnabled => Layout::Bit8 {
+                offset: 0x18c,
+                mask: 2,
+            },
+            Self::Led(led, field) => field.layout(led),
         }
     }
 
@@ -180,6 +198,14 @@ impl Setting {
             Self::FactorP(_) | Self::FactorI(_) | Self::FactorD(_) => unsigned(0, ""),
             Self::ResetTime(_) => unsigned(1, "s"),
             Self::Hysteresis(_) => unsigned(2, "K"),
+            Self::LedBrightness => Kind::Number {
+                decimals: 0,
+                unit: "",
+                min: 0,
+                max: 255,
+            },
+            Self::LedStripsEnabled => Kind::Switch,
+            Self::Led(_, field) => field.kind(),
         }
     }
 
@@ -201,6 +227,7 @@ impl Setting {
                 }
                 _ => false,
             },
+            Kind::Source if matches!(self, Self::Led(..)) => (0..=3).contains(&raw),
             Kind::Source => (0..=20).contains(&raw) || raw == SOURCE_NONE,
         }
     }
@@ -304,6 +331,10 @@ impl Setting {
             all.extend(CurvePoint::all().map(|point| Self::CurveTemperature(fan, point)));
             all.extend(CurvePoint::all().map(|point| Self::CurvePower(fan, point)));
         }
+        all.extend([Self::LedBrightness, Self::LedStripsEnabled]);
+        for led in LedController::all() {
+            all.extend(LedField::fields().map(|field| Self::Led(led, field)));
+        }
         all
     }
 }
@@ -315,6 +346,9 @@ impl fmt::Display for Setting {
         };
         match *self {
             Self::FlowPulsesPerLitre => f.write_str("flow.pulses-per-litre"),
+            Self::LedBrightness => f.write_str("rgbpx.brightness"),
+            Self::LedStripsEnabled => f.write_str("rgbpx.strips"),
+            Self::Led(led, field) => write!(f, "rgbpx.led{}.{field}", led.number()),
             Self::FlowCorrection => f.write_str("flow.correction"),
             Self::TemperatureOffset(sensor) => write!(f, "sensor{}.offset", sensor.number()),
             Self::HoldMinimumPower(x) => fan(f, x, "hold-minimum-power"),
@@ -364,6 +398,11 @@ impl FromStr for Setting {
         let point = |part: &str| numbered(part, "curve").and_then(CurvePoint::from_number);
 
         let setting = match parts.as_slice() {
+            ["rgbpx", "brightness"] => Some(Self::LedBrightness),
+            ["rgbpx", "strips"] => Some(Self::LedStripsEnabled),
+            ["rgbpx", led, rest @ ..] => numbered(led, "led")
+                .and_then(LedController::from_number)
+                .and_then(|led| LedField::parse(rest).map(|field| Self::Led(led, field))),
             ["flow", "pulses-per-litre"] => Some(Self::FlowPulsesPerLitre),
             ["flow", "correction"] => Some(Self::FlowCorrection),
             [part, "offset"] => sensor(part).map(Self::TemperatureOffset),

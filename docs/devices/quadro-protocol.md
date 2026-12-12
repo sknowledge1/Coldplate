@@ -106,6 +106,24 @@ version but 3, as it refuses all but 2 on the OCTO.
 The Windows software's profile backups hold the settings padded with zeros
 to 1013 bytes (acm-quadro).
 
+### RGBpx
+
+Each offset below starts at the LED controller's first byte.
+[aquacontrol's captures](https://github.com/stefanriegel/aquacontrol/blob/428bcd7388c4c95f73bbfee78aaa73ea74a47eba/docs/led-layout.md)
+show individual changes on firmware 1033. The
+[manual, §§5.8 and 11](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/QUADRO_english.pdf)
+allows up to 90 LEDs. Ranges can overlap.
+
+| Offset | Bytes | Meaning and evidence |
+|---|---|---|
+| +0, +1, +2 | 1 each | Strip 0, first LED from 0, number of LEDs. Positions **assumed** from the displayed ranges and the OCTO. |
+| +3 | 1 | `0x01` single colour, `0x12` colour switch. Zero appears in unused slots. |
+| +4 | 2 | For a colour switch, `0x0001` fade, `0x0002` blink, `0x4000` brightness follows the source. |
+| +6 | 2 | Source 0 is temperature input 1, 4 is flow and `0xFFFF` is none. Inputs 2 to 4 at 1 to 3 are **assumed**. |
+| +10, +12 | 2 each | Signed lower and upper limits in whole °C or l/h. Coldplate leaves both ranges and the source filter alone. |
+| +22, +26 onwards | 2 each | Threshold count at +22. Signed thresholds start at +26. The first two are **reported**. Further pairs are **assumed**. |
+| +46 onwards | 4 each | Six colours. Hue 0 to 1535 in two bytes, saturation and value 0 to 255 in one each. A single colour uses the first. A switch uses one more colour than thresholds. |
+
 ### Per-fan setup
 
 Four 9-byte records, fan n (0..3) at `0x12 + 9n` (**reported**), as on the
@@ -233,6 +251,7 @@ selection and when `coldplatectl quadro` uses the service.
 |---|---|
 | Before changing settings or names | Coldplate warns that writes are untested. The [service](../architecture.md) checks both serials, firmware, power-up count and profile when present. The report must still match the one shown. |
 | Fan settings | The window, `set` and `restore --apply` refuse loops and reversed power limits on affected outputs. A target or curve needs a source. Curve temperatures must increase. |
+| Lighting | The strip has a switch and brightness from 0 to 255. Each edited range must fit. A colour switch needs one to five increasing thresholds within the stored limits. Source changes stay among temperature inputs. |
 | Pump risk | Any output may drive a pump. Minimum, maximum, fallback, preset or curve power below 20 %, or switching off hold minimum, needs `--force`. Changing mode also checks the power settings it activates. Calibrating an input checks the active settings of outputs using it. The window asks about every affected output, including followers. |
 | Write | The window and `set` change only the requested fields and the checksum. Each write is read back and compared byte for byte. |
 | Save | Wait 3.8 s unless `--no-save` was given. Names are always saved. The service compares settings before and after sending the save. This cannot prove persistence after power loss. |
@@ -241,6 +260,7 @@ selection and when `coldplatectl quadro` uses the service.
 | What `restore` checks | What it does |
 |---|---|
 | Coldplate JSON backup | checks device, firmware, profile, demo flag and report checksum. Applies only known fields. Keeps the current address and unknown bytes. |
+| RGBpx in a JSON backup | restores a slot only if its supported effect, source units, limits and threshold count still match |
 | raw report, aquabus address at `0x03` | keeps the device's; `--file-address` writes the file's, with a warning. `get` prints it as `aquabus.address` |
 | the pump rule above | applies to the values that would change |
 | pulses per litre, flow correction, sensor offsets | refuses a value outside the limits, unless the device already holds it |

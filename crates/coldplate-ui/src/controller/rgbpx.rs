@@ -308,7 +308,7 @@ fn source_raws() -> Vec<i32> {
     std::iter::once(LED_SOURCE_NONE).chain(0..=36).collect()
 }
 
-fn shown_colour(colour: Hsv) -> Colour {
+pub(super) fn shown_colour(colour: Hsv) -> Colour {
     let (red, green, blue) = colour.to_rgb();
     Colour::rgb(u32::from(red) << 16 | u32::from(green) << 8 | u32::from(blue))
 }
