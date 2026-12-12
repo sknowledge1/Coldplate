@@ -310,7 +310,7 @@ msgid "A point of light sweeps along the LEDs over a colour that changes."
 msgstr ""
 
 #. the title of a notification
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "A profile acts on the signal output"
 msgstr ""
 
@@ -1285,6 +1285,7 @@ msgid "Cannot read the log's data: {0}"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "Cannot read the profile: {0}"
 msgstr ""
 
@@ -1303,6 +1304,7 @@ msgid "Cannot save the overview pages: {0}"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "Cannot save the profile: {0}"
 msgstr ""
 
@@ -4934,6 +4936,7 @@ msgstr ""
 #: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/asks.rs
 #: crates/coldplate-engine/src/session/scheduling.rs
+#: crates/coldplate-engine/src/session/writes.rs
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
@@ -5965,7 +5968,7 @@ msgid "Profile {0} was put back on the OCTO."
 msgstr ""
 
 #. a line of the event log and a notification; {0} is the number of a device profile, {1} whole sentences on the alarms
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "Profile {0} was written to the OCTO and acts on its signal output at once. {1}"
 msgstr ""
 
@@ -8466,6 +8469,7 @@ msgid "The stored alarm number is invalid."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "The stored profile is damaged: {0}"
 msgstr ""
 
@@ -8635,7 +8639,7 @@ msgstr ""
 msgid "There is no log data to save yet."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "There is no profile {0}."
 msgstr ""
 

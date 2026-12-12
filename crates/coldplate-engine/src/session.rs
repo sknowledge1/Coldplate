@@ -20,10 +20,10 @@ use coldplate_ipc::{
     ServiceSettings, Unit, VirtualSensor, hex, i18n,
 };
 use coldplate_proto::octo::{
-    AlarmRisk, CurvePoint, FIRST_STRIP_CHANNEL, Fan, MAX_NAME_LEN, NameSlot, Names,
-    OVERRIDE_CHANNELS, Override, SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET,
-    STATUS_REPORT_ID, STATUS_REPORT_LEN, STRIP_COUNT, Setting, Settings, SoftwareSensor,
-    SoftwareSensorValue, Status, Temperature, alarms_raised_at_once,
+    CurvePoint, FIRST_STRIP_CHANNEL, Fan, MAX_NAME_LEN, NameSlot, Names, OVERRIDE_CHANNELS,
+    Override, SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET, STATUS_REPORT_ID,
+    STATUS_REPORT_LEN, STRIP_COUNT, Setting, Settings, SoftwareSensor, SoftwareSensorValue, Status,
+    Temperature,
 };
 use coldplate_proto::versions::{self, Listening, Look, NotRunning, OCTO_OVERRIDE_FROM};
 
@@ -47,6 +47,7 @@ mod recovery;
 mod remote;
 mod saves;
 mod scheduling;
+mod writes;
 
 pub use asks::{Ask, Asked};
 use scheduling::Chosen;
@@ -3953,117 +3954,6 @@ impl Session {
         }
     }
 
-    fn checked_write(
-        &mut self,
-        port: &mut dyn Port,
-        settings: Settings,
-    ) -> Result<Vec<Event>, String> {
-        self.remote_settings(Some(&settings), None)?;
-        let device = self
-            .device
-            .as_mut()
-            .ok_or_else(|| tr("No OCTO is connected."))?;
-        Self::write_settings(device, port, settings)
-    }
-
-    fn handle_device_request(
-        &mut self,
-        request: Request,
-        port: &mut dyn Port,
-    ) -> Result<Vec<Event>, String> {
-        let device = self
-            .device
-            .as_ref()
-            .ok_or_else(|| tr("No OCTO is connected."))?;
-        match request {
-            Request::SetSettings { changes } => {
-                let mut settings = device.settings.clone();
-                for change in &changes {
-                    let setting: Setting = change.name.parse().map_err(
-                        |error: coldplate_proto::octo::ParseSettingError| error.to_string(),
-                    )?;
-                    settings
-                        .set(setting, change.value)
-                        .map_err(|error| error.to_string())?;
-                }
-                self.checked_write(port, settings)
-            }
-            Request::WriteSettings { report } => {
-                let settings = Self::checked_settings(device, &report)?;
-                self.checked_write(port, settings)
-            }
-            Request::SaveProfile { profile } => {
-                self.remote_settings(None, None)?;
-                Self::check_profile(profile)?;
-                device
-                    .profiles
-                    .save(
-                        profile,
-                        Self::as_profile(&device.settings, profile).as_report(),
-                    )
-                    .map_err(|error| trf("Cannot save the profile: {0}", &[&error]))?;
-                Ok(vec![Self::profiles_event(device)])
-            }
-            Request::SwitchProfile { profile, .. } => {
-                Self::check_profile(profile)?;
-                if device.settings.get(Setting::ActiveProfile) == i32::from(profile) {
-                    return Ok(Self::settings_events(device));
-                }
-                self.checked_write(port, Self::stored_profile(device, profile)?)
-            }
-            _ => Err("That is not something a device is asked.".to_string()),
-        }
-    }
-
-    fn look_before_switching(port: &mut dyn Port, names: bool) {
-        // Recorded: the Windows software asks these before a switch; the answers are not used.
-        if let Err(error) = port.query() {
-            eprintln!("the device query before a profile switch failed: {error}");
-        }
-        if names && let Err(error) = port.read_names() {
-            eprintln!("reading the names before a profile switch failed: {error}");
-        }
-    }
-
-    fn load_profile(
-        device: &mut Device,
-        port: &mut dyn Port,
-        profile: u8,
-    ) -> Result<Vec<Event>, String> {
-        let settings = Self::stored_profile(device, profile)?;
-        Self::write_settings(device, port, settings)
-    }
-
-    fn profile_alarms(device: &Device, profile: u8, status: Option<&Status>) -> Vec<AlarmRisk> {
-        Self::stored_profile(device, profile).map_or_else(
-            |_| Vec::new(),
-            |stored| alarms_raised_at_once(&device.settings, &stored, status),
-        )
-    }
-
-    fn warn_profile_alarms(&mut self, profile: u8, risks: &[AlarmRisk]) {
-        if risks.is_empty() {
-            return;
-        }
-        let said: Vec<String> = risks.iter().map(ToString::to_string).collect();
-        // i18n: a line of the event log and a notification; {0} is the number of a device profile, {1} whole sentences on the alarms
-        let line = trf(
-            "Profile {0} was written to the OCTO and acts on its signal output at once. {1}",
-            &[&profile, &said.join(" ")],
-        );
-        self.events
-            .note_as(coldplate_ipc::Category::Warning.name(), &line);
-        self.doer.notify(&Note {
-            source: "profile-alarms",
-            // i18n: the title of a notification
-            title: &tr("A profile acts on the signal output"),
-            text: &line,
-            category: coldplate_ipc::Category::Warning,
-            marked: false,
-            shown: Shown::Stays,
-        });
-    }
-
     fn copy_fan(&mut self, fan: u8, confirmed: bool) -> Outcome {
         let Some(device) = self.device.as_ref() else {
             return Outcome::failed(tr("No device is connected."));
@@ -4164,67 +4054,6 @@ impl Session {
             broadcast: vec![profiles_event],
             reply,
         }
-    }
-
-    fn stored_profile(device: &Device, profile: u8) -> Result<Settings, String> {
-        Self::check_profile(profile)?;
-        let stored = device
-            .profiles
-            .load(profile)
-            .map_err(|error| trf("Cannot read the profile: {0}", &[&error]))?;
-        let mut settings = match stored {
-            Some(report) => Settings::from_report(&report)
-                .map_err(|error| trf("The stored profile is damaged: {0}", &[&error]))?,
-            None => device.settings.clone(),
-        };
-        settings
-            .set(Setting::ActiveProfile, i32::from(profile))
-            .map_err(|error| error.to_string())?;
-        Ok(settings)
-    }
-
-    fn as_profile(settings: &Settings, profile: u8) -> Settings {
-        let mut kept = settings.clone();
-        let _ = kept.set(Setting::ActiveProfile, i32::from(profile));
-        kept
-    }
-
-    fn check_profile(profile: u8) -> Result<(), String> {
-        if (1..=PROFILE_COUNT).contains(&profile) {
-            Ok(())
-        } else {
-            Err(trf("There is no profile {0}.", &[&profile]))
-        }
-    }
-
-    fn write_settings(
-        device: &mut Device,
-        port: &mut dyn Port,
-        settings: Settings,
-    ) -> Result<Vec<Event>, String> {
-        if device.save_held {
-            return Err(Self::save_held_message());
-        }
-        if settings != device.settings {
-            port.write_settings(&settings)
-                .map_err(|error| error.to_string())?;
-            device.written.push_back(settings.checksum());
-            if device.written.len() > WRITTEN_KEPT {
-                device.written.pop_front();
-            }
-            device.settings = settings;
-            device.told = None;
-        }
-        Ok(Self::settings_events(device))
-    }
-
-    fn settings_events(device: &Device) -> Vec<Event> {
-        vec![
-            Event::Settings {
-                report: hex::encode(device.settings.as_report()),
-            },
-            Self::profiles_event(device),
-        ]
     }
 
     fn set_software_sensor(
