@@ -33,6 +33,7 @@ enum Pending {
 pub(super) struct Read {
     query: u32,
     target: Option<Target>,
+    chart_maxima: HashMap<String, (Target, i32)>,
     view: Option<DeviceView>,
     edit: Option<Edit>,
     pending: HashMap<u32, (Target, Pending)>,
@@ -47,6 +48,7 @@ pub(super) struct Read {
 impl Read {
     pub(super) fn disconnected(&mut self) -> Option<String> {
         self.feeds.clear();
+        self.chart_maxima.clear();
         if self.pending.is_empty() {
             return None;
         }
@@ -146,6 +148,17 @@ fn value(setting: Setting, raw: i32, fahrenheit: bool, settings: &Settings) -> S
 }
 
 impl Controller {
+    pub(super) fn quadro_chart_max(&self, id: &str) -> Option<i32> {
+        let (target, maximum) = self.quadro.chart_maxima.get(id)?;
+        let (prefix, _) = id.rsplit_once("/fan")?;
+        let firmware = self.reading_raw(&format!("{prefix}/firmware"))?;
+        let profile = self
+            .reading_raw(&format!("{prefix}/profile"))
+            .map(|n| n as u8);
+        (firmware as u16 == target.firmware && profile == target.profile && *maximum > 0)
+            .then_some(*maximum)
+    }
+
     pub(super) fn clear_quadro(&mut self) {
         if self.quadro.target.take().is_some()
             && let Some(window) = self.window.upgrade()
@@ -334,6 +347,17 @@ impl Controller {
                 tr("The QUADRO read-back differs from the settings you approved. Read the settings again."),
             );
         }
+        let prefix = Source::quadro(serial).prefix;
+        for fan in Fan::all() {
+            let id = format!("host/{prefix}fan{}/speed", fan.number());
+            let maximum = settings.get(Setting::ChartMaximumSpeed(fan));
+            self.quadro
+                .chart_maxima
+                .insert(id, (target.clone(), maximum));
+        }
+        self.refresh_other_readings();
+        self.refresh_quick_view();
+        self.refresh_elements();
         let saved = self.quadro.pending.remove(&query);
         let written = saved.is_some();
         if let Some((device, Pending::Settings(edit))) = saved {

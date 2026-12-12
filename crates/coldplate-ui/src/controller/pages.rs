@@ -2838,6 +2838,9 @@ impl Controller {
         if let (Some(Source::Fan(fan, FanValue::Speed)), Some(settings)) = (source, &self.shown) {
             scale = f64::from(settings.get(Setting::ChartMaximumSpeed(fan))).max(1.0);
         }
+        if self.speed_scales.contains_key(&element.value) {
+            scale = f64::from(self.speed_display(&element.value, scale as i32).top.max(1));
+        }
         row.kind = 3;
         let quadro = quadro_fan(&element.value);
         let label = quadro.map(|(device, fan)| {

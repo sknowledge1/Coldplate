@@ -245,6 +245,14 @@ enum Command {
     /// Do what the hotkey of this name does, as pressing it would. Pump
     /// marks do not apply
     Hotkey { name: String },
+    /// List fan and pump speed scales or change one in the service.
+    /// Reset forgets the highest sustained speed. No device setting changes.
+    SpeedScale {
+        /// A speed ID from the list, for example octo/fan1/speed
+        id: Option<String>,
+        #[arg(value_enum, requires = "id")]
+        action: Option<through::ScaleAction>,
+    },
     /// Print the values the Coldplate service has: one line each with ID,
     /// value and unit, "-" for a value it cannot read
     Values {
@@ -440,6 +448,7 @@ fn main() -> ExitCode {
         Command::Profile { number } => through::profile(number),
         Command::Input { input } => through::input(&input),
         Command::Hotkey { name } => through::hotkey(&name),
+        Command::SpeedScale { id, action } => through::speed_scale(id.as_deref(), action),
         Command::Values {
             filter,
             json,
@@ -506,6 +515,9 @@ fn writes(command: &Command) -> bool {
             confirm: true,
         }
         | Command::Profile { number: Some(_) }
+        | Command::SpeedScale {
+            action: Some(_), ..
+        }
         | Command::Hotkey { .. } => true,
         Command::Input { input } => input.contains('='),
         Command::Quadro { command, .. } => matches!(

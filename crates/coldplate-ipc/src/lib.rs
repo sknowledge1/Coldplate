@@ -228,6 +228,10 @@ pub enum Request {
     SetService {
         settings: ServiceSettings,
     },
+    SetSpeedScale {
+        key: String,
+        action: SpeedScaleAction,
+    },
     MarkPump {
         fan: u8,
         pump: Option<bool>,
@@ -284,7 +288,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 14;
+pub const PROTOCOL: u32 = 15;
+pub const SPEED_SCALES_SINCE: u32 = 15;
 pub const HIGH_FLOW_DISPLAY_SINCE: u32 = 14;
 pub const HIGH_FLOW_SINCE: u32 = 13;
 pub const QUADRO_RGBPX_SINCE: u32 = 12;
@@ -534,6 +539,9 @@ pub enum Event {
         #[serde(default)]
         shutdowns: Vec<u64>,
     },
+    SpeedScales {
+        scales: BTreeMap<String, SpeedScale>,
+    },
     PumpMarks {
         marks: Vec<Option<bool>>,
     },
@@ -593,6 +601,32 @@ pub enum Event {
     Failed {
         message: String,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SpeedScaleAction {
+    Automatic,
+    Manual,
+    Reset,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpeedScale {
+    pub key: String,
+    pub automatic: bool,
+    pub peak: u32,
+    pub top: u32,
+}
+
+impl SpeedScale {
+    pub fn effective(&self, manual: i32) -> i32 {
+        if self.automatic && self.top > 0 {
+            i32::try_from(self.top).unwrap_or(manual)
+        } else {
+            manual
+        }
+    }
 }
 
 pub const LOG_INTERVAL: (u32, u32) = (1, 3600);

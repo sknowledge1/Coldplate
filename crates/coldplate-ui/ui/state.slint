@@ -332,7 +332,15 @@ export struct ProfileRow {
     icon: string,
 }
 
+export struct SpeedDisplay {
+    key: string,
+    automatic: bool,
+    peak: int,
+    top: int,
+}
+
 export struct FanReadings {
+    speed-scale: SpeedDisplay,
     name: string,
     speed: string,
     controller: string,
@@ -515,6 +523,8 @@ export global App {
     in property <[DeviceReading]> other-readings;
     in property <bool> monitor-boards;
     in property <[FanReadings]> other-fans;
+    callback set-speed-scale(key: string, automatic: bool);
+    callback reset-speed-scale(key: string);
     callback other-device-shown();
     in property <[int]> device-places: [-1];
     callback move-device(place: int, by: int);
@@ -562,6 +572,7 @@ export global Octo {
     in-out property <int> selected-fan;
     callback fan-selected();
     in property <[FollowChoice]> follow-choices;
+    in property <SpeedDisplay> speed-scale;
     in property <ChartData> fan-history;
     in property <[AxisTick]> fan-history-ticks;
     callback fan-history-resized(width: length, height: length);
@@ -734,6 +745,7 @@ export global Data {
     callback toggle-folder(path: string);
 
     in property <string> selected;
+    in property <SpeedDisplay> quick-speed-scale;
     in property <string> selected-title;
     in property <string> selected-value;
     callback select(id: string);

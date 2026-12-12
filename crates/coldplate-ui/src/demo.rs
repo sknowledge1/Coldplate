@@ -15,6 +15,7 @@ use coldplate_engine::effects::{Delivery, Doer, Errand, Mail, Message, Note};
 use coldplate_engine::host::{self, HostSensor};
 use coldplate_engine::play::Clock;
 use coldplate_engine::quadro;
+use coldplate_engine::readings::SpeedInput;
 use coldplate_engine::server::host_sensor_infos;
 use coldplate_engine::session::{Port, Session};
 use coldplate_engine::web::{Asking, Web};
@@ -411,6 +412,7 @@ pub struct Device {
     fans: [Spin; 8],
     uptime: u32,
     clock: Vec<HostSensor>,
+    speed_slots: Vec<(usize, String)>,
     aquaero_noise: Noise,
     aquaero_drift: f32,
     controllers: Controllers,
@@ -638,6 +640,15 @@ fn host_sensors(
     )
     .chain(host_sensor_infos(clock))
     .collect()
+}
+
+fn speed_slots(sensors: &[HostSensorInfo]) -> Vec<(usize, String)> {
+    sensors
+        .iter()
+        .enumerate()
+        .filter(|(_, sensor)| sensor.unit == Unit::Rpm)
+        .map(|(index, sensor)| (index, format!("host/{}", sensor.id)))
+        .collect()
 }
 
 fn other_devices(aquaero: &State, quadros: u8, monitor: coldplate_ipc::Monitor) -> Vec<SeenDevice> {
@@ -957,20 +968,22 @@ impl Device {
         } else {
             Vec::new()
         };
+        let sensors = host_sensors(
+            &clock,
+            &slots,
+            if monitor.quadro {
+                controllers.quadros
+            } else {
+                0
+            },
+            monitor.boards,
+        );
+        let speed_slots = speed_slots(&sensors);
         let mut session = Session::new(
             config,
             Some(folder.join("config").join("engine.toml")),
             Folders::apart(&folder.join("config"), &folder.join("data"), &folder),
-            host_sensors(
-                &clock,
-                &slots,
-                if monitor.quadro {
-                    controllers.quadros
-                } else {
-                    0
-                },
-                monitor.boards,
-            ),
+            sensors,
             Box::new(Quiet::default()),
         );
         session.set_mark(Some("00000000".into()));
@@ -1000,6 +1013,7 @@ impl Device {
             fans: [Spin::default(); 8],
             uptime: 0,
             clock,
+            speed_slots,
             aquaero_noise: Noise(0x5A17_C0DE),
             aquaero_drift: 0.0,
             controllers,
@@ -1293,12 +1307,9 @@ impl Device {
             } else {
                 Vec::new()
             };
-            events = self.session.set_hardware(host_sensors(
-                &self.clock,
-                &slots,
-                quadros,
-                self.session.monitor().boards,
-            ));
+            let sensors = host_sensors(&self.clock, &slots, quadros, self.session.monitor().boards);
+            self.speed_slots = speed_slots(&sensors);
+            events = self.session.set_hardware(sensors);
             events.extend(self.session.set_seen(self.seen()));
         }
         self.cpu =
@@ -1323,6 +1334,19 @@ impl Device {
             }));
         }
         host.extend(clock);
+        self.session.speed_inputs(
+            self.speed_slots
+                .iter()
+                .map(|(index, id)| {
+                    let rpm = host
+                        .get(*index)
+                        .copied()
+                        .flatten()
+                        .and_then(|v| u32::try_from(v / 100).ok());
+                    SpeedInput::new(id.clone(), rpm)
+                })
+                .collect(),
+        );
         let report = self.status().to_report();
         events.extend(
             self.session

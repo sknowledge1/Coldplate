@@ -360,6 +360,14 @@ Without a service, `name` keeps "pump" in an unmarked pump's name.
 | Read again | Restore saved inputs, profile selection and pending questions |
 | Reset | Check the reviewed file and keep its bytes before replacing it. Hold saves across restarts until the user accepts the connected OCTO's live alarm switches |
 
+## Display ranges for fan and pump speeds
+
+| Part | Rule |
+|---|---|
+| Protocol 15 | `speed-scales` maps speed IDs to modes, peaks, rounded tops and output keys. `set-speed-scale` accepts a current key. The OCTO, QUADRO and aquaero keys include a hash of the serial. Linux readings keep their chip and channel IDs. |
+| Service state | Each output keeps its mode and the peak for this week and last. A week counts 604800 valid samples. The service never writes learned ranges to hardware. |
+| Sustained peak | The highest minimum of ten consecutive fresh readings. A stop, gap, missing signal or OCTO start boost breaks the run. A cached report counts once. |
+
 ## The device is watched for restarts
 
 A computer switched off or suspended may cut the device's power, and the

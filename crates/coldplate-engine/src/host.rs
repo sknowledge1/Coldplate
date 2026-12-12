@@ -14,6 +14,7 @@ use coldplate_ipc::{AUDIO_BANDS, Audio, Monitor, Unit};
 use crate::aquaero::{Latest, Slot};
 use crate::audio::{Levels, Part};
 use crate::nvidia;
+use crate::readings::{SpeedInput, serial_id};
 
 pub const HWMON_ROOT: &str = "/sys/class/hwmon";
 const GIGABYTE: f64 = 1024.0 * 1024.0 * 1024.0;
@@ -44,6 +45,7 @@ enum Source {
         multiply: i64,
         divide: i64,
         wraps_below_zero: bool,
+        tachometer: bool,
         none: Option<i64>,
     },
     Nvidia(u32, nvidia::Reading),
@@ -1215,6 +1217,20 @@ fn input_words(chip: &str, kind: &str, number: u32, label: Option<&str>, alone: 
     label.to_string()
 }
 
+fn tachometer(chip: &str, number: u32, label: Option<&str>) -> bool {
+    if label.is_some_and(|label| label.ends_with(FLOW_LABEL_END)) {
+        return false;
+    }
+    match chip {
+        "highflow" | "highflownext" | "leakshield" => false,
+        "poweradjust3" => number == 1,
+        "d5next" | "aquastreamultimate" | "aquastreamxt" => (1..=2).contains(&number),
+        "aquaero" | "quadro" => (1..=4).contains(&number),
+        "octo" => (1..=8).contains(&number),
+        _ => true,
+    }
+}
+
 pub fn discover(hwmon_root: &Path) -> Vec<HostSensor> {
     discover_in(hwmon_root, &Roots::system())
 }
@@ -1284,6 +1300,7 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                 u16::from_str_radix(vendor, 16) == Ok(coldplate_proto::devices::USB_VENDOR_ID)
             })
             .map(|(_, product)| product);
+        let unique = chip_ids.iter().filter(|id| *id == chip_id).count() == 1;
         let temperatures_wrap =
             aqua_computer_product.is_some() && TEMPERATURES_READ_UNSIGNED.contains(&name);
         let hwmon = Chip {
@@ -1385,6 +1402,7 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                             multiply,
                             divide,
                             wraps_below_zero: false,
+                            tachometer: false,
                             none,
                         },
                         group,
@@ -1408,6 +1426,10 @@ pub fn discover_in(hwmon_root: &Path, roots: &Roots) -> Vec<HostSensor> {
                             multiply,
                             divide,
                             wraps_below_zero: temperatures_wrap && kind == "temp",
+                            tachometer: kind == "fan"
+                                && unique
+                                && corrected.is_none()
+                                && tachometer(name, number, label.as_deref()),
                             none,
                         }
                     },
@@ -1899,6 +1921,7 @@ impl HostSensor {
                 divide,
                 wraps_below_zero,
                 none,
+                ..
             } => {
                 let mut raw: i64 = text
                     .trim()
@@ -2231,6 +2254,7 @@ pub struct Reader {
     chips: Arc<Vec<ChipFiles>>,
     slots: Vec<Option<usize>>,
     last: Vec<(Option<Instant>, Option<i64>)>,
+    speed_times: HashMap<String, Instant>,
     threadless: bool,
     gpus: Vec<(u32, nvidia::Reading)>,
 }
@@ -2350,6 +2374,11 @@ impl Reader {
                         .filter(|(_, at)| fresh(at))
                         .map(|(value, _)| i64::from(value));
                 }
+                if let Source::Aquaero(latest, slot) = &sensor.source {
+                    *last = crate::aquaero::timed(latest, *slot)
+                        .map_or((None, None), |(at, value)| (Some(at), Some(value)));
+                    return last.1;
+                }
                 let Some(slot) = slot.filter(|_| threaded) else {
                     return sensor.read().ok();
                 };
@@ -2368,6 +2397,45 @@ impl Reader {
             stalled,
             moved: moved || cards.changed,
         }
+    }
+
+    pub(crate) fn speeds(
+        &mut self,
+        sensors: &[HostSensor],
+        values: &[Option<i64>],
+        aquaero: Option<&str>,
+    ) -> Vec<SpeedInput> {
+        let mut speeds = Vec::new();
+        let mut times = HashMap::new();
+        let aquaero = aquaero.filter(|s| !s.is_empty()).map(serial_id);
+        for ((sensor, value), (at, _)) in sensors.iter().zip(values).zip(&self.last) {
+            let id = match &sensor.source {
+                Source::Hwmon {
+                    tachometer: true, ..
+                } => None,
+                Source::Aquaero(_, slot) if sensor.unit == Unit::Rpm => {
+                    let Some(serial) = &aquaero else { continue };
+                    Some(format!("host/aquaero/{serial}/{}", slot.key()))
+                }
+                _ => continue,
+            };
+            let mut speed = SpeedInput::new(
+                format!("host/{}", sensor.id),
+                value.and_then(|v| u32::try_from(v / 100).ok()),
+            );
+            if let Some(id) = id {
+                speed.key = id;
+            }
+            if let Some(at) = at {
+                if self.speed_times.get(&speed.key) == Some(at) {
+                    speed.rpm = None;
+                }
+                times.insert(speed.key.clone(), *at);
+            }
+            speeds.push(speed);
+        }
+        self.speed_times = times;
+        speeds
     }
 
     fn chip_texts(&mut self, until: Instant) -> ChipTexts {

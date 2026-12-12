@@ -18,7 +18,7 @@ mod star;
 mod web;
 
 use std::cell::RefCell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -30,7 +30,7 @@ use coldplate_ipc::values::{self, NO_VALUE, ValueInfo};
 pub use coldplate_ipc::values::{host_text, measured_text};
 use coldplate_ipc::{
     AlarmRecovery, ChangedNotice, DeviceInfo, Event, FanOverride, HostSensorInfo, ProblemKind,
-    Request, SensorScaling, SettingChange, Unit, hex, is_pump,
+    Request, SensorScaling, SettingChange, SpeedScale, SpeedScaleAction, Unit, hex, is_pump,
 };
 use coldplate_proto::octo::{
     Coolant, CurvePoint, Fan, FanMode, FanStatus, FlowSensorChoice, FlowSensorType, MAX_NAME_LEN,
@@ -180,6 +180,7 @@ pub struct Controller {
 
     history_plot: (f32, f32),
     history_drawn_for: Option<(Fan, i32)>,
+    speed_scales: BTreeMap<String, SpeedScale>,
     curve_plot: (f32, f32),
     drag: Option<Drag>,
     dragged: Option<(i32, i32)>,
@@ -337,6 +338,7 @@ impl Controller {
             names_in_flight: 0,
             history_plot: (0.0, 0.0),
             history_drawn_for: None,
+            speed_scales: BTreeMap::new(),
             curve_plot: (0.0, 0.0),
             drag: None,
             dragged: None,
@@ -537,6 +539,16 @@ impl Controller {
         );
         connect!(c, octo, on_allow_access, |this| this.allow_access());
         let app = window.global::<App>();
+        connect!(c, app, on_set_speed_scale, |this, key, automatic| {
+            let action = if automatic {
+                SpeedScaleAction::Automatic
+            } else {
+                SpeedScaleAction::Manual
+            };
+            this.set_speed_scale(&key, action);
+        });
+        connect!(c, app, on_reset_speed_scale, |this, key| this
+            .set_speed_scale(&key, SpeedScaleAction::Reset));
         connect!(c, app, on_dismiss_problem, |this| this.problem(""));
         connect!(c, app, on_dismiss_tray_note, |this| this
             .tray_note_dismissed());
@@ -869,6 +881,7 @@ impl Controller {
 
     fn forget_requests(&mut self) {
         self.awaiting.clear();
+        self.speed_scales.clear();
         if let Some(window) = self.window.upgrade() {
             window.global::<App>().set_can_read_setup(false);
             window.global::<App>().set_can_edit_setup(false);
@@ -1007,6 +1020,13 @@ impl Controller {
                 if held {
                     self.cancel_import();
                 }
+            }
+            Event::SpeedScales { scales } => {
+                self.speed_scales = scales;
+                self.refresh_speed_scale();
+                self.refresh_quick_view();
+                self.refresh_elements();
+                self.refresh_other_readings();
             }
             Event::Sample(sample) => {
                 self.history.push_back(moment(sample));
@@ -1994,17 +2014,13 @@ impl Controller {
         octo.set_led_strips(settings.get(Setting::LedStripsEnabled) != 0);
         octo.set_active_profile(settings.get(Setting::ActiveProfile));
 
-        let history_for = selected.map(|fan| (fan, settings.get(Setting::ChartMaximumSpeed(fan))));
-
         sync(&self.models.fans, fans);
         sync(&self.models.follow, follow);
         self.refresh_override_settings();
         self.refresh_rgbpx();
         self.refresh_sensors();
         self.refresh_curve();
-        if history_for != self.history_drawn_for {
-            self.refresh_history();
-        }
+        self.refresh_speed_scale();
         octo.set_connected(true);
     }
 
@@ -2185,18 +2201,63 @@ impl Controller {
         self.refresh_other_readings();
     }
 
+    fn set_speed_scale(&mut self, key: &str, action: SpeedScaleAction) {
+        if self.speed_scales.values().any(|scale| scale.key == key) {
+            self.send(
+                Request::SetSpeedScale {
+                    key: key.to_string(),
+                    action,
+                },
+                Awaiting::Other,
+            );
+        }
+    }
+
+    fn speed_display(&self, id: &str, fallback: i32) -> crate::SpeedDisplay {
+        let Some(scale) = self.speed_scales.get(id) else {
+            return crate::SpeedDisplay {
+                top: fallback,
+                ..Default::default()
+            };
+        };
+        let manual = self.quadro_chart_max(id).unwrap_or(fallback);
+        crate::SpeedDisplay {
+            key: scale.key.as_str().into(),
+            automatic: scale.automatic,
+            peak: scale.peak as i32,
+            top: scale.effective(manual),
+        }
+    }
+
+    fn refresh_speed_scale(&mut self) {
+        let (Some(window), Some(fan), Some(settings)) =
+            (self.window.upgrade(), self.selected_fan(), &self.shown)
+        else {
+            return;
+        };
+        let scale = self.speed_display(
+            &format!("octo/fan{}/speed", fan.number()),
+            settings.get(Setting::ChartMaximumSpeed(fan)),
+        );
+        let top = scale.top;
+        window.global::<Octo>().set_speed_scale(scale);
+        if Some((fan, top)) != self.history_drawn_for {
+            self.refresh_history();
+        }
+    }
+
     fn refresh_history(&mut self) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
         let (width, height) = self.history_plot;
-        let (Some(fan), Some(settings)) = (self.selected_fan(), &self.shown) else {
+        let Some(fan) = self.selected_fan() else {
             return;
         };
-        if width < 2.0 || height < 2.0 {
+        if width < 2.0 || height < 2.0 || self.shown.is_none() {
             return;
         }
-        let scale = settings.get(Setting::ChartMaximumSpeed(fan));
+        let scale = window.global::<Octo>().get_speed_scale().top;
         self.history_drawn_for = Some((fan, scale));
         let maximum = scale.max(1) as f32;
         let measured = |pick: fn(&coldplate_proto::octo::FanStatus) -> u16| {

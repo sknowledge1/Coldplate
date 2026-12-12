@@ -107,6 +107,17 @@ Coldplate leaves out firmware updates and factory reset. It needs no
 account. Settings stay on the device in its own format, so other software
 still works with it.
 
+## Fan and pump speed scales
+
+| Speed scale | What it does |
+|---|---|
+| Automatic (default) | Starts with the saved chart maximum. Coldplate adds 5 % to the highest speed sustained for ten readings and rounds up. This shows the speeds seen so far. The fan may be capable of more. |
+| Reset Peak | Learn again after replacing a fan or pump. A lower speed takes one to two weeks of readings to bring the scale down on its own. |
+| Manual | Pause learning and use the saved maximum. The service keeps the mode and peak across restarts, restores and profile changes. Choosing a mode or resetting a peak leaves the device alone. |
+| OCTO and QUADRO | Select an output on Fans. Each follower has its own scale. The Fan element on overview pages follows it. Custom chart ranges stay as set. |
+| OCTO on the web page | Choose the output and its speed scale on Fans. |
+| Other speed readings | In Quick View select a fan or pump, such as the pump on a D5 NEXT. Choose **Recent readings** to fit the chart to recent values again. |
+
 ## Updates
 
 You can [turn telemetry off before upgrading](telemetry.md#before-upgrading-from-060-or-earlier).
@@ -412,6 +423,9 @@ coldplatectl alarm-recovery               # review an alarm that may still be of
 coldplatectl alarm-recovery switch-on     # or leave-off. Add --confirm to act
 coldplatectl input fan-boost=30           # set an input value; without =, print it
 coldplatectl hotkey "Quiet"               # what that hotkey does
+coldplatectl speed-scale                   # list speed IDs, ranges and peaks
+coldplatectl speed-scale octo/fan1/speed   # show one output
+coldplatectl speed-scale octo/fan1/speed reset
 coldplatectl values --json --watch        # every value the service has, each second
 coldplatectl service                      # exit 0: runs with the OCTO, 1: without, 2: not running
 coldplatectl telemetry status             # also on or off, even with the service stopped
@@ -424,6 +438,7 @@ coldplatectl homeassistant status         # switches, address, port, last heard;
 |---|---|
 | `set profile=2` on an OCTO | Changes only the device profile number. Use the Profiles page to load its stored settings |
 | `profile`, `input`, `hotkey` | Only through the service, as the window, the tray or a hotkey would. The pump marks do not apply to them |
+| `speed-scale ID automatic`, `manual` or `reset` | Needs the service. Use the ID from `speed-scale`. The device's `chart-maximum-speed` setting still sets the manual value. |
 | `values`, `service` | Only read from the service, also while it has no device open |
 | `homeassistant` | Only through the service, also while it has no device open. `status` exits with 2 without a service. It cannot see the firewall |
 | For other programs | An automatic export in shared memory, or `coldplatectl values --json`. The socket's own messages may change between versions |

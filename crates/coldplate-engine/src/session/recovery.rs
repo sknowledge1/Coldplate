@@ -181,7 +181,10 @@ impl Session {
         }
         self.remember_software_units(Instant::now());
         self.note_unexpected_end();
+        self.break_speed_runs();
+        self.refresh_scales();
         events.extend([
+            self.scales_event(),
             self.inputs_event(),
             self.global_profiles_event(),
             self.service_event(),

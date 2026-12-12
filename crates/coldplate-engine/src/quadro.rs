@@ -17,7 +17,7 @@ use coldplate_proto::quadro::{
 };
 use coldplate_proto::versions::{self, Look};
 
-use crate::readings::{FanPart, Slot, Source};
+use crate::readings::{FanPart, Slot, Source, SpeedInput, serial_id};
 
 const STALE: Duration = Duration::from_secs(10);
 
@@ -144,6 +144,7 @@ struct Reader {
     hid: Option<Arc<Monitor>>,
     last: Instant,
     status: Option<Status>,
+    new_status: bool,
     problem: String,
     listed: bool,
     connection: Arc<()>,
@@ -159,6 +160,7 @@ impl Reader {
             hid: None,
             last: Instant::now(),
             status: None,
+            new_status: false,
             problem: tr("Waiting for the first QUADRO status report."),
             listed: false,
             connection: Arc::default(),
@@ -264,6 +266,7 @@ impl Reader {
             }
             self.last = now;
             self.status = Some(status);
+            self.new_status = true;
             self.listed = true;
             self.problem.clear();
         }
@@ -564,15 +567,25 @@ impl Watch {
         self.listed.iter().flat_map(|serial| sensors(serial))
     }
 
-    pub fn values(&self) -> impl Iterator<Item = Option<i64>> + '_ {
-        self.listed.iter().flat_map(|serial| {
-            let reader = &self.readers[serial];
-            values(
-                reader
-                    .status
-                    .as_ref()
-                    .filter(|_| reader.last.elapsed() <= STALE),
-            )
-        })
+    pub fn sample(&mut self, host: &mut Vec<Option<i64>>, speeds: &mut Vec<SpeedInput>) {
+        for serial in &self.listed {
+            let Some(reader) = self.readers.get_mut(serial) else {
+                continue;
+            };
+            let status = reader
+                .status
+                .as_ref()
+                .filter(|_| reader.last.elapsed() <= STALE);
+            host.extend(values(status));
+            let fresh = std::mem::take(&mut reader.new_status);
+            let id = serial_id(serial);
+            for index in 0..Fan::COUNT {
+                let slot = Slot::Fan(index, FanPart::Speed).key();
+                let rpm = status
+                    .filter(|_| fresh)
+                    .map(|s| u32::from(s.fans[index].rpm));
+                speeds.push(SpeedInput::new(format!("host/quadro/{id}/{slot}"), rpm));
+            }
+        }
     }
 }

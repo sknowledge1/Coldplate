@@ -1,7 +1,9 @@
 use std::time::Instant;
 
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::{Deed, Event, FanOverride, Request, SettingChange, WebPage, is_pump};
+use coldplate_ipc::{
+    Deed, Event, FanOverride, Request, SettingChange, SpeedScaleAction, WebPage, is_pump,
+};
 use coldplate_proto::octo::{
     Fan, FanMode, NameSlot, Setting, alarms_raised_at_once, is_alarm_setting,
 };
@@ -37,6 +39,10 @@ pub enum Ask {
         low: i32,
         high: i32,
         shape: i32,
+    },
+    SpeedScale {
+        key: String,
+        action: SpeedScaleAction,
     },
     ControllerSpeed {
         fan: u8,
@@ -350,6 +356,13 @@ impl Session {
                 ))),
                 Err(message) => refused(message),
             },
+            Ask::SpeedScale { key, action } => {
+                if key.starts_with("octo/") {
+                    plain(Request::SetSpeedScale { key, action })
+                } else {
+                    refused(tr("This speed reading is no longer available."))
+                }
+            }
             Ask::ControllerSpeed { fan, speed } => match Self::fan_asked(fan) {
                 Ok(fan) => plain(changes_of(&fans::speed_changes(fan, speed))),
                 Err(message) => refused(message),

@@ -1473,7 +1473,10 @@ impl Controller {
                         }
                     });
                     match part {
-                        "speed" => row.speed = value,
+                        "speed" => {
+                            row.speed = value;
+                            row.speed_scale = self.speed_display(&info.id, info.scale as i32);
+                        }
                         "controller" => row.controller = value,
                         "output" => row.output = value,
                         "voltage" => row.voltage = value,

@@ -1066,16 +1066,23 @@ component FanRow inherits HorizontalLayout {
     in property <FanReadings> readings;
     in property <bool> heading;
     in property <bool> quadro;
+    in property <bool> scaled;
     min-height: 22px;
     Label {
         width: 16%;
         text: root.readings.name;
         font-weight: 600;
     }
+    if root.scaled: Label {
+        width: 12%;
+        text: root.readings.speed;
+        color: root.heading ? Theme.text-dim : Theme.text;
+        horizontal-alignment: right;
+    }
     for value in (root.quadro ?
-        [root.readings.speed, root.readings.controller == "" ? "—" : root.readings.controller, root.readings.output, root.readings.voltage, root.readings.current, root.readings.power] :
+        [root.scaled ? (root.heading ? @tr("Scale Top") : @tr("{} rpm", root.readings.speed-scale.top)) : root.readings.speed, root.readings.controller == "" ? "—" : root.readings.controller, root.readings.output, root.readings.voltage, root.readings.current, root.readings.power] :
         [root.readings.speed, root.readings.output, root.readings.voltage, root.readings.current, root.readings.power]): Label {
-        width: root.quadro ? 14% : 16.8%;
+        width: root.scaled ? 12% : root.quadro ? 14% : 16.8%;
         text: value;
         color: root.heading ? Theme.text-dim : Theme.text;
         horizontal-alignment: right;
@@ -1084,6 +1091,7 @@ component FanRow inherits HorizontalLayout {
 
 export component OtherDevicePage inherits Rectangle {
     property <OtherDevice> device: App.other-devices[App.other-selected];
+    property <bool> scaled: root.device.quadro && App.other-fans.length > 0 && App.other-fans[0].speed-scale.key != "";
     property <bool> readable: root.device.hwmon || root.device.prefix != "";
     property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (App.other-view == DeviceView.fans ? App.other-fans.length > 0 : App.other-readings.length > 0);
     clip: true;
@@ -1111,7 +1119,9 @@ export component OtherDevicePage inherits Rectangle {
                 FanRow {
                     heading: true;
                     quadro: root.device.quadro;
+                    scaled: root.scaled;
                     readings: {
+                        speed-scale: { key: "", automatic: false, peak: 0, top: 0 },
                         name: "",
                         speed: @tr("Speed"),
                         controller: @tr("Controller"),
@@ -1123,6 +1133,7 @@ export component OtherDevicePage inherits Rectangle {
                 }
                 for fan in App.other-fans: FanRow {
                     readings: fan;
+                    scaled: root.scaled;
                     quadro: root.device.quadro;
                 }
             }

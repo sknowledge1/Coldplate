@@ -5,7 +5,7 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::values::{self, NO_VALUE, host_text, measured_text};
 use coldplate_ipc::{
     ChangedNotice, DeviceInfo, Event, FanOverride, GlobalProfiles, HostSensorInfo, ProblemKind,
-    Sample, SensorScaling, Unit, hex, is_pump,
+    Sample, SensorScaling, SpeedScale, Unit, hex, is_pump,
 };
 use coldplate_proto::octo::{
     Coolant, Fan, FlowSensorChoice, FlowSensorType, NameSlot, Names, Setting, Settings,
@@ -19,11 +19,12 @@ use crate::{fans, guard, icons};
 const HISTORY_LEN: usize = 600;
 const SOURCE_NONE: i32 = 0xFFFF;
 
-pub const TOPICS: [&str; 11] = [
+pub const TOPICS: [&str; 12] = [
     "hello",
     "service",
     "device",
     "sources",
+    "scales",
     "fans",
     "sensors",
     "profiles",
@@ -46,6 +47,7 @@ pub struct Seen {
     pub(super) host_values: Vec<Option<i64>>,
     pub(super) fed_by: Vec<Option<String>>,
     scaling: Vec<SensorScaling>,
+    scales: Vec<Option<SpeedScale>>,
     units: Vec<Option<Unit>>,
     saved: Vec<Option<u64>>,
     profile_matches: bool,
@@ -90,12 +92,14 @@ impl Seen {
                     self.problem = None;
                 } else {
                     self.settings = None;
+                    self.scales.clear();
                     self.names = None;
                     self.status = None;
                     self.notice = None;
                 }
                 &[
                     "device",
+                    "scales",
                     "fans",
                     "sensors",
                     "profiles",
@@ -110,7 +114,17 @@ impl Seen {
             Event::Settings { report } => {
                 self.settings =
                     hex::decode(report).and_then(|bytes| Settings::from_report(&bytes).ok());
-                &["fans", "sensors", "profiles", "live"]
+                &["scales", "fans", "sensors", "profiles", "live"]
+            }
+            Event::SpeedScales { scales } => {
+                self.scales = Fan::all()
+                    .map(|fan| {
+                        scales
+                            .get(&format!("octo/fan{}/speed", fan.number()))
+                            .cloned()
+                    })
+                    .collect();
+                &["scales"]
             }
             Event::Names { report } => {
                 self.names = hex::decode(report).and_then(|bytes| Names::from_report(&bytes).ok());
@@ -237,6 +251,7 @@ impl Seen {
             "service" => json!({ "maintenance": self.maintenance }),
             "device" => self.device_view(),
             "sources" => self.sources_view(),
+            "scales" => self.scales_view(),
             "fans" => self.fans_view(),
             "sensors" => self.sensors_view(),
             "profiles" => self.profiles_view(),
@@ -368,6 +383,27 @@ impl Seen {
                 .map(|sensor| 5 + sensor.index() as i32),
         );
         sources
+    }
+
+    fn scales_view(&self) -> Value {
+        let Some(settings) = &self.settings else {
+            return Value::Null;
+        };
+        Value::Array(
+            Fan::all()
+                .map(|fan| {
+                    let Some(Some(scale)) = self.scales.get(fan.index()) else {
+                        return Value::Null;
+                    };
+                    json!({
+                        "key": scale.key,
+                        "automatic": scale.automatic,
+                        "top": scale.effective(settings.get(Setting::ChartMaximumSpeed(fan))),
+                        "peak": scale.peak,
+                    })
+                })
+                .collect(),
+        )
     }
 
     fn fans_view(&self) -> Value {

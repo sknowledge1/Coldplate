@@ -3,6 +3,27 @@ use coldplate_ipc::{HostSensorInfo, Unit, hex};
 use coldplate_proto::{aquaero, quadro};
 use ring::digest::{SHA256, digest};
 
+#[derive(Clone)]
+pub struct SpeedInput {
+    pub id: String,
+    pub key: String,
+    pub rpm: Option<u32>,
+}
+
+impl SpeedInput {
+    pub fn new(id: String, rpm: Option<u32>) -> Self {
+        Self {
+            key: id.clone(),
+            id,
+            rpm: rpm.filter(|rpm| (1..u32::from(u16::MAX)).contains(rpm)),
+        }
+    }
+}
+
+pub(crate) fn serial_id(serial: &str) -> String {
+    hex::encode(&digest(&SHA256, serial.as_bytes()).as_ref()[..8])
+}
+
 pub struct Source {
     pub name: String,
     pub prefix: String,
@@ -24,7 +45,7 @@ impl Source {
     }
 
     pub fn quadro(serial: &str) -> Self {
-        let id = hex::encode(&digest(&SHA256, serial.as_bytes()).as_ref()[..8]);
+        let id = serial_id(serial);
         Self::new(format!("quadro/{id}/"), &format!("QUADRO {}", &id[..6]))
     }
 
@@ -106,7 +127,7 @@ pub enum Slot {
 }
 
 impl Slot {
-    fn key(self) -> String {
+    pub(crate) fn key(self) -> String {
         match self {
             Self::Supply => "supply".into(),
             Self::Firmware => "firmware".into(),

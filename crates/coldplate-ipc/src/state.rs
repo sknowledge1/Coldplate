@@ -29,6 +29,17 @@ pub struct Stored {
     pub check_alarms: bool,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub read: BTreeMap<String, BTreeSet<String>>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub speed_scales: BTreeMap<String, SpeedHistory>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SpeedHistory {
+    pub manual: bool,
+    pub current: u32,
+    pub previous: u32,
+    pub samples: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,7 +118,7 @@ impl Recovery {
         match self {
             Self::Inaccessible => None,
             Self::Damaged { .. } => Some(tr(
-                "Keep a private copy and reset the service state? Coldplate keeps the last three damaged copies. You lose saved inputs, the chosen profile, the shutdown count and unanswered restart and alarm warnings. Guarded shutdowns can run again.",
+                "Keep a private copy and reset the service state? Coldplate keeps the last three damaged copies. You lose saved inputs, speed scale choices and peaks, the chosen profile, the shutdown count and unanswered restart and alarm warnings. Guarded shutdowns can run again.",
             )),
             Self::Alarms { enabled, .. } => {
                 let list = if enabled.is_empty() {
