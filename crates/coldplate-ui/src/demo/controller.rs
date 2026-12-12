@@ -2,8 +2,8 @@ use crate::firmware::{Gains, TargetController, on_curve};
 use coldplate_ipc::{Request, hex, i18n::tr};
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::quadro::{
-    CurvePoint, FACTORY_FLOW_PULSES, Fan, FanStatus, Setting, Settings, Status, Temperature,
-    TemperatureSensor,
+    CurvePoint, FACTORY_FLOW_PULSES, Fan, FanStatus, NameSlot, Names, Setting, Settings, Status,
+    Temperature, TemperatureSensor,
 };
 
 fn initial(index: u8) -> Settings {
@@ -56,11 +56,37 @@ fn initial(index: u8) -> Settings {
     settings
 }
 
+fn initial_names(index: u8) -> Names {
+    use coldplate_proto::quadro::{NAMES_REPORT_ID, NAMES_REPORT_LEN};
+    let mut report = [0; NAMES_REPORT_LEN];
+    report[0] = NAMES_REPORT_ID;
+    report[2] = 3;
+    seal_report(&mut report);
+    let mut names = Names::from_report(&report).expect("a sealed QUADRO names report");
+    for (slot, label) in [
+        (
+            NameSlot::Fan(Fan::new(0).expect("first fan")),
+            if index == 0 { "Front" } else { "Rear" },
+        ),
+        (
+            NameSlot::TemperatureSensor(TemperatureSensor::new(0).expect("first sensor")),
+            if index == 0 { "Water in" } else { "Water out" },
+        ),
+        (NameSlot::Flow, "Loop"),
+        (NameSlot::Strip, "Case"),
+    ] {
+        names.set(slot, label).expect("valid demo name");
+    }
+    names
+}
+
 pub(super) struct Quadro {
     pub serial: String,
     index: u8,
     read: Option<u32>,
     saved: Settings,
+    names: Names,
+    names_read: Option<u32>,
     targets: [TargetController; Fan::COUNT],
     running: [bool; Fan::COUNT],
 }
@@ -72,6 +98,8 @@ impl Quadro {
             index,
             read: None,
             saved: initial(index),
+            names: initial_names(index),
+            names_read: None,
             targets: Default::default(),
             running: [true; Fan::COUNT],
         }
@@ -79,6 +107,7 @@ impl Quadro {
 
     pub fn restart(&mut self) {
         self.read = None;
+        self.names_read = None;
         self.targets = Default::default();
         self.running.fill(true);
     }
@@ -96,11 +125,25 @@ impl Quadro {
                     "Read the QUADRO settings again before applying a change.",
                 ));
             }
+            self.names_read = None;
             let after = coldplate_ipc::quadro::checked(&self.saved, changes, *allow_low)?;
             self.saved = Settings::from_report(after.as_report()).map_err(|e| e.to_string())?;
         }
         self.read = Some(query);
         Ok(hex::encode(self.saved.as_report()))
+    }
+
+    pub fn answer_names(&mut self, query: u32, request: &Request) -> Result<String, String> {
+        if let Request::ApplyQuadroNames { read, changes, .. } = request {
+            if self.names_read.take() != Some(*read) {
+                return Err(tr("Read the QUADRO names again before applying a change."));
+            }
+            self.read = None;
+            let after = coldplate_ipc::quadro::renamed(&self.names, changes)?;
+            self.names = Names::from_report(after.as_report()).map_err(|e| e.to_string())?;
+        }
+        self.names_read = Some(query);
+        Ok(hex::encode(self.names.as_report()))
     }
 
     fn output(&mut self, fan: Fan, status: &Status) -> Option<i32> {

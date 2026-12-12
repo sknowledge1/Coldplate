@@ -5,47 +5,45 @@ use std::thread;
 use coldplate_device::hidraw::{self, Found};
 use coldplate_device::quadro::{Quadro, SAVE_DELAY};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::quadro::{Settings, Status, USB_PRODUCT_ID, USB_VENDOR_ID};
+use coldplate_proto::quadro::{Status, USB_PRODUCT_ID, USB_VENDOR_ID};
+
+use super::Report;
 
 pub(super) fn changed() -> String {
-    tr(
-        "The QUADRO, its profile or its settings changed. Read the settings again and review the change.",
-    )
+    tr("The QUADRO, its profile, settings or names changed. Read it again and review the change.")
 }
 
 pub(super) fn uncertain() -> String {
-    tr(
-        "The QUADRO may have changed. The save is unconfirmed. Read the settings again before making another change.",
-    )
+    tr("The save is unconfirmed. Read the QUADRO again before making another change.")
 }
 
 trait Port {
     fn check(&mut self) -> Result<(), String>;
-    fn read(&self) -> Result<Settings, String>;
-    fn keep(&mut self, settings: &Settings) -> Result<(), String>;
-    fn write_and_check(&mut self, settings: &Settings) -> Result<(), String>;
+    fn read(&self, like: &Report) -> Result<Report, String>;
+    fn keep(&mut self, settings: &Report) -> Result<(), String>;
+    fn write_and_check(&mut self, settings: &Report) -> Result<(), String>;
     fn wait(&self);
     fn save(&mut self) -> Result<(), String>;
 }
 
-fn apply(port: &mut impl Port, before: &Settings, after: Settings) -> Result<Settings, String> {
+fn apply(port: &mut impl Port, before: &Report, after: Report) -> Result<Report, String> {
     port.check()?;
-    if port.read()? != *before {
+    if port.read(before)? != *before {
         return Err(changed());
     }
     port.keep(before)?;
     port.check()?;
-    if port.read()? != *before {
+    if port.read(before)? != *before {
         return Err(changed());
     }
     port.write_and_check(&after)?;
     port.wait();
     port.check().map_err(|_| uncertain())?;
-    if port.read().map_err(|_| uncertain())? != after {
+    if port.read(&after).map_err(|_| uncertain())? != after {
         return Err(uncertain());
     }
     port.save()?;
-    if port.read().map_err(|_| uncertain())? != after {
+    if port.read(&after).map_err(|_| uncertain())? != after {
         return Err(uncertain());
     }
     Ok(after)
@@ -88,28 +86,44 @@ impl Port for Hardware {
         self.current()
     }
 
-    fn read(&self) -> Result<Settings, String> {
-        self.device.read_settings().map_err(|e| e.to_string())
+    fn read(&self, like: &Report) -> Result<Report, String> {
+        match like {
+            Report::Settings(_) => self.device.read_settings().map(Report::Settings),
+            Report::Names(_) => self.device.read_names().map(Report::Names),
+        }
+        .map_err(|e| e.to_string())
     }
 
-    fn keep(&mut self, settings: &Settings) -> Result<(), String> {
+    fn keep(&mut self, report: &Report) -> Result<(), String> {
         let target = coldplate_ipc::quadro::Target::from_status(&self.expected);
-        let backup = target.backup(settings)?;
-        crate::profiles::keep_found(&self.folder, &target.folder(), settings.as_report())
-            .and_then(|_| crate::profiles::write_whole(&target.last_copy(&self.folder), &backup))
-            .map_err(|e| {
-                trf(
-                    "Could not keep the original QUADRO settings. Nothing was written. {0}",
-                    &[&e],
-                )
-            })
+        match report {
+            Report::Settings(settings) => {
+                let backup = target.backup(settings)?;
+                crate::profiles::keep_found(&self.folder, &target.folder(), settings.as_report())
+                    .and_then(|_| {
+                        crate::profiles::write_whole(&target.last_copy(&self.folder), &backup)
+                    })
+            }
+            Report::Names(names) => {
+                crate::profiles::keep_names(&self.folder, &target.folder(), names.as_report())
+                    .map(|_| ())
+            }
+        }
+        .map_err(|e| {
+            trf(
+                "Could not keep the original QUADRO data. Nothing was written. {0}",
+                &[&e],
+            )
+        })
     }
 
-    fn write_and_check(&mut self, settings: &Settings) -> Result<(), String> {
+    fn write_and_check(&mut self, report: &Report) -> Result<(), String> {
         self.current()?;
-        self.device
-            .write_settings(settings)
-            .map_err(|e| format!("{} {e}", uncertain()))
+        match report {
+            Report::Settings(s) => self.device.write_settings(s),
+            Report::Names(n) => self.device.write_names(n),
+        }
+        .map_err(|e| format!("{} {e}", uncertain()))
     }
 
     fn wait(&self) {
@@ -129,9 +143,9 @@ pub(super) fn run(
     expected: Status,
     connection: Weak<()>,
     folder: PathBuf,
-    before: Settings,
-    after: Settings,
-) -> Result<Settings, String> {
+    before: Report,
+    after: Report,
+) -> Result<Report, String> {
     let node = found.node.as_ref().ok_or_else(changed)?;
     let device = Quadro::open_read_write(node)
         .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))?;
@@ -149,7 +163,10 @@ pub(super) fn run(
 mod tests {
     use super::*;
     use coldplate_proto::checksum::seal_report;
-    use coldplate_proto::quadro::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting};
+    use coldplate_proto::quadro::{
+        NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting,
+        Settings,
+    };
 
     #[derive(PartialEq, Clone, Copy)]
     enum Failure {
@@ -162,8 +179,8 @@ mod tests {
     }
 
     struct StandIn {
-        live: Settings,
-        kept: Option<Settings>,
+        live: Report,
+        kept: Option<Report>,
         writes: usize,
         saves: usize,
         failure: Failure,
@@ -176,7 +193,7 @@ mod tests {
             bytes[2] = 3;
             seal_report(&mut bytes);
             Self {
-                live: Settings::from_report(&bytes).unwrap(),
+                live: Report::Settings(Settings::from_report(&bytes).unwrap()),
                 kept: None,
                 writes: 0,
                 saves: 0,
@@ -196,17 +213,17 @@ mod tests {
             }
             Ok(())
         }
-        fn read(&self) -> Result<Settings, String> {
+        fn read(&self, _: &Report) -> Result<Report, String> {
             Ok(self.live.clone())
         }
-        fn keep(&mut self, settings: &Settings) -> Result<(), String> {
+        fn keep(&mut self, settings: &Report) -> Result<(), String> {
             if self.failure == Failure::Backup {
                 return Err(changed());
             }
             self.kept = Some(settings.clone());
             Ok(())
         }
-        fn write_and_check(&mut self, settings: &Settings) -> Result<(), String> {
+        fn write_and_check(&mut self, settings: &Report) -> Result<(), String> {
             assert_eq!(self.kept.as_ref(), Some(&self.live));
             self.writes += 1;
             self.live = settings.clone();
@@ -226,6 +243,54 @@ mod tests {
     }
 
     #[test]
+    fn a_name_change_keeps_the_original_names_and_saves_only_verified_bytes() {
+        let mut bytes = [0; NAMES_REPORT_LEN];
+        bytes[0] = NAMES_REPORT_ID;
+        bytes[2] = 3;
+        bytes[110] = 0xa5;
+        seal_report(&mut bytes);
+        let before = Report::Names(Names::from_report(&bytes).unwrap());
+        let after = before
+            .edit(&coldplate_ipc::Request::ApplyQuadroNames {
+                serial: "demo".into(),
+                read: 4,
+                query: 5,
+                changes: vec![coldplate_ipc::quadro::NameChange {
+                    slot: "fan1".into(),
+                    name: "Front".into(),
+                }],
+            })
+            .unwrap();
+        bytes[3..8].copy_from_slice(b"Front");
+        seal_report(&mut bytes);
+        assert_eq!(after.bytes(), bytes);
+        for failure in [
+            Failure::None,
+            Failure::Backup,
+            Failure::ReadBack,
+            Failure::Restart,
+            Failure::Interference,
+            Failure::Save,
+        ] {
+            let mut port = StandIn::new(failure);
+            port.live = before.clone();
+            assert!(apply(&mut port, &after, before.clone()).is_err());
+            assert_eq!(port.writes, 0);
+            let result = apply(&mut port, &before, after.clone());
+            assert_eq!(port.writes, usize::from(failure != Failure::Backup));
+            assert_eq!(
+                port.saves,
+                usize::from(matches!(failure, Failure::None | Failure::Save))
+            );
+            assert_eq!(result.is_ok(), failure == Failure::None);
+            if result.is_ok() {
+                assert_eq!(port.kept, Some(before.clone()));
+                assert_eq!(port.live, after);
+            }
+        }
+    }
+
+    #[test]
     fn a_newer_report_or_a_failed_backup_stops_a_write_and_only_the_reviewed_report_is_saved() {
         for (failure, writes, saves, success) in [
             (Failure::None, 1, 1, true),
@@ -237,13 +302,16 @@ mod tests {
         ] {
             let mut port = StandIn::new(failure);
             let before = port.live.clone();
-            let mut after = before.clone();
+            let Report::Settings(mut after) = before.clone() else {
+                unreachable!()
+            };
             after
                 .set(
                     Setting::PowerPreset(coldplate_proto::quadro::Fan::new(0).unwrap()),
                     5600,
                 )
                 .unwrap();
+            let after = Report::Settings(after);
             assert!(apply(&mut port, &after, before.clone()).is_err());
             assert_eq!((port.writes, port.saves), (0, 0));
             let result = apply(&mut port, &before, after.clone());

@@ -1527,7 +1527,10 @@ impl Service {
                 }
                 if matches!(
                     request,
-                    Request::ReadQuadroSettings { .. } | Request::ApplyQuadroSettings { .. }
+                    Request::ReadQuadroSettings { .. }
+                        | Request::ApplyQuadroSettings { .. }
+                        | Request::ReadQuadroNames { .. }
+                        | Request::ApplyQuadroNames { .. }
                 ) {
                     let result = if self.session.monitor().quadro {
                         self.quadros

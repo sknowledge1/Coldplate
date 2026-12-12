@@ -1,3 +1,5 @@
+mod names;
+
 use std::collections::HashMap;
 
 use coldplate_engine::readings::Source;
@@ -5,8 +7,8 @@ use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::quadro::{Target, changes, preview};
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::quadro::{
-    Coolant, CurvePoint, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, FlowSensorType, Setting,
-    Settings, TemperatureSensor,
+    Coolant, CurvePoint, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, FlowSensorType, Names,
+    Setting, Settings, TemperatureSensor,
 };
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
@@ -15,9 +17,14 @@ use crate::{
     App, ChartData, DeviceView, FanConfig, FanSetup, OtherDevice, PlotPoint, SensorSetup, chart,
 };
 
-struct Edit {
-    before: Settings,
-    after: Settings,
+struct Edit<T = Settings> {
+    before: T,
+    after: T,
+}
+
+enum Pending {
+    Settings(Edit),
+    Names(Edit<Names>),
 }
 
 #[derive(Default)]
@@ -26,7 +33,9 @@ pub(super) struct Read {
     target: Option<Target>,
     view: Option<DeviceView>,
     edit: Option<Edit>,
-    pending: HashMap<u32, (Target, Edit)>,
+    pending: HashMap<u32, (Target, Pending)>,
+    names: Option<Names>,
+    previous_names: HashMap<Target, Edit<Names>>,
     undo: HashMap<Target, Edit>,
 }
 
@@ -41,7 +50,7 @@ impl Read {
             .map(|(_, (target, _))| Source::quadro(&target.serial).name)
             .collect();
         Some(trf(
-            "Lost the connection while saving changes to {0}. Read the settings again and check the live outputs.",
+            "Lost the connection while saving changes to {0}. Read the controller again and check the live outputs.",
             &[&devices.join(", ")],
         ))
     }
@@ -125,6 +134,9 @@ impl Controller {
             let app = window.global::<App>();
             self.quadro.edit = None;
             self.quadro.view = None;
+            self.quadro.names = None;
+            app.set_channel_names(ModelRc::default());
+            app.set_channel_error("".into());
             app.set_fan_setups(ModelRc::default());
             app.set_sensor_setup(SensorSetup::default());
             app.set_setup_file("".into());
@@ -180,8 +192,7 @@ impl Controller {
             label.push_str(&note);
         }
         app.set_setup_device(label.into());
-        let choices: Vec<SharedString> = (0..=21).map(|n| source(n).into()).collect();
-        app.set_setup_sources(choices.as_slice().into());
+        self.set_channel_labels(app);
         let busy = self
             .quadro
             .pending
@@ -196,13 +207,29 @@ impl Controller {
         let query = self.quadro.query;
         app.set_setup_session(query as i32);
         app.set_reading_setup(true);
-        self.send(
-            Request::ReadQuadroSettings {
-                serial: device.serial.to_string(),
-                query,
-            },
-            Awaiting::Quadro(query),
-        );
+        if app.get_can_name_quadro() && view != Some(DeviceView::Details) {
+            self.send(
+                Request::ReadQuadroNames {
+                    serial: device.serial.to_string(),
+                    query,
+                },
+                Awaiting::QuadroNames(query),
+            );
+        } else if view == Some(DeviceView::Names) {
+            app.set_reading_setup(false);
+            app.set_setup_problem(
+                tr("Update the Coldplate service to read and change QUADRO names.").into(),
+            );
+        }
+        if view != Some(DeviceView::Names) {
+            self.send(
+                Request::ReadQuadroSettings {
+                    serial: device.serial.to_string(),
+                    query,
+                },
+                Awaiting::Quadro(query),
+            );
+        }
     }
 
     pub(super) fn read_quadro(&mut self) {
@@ -230,6 +257,10 @@ impl Controller {
         if let Some(window) = self.window.upgrade() {
             let app = window.global::<App>();
             self.quadro.edit = None;
+            if self.quadro.view == Some(DeviceView::Names) {
+                self.quadro.names = None;
+                app.set_channel_names(ModelRc::default());
+            }
             app.set_reading_setup(false);
             app.set_saving_setup(false);
             app.set_fan_setups(ModelRc::default());
@@ -245,11 +276,14 @@ impl Controller {
     ) {
         let pending = self.quadro.pending.get(&query);
         let target = match pending {
-            Some((target, _)) => Some(target),
-            None if query == self.quadro.query && self.quadro.edit.is_none() => {
+            Some((target, Pending::Settings(_))) => Some(target),
+            None if self.quadro.view != Some(DeviceView::Names)
+                && query == self.quadro.query
+                && self.quadro.edit.is_none() =>
+            {
                 self.quadro.target.as_ref()
             }
-            None => None,
+            _ => None,
         };
         let Some(target) = target.filter(|t| t.serial == serial).cloned() else {
             return;
@@ -263,7 +297,7 @@ impl Controller {
             Err(problem) => return self.quadro_failed(query, problem),
             Ok(settings) => settings,
         };
-        if pending.is_some_and(|(_, e)| e.after != settings) {
+        if matches!(pending, Some((_, Pending::Settings(e))) if e.after != settings) {
             return self.quadro_failed(
                 query,
                 tr("The QUADRO read-back differs from the settings you approved. Read the settings again."),
@@ -271,10 +305,12 @@ impl Controller {
         }
         let saved = self.quadro.pending.remove(&query);
         let written = saved.is_some();
-        if let Some((device, edit)) = saved {
+        if let Some((device, Pending::Settings(edit))) = saved {
             self.quadro.undo.insert(device, edit);
         }
-        if self.quadro.target.as_ref() != Some(&target) {
+        if self.quadro.target.as_ref() != Some(&target)
+            || self.quadro.view == Some(DeviceView::Names)
+        {
             if self
                 .quadro
                 .target
@@ -481,6 +517,9 @@ impl Controller {
     }
 
     pub(super) fn restore_setup(&mut self, undo: bool) {
+        if self.quadro.view == Some(DeviceView::Names) {
+            return self.restore_names(undo);
+        }
         let (Some(window), Some(edit), Some(target)) = (
             self.window.upgrade(),
             &mut self.quadro.edit,
@@ -505,6 +544,9 @@ impl Controller {
     }
 
     pub(super) fn apply_setup(&mut self, allow_low: bool) {
+        if self.quadro.view == Some(DeviceView::Names) {
+            return self.apply_names();
+        }
         let (Some(window), Some(target), Some(edit)) = (
             self.window.upgrade(),
             &self.quadro.target,
@@ -538,12 +580,34 @@ impl Controller {
         let Some(edit) = self.quadro.edit.take() else {
             return;
         };
+        self.queue_setup(
+            query,
+            target.clone(),
+            Pending::Settings(edit),
+            request,
+            &app,
+        );
+    }
+
+    fn queue_setup(
+        &mut self,
+        query: u32,
+        target: Target,
+        edit: Pending,
+        request: Request,
+        app: &App,
+    ) {
         self.quadro.query = query;
-        self.quadro.pending.insert(query, (target.clone(), edit));
+        self.quadro.pending.insert(query, (target, edit));
         app.set_saving_setup(true);
         app.set_setup_review("".into());
         app.set_can_restore_setup(false);
-        self.send(request, Awaiting::Quadro(query));
+        let awaiting = if matches!(request, Request::ApplyQuadroNames { .. }) {
+            Awaiting::QuadroNames(query)
+        } else {
+            Awaiting::Quadro(query)
+        };
+        self.send(request, awaiting);
     }
 }
 

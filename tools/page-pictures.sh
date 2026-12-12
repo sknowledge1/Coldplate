@@ -37,6 +37,7 @@ for page in $pages; do
     args=(--page "$page")
     case "$page" in
         service) args+=(--size 1500x3900 --zoom 90) ;;
+        names) args+=(--other 3 --demo-quadros 2) ;;
         aquaero) args=(--page other-device --other 2) ;;
         quadro) args=(--page other-device --other 3 --demo-quadros 2) ;;
         quadro-curve) args=(--page fans --other 3 --demo-quadros 2 --fan 2) ;;

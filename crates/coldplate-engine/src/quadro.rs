@@ -11,7 +11,7 @@ use coldplate_device::quadro::Monitor;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, HostSensorInfo, Request, hex};
 use coldplate_proto::quadro::{
-    Fan, STATUS_REPORT_ID, Settings, Status, TemperatureSensor, USB_PRODUCT_ID,
+    Fan, Names, STATUS_REPORT_ID, Settings, Status, TemperatureSensor, USB_PRODUCT_ID,
 };
 use coldplate_proto::versions::{self, Look};
 
@@ -60,6 +60,74 @@ pub fn off() -> String {
     tr("To read this device, switch on QUADRO over USB on the Service page.")
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Kind {
+    Settings,
+    Names,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+enum Report {
+    Settings(Settings),
+    Names(Names),
+}
+
+impl Report {
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Settings(s) => s.as_report(),
+            Self::Names(n) => n.as_report(),
+        }
+    }
+
+    fn edit(&self, request: &Request) -> Result<Self, String> {
+        match (self, request) {
+            (
+                Self::Settings(s),
+                Request::ApplyQuadroSettings {
+                    changes, allow_low, ..
+                },
+            ) => coldplate_ipc::quadro::checked(s, changes, *allow_low).map(Self::Settings),
+            (Self::Names(n), Request::ApplyQuadroNames { changes, .. }) => {
+                coldplate_ipc::quadro::renamed(n, changes).map(Self::Names)
+            }
+            _ => Err(write::changed()),
+        }
+    }
+}
+
+impl Kind {
+    fn reply(self, serial: &str, query: u32, report: Result<String, String>) -> Event {
+        let serial = serial.to_owned();
+        match self {
+            Self::Settings => Event::QuadroSettings {
+                serial,
+                query,
+                report,
+            },
+            Self::Names => Event::QuadroNames {
+                serial,
+                query,
+                report,
+            },
+        }
+    }
+
+    fn read(self, hid: Arc<Monitor>) -> Result<JoinHandle<Result<Report, String>>, String> {
+        crate::threads::spawn("QUADRO read", move || match self {
+            Self::Settings => hid.settings().map(Report::Settings).map_err(|error| {
+                // i18n: {0} is the system or report error
+                trf("Cannot read the QUADRO settings: {0}", &[&error])
+            }),
+            Self::Names => hid.names().map(Report::Names).map_err(|error| {
+                // i18n: {0} is the system or report error
+                trf("Cannot read the QUADRO names: {0}", &[&error])
+            }),
+        })
+        .map_err(|error| crate::threads::problem(&error))
+    }
+}
+
 struct Reader {
     found: Found,
     hid: Option<Arc<Monitor>>,
@@ -68,7 +136,7 @@ struct Reader {
     problem: String,
     listed: bool,
     connection: Arc<()>,
-    reviews: BTreeMap<u64, (u32, Settings)>,
+    reviews: BTreeMap<(u64, Kind), (u32, Report)>,
 }
 
 impl Reader {
@@ -167,7 +235,9 @@ impl Reader {
 struct Job {
     connection: Weak<()>,
     writing: bool,
-    worker: JoinHandle<Result<Settings, String>>,
+    kind: Kind,
+    worker: JoinHandle<Result<Report, String>>,
+    waiting: BTreeMap<u64, u32>,
     clients: BTreeMap<u64, u32>,
 }
 
@@ -252,9 +322,21 @@ impl Watch {
         client: u64,
         folder: &Path,
     ) -> Result<(), String> {
-        let (serial, query) = match request {
-            Request::ReadQuadroSettings { serial, query }
-            | Request::ApplyQuadroSettings { serial, query, .. } => (serial, *query),
+        let (serial, query, kind, read) = match request {
+            Request::ReadQuadroSettings { serial, query } => (serial, *query, Kind::Settings, None),
+            Request::ReadQuadroNames { serial, query } => (serial, *query, Kind::Names, None),
+            Request::ApplyQuadroSettings {
+                serial,
+                query,
+                read,
+                ..
+            } => (serial, *query, Kind::Settings, Some(*read)),
+            Request::ApplyQuadroNames {
+                serial,
+                query,
+                read,
+                ..
+            } => (serial, *query, Kind::Names, Some(*read)),
             _ => return Err(write::changed()),
         };
         let Some(reader) = self
@@ -266,30 +348,28 @@ impl Watch {
         };
         let status = reader.status.as_ref().ok_or_else(write::changed)?;
         let connection = Arc::downgrade(&reader.connection);
-        let writing = matches!(request, Request::ApplyQuadroSettings { .. });
+        let writing = read.is_some();
         if let Some(job) = self.jobs.get_mut(serial) {
             if job.writing || writing || !job.connection.ptr_eq(&connection) {
                 return Err(tr(
-                    "This QUADRO is busy. Wait for it to finish and read its settings again.",
+                    "This QUADRO is busy. Wait for it to finish and read it again.",
                 ));
             }
-            job.clients.insert(client, query);
-            reader.reviews.remove(&client);
+            let clients = if kind == job.kind {
+                &mut job.clients
+            } else {
+                &mut job.waiting
+            };
+            clients.insert(client, query);
+            reader.reviews.remove(&(client, kind));
             return Ok(());
         }
-        let worker = if let Request::ApplyQuadroSettings {
-            read,
-            changes,
-            allow_low,
-            ..
-        } = request
-        {
-            let (_, before) = reader
-                .reviews
-                .remove(&client)
-                .filter(|(q, _)| q == read)
+        let review = reader.reviews.remove(&(client, kind));
+        let worker = if let Some(read) = read {
+            let (_, before) = review
+                .filter(|(q, _)| *q == read)
                 .ok_or_else(write::changed)?;
-            let after = coldplate_ipc::quadro::checked(&before, changes, *allow_low)?;
+            let after = before.edit(request)?;
             let found = reader.found.clone();
             let expected = status.clone();
             let connection = connection.clone();
@@ -298,22 +378,17 @@ impl Watch {
             crate::threads::spawn("QUADRO write", move || {
                 write::run(found, expected, connection, folder, before, after)
             })
+            .map_err(|error| crate::threads::problem(&error))?
         } else {
-            reader.reviews.remove(&client);
-            let hid = reader.hid.clone().ok_or_else(write::changed)?;
-            crate::threads::spawn("QUADRO settings", move || {
-                hid.settings().map_err(|error| {
-                    // i18n: {0} is the system or report error
-                    trf("Cannot read the QUADRO settings: {0}", &[&error])
-                })
-            })
-        }
-        .map_err(|error| crate::threads::problem(&error))?;
+            kind.read(reader.hid.clone().ok_or_else(write::changed)?)?
+        };
         self.jobs.insert(
             serial.to_owned(),
             Job {
                 connection,
                 writing,
+                kind,
+                waiting: BTreeMap::new(),
                 worker,
                 clients: BTreeMap::from([(client, query)]),
             },
@@ -324,9 +399,10 @@ impl Watch {
     pub fn left(&mut self, client: u64) {
         for job in self.jobs.values_mut() {
             job.clients.remove(&client);
+            job.waiting.remove(&client);
         }
         for reader in self.readers.values_mut() {
-            reader.reviews.remove(&client);
+            reader.reviews.retain(|(id, _), _| *id != client);
         }
     }
 
@@ -341,6 +417,7 @@ impl Watch {
 
     pub fn settings_answers(&mut self) -> Vec<(u64, Event)> {
         let mut answers = Vec::new();
+        let mut queued = Vec::new();
         for (serial, job) in self.jobs.extract_if(.., |_, job| job.worker.is_finished()) {
             let failed = || {
                 if job.writing {
@@ -359,22 +436,47 @@ impl Watch {
             };
             let report = result
                 .as_ref()
-                .map(|s| hex::encode(s.as_report()))
+                .map(|s| hex::encode(s.bytes()))
                 .map_err(Clone::clone);
             for (client, query) in job.clients {
-                if let (Some(reader), Ok(settings)) = (&mut reader, &result) {
-                    reader.reviews.insert(client, (query, settings.clone()));
+                if let (Some(reader), Ok(data)) = (&mut reader, &result) {
+                    reader
+                        .reviews
+                        .insert((client, job.kind), (query, data.clone()));
                 }
-                answers.push((
-                    client,
-                    Event::QuadroSettings {
-                        serial: serial.clone(),
-                        query,
-                        report: report.clone(),
+                answers.push((client, job.kind.reply(&serial, query, report.clone())));
+            }
+            if job.waiting.is_empty() {
+                continue;
+            }
+            let kind = match job.kind {
+                Kind::Settings => Kind::Names,
+                Kind::Names => Kind::Settings,
+            };
+            match reader
+                .and_then(|r| r.hid.clone())
+                .ok_or_else(write::changed)
+                .and_then(|hid| kind.read(hid))
+            {
+                Ok(worker) => queued.push((
+                    serial,
+                    Job {
+                        connection: job.connection,
+                        kind,
+                        worker,
+                        writing: false,
+                        clients: job.waiting,
+                        waiting: BTreeMap::new(),
                     },
-                ));
+                )),
+                Err(e) => {
+                    for (client, query) in job.waiting {
+                        answers.push((client, kind.reply(&serial, query, Err(e.clone()))));
+                    }
+                }
             }
         }
+        self.jobs.extend(queued);
         answers
     }
 

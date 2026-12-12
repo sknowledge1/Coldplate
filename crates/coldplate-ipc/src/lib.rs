@@ -46,6 +46,16 @@ pub enum Request {
         serial: String,
         query: u32,
     },
+    ReadQuadroNames {
+        serial: String,
+        query: u32,
+    },
+    ApplyQuadroNames {
+        serial: String,
+        read: u32,
+        query: u32,
+        changes: Vec<quadro::NameChange>,
+    },
     ApplyQuadroSettings {
         serial: String,
         read: u32,
@@ -262,7 +272,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 9;
+pub const PROTOCOL: u32 = 10;
+pub const QUADRO_NAMES_SINCE: u32 = 10;
 pub const QUADRO_EDITS_SINCE: u32 = 9;
 pub const QUADRO_SETTINGS_SINCE: u32 = 8;
 pub const HOME_CONTROL_SINCE: u32 = 7;
@@ -374,6 +385,11 @@ pub enum Event {
         devices: Vec<SeenDevice>,
     },
     QuadroSettings {
+        serial: String,
+        query: u32,
+        report: Result<String, String>,
+    },
+    QuadroNames {
         serial: String,
         query: u32,
         report: Result<String, String>,

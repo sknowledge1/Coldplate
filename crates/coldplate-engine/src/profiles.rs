@@ -101,7 +101,19 @@ pub fn keep_baseline(
 }
 
 pub fn keep_found(found: &Path, serial: &str, settings: &[u8]) -> io::Result<Option<PathBuf>> {
-    const KIND: &str = "-feature-03.bin";
+    keep_report(found, serial, "-feature-03.bin", settings)
+}
+
+pub(crate) fn keep_names(found: &Path, serial: &str, names: &[u8]) -> io::Result<Option<PathBuf>> {
+    keep_report(found, serial, "-feature-08.bin", names)
+}
+
+fn keep_report(
+    found: &Path,
+    serial: &str,
+    kind: &str,
+    settings: &[u8],
+) -> io::Result<Option<PathBuf>> {
     let dir = found.join(serial);
     fs::create_dir_all(&dir)?;
     let mut older: Vec<PathBuf> = fs::read_dir(&dir)?
@@ -110,7 +122,7 @@ pub fn keep_found(found: &Path, serial: &str, settings: &[u8]) -> io::Result<Opt
         .filter(|path| {
             path.file_name()
                 .and_then(|name| name.to_str())
-                .is_some_and(|name| name.ends_with(KIND))
+                .is_some_and(|name| name.ends_with(kind))
         })
         .collect();
     older.sort();
@@ -120,7 +132,7 @@ pub fn keep_found(found: &Path, serial: &str, settings: &[u8]) -> io::Result<Opt
         return Ok(None);
     }
     let time = chrono::Utc::now().format("%Y-%m-%dT%H-%M-%S%.3fZ");
-    let path = dir.join(format!("{time}{KIND}"));
+    let path = dir.join(format!("{time}{kind}"));
     write_whole(&path, settings)?;
     let surplus = older.len().saturating_sub(FOUND_KEPT - 1);
     for old in &older[..surplus] {
