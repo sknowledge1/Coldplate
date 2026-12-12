@@ -419,9 +419,11 @@ controller would read 45 W as 0.45 °C. Once its last value runs out, the
 fan gets its fallback power.
 
 **Profiles.** All four are filled from the device when it is first met, so
-a switch always puts defined settings on it. Choosing the profile the
-device reports as active writes nothing; the window goes on showing what
-the device holds.
+a switch always puts defined settings on it. Coldplate's own changes,
+imports too, go into the active profile while the device holds it, so a
+restart is compared with the last change. Choosing the profile the device
+reports as active writes nothing; the window goes on showing what the
+device holds.
 
 | Switch | Sends |
 |---|---|

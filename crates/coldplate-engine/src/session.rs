@@ -8079,6 +8079,109 @@ mod tests {
         assert_eq!(f.port.settings, older);
     }
 
+    fn stored(f: &Fixture, profile: u8) -> Settings {
+        let device = f.session.device.as_ref().unwrap();
+        Settings::from_report(&device.profiles.load(profile).unwrap().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_change_not_saved_by_hand_comes_back_when_the_device_starts_with_older_settings() {
+        let mut f = fixture();
+        let first = f.port.settings.clone();
+        handle(
+            &mut f,
+            Request::SetName {
+                slot: "fan7".into(),
+                name: "Pump".into(),
+            },
+        );
+        handle(&mut f, set("fan7.mode", 0));
+        handle(&mut f, set("fan7.power", 3000));
+        assert_eq!(stored(&f, 1), f.port.settings);
+        sample_report(&mut f, 1, &before_restart());
+        sample_report(&mut f, 2, &later(&before_restart(), 1, None));
+
+        f.port.settings = first;
+        let events = sample_change(&mut f, 3, &after_restart());
+        let notice = notice_in(&events).flatten().expect("the user is asked");
+        assert_eq!(notice.profile, 1);
+        assert_eq!(
+            notice.pumps,
+            [coldplate_ipc::PumpFloor {
+                fan: 7,
+                lowest: 0,
+                kept: 3000,
+            }]
+        );
+        let outcome = handle(
+            &mut f,
+            Request::SwitchProfile {
+                profile: 1,
+                alarm_now: false,
+            },
+        );
+        assert_eq!(outcome.reply, [Event::Done]);
+        assert_eq!(f.port.settings.get(Setting::PowerPreset(pump())), 3000);
+    }
+
+    #[test]
+    fn a_change_goes_into_the_active_profile_only_while_the_device_holds_it() {
+        let mut f = fixture();
+        let fan8 = Setting::PowerPreset(Fan::from_number(8).unwrap());
+        sample_report(&mut f, 1, &before_restart());
+        handle(&mut f, set("fan8.power", 500));
+        let in_2 = stored(&f, 2);
+        assert_eq!(stored(&f, 1).get(fan8), 500);
+        assert_eq!(in_2.get(fan8), 0);
+
+        handle(&mut f, set("profile", 3));
+        assert_eq!(stored(&f, 1).get(fan8), 500);
+        assert_eq!(stored(&f, 3).get(fan8), 0);
+        handle(&mut f, set("fan8.power", 600));
+        assert_eq!(
+            stored(&f, 3).get(fan8),
+            0,
+            "profile 3 was not on the device"
+        );
+
+        handle(
+            &mut f,
+            Request::SwitchProfile {
+                profile: 2,
+                alarm_now: false,
+            },
+        );
+        assert_eq!(stored(&f, 2), in_2);
+        let mut theirs = f.port.settings.clone();
+        theirs.set(Setting::PowerPreset(pump()), 2000).unwrap();
+        f.port.settings = theirs.clone();
+        sample_change(
+            &mut f,
+            2,
+            &later(&before_restart(), 2, Some(theirs.checksum())),
+        );
+        handle(&mut f, set("fan8.power", 700));
+        assert_eq!(fan8_power(&f.port), 700);
+        assert_eq!(stored(&f, 2), in_2, "settings from elsewhere stay out");
+    }
+
+    #[test]
+    fn an_import_goes_into_the_active_profile_and_a_forgotten_alarm_stays_on_in_it() {
+        let mut f = fan8_alarm_raised_earlier();
+        let (settings, names) = backup(&f);
+        let request = import(&f, &settings, Some(&names));
+        assert_eq!(handle(&mut f, request).reply, [Event::Done]);
+        assert_eq!(stored(&f, 1), settings);
+
+        let start = f.start;
+        forget_fan8(&mut f, false, start);
+        assert_eq!(alarm_flags(&f.port), [0x00, 0x00]);
+        assert_eq!(stored(&f, 1), settings);
+        handle(&mut f, set("fan8.power", 900));
+        assert_eq!(alarm_flags(&f.port), [0x00, 0x80]);
+        assert_eq!(stored(&f, 1), f.port.settings);
+    }
+
     #[test]
     fn a_profile_put_back_is_written_even_when_it_acts_on_the_signal_output_at_once() {
         let mut f = fixture();

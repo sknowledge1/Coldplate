@@ -238,11 +238,16 @@ impl Session {
             return Outcome::done(Vec::new());
         }
         if write {
+            let kept = Self::kept_profile(device, &wanted.settings);
             if let Err(error) = Self::write_settings(device, port, wanted.settings) {
                 return self.transfer_failed(port, before, error);
             }
             device.save_at = Some(now + SAVE_DELAY);
+            self.keep_in_profile(kept);
         }
+        let Some(device) = self.device.as_mut() else {
+            return Outcome::failed(stale());
+        };
         if rename {
             if let Err(error) = port.write_names(&wanted.names) {
                 return self.transfer_failed(port, before, error.to_string());

@@ -1486,6 +1486,12 @@ msgstr ""
 msgid "Changes stay in effect until the value is changed again."
 msgstr ""
 
+#. below the buttons that choose one of the device's four profiles
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/profiles-page.slint
+msgid "Changes to the device's settings are also stored in the active profile."
+msgstr ""
+
 #. one button: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/props.slint
@@ -8727,7 +8733,7 @@ msgstr ""
 #. {} is the number of a profile, 1 to 4
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/profiles-page.slint
-msgid "The device's settings differ from what is stored as profile {}. Switching to another profile discards the difference unless it is saved into a profile first."
+msgid "The device's settings differ from what is stored as profile {}, so changes are not stored in it. Switching to another profile discards the difference unless it is saved into a profile first."
 msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
