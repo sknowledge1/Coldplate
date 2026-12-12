@@ -46,6 +46,7 @@ pub(super) struct Read {
 
 impl Read {
     pub(super) fn disconnected(&mut self) -> Option<String> {
+        self.feeds.clear();
         if self.pending.is_empty() {
             return None;
         }
@@ -157,6 +158,8 @@ impl Controller {
             app.set_light_controls(ModelRc::default());
             app.set_only_lighting(false);
             app.set_quadro_feed(Default::default());
+            app.set_fan_inputs(ModelRc::default());
+            app.set_review_outputs(ModelRc::default());
             self.quadro.view = None;
             self.quadro.names = None;
             app.set_channel_names(ModelRc::default());
@@ -291,6 +294,7 @@ impl Controller {
             app.set_reading_setup(false);
             app.set_saving_setup(false);
             app.set_fan_setups(ModelRc::default());
+            app.set_fan_inputs(ModelRc::default());
             app.set_setup_problem(message.into());
         }
     }
@@ -385,6 +389,7 @@ impl Controller {
         app.set_saved_setup(false);
         app.set_setup_error("".into());
         app.set_low_setup(false);
+        let mut outputs = Vec::new();
         let list = edit.before.differences(&edit.after);
         app.set_only_lighting(!list.is_empty() && list.iter().all(|d| d.setting.is_lighting()));
         let fahrenheit = self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
@@ -419,6 +424,7 @@ impl Controller {
                 match preview(&edit.before, &changes(&edit.before, &edit.after)) {
                     Ok(review) => {
                         app.set_low_setup(review.low);
+                        outputs.extend(review.outputs.iter().map(|f| f.index() as i32));
                         let fans: Vec<_> = review
                             .outputs
                             .iter()
@@ -432,6 +438,7 @@ impl Controller {
                 }
             }
         }
+        app.set_review_outputs(outputs.as_slice().into());
         app.set_setup_review(lines.join("\n").into());
     }
 

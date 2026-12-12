@@ -1432,6 +1432,7 @@ impl Controller {
                     });
                     match part {
                         "speed" => row.speed = value,
+                        "controller" => row.controller = value,
                         "output" => row.output = value,
                         "voltage" => row.voltage = value,
                         "current" => row.current = value,

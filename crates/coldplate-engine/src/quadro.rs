@@ -28,6 +28,7 @@ fn slots() -> impl Iterator<Item = Slot> {
         .chain((0..Fan::COUNT).flat_map(|fan| FanPart::ALL.map(|part| Slot::Fan(fan, part))))
         .chain([Slot::Firmware, Slot::Profile])
         .chain((0..SoftwareSensor::COUNT).map(Slot::Software))
+        .chain((0..Fan::COUNT).map(Slot::Controller))
 }
 
 pub fn sensors(serial: &str) -> impl Iterator<Item = HostSensorInfo> + use<> {
@@ -48,6 +49,7 @@ pub fn values(status: Option<&Status>) -> impl Iterator<Item = Option<i64>> {
             Slot::Supply => Some(i64::from(status.supply_centivolts)),
             Slot::Firmware => Some(i64::from(status.firmware) * 100),
             Slot::Profile => Some(i64::from(status.profile?) * 100),
+            Slot::Controller(index) => status.fans[index].controller_centipercent.map(i64::from),
             Slot::Fan(index, part) => {
                 let fan = status.fans[index];
                 Some(part.hundredths(

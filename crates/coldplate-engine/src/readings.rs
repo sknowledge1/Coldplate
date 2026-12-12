@@ -99,6 +99,7 @@ pub enum Slot {
     Amplifier(usize),
     Flow(usize),
     Fan(usize, FanPart),
+    Controller(usize),
     Supply,
     Firmware,
     Profile,
@@ -115,6 +116,7 @@ impl Slot {
             Self::Amplifier(index) => format!("amplifier{}", index + 1),
             Self::Flow(index) => format!("flow{}", index + 1),
             Self::Fan(index, part) => format!("fan{}/{}", index + 1, part.key()),
+            Self::Controller(index) => format!("fan{}/controller", index + 1),
         }
     }
 
@@ -140,6 +142,7 @@ impl Slot {
             Self::Fan(index, FanPart::Current) => trf("Fan {0} current", &[&(index + 1)]),
             // i18n: a value a controller measures, in watts; {0} is the number of its fan
             Self::Fan(index, FanPart::Power) => trf("Fan {0} power consumption", &[&(index + 1)]),
+            Self::Controller(index) => trf("Fan {0} controller output", &[&(index + 1)]),
         }
     }
 
@@ -150,7 +153,7 @@ impl Slot {
             Self::Temperature(_) | Self::Software(_) | Self::Amplifier(_) => Unit::Celsius,
             Self::Flow(_) => Unit::LitrePerHour,
             Self::Fan(_, FanPart::Speed) => Unit::Rpm,
-            Self::Fan(_, FanPart::Output) => Unit::Percent,
+            Self::Fan(_, FanPart::Output) | Self::Controller(_) => Unit::Percent,
             Self::Fan(_, FanPart::Voltage) => Unit::Volt,
             Self::Fan(_, FanPart::Current) => Unit::Ampere,
             Self::Fan(_, FanPart::Power) => Unit::Watt,

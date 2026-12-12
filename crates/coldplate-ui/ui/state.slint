@@ -334,6 +334,7 @@ export struct ProfileRow {
 export struct FanReadings {
     name: string,
     speed: string,
+    controller: string,
     output: string,
     voltage: string,
     current: string,
@@ -384,6 +385,14 @@ export struct SensorSetup {
     address: int,
 }
 
+export struct FanInput {
+    source: int,
+    present: bool,
+    value: int,
+    saved: string,
+    problem: string,
+}
+
 export struct FanSetup {
     fan: FanConfig,
     low: int,
@@ -416,6 +425,8 @@ export global App {
     in-out property <DeviceView> other-view;
     in-out property <int> other-fan;
     in property <[FanSetup]> fan-setups;
+    in property <[FanInput]> fan-inputs;
+    in property <[int]> review-outputs;
     in property <[ChannelName]> channel-names;
     in property <bool> can-name-quadro;
     in property <bool> can-feed-quadro;

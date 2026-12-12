@@ -1064,14 +1064,17 @@ export component AudioVideoPage inherits Rectangle {
 component FanRow inherits HorizontalLayout {
     in property <FanReadings> readings;
     in property <bool> heading;
+    in property <bool> quadro;
     min-height: 22px;
     Label {
         width: 16%;
         text: root.readings.name;
         font-weight: 600;
     }
-    for value in [root.readings.speed, root.readings.output, root.readings.voltage, root.readings.current, root.readings.power]: Label {
-        width: 16.8%;
+    for value in (root.quadro ?
+        [root.readings.speed, root.readings.controller == "" ? "—" : root.readings.controller, root.readings.output, root.readings.voltage, root.readings.current, root.readings.power] :
+        [root.readings.speed, root.readings.output, root.readings.voltage, root.readings.current, root.readings.power]): Label {
+        width: root.quadro ? 14% : 16.8%;
         text: value;
         color: root.heading ? Theme.text-dim : Theme.text;
         horizontal-alignment: right;
@@ -1101,10 +1104,12 @@ export component OtherDevicePage inherits Rectangle {
                 spacing: 4px;
                 FanRow {
                     heading: true;
+                    quadro: root.device.quadro;
                     readings: {
                         name: "",
                         speed: @tr("Speed"),
-                        output: @tr("Output"),
+                        controller: @tr("Controller"),
+                        output: root.device.quadro ? @tr("Fan Output") : @tr("Output"),
                         voltage: @tr("Voltage"),
                         current: @tr("Current"),
                         power: @tr("Power"),
@@ -1112,7 +1117,12 @@ export component OtherDevicePage inherits Rectangle {
                 }
                 for fan in App.other-fans: FanRow {
                     readings: fan;
+                    quadro: root.device.quadro;
                 }
+            }
+            if root.device.quadro: Label {
+                color: Theme.text-dim;
+                text: @tr("Controller shows the requested power. Limits, start boost and fallback can change the fan output.");
             }
         }
 
