@@ -1172,6 +1172,11 @@ msgctxt "font weight"
 msgid "Bold"
 msgstr ""
 
+#. the sound source of an LED controller: the level of both channels mixed
+#: crates/coldplate-ipc/src/lib.rs
+msgid "Both channels"
+msgstr ""
+
 #. {0} is a folder
 #: crates/coldplate-ui/src/choice.rs
 msgid "Both keep their settings, profiles and logs in {0}."
@@ -1883,7 +1888,7 @@ msgid "Coldplate cannot read the telemetry setting. Sending is off."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
-msgid "Coldplate cannot send the sound or the screen this effect follows, so it does not set it up."
+msgid "Coldplate cannot send what the computer's screen shows, so it does not set this effect up."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/alarms.rs
@@ -1925,6 +1930,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
 msgid "Coldplate could not save the shutdown count. The computer will stay on."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Coldplate does not know the other settings of this effect yet. They keep the values the effect starts with."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -2529,6 +2538,11 @@ msgstr ""
 #. {0} is what went wrong
 #: crates/coldplate-ui/src/update.rs
 msgid "Could not look for a new version: {0}"
+msgstr ""
+
+#. event log, {0} is the USB error
+#: crates/coldplate-engine/src/session/sound.rs
+msgid "Could not send sound levels to the OCTO. {0}"
 msgstr ""
 
 #: crates/coldplate-device/src/octo.rs
@@ -3621,6 +3635,7 @@ msgid "Filter"
 msgstr ""
 
 #. {0} is the name of a filter of the audio analysis
+#: crates/coldplate-ipc/src/lib.rs
 #: crates/coldplate-ui/src/controller/audio.rs
 msgid "Filter: {0}"
 msgstr ""
@@ -3771,6 +3786,12 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/design.rs
 msgctxt "design"
 msgid "Follow the system"
+msgstr ""
+
+#. what an LED controller of a sound effect follows: both channels, one of them or a filter of the audio analysis
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgctxt "sound effect"
+msgid "Follows"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -4921,6 +4942,11 @@ msgstr ""
 msgid "Left and right arrow move it, with Shift they change its length."
 msgstr ""
 
+#. the sound source of an LED controller: the level of the left channel
+#: crates/coldplate-ipc/src/lib.rs
+msgid "Left channel"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Left empty, Home Assistant shows “Coldplate”."
 msgstr ""
@@ -5685,6 +5711,11 @@ msgstr ""
 msgid "No Icon"
 msgstr ""
 
+#. printed by coldplatectl sound
+#: crates/coldplatectl/src/through.rs
+msgid "No LED controller of the OCTO has a sound effect."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "No Linux driver has taken this device. To check why, run {} locally. Keep the output private."
 msgstr ""
@@ -5699,11 +5730,13 @@ msgstr ""
 #: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/asks.rs
 #: crates/coldplate-engine/src/session/scheduling.rs
+#: crates/coldplate-engine/src/session/sound.rs
 #: crates/coldplate-engine/src/session/writes.rs
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
 #: crates/coldplate-ui/ui/state.slint
+#: crates/coldplatectl/src/through.rs
 msgid "No OCTO is connected."
 msgstr ""
 
@@ -5823,9 +5856,11 @@ msgstr ""
 msgid "No web browser could be opened. The project page is at this address:"
 msgstr ""
 
+#. the sound source of an LED controller: none, so the device gets no sound for it
 #. what an output action does: nothing
 #. a keyboard shortcut's action has no keys
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ipc/src/lib.rs
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ipc/src/state.rs
 #: crates/coldplate-ui/src/controller/keys.rs
@@ -7300,6 +7335,11 @@ msgstr ""
 msgid "Remove {}"
 msgstr ""
 
+#. the sound source of an LED controller: a filter of the audio analysis that was removed; {0} is its number
+#: crates/coldplate-ipc/src/lib.rs
+msgid "Removed filter {0}"
+msgstr ""
+
 #. a button: gives the profile the name typed beside it
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/profiles-page.slint
@@ -7479,6 +7519,11 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Right"
+msgstr ""
+
+#. the sound source of an LED controller: the level of the right channel
+#: crates/coldplate-ipc/src/lib.rs
+msgid "Right channel"
 msgstr ""
 
 #. a kind of element to put on an overview page
@@ -8154,7 +8199,9 @@ msgid_plural "Something other than Coldplate gave the OCTO other settings than p
 msgstr[0] ""
 msgstr[1] ""
 
+#. a heading on the LED controller of a sound effect
 #: crates/coldplate-ui/src/controller/play.rs
+#: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Sound"
 msgstr ""
 
@@ -8499,6 +8546,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Switch It Back On"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Switch On the Audio Analysis"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -9037,6 +9088,15 @@ msgstr ""
 #. a line of the event log; {0} says what went wrong
 #: crates/coldplate-engine/src/server.rs
 msgid "The audio analysis cannot listen: {0}"
+msgstr ""
+
+#. printed by coldplatectl sound, below the LED controllers with a sound effect
+#: crates/coldplatectl/src/through.rs
+msgid "The audio analysis is off, so the OCTO gets no sound. Switch it on on the Audio and Video page."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "The audio analysis is off, so the device gets no sound."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -10046,6 +10106,11 @@ msgid_plural "There can be at most {n} virtual sensors."
 msgstr[0] ""
 msgstr[1] ""
 
+#. {0} is the number the request named
+#: crates/coldplate-engine/src/session/sound.rs
+msgid "There is no LED controller {0}."
+msgstr ""
+
 #. {0} is the name of an account
 #: crates/coldplate-engine/src/session.rs
 msgid "There is no MQTT account {0}."
@@ -10312,10 +10377,6 @@ msgid "This display setting has an unknown value. Coldplate will leave it unchan
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
-msgid "This effect follows the sound the computer plays, which Coldplate cannot send to the device yet. It stays on the device as it is."
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "This effect follows what the computer's screen shows, which Coldplate cannot send to the device. It stays on the device as it is."
 msgstr ""
 
@@ -10331,6 +10392,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
 msgid "This file is not text."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/sound.rs
+msgid "This filter is not in the audio analysis. Choose another source."
 msgstr ""
 
 #. {0} is the file with its folder
@@ -10458,6 +10523,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/backup.rs
 msgid "This service cannot check settings and names together. Update and restart the Coldplate service before importing."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "This service cannot send sound to the device. Update and restart the Coldplate service."
 msgstr ""
 
 #. a line of the event log
@@ -10903,6 +10972,10 @@ msgstr ""
 #. the heading of a note that a new version of Coldplate is downloaded
 #: crates/coldplate-ui/ui/app.slint
 msgid "Update Downloaded"
+msgstr ""
+
+#: crates/coldplatectl/src/through.rs
+msgid "Update and restart the Coldplate service to send sound to the OCTO."
 msgstr ""
 
 #: crates/coldplatectl/src/homeassistant.rs
@@ -11424,6 +11497,10 @@ msgid "With a constant block for each number set at an input, the file would hol
 msgid_plural "With a constant block for each number set at an input, the file would hold more than {n} blocks."
 msgstr[0] ""
 msgstr[1] ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "With none chosen, Coldplate sends this controller no sound."
+msgstr ""
 
 #. {0} is the name of a pump output, {1} and {2} powers in percent, {3} the number of a device profile
 #: crates/coldplate-ipc/src/lib.rs
@@ -12727,6 +12804,11 @@ msgstr ""
 #. error printed by coldplatectl input; {0} is what was typed after the =
 #: crates/coldplatectl/src/through.rs
 msgid "{0} is not a number."
+msgstr ""
+
+#. error printed by coldplatectl sound; {0} is what was typed. Leave ledN=SOURCE, none, both, left, right and filterN as they are
+#: crates/coldplatectl/src/through.rs
+msgid "{0} is not ledN=SOURCE, with none, both, left, right or filterN as the source."
 msgstr ""
 
 #. error printed by coldplatectl; {0} is what was typed, in quotes. SLOT=TEXT stays as it is

@@ -399,6 +399,10 @@ impl Port for Hardware {
         }
         Ok(())
     }
+
+    fn send_sound(&mut self, _: &[u8; LedController::COUNT]) -> Result<(), DeviceError> {
+        Ok(())
+    }
 }
 
 pub struct Device {

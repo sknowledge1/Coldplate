@@ -300,7 +300,7 @@ control reports of every device:
 
 | What | Coldplate | Source |
 |---|---|---|
-| Two control reports (feature reads, feature writes, saves) on one handle | at least 200 ms apart, one at a time; status reports and software sensor values are not held back | the kernel's `aquacomputer_d5next` (`CTRL_REPORT_DELAY`, for the aquaero, D5 NEXT, OCTO and QUADRO); liquidctl issue 766 (read errors when writes came quickly); aquapx (overlapping reads stalled a device) |
+| Two control reports (feature reads, feature writes, saves) on one handle | at least 200 ms apart, one at a time; status reports, software sensor values and sound levels are not held back | the kernel's `aquacomputer_d5next` (`CTRL_REPORT_DELAY`, for the aquaero, D5 NEXT, OCTO and QUADRO); liquidctl issue 766 (read errors when writes came quickly); aquapx (overlapping reads stalled a device) |
 | Read-back after a write | 200 ms; QUADRO and high flow NEXT 500 ms | acm-quadro (a QUADRO refused a read 2 ms after a write); rgb-studio (a high flow NEXT is busy about 300 ms after one) |
 | A refused read (EPIPE, EIO, EAGAIN) | tried once more after 200 ms, QUADRO 1 s; a read that timed out is not asked again | acm-quadro (one retry after 1 s; a device that did not answer in time is not asked twice) |
 | A refused feature report write (EPIPE, EAGAIN) | the same report sent once more after that pause, then read back as always; output reports and a write that timed out are not sent again | acm-quadro (a write that hung 5 s left a QUADRO refusing everything) |
@@ -333,6 +333,7 @@ at the plain socket or the Flatpak's (`coldplate_ipc::socket_paths`):
 | `alarm-recovery` | review the alarm or confirm a decision with `resolve-alarm` (protocol 4) | refused |
 | `profile N`, `input ID=VALUE`, `hotkey` | send the window's requests (`switch-global-profile`, `set-input`, `press-hotkey`). They do what the automation is set up to do | refused |
 | `profile`, `input ID`, `values`, `service` | subscribe and print what the events say, also while the service has no device open | `service` exits with 2, the others are refused |
+| `sound` | print the sound sources, or send `set-sound-source`, to a service with protocol 17 and an OCTO | refused |
 | `homeassistant on`, `off`, `new-key`, `other-networks` | send the window's requests (`set-home-assistant`, `new-home-assistant-key`), to a service whose `hello` names protocol 3 or later (`HOME_ASSISTANT_SINCE`). They need no device | refused |
 | `homeassistant pairing`, `status` | ask for the pairing string, or print the `home-assistant` event; neither needs a device. `status` prints no key | `status` exits with 2, `pairing` is refused |
 | `override` | needs the bulk interface free | drop queued reports and check the starting values twice. Restore them only if the same OCTO still holds the requested overrides. A restart or a drop in uptime stops all writes |
@@ -563,12 +564,28 @@ and video page.
 | Watching | through `libpulse`, the default output and the named source on opening and every two seconds; a change reopens the stream |
 | A missing source | not recorded, since the server would fall back to its default source, usually a microphone. The event log says so; it retries every five seconds |
 | No server to ask | it opens `@DEFAULT_MONITOR@` or the name |
-| Analysis | every 2048 samples at 44.1 kHz, the last 4096 (Hann window, FFT) into 24 bands centred from 18 Hz to 4.7 kHz |
+| Analysis | every 1411 samples at 44.1 kHz (32 ms), the last 4096 (Hann window, FFT) into 24 bands centred from 18 Hz to 4.7 kHz |
 | Values | once a second, the mean since the last reading, in percent |
 | Channel level | empty 60 dB below full scale |
 | Band | empty 80 dB below; bin power divided by the window's spread of 1.5, so a sine reads its own level |
 | Filter | its loudest band in a range; its sensitivity, 0 to 100, puts the bar's start 20 to 100 dB below full scale. A sensitivity that is no number counts as 70. Bands count from 0; in `engine.toml`, a band above 23 counts as 23, and a last band below the first as the first |
 | IDs | ordinary values under "Audio"; filter IDs count from 10 and stay when a filter is renamed or removed |
+
+### Sound effects
+
+| What | How |
+|---|---|
+| Sender | `crates/coldplate-engine/src/session/sound.rs` sends an OCTO the levels its sound effects follow, in [packet `0x0A`](devices/octo-protocol.md#sound-selector-0x0a) |
+| Which controllers | each with Sound flash, bars, slider or shift and a sound source other than none |
+| Sound source | both channels, the left, the right or a filter; both unless chosen. Kept per serial number and controller in `led_sound` of `engine.toml`. It is no device setting, so profiles, backups and imports leave it alone |
+| Level of a channel or both | 255 × (1 + peak / 45 dB) of the sample peak since the last analysis, rounded down; for both, the peak of the channels' mean |
+| Level of a filter | its percentage × 2.55, rounded |
+| Sound older than 250 ms | silence |
+| Pace | every 32 ms; after 49 packets of zeros, every 620 ms until a level is above 0 again. The wait for a status report ends early when a packet is due |
+| Nothing sent | with the audio analysis off, in safe mode, while the computer sleeps, or without such a controller |
+| Letting go | one packet of zeros, if the last one held a level, when the last such controller goes, the analysis stops, the computer sleeps or the service stops |
+| Requests | `set-sound-source` from protocol 17 (`OCTO_SOUND_SINCE`); a filter must exist. `sound-sources` gives one source per controller |
+| A failed send | Allow 32 ms per send. Log the first failure and retry in five seconds. Keep the OCTO open and save before sleep |
 
 ## The window shows changes before they are confirmed
 
@@ -744,7 +761,7 @@ choice keeps a second service away.
 
 | What | Where in `Documents/Coldplate` |
 |---|---|
-| Service configuration, including QUADRO sources in `quadro_feeds` from settings version 7 | `settings/engine.toml` |
+| Service configuration, including QUADRO sources in `quadro_feeds` from settings version 7 and sound sources in `led_sound` from version 8 | `settings/engine.toml` |
 | Automation (inputs, graphs, global profiles, hotkeys), with the settings version | `settings/automation.json` |
 | E-mail and MQTT accounts, the web page's password, and Home Assistant's key and switches per computer's mark, readable by the user only | `settings/accounts.json` |
 | An untouched copy of settings from a newer Coldplate | `settings/newer-settings/` |

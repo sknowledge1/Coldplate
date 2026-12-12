@@ -502,6 +502,7 @@ impl Controller {
         self.play.shutdowns = shutdowns;
         self.refresh_service_settings();
         self.service_language_arrived();
+        self.refresh_led_settings();
     }
 
     pub(super) fn accounts_arrived(&mut self, accounts: Accounts) {
@@ -525,6 +526,7 @@ impl Controller {
         self.refresh_hotkeys();
         self.refresh_service_settings();
         self.refresh_accounts();
+        self.refresh_led_settings();
     }
 
     pub(super) fn refresh_play(&mut self) {

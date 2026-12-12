@@ -13,17 +13,19 @@ use crate::threads;
 
 pub const RATE: u32 = 44_100;
 const WINDOW: usize = 4096;
-const HOP: usize = 2048;
+const HOP: usize = 1411;
 const SPECTRUM_FLOOR: f64 = -80.0;
 const CHANNEL_FLOOR: f64 = -60.0;
 const HANN_SPREAD: f64 = 1.5;
 const CHECK_EVERY: Duration = Duration::from_secs(2);
 const LEVEL_AGE: Duration = Duration::from_secs(3);
+const DEVICE_RANGE: f64 = 45.0;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Frame {
     pub left: f64,
     pub right: f64,
+    pub both: f64,
     pub bands: [f64; 24],
 }
 
@@ -50,7 +52,7 @@ pub struct Analyzer {
     mono: Vec<f32>,
     next: usize,
     fresh: usize,
-    peaks: (f32, f32),
+    peaks: (f32, f32, f32),
     shape: Vec<f32>,
     bins: Vec<(usize, usize)>,
 }
@@ -82,7 +84,7 @@ impl Analyzer {
             mono: vec![0.0; WINDOW],
             next: 0,
             fresh: 0,
-            peaks: (0.0, 0.0),
+            peaks: (0.0, 0.0, 0.0),
             shape,
             bins,
         }
@@ -92,9 +94,11 @@ impl Analyzer {
         let mut frames = Vec::new();
         for pair in samples.as_chunks::<2>().0 {
             let (left, right) = (pair[0], pair[1]);
+            let mono = (left + right) / 2.0;
             self.peaks.0 = self.peaks.0.max(left.abs());
             self.peaks.1 = self.peaks.1.max(right.abs());
-            self.mono[self.next] = (left + right) / 2.0;
+            self.peaks.2 = self.peaks.2.max(mono.abs());
+            self.mono[self.next] = mono;
             self.next = (self.next + 1) % WINDOW;
             self.fresh += 1;
             if self.fresh >= HOP {
@@ -122,10 +126,11 @@ impl Analyzer {
                 .sum();
             *band = decibels((power / HANN_SPREAD).sqrt() / full);
         }
-        let (left, right) = std::mem::take(&mut self.peaks);
+        let (left, right, both) = std::mem::take(&mut self.peaks);
         Frame {
             left: f64::from(left),
             right: f64::from(right),
+            both: f64::from(both),
             bands,
         }
     }
@@ -141,6 +146,19 @@ fn decibels(share: f64) -> f64 {
 
 fn fill(decibels: f64, floor: f64) -> f64 {
     ((decibels - floor) / -floor).clamp(0.0, 1.0) * 100.0
+}
+
+pub fn volume_byte(peak: f64) -> u8 {
+    if peak <= 0.0 {
+        return 0;
+    }
+    (255.0 * (1.0 + 20.0 * peak.log10() / DEVICE_RANGE))
+        .floor()
+        .clamp(0.0, 255.0) as u8
+}
+
+pub fn filter_byte(percent: f64) -> u8 {
+    (percent * 2.55).round().clamp(0.0, 255.0) as u8
 }
 
 pub fn filter_level(filter: &AudioFilter, bands: &[f64; 24]) -> f64 {
@@ -386,9 +404,12 @@ impl Drop for Stream {
     }
 }
 
+type Heard = Arc<Mutex<Option<(Frame, Instant)>>>;
+
 pub struct Capture {
     stop: Arc<AtomicBool>,
     pub levels: Arc<Levels>,
+    heard: Heard,
     pub problem: Arc<Mutex<Option<String>>>,
     thread: Option<JoinHandle<()>>,
 }
@@ -397,13 +418,18 @@ impl Capture {
     pub fn start(audio: &Audio) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let levels = Arc::new(Levels::default());
+        let heard: Heard = Arc::default();
         let problem = Arc::new(Mutex::new(None));
         let thread = {
-            let (stop, levels, problem) =
-                (Arc::clone(&stop), Arc::clone(&levels), Arc::clone(&problem));
+            let (stop, levels, heard, problem) = (
+                Arc::clone(&stop),
+                Arc::clone(&levels),
+                Arc::clone(&heard),
+                Arc::clone(&problem),
+            );
             let (device, filters) = (audio.device.clone(), audio.filters.clone());
             threads::spawn("coldplate-audio", move || {
-                listen(&device, &filters, &stop, &levels, &problem);
+                listen(&device, &filters, &stop, (&levels, &heard), &problem);
             })
         };
         let thread = match thread {
@@ -417,9 +443,17 @@ impl Capture {
         Self {
             stop,
             levels,
+            heard,
             problem,
             thread,
         }
+    }
+
+    pub fn heard(&self) -> Option<(Frame, Instant)> {
+        self.heard
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }
 
@@ -446,7 +480,7 @@ fn listen(
     device: &str,
     filters: &[AudioFilter],
     stop: &AtomicBool,
-    levels: &Levels,
+    (levels, heard): (&Levels, &Mutex<Option<(Frame, Instant)>>),
     problem: &Mutex<Option<String>>,
 ) {
     let say = |what: String| *problem.lock().unwrap_or_else(PoisonError::into_inner) = Some(what);
@@ -492,6 +526,8 @@ fn listen(
             }
             for frame in analyzer.feed(&scaled) {
                 levels.add(&frame, filters);
+                *heard.lock().unwrap_or_else(PoisonError::into_inner) =
+                    Some((frame, Instant::now()));
             }
             if checked.elapsed() >= CHECK_EVERY {
                 checked = Instant::now();
@@ -800,5 +836,24 @@ impl Drop for Introspect {
             (self.functions.context_unref)(self.context);
             (self.functions.mainloop_free)(self.mainloop);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn volume_bytes_match_those_the_windows_software_sent_for_measured_tones() {
+        for (decibels, byte) in [
+            (-5.2034, 225),
+            (-6.4528, 218),
+            (-11.224, 191),
+            (-12.474, 184),
+        ] {
+            assert_eq!(volume_byte(10f64.powf(decibels / 20.0)), byte);
+        }
+        assert_eq!(volume_byte(0.0), 0);
+        assert_eq!(volume_byte(1.0), 255);
     }
 }

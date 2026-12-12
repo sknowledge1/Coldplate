@@ -1,4 +1,4 @@
-use super::index::SoftwareSensor;
+use super::index::{LedController, SoftwareSensor};
 use super::status::Temperature;
 use crate::checksum::crc16_usb;
 
@@ -123,6 +123,21 @@ pub fn override_packet(overrides: &[Override; OVERRIDE_CHANNELS]) -> [u8; OVERRI
     packet
 }
 
+const SOUND_SELECTOR: u8 = 0x0A;
+const SOUND_PACKET_LEN: usize = 51;
+const SOUND_SLOT_LEN: usize = 4;
+
+pub fn sound_packet(levels: &[u8; LedController::COUNT]) -> [u8; SOUND_PACKET_LEN] {
+    let mut packet = [0u8; SOUND_PACKET_LEN];
+    packet[0] = SOUND_SELECTOR;
+    for (controller, level) in levels.iter().enumerate() {
+        packet[1 + SOUND_SLOT_LEN * controller] = *level;
+    }
+    let checksum = crc16_usb(&packet[1..SOUND_PACKET_LEN - 2]);
+    packet[SOUND_PACKET_LEN - 2..].copy_from_slice(&checksum.to_be_bytes());
+    packet
+}
+
 pub const DEVICE_QUERY: [u8; 2] = [0xC8, 0x64];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,6 +255,28 @@ mod tests {
         assert_eq!(&packet[57..59], &[0x04, 0xD3]);
         assert_eq!(&packet[19..21], &[0x00, 0x00]);
         assert_eq!(&packet[39..41], &[0x00, 0x00]);
+    }
+
+    fn hex_of(packet: &[u8]) -> String {
+        packet.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    #[test]
+    fn builds_the_sound_packets_recorded_from_the_windows_software() {
+        let mut levels = [0u8; LedController::COUNT];
+        assert_eq!(
+            hex_of(&sound_packet(&levels)),
+            format!("0a{}00aa", "00".repeat(48))
+        );
+        levels[0] = 0xE1;
+        assert_eq!(
+            hex_of(&sound_packet(&levels)),
+            format!("0ae1{}ad67", "00".repeat(47))
+        );
+        levels = [0xE1, 0xE1, 0, 0xEC, 0xEC, 0, 0xE1, 0, 0, 0, 0, 0];
+        let recorded = "0ae1000000e100000000000000ec000000ec00000000000000\
+                        e1000000000000000000000000000000000000000000000072ff";
+        assert_eq!(hex_of(&sound_packet(&levels)), recorded);
     }
 
     #[test]
