@@ -757,6 +757,24 @@ export global Play {
     in property <string> web-firewall-note;
     callback new-web-password();
     callback open-web-port();
+    in property <bool> home-assistant-offered;
+    in property <[PropRow]> home-assistant-settings;
+    in property <bool> home-assistant-on;
+    in property <string> home-assistant-addresses;
+    in property <string> home-assistant-port;
+    in property <string> home-assistant-problem;
+    in property <bool> home-assistant-public;
+    in property <string> home-assistant-made;
+    in property <string> home-assistant-heard;
+    in property <string> home-assistant-pairing;
+    in property <int> home-assistant-copies;
+    in property <bool> home-assistant-shown;
+    in property <bool> home-assistant-waiting;
+    callback set-home-assistant-setting(key: string, value: string);
+    callback copy-pairing();
+    callback show-pairing();
+    callback pairing-copied();
+    callback new-home-assistant-key();
 }
 
 export global Updates {

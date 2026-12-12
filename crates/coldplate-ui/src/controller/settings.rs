@@ -2663,6 +2663,7 @@ impl Controller {
     }
 
     pub(super) fn take_screenshot(&mut self) {
+        self.hide_pairing();
         let Some(window) = self.window.upgrade() else {
             return;
         };

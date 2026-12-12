@@ -642,8 +642,38 @@ component LevelBar inherits Rectangle {
     }
 }
 
+component FirewallLines inherits VerticalLayout {
+    spacing: 10px;
+    if Play.web-firewall != "" && Play.web-firewall-closed: Notice {
+        warning: true;
+        text: Play.web-firewall;
+    }
+
+    if Play.web-firewall != "" && !Play.web-firewall-closed: Label {
+        color: Theme.text-dim;
+        text: Play.web-firewall;
+    }
+
+    if Play.web-firewall-closed: HorizontalLayout {
+        alignment: start;
+        open-web-port := Button {
+            // i18n: a button: lets the port of the web page and of Home Assistant through the computer's firewall
+            text: Play.web-firewall-opening ? @tr("Waiting for the password…") : @tr("Open the Port");
+            enabled: !Play.web-firewall-opening;
+            clicked => {
+                Play.open-web-port();
+            }
+        }
+    }
+
+    if Play.web-firewall-note != "": Label {
+        text: Play.web-firewall-note;
+    }
+}
+
 export component RemotePage inherits Rectangle {
     clip: true;
+    in-out property <bool> asking-key;
 
     PageScroll {
         if !App.service-connected: Banner {
@@ -736,30 +766,190 @@ export component RemotePage inherits Rectangle {
                 text: @tr("The password is never sent over the network: every request is signed with it. The page itself is not encrypted, so others in this network can read the values it shows. Use it only in a network you trust.");
             }
 
-            if Play.web-on && Play.web-firewall != "" && Play.web-firewall-closed: Notice {
-                warning: true;
-                text: Play.web-firewall;
-            }
+            if Play.web-on && (Play.web-firewall != "" || Play.web-firewall-note != ""): FirewallLines { }
+        }
 
-            if Play.web-on && Play.web-firewall != "" && !Play.web-firewall-closed: Label {
+        if App.service-connected && Play.home-assistant-offered: Panel {
+            title: @tr("Home Assistant");
+            Label {
                 color: Theme.text-dim;
-                text: Play.web-firewall;
+                text: @tr("Lets Home Assistant in this network read the sensors, fans and profiles. Home Assistant needs Coldplate's integration for it.");
             }
 
-            if Play.web-on && Play.web-firewall-closed: HorizontalLayout {
-                alignment: start;
-                open-web-port := Button {
-                    // i18n: a button: lets the web page's port through the computer's firewall
-                    text: Play.web-firewall-opening ? @tr("Waiting for the password…") : @tr("Open the Port");
-                    enabled: !Play.web-firewall-opening;
-                    clicked => {
-                        Play.open-web-port();
-                    }
+            PropList {
+                height: self.needed;
+                settings: Play.home-assistant-settings;
+                label-width: 460px;
+                set(key, value) => {
+                    Play.set-home-assistant-setting(key, value);
                 }
             }
 
-            if Play.web-on && Play.web-firewall-note != "": Label {
-                text: Play.web-firewall-note;
+            if Play.home-assistant-problem != "": Notice {
+                warning: true;
+                text: Play.home-assistant-problem;
+            }
+
+            if Play.home-assistant-on && Play.home-assistant-public: Notice {
+                warning: true;
+                text: @tr("This computer holds a public internet address, so the port shows as open from the internet. Coldplate refuses such connections, but each one takes a place until then. Let the port in only from this network.");
+            }
+
+            if Play.home-assistant-on && Play.home-assistant-addresses == "" && Play.home-assistant-problem == "": Label {
+                text: @tr("This computer has no address in a home or office network right now.");
+            }
+
+            if Play.home-assistant-on: VerticalLayout {
+                alignment: start;
+                spacing: 8px;
+                if Play.home-assistant-addresses != "": Fact {
+                    // i18n: label; this computer's addresses in its own networks follow, which Home Assistant can reach it at
+                    name: @tr("Address of this computer");
+                    value: Play.home-assistant-addresses;
+                }
+
+                Fact {
+                    // i18n: label; the number of the network port Home Assistant reaches Coldplate at follows
+                    name: @tr("Port");
+                    value: Play.home-assistant-port;
+                }
+
+                if Play.home-assistant-shown: Fact {
+                    // i18n: label; the pairing string follows, the text pasted in Home Assistant to connect it to Coldplate
+                    name: @tr("Pairing string");
+                    value: Play.home-assistant-pairing;
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    copy-pairing := Button {
+                        // i18n: a button; the pairing string is the text pasted in Home Assistant to connect it to Coldplate
+                        text: @tr("Copy the Pairing String");
+                        enabled: !Play.home-assistant-waiting;
+                        clicked => {
+                            Play.copy-pairing();
+                        }
+                    }
+
+                    show-pairing := Button {
+                        // i18n: a button; shows or hides the pairing string
+                        text: Play.home-assistant-shown ? @tr("pairing string" => "Hide") : @tr("pairing string" => "Show");
+                        enabled: !Play.home-assistant-waiting;
+                        clicked => {
+                            Play.show-pairing();
+                        }
+                    }
+
+                    new-key := Button {
+                        // i18n: a button; makes a new key for Home Assistant, which ends the old one
+                        text: @tr("New Key");
+                        clicked => {
+                            root.asking-key = true;
+                        }
+                    }
+                }
+
+                Label {
+                    color: Theme.text-dim;
+                    text: @tr("The pairing string carries the address, the port and the key. Paste it in Home Assistant when it adds Coldplate. Shown, it hides again after a minute.");
+                }
+
+                if Play.home-assistant-made != "": Fact {
+                    // i18n: label; the date and time the key for Home Assistant was made follows
+                    name: @tr("Key made");
+                    value: Play.home-assistant-made;
+                }
+
+                Fact {
+                    // i18n: label; when Home Assistant last asked and from which address follows
+                    name: @tr("Last heard");
+                    value: Play.home-assistant-heard;
+                }
+            }
+
+            if Play.home-assistant-on: Label {
+                color: Theme.text-dim;
+                text: @tr("The key is never sent over the network: every request, answer and update is signed with it. They are not encrypted, so others in this network can read the values and names. Pair from this network, as the pairing string carries the key in the clear.");
+            }
+
+            if Play.home-assistant-on && !Play.web-on && (Play.web-firewall != "" || Play.web-firewall-note != ""): FirewallLines { }
+        }
+    }
+
+    pairing-text := TextInput {
+        visible: false;
+        enabled: false;
+        width: 0px;
+        height: 0px;
+        text: Play.home-assistant-pairing;
+        read-only: true;
+        single-line: true;
+    }
+
+    property <int> copies: Play.home-assistant-copies;
+    changed copies => {
+        pairing-text.select-all();
+        pairing-text.copy();
+        pairing-text.clear-selection();
+        Play.pairing-copied();
+    }
+
+    if root.asking-key && App.service-connected && Play.home-assistant-on: DialogKeys {
+        cancel => {
+            root.asking-key = false;
+        }
+        Rectangle {
+            background: Theme.shadow;
+        }
+
+        TouchArea { }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: 80px;
+            width: Math.min(parent.width - 40px, 620px);
+            height: key-dialog.preferred-height;
+            background: Theme.panel;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.field-border;
+            accessible-role: groupbox;
+            accessible-label: @tr("Make a New Key for Home Assistant");
+            key-dialog := VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                SelectableText {
+                    text: @tr("Make a New Key for Home Assistant");
+                    font-size: 15px;
+                    color: Theme.text;
+                }
+
+                Label {
+                    text: @tr("Home Assistant can no longer read Coldplate with the old key. Copy the new pairing string afterwards and paste it in Home Assistant to connect it again.");
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    abort-key := Button {
+                        text: @tr("Cancel");
+                        init => {
+                            self.show-focus();
+                        }
+                        clicked => {
+                            root.asking-key = false;
+                        }
+                    }
+
+                    confirm-key := Button {
+                        text: @tr("New Key");
+                        clicked => {
+                            root.asking-key = false;
+                            Play.new-home-assistant-key();
+                        }
+                    }
+                }
             }
         }
     }

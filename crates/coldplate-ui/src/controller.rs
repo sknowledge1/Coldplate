@@ -3,6 +3,7 @@ mod audio;
 mod backup;
 mod data;
 mod design;
+mod home_assistant;
 mod keys;
 mod language;
 mod overrides;
@@ -95,6 +96,8 @@ enum Awaiting {
     Query(u32),
     AccountTest(coldplate_ipc::AccountKind, String),
     PageValues,
+    HomeAssistant,
+    Pairing,
     Other,
 }
 
@@ -654,11 +657,25 @@ impl Controller {
             .set_autostart(enabled));
         connect!(c, play, on_new_web_password, |this| this.new_web_password());
         connect!(c, play, on_open_web_port, |this| this.open_web_port());
+        connect!(
+            c,
+            play,
+            on_set_home_assistant_setting,
+            |this, key, value| this.set_home_assistant_setting(&key, &value)
+        );
+        connect!(c, play, on_copy_pairing, |this| this
+            .ask_pairing(home_assistant::PairingUse::Copy));
+        connect!(c, play, on_show_pairing, |this| this
+            .ask_pairing(home_assistant::PairingUse::Show));
+        connect!(c, play, on_pairing_copied, |this| this.pairing_copied());
+        connect!(c, play, on_new_home_assistant_key, |this| this
+            .new_home_assistant_key());
         {
             let mut this = controller.borrow_mut();
             this.show_design();
             this.refresh_app_settings();
             this.refresh_service_settings();
+            this.refresh_home_assistant();
             this.refresh_accounts();
             this.refresh_profiles_page();
             this.refresh_hotkeys();
@@ -721,6 +738,7 @@ impl Controller {
             }
             Incoming::Disconnected => {
                 self.service_takes_page_values(false);
+                self.home_assistant_offered(false);
                 self.forget_requests();
                 self.forget_device();
                 self.history.clear();
@@ -895,6 +913,9 @@ impl Controller {
                 self.service_takes_page_values(
                     order.is_ge() && protocol >= coldplate_ipc::PAGE_VALUES_SINCE,
                 );
+                self.home_assistant_offered(
+                    order.is_ge() && protocol >= coldplate_ipc::HOME_ASSISTANT_SINCE,
+                );
                 match order {
                     std::cmp::Ordering::Less => self.send(Request::Quit, Awaiting::Other),
                     // i18n: {0} and {1} are version numbers
@@ -949,12 +970,30 @@ impl Controller {
                 password,
                 problem,
             } => {
-                self.web_arrived(addresses, password, problem);
-                self.look_at_firewall(on, port);
+                self.web_arrived(on, addresses, password, problem);
+                self.look_at_firewall(port);
             }
-            Event::HomeAssistant { .. }
-            | Event::HomeAssistantPairing { .. }
-            | Event::HasRead { .. } => {}
+            Event::HomeAssistant {
+                settings,
+                port,
+                addresses,
+                key_made,
+                heard,
+                heard_from,
+                public,
+                problem,
+            } => self.home_assistant_arrived(home_assistant::HomeAssistantArrived {
+                settings,
+                port,
+                addresses,
+                key_made,
+                heard,
+                heard_from,
+                public,
+                problem,
+            }),
+            Event::HomeAssistantPairing { pairing } => self.pairing_arrived(&pairing),
+            Event::HasRead { .. } => {}
             Event::Stopping => {
                 let _ = slint::quit_event_loop();
             }
@@ -1102,6 +1141,12 @@ impl Controller {
                 }
             }
             Some(Awaiting::PageValues) => self.page_values_answered(),
+            Some(Awaiting::HomeAssistant) => {
+                if failure.is_some() {
+                    self.home_assistant_refused();
+                }
+            }
+            Some(Awaiting::Pairing) => self.pairing_settled(),
             Some(Awaiting::Other) | None => {}
         }
     }
