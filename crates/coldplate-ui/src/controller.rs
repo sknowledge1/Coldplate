@@ -715,8 +715,10 @@ impl Controller {
             .set_audio_setting(&key, &value));
         connect!(c, play, on_set_account_setting, |this, key, value| this
             .set_account_setting(&key, &value));
-        connect!(c, play, on_refresh_event_log, |this| this
-            .refresh_event_log());
+        connect!(c, play, on_refresh_settings_page, |this| {
+            this.refresh_app_settings();
+            this.refresh_event_log();
+        });
         connect!(c, play, on_switch_event_log, |this, index, on| this
             .switch_event_log(index, on));
         connect!(c, play, on_show_event_log, |this, index| this

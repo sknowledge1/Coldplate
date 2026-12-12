@@ -109,6 +109,8 @@ still works with it.
 
 ## Updates
 
+You can [turn telemetry off before upgrading](telemetry.md#before-upgrading-from-060-or-earlier).
+
 The AppImage looks on GitHub for a new version 15 seconds after it starts,
 then every four hours, betas included. A new version shows as a button in
 the navigation and under Settings → Updates. Press Download, then Restart

@@ -28,6 +28,20 @@ before opening Coldplate or starting its service.
 Replace `off` with `status` to check or `on` to switch it back on.
 The demo and the standalone device collector never send telemetry.
 
+### Before upgrading from 0.6.0 or earlier
+
+Those versions have no telemetry command. The AppImage updater restarts
+the service immediately. To opt out before **Restart and Install** or a
+Flatpak upgrade, run these commands as your usual user.
+
+```sh
+folder="$HOME/.var/app/io.github.sknowledge1.Coldplate/config/coldplate/telemetry"
+case "${COLDPLATE_FOLDER:-}" in /*) folder="$COLDPLATE_FOLDER/state/telemetry" ;; esac
+mkdir -p "$folder" && touch "$folder/off"
+```
+
+Both packages check this file before collecting anything.
+
 ## What goes into a report
 
 | Item | Example | How Coldplate finds it |
@@ -65,7 +79,7 @@ We count reports, so we cannot tell how many different people sent them.
 
 AppImage and Flatpak share your choice and schedule on this computer.
 Moving your settings or changing profiles keeps both. Coldplate uses a local
-computer mark to tell schedules apart. That mark stays on your computer.
+computer mark to tell schedules apart. Reports never include that mark.
 A custom `COLDPLATE_FOLDER` has its own choice and schedule.
 
 After a missed week the service sends one report when it next runs.

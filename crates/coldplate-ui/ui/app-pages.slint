@@ -31,7 +31,7 @@ export component SettingsPage inherits Rectangle {
     in property <string> version;
     clip: true;
     init => {
-        Play.refresh-event-log();
+        Play.refresh-settings-page();
     }
 
     property <length> inner-width: root.width - 2 * Theme.page-margin - 30px;

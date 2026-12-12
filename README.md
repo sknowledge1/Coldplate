@@ -15,6 +15,7 @@
 [![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.6.0/Coldplate.flatpak)
 
 [Install](#install) ·
+[Privacy](docs/telemetry.md#how-to-turn-it-off) ·
 [Devices](#supported-devices) ·
 [How it works](#how-it-works) ·
 [Device collector](collect_devices/README.md) ·
@@ -88,7 +89,7 @@ for each device: [TESTED.md](TESTED.md). Not built yet:
 
 ## Install
 
-0.6.0 is a beta. Download it above or from the
+Download the 0.6.0 beta above or from the
 [Releases page](https://github.com/sknowledge1/Coldplate/releases).
 
 ```sh
