@@ -1,6 +1,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use coldplate_ipc::LogSeries;
@@ -25,6 +26,7 @@ pub struct DataLog {
     dir: PathBuf,
     open: Option<Open>,
     last_row: Option<u64>,
+    retired: Arc<AtomicBool>,
 }
 
 fn header(columns: &[String]) -> String {
@@ -38,17 +40,21 @@ fn start_of(path: &Path) -> Option<u64> {
     path.file_stem()?.to_str()?.parse().ok()
 }
 
-fn files_in(dir: &Path) -> Vec<(u64, PathBuf)> {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return Vec::new();
+fn files_in(dir: &Path) -> io::Result<Vec<(u64, PathBuf)>> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(error) => return Err(error),
     };
-    let mut files: Vec<(u64, PathBuf)> = entries
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .filter_map(|path| Some((start_of(&path)?, path)))
-        .collect();
+    let mut files = Vec::new();
+    for entry in entries {
+        let path = entry?.path();
+        if let Some(start) = start_of(&path) {
+            files.push((start, path));
+        }
+    }
     files.sort();
-    files
+    Ok(files)
 }
 
 fn holds_some(started: u64, from: u64, to: u64) -> bool {
@@ -75,6 +81,7 @@ fn whole_lines(file: File) -> impl Iterator<Item = String> {
 #[derive(Debug, Clone)]
 pub struct LogFiles {
     dir: PathBuf,
+    retired: Arc<AtomicBool>,
 }
 
 impl LogFiles {
@@ -85,14 +92,17 @@ impl LogFiles {
         to: u64,
         mut each: impl FnMut(u64, f64) -> io::Result<()>,
     ) -> io::Result<()> {
-        let files = files_in(&self.dir);
+        let files = files_in(&self.dir)?;
         for (started, path) in &files {
             if !holds_some(*started, from, to) {
                 continue;
             }
-            let Ok(file) = File::open(path) else {
-                continue;
-            };
+            let file = File::open(path)?;
+            if self.retired.load(Ordering::Acquire) {
+                return Err(io::Error::other(coldplate_ipc::i18n::tr(
+                    "The data log was removed.",
+                )));
+            }
             let mut lines = whole_lines(file);
             let Some(place) = lines
                 .next()
@@ -138,7 +148,7 @@ impl LogFiles {
         let mut rows = vec![vec![false; steps]; values.len()];
 
         let end = from.saturating_add(step.saturating_mul(steps as u64));
-        let files = files_in(&self.dir);
+        let files = files_in(&self.dir).unwrap_or_default();
         for (started, path) in &files {
             if !holds_some(*started, from, to) {
                 continue;
@@ -149,6 +159,9 @@ impl LogFiles {
             let Ok(file) = File::open(path) else {
                 continue;
             };
+            if self.retired.load(Ordering::Acquire) {
+                break;
+            }
             let mut lines = whole_lines(file);
             let Some(first) = lines.next() else {
                 continue;
@@ -211,13 +224,16 @@ impl LogFiles {
 
     pub fn held(&self, value: &str, dropped: &AtomicBool) -> Option<Held> {
         let mut held = Held::default();
-        for (_, path) in files_in(&self.dir) {
+        for (_, path) in files_in(&self.dir).unwrap_or_default() {
             if dropped.load(Ordering::Relaxed) {
                 return None;
             }
             let Ok(file) = File::open(&path) else {
                 continue;
             };
+            if self.retired.load(Ordering::Acquire) {
+                break;
+            }
             let mut lines = whole_lines(file);
             let Some(place) = lines
                 .next()
@@ -251,16 +267,25 @@ impl DataLog {
             dir,
             open: None,
             last_row: None,
+            retired: Arc::default(),
         }
     }
 
-    fn files(&self) -> Vec<(u64, PathBuf)> {
-        files_in(&self.dir)
+    pub(crate) fn retire(&self) {
+        self.retired.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn flush(&self) -> io::Result<()> {
+        if let Some(open) = &self.open {
+            open.file.sync_data()?;
+        }
+        Ok(())
     }
 
     pub fn files_to_read(&self) -> LogFiles {
         LogFiles {
             dir: self.dir.clone(),
+            retired: Arc::clone(&self.retired),
         }
     }
 
@@ -282,6 +307,15 @@ impl DataLog {
             return Ok(());
         }
 
+        self.append(time, columns, values)
+    }
+
+    pub(crate) fn append(
+        &mut self,
+        time: u64,
+        columns: &[String],
+        values: &[Option<f64>],
+    ) -> io::Result<()> {
         let open = match self.open.as_mut() {
             Some(open) if open.columns == columns && holds_some(open.started, time, time) => open,
             _ => {
@@ -306,7 +340,7 @@ impl DataLog {
 
     fn begin(&self, time: u64, columns: &[String]) -> io::Result<Open> {
         fs::create_dir_all(&self.dir)?;
-        let files = self.files();
+        let files = files_in(&self.dir)?;
         let later = files.partition_point(|(started, _)| *started <= time);
         if let Some((started, path)) = later.checked_sub(1).map(|index| &files[index])
             && holds_some(*started, time, time)
@@ -350,8 +384,19 @@ impl DataLog {
     }
 
     pub fn delete(&mut self, value: &str, from: u64, to: u64) -> io::Result<usize> {
-        let files = self.files();
         let mut deleted = 0;
+        self.delete_count(value, from, to, &mut deleted)?;
+        Ok(deleted)
+    }
+
+    pub(crate) fn delete_count(
+        &mut self,
+        value: &str,
+        from: u64,
+        to: u64,
+        deleted: &mut usize,
+    ) -> io::Result<()> {
+        let files = files_in(&self.dir)?;
         for (started, path) in &files {
             if !holds_some(*started, from, to) {
                 continue;
@@ -398,13 +443,19 @@ impl DataLog {
             let written = folder.join(format!(".{started}.csv.new"));
             fs::write(&written, kept)?;
             fs::rename(&written, path)?;
-            deleted += gone;
+            *deleted += gone;
+            if self
+                .last_row
+                .is_some_and(|time| (from..=to).contains(&time))
+            {
+                self.last_row = None;
+            }
         }
-        Ok(deleted)
+        Ok(())
     }
 
     pub fn contents(&self) -> (Option<u64>, Vec<String>) {
-        let files = self.files();
+        let files = files_in(&self.dir).unwrap_or_default();
         let mut values: Vec<String> = Vec::new();
         for (_, path) in &files {
             let mut first = String::new();
@@ -424,7 +475,12 @@ impl DataLog {
     }
 
     pub fn clear(&mut self) -> io::Result<()> {
+        self.clear_count(&mut 0)
+    }
+
+    pub(crate) fn clear_count(&mut self, deleted: &mut usize) -> io::Result<()> {
         self.open = None;
+        self.last_row = None;
         let entries = match fs::read_dir(&self.dir) {
             Ok(entries) => entries,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -434,6 +490,7 @@ impl DataLog {
             let path = entry?.path();
             if start_of(&path).is_some() {
                 fs::remove_file(path)?;
+                *deleted += 1;
             }
         }
         Ok(())
@@ -444,7 +501,7 @@ impl DataLog {
             return Ok(0);
         }
         let oldest_kept = now.saturating_sub(keep);
-        let files = self.files();
+        let files = files_in(&self.dir)?;
         let mut deleted = 0;
         for (started, path) in &files {
             if *started >= oldest_kept {

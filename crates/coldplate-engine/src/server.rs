@@ -63,6 +63,7 @@ const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 pub enum Command {
     Joined {
         client: u64,
+        resume: SyncSender<()>,
         sender: SyncSender<Arc<str>>,
         stream: UnixStream,
     },
@@ -274,11 +275,20 @@ pub fn accept_clients(listener: UnixListener, commands: Commands) -> io::Result<
     Ok(())
 }
 
+fn changes_log(request: &Request) -> bool {
+    matches!(
+        request,
+        Request::SetLogs { .. } | Request::ClearLog { .. } | Request::DeleteLogData { .. }
+    )
+}
+
 fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Result<()> {
     let (sender, outbox) = mpsc::sync_channel::<Arc<str>>(CLIENT_QUEUE);
     let mut writer = stream.try_clone()?;
+    let (resume, ready) = mpsc::sync_channel(1);
     let joined = Command::Joined {
         client,
+        resume,
         sender: sender.clone(),
         stream: stream.try_clone()?,
     };
@@ -294,8 +304,14 @@ fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Resu
         let mut reader = BufReader::new(stream);
         let mut join = Some(joined);
         let mut submitted = 0;
+        let mut waiting = false;
         loop {
-            match read_message::<Request>(&mut reader, MOST_REQUEST_LINE) {
+            let next = read_message::<Request>(&mut reader, MOST_REQUEST_LINE);
+            if waiting && !matches!(next, Ok(Some(Request::Quit))) && ready.recv().is_err() {
+                break;
+            }
+            waiting = false;
+            match next {
                 Ok(Some(Request::Quit)) => {
                     let _ = commands.send(Command::Quit {
                         client,
@@ -313,6 +329,7 @@ fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Resu
                     if request != Request::Subscribe {
                         submitted += 1;
                     }
+                    waiting = changes_log(&request);
                     if !commands.send(Command::Request { client, request }) {
                         break;
                     }
@@ -354,6 +371,8 @@ fn line_of(event: &Event) -> Arc<str> {
 }
 
 struct Client {
+    resume: SyncSender<()>,
+    quitting: bool,
     sender: SyncSender<Arc<str>>,
     stream: UnixStream,
     subscribed: bool,
@@ -366,11 +385,19 @@ struct Hub {
 }
 
 impl Hub {
-    fn join(&mut self, client: u64, sender: SyncSender<Arc<str>>, stream: UnixStream) {
+    fn join(
+        &mut self,
+        client: u64,
+        sender: SyncSender<Arc<str>>,
+        stream: UnixStream,
+        resume: SyncSender<()>,
+    ) {
         self.clients.insert(
             client,
             Client {
                 sender,
+                resume,
+                quitting: false,
                 stream,
                 subscribed: false,
                 handled: 0,
@@ -792,7 +819,8 @@ impl Service {
                     break;
                 }
             }
-            for (client, event) in self.session.log_answers(false) {
+            self.storage_updates();
+            for (client, event) in self.session.log_answers() {
                 self.hub.reply(client, &[event]);
             }
             self.follow_desktop(now);
@@ -826,9 +854,30 @@ impl Service {
         self.notify.stopping();
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         let exported = self.session.finish(port);
+        self.storage_updates();
         self.hub.broadcast(&exported);
         self.hub.web.bye();
         self.hub.settle(self.session.quit_requested());
+    }
+
+    fn storage_updates(&mut self) {
+        for (client, outcome) in self.session.storage_updates() {
+            self.hub.broadcast(&outcome.broadcast);
+            if !outcome.reply.is_empty() {
+                self.hub.reply(client, &outcome.reply);
+                self.log_answered(client);
+            }
+        }
+    }
+
+    fn log_answered(&mut self, client: u64) {
+        if let Some(entry) = self.hub.clients.get(&client) {
+            if entry.quitting {
+                self.hub.reply(client, &[Event::Done]);
+            } else {
+                let _ = entry.resume.try_send(());
+            }
+        }
     }
 
     fn stopping(&self) -> bool {
@@ -1462,7 +1511,8 @@ impl Service {
                 client,
                 sender,
                 stream,
-            } => self.hub.join(client, sender, stream),
+                resume,
+            } => self.hub.join(client, sender, stream, resume),
             Command::Left { client } => {
                 self.hub.leave(client);
                 self.session.left(client);
@@ -1507,11 +1557,15 @@ impl Service {
                     _ => None,
                 };
                 let port = self.port.as_mut().map(|port| port as &mut dyn Port);
+                let editing = changes_log(&request);
                 let outcome = self
                     .session
                     .handle_from(client, request, port, Instant::now());
                 self.hub.broadcast(&outcome.broadcast);
                 self.hub.reply(client, &outcome.reply);
+                if editing && !self.session.changing_log(client) {
+                    self.log_answered(client);
+                }
                 let done = outcome.reply.contains(&Event::Done);
                 if let (Some(ask), true, Some(keys)) = (about_hotkeys, done, &self.keys) {
                     keys.want(self.session.hotkeys().to_vec(), ask);
@@ -1523,6 +1577,12 @@ impl Service {
                 submitted,
             } => {
                 self.session.handle(Request::Quit, None, Instant::now());
+                if self.session.changing_log(client)
+                    && let Some(entry) = self.hub.clients.get_mut(&client)
+                {
+                    entry.quitting = true;
+                    return;
+                }
                 let handled = self
                     .hub
                     .clients
@@ -1563,6 +1623,8 @@ impl Service {
                 self.hub.web.woke();
                 self.sleep_until = Instant::now();
                 self.session.woke();
+                self.storage_updates();
+                self.session.resume_logs();
                 crate::nvidia::forget();
                 self.aquaero.woke();
                 self.quadros.woke();

@@ -1,7 +1,7 @@
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError};
 use std::thread;
 
 use coldplate_ipc::Event;
@@ -67,7 +67,7 @@ impl Read {
 
 struct Job {
     id: u64,
-    files: LogFiles,
+    files: Receiver<LogFiles>,
     read: Read,
     dropped: Arc<AtomicBool>,
 }
@@ -80,7 +80,7 @@ struct Waiting {
 }
 
 struct Worker {
-    jobs: Sender<Job>,
+    jobs: SyncSender<Job>,
     finished: Receiver<(u64, Event)>,
 }
 
@@ -117,7 +117,7 @@ impl LogReads {
     pub fn ask(
         &mut self,
         client: u64,
-        files: LogFiles,
+        files: Receiver<LogFiles>,
         read: Read,
         replaces: Option<u32>,
     ) -> io::Result<()> {
@@ -136,13 +136,20 @@ impl LogReads {
         let worker = if let Some(worker) = &self.worker {
             worker
         } else {
-            let (jobs, queue) = mpsc::channel::<Job>();
+            let (jobs, queue) = mpsc::sync_channel::<Job>(MOST_WAITING);
             let (answers, finished) = mpsc::channel();
             thread::Builder::new()
                 .name(LOG_READ_THREAD.into())
                 .spawn(move || {
                     for job in queue {
-                        if let Some(event) = job.read.run(&job.files, &job.dropped)
+                        if job.dropped.load(Ordering::Relaxed) {
+                            continue;
+                        }
+                        let event = match job.files.recv() {
+                            Ok(files) => job.read.run(&files, &job.dropped),
+                            Err(_) => Some(job.read.of_nothing()),
+                        };
+                        if let Some(event) = event
                             && answers.send((job.id, event)).is_err()
                         {
                             break;
@@ -159,7 +166,10 @@ impl LogReads {
             read,
             dropped: Arc::clone(&dropped),
         };
-        if worker.jobs.send(job).is_err() {
+        if let Err(error) = worker.jobs.try_send(job) {
+            if matches!(error, TrySendError::Full(_)) {
+                return Err(io::Error::other(crate::storage::busy()));
+            }
             self.worker = None;
             self.waiting.clear();
             return Err(io::ErrorKind::BrokenPipe.into());
@@ -173,18 +183,10 @@ impl LogReads {
         Ok(())
     }
 
-    pub fn answers(&mut self, wait: bool) -> Vec<(u64, Event)> {
+    pub fn answers(&mut self) -> Vec<(u64, Event)> {
         let mut answers = Vec::new();
         while let Some(worker) = &self.worker {
-            let answer = if wait && !self.waiting.is_empty() {
-                worker
-                    .finished
-                    .recv()
-                    .map_err(|_| TryRecvError::Disconnected)
-            } else {
-                worker.finished.try_recv()
-            };
-            match answer {
+            match worker.finished.try_recv() {
                 Ok((id, event)) => {
                     if let Some(place) = self.waiting.iter().position(|waiting| waiting.id == id) {
                         answers.push((self.waiting.swap_remove(place).client, event));

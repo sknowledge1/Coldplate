@@ -156,7 +156,21 @@ fn run(
     let mut next = Instant::now() + Duration::from_secs(1);
     loop {
         follow_web(&mut web, &mut device, deliver, running);
-        match queue.recv_timeout(next.saturating_duration_since(Instant::now())) {
+        let updates = device.storage_updates();
+        if running && !updates.is_empty() {
+            pass(&web, deliver, updates);
+        }
+        let mut wait = next.saturating_duration_since(Instant::now());
+        if device.session.reads_logs() {
+            wait = wait.min(Duration::from_millis(20));
+        }
+        let incoming = if device.session.changing_log(0) {
+            std::thread::sleep(wait);
+            Err(RecvTimeoutError::Timeout)
+        } else {
+            queue.recv_timeout(wait)
+        };
+        match incoming {
             Ok(Asked::Request(request)) if running => {
                 let events = device.handle(request);
                 pass(&web, deliver, events);
@@ -186,6 +200,7 @@ fn run(
                     connect(&mut device);
                 }
             }
+            Err(RecvTimeoutError::Timeout) if Instant::now() < next => {}
             Err(RecvTimeoutError::Timeout) => {
                 next += Duration::from_secs(1);
                 if live && running {
@@ -925,8 +940,15 @@ impl Device {
             folder,
         };
         let end = now();
+        let deadline = Instant::now() + Duration::from_secs(5);
         for second in 0..HISTORY {
             device.step(end - (HISTORY - second), Vec::new());
+            if second % 64 == 63 || second + 1 == HISTORY {
+                while device.session.reads_logs() && Instant::now() < deadline {
+                    device.storage_updates();
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
         }
         device
     }
@@ -967,7 +989,16 @@ impl Device {
             .handle(request, Some(&mut self.hardware), Instant::now());
         let mut events = outcome.broadcast;
         events.extend(outcome.reply);
-        let read = self.session.log_answers(true);
+        events
+    }
+
+    fn storage_updates(&mut self) -> Vec<Event> {
+        let mut events = Vec::new();
+        for (_, outcome) in self.session.storage_updates() {
+            events.extend(outcome.broadcast);
+            events.extend(outcome.reply);
+        }
+        let read = self.session.log_answers();
         events.extend(read.into_iter().map(|(_, event)| event));
         events
     }
@@ -1159,6 +1190,8 @@ impl Device {
 
 impl Drop for Device {
     fn drop(&mut self) {
+        self.session.finish(Some(&mut self.hardware));
+        self.storage_updates();
         let _ = std::fs::remove_dir_all(&self.folder);
     }
 }

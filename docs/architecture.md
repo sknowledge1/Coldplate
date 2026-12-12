@@ -16,9 +16,8 @@ flowchart LR
 thread owns it (`crates/coldplate-engine/src/server.rs`) and does
 everything in order, so requests never interleave on the wire. Its work
 with the device is in `session.rs`, written against the `Port` trait so
-tests and the demo can use a stand-in. Reading the data logs back and
-listening to an aquaero run on threads of their own, so neither holds up
-sampling. Neither writes to a device. When no thread can be started, only
+tests and the demo can use a stand-in. Data log reads, writes and the
+aquaero listener have their own threads. None writes to a device. When no thread can be started, only
 the task that needs one fails, and the service runs on. So Clippy refuses
 `std::thread::spawn` in its crate.
 
@@ -52,16 +51,21 @@ Clients get fifteen minutes of history.
 
 ## Data logs and exports
 
-The service writes these (`crates/coldplate-engine/src/datalog.rs`), so
-they go on while the window is closed. A row goes to disk when it is taken.
+The service logs even with the window closed. It takes the time, columns
+and readings together. A crash can lose queued rows.
 
 | Part | How |
 |---|---|
+| Order | One writer handles rows, pruning, deletion and log changes in turn. Later rows survive a deletion even at the same time. Reusing a log ID starts a new log |
+| Backlog | Up to 256 jobs or 8 MiB. The service refuses changes that will not fit. It keeps sampling and notes the first loss and the count of missed rows on recovery |
+| Replies | A change holds later requests from that client until the writer replies. Even a partial deletion gives a fresh list and says how much went |
+| Sleep | The device save comes first. A flush runs without holding up sleep. The service reports work pending on wake and flushes taking over 250 ms |
+| Stop | The service allows five seconds to drain, flush and finish file exports. It reports unconfirmed work |
 | Files | a folder of CSV files per log, one row per interval (a second to an hour). A file is named after its first second and holds rows of the hour that follows. A new file starts every hour, when the logged values change, and when the clock goes back to a time no file's hour holds. Two files' hours can overlap |
-| Rows | every row has every column; an unreadable value is an empty field, so a stretch without rows is a time the service was not running |
+| Rows | every row has every column; an unreadable value is an empty field. A gap can mean the service was off or storage fell behind |
 | Keeping | everything, or a span from an hour to a thousand days |
 | Pruning | every three minutes, after the clock goes back, and when the logs are set up anew. Files whose hour is all older go whole; a file whose hour reaches into the span is rewritten and named after its earliest kept row. So the oldest row can be up to three minutes older than the span |
-| Deleting one value's readings over a stretch | leaves `-` in its fields. Runs on the device's thread, in order with new rows, and holds up sampling while it rewrites files |
+| Deleting one value's readings over a stretch | leaves `-` in its fields, including both ends of the stretch |
 | Exports | write to a full path. A missing folder is made only inside `exports` of the folder in use. Each is tried again at its next time. The event log notes once when one stops and once when it works again. The exports event carries the reason to the window |
 | Exports in the Flatpak | a new export's path is in `exports` of the folder Coldplate uses, made by the window, as outside the Flatpak. "Choose the Folder…" picks a folder through the file chooser portal (`rfd`), a persistent document of the document portal. The service has the same application ID, so it writes there at its `/run/user/<uid>/doc/` path, temporary file and rename included. The window shows the path on the computer from the attribute `user.document-portal.host-path`. So do the notice, the problem and the event log line of an "Export Data" file. A service outside the Flatpak writes to that path instead (`portal.rs`) |
 
@@ -79,13 +83,14 @@ asked. A read is given up between two files when:
   again;
 - for a value's description, the same client asks for another.
 
-A reader takes whole lines only, so a row still being written waits for the
-next read.
+Reads and file exports wait for earlier writes to that log. They can also
+see later rows. A reader takes only whole lines.
 
 **Writing readings to a file** the window names, as CSV or as XML in the
 analysis chart's layout (`crates/coldplate-ipc/src/logfile.rs`). The
 service writes it from the log on its own thread, so nothing large crosses
-the socket and sampling goes on. A `log-exported` event then tells the
+the socket and sampling goes on. At most two run at once, each to a
+different path. A `log-exported` event then tells the
 window where the file went or why it was not written. In the Flatpak the file is one the file dialog's
 portal opened to the application; that the service reaches it is untested.
 
