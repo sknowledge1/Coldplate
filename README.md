@@ -46,6 +46,8 @@
 - 📊 **Overview pages** with gauges, charts and bars, also on the desktop.
 - 🧩 **Automation:** virtual sensors, alerts by notification, e-mail or MQTT,
   profiles switched by rule or hotkey.
+- 🏠 **Home Assistant** reads values and alarms in your network; its
+  integration is coming.
 - 💡 **RGBpx lighting**, data logs, tray icon, light and dark designs,
   English, German ([corrections welcome](docs/translating.md#correcting-a-translation)).
 

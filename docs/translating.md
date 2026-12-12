@@ -16,6 +16,7 @@ A feature brings English texts only. Every other language follows in
 | The service | gets the language from the window, keeps it in `engine.toml` and writes its own texts in it |
 | "Follow the system" | reads `LC_ALL`, then `LC_MESSAGES`, then `LANG`; a language without a catalogue gives English |
 | The web page | `crates/coldplate-engine/src/web/page.js` marks texts with `tr("...")`, `trf("...", value)` and `trc("context", "...")`, each one string in double quotes. The service and the extraction tool read the file for them, so the page shares the catalogues. Use a text the window already has where one fits |
+| Home Assistant's API | marks nothing. Codes, kinds, units and IDs travel as they are, and the integration translates them. Names travel as the owner typed them |
 
 The code is the crate `coldplate-i18n`:
 

@@ -37,6 +37,10 @@ aquaero 6 PRO with 2009 and 2104. The aquaero 4.00 works only with an
 older version of the Windows software. Devices that connect only to an
 aquaero, such as the Calitemp, count as part of the aquaero.
 
+| Part | Tested |
+|---|---|
+| Home Assistant's API | With `coldplate --demo` only; not on real hardware with Home Assistant |
+
 ## Updating this file
 
 - **Coldplate does more with a device:** change its feature parity.
