@@ -674,6 +674,12 @@ component FirewallLines inherits VerticalLayout {
 export component RemotePage inherits Rectangle {
     clip: true;
     in-out property <bool> asking-key;
+    property <bool> key-possible: App.service-connected && Play.home-assistant-on;
+    changed key-possible => {
+        if !self.key-possible {
+            self.asking-key = false;
+        }
+    }
 
     PageScroll {
         if !App.service-connected: Banner {

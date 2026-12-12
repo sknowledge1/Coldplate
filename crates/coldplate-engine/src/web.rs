@@ -366,6 +366,10 @@ impl Board {
     fn set_switches(&self, page: bool, api: &ApiWanted, now: Instant) {
         let mut shown = self.lock();
         let shown = &mut *shown;
+        if !page {
+            shown.viewers.clear();
+            shown.sessions.clear();
+        }
         shown.page = page;
         shown.api.sweep(now);
         if shown.api.set(api) {
@@ -990,6 +994,28 @@ mod tests {
         let mut link = api::Link::new(IpAddr::V4(Ipv4Addr::LOCALHOST));
         server.route(&mut answer, request, &mut link).unwrap();
         String::from_utf8(answer).unwrap()
+    }
+
+    #[test]
+    fn switching_the_page_off_ends_its_open_streams_while_home_assistant_keeps_the_listener() {
+        let board = Board::default();
+        board.set_password(&new_password().unwrap());
+        let api = ApiWanted {
+            on: true,
+            key: Some([7; 16]),
+            ..ApiWanted::default()
+        };
+        board.set_switches(true, &api, Instant::now());
+        board.begin(&[]);
+        let (viewer, frames) = mpsc::sync_channel(VIEWER_QUEUE);
+        board.join(viewer);
+        let session = board.open().unwrap();
+        board.set_switches(false, &api, Instant::now());
+        assert!(matches!(
+            frames.try_recv(),
+            Err(mpsc::TryRecvError::Disconnected)
+        ));
+        assert!(!board.lock().sessions.contains_key(&session));
     }
 
     #[test]

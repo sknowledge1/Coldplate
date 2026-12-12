@@ -187,12 +187,12 @@ fn lines(shown: Shown) -> Vec<String> {
     }
     // i18n: printed by coldplatectl homeassistant status; {0} is a port number
     lines.push(trf("Port: {0}", &[&shown.port]));
-    if shown.addresses.is_empty() {
+    if shown.settings.on && shown.addresses.is_empty() {
         // i18n: printed by coldplatectl homeassistant status
         lines.push(tr(
             "No address of this computer in its own network is known.",
         ));
-    } else {
+    } else if shown.settings.on {
         // i18n: printed by coldplatectl homeassistant status; {0} is a list of network addresses
         lines.push(trf("Addresses: {0}", &[&shown.addresses.join(", ")]));
     }

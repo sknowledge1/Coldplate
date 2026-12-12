@@ -11,8 +11,8 @@ Keep the MQTT output action for events. Use the integration for readings.
 
 | Part | How |
 |---|---|
-| The switch | "Home Assistant" in the group of that name on the Remote page, or `coldplatectl homeassistant on`. Off by default |
-| Other private networks | a second switch; see [Who is near](#who-is-near) |
+| The switch | "Answer Home Assistant in this network" in the Home Assistant group on the Remote page, or `coldplatectl homeassistant on`. Off by default |
+| Other private networks | "Answer Home Assistant in other private networks too"; see [Who is near](#who-is-near) |
 | Name | "Name in Home Assistant": at most 60 characters, no control characters. It travels in `info`; empty travels as no name |
 | The key | 16 random bytes, made when the switch first goes on. "New Key" or `coldplatectl homeassistant new-key` makes another; every API session ends with `bye` |
 | Instance | 12 hex digits, made with the first key, never changed. Home Assistant tells one service from another by it |
@@ -46,23 +46,26 @@ Keep the MQTT output action for events. Use the integration for readings.
 
 ## Refusals
 
-Every refusal is `{"ok":false,"code":"<code>"}`. The checks run in this
-order.
+A peer that is not loopback, private or link-local gets the page's
+plain-text 403 before its request is read. Every other refusal is
+`{"ok":false,"code":"<code>"}`. The checks run in this order.
 
 | Order | Status | Code | When |
 |---|---|---|---|
 | 1 | 403 | `switched-off` | the Home Assistant switch is off, while the listener runs for the page |
 | 2 | 403 | `browser` | the request carries an `Origin` header |
-| 2 | 405 | `method` | `OPTIONS`, or a method the route does not take |
+| 2 | 405 | `method` | `OPTIONS` |
 | 2 | 400 | `query` | the target holds `?`; the signature does not cover a query |
 | 3 | 403 | `not-near` | the peer is not near; see below |
-| 4 | 503 | `busy` | the peer holds 6 other connections whose first head named `/api…`; the connection is closed |
+| 4 | 503 | `busy` | the peer holds 6 other connections whose first head named `/api…`; the connection is closed. Also when `begin` cannot draw a name |
 | 5 | 404 | `unknown` | any other path under `/api/` |
+| 5 | 405 | `method` | a method the route does not take |
 | 5 | 401 | `bad-key` | a malformed `Authorization` header, or a signature that does not verify. The second is answered after 300 ms |
 | 5 | 401 | `no-session` | an ended or unknown session, or a live one with another number |
 | 5 | 401 | `used-count` | a count already taken or older than the last 64. This one is signed |
 | 5 | 409 | `stream-open` | a second `events` in a session |
 | 5 | 409 | `stale` | `alive` without an open stream |
+| 5 | 400 | `bad-body` | `alive` whose body is not `{"number":"<1 to 64 hex digits>"}`. Signed |
 
 With both switches off nothing listens. A Coldplate without the API
 answers 404 or nothing.
@@ -73,7 +76,7 @@ answers 404 or nothing.
 |---|---|
 | Loopback | always |
 | Private or link-local, in the network of an own interface of Ethernet type | yes: Ethernet, Wi-Fi, a bridge |
-| Private or link-local, elsewhere | only with "Other Private Networks" on |
+| Private or link-local, elsewhere | only with "Answer Home Assistant in other private networks too" on |
 | Any other | never |
 
 | Point | How |
@@ -164,7 +167,7 @@ No serial number, path or host name travels.
 |---|---|
 | `id` | the value's ID, as `coldplatectl values` names it |
 | `device` | the device ID; absent on the computer's values |
-| `unit` | a unit name below. A value without one, such as torque, does not travel |
+| `unit` | a unit name below. Absent on the kinds `alarm`, `profile` and `global-profile`. Any other value without a unit, such as torque, does not travel |
 | `name` | only what the owner typed: names of sensors, flow, fans, software and virtual sensors, inputs |
 | `fan`, `pump` | the fan's number, and whether it is a pump |
 | `shown` | enabled at first: `octo/alarm`, the profiles; a sensor once it has read; flow once it read above 0 or its alarm is on; a fan's speed and output once its speed read above 0, or on a pump |
@@ -201,7 +204,7 @@ hour day millibar bar times
 | Field | Holds |
 |---|---|
 | `time` | the last sample's time, in Unix seconds |
-| `resting` | maintenance mode, safe mode, or the automation not running |
+| `resting` | maintenance mode, safe mode, or the automation's profiles part not running |
 | `changed` | the window's notice of changed settings is up |
 | Values | numbers rounded to their decimals; `null` without a reading. Measurements are every kind but `alarm`, `profile` and `global-profile` |
 
@@ -213,7 +216,7 @@ hour day millibar bar times
 | Pairing | the key crosses from the browser to Home Assistant, in clear where Home Assistant's page is plain HTTP. Pair from the local network |
 | Traffic changed on its way | can block it, and delay a reading or an alarm by up to 45 s |
 | Connection slots | a device in the network can take them, with the same effect |
-| Tunnels | a VPN that emulates Ethernet, such as tap, or rewrites the source address, passes as local. So does any tunnel with "Other Private Networks" on |
+| Tunnels | a VPN that emulates Ethernet, such as tap, or rewrites the source address, passes as local. So does any tunnel with private addresses once "Answer Home Assistant in other private networks too" is on. 100.64/10, as Tailscale uses, never passes |
 | A public address | the port shows as open from the internet. Such a peer is refused unread, but takes a slot until then |
 | Home Assistant | whoever can log in there sees the values, also through its remote access. What it passes on, by its cloud link, a voice assistant or a database export, is its own |
 | The key in clear | Home Assistant and its backups hold it. So does `accounts.json`, and a synced documents folder carries it |

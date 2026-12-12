@@ -157,7 +157,7 @@ impl Session {
             ));
         }
         let Some(mark) = self.mark.clone() else {
-            if settings.on {
+            if settings != HomeAssistantSwitches::default() {
                 return Outcome::failed(no_mark());
             }
             return Outcome::done(vec![self.home_assistant_told_now()]);
