@@ -382,7 +382,7 @@ pub fn has_settings(folders: &Folders) -> bool {
         .any(|name| folders.settings.join(name).exists())
 }
 
-pub fn older_exports() -> Vec<PathBuf> {
+pub(crate) fn older_folders() -> impl Iterator<Item = Folders> {
     let under = |config: &str, data: &str| {
         let home = PathBuf::from(std::env::var_os("HOME")?);
         let data = home.join(data).join("coldplate");
@@ -400,13 +400,17 @@ pub fn older_exports() -> Vec<PathBuf> {
     ]
     .into_iter()
     .flatten()
-    .filter(|older| {
-        !older.exports.is_dir()
-            || older.copied_file().exists()
-            || Folders::shared().is_some_and(|shared| copied(older, &shared))
-    })
-    .map(|older| older.exports)
-    .collect()
+}
+
+pub fn older_exports() -> Vec<PathBuf> {
+    older_folders()
+        .filter(|older| {
+            !older.exports.is_dir()
+                || older.copied_file().exists()
+                || Folders::shared().is_some_and(|shared| copied(older, &shared))
+        })
+        .map(|older| older.exports)
+        .collect()
 }
 
 pub fn within<'a>(file: &'a Path, folder: &Path) -> Option<&'a Path> {

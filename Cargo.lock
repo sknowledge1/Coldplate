@@ -895,6 +895,7 @@ dependencies = [
  "signal-hook",
  "tempfile",
  "toml",
+ "ureq",
  "webpki-roots",
  "zbus",
 ]

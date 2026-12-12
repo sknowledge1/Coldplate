@@ -74,6 +74,11 @@ enum StateChoice {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Show the weekly telemetry setting or change it without starting the service
+    Telemetry {
+        #[arg(value_parser = ["on", "off", "status"], default_value = "status")]
+        choice: String,
+    },
     /// Review unreadable service state or the OCTO alarms after a reset
     StateRecovery {
         #[arg(value_enum)]
@@ -379,6 +384,7 @@ fn main() -> ExitCode {
         }
     }
     let result = match cli.command {
+        Command::Telemetry { choice } => telemetry(&choice),
         Command::Status => status(),
         Command::RetrySave => retry_save(),
         Command::AlarmRecovery { choice, confirm } => alarm_recovery(choice, confirm),
@@ -467,6 +473,19 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn telemetry(choice: &str) -> CommandResult {
+    use coldplate_ipc::telemetry;
+    if choice != "status" {
+        telemetry::set_enabled(choice == "on")?;
+    }
+    let setting = if telemetry::enabled()? { "on" } else { "off" };
+    println!("Telemetry: {setting}");
+    if telemetry::HOST.is_empty() {
+        println!("No telemetry server configured in this build.");
+    }
+    Ok(())
 }
 
 fn writes(command: &Command) -> bool {

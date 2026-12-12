@@ -53,8 +53,9 @@
 - 💡 **RGBpx lighting**, data logs, tray icon, light and dark designs,
   English, German ([corrections welcome](docs/translating.md#correcting-a-translation)).
 
-No telemetry, account or cloud; the update check can be switched off.
-Everything else: the [user guide](docs/user-guide.md).
+By default, Coldplate sends [anonymous telemetry](docs/telemetry.md)
+on first start and weekly. [Opt out before launch](docs/telemetry.md#how-to-turn-it-off)
+or in **Settings → Privacy**.
 
 > [!WARNING]
 > **Coldplate controls cooling hardware.** A wrong setting can stop a fan or

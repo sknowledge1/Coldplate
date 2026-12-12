@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use coldplate_ipc::folders::{Folders, Place};
 use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc, trf};
 use coldplate_ipc::play::{MAIL_PORT, MQTT_PORT, MQTT_TEST_TOPIC};
+use coldplate_ipc::telemetry;
 use coldplate_ipc::values::{Source, ValueInfo};
 use coldplate_ipc::{
     AccountKind, AutoRule, Compare, ControlKind, Deed, GlobalProfile, GlobalProfiles, Hotkey,
@@ -2381,6 +2382,33 @@ impl Controller {
         let ui = &self.play.ui;
         let mut rows = self.language_rows();
         rows.extend(self.design_rows());
+        let sending = self.demo_telemetry.map_or_else(telemetry::enabled, Ok);
+        rows.extend([
+            heading_row(&tr("Privacy")),
+            switch_row(
+                "telemetry",
+                &tr("Send anonymous telemetry"),
+                sending.as_ref().copied().unwrap_or(false),
+            ),
+            note_row(&tr(
+                "To help choose what to test, Coldplate sends Aqua Computer models, system and app versions, \
+                 package and session type to Cloudflare on first start and weekly. \
+                 No serial numbers or readings are sent.",
+            )),
+        ]);
+        if sending.is_err() {
+            rows.push(note_row(&tr(
+                "Coldplate cannot read the telemetry setting. Sending is off.",
+            )));
+        } else if self.demo_telemetry.is_some() {
+            rows.push(note_row(&tr(
+                "The demo sends nothing. This choice lasts until you close it.",
+            )));
+        } else if telemetry::HOST.is_empty() {
+            rows.push(note_row(&tr(
+                "This build has no telemetry server. It keeps your choice for later.",
+            )));
+        }
         rows.extend([
             heading_row(&tr("Units")),
             picker_row(
@@ -2535,6 +2563,17 @@ impl Controller {
 
     pub(super) fn set_app_setting(&mut self, key: &str, text: &str) {
         match key {
+            "telemetry" => {
+                let on = text == "1";
+                if let Some(value) = &mut self.demo_telemetry {
+                    *value = on;
+                } else if let Err(error) = telemetry::set_enabled(on) {
+                    // i18n: {0} is the file error
+                    self.problem(&trf("Cannot save the telemetry setting. {0}", &[&error]));
+                }
+                self.refresh_app_settings();
+                return;
+            }
             "language" => {
                 self.choose_language(text);
                 self.refresh_event_log();

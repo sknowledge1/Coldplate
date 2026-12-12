@@ -75,7 +75,8 @@ For the OCTO. What each setting does on the device is measured in
 | Language | English, German, or the system's language. Translations are made with an AI assistant; [corrections are welcome](translating.md#correcting-a-translation). [translating.md](translating.md) adds more. |
 | Audio analysis | Off by default: what the computer plays in 24 bands, as values to show, log and use. No sound is kept. |
 | Screenshots | A camera button saves a picture of the window. |
-| Project page | Help → Open Project Page opens Coldplate's page on GitHub. After the window has run on five days, a note asks once for a star there, while nothing needs attention. Coldplate sends nothing and never checks for a star. Every close of the note is final, and so is Open Project Page. `"star-asked": true` in `ui.json` switches the note off. |
+| Privacy | [Anonymous telemetry](telemetry.md) is on by default. The service sends a report at first start and weekly. Switch it off in Settings → Privacy or run `coldplatectl telemetry off` before first start. The update check has its own switch. |
+| Project page | Help → Open Project Page opens Coldplate's page on GitHub. After the window has run on five days, a note asks once for a star there, while nothing needs attention. Coldplate never checks for a star. Every close of the note is final, and so is Open Project Page. `"star-asked": true` in `ui.json` switches the note off. |
 | Drawing | Nothing while nothing changes. Frame times are in [architecture.md](architecture.md#the-window-shows-changes-before-they-are-confirmed). |
 
 GNOME shows no tray icons without the extension "AppIndicator and
@@ -102,9 +103,9 @@ help with other devices.
 - Languages beyond English and German.
 - Keeping desktop-mode pages behind other windows outside KDE Plasma.
 
-Firmware updates and factory reset are left out on purpose. So are online
-accounts and cloud services: settings stay on the device in its own format,
-so other software still works with it.
+Coldplate leaves out firmware updates and factory reset. It needs no
+account. Settings stay on the device in its own format, so other software
+still works with it.
 
 ## Updates
 
@@ -411,6 +412,7 @@ coldplatectl input fan-boost=30           # set an input value; without =, print
 coldplatectl hotkey "Quiet"               # what that hotkey does
 coldplatectl values --json --watch        # every value the service has, each second
 coldplatectl service                      # exit 0: runs with the OCTO, 1: without, 2: not running
+coldplatectl telemetry status             # also on or off, even with the service stopped
 coldplatectl homeassistant on             # also off, new-key, other-networks on|off
 coldplatectl homeassistant pairing        # the pairing string, with the key
 coldplatectl homeassistant status         # switches, address, port, last heard; no key

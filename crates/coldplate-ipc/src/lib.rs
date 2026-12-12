@@ -15,6 +15,7 @@ pub mod sandbox;
 pub mod settings;
 pub mod state;
 pub mod taking;
+pub mod telemetry;
 pub mod udev;
 pub mod values;
 

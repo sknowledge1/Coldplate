@@ -6,6 +6,7 @@ flowchart LR
     service <-->|JSON lines,<br/>Unix socket| window["coldplate<br/>(the window)"]
     ctl["coldplatectl"] <-->|USB: reads, and writes<br/>without the service| octo
     ctl -->|writes, while<br/>the service runs| service
+    service -->|HTTPS, when enabled| worker["Telemetry<br/>Cloudflare Worker"]
     browser["a browser in<br/>the same network"] <-->|HTTP, when<br/>switched on| service
     ha["Home Assistant in<br/>the same network"] <-->|signed HTTP,<br/>when switched on| service
 ```
@@ -638,6 +639,19 @@ That goes down to the 25 ms loop of the target temperature controller.
 `coldplate --demo --import-page FILE` shows a page file over the current
 page; add `--snapshot` for a picture. The protocol tests hold bytes
 recorded from a real device.
+
+## Telemetry
+
+Only the main service starts the [telemetry](telemetry.md) thread.
+It runs independently of sampling, settings and updates.
+
+| Step | How |
+|---|---|
+| Choice | The service, window and CLI use `telemetry/off` beside `package.toml`. An earlier opt-out in the shared or private data folder takes precedence until explicitly cleared. An unreadable choice prevents collection. An explicit `COLDPLATE_FOLDER` uses only its own `state/telemetry/` |
+| Schedule | `coldplate-ipc/src/telemetry.rs` checks at startup and every five minutes. It locks the directory and keeps the latest deadline in Unix seconds in `next-<computer mark>`, or `next` without a mark. The mark stays local |
+| Delivery | Reserve six hours before collecting so a restart cannot cause a burst. Wait seven days after HTTP 204 or a format rejection (400, 413 or 415). A lost reply can lead to a second count |
+| Report | `coldplate-engine/src/telemetry.rs` builds a separate record from known model names, system files and desktop properties. It checks the switch again before posting to the built-in HTTPS host, with a 15-second timeout and no redirects. The Flatpak uses `/run/host/os-release` and skips MATE's file in the runtime |
+| Receiver | The [Worker](../tools/telemetry/worker.js) checks fields and values before counting each category separately in one D1 batch. [Setup and queries](telemetry-server.md) |
 
 ## Updates
 

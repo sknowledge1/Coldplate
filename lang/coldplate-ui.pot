@@ -1410,6 +1410,11 @@ msgstr ""
 msgid "Cannot save the screenshot: {0}"
 msgstr ""
 
+#. {0} is the file error
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Cannot save the telemetry setting. {0}"
+msgstr ""
+
 #. {0} is a file, {1} what the system said went wrong
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/recovery.rs
@@ -1830,6 +1835,10 @@ msgstr ""
 #. a line of the event log, also shown on an aquaero's page; {0} says what went wrong
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "Coldplate cannot read the aquaero's own sensors and fans: {0}. The kernel driver's readings of it are not affected."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Coldplate cannot read the telemetry setting. Sending is off."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -6687,6 +6696,10 @@ msgid "Previous Point"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
+msgid "Privacy"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
 msgid "Problems the window had"
 msgstr ""
 
@@ -7556,6 +7569,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/play.rs
 msgid "Send an e-mail"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Send anonymous telemetry"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -8936,6 +8953,10 @@ msgstr ""
 msgid "The delay holds the comparison back until it has held that long. Once it counts, it keeps counting while the value stays within the hysteresis past the limit, and for the release delay after that."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "The demo sends nothing. This choice lasts until you close it."
+msgstr ""
+
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "The description is kept on this computer; the device is not told."
 msgstr ""
@@ -10005,6 +10026,10 @@ msgstr ""
 msgid "This backup was made from another device, serial number {}."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "This build has no telemetry server. It keeps your choice for later."
+msgstr ""
+
 #. the heading of a question before an alarm setting is changed; the reasons follow
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
@@ -10337,6 +10362,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "To Front"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "To help choose what to test, Coldplate sends Aqua Computer models, system and app versions, package and session type to Cloudflare on first start and weekly. No serial numbers or readings are sent."
 msgstr ""
 
 #. the commands follow on the next lines; keep them as they are
