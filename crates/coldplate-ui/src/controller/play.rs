@@ -157,6 +157,8 @@ pub(super) struct PlayState {
     pub(super) monitor_settings: Rc<VecModel<PropRow>>,
     pub(super) web_settings: Rc<VecModel<PropRow>>,
     pub(super) web_shown: super::web::WebShown,
+    pub(super) home_assistant_settings: Rc<VecModel<PropRow>>,
+    pub(super) home_assistant: super::home_assistant::HomeAssistantShown,
     pub(super) account_settings: Rc<VecModel<PropRow>>,
 }
 
@@ -316,6 +318,8 @@ impl PlayState {
             monitor_settings: Rc::default(),
             web_settings: Rc::default(),
             web_shown: super::web::WebShown::default(),
+            home_assistant_settings: Rc::default(),
+            home_assistant: super::home_assistant::HomeAssistantShown::default(),
             account_settings: Rc::default(),
         };
         play.set_inputs(ModelRc::from(state.input_rows.clone()));
@@ -335,6 +339,7 @@ impl PlayState {
         play.set_module_settings(ModelRc::from(state.module_settings.clone()));
         play.set_monitor_settings(ModelRc::from(state.monitor_settings.clone()));
         play.set_web_settings(ModelRc::from(state.web_settings.clone()));
+        play.set_home_assistant_settings(ModelRc::from(state.home_assistant_settings.clone()));
         play.set_account_settings(ModelRc::from(state.account_settings.clone()));
         play.set_block_kinds(block_kinds());
         state

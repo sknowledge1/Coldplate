@@ -12,6 +12,7 @@ const DOT: i32 = 8;
 
 #[derive(Default)]
 pub struct WebShown {
+    pub on: bool,
     pub addresses: Vec<String>,
     pub password: String,
     pub problem: Option<String>,
@@ -32,7 +33,7 @@ fn code_image(text: &str) -> Image {
     Image::from_rgb8(pixels)
 }
 
-fn firewall_line(found: &Firewall, port: u16) -> (String, bool) {
+fn firewall_line(found: &Firewall, port: u16, home_assistant: bool) -> (String, bool) {
     match found {
         Firewall::Open => (String::new(), false),
         Firewall::Unknown => {
@@ -42,6 +43,22 @@ fn firewall_line(found: &Firewall, port: u16) -> (String, bool) {
                 &[&port],
             );
             (line, false)
+        }
+        Firewall::Zone(zone) if home_assistant => {
+            // i18n: {0} is the number of a network port, {1} the name of a zone of the firewall
+            let line = trf(
+                "The firewall does not let TCP port {0} in, so other devices in this network cannot reach Coldplate. Its zone is \u{201c}{1}\u{201d}.",
+                &[&port, zone],
+            );
+            (line, true)
+        }
+        Firewall::Ufw if home_assistant => {
+            // i18n: ufw is the name of a firewall; {0} is the number of a network port
+            let line = trf(
+                "The firewall (ufw) is on. If another device in this network cannot reach Coldplate, let TCP port {0} in.",
+                &[&port],
+            );
+            (line, true)
         }
         Firewall::Zone(zone) => {
             // i18n: {0} is the number of a network port, {1} the name of a zone of the firewall
@@ -63,17 +80,21 @@ fn firewall_line(found: &Firewall, port: u16) -> (String, bool) {
 }
 
 fn show_firewall(play: &crate::Play<'_>, found: &Firewall, port: u16) {
-    let (line, closed) = firewall_line(found, port);
+    let (line, closed) = firewall_line(found, port, play.get_home_assistant_on());
     play.set_web_firewall(line.into());
     play.set_web_firewall_closed(closed);
 }
 
 impl Controller {
-    pub(super) fn look_at_firewall(&self, on: bool, port: u16) {
+    pub(super) fn listener_on(&self) -> bool {
+        self.play.web_shown.on || self.play.home_assistant.listening()
+    }
+
+    pub(super) fn look_at_firewall(&self, port: u16) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
-        if !on {
+        if !self.listener_on() {
             let play = window.global::<crate::Play>();
             play.set_web_firewall(SharedString::new());
             play.set_web_firewall_closed(false);
@@ -138,11 +159,13 @@ impl Controller {
 
     pub(super) fn web_arrived(
         &mut self,
+        on: bool,
         addresses: Vec<String>,
         password: String,
         problem: Option<String>,
     ) {
         self.play.web_shown = WebShown {
+            on,
             addresses,
             password,
             problem,
