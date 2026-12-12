@@ -45,6 +45,7 @@ count as part of their device.
 
 | Part | Tested |
 |---|---|
+| [Device collector](collect_devices/README.md) | The Linux AppImage and Windows EXE under Wine produced matching demo readings. Both windows and terminal commands used simulated devices. Native Windows and live USB access still need checks. |
 | OCTO output 8 | A spare fan ran at several presets and on a curve fed by software sensor 16. We checked boost, speed, current and the no-speed flag. The original settings and names were restored byte for byte. |
 | Linux sensor pages | The demo showed LEAKSHIELD, D5 NEXT and high flow NEXT. Simulated Linux files covered nine USB product IDs, two interfaces on one device, missing values and four identical pumps. Two pumps had no serial number. |
 | high flow NEXT calibration | The demo changed and restored the coolant offset, coolant type and flow table. Two USB stand-ins checked device selection, a firmware change, alarm limits and a failed read-back. Restoring after a service restart brought back every byte. |
@@ -64,5 +65,5 @@ count as part of their device.
 - **Coldplate does more with a device:** change its feature parity.
 - **You tried it on a real device:** change its testing, and name the
   firmware above. The pull request says what you tried.
-- **Yes means all of it.** A device stays In progress while any part is
-  missing or untested.
+- **Yes means all of it.** Keep incomplete work In progress.
+  A report or simulation cannot verify hardware writes.

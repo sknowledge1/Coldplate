@@ -17,6 +17,7 @@
 [Install](#install) ·
 [Devices](#supported-devices) ·
 [How it works](#how-it-works) ·
+[Device collector](collect_devices/README.md) ·
 [Help out](#help-out) ·
 [Independent](#independent)
 
@@ -137,10 +138,10 @@ flowchart LR
     service <-- "local socket" --> window
 ```
 
-The **device** runs the fan curves, even with Coldplate closed. Only the
-**background service** talks to it: each second it reads the device and PC
-sensors, feeds in temperatures, runs automations and writes logs. The
-**window** shows it all and never touches USB.
+The **device** runs the fan curves, even with Coldplate closed. Each
+second the **service** samples the device and PC sensors. It feeds in
+temperatures, runs automations and writes logs. The **window** uses the
+service. The standalone collector reads USB directly.
 
 Native Rust, drawn on the GPU with [Slint](https://slint.dev). Nothing is
 drawn while nothing changes (frame times:
@@ -148,10 +149,12 @@ drawn while nothing changes (frame times:
 
 ## Help out
 
-- 🧪 **Try it** on your hardware and say what works. No device? Start it with `--demo`. Try `--demo --demo-quadros 2` for two QUADROs beside the OCTO.
-- 🔌 **Own another Aqua Computer device?** Answer a
-  [read-only request](https://github.com/sknowledge1/Coldplate/issues/68)
-  or [describe a missing control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
+- 🧪 **Try it** and tell us what works. Use `--demo --demo-quadros 2` for an OCTO and two QUADROs.
+- 🔌 **Share one device report** on [#68](https://github.com/sknowledge1/Coldplate/issues/68).
+  Download the read-only collector for [Windows](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe)
+  or [Linux](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage).
+  [Report instructions](collect_devices/README.md) ·
+  [Request a missing control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
   Follow work on [several devices](https://github.com/sknowledge1/Coldplate/issues/224)
   and the [QUADRO](https://github.com/sknowledge1/Coldplate/issues/225).
 - 🐛 **Report a bug** in the
@@ -174,6 +177,8 @@ tools/dev cargo build --release
 target/release/coldplate --demo    # try it with a simulated device
 tools/build-appimage.sh            # or tools/build-flatpak.sh
 ```
+
+[Build the standalone collector](collect_devices/README.md#build-from-source).
 
 ## Independent
 
@@ -202,5 +207,5 @@ License, version 3 or later, without any warranty. See [LICENSE](LICENSE).
 - Noto Sans: SIL Open Font License 1.1
   (`crates/coldplate-ui/ui/fonts/LICENSE-NotoSans.txt`).
 - Icons and sounds: made for this project, under the code's licence.
-- [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md): every crate in the
-  packages, with its licence.
+- Third-party notices for [Coldplate](THIRD-PARTY-NOTICES.md) and the
+  [collector](collect_devices/source/THIRD-PARTY-NOTICES.txt).

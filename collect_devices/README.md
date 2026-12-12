@@ -1,27 +1,57 @@
 # Coldplate Device Collector
 
-One report covers your connected Aqua Computer devices. Choose the download for your computer.
+One report covers your connected Aqua Computer devices. Choose one download.
+You can run it without installing Coldplate.
 
 | System | Download | How to start |
 |---|---|---|
-| Windows x64 | [coldplate-collect.exe](./coldplate-collect.exe?raw=true) | Double-click the file. |
-| Linux x86-64 | [Coldplate-Collect.AppImage](./Coldplate-Collect.AppImage?raw=true) | Allow the file to run in its properties, then open it. |
+| Windows x64 | [coldplate-collect.exe](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe) | Double-click the file. |
+| Linux x86-64 | [Coldplate-Collect.AppImage](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage) | Allow the file to run in its properties, then open it outside Flatpak. |
 
-1. Choose **Create Report**. The check usually takes ten seconds.
-2. Untick any devices you want to leave out. You can skip every question.
-3. Choose **Continue** and **View Full Report**. Use **Save As…** to keep a local copy.
+1. Choose **Create Report**. The read-only check takes about ten seconds.
+2. Untick any devices you want to leave out. The questions are optional.
+   Choose **Continue**, then **View Full Report**.
+3. Choose **Save As…** to keep a local copy. To share it, choose
+   **Copy Report and Open GitHub**. Paste the text into
+   [one public comment on #68](https://github.com/sknowledge1/Coldplate/issues/68).
+   Check it before choosing **Comment**.
 
-The collector reads devices without changing settings. It leaves out serial numbers
-and custom names. Nothing is uploaded automatically.
+The collector uploads nothing. It includes models, firmware, readings
+and selected settings where available. It omits serial numbers, custom
+names, paths and raw USB reports. Leave your settings, wiring and
+running software alone. Never trigger an alarm for a report.
 
-To share the report, choose **Copy Report and Open GitHub**. Paste the text into
-[one public comment on #68](https://github.com/sknowledge1/Coldplate/issues/68).
-Review it before choosing **Comment**.
+## If a device is missing
+
+A partial report helps too. Try **Retry** or check
+[Linux USB access](../README.md#install). You can also
+[describe your device on #68](https://github.com/sknowledge1/Coldplate/issues/68).
+Name the model, what it connects to and what you want to do.
+Keep diagnostic output, screenshots, recordings and backups private.
+Even if Coldplate suggests sharing `coldplatectl probe` output, use the collector instead.
+
+## Optional details
+
+Before **Create Report**, open **Add More Details**. You can use either option.
+
+- Tick **Listen for two minutes** to observe normal use.
+  Choose **Mark an Event Now** when something happens on its own.
+- **Choose Backup…** reads an existing backup from the Windows software
+  on your computer. Only the model, versions, item types, counts and sizes
+  go into the report. **Remove Backup** leaves the outline out.
+  See [which backup formats need checking](https://github.com/sknowledge1/Coldplate/issues/66).
 
 ## Terminal
 
-On Linux, run `./Coldplate-Collect.AppImage --cli`. In PowerShell, run
-`.\coldplate-collect.exe --cli`. Add `--demo` to try either command with made-up devices.
+Run one command in the download folder. Review the text before sharing.
+
+| System | Command |
+|---|---|
+| Linux | `./Coldplate-Collect.AppImage --cli` |
+| Windows PowerShell | `.\coldplate-collect.exe --cli` |
+
+Add `--demo` to try either command with made-up devices.
+Keep reports marked **EXAMPLE ONLY** for practice.
 
 ## Build from source
 

@@ -1216,7 +1216,7 @@ export component OtherDevicePage inherits Rectangle {
 
             if root.device.unreachable && !root.readable: Label {
                 color: Theme.text-dim;
-                text: @tr("No Linux driver has taken this device, so its sensors cannot be read. The report of the command below says why and what helps.");
+                text: @tr("No Linux driver has taken this device. To check why, run {} locally. Keep the output private.", App.probe-command);
             }
 
             if root.device.note != "": Label {
@@ -1244,14 +1244,14 @@ export component OtherDevicePage inherits Rectangle {
         }
 
         if App.other-view == DeviceView.details: Panel {
-            title: @tr("Helping to Get It Supported");
+            title: @tr("Help Improve Device Support");
             Label {
                 color: Theme.text-dim;
-                text: @tr("Tell us which control you need and what it should do. Leave out serial numbers and screenshots. For a read-only report, run the command below and follow the privacy checks in issue #68 before sharing anything.");
+                text: @tr("Issue #68 has a read-only collector for Linux and Windows. Review the report, then paste it into one public comment there.");
             }
 
             Label {
-                text: App.probe-command;
+                text: @tr("A short description of what you need also helps. Leave out serial numbers, screenshots and diagnostic output.");
             }
 
             Label {

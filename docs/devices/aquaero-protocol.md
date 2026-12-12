@@ -29,6 +29,7 @@ are a keyboard/mouse and a system control.
 |---|---|
 | Reports go to interface 2 | pyquaero (`usb.py`), pyaquaero |
 | Interface 2's report descriptor gives, with the ID: input `0x01` (871 bytes on firmware 2009, 903 on 2104), `0x03` (8) and `0x0C` (1038); output `0x04` (2114), `0x06` (7), `0x07` (17), `0x09` (1038) and `0x0A` (28); feature `0x08` (2113) and `0x0B` (2707). Nothing else differs between the two | issues #13 and #144 (**seen**) |
+| Interface 2 on the aquaero 6 PRO with firmware 2104 had only interrupt IN `0x83` | [Linux USB descriptors in #144](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-7486164520) (**seen**) |
 | The kernel tells it from the other two by its HID collections | kernel |
 
 Coldplate takes the hidraw node whose USB interface number is 2. It
@@ -226,7 +227,7 @@ most likely the save. Whether the change lasts after a power loss is
 
 | Fact | Source |
 |---|---|
-| `07`, then eight 16-bit values, `7FFF` for none; 17 bytes. Coldplate never sends it | issue #144's USB capture (**seen**) |
+| `07`, then eight 16-bit values, `7FFF` for none; 17 bytes. Coldplate never sends it ([#192](https://github.com/sknowledge1/Coldplate/issues/192)) | issue #144's USB capture (**seen**) |
 | The values are software sensors 1 to 8, in 0.01 °C | issue #144's USB capture: status `0x85` matched (**reported**) |
 | The manufacturer's software sends it about once a second, as an output report in a SET_REPORT control transfer (`wValue` `0x0207`) | issue #144's USB capture (**reported**) |
 | Status `0x85` showed the values last sent, in all 35 status reports of the idle capture | issue #144's USB capture (**reported**) |
@@ -306,11 +307,11 @@ An aquaero 5 LT on firmware 2104, changed from Linux:
 | aquaero 4 (`0c70:f0b0`): one interface, 552-byte status report | another device; not built here |
 | Whether report `0x06` with `02` is a save | **open** |
 | Whether the aquaero takes step 2 as a feature report, as Coldplate and the kernel send it | **open** |
-| Whether mode byte `0x03` exists, and what it does | **open**: no source shows it |
+| Whether mode byte `0x03` exists, and what it does | **open** in [#55](https://github.com/sknowledge1/Coldplate/issues/55) |
 | What the speed command does on an output that regulates speed (`0x01`) | **open** |
-| Whether a device's slots follow its aquabus address, and what "50..53" counts | **open** |
+| Whether a device's slots follow its aquabus address, and what "50..53" counts | **open** in [#225](https://github.com/sknowledge1/Coldplate/issues/225) |
 | Why curve controller 2 first gave 0 % and hours later its curve's value, with its source at 50.00 °C both times and no restart. The clock was set and virtual sensor 1's reading changed in between; the settings were not read again | **open** |
-| Whether the speed command acts on firmware 2104 at all. From Linux it changed no output in issue #144 ([above](#report-0x06-commands)). If interface 2 has an interrupt OUT endpoint, it went out there, not in a control transfer as the manufacturer's software sends report `0x06` | **open** |
+| Why the speed command changed neither output on firmware 2104 ([results](#report-0x06-commands)). [Interface 2](#interfaces) had no interrupt OUT endpoint on that device. | **open** in [#144](https://github.com/sknowledge1/Coldplate/issues/144) |
 | When a virtual sensor reads `7FFF` | **open** |
 | Whether the offsets from `0xDB` run in status order, as pyquaero's do a byte later. That puts the fan amplifier offsets at `0x133`, where the hwmon pattern file says `0x139` | **open** |
 | Whether flow sensor 2 can count pulses from the aquabus's low pin; the manual says so, issue #13 saw nothing | **open** |

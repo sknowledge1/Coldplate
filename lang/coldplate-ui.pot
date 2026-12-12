@@ -327,6 +327,10 @@ msgstr ""
 msgid "A saved chart keeps its series with the stretch each reads, their looks, the setup of the chart and its axes, and the lines and notes put on it. Loading it reads the data again. Saved charts can be put on overview pages as \"Log chart\"."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "A short description of what you need also helps. Leave out serial numbers, screenshots and diagnostic output."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "A short, sharp band of light shoots along the LEDs."
 msgstr ""
@@ -3976,7 +3980,7 @@ msgid "Help"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Helping to Get It Supported"
+msgid "Help Improve Device Support"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -4443,6 +4447,10 @@ msgstr ""
 #. the heading of a note shown once, after Coldplate was used on five days
 #: crates/coldplate-ui/ui/app.slint
 msgid "Is Coldplate Working Well for You?"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Issue #68 has a read-only collector for Linux and Windows. Review the report, then paste it into one public comment there."
 msgstr ""
 
 #. printed by coldplatectl service
@@ -5448,7 +5456,7 @@ msgid "No Icon"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "No Linux driver has taken this device, so its sensors cannot be read. The report of the command below says why and what helps."
+msgid "No Linux driver has taken this device. To check why, run {} locally. Keep the output private."
 msgstr ""
 
 #. {0} is the reason as the service or the system gives it
@@ -8279,10 +8287,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Target temperature: {0} {1}     Hysteresis: {2} K     Reset time: {3} s"
-msgstr ""
-
-#: crates/coldplate-ui/ui/app-pages.slint
-msgid "Tell us which control you need and what it should do. Leave out serial numbers and screenshots. For a read-only report, run the command below and follow the privacy checks in issue #68 before sharing anything."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -12410,9 +12414,9 @@ msgstr[1] ""
 msgid "{0}. Coldplate does not control the OCTO's fans or pump: check that they run."
 msgstr ""
 
-#. {0} is the reason, which starts with a small letter
+#. {0} is the reason, {1} is the link to the device report instructions
 #: crates/coldplatectl/src/aquaero.rs
-msgid "{0}. Nothing was written. Please open an issue with the output of `coldplatectl probe`"
+msgid "{0}. Nothing was written. To share a device report, use the collector at {1}"
 msgstr ""
 
 #. a line of the event log; {0} says which Coldplate holds the device

@@ -1,1 +1,8 @@
 blank_issues_enabled: true
+contact_links:
+  - name: Share a device report
+    url: https://github.com/sknowledge1/Coldplate/issues/68
+    about: Download the Windows or Linux collector and share one comment for all your devices.
+  - name: Report a security problem privately
+    url: https://github.com/sknowledge1/Coldplate/security/advisories/new
+    about: Keep security problems and reports containing private data out of public issues.

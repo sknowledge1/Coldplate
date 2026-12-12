@@ -25,7 +25,8 @@ byte.
 | `feed` only warns when | the firmware version is another number below 1000: offset 13 is not confirmed on a LEAKSHIELD |
 | `feed` warns after a packet when | the status report 1.5 s later does not show the pump speed or flow sent. It keeps sending |
 
-The service and the window do not use it.
+The window shows Linux sensor readings. Only the command line sends a feed.
+[#67](https://github.com/sknowledge1/Coldplate/issues/67) tracks status fields and Windows communication.
 
 ## Interfaces
 

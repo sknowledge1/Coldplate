@@ -156,10 +156,13 @@ fn open_reading(
 }
 
 fn refused(error: impl std::fmt::Display) -> Box<dyn Error> {
-    // i18n: {0} is the reason, which starts with a small letter
+    // i18n: {0} is the reason, {1} is the link to the device report instructions
     trf(
-        "{0}. Nothing was written. Please open an issue with the output of `coldplatectl probe`",
-        &[&error],
+        "{0}. Nothing was written. To share a device report, use the collector at {1}",
+        &[
+            &error,
+            &"https://github.com/sknowledge1/Coldplate/issues/68",
+        ],
     )
     .into()
 }

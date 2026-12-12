@@ -22,9 +22,9 @@ All multi-byte numbers are big-endian. Offsets count from the report ID byte.
 
 ## What Coldplate does with it
 
-`coldplatectl d5next status`, `get` and `dump` only read. Coldplate writes
-nothing to a D5 NEXT; its service and window do not use it. Writing is left
-out on purpose:
+`coldplatectl d5next status`, `get` and `dump` only read.
+The window shows Linux sensor readings. [#60](https://github.com/sknowledge1/Coldplate/issues/60)
+tracks readings and settings. Coldplate writes nothing to this pump.
 
 - The D5 NEXT is a pump. A wrong write can stop the coolant.
 - open-aqua first had the pump's and fan's offsets wrong (its issue #1,

@@ -33,6 +33,15 @@ release without a valid signature. The signature names the version, so it
 fits only that release. The private key stays off GitHub, in
 `internal_use/release/`; `packaging/release-key.pub` is its public half.
 
+## Standalone collector
+
+The [collector builds](../collect_devices/README.md#build-from-source) also write to `dist/`.
+Keep them out of the signed Coldplate release files.
+The [Windows and Linux downloads](../collect_devices/) on `main` have their own source and notices.
+When replacing them, check both downloads and the links on
+[#68](https://github.com/sknowledge1/Coldplate/issues/68).
+Compare the two `--demo --cli` reports and try both windows with `--demo`.
+
 ## A defect found on the day
 
 A review before a release can find a defect that blocks it.

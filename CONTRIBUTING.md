@@ -4,130 +4,23 @@ Issues and pull requests are welcome, for devices and everything else.
 
 ## Help with a device
 
-Own a [listed device](README.md#supported-devices)? Here are three ways to help.
+One read-only report covers your connected devices. Use the standalone
+[Windows EXE](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe)
+or [Linux AppImage](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage).
+Follow the [three steps](collect_devices/README.md) and paste the reviewed
+text into [one public comment on #68](https://github.com/sknowledge1/Coldplate/issues/68).
 
-1. **Send a report.** These commands only read.
+A description alone helps. Name your device, what it connects to and
+what you want to do. Leave your cooling and settings as they are.
+Keep serial numbers, personal details, diagnostic output, backups,
+recordings and screenshots private.
 
-   ```sh
-   coldplatectl probe
-   # from the Flatpak:
-   flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate probe
-   ```
-
-   Check [what to leave out](https://github.com/sknowledge1/Coldplate/issues/68)
-   for every device. Omit report bytes if unsure. Use the "Device support"
-   form. A description alone also helps.
-
-2. **Say what the numbers mean.** Add readings you know to the issue, such
-   as water at 31.4 °C or fan 2 at 900 rpm. A few known values often show
-   where they sit.
-
-3. **Write the code.** [`docs/devices/adding-a-device.md`](docs/devices/adding-a-device.md)
-   shows where everything goes. Another project's working code can stand
-   in for the device until an owner tests it.
-
-Where [`TESTED.md`](TESTED.md) does not say Yes for a device's testing,
-you can also try what Coldplate does with it. Read
-[Testing on a real device](#testing-on-a-real-device) first. Then say in an
-issue what happened, or change the row.
-
-### Let your AI assistant do it
-
-An AI assistant that runs commands can do the first two steps with this
-prompt. It only reads from the device, and posts only once you agree.
-Without commands it can still guide you, if you paste each output back.
-
-<details><summary>Prompt for your AI assistant</summary>
-
-````text
-Help me report my Aqua Computer device to the Coldplate project
-(https://github.com/sknowledge1/Coldplate). Work through the steps in
-order, show me what you found, and post nothing before I say yes.
-
-Rules for every step:
-- Only read. Never run a Coldplate command that changes a device: no
-  `set`, `name`, `restore`, `feed`, `speed`, `reset-volume`, `override`,
-  `profile`, `input`, `hotkey`, `homeassistant` or `--force`, nothing
-  that writes. `probe`, `status`, `get` and `info` only read.
-- Never use `--with-serial`. Leave serial numbers, user names, host names
-  and home folder paths out of everything you post.
-- If a step needs my password (sudo), tell me the command and let me run
-  it myself.
-- If a command fails, keep its error message for the report; don't guess.
-
-1. Find `coldplatectl`, in this order: on the PATH; as
-   `<AppImage> coldplatectl` (look for *oldplate*.AppImage or
-   *oldplate*.appimage in ~/Applications, ~/AppImages and ~/Downloads);
-   as `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate`.
-   If none is there, tell me to download the AppImage from
-   https://github.com/sknowledge1/Coldplate/releases and stop.
-   Note `coldplatectl --version`.
-
-2. Run `coldplatectl probe --seconds 10` and keep all it prints. On
-   "permission denied" the udev rule is missing: tell me to run
-   `<AppImage> --install-udev-rule`, or the commands under "Using the
-   Flatpak instead?" in the project's README, then to replug the device.
-   Probe again. If it says /dev does not show the node, your command
-   environment hides it: ask me to run the probe in a normal terminal and
-   paste its output.
-
-3. Right after the probe, collect each of these with its command:
-   - `lsusb -d 0c70:` (all Aqua Computer devices);
-   - NAME and VERSION from `/etc/os-release`, `uname -r`, and
-     `$XDG_CURRENT_DESKTOP`;
-   - `lsmod | grep aquacomputer` (kernel driver loaded or not);
-   - if lm-sensors is installed, `sensors`, keeping only blocks whose name
-     or adapter contains "aquacomputer", "d5next", "octo", "quadro",
-     "farbwerk", "highflow" or "aquaero". Read at the same moment, they
-     help find each value in the device's reports.
-
-4. Ask me in one message: the device's name as on it or its box, and its
-   firmware version if I know it; what I know of the readings at the probe
-   (temperatures, fan and pump speeds, flow, what is on which connector,
-   such as "fan 1: 3 × 120 mm fans, about 900 rpm"); whether the device is
-   connected to an aquaero by aquabus; if the probe lists other programs
-   using the device or controlling fans, which of them I use for what; and
-   how far I want to help: run more commands, try builds on my device, or
-   write code.
-
-5. Search for an existing request:
-   `gh issue list --repo sknowledge1/Coldplate --state all --search "<device name>"`.
-   If one exists, prepare a comment for it instead of a new issue.
-
-6. Write the report in English with the headings of the project's
-   "Device support" issue form:
-   - title: `Support for <device name>`
-   - `### Device`: name and firmware version
-   - `### Output of coldplatectl probe`: check each device first. Omit
-     report bytes for unfamiliar devices, if a serial number may remain
-     or if unsure. Put the rest in a ```text block
-   - `### What the device read at that moment`: my answers from step 4,
-     the `sensors` blocks, the lsusb line
-   - `### System`: Coldplate version and how it is installed (AppImage,
-     Flatpak or source), distribution, kernel, desktop, kernel driver
-     loaded or not
-   - `### How far I would like to go`: from step 4
-   - last line: "Collected with the help of an AI assistant (<its name>)."
-   No screenshots, USB recordings or raw report files.
-
-7. Show me the full title and text, and ask whether to post it. Only after
-   I agree:
-   - if `gh auth status` shows a sign-in: `gh issue create --repo
-     sknowledge1/Coldplate --label device --title "<title>" --body-file
-     <file with the text>` (or `gh issue comment` for an existing issue),
-     then give me the link;
-   - otherwise give me the text and this link to paste it into:
-     https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml
-
-8. If I want to write the code: read CONTRIBUTING.md and
-   docs/devices/adding-a-device.md, then help me make a pull request,
-   instead of or after the issue. It follows
-   .github/pull_request_template.md, names the AI model once, and
-   never contains recordings, dumps, screenshots of my device or serial
-   numbers.
-````
-
-</details>
+- [Request a missing reading or control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
+  If you shared a report, link your comment.
+- [Report a bug](https://github.com/sknowledge1/Coldplate/issues/new?template=bug.yml) or
+  [report a security problem privately](SECURITY.md).
+- To work on support, see [Adding a device](docs/devices/adding-a-device.md)
+  and [Testing on a real device](#testing-on-a-real-device).
 
 ## Using other projects' work
 
@@ -136,6 +29,11 @@ the project in [`CREDITS.md`](CREDITS.md), and update the device's row in
 [`TESTED.md`](TESTED.md) once it is tried on real hardware.
 
 ### Licences
+
+The [collector’s licence checks](collect_devices/source/about.toml) allow
+the Boost Software License 1.0 only for `clipboard-win` and `error-code`
+on Windows. Keep their [notices](collect_devices/source/THIRD-PARTY-NOTICES.txt)
+with the collector.
 
 | | Licences |
 |---|---|

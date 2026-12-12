@@ -93,10 +93,10 @@ Service page shows whether the service runs, and Stop there ends it.
 | high flow NEXT | Use the command line for display controls, alarms, lighting, names, backup files and volume counter reset. Device profiles and feeding its software sensors are missing. |
 | farbwerk 360 | Lighting and backups in the window. These work from the command line. Adding or removing LED controllers, device profiles, the flow sensor and feeding its software sensors. |
 | LEAKSHIELD | Sending pump speed and flow from the window. Use the command line for that. The bytes for its mode, actions, alarms, display, lighting and backups are unknown. |
-| Every other device in [TESTED.md](../TESTED.md) | Everything beyond what the Linux kernel reads, and what an aquaero reads of a poweradjust on its aquabus. Most need a `coldplatectl probe` from an owner first. |
+| Every other device in [TESTED.md](../TESTED.md) | Everything beyond what the Linux kernel reads, and what an aquaero reads of a poweradjust on its aquabus. [Share a read-only device report](../collect_devices/README.md) on Linux or Windows. |
 
-Backup files of the Windows software are read for the OCTO only
-([#66](https://github.com/sknowledge1/Coldplate/issues/66)).
+Only the OCTO imports Windows backups. [Backup outlines](https://github.com/sknowledge1/Coldplate/issues/66)
+help with other devices.
 
 - Languages beyond English and German.
 - Keeping desktop-mode pages behind other windows outside KDE Plasma.
@@ -140,7 +140,8 @@ again. These install the rule or say how:
 | Where | What it does |
 |---|---|
 | The OCTO's page | Says the rule is missing and offers "Allow Access", which installs it. It asks once for an administrator password through `pkexec`. For the Flatpak, see [The Flatpak](#the-flatpak). |
-| The AppImage | `--install-udev-rule` installs it from a terminal. |
+| Coldplate AppImage | `--install-udev-rule` installs it from a terminal. |
+| [Device collector](../collect_devices/README.md) | Open the standalone AppImage outside Flatpak. For missing permissions see [USB access](../README.md#install). A partial report still helps. |
 | `coldplatectl` | When it cannot open a device, it says how: the AppImage's `--install-udev-rule`, or else the commands to run in a terminal; from the Flatpak, one outside it. |
 | QUADRO and aquaero pages | Name the AppImage's option, or else point to the README. |
 
@@ -467,8 +468,8 @@ version below 1000, the LEAKSHIELD's `feed` only warns. The reads `get`,
 `info`, `dump`, `diff` and `restore` without `--apply` stop on version 1
 alone. `override` refuses an OCTO below firmware 1017.
 
-`probe` and `record` output can be posted: serial numbers and device
-keys stay out unless `--with-serial` is given.
+Keep output from `probe`, `record` and `dump` private. For
+[public reports](https://github.com/sknowledge1/Coldplate/issues/68), use the [collector](../collect_devices/README.md).
 
 ### Other devices
 

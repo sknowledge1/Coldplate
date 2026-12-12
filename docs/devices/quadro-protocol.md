@@ -37,6 +37,10 @@ byte.
 | Writing | a fan could not be set to a fixed 100 % | issue #2 (Windows, firmware 1034) |
 | Writing | "Verification failed" for two owners. open-aqua put #17 down to reading 962 bytes and writing the checksum in the wrong place | issues #11 and #17 (Linux, firmware 1034); commit `183316a` |
 
+[#225](https://github.com/sknowledge1/Coldplate/issues/225) tracks flow sensor choices and aquabus slots.
+Compare the stored rate with the owner’s selection in the Windows software.
+A name inferred from the OCTO table cannot confirm the rate.
+
 ## Interfaces and checksum
 
 As on the [OCTO](octo-protocol.md#interfaces) (**reported**):

@@ -187,9 +187,9 @@ enum Command {
     /// Lay offsets and a scale over fan controllers for a while, for
     /// example: fan8.input=1.5 fan8.output=10 fan8.scale=1.2
     Override(overrides::Options),
-    /// Print what every connected Aqua Computer device says about itself.
-    /// Nothing is written to any device. The report is what to attach to
-    /// a request for supporting a device; serial numbers are left out of it
+    /// Read local diagnostics for connected Aqua Computer devices.
+    /// Keep the output private. For a public report, use the collector at
+    /// https://github.com/sknowledge1/Coldplate/issues/68
     Probe {
         /// How long to listen to each device, in seconds
         #[arg(long, default_value_t = 3)]
@@ -206,7 +206,7 @@ enum Command {
     },
     /// Record every report a device sends by itself: one line each, the
     /// time in UTC and the bytes in hex. Nothing is written to the device,
-    /// so it can run beside the service. Serial numbers are left out
+    /// so it can run beside the service. Keep recordings private
     Record {
         /// A new file to write the lines into; an existing one is refused
         #[arg(required_unless_present = "changes")]
@@ -2433,11 +2433,11 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
         "Coldplate {} device report\nLinux {kernel}\nNothing was written to any device.\n{}\n",
         env!("CARGO_PKG_VERSION"),
         if with_serial {
-            "The reports below hold the serial number of your device."
+            "The reports below include serial numbers. Keep this output private."
         } else {
-            "Serial numbers were removed: each is shown as #####-##### and its bytes in the \
-             reports below are 00. So are the 6 bytes after it on a high flow USB, aquastream XT \
-             or poweradjust 3. --with-serial leaves them in."
+            "Keep these diagnostics private. Serial numbers are masked where recognised, but \
+             raw reports may still contain identifiers. For a public report, use the collector \
+             at https://github.com/sknowledge1/Coldplate/issues/68"
         }
     );
     report.push_str(&kernel_driver());

@@ -14,6 +14,9 @@ Someone relying on a screen reader would hear missing values for their fans and 
 
 Every control can still be reached with Tab and used with the keyboard.
 
+To share a device report, the [terminal commands](../collect_devices/README.md#terminal)
+on Linux and Windows print the report as text.
+
 ## Fork it
 
 Coldplate is free software under the GPL, version 3 or later. The owner is happy for anyone to fork it and build screen reader support.

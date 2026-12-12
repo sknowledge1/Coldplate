@@ -581,6 +581,9 @@ Stated as each project states it; neither has been checked here yet.
 
 ## Not captured yet
 
+[#62](https://github.com/sknowledge1/Coldplate/issues/62) tracks flow as a controller source,
+the signal output and RGBpx during an alarm. Other open questions follow.
+
 - the other sound bytes and how each effect uses them
 - the brightness a strip reports with a scale laid over it
 - how the backup file's hash is computed

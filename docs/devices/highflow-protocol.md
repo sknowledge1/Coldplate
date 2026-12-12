@@ -355,18 +355,17 @@ Coldplate does not use it. **reported**, *read*.
 
 ## Not captured yet
 
-A row that reads leaves the device as it is: `restore` without `--apply`
-only compares. Rows that write are not asked for yet. Send what Coldplate
-prints, never the files: a dump holds the serial number.
+[Share one collector report on #68](https://github.com/sknowledge1/Coldplate/issues/68).
+Leave the device, drivers and wiring as they are. Keep raw reports private.
+[#59](https://github.com/sknowledge1/Coldplate/issues/59) tracks these questions.
 
-| What | How | Reads or writes | Settles |
-|---|---|---|---|
-| standby while Linux runs | with no Coldplate command running, watch whether the display or the built-in LEDs go off, as `coldplatectl highflow get system` says they do in standby. Note `power/control` and `power/runtime_status` of the USB device in sysfs, and whether the kernel driver is loaded. Only then `coldplatectl probe --seconds 10`: do status reports keep coming? | reads | whether the device goes to standby while Linux runs. With the factory flags it then watches no alarm |
-| the alarm byte `0x74` | while the device raises an alarm by itself, `coldplatectl highflow status` and `coldplatectl probe --seconds 5`; again once it has ended | reads | what `0x74` holds, and whether another byte keeps the alarms raised at least once since the start, as on the OCTO |
-| the power sign | `coldplatectl highflow status` with the external sensor warmer than the internal one, then colder | reads | whether `0x5B` ever goes below 0 |
-| the flow corrections | on a device whose flow corrections are not all 0, as `coldplatectl highflow get correction` shows them: `coldplatectl highflow status` and `coldplatectl probe --seconds 5`, with the flow on the device's display | reads | whether `0x51` or `0x53` carries the corrections |
-| one setting changed in the Windows software: an alarm limit, an LED data source, the automatic power offset compensation, an unknown switch | `coldplatectl highflow dump` into a private folder, the change, then `coldplatectl highflow restore <folder>/feature-03.bin` without `--apply` | reads | the places of the limits, of `0x290`, `0x297` and `0x298`, and of the unknown bytes and bits |
-| a firmware other than 1017 | `coldplatectl probe --seconds 10` and `coldplatectl highflow get` | reads | the status length, and whether the settings layout holds |
-| the kernel's values | the `sensors` block beside `coldplatectl highflow status`, with and without the external sensor | reads | the kernel column above, on a current kernel |
-| saving through a power loss | `set` and `name`, a power cut, then `get` | writes, not asked for yet | whether the save command keeps settings and names |
-| standby without aquabus | with no aquabus and the signal output in mode 0, 1 or 2, `set --no-save --force system.standby.without-aquabus=on`, then `restore --apply --no-save` of a dump made before | writes, not asked for yet | what flag `0x04` does |
+| Field | Evidence still needed |
+|---|---|
+| Linux standby | Compare the display and LEDs before opening the device with USB `power/runtime_status`, `power/control`, driver and status activity. The factory standby flags suspend alarm monitoring. |
+| Alarm byte `0x74` | Compare a naturally occurring alarm with the cleared state. Check whether a separate field remembers past alarms. |
+| Power `0x5B` | Does it ever go below zero with the external sensor colder or warmer? |
+| Flow `0x51` and `0x53` | Compare both readings with the display on a meter with existing nonzero corrections. Which includes the correction? |
+| Settings | Check existing reports for alarm limits, LED sources, compensation and unknown options. Exercise the decoder on a simulated meter. Check `0x290`, `0x297` and `0x298`. |
+| Firmware other than 1017 | Compare the status length with 164 bytes. Check whether the settings layout holds. |
+| Linux readings | Compare both temperature pairs and their offsets with simultaneous Linux readings on setups with and without an external sensor. |
+| Persistence and standby | Which settings and names survive power loss? What does standby flag `0x04` do without aquabus? A read-only report cannot establish either. |

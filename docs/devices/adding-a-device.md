@@ -9,8 +9,9 @@ Read `docs/architecture.md` first.
 |---|---|
 | Known devices by USB product ID, with their kind and support. An unlisted device is shown by the name it carries | `crates/coldplate-proto/src/devices.rs` |
 | The service checks the plugged-in devices every few seconds. The window lists each by name; one without pages gets a page saying so and how to help | `seen_devices` in `crates/coldplate-engine/src/server.rs` |
-| Each device's IDs, HID report descriptor and the input reports it sends by itself, with the serial number's bytes set to zero unless `--with-serial` is given. Also: what kind each HID interface is; the USB power state (`power/control`, `power/runtime_status`), read before `probe` opens anything; the one feature report of each device below that only answers when asked, with its serial number and the 6 bytes after it set to zero; the kernel release; the kernel driver, in-tree or out-of-tree where `/sys/module` shows it (the Flatpak hides it), the Linux release that added each device to it, and its hwmon chips with each reading's label and raw value; fan control programs running and programs holding a device node; a line on presets when a fan program runs next to an aquaero chip; a warning when a QUADRO, OCTO or D5 NEXT and an aquaero are both present | `coldplatectl probe` |
-| Every input report one device sends by itself, one line each with the time in UTC, into a new file, serial bytes set to zero. `--changes` prints which bytes change from one report to the next. It only reads, beside the service too | `coldplatectl record` |
+| [Owner reports on #68](https://github.com/sknowledge1/Coldplate/issues/68) include device models and USB report sizes where available. Recognised layouts can add readings and selected settings. | [Windows and Linux collector](../../collect_devices/README.md) |
+| Private diagnostics. Lists USB IDs, HID descriptors and interface kinds, USB power before opening, Linux drivers, kernel sensors and other programs using the devices. Listens for status reports and requests one feature report from the older devices below. Masking known serial numbers cannot protect every layout. | `coldplatectl probe` |
+| Private recording of a device’s input reports with UTC times. `--changes` shows the bytes that change. It can run alongside the service. | `coldplatectl record` |
 | The logged-in user can reach every device of the vendor ID; nothing needs adding there | the udev rule, `packaging/udev/70-coldplate.rules` |
 | Devices the kernel's `aquacomputer_d5next` driver reads are already among the computer's sensors: they can be shown, logged and used in the automation | |
 
@@ -25,18 +26,13 @@ Read `docs/architecture.md` first.
 
 ### 1. Learn the reports
 
-A device sends a status report about once a second and holds its settings
-in a feature report. Learn the layout from the device:
-
-- Compare status reports while changing one measurable thing: a fan speed,
-  a temperature held with a finger.
-- Compare the settings report before and after changing one setting.
-- Record your device's USB traffic while its own software changes one
-  setting.
-
-Note how well each fact is established, as `docs/devices/octo-protocol.md`
-does: seen in a recording or read from the device, or only decoded from byte
-positions.
+Start with [owner reports](https://github.com/sknowledge1/Coldplate/issues/68).
+Look for live readings in the repeating status report and settings in a
+feature report. Keep readings, the owner’s observations and assumptions separate.
+Compare one change at a time on a simulated device.
+Keep USB recordings, dumps and backups private.
+Mark the evidence as in [the OCTO notes](octo-protocol.md).
+A simulation cannot prove what real hardware does.
 
 ### 2. Layouts: `crates/coldplate-proto`
 
@@ -55,7 +51,7 @@ IDs and lengths.
 ### 4. Service: `crates/coldplate-engine`
 
 The session runs against a stand-in through the `Port` trait. The service
-writes to one OCTO and to each selected QUADRO. It reads one aquaero.
+writes to an OCTO, QUADROs and high flow NEXT meters. It reads one aquaero.
 Plan another writable device in an issue first. See
 [the service design](https://github.com/sknowledge1/Coldplate/issues/224).
 

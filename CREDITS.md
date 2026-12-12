@@ -1,9 +1,9 @@
 # Credits
 
 Code, pictures and texts Coldplate took from other projects. Each keeps
-its own licence and copyright notice; `CONTRIBUTING.md` says which
-licences can be taken. The crates Coldplate is built with are in
-`THIRD-PARTY-NOTICES.md`, written by a tool.
+its own licence and copyright notice. See [allowed licences](CONTRIBUTING.md#licences)
+and the crate notices for [Coldplate](THIRD-PARTY-NOTICES.md) and the
+[device collector](collect_devices/source/THIRD-PARTY-NOTICES.txt).
 
 ## Thank you
 

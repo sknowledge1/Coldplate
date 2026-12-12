@@ -1,45 +1,31 @@
-name: Device support
-description: You own an Aqua Computer device that Coldplate cannot set up yet
-title: "Support for <device>"
+name: Request a missing device feature
+description: Tell us which reading or control you need.
+title: "Support for <feature> on <device>"
 labels: ["device"]
 body:
   - type: markdown
     attributes:
       value: |
-        Tell us which reading or control you need. A description alone helps, even for an older device.
-        To answer a [specific request](https://github.com/sknowledge1/Coldplate/issues/68), use the form it names.
-        Leave out personal details, serial numbers, screenshots, dumps and recordings.
+        **Sharing a device report?** [Post once on #68](https://github.com/sknowledge1/Coldplate/issues/68) instead of opening an issue.
+        The collector is available for [Windows](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe) and [Linux](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage).
+
+        A feature request needs only a description. Leave out serial numbers, personal details, screenshots, backups and diagnostic output.
   - type: input
     id: device
     attributes:
-      label: Device
-      description: The name on the device or its box, and its firmware version if you know it
+      label: Which device or accessory do you use?
+      description: Give the model and, if known, the firmware. For an accessory, say what it plugs into.
     validations:
       required: true
   - type: textarea
     id: feature
     attributes:
-      label: What you want to do in the window
-      description: Describe the missing reading or setting in your own words. For an accessory, name the controller and how they connect.
-  - type: textarea
-    id: probe
+      label: What would you like to see or control?
+      placeholder: I want to see which aquaero fan numbers match my QUADRO outputs.
+    validations:
+      required: true
+  - type: input
+    id: report
     attributes:
-      label: Output of `coldplatectl probe`
-      description: |
-        Optional. Run `coldplatectl probe --seconds 10` to read the device. Never add `--with-serial`.
-        In the Flatpak use `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate probe --seconds 10`.
-        Check every device for serial numbers. Omit report bytes for unfamiliar devices, if the tool warns that a serial number may remain, or if unsure.
-      render: text
-  - type: textarea
-    id: readings
-    attributes:
-      label: What the device read at that moment
-      description: Any values you know for the moment of the report (temperatures, speeds, flow, what is connected to which output). They help to find where each value sits.
-  - type: checkboxes
-    id: help
-    attributes:
-      label: How far you would like to go
-      options:
-        - label: I can run commands and report what they print
-        - label: I can try out builds on my device
-        - label: I would like to write the code (see docs/devices/adding-a-device.md)
+      label: Link to your comment on issue 68 (optional)
+      description: Leave this blank if you have no report.

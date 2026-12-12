@@ -139,10 +139,20 @@ which asks the OpenURI portal. A log with no file yet is neither shown nor
 opened. "Empty All Three Logs"
 deletes the files.
 
-Bug reports ask for the service's lines, so its log names a device by the
-last three digits of its serial number. The report of `coldplatectl probe`
-leaves serial numbers out, in the text and in the reports' bytes, unless
-given `--with-serial`.
+The service log includes the last three digits of a device’s serial number.
+Review log excerpts before sharing.
+
+## Device reports for GitHub
+
+The [standalone collector](../collect_devices/README.md) reads USB directly.
+It starts no service and writes no settings.
+
+| Stage | How |
+|---|---|
+| Discovery | The [Linux](../collect_devices/source/Linux) and [Windows](../collect_devices/source/Windows) readers group interfaces by device. The report uses temporary letters. |
+| Readings | [Collection](../collect_devices/source/collect.rs) requires one matching interface. [Layout checks](../collect_devices/source/layout.rs) limit decoding and settings reads to recognised reports. Basic details can still help when readings are missing. |
+| Review | The window and `--cli` use the [same report format](../collect_devices/source/lib.rs). The window lets the owner exclude devices. It opens [#68](https://github.com/sknowledge1/Coldplate/issues/68) on request without sending report data. |
+| Backups | The optional [outline](../collect_devices/source/backup.rs) includes the product, firmware, data version, lengths of known items and a count of other items. |
 
 ## Automation is graphs of blocks
 

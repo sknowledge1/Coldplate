@@ -13,6 +13,7 @@ A feature brings English texts only. Every other language follows in
 | Catalogues | gettext, one per language: `lang/<code>/LC_MESSAGES/coldplate-ui.po`, with `lang/coldplate-ui.pot` as the template. `tools/extract-texts.py` keeps the template in step with the source, and before a release the catalogues in step with the template |
 | Build | the catalogues are built into the programs. A text without a translation, or with one marked `fuzzy`, is shown in English |
 | Choosing | under Settings: "Follow the system" or a language under its own name. It applies at once and is kept in `ui.json` |
+| [Standalone collector](../collect_devices/README.md) | Its window uses the system language and the translations available in the same catalogues. The extraction tool only scans the main workspace. |
 | The service | gets the language from the window, keeps it in `engine.toml` and writes its own texts in it |
 | "Follow the system" | reads `LC_ALL`, then `LC_MESSAGES`, then `LANG`; a language without a catalogue gives English |
 | The web page | `crates/coldplate-engine/src/web/page.js` marks texts with `tr("...")`, `trf("...", value)` and `trc("context", "...")`, each one string in double quotes. The service and the extraction tool read the file for them, so the page shares the catalogues. Use a text the window already has where one fits |
@@ -176,7 +177,8 @@ before writing anything: `i18n::set_language(i18n::system_language())`.
 | Names the user gave, and names devices carry | `OCTO`, `D5 NEXT` |
 | The name Coldplate, program names, version numbers | |
 | Parts of a line a program reads | the time at the start of an event log line, data log columns, what is published or exported for other programs |
-| Standard error output and the `coldplatectl probe` report | they stay English so whoever is asked for help can read them |
+| Standard error output and `coldplatectl probe` diagnostics | These stay in English. Keep raw diagnostics private. |
+| [Device reports](../collect_devices/README.md) | The report stays in English. Its JSON field names are fixed. |
 | Command-line help (`--help`) | fixed at build time |
 | Texts in tests | |
 
