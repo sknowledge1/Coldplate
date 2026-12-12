@@ -1178,6 +1178,7 @@ export component TextField inherits Rectangle {
     in property <int> scope;
     callback edited(text: string);
     callback left();
+    callback accepted();
     property <bool> typing;
     property <int> drafted;
 
@@ -1246,6 +1247,7 @@ export component TextField inherits Rectangle {
         accepted => {
             root.commit();
             self.clear-focus();
+            root.accepted();
         }
         changed has-focus => {
             if !self.has-focus {

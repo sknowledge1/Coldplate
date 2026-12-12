@@ -100,6 +100,8 @@ enum Command {
         filter: Option<String>,
     },
     /// Change settings, for example: fan8.mode=power-preset fan8.power=25
+    ///
+    /// Setting profile=N changes only the number. Use the Profiles page to load the stored settings.
     Set {
         #[arg(required = true, value_name = "NAME=VALUE")]
         changes: Vec<String>,
