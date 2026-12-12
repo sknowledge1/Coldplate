@@ -3,6 +3,7 @@ mod audio;
 mod backup;
 mod data;
 mod design;
+mod highflow;
 mod home_assistant;
 mod keys;
 mod language;
@@ -93,6 +94,7 @@ pub struct Installation {
 enum Awaiting {
     Quadro(u32),
     QuadroNames(u32),
+    HighFlow(u32),
     Import,
     Settings,
     Name,
@@ -210,6 +212,7 @@ pub struct Controller {
     seen: Vec<coldplate_ipc::SeenDevice>,
     other_page_waits: Option<(crate::Page, usize, crate::DeviceView)>,
     quadro: quadro::Read,
+    highflow: highflow::State,
     device_problem: Option<(String, ProblemKind)>,
     changes_desktop: bool,
     tray_missing: bool,
@@ -365,6 +368,7 @@ impl Controller {
             seen: Vec::new(),
             other_page_waits: None,
             quadro: quadro::Read::default(),
+            highflow: highflow::State::default(),
             device_problem: None,
             changes_desktop: false,
             language: language::LanguageState::default(),
@@ -676,6 +680,12 @@ impl Controller {
         connect!(c, app, on_edit_channel, |this, index, name| this
             .edit_channel(index, name));
         connect!(c, app, on_read_setup, |this| this.read_quadro());
+        connect!(c, app, on_read_flow, |this| this.read_flow());
+        connect!(c, app, on_edit_flow, |this, key, raw| this
+            .edit_flow(&key, &raw));
+        connect!(c, app, on_restore_flow, |this, previous| this
+            .restore_flow(previous));
+        connect!(c, app, on_apply_flow, |this| this.apply_flow());
         connect!(c, app, on_edit_light, |this, index, field, value| this
             .edit_light(index, &field, &value));
         connect!(c, app, on_edit_quadro_feed, |this, field, value| this
@@ -861,11 +871,13 @@ impl Controller {
             window.global::<App>().set_can_name_quadro(false);
             window.global::<App>().set_can_feed_quadro(false);
             window.global::<App>().set_can_light_quadro(false);
+            window.global::<App>().set_can_calibrate_flow(false);
         }
         if let Some(message) = self.quadro.disconnected() {
             self.problem(&message);
         }
         self.clear_quadro();
+        self.disconnect_flow();
         self.can_import = false;
         self.pending.clear();
         self.settings_in_flight = 0;
@@ -930,6 +942,11 @@ impl Controller {
                 self.refresh_device_names();
                 self.other_page_waits = None;
             }
+            Event::HighFlowSettings {
+                serial,
+                query,
+                result,
+            } => self.flow_answer(&serial, query, result),
             Event::QuadroNames {
                 serial,
                 query,
@@ -1016,6 +1033,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_light_quadro(protocol >= coldplate_ipc::QUADRO_RGBPX_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_calibrate_flow(protocol >= coldplate_ipc::HIGH_FLOW_SINCE);
                     window
                         .global::<Play>()
                         .set_service_version(version.as_str().into());
@@ -1262,12 +1282,17 @@ impl Controller {
         if let Some(message) = &failure
             && !matches!(
                 awaiting,
-                Some(Awaiting::Quadro(_) | Awaiting::QuadroNames(_))
+                Some(Awaiting::Quadro(_) | Awaiting::QuadroNames(_) | Awaiting::HighFlow(_))
             )
         {
             self.problem(message);
         }
         match awaiting {
+            Some(Awaiting::HighFlow(query)) => {
+                if let Some(message) = failure {
+                    self.flow_failure(query, message);
+                }
+            }
             Some(Awaiting::QuadroNames(query)) => {
                 if let Some(message) = failure {
                     self.name_request_failed(query, message);

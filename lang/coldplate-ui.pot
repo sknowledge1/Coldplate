@@ -864,6 +864,7 @@ msgstr ""
 msgid "Application Start-Up"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Apply and Save"
 msgstr ""
@@ -1021,6 +1022,7 @@ msgstr ""
 msgid "Axis title"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Back to Editing"
@@ -1492,6 +1494,10 @@ msgstr ""
 msgid "Change…"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Changing a reading can trigger an alarm or change a fan or pump speed. Check every controller and rule that uses it."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Channel Names"
 msgstr ""
@@ -1559,6 +1565,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Checking the QUADRO, writing and saving…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Checking the high flow NEXT, writing and saving…"
 msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
@@ -1660,6 +1670,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Choose another source for software sensor {0} or change the controller. Outputs and fallback power in brackets: {1}. {2}"
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow.rs
+msgid "Choose each high flow NEXT calibration setting only once."
 msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
@@ -1947,6 +1961,10 @@ msgstr ""
 msgid "Coldplate needs a unique USB serial number to tell this QUADRO apart."
 msgstr ""
 
+#: crates/coldplate-device/src/highflow.rs
+msgid "Coldplate needs a unique USB serial number to tell this high flow NEXT apart."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate notes what happens in three logs, each in a file of its own. Show puts a log on this page, the newest at the bottom; Open hands its file to the desktop's viewer for text."
 msgstr ""
@@ -2174,6 +2192,19 @@ msgstr ""
 msgid "Conductivity"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "Conductivity at 0% quality (µS/cm)"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "Conductivity at 100% quality (µS/cm)"
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow.rs
+msgid "Conductivity at 100% water quality must be lower than at 0%."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Confirm Changes"
 msgstr ""
@@ -2193,6 +2224,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Connection"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "Connector bore"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -2266,6 +2301,7 @@ msgstr ""
 
 #. what flows through the flow sensor
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Coolant"
@@ -2273,6 +2309,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/demo.rs
 msgid "Coolant Temperature"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "Coolant temperature offset (°C)"
 msgstr ""
 
 #. a finish of Coldplate's icon
@@ -2338,9 +2378,18 @@ msgstr ""
 
 #. by how many percent the reading of the flow sensor is corrected
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Correction"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "Correction at point {0}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Correction at point {}"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -2373,6 +2422,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/quadro/write.rs
 msgid "Could not keep the original QUADRO data. Nothing was written. {0}"
+msgstr ""
+
+#: crates/coldplate-engine/src/highflow.rs
+msgid "Could not keep the original high flow NEXT settings. Nothing was written. {0}"
 msgstr ""
 
 #. {0} is what went wrong
@@ -2693,6 +2746,7 @@ msgstr ""
 msgid "Dial"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Discard"
@@ -2723,6 +2777,10 @@ msgstr ""
 #. the room between a ring's value and its unit, in pixels
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Distance to the value"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "Distilled water"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -2874,6 +2932,10 @@ msgstr ""
 msgid "Each curve temperature for fan {0} must be higher than the previous one."
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow.rs
+msgid "Each flow rate must be higher than the one above it."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Each row turns an input into an output; between rows the output of the row below holds."
 msgstr ""
@@ -2954,6 +3016,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Enter increasing thresholds from {0} to {1} on LED controller {2}."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Enter ten increasing flow rates. Corrections use the same scale as coldplatectl, from −50 to +50. The unit has not been confirmed."
 msgstr ""
 
 #. a kind of block: whether A equals B
@@ -3121,6 +3187,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/demo.rs
 msgid "External Temperature"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "External temperature offset (°C)"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -3480,6 +3550,10 @@ msgstr ""
 msgid "Flow"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Flow Calibration"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Flow Sensor"
 msgstr ""
@@ -3490,6 +3564,18 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Flow in"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Flow rate (l/h)"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "Flow rate at point {0} (l/h)"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Flow rate at point {} (l/h)"
 msgstr ""
 
 #. the flow the computer last sent to the LEAKSHIELD
@@ -4063,6 +4149,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "I have checked every affected output"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "I have checked the alarms and affected outputs"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -5413,9 +5503,18 @@ msgstr ""
 msgid "No global profile is active."
 msgstr ""
 
+#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-ui/src/demo.rs
+msgid "No high flow NEXT is available."
+msgstr ""
+
 #. printed by coldplatectl homeassistant status
 #: crates/coldplatectl/src/homeassistant.rs
 msgid "No key was made yet."
+msgstr ""
+
+#: crates/coldplate-device/src/highflow.rs
+msgid "No matching high flow NEXT is connected."
 msgstr ""
 
 #. an answer to a request to copy a fan's settings into the other device profiles
@@ -5747,6 +5846,10 @@ msgstr ""
 msgid "Offset"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Offsets change the temperature readings. Conductivity sets the two ends of the water quality scale."
+msgstr ""
+
 #. the label of the days of the week a condition holds on: "On: Mon Tue Wed"
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -5810,6 +5913,10 @@ msgstr ""
 msgid "Only an alarm that is switched on, marked as raised earlier and not raised now can be forgotten."
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow.rs
+msgid "Only calibration settings can be changed here."
+msgstr ""
+
 #: crates/coldplate-ui/src/choice.rs
 msgid "Only one of them may run the service and control the device. Choose the one to keep using; the other then starts no service until it is chosen instead."
 msgstr ""
@@ -5833,6 +5940,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Only this simulated controller will change."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Only this simulated meter will change."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -5864,6 +5975,10 @@ msgstr ""
 #. opens Coldplate's page on GitHub in the web browser
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Open Project Page"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Open Sensors to calibrate this high flow NEXT."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -6105,6 +6220,10 @@ msgstr ""
 msgid "Outputs"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "Over 7 mm"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
@@ -6222,6 +6341,7 @@ msgstr ""
 msgid "Peak value"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Pending Changes"
 msgstr ""
@@ -6273,6 +6393,7 @@ msgstr ""
 msgid "Play a sound"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Point"
 msgstr ""
@@ -6428,6 +6549,7 @@ msgstr ""
 msgid "Preview QUADRO Settings"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Preview only. Leaving this page discards unapplied changes."
 msgstr ""
@@ -6722,6 +6844,7 @@ msgid "Read"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Read Again"
 msgstr ""
@@ -6754,6 +6877,10 @@ msgstr ""
 #. on an aquaero's page, where its readings would be
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "Reading the aquaero's own sensors and fans is switched off on the Service page."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Reading the high flow NEXT settings…"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
@@ -7015,6 +7142,7 @@ msgstr ""
 msgid "Restore"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Restore Previous"
 msgstr ""
@@ -7043,6 +7171,7 @@ msgstr ""
 msgid "Review Alarms"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Review Changes"
 msgstr ""
@@ -7329,6 +7458,10 @@ msgstr ""
 msgid "Sensitivity"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Sensor Calibration"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Sensor Settings"
 msgstr ""
@@ -7467,6 +7600,7 @@ msgstr ""
 msgid "Settings bytes 0x03 to 0x06: {0}. Most likely the time of the last save from the manufacturer's software, in seconds since 2009-01-01."
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Settings read back. Save sent. Check the live readings and fan outputs."
 msgstr ""
@@ -7484,6 +7618,10 @@ msgstr[1] ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Settings saved to {0}."
+msgstr ""
+
+#: crates/coldplate-device/src/highflow.rs
+msgid "Several meters are connected. Choose one with coldplatectl highflow --serial NUMBER."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -8709,6 +8847,10 @@ msgstr ""
 msgid "The device already holds these values."
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow.rs
+msgid "The device already holds these values. Nothing written."
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "The device is sent the value times the multiplier, plus the offset. Temperatures and percentages keep two decimals; other values are sent as whole numbers."
@@ -8843,6 +8985,10 @@ msgstr ""
 msgid "The first rule in the list whose conditions all hold decides which profile is loaded; when none does, the choice above decides. A green dot marks a rule that holds now, a red one a rule that does not, and no dot a rule that was not looked at."
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow.rs
+msgid "The flow alarm is on. Coldplate cannot predict the flow after calibration or whether the alarm would trip."
+msgstr ""
+
 #. why forgetting an alarm is asked about first
 #: crates/coldplate-engine/src/session/alarms.rs
 msgid "The flow alarm would be off for up to 5 seconds."
@@ -8871,6 +9017,23 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "The hardware monitor, the automation and the audio and video analysis were switched off to find what keeps the service from running. Switch them on again one by one on this page, and end safe mode when the problem is solved. Ending it switches nothing on."
+msgstr ""
+
+#: crates/coldplate-device/src/highflow.rs
+msgid "The high flow NEXT did not confirm its USB serial number and running firmware."
+msgstr ""
+
+#: crates/coldplate-engine/src/highflow.rs
+msgid "The high flow NEXT is busy. Wait for it to finish and read it again."
+msgstr ""
+
+#: crates/coldplate-engine/src/highflow.rs
+#: crates/coldplate-ui/src/demo/highflow.rs
+msgid "The high flow NEXT or its settings changed. Read the device again and review the change."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "The high flow NEXT read-back differs from the settings you approved. Read the device again."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -9031,6 +9194,10 @@ msgstr ""
 msgid "The names cannot be read: {0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/highflow.rs
+msgid "The new calibration could trigger an alarm or the reading is missing. Nothing was written."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The notification is taken away after the display time; with 0 it is left until it is dismissed. An Error is critical for the desktop, the other categories are normal."
 msgstr ""
@@ -9155,6 +9322,11 @@ msgstr ""
 msgid "The save is unconfirmed. Read the QUADRO again before making another change."
 msgstr ""
 
+#: crates/coldplate-engine/src/highflow.rs
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "The save is unconfirmed. Read the high flow NEXT again before making another change."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
 msgid "The saved source has no usable temperature."
 msgstr ""
@@ -9234,6 +9406,7 @@ msgid "The service sent names this version does not understand."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs
+#: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "The service sent settings this version does not understand."
 msgstr ""
@@ -10199,6 +10372,10 @@ msgstr ""
 msgid "Unavailable · {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "Under 7 mm"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Under the message the e-mail lists each data source with its value and unit, after the line “Sensors:”."
 msgstr ""
@@ -10240,6 +10417,10 @@ msgstr ""
 msgid "Unknown mode {}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "Unknown value {0}"
+msgstr ""
+
 #. the colour of the part of a bar the value does not reach
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Unlit part"
@@ -10270,6 +10451,10 @@ msgstr ""
 
 #: crates/coldplatectl/src/homeassistant.rs
 msgid "Update and restart the Coldplate service to use these controls."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Update the Coldplate service to calibrate this high flow NEXT."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -10783,6 +10968,10 @@ msgstr ""
 msgid "Writing to a QUADRO has not yet been tested on real hardware. Coldplate keeps a copy before writing. Check for other fan control programs first."
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Writing to a high flow NEXT has not yet been tested on real hardware. Coldplate keeps a copy before writing. Stop other programs that change this meter first."
+msgstr ""
+
 #. printed by coldplatectl after the service wrote changed settings or names to the device
 #: crates/coldplatectl/src/main.rs
 msgid "Written and read back by the Coldplate service, which also saves it."
@@ -11090,6 +11279,10 @@ msgstr ""
 #. error printed by coldplatectl; --rpm and --flow are options and stay as they are
 #: crates/coldplatectl/src/leakshield.rs
 msgid "give --rpm, --flow or both"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "high flow NEXT {0}, firmware {1}"
 msgstr ""
 
 #. an aquaero output's flag, printed by coldplatectl
@@ -11868,6 +12061,10 @@ msgstr ""
 #. why the readings of a value could not be written to a file
 #: crates/coldplate-engine/src/session.rs
 msgid "writing it went wrong"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "{0}  {1} → {2}"
 msgstr ""
 
 #. the window's zoom level; {0} is a number

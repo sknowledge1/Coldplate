@@ -1,0 +1,69 @@
+use coldplate_ipc::highflow::{Edit, Snapshot, apply};
+use coldplate_ipc::i18n::tr;
+use coldplate_proto::checksum::seal_report;
+use coldplate_proto::highflow::{
+    CalibrationPoint, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting, Settings,
+};
+
+pub(super) struct Meter {
+    settings: Settings,
+    previous: Option<Settings>,
+    read: Option<u32>,
+}
+
+impl Meter {
+    pub fn new() -> Self {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[2] = 1;
+        seal_report(&mut bytes);
+        let mut settings = Settings::from_report(&bytes).expect("made-up high flow NEXT settings");
+        let rates = [200, 300, 500, 700, 1000, 1250, 1500, 2000, 2500, 3000];
+        for (p, rate) in CalibrationPoint::all().zip(rates) {
+            settings
+                .set(Setting::CalibrationRate(p), rate)
+                .expect("valid flow rate");
+        }
+        settings
+            .set(Setting::WaterQualityFullAt, 128)
+            .expect("full point");
+        settings
+            .set(Setting::WaterQualityZeroAt, 1651)
+            .expect("empty point");
+        Self {
+            settings,
+            previous: None,
+            read: None,
+        }
+    }
+
+    pub fn answer(&mut self, query: u32, edit: Option<Edit>) -> Result<Snapshot, String> {
+        if let Some(edit) = edit {
+            if self.read.take() != Some(edit.read) {
+                return Err(tr(
+                    "The high flow NEXT or its settings changed. Read the device again and review the change.",
+                ));
+            }
+            let after = apply(&self.settings, &edit.changes)?;
+            self.previous = Some(std::mem::replace(&mut self.settings, after));
+        }
+        self.read = Some(query);
+        Ok(Snapshot::new(1017, &self.settings, self.previous.as_ref()))
+    }
+
+    pub fn reading(&self, slot: &str, value: Option<i64>) -> Option<i64> {
+        match slot {
+            "temp1" => Some(value? + i64::from(self.settings.get(Setting::InternalOffset))),
+            "temp2" => Some(value? + i64::from(self.settings.get(Setting::ExternalOffset))),
+            "quality2" => {
+                let full = self.settings.get(Setting::WaterQualityFullAt);
+                let empty = self.settings.get(Setting::WaterQualityZeroAt);
+                let range = empty - full;
+                Some(i64::from(
+                    (((empty - 349) * 10000 + range / 2) / range).clamp(0, 10000),
+                ))
+            }
+            _ => value,
+        }
+    }
+}

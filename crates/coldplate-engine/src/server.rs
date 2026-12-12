@@ -655,6 +655,7 @@ pub struct Service {
     aquaero: Watch,
     aquaero_shown: aquaero::Shown,
     quadros: crate::quadro::Watch,
+    highflow: crate::highflow::Watch,
     work_begun: bool,
     discover: Box<dyn Fn(coldplate_ipc::Monitor) -> Vec<HostSensor>>,
     released: Box<dyn FnMut() -> Option<String>>,
@@ -773,6 +774,7 @@ impl Service {
             aquaero: Watch::default(),
             aquaero_shown: aquaero::Shown::default(),
             quadros: crate::quadro::Watch::default(),
+            highflow: crate::highflow::Watch::default(),
             work_begun: false,
             discover: Box::new(crate::host::discover_all),
             released: Box::new(|| None),
@@ -904,6 +906,7 @@ impl Service {
 
         self.notify.stopping();
         self.quadros.finish();
+        self.highflow.finish();
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         let exported = self.session.finish(port);
         self.storage_updates();
@@ -1587,12 +1590,35 @@ impl Service {
                 self.hub.leave(client);
                 self.session.left(client);
                 self.quadros.left(client);
+                self.highflow.left(client);
             }
             Command::Request { client, request } => {
                 if request != Request::Subscribe
                     && let Some(entry) = self.hub.clients.get_mut(&client)
                 {
                     entry.handled += 1;
+                }
+                if let Request::HighFlowSettings {
+                    serial,
+                    query,
+                    edit,
+                } = request
+                {
+                    let result = self.highflow.start(
+                        client,
+                        serial,
+                        query,
+                        edit,
+                        self.session.before_write(),
+                    );
+                    self.hub.reply(
+                        client,
+                        &[match result {
+                            Ok(()) => Event::Done,
+                            Err(message) => Event::Failed { message },
+                        }],
+                    );
+                    return;
                 }
                 if matches!(
                     request,
@@ -1713,6 +1739,7 @@ impl Service {
                     Err(error) => self.lose_device(&error),
                 }
                 self.quadros.invalidate();
+                self.highflow.invalidate();
                 self.hub.web.sleeping();
                 self.sleep_until = Instant::now() + Duration::from_secs(crate::session::SLEEP_GAP);
                 drop(lock);
@@ -1726,6 +1753,7 @@ impl Service {
                 crate::nvidia::forget();
                 self.aquaero.woke();
                 self.quadros.invalidate();
+                self.highflow.invalidate();
                 self.next_look = Instant::now();
                 self.rediscover_due = true;
             }
@@ -1828,6 +1856,9 @@ impl Service {
             self.tell_seen();
         }
         for (client, event) in self.quadros.settings_answers() {
+            self.hub.reply(client, &[event]);
+        }
+        for (client, event) in self.highflow.answers() {
             self.hub.reply(client, &[event]);
         }
         let Some(port) = &mut self.port else {

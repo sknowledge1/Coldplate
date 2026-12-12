@@ -3,6 +3,7 @@ import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText }
 import { PropList } from "props.slint";
 import { DeviceView } from "state.slint";
 import { QuadroSetup } from "quadro-fans.slint";
+import { HighFlowSetup } from "highflow.slint";
 import { App, Octo, Play, OtherDevice, FanReadings, PropRow, Updates } from "state.slint";
 
 component Label inherits SelectableText {
@@ -1180,9 +1181,14 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
+        if root.device.highflow && App.other-view == DeviceView.sensors && App.service-connected: HighFlowSetup { }
+
         if App.other-view == DeviceView.details: Panel {
             title: root.device.quadro ? @tr("Device Details") : root.device.name;
-            if !root.device.quadro: Label {
+            if root.device.highflow: Label {
+                text: @tr("Open Sensors to calibrate this high flow NEXT.");
+            }
+            if !root.device.quadro && !root.device.highflow: Label {
                 text: root.readable ? @tr("This page is read-only.") : @tr("Coldplate recognises this device. Its pages are still to be built.");
             }
 

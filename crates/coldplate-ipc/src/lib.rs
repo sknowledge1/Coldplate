@@ -4,6 +4,7 @@
 pub mod assistant;
 pub mod folders;
 pub mod graph;
+pub mod highflow;
 pub mod i18n;
 pub mod logfile;
 pub mod octo;
@@ -42,6 +43,11 @@ pub use play::{
 )]
 pub enum Request {
     Subscribe,
+    HighFlowSettings {
+        serial: String,
+        query: u32,
+        edit: Option<highflow::Edit>,
+    },
     ReadQuadroSettings {
         serial: String,
         query: u32,
@@ -277,7 +283,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 12;
+pub const PROTOCOL: u32 = 13;
+pub const HIGH_FLOW_SINCE: u32 = 13;
 pub const QUADRO_RGBPX_SINCE: u32 = 12;
 pub const QUADRO_FEEDS_SINCE: u32 = 11;
 pub const QUADRO_NAMES_SINCE: u32 = 10;
@@ -390,6 +397,11 @@ pub enum Event {
     },
     Devices {
         devices: Vec<SeenDevice>,
+    },
+    HighFlowSettings {
+        serial: String,
+        query: u32,
+        result: Result<highflow::Snapshot, String>,
     },
     QuadroSettings {
         serial: String,

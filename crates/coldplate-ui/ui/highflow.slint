@@ -1,0 +1,159 @@
+import { Theme } from "theme.slint";
+import { App, FlowSetup } from "state.slint";
+import { Button, NumberField, Panel, SelectableText, Toggle } from "widgets.slint";
+import { PropList } from "props.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    wrap: word-wrap;
+    vertical-alignment: center;
+}
+
+component Confirmation inherits VerticalLayout {
+    property <bool> checked;
+    callback back();
+    spacing: 8px;
+    Label {
+        text: App.demo ? @tr("Only this simulated meter will change.") :
+            @tr("Writing to a high flow NEXT has not yet been tested on real hardware. Coldplate keeps a copy before writing. Stop other programs that change this meter first.");
+    }
+    Label {
+        color: Theme.warning;
+        text: @tr("Changing a reading can trigger an alarm or change a fan or pump speed. Check every controller and rule that uses it.");
+    }
+    Toggle {
+        text: @tr("I have checked the alarms and affected outputs");
+        on: root.checked;
+        toggled(on) => { root.checked = on; }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button {
+            text: @tr("Back to Editing");
+            clicked => { root.back(); }
+        }
+        Button {
+            text: @tr("Apply and Save");
+            enabled: root.checked;
+            clicked => { App.apply-flow(); }
+        }
+    }
+}
+
+export component HighFlowSetup inherits VerticalLayout {
+    property <FlowSetup> setup: App.flow-setup;
+    property <string> approved;
+    property <int> session;
+    property <bool> reviewing: root.approved != "" && root.approved == root.setup.changes && root.setup.session == root.session;
+    property <bool> dirty: root.setup.changes != "";
+    spacing: Theme.panel-gap;
+
+    Panel {
+        title: @tr("Sensor Calibration");
+        if root.setup.device != "": Label { text: root.setup.device; font-weight: 600; }
+        HorizontalLayout {
+            spacing: 10px;
+            Label {
+                horizontal-stretch: 1;
+                text: !App.can-calibrate-flow ? @tr("Update the Coldplate service to calibrate this high flow NEXT.") :
+                    root.setup.saving ? @tr("Checking the high flow NEXT, writing and saving…") :
+                    root.setup.reading ? @tr("Reading the high flow NEXT settings…") :
+                    !root.dirty && root.setup.problem != "" ? root.setup.problem :
+                    root.dirty ? @tr("Preview only. Leaving this page discards unapplied changes.") :
+                    root.setup.saved ? @tr("Settings read back. Save sent. Check the live readings and fan outputs.") :
+                    @tr("Offsets change the temperature readings. Conductivity sets the two ends of the water quality scale.");
+            }
+            if root.setup.previous && !root.dirty: Button {
+                text: @tr("Restore Previous");
+                clicked => { App.restore-flow(true); }
+            }
+            if App.can-calibrate-flow && !root.dirty && !root.setup.saving: Button {
+                text: @tr("Read Again");
+                enabled: !root.setup.reading;
+                clicked => { App.read-flow(); }
+            }
+        }
+        if root.setup.fields.length > 0: PropList {
+            height: self.needed;
+            label-width: 290px;
+            scope: root.setup.session;
+            enabled: !root.reviewing;
+            settings: root.setup.fields;
+            set(key, raw) => { App.edit-flow(key, raw); }
+        }
+    }
+    if root.setup.points.length > 0: Panel {
+        title: @tr("Flow Calibration");
+        Label {
+            text: @tr("Enter ten increasing flow rates. Corrections use the same scale as coldplatectl, from −50 to +50. The unit has not been confirmed.");
+            color: Theme.text-dim;
+        }
+        VerticalLayout {
+            spacing: 4px;
+            HorizontalLayout {
+                alignment: start;
+                spacing: 16px;
+                Label { width: 74px; text: @tr("Point"); font-weight: 600; }
+                Label { width: 154px; text: @tr("Flow rate (l/h)"); font-weight: 600; }
+                Label { width: 154px; text: @tr("Correction"); font-weight: 600; }
+            }
+            for point[i] in root.setup.points: HorizontalLayout {
+                alignment: start;
+                spacing: 16px;
+                Label { width: 74px; text: "\{i + 1}"; }
+                NumberField {
+                    width: 154px;
+                    label: @tr("Flow rate at point {} (l/h)", i + 1);
+                    scope: root.setup.session;
+                    enabled: !root.reviewing;
+                    value: point.rate;
+                    scale: 10;
+                    decimals: 1;
+                    minimum: 0;
+                    maximum: 7500;
+                    refuse-outside: true;
+                    edited(raw) => { App.edit-flow("flow.point\{i + 1}.rate", "\{raw}"); }
+                }
+                NumberField {
+                    width: 154px;
+                    label: @tr("Correction at point {}", i + 1);
+                    scope: root.setup.session;
+                    enabled: !root.reviewing;
+                    value: point.correction;
+                    scale: 100;
+                    decimals: 2;
+                    minimum: -5000;
+                    maximum: 5000;
+                    refuse-outside: true;
+                    edited(raw) => { App.edit-flow("flow.point\{i + 1}.correction", "\{raw}"); }
+                }
+            }
+        }
+    }
+    if root.dirty: Panel {
+        title: root.reviewing ? @tr("Confirm Changes") : @tr("Pending Changes");
+        Label { text: root.setup.device; font-weight: 600; }
+        Label { text: root.setup.changes; }
+        if root.setup.problem != "": Label { color: Theme.warning; text: root.setup.problem; }
+        if root.reviewing: Confirmation {
+            back => { root.approved = ""; }
+        }
+        if !root.reviewing: HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button {
+                text: @tr("Discard");
+                clicked => { App.restore-flow(false); }
+            }
+            Button {
+                text: @tr("Review Changes");
+                enabled: root.setup.problem == "";
+                clicked => {
+                    root.approved = root.setup.changes;
+                    root.session = root.setup.session;
+                }
+            }
+        }
+    }
+}

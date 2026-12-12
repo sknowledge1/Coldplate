@@ -1,4 +1,5 @@
 mod controller;
+mod highflow;
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -415,6 +416,7 @@ pub struct Device {
     controllers: Controllers,
     folder: PathBuf,
     quadros: Vec<controller::Quadro>,
+    highflow: highflow::Meter,
     reversed: bool,
 }
 
@@ -1004,6 +1006,7 @@ impl Device {
             quadros: (0..controllers.quadros)
                 .map(controller::Quadro::new)
                 .collect(),
+            highflow: highflow::Meter::new(),
             reversed: false,
             folder,
         };
@@ -1051,6 +1054,26 @@ impl Device {
     }
 
     pub fn handle(&mut self, request: Request) -> Vec<Event> {
+        if let Request::HighFlowSettings {
+            serial,
+            query,
+            edit,
+        } = request
+        {
+            let result = if serial == LINUX_DEVICES[2].1 {
+                self.highflow.answer(query, edit)
+            } else {
+                Err(tr("No high flow NEXT is available."))
+            };
+            return vec![
+                Event::Done,
+                Event::HighFlowSettings {
+                    serial,
+                    query,
+                    result,
+                },
+            ];
+        }
         if let Request::SetQuadroFeeds {
             target,
             before,
@@ -1291,7 +1314,13 @@ impl Device {
             host.extend(quadro::values(Some(&device.status(time))));
         }
         if self.session.monitor().boards {
-            host.extend(linux_readings().map(|(_, _, _, _, value)| value));
+            host.extend(linux_readings().map(|(index, slot, _, _, value)| {
+                if index == 2 {
+                    self.highflow.reading(slot, value)
+                } else {
+                    value
+                }
+            }));
         }
         host.extend(clock);
         let report = self.status().to_report();
