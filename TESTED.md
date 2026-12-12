@@ -31,11 +31,17 @@ what is not built yet: [the user guide](docs/user-guide.md#not-there-yet).
 | VISION | No | No |
 | VISION RGBpx | No | No |
 | AMPINEL | No | No |
+| D5 pump with USB and aquabus | No | No |
+| aqualis fill level sensor | No | No |
+| tubemeter | No | No |
+| aquaduct mark III, IV, V and eco | No | No |
+| multiswitch | No | No |
 
 Tests ran on an OCTO with firmware 1021, a QUADRO with 1034, and two
-aquaero 6 PRO with 2009 and 2104. The aquaero 4.00 works only with an
-older version of the Windows software. Devices that connect only to an
-aquaero, such as the Calitemp, count as part of the aquaero.
+aquaero 6 PRO with 2009 and 2104. The aquaero 4.00, aquaduct mark III and
+multiswitch work only with an older version of the Windows software.
+Parts without USB, such as the Calitemp, high flow 2 and RGBpx strips,
+count as part of their device.
 
 ## Updating this file
 

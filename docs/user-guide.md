@@ -70,11 +70,20 @@ Service page shows whether the service runs, and Stop there ends it.
 
 ### Not there yet
 
-- Settings pages for devices other than the OCTO; see
-  [Supported devices](../README.md#supported-devices).
-- RGBpx effects that follow sound or the screen (shown, not set up).
-- Backup files the Windows software accepts: their hash is of unknown
-  derivation.
+| Device | Not built yet |
+|---|---|
+| OCTO | RGBpx effects that follow sound or the screen (shown, not set up). Backup files the Windows software accepts: their hash is of unknown derivation. |
+| QUADRO | Pages in the window: its settings, names and backups are set from the command line. Lighting, device profiles, feeding its software sensors, setting its aquabus address by hand. |
+| aquaero 5 and 6 | Pages for its settings. Setting an output's power. Controllers, alarms, device profiles, lighting, the display, the aquabus setup, restoring its settings, feeding its software sensors. |
+| D5 NEXT | Any write. Pages in the window, lighting, the display, device profiles, feeding its software sensors. |
+| high flow NEXT | Pages in the window: its settings, display, alarms and backups are set, and its volume counter reset, from the command line. Device profiles, feeding its software sensors. |
+| farbwerk 360 | Pages in the window: its lighting and backups are set from the command line. Adding or removing LED controllers, device profiles, the flow sensor, feeding its software sensors. |
+| LEAKSHIELD | Pages in the window: the pump speed and flow fed to it are set from the command line. Its mode, actions, alarms, display, lighting and backups: their bytes are unknown. |
+| Every other device in [TESTED.md](../TESTED.md) | Everything beyond what the Linux kernel reads, and what an aquaero reads of a poweradjust on its aquabus. Most need a `coldplatectl probe` from an owner first. |
+
+Backup files of the Windows software are read for the OCTO only
+([#66](https://github.com/sknowledge1/Coldplate/issues/66)).
+
 - Languages beyond English and German.
 - Keeping desktop-mode pages behind other windows outside KDE Plasma.
 
