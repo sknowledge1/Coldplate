@@ -2437,6 +2437,14 @@ msgstr ""
 msgid "Could not look for a new version: {0}"
 msgstr ""
 
+#: crates/coldplate-device/src/octo.rs
+msgid "Could not send the names to the OCTO. Check the USB connection before trying again. ({0})"
+msgstr ""
+
+#: crates/coldplate-device/src/octo.rs
+msgid "Could not send the settings to the OCTO. Check the USB connection before trying again. ({0})"
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Counter"
 msgstr ""
@@ -9198,6 +9206,10 @@ msgstr ""
 msgid "The names cannot be read: {0}"
 msgstr ""
 
+#: crates/coldplate-device/src/octo.rs
+msgid "The names were sent to the OCTO but could not be checked. Read them again before making another change. ({0})"
+msgstr ""
+
 #: crates/coldplate-engine/src/highflow.rs
 msgid "The new calibration could trigger an alarm or the reading is missing. Nothing was written."
 msgstr ""
@@ -9473,6 +9485,10 @@ msgstr ""
 #. a line of the event log; {0} is the name of a fan output, {1} numbers of device profiles such as "2, 3, 4"
 #: crates/coldplate-engine/src/session.rs
 msgid "The settings of {0} were copied into device profiles {1}."
+msgstr ""
+
+#: crates/coldplate-device/src/octo.rs
+msgid "The settings were sent to the OCTO but could not be checked. Read them again before making another change. ({0})"
 msgstr ""
 
 #. a line of the event log; {0} is a folder, {1} says what went wrong

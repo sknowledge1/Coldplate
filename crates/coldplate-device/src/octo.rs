@@ -29,6 +29,8 @@ pub enum Error {
     Status(ParseError),
     Settings(SettingsError),
     Names(NamesError),
+    Write(Written, io::Error),
+    ReadBack(Written, Box<Error>),
     NotStored {
         report: Written,
         differing_bytes: usize,
@@ -50,6 +52,22 @@ impl fmt::Display for Error {
             Self::Status(error) => write!(f, "{error}"),
             Self::Settings(error) => write!(f, "{error}"),
             Self::Names(error) => write!(f, "{error}"),
+            Self::Write(Written::Settings, error) => f.write_str(&trf(
+                "Could not send the settings to the OCTO. Check the USB connection before trying again. ({0})",
+                &[error],
+            )),
+            Self::Write(Written::Names, error) => f.write_str(&trf(
+                "Could not send the names to the OCTO. Check the USB connection before trying again. ({0})",
+                &[error],
+            )),
+            Self::ReadBack(Written::Settings, error) => f.write_str(&trf(
+                "The settings were sent to the OCTO but could not be checked. Read them again before making another change. ({0})",
+                &[error],
+            )),
+            Self::ReadBack(Written::Names, error) => f.write_str(&trf(
+                "The names were sent to the OCTO but could not be checked. Read them again before making another change. ({0})",
+                &[error],
+            )),
             Self::NotStored {
                 report: Written::Settings,
                 differing_bytes,
@@ -112,7 +130,15 @@ pub fn not_running(not: NotRunning) -> String {
     }
 }
 
-impl std::error::Error for Error {}
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Write(_, error) => Some(error),
+            Self::ReadBack(_, error) => Some(error.as_ref()),
+            _ => None,
+        }
+    }
+}
 
 impl From<io::Error> for Error {
     fn from(error: io::Error) -> Self {
@@ -168,9 +194,13 @@ impl Octo {
     }
 
     pub fn write_settings(&self, settings: &Settings) -> Result<(), Error> {
-        self.hid.set_feature_report(settings.as_report())?;
+        self.hid
+            .set_feature_report(settings.as_report())
+            .map_err(|error| Error::Write(Written::Settings, error))?;
         thread::sleep(READ_BACK_DELAY);
-        let stored = self.read_settings()?;
+        let stored = self
+            .read_settings()
+            .map_err(|error| Error::ReadBack(Written::Settings, Box::new(error)))?;
         check_stored(Written::Settings, settings.as_report(), stored.as_report())
     }
 
@@ -180,9 +210,13 @@ impl Octo {
     }
 
     pub fn write_names(&self, names: &Names) -> Result<(), Error> {
-        self.hid.set_feature_report(names.as_report())?;
+        self.hid
+            .set_feature_report(names.as_report())
+            .map_err(|error| Error::Write(Written::Names, error))?;
         thread::sleep(READ_BACK_DELAY);
-        let stored = self.read_names()?;
+        let stored = self
+            .read_names()
+            .map_err(|error| Error::ReadBack(Written::Names, Box::new(error)))?;
         check_stored(Written::Names, names.as_report(), stored.as_report())
     }
 
