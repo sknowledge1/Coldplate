@@ -136,16 +136,19 @@ follower's own.
 
 **Start boost.** While it is switched on, a fan given more than 0 % with no
 speed signal gets 100 %, whatever it had before. That covers standstill, a
-stall, and turning the switch on with the fan standing. It lasts until the
-speed signal shows, then the fan gets what was asked. The controller output
-shows what was asked all along. A new power asked meanwhile does not end
-it. While it acts the status report sets bit `0x04` of the fan's flags, and
-the fan page says so. A power too low to keep the fan turning brings the
-boost back.
+stall, and turning the switch on with the fan standing. Boost can last
+past the first speed reading. The fan then gets the requested power.
+The controller shows the request throughout. Changing the request does
+not end the boost. While it acts, the status report sets flag `0x04`
+and the fan page shows it. Too little power to keep the fan turning
+brings the boost back.
 
 | Case | Measured |
 |---|---|
-| A real fan | the boost lasts 2 to 3 seconds |
+| One fan | the boost lasted 2 to 3 seconds |
+| Spare fan on output 8, asked for 25 % and 40 % from rest | Both starts gave four reports at 100 % with flag `0x04`. Speed was nonzero in the third and fourth. The fifth showed the requested power. |
+| Same spare without boost | It stayed stopped at 5 % and 8 % and started at 10 %. After a drop from 10 % to 5 %, the speed reading held for three reports and then fell to zero. |
+| Current on output 8 | At 5 % it read 0 mA. At full power it settled near 81 mA. During boost it reached 118 mA. |
 | A header without a speed signal | the output stays at 100 %. [quadroctl](https://github.com/TimSC/quadroctl) (commit `895107e`) reports the same on a QUADRO, for a fan without a speed signal |
 | Fan 1 asked for 3 % (also as a fallback) | full power, then stopped at 3 %; its speed reading held about 3 seconds and the boost came again: a cycle of about 6 seconds for as long as 3 % was asked |
 | Fan 1 from standstill | started only at 10 % and stopped at 5 %; without the boost 8 % left it standing |
