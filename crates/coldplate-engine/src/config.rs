@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 use std::fmt;
 use std::fs;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
+use coldplate_ipc::settings::{self, Locked};
 use coldplate_ipc::{
     Accounts, Action, AudioFilter, ExportSet, FanOverride, GlobalProfiles, Hotkey, InputValue,
     LogSet, OutputAction, SensorScaling, ServiceSettings, Unit, VirtualSensor,
@@ -440,43 +441,24 @@ fn read_json<T: Default + for<'de> Deserialize<'de>>(path: &Path) -> Result<T, C
     }
 }
 
-fn write_whole(path: &Path, text: &[u8], private: bool) -> io::Result<()> {
-    use std::os::unix::fs::OpenOptionsExt as _;
-    if fs::read(path).is_ok_and(|kept| kept == text) {
-        return Ok(());
+fn keep_copy(locked: &mut Locked, paths: &[PathBuf]) -> io::Result<()> {
+    let mut copies = Vec::new();
+    for file in paths {
+        let bytes = match fs::read(file) {
+            Ok(bytes) => Some(bytes),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error),
+        };
+        copies.push((file.clone(), bytes));
     }
-    let mut temporary = path.as_os_str().to_owned();
-    temporary.push(".tmp");
-    let temporary = PathBuf::from(temporary);
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    if private {
-        options.mode(0o600);
-    }
-    let mut file = options.open(&temporary)?;
-    file.write_all(text)?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(temporary, path)
+    locked.publish(true, &copies)
 }
 
-fn keep_copy(folder: &Path, files: &[(PathBuf, bool)]) -> io::Result<()> {
-    fs::create_dir_all(folder)?;
-    for (file, private) in files {
-        let Some(name) = file.file_name() else {
-            continue;
-        };
-        let kept = folder.join(name);
-        match fs::read(file) {
-            Ok(bytes) => write_whole(&kept, &bytes, *private)?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => match fs::remove_file(&kept) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-                _ => {}
-            },
-            Err(error) => return Err(error),
-        }
+fn read_error(path: &Path) -> impl FnOnce(io::Error) -> ConfigError + '_ {
+    |error| ConfigError::Read {
+        path: path.to_path_buf(),
+        error,
     }
-    Ok(())
 }
 
 impl Config {
@@ -589,10 +571,10 @@ impl Config {
     }
 
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
-        let text = fs::read_to_string(path).map_err(|error| ConfigError::Read {
-            path: path.to_path_buf(),
-            error,
-        })?;
+        let _guard = settings::read(settings::parent(path))
+            .map_err(read_error(path))?
+            .ok_or_else(|| read_error(path)(io::ErrorKind::NotFound.into()))?;
+        let text = fs::read_to_string(path).map_err(read_error(path))?;
         Self::load_from(path, &text)
     }
 
@@ -612,10 +594,16 @@ impl Config {
     }
 
     pub fn from_newer(path: &Path) -> bool {
+        let Ok(Some(_guard)) = settings::read(settings::parent(path)) else {
+            return false;
+        };
         Self::newer_version(path).is_some()
     }
 
     pub fn offers_back(path: &Path) -> bool {
+        let Ok(Some(_guard)) = settings::read(settings::parent(path)) else {
+            return false;
+        };
         let now = Self::automation_path(path);
         let kept = now
             .file_name()
@@ -655,6 +643,7 @@ impl Config {
     }
 
     pub fn load_or_default(path: &Path) -> Result<Self, ConfigError> {
+        let _guard = Locked::open(settings::parent(path)).map_err(read_error(path))?;
         match fs::read_to_string(path) {
             Ok(text) => Self::load_from(path, &text),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Self::load_from(path, ""),
@@ -719,39 +708,50 @@ impl Config {
     }
 
     pub fn keep_newer(path: &Path) -> io::Result<Option<PathBuf>> {
+        let mut locked = Locked::open(settings::parent(path))?;
+        Self::keep_newer_locked(path, &mut locked)
+    }
+
+    fn keep_newer_locked(path: &Path, locked: &mut Locked) -> io::Result<Option<PathBuf>> {
         if Self::newer_version(path).is_none() {
             return Ok(None);
         }
-        let folder = Self::newer_copy(path);
         keep_copy(
-            &folder,
+            locked,
             &[
-                (path.to_path_buf(), false),
-                (Self::accounts_path(path), true),
-                (Self::automation_path(path), false),
+                Self::automation_path(path),
+                path.to_path_buf(),
+                Self::accounts_path(path),
             ],
         )?;
-        Ok(Some(folder))
+        Ok(Some(Self::newer_copy(path)))
     }
 
     pub fn keep_newer_file(path: &Path) -> io::Result<PathBuf> {
-        let folder = Self::newer_copy(path);
-        keep_copy(&folder, &[(path.to_path_buf(), false)])?;
-        Ok(folder)
+        let mut locked = Locked::open(settings::parent(path))?;
+        keep_copy(&mut locked, &[path.to_path_buf()])?;
+        Ok(Self::newer_copy(path))
     }
 
     pub fn save(&self, path: &Path) -> io::Result<()> {
-        if let Some(folder) = path.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        Self::keep_newer(path)?;
         let settings = self.to_toml().map_err(io::Error::other)?;
+        let automation = serde_json::to_vec_pretty(&self.play)?;
+        let accounts = serde_json::to_vec_pretty(&self.accounts)?;
+        Self::from_text(path, &settings, false).map_err(io::Error::other)?;
+        serde_json::from_slice::<Automation>(&automation)?;
+        serde_json::from_slice::<Accounts>(&accounts)?;
+
+        let mut locked = Locked::open(settings::parent(path))?;
+        Self::keep_newer_locked(path, &mut locked)?;
         // The version is written first, so files still marked newer were all written by a newer build.
-        let automation = serde_json::to_string_pretty(&self.play)?;
-        write_whole(&Self::automation_path(path), automation.as_bytes(), false)?;
-        write_whole(path, settings.as_bytes(), false)?;
-        let accounts = serde_json::to_string_pretty(&self.accounts)?;
-        write_whole(&Self::accounts_path(path), accounts.as_bytes(), true)
+        locked.publish(
+            false,
+            &[
+                (Self::automation_path(path), Some(automation)),
+                (path.to_path_buf(), Some(settings.into_bytes())),
+                (Self::accounts_path(path), Some(accounts)),
+            ],
+        )
     }
 
     pub fn default_path() -> Option<PathBuf> {

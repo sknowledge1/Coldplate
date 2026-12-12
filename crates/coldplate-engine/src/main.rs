@@ -244,11 +244,7 @@ fn run(
     const NO_HOME: &str = "cannot tell where to keep settings: HOME is not set";
     let mut folders = Folders::current().ok_or(NO_HOME)?;
     let own = Folders::own().filter(|_| Folders::place() != Place::Named);
-    let language = Config::load_or_default(
-        &followed(config_path.as_deref(), own.as_ref(), &folders)
-            .unwrap_or_else(|| folders.engine_file()),
-    )?;
-    i18n::set_language(i18n::language_for(&language.service.language));
+    i18n::set_language(i18n::system_language());
     let notify = Notify::from_env();
     if let Some(look) = package::Look::now()
         && !look.standing().may_drive()
@@ -336,6 +332,7 @@ fn run(
     if let (Some(own), Some(shared)) = (&own, &shared)
         && !take_old(own, shared, may_take, &mut notes)
     {
+        coldplate_ipc::settings::read(&shared.settings)?;
         folders = own.clone();
         drop(held);
         let Some(again) = hold(&folders, &mut waits, &mut notes) else {

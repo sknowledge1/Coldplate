@@ -988,7 +988,7 @@ impl Session {
         if !moved {
             return;
         }
-        if let Err(message) = self.save_config() {
+        if let Err(message) = self.save_config(&self.config) {
             self.note(&message);
         }
         self.doer.notify(&Note {
@@ -1153,17 +1153,10 @@ impl Session {
     }
 
     fn commit(&mut self, changed: Config) -> Result<Config, String> {
+        self.save_config(&changed)?;
         let previous = std::mem::replace(&mut self.config, changed);
-        match self.save_config() {
-            Ok(()) => {
-                self.rediscover |= self.old_scale_listing_changes();
-                Ok(previous)
-            }
-            Err(message) => {
-                self.config = previous;
-                Err(message)
-            }
-        }
+        self.rediscover |= self.old_scale_listing_changes();
+        Ok(previous)
     }
 
     fn note_failures(&mut self) {
@@ -3610,10 +3603,9 @@ impl Session {
         }
     }
 
-    fn save_config(&self) -> Result<(), String> {
+    fn save_config(&self, config: &Config) -> Result<(), String> {
         match &self.config_path {
-            Some(path) => self
-                .config
+            Some(path) => config
                 .save(path)
                 // i18n: {0} is a file, {1} what the system said went wrong
                 .map_err(|error| trf("Cannot save {0}: {1}", &[&path.display(), &error])),
@@ -7091,6 +7083,47 @@ mod tests {
             report[at + 4..at + 6].copy_from_slice(&one.output_scale.to_be_bytes());
         }
         report
+    }
+
+    #[test]
+    fn a_refused_override_is_never_sent_even_after_a_restart() {
+        for blocked in ["engine.toml", "accounts.json"] {
+            let mut f = fixture();
+            let path = f.config_path.with_file_name(blocked);
+            let automation = f.config_path.with_file_name("automation.json");
+            let original = b"{ \"version\": 5, \"overrides\": [] }\n";
+            fs::create_dir_all(&path).unwrap();
+            fs::write(&automation, original).unwrap();
+            let reply = handle(
+                &mut f,
+                Request::SetOverride {
+                    fan: 8,
+                    settings: FanOverride {
+                        input_offset: 1.5,
+                        ..FanOverride::default()
+                    },
+                },
+            );
+            assert!(matches!(&reply.reply[..], [Event::Failed { .. }]));
+            assert_eq!(fs::read(&automation).unwrap(), original);
+            let neutral = status_holding(&[Override::NONE; OVERRIDE_CHANNELS]);
+            sample_report(&mut f, 1, &neutral);
+            assert!(f.port.overrides.is_empty());
+            fs::remove_dir(&path).unwrap();
+
+            f.session = Session::new(
+                Config::load_or_default(&f.config_path).unwrap(),
+                Some(f.config_path.clone()),
+                f.session.folders.clone(),
+                f.session.hardware.clone(),
+                Box::new(FakeDoer {
+                    done: Rc::clone(&f.done),
+                }),
+            );
+            f.session.connected(&mut f.port, octo()).unwrap();
+            sample_report(&mut f, 2, &neutral);
+            assert!(f.port.overrides.is_empty());
+        }
     }
 
     #[test]

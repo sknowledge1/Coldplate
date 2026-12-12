@@ -1358,7 +1358,19 @@ impl Pumps {
         if skip {
             return Ok(None);
         }
+        let mut guards = Vec::new();
+        let mut missing = Vec::new();
         for file in files {
+            let folder = coldplate_ipc::settings::parent(file);
+            match coldplate_ipc::settings::read(folder).map_err(|error| {
+                format!("cannot check pump marks in {}: {error}", file.display())
+            })? {
+                Some(guard) => guards.push(guard),
+                None => {
+                    missing.push(folder);
+                    continue;
+                }
+            }
             let text = match fs::read_to_string(file) {
                 Ok(text) => text,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
@@ -1378,6 +1390,15 @@ impl Pumps {
                     error.message()
                 )
             })?;
+        }
+        for folder in missing {
+            if folder.try_exists()? {
+                return Err(format!(
+                    "{} appeared while checking pump marks. Try again",
+                    folder.display()
+                )
+                .into());
+            }
         }
         Ok(Some(pumps))
     }
@@ -3326,6 +3347,21 @@ mod tests {
         report[2] = 2;
         seal_report(&mut report);
         Settings::from_report(&report).unwrap()
+    }
+
+    #[test]
+    fn pump_marks_are_never_read_halfway_through_a_settings_change() {
+        let folder = env::temp_dir().join(format!("coldplate-marks-{}", std::process::id()));
+        fs::create_dir(&folder).unwrap();
+        let files = [folder.join("engine.toml")];
+        fs::write(&files[0], "[pump_outputs.\"12345-00042\"]\nfan2 = true\n").unwrap();
+        let held = coldplate_ipc::settings::Locked::open(&folder).unwrap();
+        assert!(Pumps::read(false, &files).is_err());
+        drop(held);
+        assert!(Pumps::read(false, &files).unwrap().is_some());
+        fs::create_dir(folder.join(".coldplate-pending")).unwrap();
+        assert!(Pumps::read(false, &files).is_err());
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

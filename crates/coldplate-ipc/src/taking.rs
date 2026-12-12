@@ -8,6 +8,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::folders::{Folders, Note, Place, own_mark, sync_dir, sync_folder, write_synced};
 use crate::i18n::trf;
+use crate::settings::{self, Locked};
 
 const SETTINGS: [&str; 7] = [
     "engine.toml",
@@ -84,6 +85,7 @@ pub fn ask_back(folders: &Folders) -> io::Result<()> {
 }
 
 pub fn decline_back(folders: &Folders) -> io::Result<PathBuf> {
+    let _locked = Locked::open(&folders.settings)?;
     let folder = folders.root.join("kept").join(format!("{}-newer", stamp()));
     fs::create_dir_all(&folder)?;
     let kept = folder.join(NEWER);
@@ -96,6 +98,7 @@ pub fn bring_back(folders: &Folders) -> io::Result<Option<PathBuf>> {
     if !mark.exists() {
         return Ok(None);
     }
+    let _locked = Locked::open(&folders.settings)?;
     let from = newer_folder(folders);
     if !from.is_dir() {
         fs::remove_file(&mark)?;
@@ -361,9 +364,10 @@ pub fn own_first(own: Option<&Folders>, new: &Folders) -> bool {
 pub fn has_old(old: &Folders, new: &Folders) -> bool {
     old.settings != new.settings
         && !copied(old, new)
-        && items(old, new)
-            .iter()
-            .any(|(from, _)| from.symlink_metadata().is_ok())
+        && (settings::pending(&old.settings)
+            || items(old, new)
+                .iter()
+                .any(|(from, _)| from.symlink_metadata().is_ok()))
 }
 
 fn not_from(old: &Folders, new: &Folders) -> bool {
@@ -431,6 +435,12 @@ pub fn moved_setting(file: &Path, old: &Folders, new: &Folders) -> Option<PathBu
 }
 
 pub fn take(old: &Folders, new: &Folders, kind: &str) -> io::Result<Taken> {
+    let _destination = Locked::open(&new.settings)?;
+    let _source = if old.settings != new.settings && old.settings.try_exists()? {
+        Some(Locked::open(&old.settings)?)
+    } else {
+        None
+    };
     let copied = old.copied_file();
     if copied.exists() {
         let folder = PathBuf::from(OsString::from_vec(fs::read(&copied).unwrap_or_default()));
