@@ -68,7 +68,7 @@ impl ProfileStore {
 
 const FOUND_KEPT: usize = 20;
 
-fn write_whole(path: &Path, report: &[u8]) -> io::Result<()> {
+pub(crate) fn write_whole(path: &Path, report: &[u8]) -> io::Result<()> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".tmp");
     let temporary = PathBuf::from(temporary);

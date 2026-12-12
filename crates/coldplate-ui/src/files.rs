@@ -7,13 +7,35 @@ use coldplate_proto::octo::Backup;
 use slint::ComponentHandle as _;
 
 use crate::controller::Controller;
-use crate::{AppWindow, Data, Octo, Pages, Play};
+use crate::{App, AppWindow, Data, Octo, Pages, Play};
 
 // i18n: a kind of file in a file dialog: the settings of a device
 const FILTER_NAME: &str = tr_later("Device backup");
 const FILTER_EXTENSIONS: &[&str] = &["xml"];
 
 pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
+    let app = window.global::<App>();
+    app.on_save_setup_file({
+        let controller = Rc::downgrade(controller);
+        move || {
+            if let Some((session, backup)) =
+                controller.upgrade().and_then(|c| c.borrow().setup_backup())
+            {
+                let _ = slint::spawn_local(save_quadro(controller.clone(), session, backup));
+            }
+        }
+    });
+    app.on_open_setup_file({
+        let controller = Rc::downgrade(controller);
+        move || {
+            if let Some(session) = controller
+                .upgrade()
+                .and_then(|c| c.borrow().setup_file_session())
+            {
+                let _ = slint::spawn_local(open_quadro(controller.clone(), session));
+            }
+        }
+    });
     let octo = window.global::<Octo>();
     octo.on_export_settings({
         let controller = Rc::downgrade(controller);
@@ -508,6 +530,54 @@ async fn choose_export_file(controller: Weak<RefCell<Controller>>) {
 fn report(controller: &Weak<RefCell<Controller>>, message: &str) {
     if let Some(controller) = controller.upgrade() {
         controller.borrow_mut().problem(message);
+    }
+}
+
+async fn save_quadro(
+    controller: Weak<RefCell<Controller>>,
+    session: u32,
+    backup: Result<Vec<u8>, String>,
+) {
+    let bytes = match backup {
+        Ok(bytes) => bytes,
+        Err(message) => return report(&controller, &message),
+    };
+    let chosen = rfd::AsyncFileDialog::new()
+        .set_title(tr("Save QUADRO Settings"))
+        .set_file_name(format!(
+            "quadro-{}.json",
+            chrono::Local::now().format("%Y-%m-%d_%H-%M-%S")
+        ))
+        .add_filter(tr("QUADRO settings"), &["json"])
+        .save_file()
+        .await;
+    let Some(file) = chosen else { return };
+    match file.write(&bytes).await {
+        Ok(()) => {
+            if let Some(controller) = controller.upgrade() {
+                controller
+                    .borrow()
+                    .setup_backup_saved(session, &file.file_name());
+            }
+        }
+        Err(error) => report(
+            &controller,
+            &trf("Cannot write {0}: {1}", &[&file.file_name(), &error]),
+        ),
+    }
+}
+
+async fn open_quadro(controller: Weak<RefCell<Controller>>, session: u32) {
+    let chosen = rfd::AsyncFileDialog::new()
+        .set_title(tr("Preview QUADRO Settings"))
+        .add_filter(tr("QUADRO settings"), &["json"])
+        .pick_file()
+        .await;
+    if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
+        let mut controller = controller.borrow_mut();
+        if let Err(error) = controller.offer_setup_file(session, file.path()) {
+            controller.problem(&trf("Cannot import {0}: {1}", &[&file.file_name(), &error]));
+        }
     }
 }
 

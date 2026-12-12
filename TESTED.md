@@ -46,6 +46,7 @@ count as part of their device.
 | Part | Tested |
 |---|---|
 | QUADRO fan settings | The demo changed a preset and restored it. Two controllers kept their settings after a restart in reverse order. A stand-in checked overlapping saves, stale settings and a lost connection. The window’s reads and writes still need hardware checks. |
+| QUADRO calibration and backups | In the demo, a backup restored the offset and flow on one controller. The second refused it. A stand-in kept the current aquabus address and unknown bytes. No hardware test yet. |
 | Home Assistant | Home Assistant 2026.12.2 paired with `coldplate --demo`. It read values, chose a profile, set an input and sent room temperature. The room reading and the difference expired together |
 | Local discovery | In an isolated network the demo answered mDNS beside a second listener. It stopped announcing when a public address appeared |
 | Controller override | On an unused OCTO output a 20 % offset gave 20 % at scale 1 and 0 % at scale 0. The baseline was restored. Profile changes, holding temperatures and wakes for Home Assistant were checked on stand-ins only |

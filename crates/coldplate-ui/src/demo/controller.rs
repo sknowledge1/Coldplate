@@ -1,7 +1,10 @@
 use crate::firmware::{Gains, TargetController, on_curve};
 use coldplate_ipc::{Request, hex, i18n::tr};
 use coldplate_proto::checksum::seal_report;
-use coldplate_proto::quadro::{CurvePoint, Fan, FanStatus, Setting, Settings, Status, Temperature};
+use coldplate_proto::quadro::{
+    CurvePoint, FACTORY_FLOW_PULSES, Fan, FanStatus, Setting, Settings, Status, Temperature,
+    TemperatureSensor,
+};
 
 fn initial(index: u8) -> Settings {
     use coldplate_proto::quadro::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
@@ -9,10 +12,11 @@ fn initial(index: u8) -> Settings {
     let mut report = [0; SETTINGS_REPORT_LEN];
     report[0] = SETTINGS_REPORT_ID;
     report[2] = 3;
+    report[3] = 28 + index % 2;
     seal_report(&mut report);
     let mut settings = Settings::from_report(&report).expect("a sealed QUADRO report");
     let mut set = |setting, value| settings.set(setting, value).expect("valid QUADRO setting");
-    set(Setting::FlowPulsesPerLitre, 169);
+    set(Setting::FlowPulsesPerLitre, i32::from(FACTORY_FLOW_PULSES));
     let offset = i32::from(index) * 100;
     for fan in Fan::all() {
         set(Setting::Mode(fan), [0, 2, 1, 4][fan.index()]);
@@ -164,6 +168,18 @@ impl Quadro {
             profile: Some(1 + self.index),
             ..Status::default()
         };
+        for sensor in TemperatureSensor::all() {
+            if let Some(reading) = &mut status.temperatures[sensor.index()] {
+                reading.0 += self.saved.get(Setting::TemperatureOffset(sensor)) as i16;
+            }
+        }
+        let rate = f64::from(self.saved.get(Setting::FlowPulsesPerLitre));
+        let correction = f64::from(self.saved.get(Setting::FlowCorrection)) / 10000.0;
+        status.flow_decilitres_per_hour = (f64::from(status.flow_decilitres_per_hour)
+            * f64::from(FACTORY_FLOW_PULSES)
+            * (1.0 + correction)
+            / rate)
+            .round() as u16;
         let controllers: Vec<_> = Fan::all().map(|fan| self.output(fan, &status)).collect();
         let get = |key| self.saved.get(key);
         for fan in Fan::all() {

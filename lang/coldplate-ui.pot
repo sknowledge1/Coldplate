@@ -659,6 +659,10 @@ msgstr ""
 msgid "All of them run"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "All supported settings already match. Nothing will be written."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "All the colours of the rainbow run along the LEDs."
 msgstr ""
@@ -867,6 +871,10 @@ msgstr ""
 msgid "April"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Aquabus address: {}. Restoring keeps this address, device names and settings Coldplate cannot edit."
+msgstr ""
+
 #. printed by coldplatectl aquaero status; aquabus is the name of a connection between devices; {0} is the sensor's number, {1} a temperature such as 27.50
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Aquabus sensor {0}: {1} °C"
@@ -1021,6 +1029,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/system-page.slint
 msgctxt "backup"
 msgid "Backup"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Backup and Restore"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -1219,6 +1231,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "CSV Log File"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Calibration changes can affect fans. Review the affected outputs before saving."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -1501,14 +1517,13 @@ msgstr ""
 msgid "Checking…"
 msgstr ""
 
-#. aquabus is the name of a connection between devices
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Choose Fans to edit this QUADRO. With several connected, use coldplatectl quadro --serial NUMBER for command-line operations. If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs."
-msgstr ""
-
 #. a button: goes on to choose the file the settings are exported to
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Choose File…"
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "Choose a Coldplate QUADRO settings backup with a valid checksum."
 msgstr ""
 
 #. a screen reader's name for the button that opens the colours to choose from; {} is the setting
@@ -1548,6 +1563,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Choose a saved chart in the settings"
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "Choose a small QUADRO settings file."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -2233,6 +2252,7 @@ msgstr ""
 
 #. by how many percent the reading of the flow sensor is corrected
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Correction"
 msgstr ""
@@ -2336,6 +2356,10 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Curve shape"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "Custom rate"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -2512,6 +2536,10 @@ msgstr ""
 msgid "Delete {}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Demo backups can only be used with the same simulated QUADRO."
+msgstr ""
+
 #. label of a field: what the user writes about a backup of the settings
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Description"
@@ -2531,6 +2559,7 @@ msgstr ""
 msgid "Desktop page: {0}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 msgid "Device Details"
 msgstr ""
@@ -3007,6 +3036,10 @@ msgstr ""
 msgid "Factor P"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "Factory setting"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Fade"
 msgstr ""
@@ -3315,6 +3348,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Flow"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Flow Sensor"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -6171,6 +6208,18 @@ msgstr ""
 msgid "Pressure change"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Preview Backup…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Preview Last Service Copy"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Preview QUADRO Settings"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Preview only. Leaving this page discards unapplied changes."
 msgstr ""
@@ -6313,6 +6362,7 @@ msgid "Pulse for 1 second when an alarm is raised (for Aqua Computer article 532
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Pulses per litre"
 msgstr ""
 
@@ -6339,6 +6389,10 @@ msgstr ""
 #. QUADRO is the name of a device
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "QUADRO over USB: its own sensors and fans"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "QUADRO settings"
 msgstr ""
 
 #. the name of a sound of the desktop's sound theme
@@ -6428,6 +6482,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Read Again"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Read again after changes elsewhere. A backup contains the last settings read and the device serial number."
 msgstr ""
 
 #: crates/coldplate-ui/src/demo/controller.rs
@@ -6634,6 +6692,7 @@ msgstr ""
 
 #. what a press of a button does to a value: it becomes what it starts with
 #: crates/coldplate-ipc/src/play.rs
+#: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Reset"
 msgstr ""
 
@@ -6723,6 +6782,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Review the Alarm"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "Review the proposed changes below."
 msgstr ""
 
 #. the left and the right channel of the sound
@@ -6839,6 +6902,10 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Save Backup…"
+msgstr ""
+
 #: crates/coldplate-ui/src/files.rs
 msgid "Save Chart as Picture"
 msgstr ""
@@ -6846,6 +6913,10 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/profiles-page.slint
 msgid "Save Device Settings Into This Profile"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Save QUADRO Settings"
 msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
@@ -6972,6 +7043,14 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/audio.rs
 msgid "Sensitivity"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Sensor Settings"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Sensor and coolant"
 msgstr ""
 
 #: crates/coldplate-ipc/src/values.rs
@@ -7104,7 +7183,7 @@ msgid "Settings bytes 0x03 to 0x06: {0}. Most likely the time of the last save f
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
-msgid "Settings read back. Save sent. Check the live outputs above."
+msgid "Settings read back. Save sent. Check the live readings and fan outputs."
 msgstr ""
 
 #. printed by coldplatectl
@@ -7113,6 +7192,10 @@ msgid "Settings report 0x0b, {n} byte:"
 msgid_plural "Settings report 0x0b, {n} bytes:"
 msgstr[0] ""
 msgstr[1] ""
+
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "Settings saved to {0}."
+msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Several programs are separated by commas."
@@ -7770,6 +7853,10 @@ msgstr ""
 msgid "Temperature #{0}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Temperature Offsets"
+msgstr ""
+
 #. the caption of a fan curve's temperature axis; {} is °C or °F
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -7790,6 +7877,10 @@ msgstr ""
 #. printed by coldplatectl aquaero status; {0} is the input's number, {1} a temperature such as 21.67
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Temperature input {0}: {1} °C"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Temperature input {}"
 msgstr ""
 
 #. {0} is the number of a temperature sensor
@@ -8092,6 +8183,10 @@ msgstr ""
 msgid "The QUADRO read-back differs from the settings you approved. Read the settings again."
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "The QUADRO settings file is too large."
+msgstr ""
+
 #: crates/coldplate-engine/src/quadro/write.rs
 msgid "The QUADRO, its profile or its settings changed. Read the settings again and review the change."
 msgstr ""
@@ -8108,6 +8203,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
 msgid "The accounts are not set up sensibly."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "The active profile does not match this QUADRO backup. Check the active profile and read the settings again."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/alarms.rs
@@ -8145,6 +8244,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "The backup gives these fans less power than they have now:"
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "The backup is for firmware {0}. This QUADRO reports firmware {1}."
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
@@ -8279,6 +8382,12 @@ msgstr ""
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "The device is sent the value times the multiplier, plus the offset. Temperatures and percentages keep two decimals; other values are sent as whole numbers."
 msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "The device keeps {n} differing byte that Coldplate does not recognise."
+msgid_plural "The device keeps {n} differing bytes that Coldplate does not recognise."
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-ui/src/controller/overrides.rs
 msgid "The device works with (controller(source + input offset) + output offset) × output scale. A fan that uses the settings of another takes no override of its own."
@@ -8569,6 +8678,10 @@ msgstr ""
 msgid "The name of the program as the system lists it, for example \"steam\" or \"blender\". Installed as a Flatpak, Coldplate cannot see the programs that run outside it."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "The named presets use OCTO rates, unverified on QUADRO. Check the fitting’s inner diameter and pulses per litre or enter a custom rate."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/apply.rs
 msgid "The names are not valid hex text."
 msgstr ""
@@ -8701,6 +8814,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
 msgid "The scale and the offset have to be numbers."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "The selected QUADRO or its settings changed. Open the backup again."
 msgstr ""
 
 #. a line of the event log; {0} is the name of a sensor chip of the computer, such as
@@ -8865,6 +8982,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/alarms.rs
 msgid "The stored alarm number is invalid."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "The stored correction is outside ±10 %. Enter a value within this range to change it."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -9180,6 +9301,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/quadro.rs
 msgid "This QUADRO is busy. Wait for it to finish and read its settings again."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "This backup belongs to another QUADRO. Select that controller and try again."
 msgstr ""
 
 #. {} is the serial number of the device a backup file was made from
@@ -9789,8 +9914,21 @@ msgstr ""
 msgid "Use This {0} Instead"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Use a Coldplate JSON backup for the same device, firmware and profile. Previewing it changes nothing on the device."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "Use a demo backup in the demo and a device backup on hardware."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Use the Coldplate integration to read sensors, fans and profiles. You choose which values and profiles Home Assistant can change."
+msgstr ""
+
+#. aquabus is the name of a connection between devices
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Use this serial number with coldplatectl quadro --serial NUMBER. If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -10040,6 +10178,7 @@ msgstr ""
 
 #. a coolant; "DP Ultra" is the name of another one
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/sensors-page.slint
 #: crates/coldplatectl/src/quadro.rs
 msgid "Water"

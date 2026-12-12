@@ -95,7 +95,7 @@ version but 3, as it refuses all but 2 on the OCTO.
 | `0x01` | 2 | structure version, `00 03` | acm-quadro, kernel repository, leoratte |
 | `0x03` | 1 | aquabus address; `set` cannot change it, `restore` keeps the device's unless `--file-address` is given. The manufacturer's software showed 28 as "QUADRO 1"; how it matches the address the aquaero lists is **open** ([aquaero](aquaero-protocol.md#devices-on-aquabus)) | kernel repository, leoratte; 28 in Coldplate's issues #142 and #144 (**seen**) |
 | `0x06` | 2 | flow sensor pulses per litre, 10..1000. On the OCTO the Windows software writes the rate of the sensor chosen ([table](octo-protocol.md#kept-on-the-computer-not-by-the-device)); that it does so here is **assumed**. `get` names the sensor of a rate in that table as `flow.sensor`; `set` notes a rate in none, but writes it | kernel driver limits; the OCTO's table |
-| `0x08` | 2 | flow correction, 0.01 %; signed is **assumed** | kernel repository, leoratte |
+| `0x08` | 2 | flow correction, 0.01 %, ±10 %. Signed encoding is **assumed** | kernel repository, leoratte, [manual §9.2](https://aquacomputer.de/tl_files/aquacomputer/downloads/manuals/QUADRO_english.pdf) |
 | `0x0A` + 2n | 2 | offset of temperature sensor n (0..3), 0.01 K, signed, ±15 K | kernel driver limits |
 | `0x18A` | 1 | RGBpx strip brightness | kernel repository, aquacontrol |
 | `0x18B` | 2 | strip flags: `0x0002` = off | aquacontrol, confirmed by eye |
@@ -227,14 +227,15 @@ selection and when `coldplatectl quadro` uses the service.
 |---|---|
 | Before a write | Coldplate warns that writes are untested. The [service](../architecture.md) checks both serials, firmware, power-up count and profile when present. The report must still match the one shown. |
 | Fan settings | The window, `set` and `restore --apply` refuse loops and reversed power limits on affected outputs. A target or curve needs a source. Curve temperatures must increase. |
-| Pump risk | Any output may drive a pump. Minimum, maximum, fallback, preset or curve power below 20 %, or switching off hold minimum, needs `--force`. Changing mode also checks the power settings it activates. The window asks about every affected output, including followers. |
+| Pump risk | Any output may drive a pump. Minimum, maximum, fallback, preset or curve power below 20 %, or switching off hold minimum, needs `--force`. Changing mode also checks the power settings it activates. Calibrating an input checks the active settings of outputs using it. The window asks about every affected output, including followers. |
 | Write | The window and `set` change only the requested fields and the checksum. Each write is read back and compared byte for byte. |
 | Save | Wait 3.8 s unless `--no-save` was given. Names are always saved. The service compares settings before and after sending the save. This cannot prove persistence after power loss. |
 | After a preset change | `set` watches the status for 4 s. It warns if the fan power stays put. |
 
 | What `restore` checks | What it does |
 |---|---|
-| aquabus address, `0x03` | keeps the device's; `--file-address` writes the file's, with a warning. `get` prints it as `aquabus.address` |
+| Coldplate JSON backup | checks device, firmware, profile, demo flag and report checksum. Applies only known fields. Keeps the current address and unknown bytes. |
+| raw report, aquabus address at `0x03` | keeps the device's; `--file-address` writes the file's, with a warning. `get` prints it as `aquabus.address` |
 | the pump rule above | applies to the values that would change |
-| flow pulses per litre, sensor offsets | refuses a value outside the limits, unless the device already holds it |
-| bytes outside the known settings | lists each with the device's and the file's value. `--apply` needs `--unknown-bytes`, unless [the dump matches](../user-guide.md#the-command-line) |
+| pulses per litre, flow correction, sensor offsets | refuses a value outside the limits, unless the device already holds it |
+| raw report, bytes outside the known settings | lists each with the device's and the file's value. `--apply` needs `--unknown-bytes`, unless [the dump matches](../user-guide.md#the-command-line) |

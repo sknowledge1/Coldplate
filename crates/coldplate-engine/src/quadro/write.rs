@@ -93,12 +93,10 @@ impl Port for Hardware {
     }
 
     fn keep(&mut self, settings: &Settings) -> Result<(), String> {
-        let key = format!(
-            "quadro-{:08x}",
-            coldplate_ipc::short_hash(&self.found.serial)
-        );
-        crate::profiles::keep_found(&self.folder, &key, settings.as_report())
-            .map(|_| ())
+        let target = coldplate_ipc::quadro::Target::from_status(&self.expected);
+        let backup = target.backup(settings)?;
+        crate::profiles::keep_found(&self.folder, &target.folder(), settings.as_report())
+            .and_then(|_| crate::profiles::write_whole(&target.last_copy(&self.folder), &backup))
             .map_err(|e| {
                 trf(
                     "Could not keep the original QUADRO settings. Nothing was written. {0}",
