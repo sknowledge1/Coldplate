@@ -426,10 +426,11 @@ stored as the percentage times 2.55, dropping the remainder.
 | A speed | up to 2500 |
 | A software sensor nothing feeds | up to 1000 |
 
-**Sound and screen.** The four sound effects and AMBIENTpx need the
-computer to send what it plays or shows many times a second. Coldplate does
-not, so it does not set them up. A controller that has one keeps it, and
-the page says so.
+**Sound and screen.** AMBIENTpx needs the computer to send what it shows
+many times a second. Coldplate does not, so it does not set it up. A
+controller that has it keeps it, and the page says so. Sound effects follow
+Coldplate's [sound levels](octo-protocol.md#sound-selector-0x0a); the LEDs'
+answer is open.
 
 ## Not measured
 

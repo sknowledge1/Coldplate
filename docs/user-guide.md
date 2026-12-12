@@ -17,7 +17,7 @@ For the OCTO. What each setting does on the device is measured in
 | Sensors | Names, temperature offsets, flow calibration, and the computer value behind each software sensor. |
 | Alarms | Temperature, flow and fan speed, current or earlier. Forget briefly switches the alarm off to clear an earlier mark. If Coldplate cannot confirm it is back on, review the warning before saving settings or names. Leaving it off can hide a cooling failure. Outside the speed signal mode, an alarm change that would act on the signal output at once is asked about first. |
 | Profiles | The four device profiles, with names. Each holds every setting of the device, sensor offsets, flow calibration, alarms and the signal output too. Fan and sensor names are not part of it. The service stores changes in the active profile while the device holds that profile. The Profiles page warns when they differ. A fan output's settings, alarm switch aside, can be copied into the other stored profiles from Fan Setup on the Fans page; the question first names any output that could then run lower, pumps first. |
-| RGBpx | Twelve LED controllers dragged into place on their strips, each with effect, colours and data source; a brightness per strip. |
+| RGBpx | Twelve LED controllers dragged into place on their strips, each with effect, colours and data source; a brightness per strip. Sound effects follow both channels, one channel or a filter of the audio analysis, chosen per controller. They need the audio analysis on. |
 | All settings | Export and import, as device backup files. |
 
 ### The computer
@@ -91,7 +91,7 @@ Service page shows whether the service runs, and Stop there ends it.
 
 | Device | Not built yet |
 |---|---|
-| OCTO | RGBpx effects that follow sound or the screen (shown, not set up). Backup files the Windows software accepts: their hash is of unknown derivation. |
+| OCTO | AMBIENTpx, which follows the screen (shown, not set up). The settings of Sound flash, slider and shift. Backup files the Windows software accepts: their hash is of unknown derivation. |
 | QUADRO | Adding LED controllers, changing effects or the number of thresholds, device profile switching, non-temperature feeds and manual aquabus addressing. |
 | aquaero 5 and 6 | Pages for its settings. Setting an output's power. Controllers, alarms, device profiles, lighting, the display, the aquabus setup, restoring its settings, feeding its software sensors. |
 | D5 NEXT | Any write. Settings in the window, lighting, the display, device profiles and feeding its software sensors. |
@@ -429,6 +429,7 @@ coldplatectl hotkey "Quiet"               # what that hotkey does
 coldplatectl speed-scale                   # list speed IDs, ranges and peaks
 coldplatectl speed-scale octo/fan1/speed   # show one output
 coldplatectl speed-scale octo/fan1/speed reset
+coldplatectl sound led1=left led2=filter10 # sound sources; without arguments, print them
 coldplatectl values --json --watch        # every value the service has, each second
 coldplatectl service                      # exit 0: runs with the OCTO, 1: without, 2: not running
 coldplatectl telemetry status             # also on or off, even with the service stopped
@@ -442,6 +443,7 @@ coldplatectl homeassistant status         # switches, address, port, last heard;
 | `set profile=2` on an OCTO | Changes only the device profile number. Use the Profiles page to load its stored settings |
 | `profile`, `input`, `hotkey` | Only through the service, as the window, the tray or a hotkey would. The pump marks do not apply to them |
 | `speed-scale ID automatic`, `manual` or `reset` | Needs the service. Use the ID from `speed-scale`. The device's `chart-maximum-speed` setting still sets the manual value. |
+| `sound` | Only through the service, with the OCTO open. A source is `none`, `both`, `left`, `right` or `filterN`, N being a filter's ID from `coldplatectl values` |
 | `values`, `service` | Only read from the service, also while it has no device open |
 | `homeassistant` | Only through the service, also while it has no device open. `status` exits with 2 without a service. It cannot see the firewall |
 | For other programs | An automatic export in shared memory, or `coldplatectl values --json`. The socket's own messages may change between versions |

@@ -253,6 +253,14 @@ enum Command {
         #[arg(value_enum, requires = "id")]
         action: Option<through::ScaleAction>,
     },
+    /// Print the sound source of each OCTO LED controller with a sound
+    /// effect, or choose one, for example: led1=left led2=filter10. A source
+    /// is none, both, left, right or filterN, N being the ID of a filter of
+    /// the audio analysis. Goes through the Coldplate service
+    Sound {
+        #[arg(value_name = "ledN=SOURCE")]
+        sources: Vec<String>,
+    },
     /// Print the values the Coldplate service has: one line each with ID,
     /// value and unit, "-" for a value it cannot read
     Values {
@@ -449,6 +457,7 @@ fn main() -> ExitCode {
         Command::Input { input } => through::input(&input),
         Command::Hotkey { name } => through::hotkey(&name),
         Command::SpeedScale { id, action } => through::speed_scale(id.as_deref(), action),
+        Command::Sound { sources } => through::sound(&sources),
         Command::Values {
             filter,
             json,
@@ -520,6 +529,7 @@ fn writes(command: &Command) -> bool {
         }
         | Command::Hotkey { .. } => true,
         Command::Input { input } => input.contains('='),
+        Command::Sound { sources } => !sources.is_empty(),
         Command::Quadro { command, .. } => matches!(
             command,
             quadro::Command::Set { .. }

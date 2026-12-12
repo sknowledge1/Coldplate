@@ -9,10 +9,10 @@ use std::time::Instant;
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::values::{self, Source, ValueInfo};
 use coldplate_ipc::{
-    APP_ID, DeviceInfo, Event, GlobalProfiles, HostSensorInfo, InputValue, Request, Sample,
-    SpeedScaleAction, hex, write_message,
+    APP_ID, DeviceInfo, Event, GlobalProfiles, HostSensorInfo, InputValue, OCTO_SOUND_SINCE,
+    Request, Sample, SoundSource, SpeedScaleAction, hex, write_message,
 };
-use coldplate_proto::octo::{Names, Setting, Settings, Status};
+use coldplate_proto::octo::{LedController, Names, Setting, Settings, Status};
 
 use crate::{CommandResult, SERVICE_TIMEOUT, Service, print, refusal};
 
@@ -197,6 +197,92 @@ pub fn input(wanted: &str) -> CommandResult {
         .and_then(|(info, sample)| seen.read(&info, sample));
     let line = format!("{} {}", shown(value), input.unit.symbol());
     print(&format!("{}\n", line.trim_end()))
+}
+
+pub fn sound(wanted: &[String]) -> CommandResult {
+    let mut chosen = Vec::new();
+    for item in wanted {
+        let parsed = item.split_once('=').and_then(|(led, source)| {
+            let led = led.trim().strip_prefix("led")?.parse::<u8>().ok()?;
+            Some((led, SoundSource::from_key(source.trim())?))
+        });
+        chosen.push(parsed.ok_or_else(|| {
+            // i18n: error printed by coldplatectl sound; {0} is what was typed. Leave ledN=SOURCE, none, both, left, right and filterN as they are
+            trf(
+                "{0} is not ledN=SOURCE, with none, both, left, right or filterN as the source.",
+                &[&format!("{item:?}")],
+            )
+        })?);
+    }
+    let mut service = needed()?;
+    write_message(&mut service.writer, &Request::Subscribe)?;
+    let until = Instant::now() + SERVICE_TIMEOUT;
+    let mut audio = None;
+    let mut settings = None;
+    let sources = loop {
+        match service.next(until)? {
+            Event::Hello { protocol, .. } if protocol < OCTO_SOUND_SINCE => {
+                return Err(tr(
+                    "Update and restart the Coldplate service to send sound to the OCTO.",
+                )
+                .into());
+            }
+            Event::Service { settings, .. } => audio = Some(settings.audio),
+            Event::Settings { report } => {
+                settings =
+                    hex::decode(&report).and_then(|report| Settings::from_report(&report).ok());
+            }
+            Event::Device { device: None } => {
+                return Err(tr("No OCTO is connected.").into());
+            }
+            Event::SoundSources { sources } => break sources,
+            Event::Failed { message } => return Err(refusal(&message)),
+            _ => {}
+        }
+    };
+    if !chosen.is_empty() {
+        for (led, source) in chosen {
+            service.ask(&Request::SetSoundSource { led, source })?;
+        }
+        return Ok(());
+    }
+    let audio = audio.unwrap_or_default();
+    let mut text = String::new();
+    for controller in LedController::all() {
+        let Some(effect) = settings
+            .as_ref()
+            .map(|settings| settings.led_record(controller))
+            .filter(|record| record.present())
+            .and_then(|record| record.known_effect())
+            .filter(|effect| effect.follows_sound())
+        else {
+            continue;
+        };
+        let source = sources.get(controller.index()).copied().unwrap_or_default();
+        write!(
+            text,
+            "led{} {} {}",
+            controller.number(),
+            effect.key(),
+            source.key()
+        )?;
+        if let SoundSource::Filter(_) = source {
+            write!(text, " ({})", source.name(&audio.filters))?;
+        }
+        text.push('\n');
+    }
+    if text.is_empty() {
+        // i18n: printed by coldplatectl sound
+        let none = tr("No LED controller of the OCTO has a sound effect.");
+        writeln!(text, "{none}")?;
+    } else if !audio.enabled {
+        // i18n: printed by coldplatectl sound, below the LED controllers with a sound effect
+        let note = tr(
+            "The audio analysis is off, so the OCTO gets no sound. Switch it on on the Audio and Video page.",
+        );
+        writeln!(text, "{note}")?;
+    }
+    print(&text)
 }
 
 pub fn hotkey(name: &str) -> CommandResult {

@@ -167,10 +167,14 @@ pub fn controls(effect: Effect) -> Vec<Control> {
             Switch(0x08, REVERSE),
             Switch(0x10, tr_later("Reverse the rotation")),
         ],
-        Effect::SoundBars
-        | Effect::SoundFlash
-        | Effect::SoundSlider
-        | Effect::SoundShift
-        | Effect::Ambient => Vec::new(),
+        Effect::SoundBars => vec![
+            Fixed(0, BACKGROUND),
+            Limits,
+            Switch(0x02, tr_later("Show the bar")),
+            Switch(0x04, tr_later("Show the parts")),
+        ],
+        Effect::SoundFlash | Effect::SoundSlider | Effect::SoundShift | Effect::Ambient => {
+            Vec::new()
+        }
     }
 }

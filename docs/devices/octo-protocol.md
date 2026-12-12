@@ -263,7 +263,8 @@ Choosing a data source sets the curves' source values by its unit:
 | Rain, snowfall, stardust | `0x0F`, `0x10`, `0x11` | drop speed 1..100, drops 1..4, drop size 1..100, drop smoothness 1..100; run time, shortest and longest interval 0..100 (0) (**reported**, see below) | `0x02` reverse, `0x08` random colour, `0x10` snow |
 | Colour switch | `0x12` | number of limits 1..5 (1; **seen**: the field stopped at 5, with the limits in parameters 2 to 6 and the highest value in 7), lowest value (0), limits (25, …), highest value (100) | `0x01` fade, `0x02` blink; `0x4000` brightness by source; a colour per part |
 | Swiping rainbow | `0x13` | point speed, point smoothness, point size, colour change speed, colour range, all 1..100 (35, 10, 5, 90, 25) | `0x01` reverse |
-| Sound flash, bars, slider, shift | `0x14`..`0x17` | follow the sound the computer plays | |
+| Sound bars | `0x15` | as the bar graph's: lowest value (0), highest value (100), number of limits (1), limits (25, …); the page offers neither end (**assumed**: the page's limit and colours sit where the bar graph keeps them) | `0x02` show bar, `0x04` show parts; colour 0 the background, from 2 the parts; follows its [sound level](#sound-selector-0x0a) |
+| Sound flash, slider, shift | `0x14`, `0x16`, `0x17` | **open**; each follows its [sound level](#sound-selector-0x0a) | |
 | AMBIENTpx | `0x18` | follows the computer's screen; its settings stay on the computer | |
 | Colour gradient | `0x21` | lowest value (0), highest value (1000) (these two fixed: **reported**, see below), rotation 0..100, number of limits (3), limits (250, 500, 750) | `0x08` reverse, `0x10` reverse rotation |
 | none known | `0x06`, `0x19` to `0x20` | stored and read back unchanged, the LEDs dark (**reported**: aqdctl wrote them to its OCTO; `0x06` never seen here). Coldplate does not offer them; it shows a record holding one as an effect it does not know, kept as it is | |
@@ -294,16 +295,6 @@ LED controllers in the same 70-byte records. Colour lists and limits:
 | adding a colour | | red, raising the count; at most six colours in a list (a background counted among them **assumed**: only colour change, which has none, was filled) |
 | adding a limit | halfway between the lowest value and the first limit, the half rounded up (775 gave 388, then 194); the new part gets the first part's colour. Coldplate writes it so | halfway between the lowest value and the first limit, in front of the others, with a red part above it; colours after the last part stay. The bar graph and colour switch were recorded with a red first part, so whether they copy its colour cannot be told |
 | taking a limit away | takes the first limit away | |
-
-Choosing a sound source starts bulk packets `0x0A` without a settings
-write. Each holds the selector, 48 data bytes and a checksum. The Windows
-software sent about 31 per second during playback. A sound effect without
-a source sent none.
-
-With Sound bars on controllers 1–5 and 7, only bytes 1, 5, 9, 13, 17
-and 25 changed (**seen** with tones in a VM). Bytes 1 and 5 tracked
-left and right volume. Byte 25 tracked combined volume on strip 2.
-Four bytes per controller is **assumed**. Silence gave 48 zeros.
 
 ### Alarms and profile
 
@@ -449,6 +440,33 @@ after a packet, with no such failure seen here:
 - `override`, after checking its last packet against a fresh status report;
 - `feed`, which reads a status report after its last packet.
 
+### Sound: selector `0x0A`
+
+51 bytes, CRC as for the software sensors. Choosing a sound source in the
+Windows software starts the packets without a settings write. A sound
+effect without a source sent none. All is **seen** from the Windows
+software driving a simulated OCTO with tones, through a virtual sound
+device; 1166 packets in two runs. How the LEDs answer is **open**.
+
+| Offset | Size | Meaning | Evidence |
+|---|---|---|---|
+| 0 | 1 | `0x0A` | seen |
+| 1 + 4n | 1 | level of LED controller n (0..11), 0..255 | seen for controllers 0 to 4 and 6, each with Sound bars; four bytes per controller **assumed** |
+| the other data bytes | | 0 | seen |
+| 49 | 2 | checksum of bytes 1 to 48 | seen: every packet |
+
+| Level | Byte | Evidence |
+|---|---|---|
+| A channel's volume | 255 × (1 + peak / 45 dB), rounded down; the peak in dB of full scale | fitted: peaks of −5.20, −6.45, −11.22 and −12.47 dB gave 225, 218, 191 and 184. Any range from 44.8 to 45.4 dB fits them too |
+| Both channels' volume | the same, of the peak of their mean | seen: a tone on one channel gave 191 there and 225 on that channel |
+| A frequency band | about 214 for a tone inside a low or a middle band, 236 for a louder one, 0 outside; rising over about four packets, falling over two or three. The scale is **open** | seen for two bands |
+| Silence | 0 | seen |
+
+| When | Packets | Evidence |
+|---|---|---|
+| A level above 0 | about every 32 ms | seen: median 32.1 ms |
+| After the last level above 0 | 49 more packets of zeros 32 ms apart, then one every 620 ms | seen in both runs |
+
 ### Device query: `C8 64`
 
 The host sends `C8 64` on bulk OUT and reads 12 bytes from bulk IN `0x81`.
@@ -586,7 +604,7 @@ Stated as each project states it; neither has been checked here yet.
 [#62](https://github.com/sknowledge1/Coldplate/issues/62) tracks flow as a controller source,
 the signal output and RGBpx during an alarm. Other open questions follow.
 
-- the other sound bytes and how each effect uses them
+- how the LEDs answer the sound levels, and the settings of Sound flash, slider and shift
 - the brightness a strip reports with a scale laid over it
 - how the backup file's hash is computed
 - a status report from firmware 1019 or 1020 taken after a save, to show what `0x0F` holds there
