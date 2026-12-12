@@ -1,9 +1,132 @@
 use std::collections::HashSet;
+use std::io::Read;
+use std::path::{Path, PathBuf};
 
-use coldplate_proto::quadro::{CurvePoint, Fan, Setting, Settings, pump_risk};
+use coldplate_proto::quadro::{CurvePoint, Fan, Setting, Settings, Status, pump_risk};
+use serde::{Deserialize, Serialize};
 
 use crate::SettingChange;
 use crate::i18n::{tr, trf};
+
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Target {
+    pub serial: String,
+    pub firmware: u16,
+    pub profile: Option<u8>,
+    pub demo: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Backup {
+    format: String,
+    device: Target,
+    settings: String,
+}
+
+pub struct Restore {
+    pub settings: Settings,
+    pub skipped: usize,
+}
+
+pub const BACKUP_NAME: &str = "quadro-settings.json";
+const FORMAT: &str = "coldplate-quadro-1";
+const BACKUP_LIMIT: u64 = 8192;
+
+pub fn read_file(path: &Path) -> Result<Vec<u8>, String> {
+    if !std::fs::metadata(path)
+        .map_err(|e| e.to_string())?
+        .is_file()
+    {
+        return Err(tr("Choose a small QUADRO settings file."));
+    }
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    if !file
+        .metadata()
+        .is_ok_and(|info| info.is_file() && info.len() <= BACKUP_LIMIT)
+    {
+        return Err(tr("Choose a small QUADRO settings file."));
+    }
+    let mut bytes = Vec::new();
+    file.take(BACKUP_LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > BACKUP_LIMIT {
+        return Err(tr("The QUADRO settings file is too large."));
+    }
+    Ok(bytes)
+}
+
+impl Target {
+    pub fn from_status(status: &Status) -> Self {
+        let (first, second) = status.serial;
+        Self {
+            serial: format!("{first:05}-{second:05}"),
+            firmware: status.firmware,
+            profile: status.profile,
+            demo: false,
+        }
+    }
+
+    pub fn folder(&self) -> String {
+        format!("quadro-{:08x}", crate::short_hash(&self.serial))
+    }
+
+    pub fn last_copy(&self, before_write: &Path) -> PathBuf {
+        let profile = self
+            .profile
+            .map_or_else(|| "unknown".to_owned(), |p| p.to_string());
+        before_write
+            .join(self.folder())
+            .join(format!("last-{}-{profile}.json", self.firmware))
+    }
+
+    pub fn backup(&self, settings: &Settings) -> Result<Vec<u8>, String> {
+        serde_json::to_vec_pretty(&Backup {
+            format: FORMAT.into(),
+            device: self.clone(),
+            settings: crate::hex::encode(settings.as_report()),
+        })
+        .map_err(|e| e.to_string())
+    }
+
+    pub fn restore(&self, bytes: &[u8], current: &Settings) -> Result<Restore, String> {
+        let invalid = || tr("Choose a Coldplate QUADRO settings backup with a valid checksum.");
+        let backup: Backup = serde_json::from_slice(bytes).map_err(|_| invalid())?;
+        if backup.format != FORMAT {
+            return Err(invalid());
+        }
+        if self.demo != backup.device.demo {
+            return Err(tr(
+                "Use a demo backup in the demo and a device backup on hardware.",
+            ));
+        }
+        if self.serial.is_empty() || self.serial != backup.device.serial {
+            return Err(tr(
+                "This backup belongs to another QUADRO. Select that controller and try again.",
+            ));
+        }
+        if self.firmware != backup.device.firmware {
+            return Err(trf(
+                "The backup is for firmware {0}. This QUADRO reports firmware {1}.",
+                &[&backup.device.firmware, &self.firmware],
+            ));
+        }
+        if self.profile != backup.device.profile {
+            return Err(tr(
+                "The active profile does not match this QUADRO backup. Check the active profile and read the settings again.",
+            ));
+        }
+        let report = crate::hex::decode(&backup.settings).ok_or_else(invalid)?;
+        let saved = Settings::from_report(&report).map_err(|_| invalid())?;
+        let known = changes(current, &saved);
+        Ok(Restore {
+            settings: preview(current, &known)?.settings,
+            skipped: current.unexplained_differences(&saved).len(),
+        })
+    }
+}
 
 pub struct Preview {
     pub settings: Settings,
@@ -50,6 +173,7 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
     let mut settings = before.clone();
     let mut seen = HashSet::new();
     let mut touched = [false; Fan::COUNT];
+    let mut inputs = [false; 5];
     let mut low = false;
     for change in changes {
         let key = change.name.parse::<Setting>().map_err(|e| e.to_string())?;
@@ -60,6 +184,11 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
         if change.value != before.get(key) {
             if let Some(fan) = output(key) {
                 touched[fan.index()] = true;
+            }
+            match key {
+                Setting::TemperatureOffset(sensor) => inputs[sensor.index()] = true,
+                Setting::FlowPulsesPerLitre | Setting::FlowCorrection => inputs[4] = true,
+                _ => {}
             }
             low |= pump_risk(key, change.value).is_some();
         }
@@ -85,7 +214,10 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
             };
             controller = next;
         }
-        if !affected {
+        let mode = settings.get(Setting::Mode(controller));
+        let calibrated = matches!(mode, 1 | 2)
+            && inputs.get(settings.get(Setting::Source(controller)) as usize) == Some(&true);
+        if !affected && !calibrated {
             continue;
         }
         outputs.push(fan);
@@ -95,7 +227,6 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
                 &[&fan.number()],
             ));
         }
-        let mode = settings.get(Setting::Mode(controller));
         if mode > 2 {
             return Err(trf(
                 "Choose a controller for fan {0}.",
@@ -118,7 +249,7 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
                 previous = Some(temperature);
             }
         }
-        if switched {
+        if switched || calibrated {
             let risky = |setting| pump_risk(setting, settings.get(setting)).is_some();
             low |= risky(Setting::MinimumPower(fan))
                 || risky(Setting::HoldMinimumPower(fan))
@@ -179,6 +310,119 @@ mod tests {
             name: name.into(),
             value,
         }
+    }
+
+    #[test]
+    fn calibrating_an_input_checks_every_output_that_uses_it() {
+        let before = checked(
+            &settings(),
+            &[
+                change("fan2.mode", 1),
+                change("fan2.source", 0),
+                change("fan3.mode", 4),
+                change("fan4.mode", 1),
+                change("fan4.source", 4),
+            ],
+            true,
+        )
+        .unwrap();
+        let offset = [change("sensor1.offset", -1500)];
+        let review = preview(&before, &offset).unwrap();
+        assert_eq!(
+            review
+                .outputs
+                .iter()
+                .map(|f| f.number())
+                .collect::<Vec<_>>(),
+            [2, 3]
+        );
+        assert!(checked(&before, &offset, false).is_err());
+        let adjusted = checked(&before, &offset, true).unwrap();
+        assert_eq!(adjusted.get("sensor1.offset".parse().unwrap()), -1500);
+        let flow = preview(
+            &before,
+            &[
+                change("flow.correction", 1000),
+                change("flow.pulses-per-litre", 144),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            flow.outputs.iter().map(|f| f.number()).collect::<Vec<_>>(),
+            [4]
+        );
+        assert_eq!(flow.settings.get(Setting::FlowCorrection), 1000);
+        for (field, value) in [
+            ("flow.correction", -1001),
+            ("flow.correction", 1001),
+            ("sensor1.offset", 1501),
+            ("flow.pulses-per-litre", 9),
+        ] {
+            assert!(checked(&before, &[change(field, value)], true).is_err());
+        }
+    }
+
+    #[test]
+    fn restoring_a_backup_keeps_the_bus_and_unknown_bits_and_requires_the_same_controller() {
+        let device = Target {
+            serial: "demo".into(),
+            firmware: 1034,
+            profile: Some(1),
+            demo: true,
+        };
+        let before = settings();
+        let mut bytes = before.as_report().to_vec();
+        bytes[3] = 28;
+        bytes[512] = 7;
+        seal_report(&mut bytes);
+        let mut saved = Settings::from_report(&bytes).unwrap();
+        saved.set(Setting::FlowCorrection, -1000).unwrap();
+        saved.set("fan1.power".parse().unwrap(), 1250).unwrap();
+        let file = device.backup(&saved).unwrap();
+        let restored = device.restore(&file, &before).unwrap();
+        assert_eq!(restored.skipped, 1);
+        assert_eq!(restored.settings.aquabus_address(), 29);
+        assert_eq!(restored.settings.as_report()[512], 0xa5);
+        assert_eq!(restored.settings.get(Setting::FlowCorrection), -1000);
+        let edits = changes(&before, &restored.settings);
+        assert!(checked(&before, &edits, false).is_err());
+        assert_eq!(checked(&before, &edits, true).unwrap(), restored.settings);
+        for other in [
+            Target {
+                serial: "another".into(),
+                ..device.clone()
+            },
+            Target {
+                profile: None,
+                ..device.clone()
+            },
+            Target {
+                firmware: 1028,
+                ..device.clone()
+            },
+            Target {
+                demo: false,
+                ..device.clone()
+            },
+        ] {
+            assert!(other.restore(&file, &before).is_err());
+        }
+        let mut changed: Backup = serde_json::from_slice(&file).unwrap();
+        changed.settings.replace_range(0..2, "04");
+        assert!(
+            device
+                .restore(&serde_json::to_vec(&changed).unwrap(), &before)
+                .is_err()
+        );
+        bytes[8..10].copy_from_slice(&1001_i16.to_be_bytes());
+        seal_report(&mut bytes);
+        let invalid = Settings::from_report(&bytes).unwrap();
+        assert!(!invalid.refused_changes(&before).is_empty());
+        assert!(
+            device
+                .restore(&device.backup(&invalid).unwrap(), &before)
+                .is_err()
+        );
     }
 
     #[test]

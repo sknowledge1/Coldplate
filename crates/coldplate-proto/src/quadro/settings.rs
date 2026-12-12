@@ -158,7 +158,7 @@ impl Settings {
     }
 
     pub fn refused_changes(&self, current: &Self) -> Vec<ValueError> {
-        let mut limited = vec![Setting::FlowPulsesPerLitre];
+        let mut limited = vec![Setting::FlowPulsesPerLitre, Setting::FlowCorrection];
         limited.extend(TemperatureSensor::all().map(Setting::TemperatureOffset));
         limited
             .into_iter()

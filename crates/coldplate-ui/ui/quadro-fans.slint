@@ -1,4 +1,5 @@
-import { App, ChartData, FanConfig, FanSetup } from "state.slint";
+import { App, ChartData, DeviceView, FanConfig, FanSetup } from "state.slint";
+import { Calibration, Backups } from "quadro-sensors.slint";
 import { AreaChart, Button, KeyFocus, Panel, SelectableText, Units, NumberField, Toggle, Slider } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
@@ -339,7 +340,9 @@ component Editor inherits Panel {
     }
 }
 
-export component QuadroFans inherits VerticalLayout {
+export component QuadroSetup inherits VerticalLayout {
+    property <bool> fans: App.other-view == DeviceView.fans;
+    property <bool> sensors: App.other-view == DeviceView.sensors;
     property <FanSetup> setup: App.fan-setups[App.other-fan];
     property <FanConfig> fan: root.setup.fan;
     property <string> approved;
@@ -349,7 +352,8 @@ export component QuadroFans inherits VerticalLayout {
     property <bool> waiting: App.fan-setups.length == 0 && App.setup-problem == "";
     spacing: Theme.panel-gap;
     Panel {
-        title: @tr("Fan Settings");
+        title: root.fans ? @tr("Fan Settings") : root.sensors ? @tr("Sensor Settings") : @tr("Backup and Restore");
+        if !root.fans && App.fan-setups.length > 0: Label { text: App.setup-device; font-weight: 600; }
         HorizontalLayout {
             spacing: 12px;
             Label {
@@ -360,9 +364,11 @@ export component QuadroFans inherits VerticalLayout {
                     root.waiting ? @tr("Waiting for live readings from this QUADRO.") :
                     App.setup-problem != "" ? App.setup-problem :
                     !App.can-edit-setup ? @tr("Update the Coldplate service to edit settings.") :
-                    App.saved-setup ? @tr("Settings read back. Save sent. Check the live outputs above.") :
+                    App.saved-setup ? @tr("Settings read back. Save sent. Check the live readings and fan outputs.") :
                     App.setup-review != "" ? @tr("Preview only. Leaving this page discards unapplied changes.") :
-                    @tr("Select a fan to edit it. Review changes before saving.");
+                    root.fans ? @tr("Select a fan to edit it. Review changes before saving.") :
+                    root.sensors ? @tr("Calibration changes can affect fans. Review the affected outputs before saving.") :
+                    @tr("Read again after changes elsewhere. A backup contains the last settings read and the device serial number.");
             }
             if App.can-restore-setup && App.setup-review == "" && !App.saving-setup: Button {
                 text: @tr("Restore Previous");
@@ -374,16 +380,20 @@ export component QuadroFans inherits VerticalLayout {
                 clicked => { App.read-setup(); }
             }
         }
-        if App.fan-setups.length > 0: VerticalLayout {
+        if root.fans && App.fan-setups.length > 0: VerticalLayout {
             SetupRow { heading: true; }
             for setup[index] in App.fan-setups: SetupRow {
                 index: index;
                 fan: setup.fan;
             }
         }
+        if App.other-view == DeviceView.details && App.fan-setups.length > 0: Backups { }
     }
-    if App.fan-setups.length > 0 && root.editing: Editor { setup: root.setup; }
-    if App.fan-setups.length > 0 && !App.can-edit-setup: Panel {
+    if root.sensors && App.fan-setups.length > 0 && !root.reviewing: Calibration {
+        editable: root.editing;
+    }
+    if root.fans && App.fan-setups.length > 0 && root.editing: Editor { setup: root.setup; }
+    if root.fans && App.fan-setups.length > 0 && !App.can-edit-setup: Panel {
         title: @tr("Fan {0}", App.other-fan + 1);
         HorizontalLayout {
             spacing: 24px;
@@ -439,7 +449,7 @@ export component QuadroFans inherits VerticalLayout {
             }
         }
     }
-    if App.fan-setups.length > 0: Label {
+    if App.other-view != DeviceView.details && App.fan-setups.length > 0: Label {
         color: Theme.text-dim;
         text: @tr("If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs.");
     }

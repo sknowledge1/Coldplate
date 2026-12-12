@@ -1,0 +1,147 @@
+import { App, SensorSetup } from "state.slint";
+import { Button, Panel, SelectableText, NumberField, Slider } from "widgets.slint";
+import { Picker } from "props.slint";
+import { Theme } from "theme.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    wrap: word-wrap;
+    vertical-alignment: center;
+}
+
+export component Calibration inherits VerticalLayout {
+    in property <bool> editable;
+    property <SensorSetup> setup: App.sensor-setup;
+    spacing: Theme.panel-gap;
+
+    Panel {
+        title: @tr("Temperature Offsets");
+        for offset[index] in root.setup.offsets: HorizontalLayout {
+            spacing: 8px;
+            input := Label {
+                width: 154px;
+                text: @tr("Temperature input {}", index + 1);
+            }
+            NumberField {
+                width: 88px;
+                scope: App.setup-session;
+                enabled: root.editable;
+                label: input.text;
+                unit: "K";
+                value: offset;
+                scale: 100;
+                decimals: 2;
+                step: 10;
+                minimum: -1500;
+                maximum: 1500;
+                refuse-outside: true;
+                edited(value) => { App.calibrate-setup(index, value); }
+            }
+            Label { text: "K"; }
+            if root.editable: Slider {
+                width: 194px;
+                label: input.text;
+                value: offset;
+                value-text: "\{(offset / 100).to-fixed(2)} K";
+                minimum: -1500;
+                maximum: 1500;
+                step: 10;
+                edited(value) => { App.calibrate-setup(index, value); }
+            }
+            if root.editable: Button {
+                text: @tr("Reset");
+                enabled: offset != 0;
+                clicked => { App.calibrate-setup(index, 0); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+
+    Panel {
+        title: @tr("Flow Sensor");
+        HorizontalLayout {
+            spacing: 8px;
+            Label { width: 154px; text: @tr("Sensor and coolant"); }
+            Picker {
+                horizontal-stretch: 1;
+                enabled: root.editable;
+                label: @tr("Sensor and coolant");
+                choices: root.setup.choices;
+                choice: root.setup.selected;
+                chosen(index) => { App.calibrate-setup(4, root.setup.rates[index]); }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            Label { width: 154px; text: @tr("Pulses per litre"); }
+            NumberField {
+                width: 88px;
+                scope: App.setup-session;
+                enabled: root.editable;
+                label: @tr("Pulses per litre");
+                value: root.setup.pulses;
+                minimum: 10;
+                maximum: 1000;
+                refuse-outside: true;
+                edited(value) => { App.calibrate-setup(4, value); }
+            }
+            Label { text: @tr("Correction"); }
+            NumberField {
+                width: 88px;
+                scope: App.setup-session;
+                enabled: root.editable;
+                label: @tr("Correction");
+                unit: "%";
+                value: root.setup.correction;
+                scale: 100;
+                decimals: 2;
+                step: 10;
+                minimum: -1000;
+                maximum: 1000;
+                refuse-outside: true;
+                edited(value) => { App.calibrate-setup(5, value); }
+            }
+            Label { text: "%"; }
+        }
+        Label {
+            color: Theme.text-dim;
+            text: @tr("The named presets use OCTO rates, unverified on QUADRO. Check the fitting’s inner diameter and pulses per litre or enter a custom rate.");
+        }
+        if root.setup.correction < -1000 || root.setup.correction > 1000: Label {
+            color: Theme.warning;
+            text: @tr("The stored correction is outside ±10 %. Enter a value within this range to change it.");
+        }
+    }
+}
+
+export component Backups inherits VerticalLayout {
+    spacing: 8px;
+    Label {
+        text: @tr("Aquabus address: {}. Restoring keeps this address, device names and settings Coldplate cannot edit.", App.sensor-setup.address);
+    }
+    if !App.saving-setup && App.setup-review == "": HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        Button {
+            text: @tr("Save Backup…");
+            clicked => { App.save-setup-file(); }
+        }
+        if App.can-edit-setup: Button {
+            text: @tr("Preview Backup…");
+            clicked => { App.open-setup-file(); }
+        }
+        if App.can-edit-setup && App.has-setup-copy: Button {
+            text: @tr("Preview Last Service Copy");
+            clicked => { App.open-setup-copy(); }
+        }
+    }
+    if !App.saving-setup && App.setup-file != "": Label {
+        text: App.setup-file;
+    }
+    Label {
+        color: Theme.text-dim;
+        text: App.demo ? @tr("Demo backups can only be used with the same simulated QUADRO.") :
+            @tr("Use a Coldplate JSON backup for the same device, firmware and profile. Previewing it changes nothing on the device.");
+    }
+}

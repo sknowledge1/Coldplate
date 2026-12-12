@@ -48,10 +48,12 @@ For the OCTO. What each setting does on the device is measured in
 | Overview pages | Values (headline, text, bar, chart, gauge), saved log charts, input controls, images, texts and shapes. Each element has settings and can be duplicated, restacked, exported and imported. A first start gets a starter page. Page files (`.page`) are imported, layout code included. |
 | Desktop mode | The monitor symbol shows a page on the desktop behind other windows: kept there on KDE Plasma, a frameless window elsewhere. |
 | Quick view | Every value at a glance. |
-| QUADRO and aquaero | Expand the device for Sensors, Fans (Outputs on an aquaero) and Device Details. A short code tells several QUADROs apart. Find the same codes under “This computer”. Each family has a switch under Service → Hardware Monitoring. The kernel driver’s readings appear separately under Mainboard. |
+| QUADRO and aquaero | Expand a QUADRO for Sensors, Fans and System. An aquaero has Sensors, Outputs and Device Details. A short code tells several QUADROs apart. Find the same codes under “This computer”. Each family has a switch under Service → Hardware Monitoring. The kernel driver’s readings appear separately under Mainboard. |
+| QUADRO → Sensors | Adjust each temperature input by up to ±15 K. For flow, enter 10 to 1000 pulses per litre and a correction of up to ±10 %. The named presets use OCTO rates. Check the rate for your sensor, coolant and fittings. |
 | QUADRO → Fans | Select a fan. Choose a preset, a target temperature, a curve or another fan to follow. Drag a point or enter its temperature and power. Set limits, fallback and start boost. Changes stay on this page until you apply them. |
+| QUADRO → System | Save Backup writes the last settings read to a Coldplate JSON file. Keep it private. It includes the serial number. Preview Backup lists changes for the same controller, firmware and profile. The device keeps its aquabus address, names and unknown settings. Demo files work only in the demo. |
 | Review Changes | Check the device code, firmware, profile if known, and affected outputs. A pump can be on any of them. Apply and Save keeps a copy in `before-write` and sends the changes. QUADRO writes still need a hardware test. Check the live outputs after the save. An aquaero on aquabus may control them. |
-| Restore Previous | In the same window, preview the previous settings and confirm them as above. The current report must still match the last change. After a failed or uncertain save, choose Read Again. An older copy can be opened with `coldplatectl quadro restore`. |
+| Restore Previous | In the same window, preview the previous settings and confirm them as above. The current report must still match the last change. After a failed or uncertain save, choose Read Again. In System, Preview Last Service Copy opens the most recent copy made before a service write, if available. |
 | Analysis chart | The data log with zoom, pan, lines and notes, saved by name. Exports CSV, XML or a picture. On the focused chart, arrow keys pan, + and - zoom, Home shows it all. |
 | Tray icon | Copper, black or white. It comes with the service, so it stays while the window is closed; closing the window closes only the window. Its menu opens the window, switches global profiles, sets input values and quits Coldplate (service and window). It asks for attention while a device alarm is active. |
 | Task bar icon | The black or white icon also goes to the task bar and the application menu. |
@@ -78,7 +80,7 @@ Service page shows whether the service runs, and Stop there ends it.
 | Device | Not built yet |
 |---|---|
 | OCTO | RGBpx effects that follow sound or the screen (shown, not set up). Backup files the Windows software accepts: their hash is of unknown derivation. |
-| QUADRO | Sensor settings, names and backups in the window. Lighting, device profile switching, software sensor feeds and manual aquabus addressing. |
+| QUADRO | Names in the window. Lighting, device profile switching, software sensor feeds and manual aquabus addressing. |
 | aquaero 5 and 6 | Pages for its settings. Setting an output's power. Controllers, alarms, device profiles, lighting, the display, the aquabus setup, restoring its settings, feeding its software sensors. |
 | D5 NEXT | Any write. Pages in the window, lighting, the display, device profiles, feeding its software sensors. |
 | high flow NEXT | Pages in the window: its settings, display, alarms and backups are set, and its volume counter reset, from the command line. Device profiles, feeding its software sensors. |
@@ -414,7 +416,7 @@ coldplatectl homeassistant status         # switches, address, port, last heard;
 | OCTO import on the System page | Review the backup and any warnings. Coldplate checks settings and names together. It keeps the second flow name. If the settings fail, no names are sent |
 | Changed OCTO names | Saved at once, including any pending settings. A settings change alone waits 3.8 seconds. With an older service, restart it after updating before importing, restoring or renaming |
 | An interrupted import or a save warning | Check both the settings and the names while the service is still running. Retry Save on the System page keeps the current values. It does not repeat the import. If only the settings changed, import again to finish the names |
-| `restore --apply` on OCTO, QUADRO, high flow NEXT and farbwerk 360 | Preview with `restore` first. Unexplained changes need `--unknown-bytes` unless the file is the device's own dump. This also applies through the service |
+| `restore --apply` on OCTO, QUADRO, high flow NEXT and farbwerk 360 | Preview with `restore` first. In raw reports, unexplained changes need `--unknown-bytes` unless the file is the device's own dump. This also applies through the service |
 | Matching a dump | Keep `input-01.bin` beside the settings file. The saved and live status reports must both be readable for that device, of equal length and with the same nonblank serial number |
 
 Changes take effect at once. `set`, `name` and `restore` also keep them
@@ -440,7 +442,7 @@ connection. The service applies its own overrides at start.
 | How `coldplatectl` writes | What it keeps first |
 |---|---|
 | Directly, with `set`, `name` or `restore`: to the OCTO with the service stopped, and to every other device | The settings or names report it read, in `before-write` in Coldplate's folder, a folder per device. The newest 20 of each stay. `restore` of the OCTO, QUADRO, high flow NEXT or farbwerk 360 takes a settings copy. A copy that cannot be written stops the change; `--no-keep` writes without one. |
-| Through the service | For a QUADRO, the same settings copy as above. For the OCTO, the service keeps the profiles. |
+| Through the service | For a QUADRO, the same raw settings copy as above and the latest JSON copy for this firmware and profile. For the OCTO, the service keeps the profiles. |
 
 `set`, `restore --apply` and `override` leave alone the fans Coldplate
 takes for pumps, as the fan page shows them. The same goes for fans whose
@@ -478,9 +480,10 @@ coldplatectl leakshield status|feed          # feed sends pump speed and flow
 
 | Device | Safety |
 |---|---|
-| QUADRO selection | With several QUADROs, give `--serial` before the command. Use the serial number in Device Details. The selection in the window is separate. |
+| QUADRO selection | With several QUADROs, give `--serial` before the command. Use the serial number under System. The selection in the window is separate. |
+| QUADRO backups | `quadro dump` adds `quadro-settings.json` when it recognises the reports. `quadro restore` accepts this file, a backup from System or a raw settings report. Only a raw report allows `--file-address` or `--unknown-bytes`. |
 | QUADRO writes | With USB monitoring on, `set` uses the service from protocol 9. It opens the device directly with an older service, with monitoring off, without a service, or with `--no-save` or `--no-keep`. Names and file restores use the device directly. All take the same device lock. |
-| QUADRO | Any output may drive a pump. So `set` and `restore` refuse a minimum, maximum or fallback power, a power preset or a curve point below 20 %, and switching off "hold minimum power", unless `--force` is given. The 20 % is a power, not a pump speed. `restore` keeps the device's aquabus address. |
+| QUADRO | Any output may drive a pump. So `set` and `restore` refuse a minimum, maximum or fallback power, a power preset or a curve point below 20 %, and switching off "hold minimum power", unless `--force` is given. The limit refers to power. Calibration checks the active settings of outputs using the input, including followers. Restore keeps the device’s aquabus address by default. |
 | high flow NEXT | Changing the signal output, a USB current above 500 mA, or an alarm that would be raised at once needs `--force`. So do `system.standby.without-aquabus=on`, and a change that leaves the flow alarm on while the device may watch it with the computer off. |
 | farbwerk 360 | `restore` shows each changed temperature offset in °C. These offsets are known. Only the whole report can restore them |
 | D5 NEXT | It drives a pump, so Coldplate only reads it for now. |

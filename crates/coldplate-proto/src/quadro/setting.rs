@@ -156,8 +156,8 @@ impl Setting {
             Self::FlowCorrection => Kind::Number {
                 decimals: 2,
                 unit: "%",
-                min: i16::MIN as i32,
-                max: i16::MAX as i32,
+                min: -1_000,
+                max: 1_000,
             },
             Self::TemperatureOffset(_) => Kind::Number {
                 decimals: 2,

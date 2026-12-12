@@ -9,6 +9,7 @@ use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::quadro::{Quadro, SAVE_DELAY};
 use coldplate_i18n::{tr, trf};
+use coldplate_ipc::quadro::{self, Target};
 use coldplate_ipc::{Event, Request, write_message};
 use coldplate_proto::quadro::{
     Coolant, Difference, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, NameSlot, Names, PumpRisk,
@@ -59,14 +60,14 @@ pub enum Command {
         #[arg(long)]
         no_keep: bool,
     },
-    /// Save the raw status, settings and names reports to a folder
+    /// Save the raw reports and a Coldplate settings backup to a folder
     Dump {
         /// Folder to write the reports into; created if missing
         dir: PathBuf,
     },
     /// Write a saved settings report back to the QUADRO
     Restore {
-        /// Settings report as saved by `quadro dump` (feature-03.bin)
+        /// Coldplate backup (quadro-settings.json) or raw settings report (feature-03.bin)
         file: PathBuf,
         /// Actually write; without this the changes are only listed
         #[arg(long)]
@@ -77,11 +78,11 @@ pub enum Command {
         /// Allow values that could run a pump below 20 %
         #[arg(long)]
         force: bool,
-        /// Write the file's aquabus address too
+        /// Write the file's aquabus address too (raw report only)
         #[arg(long)]
         file_address: bool,
         /// Write bytes Coldplate does not know from a file that is not this
-        /// QUADRO's own dump
+        /// QUADRO's own dump (raw report only)
         #[arg(long)]
         unknown_bytes: bool,
         /// Write without first keeping a copy of the settings read from
@@ -722,6 +723,19 @@ fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {
     save_file(dir, STATUS_FILE, &status, &mut summary)?;
     let settings = device.read_settings_report()?;
     save_file(dir, "feature-03.bin", &settings, &mut summary)?;
+    if let (Ok(status), Ok(report)) = (Status::parse(&status), Settings::from_report(&settings)) {
+        let target = Target::from_status(&status);
+        if device.still_connected(&status)? {
+            save_file(
+                dir,
+                quadro::BACKUP_NAME,
+                &target.backup(&report)?,
+                &mut summary,
+            )?;
+        } else {
+            return Err("the QUADRO or its profile changed during the backup".into());
+        }
+    }
     match device.read_names_report() {
         Ok(names) => save_file(dir, "feature-08.bin", &names, &mut summary)?,
         Err(error) => writeln!(
@@ -768,10 +782,14 @@ fn refuse_out_of_range(wanted: &Settings, current: &Settings) -> CommandResult {
 }
 
 fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandResult {
-    let report =
-        fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
-    let mut wanted =
-        Settings::from_report(&report).map_err(|error| format!("{}: {error}", file.display()))?;
+    let report = quadro::read_file(file)
+        .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+    let portable = report.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{');
+    if portable && (flags.file_address || flags.unknown_bytes) {
+        return Err(
+            "a Coldplate backup always keeps the current aquabus address and unknown bytes".into(),
+        );
+    }
     let mut device = open(
         serial,
         if flags.apply {
@@ -780,7 +798,25 @@ fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandRes
             Access::ReadOnly
         },
     )?;
+    let expected = portable
+        .then(|| device.read_status(STATUS_TIMEOUT))
+        .transpose()?;
     let current = device.read_settings()?;
+    let mut wanted = if let Some(status) = &expected {
+        let target = Target::from_status(status);
+        if serial.is_some_and(|s| s != target.serial) {
+            return Err("the selected QUADRO changed".into());
+        }
+        let restore = target.restore(&report, &current)?;
+        print(&format!(
+            "Keeping aquabus address {} and {} differing unknown bytes.\n",
+            current.aquabus_address(),
+            restore.skipped
+        ))?;
+        restore.settings
+    } else {
+        Settings::from_report(&report).map_err(|error| format!("{}: {error}", file.display()))?
+    };
 
     let mut text = address_line(&current, &mut wanted, flags.file_address);
     let differences = current.differences(&wanted);
@@ -842,6 +878,13 @@ fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandRes
         current.as_report(),
         false,
     )?;
+    if let Some(status) = &expected
+        && (!device.still_connected(status)? || current != device.read_settings()?)
+    {
+        return Err(
+            "the QUADRO, its profile or its settings changed. Review the backup again".into(),
+        );
+    }
     device.write_settings(&wanted)?;
     finish_write(&device, flags.save)
 }

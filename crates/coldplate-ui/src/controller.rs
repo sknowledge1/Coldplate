@@ -674,6 +674,9 @@ impl Controller {
         connect!(c, app, on_read_setup, |this| this.read_quadro());
         connect!(c, app, on_edit_setup, |this, fan, field, value| this
             .edit_setup(fan, &field, value));
+        connect!(c, app, on_calibrate_setup, |this, input, value| this
+            .calibrate_setup(input, value));
+        connect!(c, app, on_open_setup_copy, |this| this.open_setup_copy());
         connect!(c, app, on_restore_setup, |this, undo| this
             .restore_setup(undo));
         connect!(c, app, on_apply_setup, |this, allow_low| this

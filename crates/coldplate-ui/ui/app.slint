@@ -13,8 +13,8 @@ import { LogSettingsPage, AnalyzePage, ExportPage } from "log-pages.slint";
 import { VirtualSensorsPage, InputValuesPage, OutputActionsPage, GlobalProfilesPage, HotkeysPage } from "play-pages.slint";
 import { SettingsPage, ServicePage, RemotePage, AudioVideoPage, AccountsPage, HelpPage, OtherDevicePage, SortingPage } from "app-pages.slint";
 import { RingStretch, RingFace, Updates, Choice } from "state.slint";
-import { DeviceView, FanSetup } from "state.slint";
-export { DeviceView, FanSetup }
+import { DeviceView, FanSetup, SensorSetup } from "state.slint";
+export { DeviceView, FanSetup, SensorSetup }
 import { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow } from "state.slint";
 import { App, OtherDevice, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow } from "state.slint";
 
@@ -309,6 +309,7 @@ export component AppWindow inherits Window {
             let device = App.other-devices[App.other-selected];
             if App.other-view == DeviceView.fans { return device.name + " · " + (device.quadro ? @tr("Fans") : @tr("Outputs")); }
             if App.other-view == DeviceView.sensors { return device.name + " · " + @tr("Sensors"); }
+            if device.quadro { return device.name + " · " + @tr("System"); }
             return device.name;
         }
         return @tr("Help");
@@ -592,7 +593,7 @@ export component AppWindow inherits Window {
                                             clicked => { root.show-device(device-place, DeviceView.fans); }
                                         }
                                         NavItem {
-                                            text: @tr("Device Details");
+                                            text: other.device.quadro ? @tr("System") : @tr("Device Details");
                                             icon: Icons.gear;
                                             selected: other.selected && App.other-view == DeviceView.details;
                                             clicked => { root.show-device(device-place, DeviceView.details); }

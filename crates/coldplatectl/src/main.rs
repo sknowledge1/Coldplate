@@ -256,7 +256,7 @@ enum Command {
     Service,
     /// Commands for the QUADRO (reading tried on real hardware, writing not yet)
     Quadro {
-        /// USB serial number from Device Details. Required with several QUADROs
+        /// USB serial number from the QUADRO System page. Required with several QUADROs
         #[arg(long)]
         serial: Option<String>,
         #[command(subcommand)]
