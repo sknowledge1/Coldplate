@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::values::{self, NO_VALUE, host_text, measured_text};
@@ -35,26 +35,28 @@ pub const TOPICS: [&str; 11] = [
 #[derive(Default)]
 pub struct Seen {
     version: String,
-    device: Option<DeviceInfo>,
+    pub(super) device: Option<DeviceInfo>,
     problem: Option<(String, ProblemKind)>,
-    settings: Option<Settings>,
-    names: Option<Names>,
-    status: Option<Status>,
-    time: u64,
-    host: Vec<HostSensorInfo>,
-    host_values: Vec<Option<i64>>,
-    fed_by: Vec<Option<String>>,
+    pub(super) settings: Option<Settings>,
+    pub(super) names: Option<Names>,
+    pub(super) status: Option<Status>,
+    pub(super) time: u64,
+    pub(super) host: Vec<HostSensorInfo>,
+    pub(super) host_values: Vec<Option<i64>>,
+    pub(super) fed_by: Vec<Option<String>>,
     scaling: Vec<SensorScaling>,
     units: Vec<Option<Unit>>,
     saved: Vec<Option<u64>>,
     profile_matches: bool,
     profile_names: Vec<String>,
     global: Option<(GlobalProfiles, u8)>,
-    profiles_running: bool,
-    maintenance: bool,
+    pub(super) profiles_running: bool,
+    pub(super) maintenance: bool,
+    pub(super) safe_mode: bool,
     overrides: Vec<FanOverride>,
-    marks: Vec<Option<bool>>,
-    notice: Option<ChangedNotice>,
+    pub(super) marks: Vec<Option<bool>>,
+    pub(super) notice: Option<ChangedNotice>,
+    pub(super) has_read: BTreeSet<String>,
     history: VecDeque<Value>,
 }
 
@@ -162,6 +164,7 @@ impl Seen {
             Event::Service { settings, .. } => {
                 self.profiles_running = settings.running().profiles;
                 self.maintenance = settings.maintenance;
+                self.safe_mode = settings.safe_mode;
                 &["hello", "service", "global"]
             }
             Event::PumpMarks { marks } => {
@@ -171,6 +174,10 @@ impl Seen {
             Event::DeviceChanged { notice } => {
                 self.notice.clone_from(notice);
                 &["notice"]
+            }
+            Event::HasRead { ids } => {
+                self.has_read = ids.iter().cloned().collect();
+                &[]
             }
             _ => &[],
         }

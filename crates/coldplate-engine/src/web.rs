@@ -1,8 +1,10 @@
+mod api;
+mod near;
 mod view;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
-use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{self, BufRead, BufReader, Read as _, Write};
 use std::net::{IpAddr, Ipv4Addr, Shutdown, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender, SyncSender};
@@ -15,7 +17,7 @@ use coldplate_ipc::{Event, WebPage};
 use ring::hmac;
 use serde_json::{Value, json};
 
-use crate::session::{Ask, Asked};
+use crate::session::{Ask, Asked, SLEEP_GAP};
 use view::{Seen, TOPICS};
 
 pub const THREAD: &str = "coldplate-web";
@@ -281,6 +283,8 @@ struct Shown {
     sessions: HashMap<String, Session>,
     uses: u64,
     live: bool,
+    page: bool,
+    api: api::Api,
 }
 
 impl Shown {
@@ -319,6 +323,8 @@ impl Board {
         }
         shown.live = true;
         shown.renew(&TOPICS);
+        let shown = &mut *shown;
+        shown.api.publish(&shown.seen, true);
     }
 
     fn end(&self) {
@@ -327,6 +333,7 @@ impl Board {
         shown.viewers.clear();
         shown.frames.clear();
         shown.seen = Seen::default();
+        shown.api.end_all(false);
     }
 
     fn tell(&self, events: &[Event]) {
@@ -335,7 +342,16 @@ impl Board {
             return;
         }
         let mut changed: Vec<&'static str> = Vec::new();
+        let mut dirty = false;
         for event in events {
+            if let Event::Sample(sample) = event {
+                let last = shown.seen.time;
+                if last != 0 && (sample.time > last + SLEEP_GAP || sample.time < last) {
+                    shown.api.end_all(false);
+                }
+            } else {
+                dirty = true;
+            }
             for &topic in shown.seen.take(event) {
                 if !changed.contains(&topic) {
                     changed.push(topic);
@@ -343,6 +359,26 @@ impl Board {
             }
         }
         shown.renew(&changed);
+        let shown = &mut *shown;
+        shown.api.publish(&shown.seen, dirty);
+    }
+
+    fn set_switches(&self, page: bool, api: &ApiWanted, now: Instant) {
+        let mut shown = self.lock();
+        let shown = &mut *shown;
+        shown.page = page;
+        shown.api.sweep(now);
+        if shown.api.set(api) {
+            shown.api.publish(&shown.seen, true);
+        }
+    }
+
+    fn page_on(&self) -> bool {
+        self.lock().page
+    }
+
+    fn api_heard(&self) -> Option<(u64, String)> {
+        self.lock().api.heard()
     }
 
     fn set_password(&self, password: &str) {
@@ -424,15 +460,18 @@ impl Board {
     }
 }
 
+#[derive(Default)]
 struct Request {
     method: String,
     path: String,
     authorization: Option<String>,
     body: Vec<u8>,
     close: bool,
+    query: bool,
+    origin: bool,
 }
 
-fn read_request(reader: &mut BufReader<TcpStream>) -> io::Result<Option<Request>> {
+fn read_request<R: BufRead>(reader: &mut R) -> io::Result<Option<Request>> {
     let too_long = || io::Error::new(io::ErrorKind::InvalidData, "the request is too long");
     let mut head = reader.by_ref().take(MOST_HEAD);
     let mut line = String::new();
@@ -457,6 +496,8 @@ fn read_request(reader: &mut BufReader<TcpStream>) -> io::Result<Option<Request>
         authorization: None,
         body: Vec::new(),
         close: version != "HTTP/1.1",
+        query: target.contains('?'),
+        origin: false,
     };
     let mut length = 0usize;
     loop {
@@ -480,6 +521,7 @@ fn read_request(reader: &mut BufReader<TcpStream>) -> io::Result<Option<Request>
                     .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "no length"))?;
             }
             "connection" => request.close |= value.eq_ignore_ascii_case("close"),
+            "origin" => request.origin = true,
             "transfer-encoding" => return Err(too_long()),
             _ => {}
         }
@@ -492,15 +534,16 @@ fn read_request(reader: &mut BufReader<TcpStream>) -> io::Result<Option<Request>
     Ok(Some(request))
 }
 
-fn respond(
-    stream: &mut TcpStream,
+fn respond_headed<W: Write>(
+    stream: &mut W,
     status: &str,
     kind: &str,
     caching: &str,
+    extra: &str,
     body: &[u8],
 ) -> io::Result<()> {
     let head = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: {caching}\r\n{SECURITY}\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: {caching}\r\n{SECURITY}{extra}\r\n",
         body.len()
     );
     stream.write_all(head.as_bytes())?;
@@ -508,7 +551,17 @@ fn respond(
     stream.flush()
 }
 
-fn respond_json(stream: &mut TcpStream, status: &str, body: &str) -> io::Result<()> {
+fn respond<W: Write>(
+    stream: &mut W,
+    status: &str,
+    kind: &str,
+    caching: &str,
+    body: &[u8],
+) -> io::Result<()> {
+    respond_headed(stream, status, kind, caching, "", body)
+}
+
+fn respond_json<W: Write>(stream: &mut W, status: &str, body: &str) -> io::Result<()> {
     respond(
         stream,
         status,
@@ -523,6 +576,7 @@ struct Server {
     hand: Hand,
     stop: AtomicBool,
     connections: AtomicUsize,
+    peers: Mutex<HashMap<IpAddr, usize>>,
 }
 
 struct Connection<'a>(&'a AtomicUsize);
@@ -563,7 +617,8 @@ impl Server {
     fn serve(&self, mut stream: TcpStream) -> io::Result<()> {
         stream.set_read_timeout(Some(IDLE))?;
         stream.set_write_timeout(Some(WRITE_WAIT))?;
-        if !near(stream.peer_addr()?.ip()) {
+        let peer = stream.peer_addr()?.ip();
+        if !near(peer) {
             return respond(
                 &mut stream,
                 "403 Forbidden",
@@ -573,24 +628,38 @@ impl Server {
             );
         }
         let mut reader = BufReader::new(stream.try_clone()?);
+        let mut link = api::Link::new(peer);
         while !self.stop.load(Ordering::Relaxed) {
             let Some(request) = read_request(&mut reader)? else {
                 break;
             };
             let close = request.close;
-            if self.route(&mut stream, &request)? || close {
+            if self.route(&mut stream, &request, &mut link)? || close {
                 break;
             }
         }
         stream.shutdown(Shutdown::Both)
     }
 
-    fn route(&self, stream: &mut TcpStream, request: &Request) -> io::Result<bool> {
-        let open = |kind: &str, caching: &str, body: &[u8], stream: &mut TcpStream| {
+    fn route<'a, W: Write>(
+        &'a self,
+        stream: &mut W,
+        request: &Request,
+        link: &mut api::Link<'a>,
+    ) -> io::Result<bool> {
+        if request.path == "/api" || request.path.starts_with("/api/") {
+            return self.api(stream, request, link);
+        }
+        let open = |kind: &str, caching: &str, body: &[u8], stream: &mut W| {
             respond(stream, "200 OK", kind, caching, body).map(|()| false)
         };
         let get = request.method == "GET";
-        match request.path.as_str() {
+        let path = if self.board.page_on() {
+            request.path.as_str()
+        } else {
+            ""
+        };
+        match path {
             "/" if get => open(
                 "text/html; charset=utf-8",
                 "no-cache",
@@ -666,7 +735,7 @@ impl Server {
         }
     }
 
-    fn events(&self, stream: &mut TcpStream) -> io::Result<()> {
+    fn events<W: Write>(&self, stream: &mut W) -> io::Result<()> {
         let (viewer, frames) = mpsc::sync_channel(VIEWER_QUEUE);
         let first = self.board.join(viewer);
         let head = format!(
@@ -687,7 +756,7 @@ impl Server {
         }
     }
 
-    fn ask(&self, stream: &mut TcpStream, body: &[u8]) -> io::Result<()> {
+    fn ask<W: Write>(&self, stream: &mut W, body: &[u8]) -> io::Result<()> {
         let ask: Ask = match serde_json::from_slice(body) {
             Ok(ask) => ask,
             Err(error) => {
@@ -732,8 +801,10 @@ pub struct Web {
     serving: Option<Serving>,
     password: String,
     shown: (Vec<String>, Option<String>),
+    near: (Vec<String>, bool),
     next_try: Instant,
     next_look: Instant,
+    next_near: Instant,
 }
 
 impl Web {
@@ -745,8 +816,10 @@ impl Web {
             serving: None,
             password: String::new(),
             shown: (Vec::new(), None),
+            near: (Vec::new(), false),
             next_try: now,
             next_look: now,
+            next_near: now,
         }
     }
 
@@ -761,6 +834,7 @@ impl Web {
             hand: Arc::clone(&self.hand),
             stop: AtomicBool::new(false),
             connections: AtomicUsize::new(0),
+            peers: Mutex::new(HashMap::new()),
         });
         self.board.begin(snapshot);
         let accepting = Arc::clone(&server);
@@ -783,19 +857,40 @@ impl Web {
         now: Instant,
         snapshot: impl FnOnce() -> Vec<Event>,
     ) -> Followed {
+        self.board
+            .set_switches(wanted.on && !password.is_empty(), api, now);
         let (addresses, problem) = self.follow_page(wanted, password, api, now, snapshot);
+        if !api.on {
+            self.near = (Vec::new(), false);
+            self.next_near = now;
+        } else if now >= self.next_near {
+            self.next_near = now + LOOK;
+            let own = near::interfaces();
+            self.near = (
+                near::own_addresses(&own, &lan_addresses()),
+                near::public(&own),
+            );
+        }
         Followed {
             addresses,
             problem,
-            ..Followed::default()
+            api_addresses: self.near.0.clone(),
+            public: self.near.1,
+            heard: self.board.api_heard(),
         }
     }
 
-    pub fn sleeping(&self) {}
+    pub fn sleeping(&self) {
+        self.board.api_end(true);
+    }
 
-    pub fn woke(&self) {}
+    pub fn woke(&self) {
+        self.board.api_end(false);
+    }
 
-    pub fn bye(&self) {}
+    pub fn bye(&self) {
+        self.board.api_end(true);
+    }
 
     fn follow_page(
         &mut self,
@@ -861,8 +956,72 @@ mod tests {
             path: "/ask".into(),
             authorization: Some(format!("{SIGNED}{session}.{count}.{signature}")),
             body: body.to_vec(),
-            close: false,
+            ..Request::default()
         }
+    }
+
+    fn server(page: bool, called: &Arc<AtomicBool>) -> (Server, String, [u8; 16]) {
+        let board = Arc::new(Board::default());
+        let password = new_password().unwrap();
+        board.set_password(&password);
+        let key = new_key().unwrap();
+        let api = ApiWanted {
+            on: true,
+            key: Some(key),
+            ..ApiWanted::default()
+        };
+        board.set_switches(page, &api, Instant::now());
+        let called = Arc::clone(called);
+        let server = Server {
+            board,
+            hand: Arc::new(move |_| {
+                called.store(true, Ordering::Relaxed);
+                false
+            }),
+            stop: AtomicBool::new(false),
+            connections: AtomicUsize::new(0),
+            peers: Mutex::new(HashMap::new()),
+        };
+        (server, password, key)
+    }
+
+    fn route(server: &Server, request: &Request) -> String {
+        let mut answer = Vec::new();
+        let mut link = api::Link::new(IpAddr::V4(Ipv4Addr::LOCALHOST));
+        server.route(&mut answer, request, &mut link).unwrap();
+        String::from_utf8(answer).unwrap()
+    }
+
+    #[test]
+    fn with_the_page_off_a_rightly_signed_ask_answers_404_and_the_hand_is_never_called() {
+        let called = Arc::new(AtomicBool::new(false));
+        let (server, password, _) = server(false, &called);
+        let session = server.board.open().unwrap();
+        let answer = route(&server, &signed(&password, &session, 1, CHANGE));
+        assert!(answer.starts_with("HTTP/1.1 404 Not Found\r\n"));
+        assert!(answer.ends_with("\r\n\r\nNot here.\n"));
+        assert!(!called.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn the_home_assistant_key_on_ask_is_refused_and_the_hand_is_never_called() {
+        let called = Arc::new(AtomicBool::new(false));
+        let (server, _, key) = server(true, &called);
+        let session = server.board.open().unwrap();
+        let answer = route(&server, &signed(&hex(&key), &session, 1, CHANGE));
+        assert!(answer.starts_with("HTTP/1.1 401 Unauthorized\r\n"));
+        let name = server.board.api_begin().unwrap();
+        let number = "00112233445566778899aabbccddeeff";
+        let message = format!("coldplate-api-1 request\n{name}\n{number}\n1\nPOST\n/ask\n");
+        let mut message = message.into_bytes();
+        message.extend_from_slice(CHANGE);
+        let signature =
+            hex(hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, &key), &message).as_ref());
+        let mut request = signed(&hex(&key), &session, 2, CHANGE);
+        request.authorization = Some(format!("Coldplate-API {name} {number} 1 {signature}"));
+        let answer = route(&server, &request);
+        assert!(answer.starts_with("HTTP/1.1 401 Unauthorized\r\n"));
+        assert!(!called.load(Ordering::Relaxed));
     }
 
     #[test]
