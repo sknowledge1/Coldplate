@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
-import { App, FlowSetup } from "state.slint";
+import { App, DeviceView, FlowSetup, PropRow } from "state.slint";
 import { Button, NumberField, Panel, SelectableText, Toggle } from "widgets.slint";
-import { PropList } from "props.slint";
+import { Picker, PropList } from "props.slint";
 
 component Label inherits SelectableText {
     font-size: 12px;
@@ -9,7 +9,75 @@ component Label inherits SelectableText {
     vertical-alignment: center;
 }
 
+component MeterPage inherits HorizontalLayout {
+    in property <PropRow> page;
+    in property <bool> enabled;
+    alignment: start;
+    Toggle {
+        text: root.page.label;
+        enabled: root.enabled;
+        on: root.page.on;
+        toggled(on) => { App.edit-flow(root.page.key, on ? "1" : "0"); }
+    }
+}
+
+component ChartChoice inherits HorizontalLayout {
+    in property <PropRow> field;
+    in property <bool> enabled;
+    if root.field.choices.length == 0: Label { text: root.field.label; }
+    if root.field.choices.length > 0: Picker {
+        label: root.field.label;
+        enabled: root.enabled;
+        choices: root.field.choices;
+        choice: root.field.choice;
+        chosen(index) => { App.edit-flow(root.field.key, "\{index}"); }
+    }
+}
+
+component MeterPages inherits VerticalLayout {
+    in property <bool> enabled;
+    spacing: Theme.panel-gap;
+    Panel {
+        title: @tr("Display Pages");
+        Label {
+            text: @tr("Keep at least one page or chart on. The numbers follow the order on the meter.");
+            color: Theme.text-dim;
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            for column in [0, 6]: VerticalLayout {
+                spacing: 8px;
+                for row in [0, 1, 2, 3, 4, 5]: MeterPage {
+                    page: App.flow-setup.pages[column + row];
+                    enabled: root.enabled;
+                }
+            }
+        }
+    }
+    Panel {
+        title: @tr("Charts");
+        VerticalLayout {
+            spacing: 8px;
+            HorizontalLayout {
+                alignment: start;
+                spacing: 16px;
+                Label { width: 178px; text: @tr("Show on meter"); font-weight: 600; }
+                Label { width: 240px; text: @tr("Source"); font-weight: 600; }
+                Label { width: 152px; text: @tr("Time per point"); font-weight: 600; }
+            }
+            for chart in App.flow-setup.charts: HorizontalLayout {
+                alignment: start;
+                spacing: 16px;
+                MeterPage { width: 178px; page: chart.page; enabled: root.enabled; }
+                ChartChoice { width: 240px; field: chart.source; enabled: root.enabled; }
+                ChartChoice { width: 152px; field: chart.interval; enabled: root.enabled; }
+            }
+        }
+    }
+}
+
 component Confirmation inherits VerticalLayout {
+    in property <bool> display;
     property <bool> checked;
     callback back();
     spacing: 8px;
@@ -17,11 +85,15 @@ component Confirmation inherits VerticalLayout {
         text: App.demo ? @tr("Only this simulated meter will change.") :
             @tr("Writing to a high flow NEXT has not yet been tested on real hardware. Coldplate keeps a copy before writing. Stop other programs that change this meter first.");
     }
-    Label {
+    if !root.display: Label {
         color: Theme.warning;
         text: @tr("Changing a reading can trigger an alarm or change a fan or pump speed. Check every controller and rule that uses it.");
     }
-    Toggle {
+    if root.display && App.flow-setup.lock-change: Label {
+        color: Theme.warning;
+        text: @tr("This restricts the controls on the meter. You can enable the keys and unlock the menu here over USB.");
+    }
+    if !root.display: Toggle {
         text: @tr("I have checked the alarms and affected outputs");
         on: root.checked;
         toggled(on) => { root.checked = on; }
@@ -35,7 +107,7 @@ component Confirmation inherits VerticalLayout {
         }
         Button {
             text: @tr("Apply and Save");
-            enabled: root.checked;
+            enabled: root.display ? App.can-edit-flow-display : root.checked;
             clicked => { App.apply-flow(); }
         }
     }
@@ -47,24 +119,30 @@ export component HighFlowSetup inherits VerticalLayout {
     property <int> session;
     property <bool> reviewing: root.approved != "" && root.approved == root.setup.changes && root.setup.session == root.session;
     property <bool> dirty: root.setup.changes != "";
+    property <bool> display: App.other-view == DeviceView.display;
+    property <bool> editable: !root.reviewing && (!root.display || App.can-edit-flow-display);
+    changed display => { root.approved = ""; }
     spacing: Theme.panel-gap;
 
     Panel {
-        title: @tr("Sensor Calibration");
+        title: root.display ? @tr("Meter Display") : @tr("Sensor Calibration");
         if root.setup.device != "": Label { text: root.setup.device; font-weight: 600; }
         HorizontalLayout {
             spacing: 10px;
             Label {
                 horizontal-stretch: 1;
-                text: !App.can-calibrate-flow ? @tr("Update the Coldplate service to calibrate this high flow NEXT.") :
-                    root.setup.saving ? @tr("Checking the high flow NEXT, writing and saving…") :
+                text: root.setup.saving ? @tr("Checking the high flow NEXT, writing and saving…") :
                     root.setup.reading ? @tr("Reading the high flow NEXT settings…") :
                     !root.dirty && root.setup.problem != "" ? root.setup.problem :
+                    root.display && !App.can-edit-flow-display ? @tr("Update the Coldplate service to change the display of this high flow NEXT.") :
+                    !App.can-calibrate-flow ? @tr("Update the Coldplate service to calibrate this high flow NEXT.") :
                     root.dirty ? @tr("Preview only. Leaving this page discards unapplied changes.") :
+                    root.display && root.setup.saved ? @tr("Settings read back. Save sent. Check the display on the meter.") :
+                    root.display ? @tr("These settings affect the meter’s screen. Coldplate keeps its own units.") :
                     root.setup.saved ? @tr("Settings read back. Save sent. Check the live readings and fan outputs.") :
                     @tr("Offsets change the temperature readings. Conductivity sets the two ends of the water quality scale.");
             }
-            if root.setup.previous && !root.dirty: Button {
+            if root.setup.previous && !root.dirty && root.editable: Button {
                 text: @tr("Restore Previous");
                 clicked => { App.restore-flow(true); }
             }
@@ -78,12 +156,15 @@ export component HighFlowSetup inherits VerticalLayout {
             height: self.needed;
             label-width: 290px;
             scope: root.setup.session;
-            enabled: !root.reviewing;
+            enabled: root.editable;
             settings: root.setup.fields;
             set(key, raw) => { App.edit-flow(key, raw); }
         }
     }
-    if root.setup.points.length > 0: Panel {
+    if root.display && root.setup.pages.length > 0: MeterPages {
+        enabled: root.editable;
+    }
+    if !root.display && root.setup.points.length > 0: Panel {
         title: @tr("Flow Calibration");
         Label {
             text: @tr("Enter ten increasing flow rates. Corrections use the same scale as coldplatectl, from −50 to +50. The unit has not been confirmed.");
@@ -137,6 +218,7 @@ export component HighFlowSetup inherits VerticalLayout {
         Label { text: root.setup.changes; }
         if root.setup.problem != "": Label { color: Theme.warning; text: root.setup.problem; }
         if root.reviewing: Confirmation {
+            display: root.display;
             back => { root.approved = ""; }
         }
         if !root.reviewing: HorizontalLayout {

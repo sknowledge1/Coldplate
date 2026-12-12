@@ -1381,21 +1381,25 @@ impl Controller {
             if page == window.get_page() {
                 app.set_other_selected(place as i32);
                 device.expanded = device.hwmon || !device.prefix.is_empty();
-                app.set_other_view(
-                    if device.hwmon
-                        && matches!(view, crate::DeviceView::Fans | crate::DeviceView::Sensors)
-                    {
-                        crate::DeviceView::Sensors
-                    } else if device.expanded
-                        && !device.hwmon
-                        && (!matches!(view, crate::DeviceView::Names | crate::DeviceView::Rgbpx)
-                            || device.quadro)
-                    {
+                app.set_other_view(if view == crate::DeviceView::Display {
+                    if device.highflow && device.expanded {
                         view
                     } else {
                         crate::DeviceView::Details
-                    },
-                );
+                    }
+                } else if device.hwmon
+                    && matches!(view, crate::DeviceView::Fans | crate::DeviceView::Sensors)
+                {
+                    crate::DeviceView::Sensors
+                } else if device.expanded
+                    && !device.hwmon
+                    && (!matches!(view, crate::DeviceView::Names | crate::DeviceView::Rgbpx)
+                        || device.quadro)
+                {
+                    view
+                } else {
+                    crate::DeviceView::Details
+                });
                 window.set_page(crate::Page::OtherDevice);
             }
         }

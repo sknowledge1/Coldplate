@@ -26,6 +26,9 @@ if [[ "$pages" == *other-device* ]]; then
     pages+=" aquaero"
     if [[ "$help" == *"5 high flow NEXT"* ]]; then
         pages+=" highflow-sensors"
+        if [[ "$pages" != *display* ]]; then
+            pages+=" display"
+        fi
     fi
     if [[ "$help" == *--demo-quadros* ]]; then
         pages+=" quadro leakshield-sensors"
@@ -51,6 +54,11 @@ for page in $pages; do
         quadro-curve) args=(--page fans --other 3 --demo-quadros 2 --fan 2 --size 1350x1250) ;;
         quadro-sensors) args=(--page sensors --other 3 --demo-quadros 2 --size 1350x1450) ;;
         highflow-sensors) args=(--page sensors --other 5 --size 1350x1560) ;;
+        display)
+            view=system
+            if [[ "$help" == *"Set the display of a high flow NEXT"* ]]; then view=display; fi
+            args=(--page "$view" --other 5 --size 1350x1570)
+            ;;
         quadro-details) args=(--page system --other 3 --demo-quadros 2) ;;
         quadro-rgbpx)
             view=system

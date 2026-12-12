@@ -1,6 +1,8 @@
+mod display;
+
 use std::collections::HashMap;
 
-use coldplate_ipc::highflow::{self, Edit, Snapshot};
+use coldplate_ipc::highflow::{self, Edit, Section, Snapshot};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::highflow::{CalibrationPoint, Kind, Setting, Settings};
@@ -20,9 +22,25 @@ struct Draft {
 #[derive(Default)]
 pub(super) struct State {
     serial: Option<String>,
+    section: Option<Section>,
     query: u32,
     draft: Option<Draft>,
     pending: HashMap<u32, (String, Settings)>,
+}
+
+fn section(view: DeviceView) -> Option<Section> {
+    match view {
+        DeviceView::Sensors => Some(Section::Calibration),
+        DeviceView::Display => Some(Section::Display),
+        _ => None,
+    }
+}
+
+fn belongs(before: &Settings, after: &Settings, area: Section) -> bool {
+    before
+        .differences(after)
+        .iter()
+        .all(|d| highflow::section(d.setting) == Some(area))
 }
 
 fn label(setting: Setting) -> String {
@@ -35,7 +53,7 @@ fn label(setting: Setting) -> String {
         Setting::Connector => tr("Connector bore"),
         Setting::CalibrationRate(p) => trf("Flow rate at point {0} (l/h)", &[&p.number()]),
         Setting::CalibrationCorrection(p) => trf("Correction at point {0}", &[&p.number()]),
-        _ => setting.to_string(),
+        _ => display::label(setting),
     }
 }
 
@@ -45,6 +63,7 @@ fn value(setting: Setting, raw: i32) -> String {
         (Setting::Coolant, 1) => tr("Distilled water"),
         (Setting::Connector, 0) => tr("Over 7 mm"),
         (Setting::Connector, 1) => tr("Under 7 mm"),
+        _ if highflow::section(setting) == Some(Section::Display) => display::value(setting, raw),
         _ => setting.format(raw),
     }
 }
@@ -100,6 +119,7 @@ impl Controller {
     pub(super) fn clear_flow(&mut self) {
         if self.highflow.serial.take().is_some() {
             self.highflow.draft = None;
+            self.highflow.section = None;
             if let Some(window) = self.window.upgrade() {
                 window.global::<App>().set_flow_setup(FlowSetup::default());
             }
@@ -115,20 +135,25 @@ impl Controller {
     }
 
     pub(super) fn follow_flow(&mut self, app: &App, selected: Option<&OtherDevice>) {
-        let Some(device) = selected.filter(|d| {
-            d.highflow
-                && app.get_can_calibrate_flow()
-                && app.get_service_connected()
-                && app.get_other_view() == DeviceView::Sensors
-        }) else {
+        let (Some(device), Some(area)) = (
+            selected.filter(|d| {
+                d.highflow && app.get_can_calibrate_flow() && app.get_service_connected()
+            }),
+            section(app.get_other_view()),
+        ) else {
             self.clear_flow();
             return;
         };
         let serial = device.serial.to_string();
         if self.highflow.serial.as_ref() == Some(&serial) {
+            if self.highflow.section != Some(area) {
+                self.highflow.section = Some(area);
+                self.restore_flow(false);
+            }
             return;
         }
         self.clear_flow();
+        self.highflow.section = Some(area);
         self.highflow.serial = Some(serial.clone());
         if self.highflow.pending.values().any(|(s, _)| *s == serial) {
             app.set_flow_setup(FlowSetup {
@@ -209,10 +234,11 @@ impl Controller {
     }
 
     fn show_flow(&self, saved: bool) {
-        let (Some(window), Some(serial), Some(draft)) = (
+        let (Some(window), Some(serial), Some(draft), Some(area)) = (
             self.window.upgrade(),
             &self.highflow.serial,
             &self.highflow.draft,
+            self.highflow.section,
         ) else {
             return;
         };
@@ -224,21 +250,6 @@ impl Controller {
             device.push(' ');
             device.push_str(&note);
         }
-        let fields = [
-            Setting::InternalOffset,
-            Setting::ExternalOffset,
-            Setting::WaterQualityFullAt,
-            Setting::WaterQualityZeroAt,
-            Setting::Coolant,
-            Setting::Connector,
-        ]
-        .map(|setting| field(&draft.after, setting));
-        let points: Vec<_> = CalibrationPoint::all()
-            .map(|p| FlowPoint {
-                rate: draft.after.get(Setting::CalibrationRate(p)),
-                correction: draft.after.get(Setting::CalibrationCorrection(p)),
-            })
-            .collect();
         let changes = draft
             .before
             .differences(&draft.after)
@@ -265,38 +276,84 @@ impl Controller {
             .err()
             .unwrap_or_default()
         };
-        window.global::<App>().set_flow_setup(FlowSetup {
+        let mut setup = FlowSetup {
             device: device.into(),
-            fields: ModelRc::from(fields.as_slice()),
-            points: ModelRc::from(points.as_slice()),
             changes: changes.into(),
             problem: error.into(),
-            previous: draft.previous.is_some(),
+            previous: draft
+                .previous
+                .as_ref()
+                .is_some_and(|old| belongs(&draft.before, old, area)),
             session: self.highflow.query as i32,
             saved,
             ..Default::default()
-        });
+        };
+        match area {
+            Section::Display => display::show(&mut setup, &draft.before, &draft.after),
+            Section::Calibration => {
+                let fields = [
+                    Setting::InternalOffset,
+                    Setting::ExternalOffset,
+                    Setting::WaterQualityFullAt,
+                    Setting::WaterQualityZeroAt,
+                    Setting::Coolant,
+                    Setting::Connector,
+                ]
+                .map(|setting| field(&draft.after, setting));
+                let points: Vec<_> = CalibrationPoint::all()
+                    .map(|p| FlowPoint {
+                        rate: draft.after.get(Setting::CalibrationRate(p)),
+                        correction: draft.after.get(Setting::CalibrationCorrection(p)),
+                    })
+                    .collect();
+                setup.fields = ModelRc::from(fields.as_slice());
+                setup.points = ModelRc::from(points.as_slice());
+            }
+        }
+        window.global::<App>().set_flow_setup(setup);
     }
 
     pub(super) fn edit_flow(&mut self, key: &str, raw: &str) {
-        let (Some(draft), Ok(setting), Ok(value)) = (
+        let (Some(draft), Some(area), Ok(value)) = (
             &mut self.highflow.draft,
-            key.parse::<Setting>(),
+            self.highflow.section,
             raw.parse::<i32>(),
         ) else {
             return;
         };
-        if highflow::calibration(setting) && draft.after.set(setting, value).is_ok() {
+        let change = match area {
+            Section::Display => {
+                if !self
+                    .window
+                    .upgrade()
+                    .is_some_and(|w| w.global::<App>().get_can_edit_flow_display())
+                {
+                    return;
+                }
+                display::edit(key, value)
+            }
+            Section::Calibration => key.parse::<Setting>().ok().map(|s| (s, value)),
+        };
+        if let Some((setting, raw)) = change
+            && highflow::section(setting) == Some(area)
+            && draft.after.set(setting, raw).is_ok()
+        {
             self.show_flow(false);
         }
     }
 
     pub(super) fn restore_flow(&mut self, previous: bool) {
-        let Some(draft) = &mut self.highflow.draft else {
+        let (Some(draft), Some(area)) = (&mut self.highflow.draft, self.highflow.section) else {
             return;
         };
         draft.after = if previous {
-            let Some(old) = &draft.previous else { return };
+            let Some(old) = draft
+                .previous
+                .as_ref()
+                .filter(|old| belongs(&draft.before, old, area))
+            else {
+                return;
+            };
             old.clone()
         } else {
             draft.before.clone()
@@ -305,10 +362,11 @@ impl Controller {
     }
 
     pub(super) fn apply_flow(&mut self) {
-        let (Some(window), Some(serial), Some(draft)) = (
+        let (Some(window), Some(serial), Some(draft), Some(area)) = (
             self.window.upgrade(),
             &self.highflow.serial,
             &self.highflow.draft,
+            self.highflow.section,
         ) else {
             return;
         };
@@ -316,7 +374,9 @@ impl Controller {
         if !app.get_service_connected()
             || !app.get_can_calibrate_flow()
             || window.get_page() != crate::Page::OtherDevice
-            || app.get_other_view() != DeviceView::Sensors
+            || section(app.get_other_view()) != Some(area)
+            || (area == Section::Display && !app.get_can_edit_flow_display())
+            || !belongs(&draft.before, &draft.after, area)
             || app
                 .get_other_devices()
                 .row_data(app.get_other_selected() as usize)
