@@ -16,7 +16,7 @@ For the OCTO. What each setting does on the device is measured in
 | Controller override | Input offset, output offset and output scale, fixed or following any value. |
 | Sensors | Names, temperature offsets, flow calibration, and the computer value behind each software sensor. |
 | Alarms | Temperature, flow and fan speed, current or earlier. Forget briefly switches the alarm off to clear an earlier mark. If Coldplate cannot confirm it is back on, review the warning before saving settings or names. Leaving it off can hide a cooling failure. Outside the speed signal mode, an alarm change that would act on the signal output at once is asked about first. |
-| Profiles | The four device profiles, with names. Each holds every setting of the device, sensor offsets, flow calibration, alarms and the signal output too. Fan and sensor names are not part of it. A change made in Coldplate also goes into the active profile while the device holds that profile; the Profiles page says when it does not. A fan output's settings, alarm switch aside, can be copied into the other stored profiles from Fan Setup on the Fans page; the question first names any output that could then run lower, pumps first. |
+| Profiles | The four device profiles, with names. Each holds every setting of the device, sensor offsets, flow calibration, alarms and the signal output too. Fan and sensor names are not part of it. The service stores changes in the active profile while the device holds that profile. The Profiles page warns when they differ. A fan output's settings, alarm switch aside, can be copied into the other stored profiles from Fan Setup on the Fans page; the question first names any output that could then run lower, pumps first. |
 | RGBpx | Twelve LED controllers dragged into place on their strips, each with effect, colours and data source; a brightness per strip. |
 | All settings | Export and import, as device backup files. |
 
@@ -422,6 +422,7 @@ coldplatectl homeassistant status         # switches, address, port, last heard;
 
 | Command | What it does |
 |---|---|
+| `set profile=2` on an OCTO | Changes only the device profile number. Use the Profiles page to load its stored settings |
 | `profile`, `input`, `hotkey` | Only through the service, as the window, the tray or a hotkey would. The pump marks do not apply to them |
 | `values`, `service` | Only read from the service, also while it has no device open |
 | `homeassistant` | Only through the service, also while it has no device open. `status` exits with 2 without a service. It cannot see the firewall |

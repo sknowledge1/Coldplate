@@ -186,6 +186,9 @@ component ProfilePanel inherits Rectangle {
                     edited(text) => {
                         root.draft = text;
                     }
+                    accepted => {
+                        name-ok.clicked();
+                    }
                 }
 
                 name-ok := Button {
@@ -273,7 +276,7 @@ export component ProfilesPage inherits Rectangle {
                     }
                 }
 
-                SelectableText {
+                if !Octo.profile-modified: SelectableText {
                     // i18n: below the buttons that choose one of the device's four profiles
                     text: @tr("Changes to the device's settings are also stored in the active profile.");
                     font-size: 12px;

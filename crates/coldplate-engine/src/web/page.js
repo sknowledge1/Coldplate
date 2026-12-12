@@ -1323,8 +1323,6 @@ function profilesPage() {
   return [
     panel(
       tr("Profile Selection"),
-      // i18n: below the buttons that choose one of the device's four profiles
-      h("div", { class: "small dim" }, tr("Changes to the device's settings are also stored in the active profile.")),
       topic.modified
         ? note(
             trf(
@@ -1332,7 +1330,8 @@ function profilesPage() {
               topic.active,
             ),
           )
-        : null,
+        // i18n: below the buttons that choose one of the device's four profiles
+        : h("div", { class: "small dim" }, tr("Changes to the device's settings are also stored in the active profile.")),
       h("div", { class: "rows" }, rows),
     ),
   ];
