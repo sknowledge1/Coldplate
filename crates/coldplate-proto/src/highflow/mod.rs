@@ -7,7 +7,7 @@ mod settings;
 mod status;
 
 pub use names::{NameSlot, Names, ParseNameSlotError};
-pub use setting::{Alarm, Kind, ParseSettingError, Setting, SignalOutput};
+pub use setting::{Alarm, Kind, LED_SOURCES, ParseSettingError, Setting, SignalOutput, strip_leds};
 pub use settings::{
     AlarmRisk, Difference, Problem, Risk, Settings, SettingsError, ValueError,
     alarms_firing_at_once,

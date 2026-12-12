@@ -72,7 +72,7 @@ or in **Settings → Privacy**.
 |---|---|
 | **OCTO** | Fan and pump control, in the window and from the command line |
 | QUADRO | An overview page, live readings, fan control, software sensors, calibration, RGBpx single colours and colour switches, channel names and settings backups for each QUADRO in the window. Writes still need a hardware test. |
-| high flow NEXT | Live readings, sensor calibration, alarms, signal output and display controls in the window. Other settings from the command line. Writes still need a hardware test. |
+| high flow NEXT | Live readings, sensor calibration, alarms, signal output, display and RGBpx controls in the window. Other settings from the command line. Writes still need a hardware test. |
 | farbwerk 360 | Live sensors in the window. Settings from the command line, built from [other projects' work](CREDITS.md) |
 | D5 NEXT | Live sensors in the window. Readings and settings from the command line, only read |
 | aquaero 5 and 6 | PWM or DC per output from the command line; its direct speed command changed no output on firmware 2104. Its own temperatures, flows and fans show in the window. |

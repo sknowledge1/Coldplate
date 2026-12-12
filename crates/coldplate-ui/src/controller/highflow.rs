@@ -1,5 +1,6 @@
 mod alarms;
 mod display;
+mod lighting;
 
 use std::collections::HashMap;
 
@@ -14,6 +15,7 @@ use super::{Awaiting, Controller};
 use crate::{App, DeviceView, FlowPoint, FlowSetup, OtherDevice, PropRow};
 
 struct Draft {
+    lights: lighting::Editor,
     firmware: u16,
     alarms: Option<[highflow::AlarmSample; 4]>,
     before: Settings,
@@ -44,6 +46,7 @@ fn section(view: DeviceView) -> Option<Section> {
     match view {
         DeviceView::Sensors => Some(Section::Calibration),
         DeviceView::Display => Some(Section::Display),
+        DeviceView::Rgbpx => Some(Section::Lighting),
         DeviceView::Alarms => Some(Section::Alarms),
         _ => None,
     }
@@ -123,6 +126,7 @@ fn parse(snapshot: Snapshot) -> Result<Draft, String> {
         highflow::apply(&before, &highflow::changes(&before, old)).as_ref() == Ok(old)
     });
     Ok(Draft {
+        lights: lighting::Editor::default(),
         firmware: snapshot.firmware,
         alarms: snapshot.alarms,
         after: before.clone(),
@@ -266,22 +270,26 @@ impl Controller {
             device.push(' ');
             device.push_str(&note);
         }
-        let changes = draft
-            .before
-            .differences(&draft.after)
-            .iter()
-            .map(|d| {
-                trf(
-                    "{0}  {1} → {2}",
-                    &[
-                        &label(d.setting),
-                        &value(d.setting, d.from),
-                        &value(d.setting, d.to),
-                    ],
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\n");
+        let changes = if area == Section::Lighting {
+            lighting::summary(&draft.before, &draft.after)
+        } else {
+            draft
+                .before
+                .differences(&draft.after)
+                .iter()
+                .map(|d| {
+                    trf(
+                        "{0}  {1} → {2}",
+                        &[
+                            &label(d.setting),
+                            &value(d.setting, d.from),
+                            &value(d.setting, d.to),
+                        ],
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
         let error = if changes.is_empty() {
             String::new()
         } else {
@@ -305,6 +313,7 @@ impl Controller {
         };
         match area {
             Section::Alarms => alarms::show(&mut setup, draft),
+            Section::Lighting => draft.lights.show(&mut setup, &draft.before, &draft.after),
             Section::Display => display::show(&mut setup, &draft.before, &draft.after),
             Section::Calibration => {
                 let fields = [
@@ -330,35 +339,35 @@ impl Controller {
     }
 
     pub(super) fn edit_flow(&mut self, key: &str, raw: &str) {
-        let (Some(draft), Some(area), Ok(value)) = (
+        let (Some(draft), Some(area), Some(window)) = (
             &mut self.highflow.draft,
             self.highflow.section,
-            raw.parse::<i32>(),
+            self.window.upgrade(),
         ) else {
             return;
         };
+        let app = window.global::<App>();
         let change = match area {
+            Section::Lighting => {
+                if key == "select" || app.get_can_edit_flow_rgbpx() {
+                    draft.lights.edit(&draft.before, &mut draft.after, key, raw);
+                    self.show_flow(false);
+                }
+                return;
+            }
             Section::Alarms => {
-                if !self
-                    .window
-                    .upgrade()
-                    .is_some_and(|w| w.global::<App>().get_can_edit_flow_alarms())
-                {
+                if !app.get_can_edit_flow_alarms() {
                     return;
                 }
-                alarms::edit(key, value)
+                raw.parse().ok().and_then(|value| alarms::edit(key, value))
             }
             Section::Display => {
-                if !self
-                    .window
-                    .upgrade()
-                    .is_some_and(|w| w.global::<App>().get_can_edit_flow_display())
-                {
+                if !app.get_can_edit_flow_display() {
                     return;
                 }
-                display::edit(key, value)
+                raw.parse().ok().and_then(|value| display::edit(key, value))
             }
-            Section::Calibration => key.parse::<Setting>().ok().map(|s| (s, value)),
+            Section::Calibration => key.parse::<Setting>().ok().zip(raw.parse().ok()),
         };
         if let Some((setting, raw)) = change
             && highflow::section(setting) == Some(area)
@@ -402,6 +411,7 @@ impl Controller {
             || window.get_page() != crate::Page::OtherDevice
             || section(app.get_other_view()) != Some(area)
             || (area == Section::Display && !app.get_can_edit_flow_display())
+            || (area == Section::Lighting && !app.get_can_edit_flow_rgbpx())
             || (area == Section::Alarms && !app.get_can_edit_flow_alarms())
             || !belongs(&draft.before, &draft.after, area)
             || app

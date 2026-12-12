@@ -201,7 +201,9 @@ all 24 effects Coldplate knows, stored on a device and read back: `0x01` to
 from the OCTO.
 
 Data sources an effect can follow, from HighFlowNext. The OCTO's numbers
-differ (its sound is `0x25`). Coldplate writes only "no source" (`0xFFFF`).
+differ (its sound is `0x25`). Coldplate writes 0 to 5 or no source
+(`0xFFFF`). The window leaves other sources and sound and screen effects
+alone. The names on the command line are in the [user guide](../user-guide.md).
 
 | Value | Source | Evidence |
 |---|---|---|

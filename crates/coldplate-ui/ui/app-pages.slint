@@ -1192,13 +1192,13 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
-        if root.device.highflow && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.display || App.other-view == DeviceView.alarms) && App.service-connected: HighFlowSetup { }
+        if root.device.highflow && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.display || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx) && App.service-connected: HighFlowSetup { }
 
         if App.other-view == DeviceView.details: Panel {
             title: root.device.quadro ? @tr("Device Details") : root.device.name;
             if root.device.highflow: Label {
                 text: !App.can-calibrate-flow ? @tr("Update the Coldplate service to change the settings of this high flow NEXT.") :
-                    @tr("Use Sensors to calibrate this meter, Alarms to set limits and actions, and Display to choose pages, units and charts.");
+                    @tr("Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, and RGBpx for lighting.");
             }
             if !root.device.quadro && !root.device.highflow: Label {
                 text: root.readable ? @tr("This page is read-only.") : @tr("Coldplate recognises this device. Its pages are still to be built.");

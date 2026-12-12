@@ -5,7 +5,7 @@ use coldplate_proto::highflow::{
     Alarm, CalibrationPoint, Chart, Page, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting,
     Settings, Status, alarms_firing_at_once,
 };
-use coldplate_proto::octo::Temperature;
+use coldplate_proto::octo::{Effect, Hsv, LED_RECORD_LEN, LedRecord, Temperature};
 
 pub(super) struct Meter {
     settings: Settings,
@@ -19,6 +19,32 @@ impl Meter {
         bytes[0] = SETTINGS_REPORT_ID;
         bytes[2] = 1;
         bytes[0x28d] = 0xf3;
+        bytes[0x059] = 160;
+        let mut water = Effect::ColourSwitch.defaults(0, 30, 15);
+        water.source = 1;
+        water.parameters[2] = 40;
+        water.colours[0] = Hsv::from_rgb(0, 180, 225);
+        water.colours[1] = Hsv::from_rgb(255, 106, 30);
+        let mut blue = Effect::SingleColour.defaults(1, 0, 10);
+        blue.colours[0] = water.colours[0];
+        let records = [
+            Effect::RotatingRainbow.defaults(0, 0, 30),
+            water,
+            Effect::ColourChange.defaults(0, 45, 15),
+            LedRecord::removed(0),
+            LedRecord::removed(0),
+            LedRecord::removed(0),
+            blue,
+            LedRecord::removed(1),
+        ];
+        for (dest, record) in bytes[0x05c..]
+            .as_chunks_mut::<LED_RECORD_LEN>()
+            .0
+            .iter_mut()
+            .zip(records)
+        {
+            dest.copy_from_slice(&record.to_bytes());
+        }
         seal_report(&mut bytes);
         let mut settings = Settings::from_report(&bytes).expect("made-up high flow NEXT settings");
         for (setting, value) in [

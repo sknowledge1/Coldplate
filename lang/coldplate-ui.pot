@@ -681,6 +681,10 @@ msgstr ""
 msgid "All"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "All LEDs"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "All LEDs go from one of the colours to the next."
 msgstr ""
@@ -1071,9 +1075,9 @@ msgid "Back to the Page"
 msgstr ""
 
 #. a switch: a saved chart on a page stands on a card of its own
+#: crates/coldplate-ipc/src/rgbpx.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
-#: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Background"
 msgstr ""
 
@@ -1154,8 +1158,8 @@ msgstr ""
 msgid "Blended"
 msgstr ""
 
+#: crates/coldplate-ipc/src/rgbpx.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
-#: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Blink"
 msgstr ""
 
@@ -1240,6 +1244,7 @@ msgid "Breathing"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/ui/quadro-lighting.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Brightness"
@@ -1269,6 +1274,10 @@ msgstr ""
 #. a line of the event log; {0} is a folder
 #: crates/coldplate-ipc/src/taking.rs
 msgid "Brought back the settings as a newer Coldplate left them. The ones used since are kept in {0}, unchanged."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "Built-in · 10 LEDs"
 msgstr ""
 
 #. a kind of control an input value is set with
@@ -1537,7 +1546,7 @@ msgstr ""
 msgid "Change pages automatically"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Change the colour"
 msgstr ""
 
@@ -1641,6 +1650,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Check the colours on LED controller {0}."
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow/lighting.rs
+msgid "Check the source range for LED controller {0}. The first value must be lower than the second."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
@@ -1801,7 +1814,7 @@ msgstr ""
 msgid "Circle"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Circular"
 msgstr ""
 
@@ -2185,19 +2198,19 @@ msgid "Coldplate's service was not stopped before the computer last went off."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ipc/src/rgbpx.rs
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
-#: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Colour"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Colour 1"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Colour 2"
 msgstr ""
 
@@ -2205,7 +2218,7 @@ msgstr ""
 msgid "Colour change"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Colour change speed"
 msgstr ""
 
@@ -2218,7 +2231,7 @@ msgstr ""
 msgid "Colour of part {0}"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Colour range"
 msgstr ""
 
@@ -2286,6 +2299,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/host.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "Conductivity"
 msgstr ""
@@ -2391,6 +2405,10 @@ msgstr ""
 msgid "Controller speed"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+msgid "Controller {0}"
+msgstr ""
+
 #. the status line under Coldplate in the desktop's list of background apps; at most 96 characters
 #: crates/coldplate-engine/src/server.rs
 msgid "Controlling the fans and pump"
@@ -2415,6 +2433,7 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 msgid "Coolant temperature"
 msgstr ""
 
@@ -2658,6 +2677,7 @@ msgstr ""
 msgid "Data Series"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Data Source"
 msgstr ""
@@ -2685,6 +2705,7 @@ msgstr ""
 #. where an override's values come from: typed in here, or taken from a value
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
@@ -2693,6 +2714,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Data source"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+msgid "Data source · {0}"
 msgstr ""
 
 #. a sensor of the computer: the day of the month
@@ -2899,6 +2924,7 @@ msgid "Display time in s"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 msgid "Dissipated power"
 msgstr ""
 
@@ -3019,19 +3045,19 @@ msgstr ""
 msgid "Drives: how full, temperature"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Drop size"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Drop smoothness"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Drop speed"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Drops at a time"
 msgstr ""
 
@@ -3099,10 +3125,12 @@ msgstr ""
 msgid "Edit {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Effect"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Effect {0}"
@@ -3132,6 +3160,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Empty This Log"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "Enable LEDs"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -3326,8 +3359,13 @@ msgstr ""
 msgid "External Temperature"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "External strip · 90 LEDs"
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 msgid "External temperature"
 msgstr ""
 
@@ -3354,7 +3392,7 @@ msgstr ""
 msgid "Factory setting"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Fade"
 msgstr ""
 
@@ -3362,15 +3400,15 @@ msgstr ""
 msgid "Fade between colours"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Fade in"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Fade out"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Fade the parts"
 msgstr ""
 
@@ -3663,6 +3701,7 @@ msgstr ""
 msgid "Firmware version"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "First LED"
@@ -3702,6 +3741,7 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "Flow"
@@ -4624,7 +4664,7 @@ msgstr ""
 msgid "Install Coldplate {0} and restart? The window closes and opens again, and the Coldplate service restarts with it."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Intensity"
 msgstr ""
 
@@ -4793,6 +4833,10 @@ msgstr ""
 msgid "Keep the active profile"
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow/lighting.rs
+msgid "Keep the unknown settings of LED controller {0} unchanged."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Keep the value across restarts"
 msgstr ""
@@ -4857,12 +4901,28 @@ msgstr ""
 msgid "LED controller {0}"
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow/lighting.rs
+msgid "LED controller {0} extends past LED {1}. Reduce the number of LEDs or move the first LED."
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow/lighting.rs
+msgid "LED controller {0} has an unsupported effect, source or setting. Coldplate will leave it unchanged."
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow/lighting.rs
+msgid "LED controller {0} needs increasing limits between its lowest and highest values."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "LED controller {0} · {1}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "LED output"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "LED ranges can overlap on the same strip. Review and save changes before leaving RGBpx."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-lighting.slint
@@ -5176,7 +5236,7 @@ msgstr ""
 msgid "Logo"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Longest interval"
 msgstr ""
 
@@ -5436,6 +5496,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Meter Display"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Meter Lighting"
 msgstr ""
 
 #. the name of the audio analysis's filter over the middle bands
@@ -5863,6 +5927,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/lib.rs
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ipc/src/state.rs
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/keys.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "None"
@@ -6047,6 +6112,7 @@ msgstr ""
 msgid "Number"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Number of LEDs"
@@ -6101,6 +6167,7 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -6139,6 +6206,7 @@ msgstr ""
 #. the label of the days of the week a condition holds on: "On: Mon Tue Wed"
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -6600,19 +6668,19 @@ msgstr ""
 msgid "Paste it in Home Assistant when it adds Coldplate."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Pause after the sequence"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Pause at full brightness"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Pause at the least brightness"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Pause before the sequence"
 msgstr ""
 
@@ -6621,7 +6689,7 @@ msgstr ""
 msgid "Peak"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Peak value"
 msgstr ""
 
@@ -6682,19 +6750,19 @@ msgstr ""
 msgid "Point"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Point colour"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Point size"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Point smoothness"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Point speed"
 msgstr ""
 
@@ -7089,7 +7157,7 @@ msgstr ""
 msgid "Ramp"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Random colour"
 msgstr ""
 
@@ -7477,11 +7545,11 @@ msgstr ""
 msgid "Return {0} to its startup value"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Reverse direction"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Reverse the rotation"
 msgstr ""
 
@@ -7553,7 +7621,7 @@ msgstr ""
 msgid "Rotating rainbow"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Rotation"
 msgstr ""
 
@@ -7614,7 +7682,7 @@ msgstr ""
 msgid "Run again every, s"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Run time"
 msgstr ""
 
@@ -7727,7 +7795,7 @@ msgstr ""
 msgid "Second"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Second colour mode"
 msgstr ""
 
@@ -7738,6 +7806,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Seconds until the reading expires"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Select a controller to change its effect. Choose Unused to remove the effect."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -7948,6 +8020,10 @@ msgid "Settings bytes 0x03 to 0x06: {0}. Most likely the time of the last save f
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
+msgid "Settings read back. Save sent. Check the LEDs on the meter and the external strip."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "Settings read back. Save sent. Check the alarm limits and signal output."
 msgstr ""
 
@@ -7998,7 +8074,7 @@ msgstr ""
 msgid "Shift"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Shortest interval"
 msgstr ""
 
@@ -8050,7 +8126,7 @@ msgstr ""
 msgid "Show the Tabs"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Show the bar"
 msgstr ""
 
@@ -8063,11 +8139,11 @@ msgstr ""
 msgid "Show the name"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Show the parts"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Show the peak value"
 msgstr ""
 
@@ -8131,7 +8207,7 @@ msgstr ""
 msgid "Single colour"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Slide the colours"
 msgstr ""
 
@@ -8155,7 +8231,7 @@ msgstr ""
 msgid "Slowest (−2)"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Smoothness"
 msgstr ""
 
@@ -8163,7 +8239,7 @@ msgstr ""
 msgid "Snap to the grid"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Snow"
 msgstr ""
 
@@ -8183,6 +8259,7 @@ msgstr ""
 #. where a value is used, in a line of the event log; {0} is a number
 #: crates/coldplate-engine/src/readings.rs
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Software sensor {0}"
 msgstr ""
@@ -8200,6 +8277,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. a heading on the LED controller of a sound effect
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Sound"
@@ -8331,7 +8409,7 @@ msgstr ""
 msgid "Start boost: full power until the fan shows a speed signal"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Start delay"
 msgstr ""
 
@@ -8443,6 +8521,10 @@ msgstr ""
 msgid "Stopping the signal can make a mainboard report a stopped fan. Disconnect the signal cable before applying changes."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+msgid "Stored effect settings changed."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Straight line"
 msgstr ""
@@ -8451,7 +8533,7 @@ msgstr ""
 msgid "Strip brightness"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Strip colour"
 msgstr ""
 
@@ -8865,6 +8947,10 @@ msgstr ""
 #. printed by coldplatectl after the last packet of a feed
 #: crates/coldplatectl/src/leakshield.rs
 msgid "The LEAKSHIELD keeps a value for about 5 minutes.\n"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "The LEDs are off or their brightness is zero. You can still edit the effects."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -10797,7 +10883,7 @@ msgstr ""
 msgid "Total Space"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Total area"
 msgstr ""
 
@@ -10943,6 +11029,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 msgid "Unknown value {0}"
 msgstr ""
 
@@ -10956,6 +11043,7 @@ msgstr ""
 msgid "Unlock to Arrange"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Unused"
 msgstr ""
@@ -10994,6 +11082,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Update the Coldplate service to change the display of this high flow NEXT."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Update the Coldplate service to change the lighting on this high flow NEXT."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -11040,7 +11132,7 @@ msgid "Upper limit"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Use Sensors to calibrate this meter, Alarms to set limits and actions, and Display to choose pages, units and charts."
+msgid "Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, and RGBpx for lighting."
 msgstr ""
 
 #. a button: use on this computer the settings last used on another one
@@ -11356,6 +11448,7 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 msgid "Water quality"
 msgstr ""
 
@@ -11473,8 +11566,8 @@ msgstr ""
 msgid "Widen to fit the values"
 msgstr ""
 
+#: crates/coldplate-ipc/src/rgbpx.rs
 #: crates/coldplate-ui/src/controller/pages.rs
-#: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Width"
 msgstr ""
 
@@ -12628,7 +12721,16 @@ msgstr ""
 msgid "writing it went wrong"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+msgid "{0}  {1}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+msgid "{0}  {1} → removed"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow.rs
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 msgid "{0}  {1} → {2}"
 msgstr ""
 
@@ -12945,6 +13047,7 @@ msgid "{0} · Unknown value {1}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
 msgid "{0} · {1}"
 msgstr ""
 

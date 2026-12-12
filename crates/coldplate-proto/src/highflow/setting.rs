@@ -247,6 +247,15 @@ const CHART_SOURCES: &[(i32, &str)] = &[
     (5, "power"),
     (6, "supply-voltage"),
 ];
+pub const LED_SOURCES: &[(i32, &str)] = &[
+    (LED_SOURCE_NONE, "none"),
+    (0, "flow"),
+    (1, "internal-temperature"),
+    (2, "external-temperature"),
+    (3, "conductivity"),
+    (4, "water-quality"),
+    (5, "power"),
+];
 // 0.5 s is stored as 1, not 5; the device's rule for other values is unknown.
 const CHART_INTERVALS: &[(i32, &str)] = &[
     (1, "0.5"),
@@ -273,7 +282,7 @@ fn strip_of(controller: LedController) -> usize {
     usize::from(controller.index() >= CONTROLLERS_ON_FIRST_STRIP)
 }
 
-pub(crate) fn strip_leds(controller: LedController) -> i32 {
+pub fn strip_leds(controller: LedController) -> i32 {
     STRIP_LEDS[strip_of(controller)]
 }
 
@@ -462,7 +471,7 @@ impl Setting {
             Kind::LedEffect => {
                 raw == 0 || u8::try_from(raw).ok().and_then(Effect::from_code).is_some()
             }
-            Kind::LedSource => raw == LED_SOURCE_NONE,
+            Kind::LedSource => LED_SOURCES.iter().any(|&(code, _)| code == raw),
         }
     }
 
@@ -489,8 +498,10 @@ impl Setting {
                     },
                     |effect| effect.key().to_string(),
                 ),
-            Kind::LedSource if raw == LED_SOURCE_NONE => "none".to_string(),
-            Kind::LedSource => raw.to_string(),
+            Kind::LedSource => LED_SOURCES
+                .iter()
+                .find(|&&(code, _)| code == raw)
+                .map_or_else(|| raw.to_string(), |(_, name)| name.to_string()),
         }
     }
 
@@ -520,10 +531,13 @@ impl Setting {
                         .code(),
                 ),
             },
-            Kind::LedSource => match text {
-                "none" => LED_SOURCE_NONE,
-                _ => return Err(ParseValueError::UnknownName),
-            },
+            Kind::LedSource => {
+                LED_SOURCES
+                    .iter()
+                    .find(|&&(_, name)| name == text)
+                    .ok_or(ParseValueError::UnknownName)?
+                    .0
+            }
         };
         if self.accepts(raw) {
             Ok(raw)

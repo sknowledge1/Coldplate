@@ -1,4 +1,5 @@
 mod alarms;
+pub mod lighting;
 
 use std::collections::HashSet;
 
@@ -49,6 +50,7 @@ pub enum Section {
     Calibration,
     Display,
     Alarms,
+    Lighting,
 }
 
 pub fn section(setting: Setting) -> Option<Section> {
@@ -81,6 +83,9 @@ pub fn section(setting: Setting) -> Option<Section> {
         | Setting::AlarmBlinkLed
         | Setting::AlarmStopSignal
         | Setting::SignalOutput => Some(Section::Alarms),
+        Setting::LedBrightness | Setting::LedStripsEnabled | Setting::Led(..) => {
+            Some(Section::Lighting)
+        }
         _ => None,
     }
 }
@@ -161,6 +166,9 @@ pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, S
     if group == Some(Section::Alarms) {
         alarms::check_limits(before, &after)?;
     }
+    if group == Some(Section::Lighting) {
+        lighting::check(before, &after)?;
+    }
     if flow && after.get(Setting::Alarm(Alarm::Flow)) != 0 {
         return Err(tr(
             "The flow alarm is on. Coldplate cannot predict the flow after calibration or whether the alarm would trip.",
@@ -174,6 +182,7 @@ mod tests {
     use super::*;
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::highflow::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+    use coldplate_proto::octo::{Effect, LED_RECORD_LEN, LedRecord};
 
     fn original() -> Settings {
         let mut bytes = [0; SETTINGS_REPORT_LEN];
@@ -187,6 +196,133 @@ mod tests {
         bytes[0x298] = 0xa5;
         seal_report(&mut bytes);
         Settings::from_report(&bytes).unwrap()
+    }
+
+    fn lit() -> Settings {
+        let mut report = original().as_report().to_vec();
+        report[0x059..0x05c].copy_from_slice(&[125, 81, 0x81]);
+        for (index, dest) in report[0x05c..]
+            .as_chunks_mut::<LED_RECORD_LEN>()
+            .0
+            .iter_mut()
+            .take(8)
+            .enumerate()
+        {
+            let strip = u8::from(index >= 6);
+            let mut record = match index {
+                0 => Effect::RotatingRainbow.defaults(strip, 0, 30),
+                1 => Effect::SoundFlash.defaults(strip, 0, 45),
+                2 => Effect::ColourSwitch.defaults(strip, 45, 20),
+                6 => Effect::SingleColour.defaults(strip, 0, 10),
+                _ => LedRecord::removed(strip),
+            };
+            record.flags |= 0x0800;
+            record.parameters[11] = -73;
+            dest.copy_from_slice(&record.to_bytes());
+        }
+        seal_report(&mut report);
+        Settings::from_report(&report).unwrap()
+    }
+
+    #[test]
+    fn lighting_writes_both_strips_and_undo_restores_every_byte() {
+        let before = lit();
+        let after = apply(
+            &before,
+            &[
+                change("rgbpx.brightness", 255),
+                change("rgbpx.strips", 0),
+                change("rgbpx.led1.first-led", 60),
+                change("rgbpx.led1.p1", 64),
+                change("rgbpx.led1.flags", 0x0802),
+                change("rgbpx.led3.source", 4),
+                change("rgbpx.led7.first-led", 9),
+                change("rgbpx.led7.led-count", 1),
+                change("rgbpx.led7.colour1.hue", 512),
+            ],
+        )
+        .unwrap();
+        let mut expected = before.as_report().to_vec();
+        expected[0x059] = 255;
+        expected[0x05b] = 0x83;
+        expected[0x05d] = 60;
+        expected[0x061] = 2;
+        expected[0x073] = 64;
+        expected[0x0ee..0x0f0].copy_from_slice(&4_u16.to_be_bytes());
+        expected[0x201..0x203].copy_from_slice(&[9, 1]);
+        expected[0x22e..0x230].copy_from_slice(&512_u16.to_be_bytes());
+        seal_report(&mut expected);
+        assert_eq!(after.as_report(), expected);
+        let restored = apply(&after, &changes(&after, &before)).unwrap();
+        assert_eq!(restored.as_report(), before.as_report());
+    }
+
+    #[test]
+    fn every_local_effect_can_be_added_and_removed_on_either_strip() {
+        use coldplate_proto::highflow::LedController;
+        let before = lit();
+        for number in [6, 8] {
+            let led = LedController::from_number(number).unwrap();
+            for effect in Effect::ALL.into_iter().filter(|e| lighting::local(*e)) {
+                let record = lighting::replacement(led, &before.led(led), Some(effect));
+                let mut next = before.clone();
+                for (field, value) in record.fields() {
+                    next.set(Setting::Led(led, field), value).unwrap();
+                }
+                let after = apply(&before, &changes(&before, &next)).unwrap();
+                assert_eq!(after.led(led), record);
+                assert_eq!(after.led(led).parameters[11], -73);
+                assert_eq!(after.led(led).flags & 0x0800, 0x0800);
+                let restored = apply(&after, &changes(&after, &before)).unwrap();
+                assert_eq!(restored.as_report(), before.as_report());
+            }
+        }
+    }
+
+    #[test]
+    fn lighting_rejects_overruns_unknown_fields_and_other_pages() {
+        let before = lit();
+        for (field, value) in [
+            ("led1.first-led", 61),
+            ("led7.first-led", 1),
+            ("led7.strip", 0),
+            ("led1.flags", 0),
+            ("led1.p12", 100),
+            ("led1.p3", 20),
+            ("led7.colour2.hue", 200),
+            ("led1.p1", 101),
+            ("led2.effect", 1),
+            ("led3.p3", 101),
+            ("led7.effect", 0x18),
+            ("led7.source", 6),
+            ("led7.source", 0x25),
+            ("brightness", 256),
+        ] {
+            assert!(
+                apply(&before, &[change(&format!("rgbpx.{field}"), value)]).is_err(),
+                "{field}"
+            );
+        }
+        assert!(
+            apply(
+                &before,
+                &[change("rgbpx.strips", 0), change("display.rotate", 1)]
+            )
+            .is_err()
+        );
+        for (code, name) in [
+            (0, "flow"),
+            (1, "internal-temperature"),
+            (2, "external-temperature"),
+            (3, "conductivity"),
+            (4, "water-quality"),
+            (5, "power"),
+            (65535, "none"),
+        ] {
+            let setting: Setting = "rgbpx.led1.source".parse().unwrap();
+            assert_eq!(setting.parse(name), Ok(code));
+            assert_eq!(setting.format(code), name);
+        }
     }
 
     fn change(name: &str, value: i32) -> SettingChange {

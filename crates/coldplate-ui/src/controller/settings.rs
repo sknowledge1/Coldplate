@@ -1383,7 +1383,9 @@ impl Controller {
                 app.set_other_selected(place as i32);
                 device.expanded = device.hwmon || !device.prefix.is_empty();
                 app.set_other_view(
-                    if matches!(view, crate::DeviceView::Display | crate::DeviceView::Alarms) {
+                    if matches!(view, crate::DeviceView::Display | crate::DeviceView::Alarms)
+                        || (view == crate::DeviceView::Rgbpx && device.highflow)
+                    {
                         if device.highflow && device.expanded {
                             view
                         } else {

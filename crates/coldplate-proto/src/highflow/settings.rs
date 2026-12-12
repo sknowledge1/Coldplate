@@ -11,7 +11,7 @@ use super::{
     CalibrationPoint, LedController, Page, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Status,
 };
 use crate::checksum::{report_checksum_is_valid, seal_report};
-use crate::octo::LedField;
+use crate::octo::{LED_RECORD_LEN, LedField, LedRecord};
 
 const STRUCTURE_VERSION: u16 = 1;
 const STRUCTURE_VERSION_OFFSET: usize = 0x01;
@@ -292,6 +292,12 @@ impl Settings {
 
     pub fn as_report(&self) -> &[u8] {
         &self.report
+    }
+
+    pub fn led(&self, controller: LedController) -> LedRecord {
+        let at = super::setting::led_record_offset(controller);
+        LedRecord::parse(&self.report[at..at + LED_RECORD_LEN])
+            .unwrap_or_else(|| LedRecord::removed(0))
     }
 
     pub fn get(&self, setting: Setting) -> i32 {
