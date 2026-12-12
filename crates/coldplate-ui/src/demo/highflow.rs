@@ -1,9 +1,11 @@
-use coldplate_ipc::highflow::{Edit, Snapshot, apply};
+use coldplate_ipc::highflow::{Edit, Snapshot, samples};
 use coldplate_ipc::i18n::tr;
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::highflow::{
-    CalibrationPoint, Chart, Page, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting, Settings,
+    Alarm, CalibrationPoint, Chart, Page, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting,
+    Settings, Status, alarms_firing_at_once,
 };
+use coldplate_proto::octo::Temperature;
 
 pub(super) struct Meter {
     settings: Settings,
@@ -16,14 +18,22 @@ impl Meter {
         let mut bytes = [0; SETTINGS_REPORT_LEN];
         bytes[0] = SETTINGS_REPORT_ID;
         bytes[2] = 1;
+        bytes[0x28d] = 0xf3;
         seal_report(&mut bytes);
         let mut settings = Settings::from_report(&bytes).expect("made-up high flow NEXT settings");
         for (setting, value) in [
             (Setting::PageChange, 10),
             (Setting::IdleBrightness, 2),
             (Setting::AutoInvert, 1),
+            (Setting::AlarmLimit(Alarm::Flow), 450),
+            (Setting::AlarmLimit(Alarm::Internal), 4000),
+            (Setting::AlarmLimit(Alarm::External), 4500),
+            (Setting::AlarmLimit(Alarm::WaterQuality), 3000),
+            (Setting::AlarmStartupDelay, 10),
+            (Setting::SignalOutput, 1),
+            (Setting::AlarmBlinkLed, 1),
         ] {
-            settings.set(setting, value).expect("valid display setting");
+            settings.set(setting, value).expect("valid meter setting");
         }
         for page in Page::all().filter(|p| matches!(p.number(), 2 | 3 | 6 | 9 | 13 | 14)) {
             settings.set(Setting::Page(page), 1).expect("valid page");
@@ -56,6 +66,18 @@ impl Meter {
         }
     }
 
+    fn status(&self) -> Status {
+        Status {
+            flow_decilitres_per_hour: Some(1245),
+            internal: self
+                .reading("temp1", Some(2820))
+                .map(|v| Temperature(v as i16)),
+            water_quality_centipercent: self.reading("quality2", None).map(|v| v as u16),
+            conductivity_deci_microsiemens: Some(349),
+            ..Status::default()
+        }
+    }
+
     pub fn answer(&mut self, query: u32, edit: Option<Edit>) -> Result<Snapshot, String> {
         if let Some(edit) = edit {
             if self.read.take() != Some(edit.read) {
@@ -63,11 +85,18 @@ impl Meter {
                     "The high flow NEXT or its settings changed. Read the device again and review the change.",
                 ));
             }
-            let after = apply(&self.settings, &edit.changes)?;
+            let status = self.status();
+            let after = edit.approved(&self.settings, Some(&samples(&status)))?;
+            if !alarms_firing_at_once(&self.settings, &after, &status).is_empty() {
+                return Err(tr(
+                    "The new calibration could trigger an alarm or the reading is missing. Nothing was written.",
+                ));
+            }
             self.previous = Some(std::mem::replace(&mut self.settings, after));
         }
         self.read = Some(query);
-        Ok(Snapshot::new(1017, &self.settings, self.previous.as_ref()))
+        Ok(Snapshot::new(1017, &self.settings, self.previous.as_ref())
+            .with_alarms(samples(&self.status())))
     }
 
     pub fn reading(&self, slot: &str, value: Option<i64>) -> Option<i64> {

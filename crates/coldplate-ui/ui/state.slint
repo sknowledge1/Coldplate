@@ -342,7 +342,7 @@ export struct FanReadings {
     power: string,
 }
 
-export enum DeviceView { details, sensors, fans, names, rgbpx, display }
+export enum DeviceView { details, sensors, fans, names, rgbpx, display, alarms }
 
 export struct QuadroLight {
     name: string,
@@ -432,6 +432,15 @@ export struct MeterChart {
     interval: PropRow,
 }
 
+export struct MeterAlarm {
+    enabled: PropRow,
+    limit: PropRow,
+    trigger: string,
+    unit: string,
+    reading: string,
+    reported: bool,
+}
+
 export struct FlowSetup {
     session: int,
     fields: [PropRow],
@@ -439,6 +448,12 @@ export struct FlowSetup {
     pages: [PropRow],
     charts: [MeterChart],
     lock-change: bool,
+    alarms: [MeterAlarm],
+    signal-known: bool,
+    signal-note: string,
+    signal-warning: string,
+    disconnect-signal: bool,
+    flow-in-standby: bool,
     device: string,
     problem: string,
     changes: string,
@@ -464,6 +479,7 @@ export global App {
     in property <bool> can-light-quadro;
     in property <bool> can-calibrate-flow;
     in property <bool> can-edit-flow-display;
+    in property <bool> can-edit-flow-alarms;
     in property <FlowSetup> flow-setup;
     callback read-flow();
     callback edit-flow(key: string, raw: string);
