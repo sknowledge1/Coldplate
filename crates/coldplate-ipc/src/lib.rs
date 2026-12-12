@@ -11,6 +11,7 @@ pub mod octo;
 pub mod package;
 pub mod play;
 pub mod quadro;
+pub mod rgbpx;
 pub mod sandbox;
 pub mod settings;
 pub mod state;
@@ -288,7 +289,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 16;
+pub const PROTOCOL: u32 = 17;
+pub const HIGH_FLOW_RGBPX_SINCE: u32 = 17;
 pub const SPEED_SCALES_SINCE: u32 = 16;
 pub const HIGH_FLOW_ALARMS_SINCE: u32 = 15;
 pub const HIGH_FLOW_DISPLAY_SINCE: u32 = 14;

@@ -10,9 +10,10 @@ component Label inherits SelectableText {
 }
 
 component Slot inherits Rectangle {
-    in property <int> index;
     in property <QuadroLight> light;
-    property <bool> selected: root.index == App.light-index;
+    in property <bool> selected;
+    in property <int> capacity;
+    callback select();
     height: 44px;
     border-radius: 4px;
     background: root.selected ? Theme.nav-selected : touch.has-hover ? Theme.row-hover : transparent;
@@ -21,10 +22,10 @@ component Slot inherits Rectangle {
     accessible-description: root.light.effect;
     accessible-item-selectable: true;
     accessible-item-selected: root.selected;
-    accessible-action-default => { App.edit-light(root.index, "select", ""); }
+    accessible-action-default => { root.select(); }
     HorizontalLayout {
         padding: 8px;
-        spacing: 10px;
+        spacing: 6px;
         VerticalLayout {
             horizontal-stretch: 1;
             for line[i] in [root.light.name, root.light.effect]: Text {
@@ -36,7 +37,7 @@ component Slot inherits Rectangle {
             }
         }
         VerticalLayout {
-            width: 104px;
+            width: 35%;
             spacing: 5px;
             Text {
                 text: root.light.count == 0 ? "" : @tr("LEDs {0}–{1}", root.light.first + 1, root.light.first + root.light.count);
@@ -50,8 +51,8 @@ component Slot inherits Rectangle {
                 border-radius: 2px;
                 clip: true;
                 if root.light.count > 0: Rectangle {
-                    x: parent.width * root.light.first / 90;
-                    width: parent.width * root.light.count / 90;
+                    x: parent.width * root.light.first / root.capacity;
+                    width: max(1px, parent.width * root.light.count / root.capacity);
                     background: Theme.accent-line;
                 }
             }
@@ -59,27 +60,36 @@ component Slot inherits Rectangle {
     }
     touch := TouchArea {
         mouse-cursor: pointer;
-        clicked => { App.edit-light(root.index, "select", ""); }
+        clicked => { root.select(); }
     }
     KeyFocus {
-        activate => { App.edit-light(root.index, "select", ""); }
+        activate => { root.select(); }
     }
 }
 
 export component Lighting inherits VerticalLayout {
     in property <bool> editing;
-    property <QuadroLight> current: App.light-rows[App.light-index];
-    property <string> level: "\{(App.strip-brightness * 100 / 255).to-fixed(1)} %";
+    in property <bool> meter;
+    property <[QuadroLight]> lights: root.meter ? App.flow-setup.lights : App.light-rows;
+    property <int> index: root.meter ? App.flow-setup.light-index : App.light-index;
+    property <bool> on: root.meter ? App.flow-setup.leds-on : App.strip-on;
+    property <int> brightness: root.meter ? App.flow-setup.brightness : App.strip-brightness;
+    function edit(key: string, value: string) {
+        if root.meter { App.edit-flow(key, value); }
+        else { App.edit-light(root.index, key, value); }
+    }
+    property <QuadroLight> current: root.lights[root.index];
+    property <string> level: "\{(root.brightness * 100 / 255).to-fixed(1)} %";
     spacing: Theme.panel-gap;
     Panel {
-        title: App.strip-name;
+        title: root.meter ? @tr("All LEDs") : App.strip-name;
         HorizontalLayout {
             spacing: 14px;
             Toggle {
-                text: @tr("Enable strip");
+                text: root.meter ? @tr("Enable LEDs") : @tr("Enable strip");
                 enabled: root.editing;
-                on: App.strip-on;
-                toggled(on) => { App.edit-light(App.light-index, "strips", on ? "1" : "0"); }
+                on: root.on;
+                toggled(on) => { root.edit("strips", on ? "1" : "0"); }
             }
             Label { text: @tr("Brightness"); }
             Slider {
@@ -87,14 +97,14 @@ export component Lighting inherits VerticalLayout {
                 value-text: root.level;
                 enabled: root.editing;
                 maximum: 255;
-                value: App.strip-brightness;
+                value: root.brightness;
                 horizontal-stretch: 1;
-                edited(value) => { App.edit-light(App.light-index, "brightness", "\{value}"); }
+                edited(value) => { root.edit("brightness", "\{value}"); }
             }
             Label { text: root.level; width: 68px; horizontal-alignment: right; }
         }
-        if !App.strip-on || App.strip-brightness == 0: Label {
-            text: @tr("The strip is off or its brightness is zero. The colours below are the saved or proposed settings.");
+        if !root.on || root.brightness == 0: Label {
+            text: root.meter ? @tr("The LEDs are off or their brightness is zero. You can still edit the effects.") : @tr("The strip is off or its brightness is zero. The colours below are the saved or proposed settings.");
             color: Theme.text-dim;
         }
     }
@@ -105,9 +115,21 @@ export component Lighting inherits VerticalLayout {
             title: @tr("LED Controllers");
             VerticalLayout {
                 spacing: 4px;
-                for light[i] in App.light-rows: Slot {
-                    index: i;
-                    light: light;
+                for item[i] in root.lights: VerticalLayout {
+                    if root.meter && (i == 0 || i == 6): Label {
+                        height: 30px;
+                        text: i == 0 ? @tr("External strip · 90 LEDs") : @tr("Built-in · 10 LEDs");
+                        color: Theme.text-dim;
+                    }
+                    Slot {
+                        light: item;
+                        selected: i == root.index;
+                        capacity: root.meter && i >= 6 ? 10 : 90;
+                        select => {
+                            if root.meter { App.edit-flow("select", "\{i}"); }
+                            else { App.edit-light(i, "select", ""); }
+                        }
+                    }
                 }
             }
         }
@@ -127,18 +149,18 @@ export component Lighting inherits VerticalLayout {
                 }
             }
             PropList {
-                scope: App.setup-session * 10 + App.light-index;
+                scope: (root.meter ? App.flow-setup.session : App.setup-session) * 10 + root.index;
                 height: self.needed;
                 label-width: 172px;
                 enabled: root.editing;
-                settings: App.light-controls;
-                set(key, value) => { App.edit-light(App.light-index, key, value); }
+                settings: root.meter ? App.flow-setup.fields : App.light-controls;
+                set(key, value) => { root.edit(key, value); }
             }
             Rectangle { vertical-stretch: 1; }
         }
     }
     Label {
-        text: @tr("Ranges can overlap on the 90-LED strip. Change controller names under Names. To keep your edits, review and save them before leaving RGBpx.");
+        text: root.meter ? @tr("LED ranges can overlap on the same strip. Review and save changes before leaving RGBpx.") : @tr("Ranges can overlap on the 90-LED strip. Change controller names under Names. To keep your edits, review and save them before leaving RGBpx.");
         color: Theme.text-dim;
     }
 }

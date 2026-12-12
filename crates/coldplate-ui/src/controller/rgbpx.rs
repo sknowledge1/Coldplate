@@ -1,6 +1,10 @@
 use std::rc::Rc;
 
-use coldplate_ipc::i18n::{tr, tr_later, tr_static, trc, trf};
+use coldplate_ipc::i18n::{tr, tr_static, trc, trf};
+use coldplate_ipc::rgbpx::{
+    Control::{Colour as Fixed, Colours, Limits, Slider, Switch},
+    SPEED, controls,
+};
 use coldplate_ipc::{FanOverride, Request, Unit};
 use coldplate_proto::octo::{
     CURVE_LIMIT, Effect, FIRST_STRIP_CHANNEL, FLAG_BRIGHTNESS_BY_SOURCE, FLAG_SPEED_BY_SOURCE, Hsv,
@@ -42,180 +46,6 @@ impl Rgbpx {
     }
 }
 
-#[derive(Clone, Copy)]
-enum Control {
-    Slider(usize, &'static str, i32, i32),
-    Switch(i32, &'static str),
-    Colour(usize, &'static str),
-    Colours,
-    Limits,
-}
-
-use Control::{Colour as Fixed, Colours, Limits, Slider, Switch};
-
-const SPEED: &str = "Speed";
-const SMOOTHNESS: &str = tr_later("Smoothness");
-const WIDTH: &str = tr_later("Width");
-const REVERSE: &str = tr_later("Reverse direction");
-const RANDOM: &str = tr_later("Random colour");
-const BACKGROUND: &str = tr_later("Background");
-const COLOUR: &str = tr_later("Colour");
-const COLOUR_1: &str = tr_later("Colour 1");
-const COLOUR_2: &str = tr_later("Colour 2");
-const COLOUR_RANGE: &str = tr_later("Colour range");
-const ROTATION: &str = tr_later("Rotation");
-const START_DELAY: &str = tr_later("Start delay");
-const SHORTEST_INTERVAL: &str = tr_later("Shortest interval");
-const LONGEST_INTERVAL: &str = tr_later("Longest interval");
-
-fn controls(effect: Effect) -> Vec<Control> {
-    match effect {
-        Effect::RotatingRainbow => vec![
-            Fixed(0, COLOUR),
-            Slider(0, SPEED, 0, 100),
-            Slider(1, COLOUR_RANGE, 0, 100),
-            Switch(0x02, REVERSE),
-        ],
-        Effect::SwipingRainbow => vec![
-            Fixed(0, tr_later("Point colour")),
-            Fixed(1, tr_later("Strip colour")),
-            Slider(0, tr_later("Point speed"), 1, 100),
-            Slider(1, tr_later("Point smoothness"), 1, 100),
-            Slider(2, tr_later("Point size"), 1, 100),
-            Slider(3, tr_later("Colour change speed"), 1, 100),
-            Slider(4, COLOUR_RANGE, 1, 100),
-            Switch(0x01, REVERSE),
-        ],
-        Effect::SingleColour => vec![Fixed(0, COLOUR)],
-        Effect::Breathing => vec![
-            Fixed(0, COLOUR),
-            Slider(0, SPEED, 1, 100),
-            Slider(1, tr_later("Intensity"), 1, 100),
-            Slider(2, tr_later("Pause at full brightness"), 1, 100),
-            Slider(3, tr_later("Pause at the least brightness"), 1, 100),
-        ],
-        Effect::ColourShift => vec![
-            Fixed(0, COLOUR),
-            Slider(0, SPEED, 0, 100),
-            Slider(1, COLOUR_RANGE, 0, 100),
-            Slider(2, tr_later("Total area"), 1, 100),
-            Switch(0x02, REVERSE),
-        ],
-        Effect::ColourChange => vec![
-            Colours,
-            Slider(0, SPEED, 1, 100),
-            Switch(0x04, tr_later("Fade")),
-            Switch(0x08, RANDOM),
-            Switch(0x10, tr_later("Slide the colours")),
-        ],
-        Effect::Blinking => vec![
-            Fixed(0, BACKGROUND),
-            Colours,
-            Slider(0, SPEED, 1, 100),
-            Switch(0x02, tr_later("Fade in")),
-            Switch(0x04, tr_later("Fade out")),
-            Switch(0x08, RANDOM),
-            Switch(0x10, tr_later("Slide the colours")),
-        ],
-        Effect::ColourSequence => vec![
-            Colours,
-            Slider(0, SPEED, 1, 100),
-            Slider(1, SMOOTHNESS, 0, 100),
-            Slider(4, tr_later("Colour change speed"), 1, 100),
-            Switch(0x02, REVERSE),
-            Switch(0x08, RANDOM),
-        ],
-        Effect::Sequence => vec![
-            Fixed(0, BACKGROUND),
-            Colours,
-            Slider(0, SPEED, 1, 100),
-            Slider(1, SMOOTHNESS, 0, 100),
-            Slider(3, tr_later("Pause after the sequence"), 1, 100),
-            Slider(4, tr_later("Pause before the sequence"), 1, 100),
-            Switch(0x04, tr_later("Fade")),
-            Switch(0x08, RANDOM),
-            Switch(0x02, REVERSE),
-        ],
-        Effect::Scanner | Effect::Laser => vec![
-            Fixed(0, BACKGROUND),
-            Fixed(1, COLOUR_1),
-            Fixed(2, COLOUR_2),
-            Slider(0, SPEED, 0, 100),
-            Slider(1, SMOOTHNESS, 0, 100),
-            Slider(2, WIDTH, 1, 100),
-            Slider(3, START_DELAY, 0, 100),
-            Slider(4, SHORTEST_INTERVAL, 0, 100),
-            Slider(5, LONGEST_INTERVAL, 0, 100),
-            Switch(0x40, tr_later("Change the colour")),
-            Switch(0x08, RANDOM),
-            Switch(0x02, REVERSE),
-            Switch(0x20, tr_later("Second colour mode")),
-            Switch(0x80, tr_later("Circular")),
-        ],
-        Effect::Wave => vec![
-            Fixed(0, BACKGROUND),
-            Colours,
-            Slider(0, SPEED, 0, 100),
-            Slider(1, SMOOTHNESS, 0, 100),
-            Slider(2, WIDTH, 1, 100),
-            Slider(5, START_DELAY, 0, 100),
-            Slider(7, LONGEST_INTERVAL, 0, 100),
-            Switch(0x02, REVERSE),
-            Switch(0x08, RANDOM),
-            Switch(0x80, tr_later("Circular")),
-        ],
-        Effect::Flame => vec![
-            Fixed(0, BACKGROUND),
-            Fixed(1, COLOUR_1),
-            Fixed(2, COLOUR_2),
-            Slider(0, tr_later("Intensity"), 1, 100),
-        ],
-        Effect::Rain | Effect::Snowfall | Effect::Stardust => vec![
-            Fixed(0, BACKGROUND),
-            Fixed(1, COLOUR),
-            Slider(0, tr_later("Drop speed"), 1, 100),
-            Slider(1, tr_later("Drops at a time"), 1, 4),
-            Slider(2, tr_later("Drop size"), 1, 100),
-            Slider(3, tr_later("Drop smoothness"), 1, 100),
-            Slider(4, tr_later("Run time"), 0, 100),
-            Slider(5, SHORTEST_INTERVAL, 0, 100),
-            Slider(6, LONGEST_INTERVAL, 0, 100),
-            Switch(0x02, REVERSE),
-            Switch(0x08, RANDOM),
-            Switch(0x10, tr_later("Snow")),
-        ],
-        Effect::ColourSwitch => vec![
-            Limits,
-            Switch(0x01, tr_later("Fade")),
-            Switch(0x02, tr_later("Blink")),
-        ],
-        Effect::BarGraph => vec![
-            Fixed(0, BACKGROUND),
-            Fixed(1, tr_later("Peak value")),
-            Limits,
-            Slider(2, ROTATION, 0, 100),
-            Switch(0x02, tr_later("Show the bar")),
-            Switch(0x04, tr_later("Show the parts")),
-            Switch(0x01, tr_later("Fade the parts")),
-            Switch(0x20, tr_later("Show the peak value")),
-            Switch(0x80, tr_later("Blink")),
-        ],
-        Effect::ColourGradient => vec![
-            Fixed(0, COLOUR),
-            Fixed(1, BACKGROUND),
-            Limits,
-            Slider(2, ROTATION, 0, 100),
-            Switch(0x08, REVERSE),
-            Switch(0x10, tr_later("Reverse the rotation")),
-        ],
-        Effect::SoundBars
-        | Effect::SoundFlash
-        | Effect::SoundSlider
-        | Effect::SoundShift
-        | Effect::Ambient => Vec::new(),
-    }
-}
-
 fn label(text: &str) -> String {
     if text == SPEED {
         trc("LED effect", "Speed")
@@ -224,7 +54,7 @@ fn label(text: &str) -> String {
     }
 }
 
-fn effect_name(effect: Effect) -> &'static str {
+pub(super) fn effect_name(effect: Effect) -> &'static str {
     match effect {
         Effect::RotatingRainbow => tr_static("Rotating rainbow"),
         Effect::SwipingRainbow => tr_static("Swiping rainbow"),
@@ -253,7 +83,7 @@ fn effect_name(effect: Effect) -> &'static str {
     }
 }
 
-fn effect_description(effect: Effect) -> &'static str {
+pub(super) fn effect_description(effect: Effect) -> &'static str {
     match effect {
         Effect::RotatingRainbow => tr_static("All the colours of the rainbow run along the LEDs."),
         Effect::SwipingRainbow => {
@@ -319,6 +149,284 @@ fn brightness_tenths(raw: u8) -> f64 {
 
 fn brightness_raw(percent: f64) -> i32 {
     (percent * 2.55 + 1e-9).floor().clamp(0.0, 255.0) as i32
+}
+
+pub(super) fn effect_rows(record: &LedRecord, effect: Effect, rows: &mut Vec<PropRow>) {
+    for control in controls(effect) {
+        match control {
+            Slider(parameter, text, low, high) => rows.push(slider_row(
+                &format!("p{parameter}"),
+                &label(text),
+                i32::from(record.parameters[parameter]),
+                (low, high),
+            )),
+            Switch(mask, text) => {
+                rows.push(switch_row(
+                    &format!("flag{mask}"),
+                    &label(text),
+                    record.flag(mask),
+                ));
+            }
+            Fixed(index, text) => {
+                rows.push(colour_row(
+                    &format!("colour{index}"),
+                    &label(text),
+                    shown_colour(record.colours[index]),
+                ));
+            }
+            Colours => {
+                let Some((list, count)) = record.listed_colours() else {
+                    continue;
+                };
+                for place in 0..count {
+                    let index = list.first + place;
+                    rows.push(colour_row(
+                        &format!("colour{index}"),
+                        // i18n: one colour of a list an effect goes through; {0} counts from 1
+                        &trf("Colour {0}", &[&(place + 1)]),
+                        shown_colour(record.colours[index]),
+                    ));
+                    if count > 1 {
+                        rows.push(button_row(
+                            &format!("remove-colour{index}"),
+                            // i18n: a button below one colour of a list an effect goes through; {0} counts from 1
+                            &trf("Take Colour {0} Away", &[&(place + 1)]),
+                        ));
+                    }
+                }
+                if list.first + count < record.colours.len() {
+                    rows.push(button_row("add-colour", &tr("Add a Colour")));
+                }
+            }
+            Limits => {
+                let Some((limits, count)) = record.limit_count() else {
+                    continue;
+                };
+                let number = |key: &str, label: &str, parameter: usize| {
+                    number_row(
+                        key,
+                        label,
+                        f64::from(record.parameters[parameter]),
+                        1,
+                        0,
+                        (-f64::from(CURVE_LIMIT), f64::from(CURVE_LIMIT)),
+                    )
+                };
+                let fixed_ends = effect == Effect::ColourGradient;
+                if !fixed_ends {
+                    rows.push(number(
+                        &format!("p{}", limits.minimum),
+                        &tr("Lowest value shown"),
+                        limits.minimum,
+                    ));
+                }
+                for limit in 0..count {
+                    rows.push(number(
+                        &format!("p{}", limits.first + limit),
+                        // i18n: a limit between two parts of a bar; {0} counts from 1
+                        &trf("Limit {0}", &[&(limit + 1)]),
+                        limits.first + limit,
+                    ));
+                }
+                if !fixed_ends {
+                    rows.push(number(
+                        &format!("p{}", limits.maximum),
+                        &tr("Highest value shown"),
+                        limits.maximum,
+                    ));
+                }
+                for part in 0..=count {
+                    let index = limits.first_colour + part;
+                    if index >= record.colours.len() {
+                        break;
+                    }
+                    rows.push(colour_row(
+                        &format!("colour{index}"),
+                        // i18n: the colour of one part of a bar, between two limits; {0} counts from 1
+                        &trf("Colour of part {0}", &[&(part + 1)]),
+                        shown_colour(record.colours[index]),
+                    ));
+                }
+                if count < limits.most {
+                    rows.push(button_row("add-limit", &tr("Add a Limit")));
+                }
+                if count > 1 {
+                    rows.push(button_row("remove-limit", &tr("Take a Limit Away")));
+                }
+            }
+        }
+    }
+}
+
+pub(super) fn follow_rows(record: &LedRecord, effect: Effect, rows: &mut Vec<PropRow>) {
+    if i32::from(record.source) == LED_SOURCE_NONE {
+        return;
+    }
+    rows.push(slider_row(
+        "rising",
+        &tr("Attenuation of rising values"),
+        i32::from(record.rising),
+        (1, 100),
+    ));
+    rows.push(slider_row(
+        "falling",
+        &tr("Attenuation of falling values"),
+        i32::from(record.falling),
+        (1, 100),
+    ));
+    let span = (-f64::from(CURVE_LIMIT), f64::from(CURVE_LIMIT));
+    if let Some(label) = speed_flag_label(effect) {
+        let on = record.flag(FLAG_SPEED_BY_SOURCE);
+        rows.push(switch_row(
+            &format!("flag{FLAG_SPEED_BY_SOURCE}"),
+            label,
+            on,
+        ));
+        if on && effect != Effect::ColourSwitch {
+            rows.push(number_row(
+                "speed-from",
+                &tr("From the value"),
+                f64::from(record.speed.from),
+                1,
+                0,
+                span,
+            ));
+            rows.push(number_row(
+                "speed-at-from",
+                &tr("Speed there in %"),
+                f64::from(record.speed.at_from),
+                1,
+                0,
+                (0.0, 100.0),
+            ));
+            rows.push(number_row(
+                "speed-to",
+                &tr("To the value"),
+                f64::from(record.speed.to),
+                1,
+                0,
+                span,
+            ));
+            rows.push(number_row(
+                "speed-at-to",
+                &tr("Speed there in %"),
+                f64::from(record.speed.at_to),
+                1,
+                0,
+                (0.0, 100.0),
+            ));
+        }
+    }
+    let brightness_on = if effect == Effect::ColourSwitch {
+        record.flag(FLAG_SPEED_BY_SOURCE)
+    } else if has_brightness_flag(effect) {
+        let on = record.flag(FLAG_BRIGHTNESS_BY_SOURCE);
+        rows.push(switch_row(
+            &format!("flag{FLAG_BRIGHTNESS_BY_SOURCE}"),
+            &tr("Control the brightness by the data source"),
+            on,
+        ));
+        on
+    } else {
+        false
+    };
+    if brightness_on {
+        rows.push(number_row(
+            "brightness-from",
+            &tr("From the value"),
+            f64::from(record.brightness.from),
+            1,
+            0,
+            span,
+        ));
+        rows.push(number_row(
+            "brightness-at-from",
+            &tr("Brightness there in %"),
+            brightness_tenths(record.brightness.at_from),
+            10,
+            1,
+            (0.0, 100.0),
+        ));
+        rows.push(number_row(
+            "brightness-to",
+            &tr("To the value"),
+            f64::from(record.brightness.to),
+            1,
+            0,
+            span,
+        ));
+        rows.push(number_row(
+            "brightness-at-to",
+            &tr("Brightness there in %"),
+            brightness_tenths(record.brightness.at_to),
+            10,
+            1,
+            (0.0, 100.0),
+        ));
+    }
+}
+
+pub(super) fn effect_edits(
+    record: &LedRecord,
+    key: &str,
+    text: &str,
+) -> Option<Vec<(LedField, i32)>> {
+    let number = || text.trim().parse::<f64>().ok().map(|n| n.round() as i32);
+    if let Some(index) = key.strip_prefix("colour") {
+        let index = index.parse::<u8>().ok()?;
+        let original = *record.colours.get(usize::from(index))?;
+        let colour = Colour::parse(text)?;
+        if colour == shown_colour(original) {
+            return Some(Vec::new());
+        }
+        let hsv = Hsv::from_rgb(colour.red(), colour.green(), colour.blue());
+        return Some(vec![
+            (LedField::Hue(index), i32::from(hsv.hue)),
+            (LedField::Saturation(index), i32::from(hsv.saturation)),
+            (LedField::Value(index), i32::from(hsv.value)),
+        ]);
+    }
+    if let Some(bit) = key.strip_prefix("flag") {
+        let bit = bit.parse::<u16>().ok()?;
+        let flags = if text == "1" {
+            record.flags | bit
+        } else {
+            record.flags & !bit
+        };
+        return Some(vec![(LedField::Flags, i32::from(flags))]);
+    }
+    if key.starts_with("add-") || key.starts_with("remove-") {
+        let mut next = record.clone();
+        let changed = match key {
+            "add-colour" => next.add_colour(),
+            "add-limit" => next.add_limit(),
+            "remove-limit" => next.remove_limit(),
+            _ => next.remove_colour(key.strip_prefix("remove-colour")?.parse().ok()?),
+        };
+        return changed.then(|| next.fields());
+    }
+    let field = match key {
+        "rising" => LedField::Rising,
+        "falling" => LedField::Falling,
+        "speed-from" => LedField::SpeedFrom,
+        "speed-to" => LedField::SpeedTo,
+        "speed-at-from" => LedField::SpeedAtFrom,
+        "speed-at-to" => LedField::SpeedAtTo,
+        "brightness-from" => LedField::BrightnessFrom,
+        "brightness-to" => LedField::BrightnessTo,
+        "brightness-at-from" => LedField::BrightnessAtFrom,
+        "brightness-at-to" => LedField::BrightnessAtTo,
+        _ => LedField::Parameter(key.strip_prefix('p')?.parse().ok()?),
+    };
+    let (low, high) = field.range();
+    let value = match field {
+        LedField::BrightnessAtFrom | LedField::BrightnessAtTo => {
+            brightness_raw(f64::from(number()?) / 10.0)
+        }
+        LedField::SpeedAtFrom | LedField::SpeedAtTo => number()?.clamp(low, 100),
+        _ => number()?.clamp(low, high),
+    };
+    Some(vec![(field, value)])
 }
 
 impl Controller {
@@ -566,110 +674,7 @@ impl Controller {
                  send to the device. It stays on the device as it is.",
             )));
         }
-        for control in controls(effect) {
-            match control {
-                Slider(parameter, text, low, high) => rows.push(slider_row(
-                    &format!("p{parameter}"),
-                    &label(text),
-                    i32::from(record.parameters[parameter]),
-                    (low, high),
-                )),
-                Switch(mask, text) => {
-                    rows.push(switch_row(
-                        &format!("flag{mask}"),
-                        &label(text),
-                        record.flag(mask),
-                    ));
-                }
-                Fixed(index, text) => {
-                    rows.push(colour_row(
-                        &format!("colour{index}"),
-                        &label(text),
-                        shown_colour(record.colours[index]),
-                    ));
-                }
-                Colours => {
-                    let Some((list, count)) = record.listed_colours() else {
-                        continue;
-                    };
-                    for place in 0..count {
-                        let index = list.first + place;
-                        rows.push(colour_row(
-                            &format!("colour{index}"),
-                            // i18n: one colour of a list an effect goes through; {0} counts from 1
-                            &trf("Colour {0}", &[&(place + 1)]),
-                            shown_colour(record.colours[index]),
-                        ));
-                        if count > 1 {
-                            rows.push(button_row(
-                                &format!("remove-colour{index}"),
-                                // i18n: a button below one colour of a list an effect goes through; {0} counts from 1
-                                &trf("Take Colour {0} Away", &[&(place + 1)]),
-                            ));
-                        }
-                    }
-                    if list.first + count < record.colours.len() {
-                        rows.push(button_row("add-colour", &tr("Add a Colour")));
-                    }
-                }
-                Limits => {
-                    let Some((limits, count)) = record.limit_count() else {
-                        continue;
-                    };
-                    let number = |key: &str, label: &str, parameter: usize| {
-                        number_row(
-                            key,
-                            label,
-                            f64::from(record.parameters[parameter]),
-                            1,
-                            0,
-                            (-f64::from(CURVE_LIMIT), f64::from(CURVE_LIMIT)),
-                        )
-                    };
-                    let fixed_ends = effect == Effect::ColourGradient;
-                    if !fixed_ends {
-                        rows.push(number(
-                            &format!("p{}", limits.minimum),
-                            &tr("Lowest value shown"),
-                            limits.minimum,
-                        ));
-                    }
-                    for limit in 0..count {
-                        rows.push(number(
-                            &format!("p{}", limits.first + limit),
-                            // i18n: a limit between two parts of a bar; {0} counts from 1
-                            &trf("Limit {0}", &[&(limit + 1)]),
-                            limits.first + limit,
-                        ));
-                    }
-                    if !fixed_ends {
-                        rows.push(number(
-                            &format!("p{}", limits.maximum),
-                            &tr("Highest value shown"),
-                            limits.maximum,
-                        ));
-                    }
-                    for part in 0..=count {
-                        let index = limits.first_colour + part;
-                        if index >= record.colours.len() {
-                            break;
-                        }
-                        rows.push(colour_row(
-                            &format!("colour{index}"),
-                            // i18n: the colour of one part of a bar, between two limits; {0} counts from 1
-                            &trf("Colour of part {0}", &[&(part + 1)]),
-                            shown_colour(record.colours[index]),
-                        ));
-                    }
-                    if count < limits.most {
-                        rows.push(button_row("add-limit", &tr("Add a Limit")));
-                    }
-                    if count > 1 {
-                        rows.push(button_row("remove-limit", &tr("Take a Limit Away")));
-                    }
-                }
-            }
-        }
+        effect_rows(&record, effect, &mut rows);
         if !(effect.follows_sound() || effect.follows_screen()) {
             self.source_rows(&record, effect, &mut rows);
         }
@@ -688,111 +693,7 @@ impl Controller {
             &names,
             raws.iter().position(|raw| *raw == source).unwrap_or(0),
         ));
-        if source == LED_SOURCE_NONE {
-            return;
-        }
-        rows.push(slider_row(
-            "rising",
-            &tr("Attenuation of rising values"),
-            i32::from(record.rising),
-            (1, 100),
-        ));
-        rows.push(slider_row(
-            "falling",
-            &tr("Attenuation of falling values"),
-            i32::from(record.falling),
-            (1, 100),
-        ));
-        let span = (-f64::from(CURVE_LIMIT), f64::from(CURVE_LIMIT));
-        if let Some(label) = speed_flag_label(effect) {
-            let on = record.flag(FLAG_SPEED_BY_SOURCE);
-            rows.push(switch_row(
-                &format!("flag{FLAG_SPEED_BY_SOURCE}"),
-                label,
-                on,
-            ));
-            if on && effect != Effect::ColourSwitch {
-                rows.push(number_row(
-                    "speed-from",
-                    &tr("From the value"),
-                    f64::from(record.speed.from),
-                    1,
-                    0,
-                    span,
-                ));
-                rows.push(number_row(
-                    "speed-at-from",
-                    &tr("Speed there in %"),
-                    f64::from(record.speed.at_from),
-                    1,
-                    0,
-                    (0.0, 100.0),
-                ));
-                rows.push(number_row(
-                    "speed-to",
-                    &tr("To the value"),
-                    f64::from(record.speed.to),
-                    1,
-                    0,
-                    span,
-                ));
-                rows.push(number_row(
-                    "speed-at-to",
-                    &tr("Speed there in %"),
-                    f64::from(record.speed.at_to),
-                    1,
-                    0,
-                    (0.0, 100.0),
-                ));
-            }
-        }
-        let brightness_on = if effect == Effect::ColourSwitch {
-            record.flag(FLAG_SPEED_BY_SOURCE)
-        } else if has_brightness_flag(effect) {
-            let on = record.flag(FLAG_BRIGHTNESS_BY_SOURCE);
-            rows.push(switch_row(
-                &format!("flag{FLAG_BRIGHTNESS_BY_SOURCE}"),
-                &tr("Control the brightness by the data source"),
-                on,
-            ));
-            on
-        } else {
-            false
-        };
-        if brightness_on {
-            rows.push(number_row(
-                "brightness-from",
-                &tr("From the value"),
-                f64::from(record.brightness.from),
-                1,
-                0,
-                span,
-            ));
-            rows.push(number_row(
-                "brightness-at-from",
-                &tr("Brightness there in %"),
-                brightness_tenths(record.brightness.at_from),
-                10,
-                1,
-                (0.0, 100.0),
-            ));
-            rows.push(number_row(
-                "brightness-to",
-                &tr("To the value"),
-                f64::from(record.brightness.to),
-                1,
-                0,
-                span,
-            ));
-            rows.push(number_row(
-                "brightness-at-to",
-                &tr("Brightness there in %"),
-                brightness_tenths(record.brightness.at_to),
-                10,
-                1,
-                (0.0, 100.0),
-            ));
-        }
+        follow_rows(record, effect, rows);
     }
 
     pub(super) fn select_led(&mut self, controller: i32) {
@@ -953,21 +854,6 @@ impl Controller {
                 let count = count.clamp(1, STRIP_LEDS - i32::from(record.first_led));
                 self.change_settings(&[(led(LedField::LedCount), count)]);
             }
-            "add-colour" => {
-                if record.add_colour() {
-                    self.write_record(controller, &record);
-                }
-            }
-            "add-limit" => {
-                if record.add_limit() {
-                    self.write_record(controller, &record);
-                }
-            }
-            "remove-limit" => {
-                if record.remove_limit() {
-                    self.write_record(controller, &record);
-                }
-            }
             "source" => {
                 let Some(raw) = whole
                     .and_then(|place| usize::try_from(place).ok())
@@ -991,77 +877,16 @@ impl Controller {
                 record.brightness.to = to;
                 self.write_record(controller, &record);
             }
-            "brightness-at-from" | "brightness-at-to" => {
-                let Some(tenths) = number else { return };
-                let field = if key == "brightness-at-from" {
-                    LedField::BrightnessAtFrom
-                } else {
-                    LedField::BrightnessAtTo
-                };
-                self.change_settings(&[(led(field), brightness_raw(tenths / 10.0))]);
-            }
             _ => {
-                if let Some(index) = key
-                    .strip_prefix("remove-colour")
-                    .and_then(|index| index.parse::<usize>().ok())
-                {
-                    if record.remove_colour(index) {
-                        self.write_record(controller, &record);
-                    }
-                } else if let Some(index) = key
-                    .strip_prefix("colour")
-                    .and_then(|index| index.parse::<u8>().ok())
-                {
-                    let Some(colour) = Colour::parse(text) else {
-                        self.refresh_led_settings();
-                        return;
-                    };
-                    let colour = Hsv::from_rgb(colour.red(), colour.green(), colour.blue());
-                    self.change_settings(&[
-                        (led(LedField::Hue(index)), i32::from(colour.hue)),
-                        (
-                            led(LedField::Saturation(index)),
-                            i32::from(colour.saturation),
-                        ),
-                        (led(LedField::Value(index)), i32::from(colour.value)),
-                    ]);
-                } else if let Some(mask) = key
-                    .strip_prefix("flag")
-                    .and_then(|mask| mask.parse::<i32>().ok())
-                {
-                    let flags = if text == "1" {
-                        i32::from(record.flags) | mask
-                    } else {
-                        i32::from(record.flags) & !mask
-                    };
-                    self.change_settings(&[(led(LedField::Flags), flags)]);
-                } else if let Some(parameter) = key
-                    .strip_prefix('p')
-                    .and_then(|index| index.parse::<u8>().ok())
-                {
-                    let Some(value) = whole else { return };
-                    let value = value.clamp(i32::from(i16::MIN), i32::from(i16::MAX));
-                    self.change_settings(&[(led(LedField::Parameter(parameter)), value)]);
+                if let Some(changes) = effect_edits(&record, key, text) {
+                    let changes: Vec<_> = changes
+                        .into_iter()
+                        .map(|(field, value)| (led(field), value))
+                        .collect();
+                    self.change_settings(&changes);
                 } else {
-                    let field = match key {
-                        "rising" => LedField::Rising,
-                        "falling" => LedField::Falling,
-                        "speed-from" => LedField::SpeedFrom,
-                        "speed-to" => LedField::SpeedTo,
-                        "speed-at-from" => LedField::SpeedAtFrom,
-                        "speed-at-to" => LedField::SpeedAtTo,
-                        "brightness-from" => LedField::BrightnessFrom,
-                        "brightness-to" => LedField::BrightnessTo,
-                        _ => return,
-                    };
-                    let Some(value) = whole else { return };
-                    let (low, high) = field.range();
-                    let high = if matches!(field, LedField::SpeedAtFrom | LedField::SpeedAtTo) {
-                        100
-                    } else {
-                        high
-                    };
-                    self.change_settings(&[(led(field), value.clamp(low, high))]);
+                    self.refresh_led_settings();
+                    return;
                 }
             }
         }

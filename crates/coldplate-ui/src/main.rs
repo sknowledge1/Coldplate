@@ -280,6 +280,7 @@ enum StartPage {
     Help,
     Fans,
     Sensors,
+    #[value(help = "Set RGBpx on a high flow NEXT or QUADRO selected by --other, or on the OCTO")]
     Rgbpx,
     Alarms,
     Profiles,
