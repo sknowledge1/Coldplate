@@ -264,8 +264,9 @@ order of the switch bits. The ranges are those the Windows software offers.
 An alarm whose condition already holds is raised as soon as it is switched
 on (**reported**, *read*). The external temperature alarm, switched on
 without a sensor, was raised at once. While a reading is missing or past
-the limit, Coldplate asks for `--force` to switch on its alarm. The same
-goes for moving its limit, offset or water quality points.
+the limit, `coldplatectl` asks for `--force` to switch on its alarm. The
+same goes for moving its limit, offset or water quality points. The
+window refuses these changes. See [Alarms in the window](../user-guide.md#the-window).
 
 Signal output modes at `0x2A6` (all six **reported**, *read*; 1 from the
 factory):
@@ -283,7 +284,7 @@ factory):
 mode 5 is dangerous too. Modes 3 and 4 keep the output off outside alarms,
 so the power is cut at once. How such an add-on answers the pulses of
 modes 0 to 2 is **open**. The device cannot tell what is connected to the
-output. So Coldplate asks for `--force`, with a warning, for any change of
+output. So `coldplatectl` asks for `--force` for any change of
 the signal output. It does the same for any change of an alarm setting
 while the output is in mode 3, 4 or 5. Standby flags `0x01`, `0x02`, `0x04`
 and `0x10` count as alarm settings there.

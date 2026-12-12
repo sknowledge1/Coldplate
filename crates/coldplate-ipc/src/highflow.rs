@@ -1,3 +1,5 @@
+mod alarms;
+
 use std::collections::HashSet;
 
 use coldplate_proto::highflow::{Alarm, Problem, Setting, Settings};
@@ -6,11 +8,15 @@ use serde::{Deserialize, Serialize};
 use crate::i18n::tr;
 use crate::{SettingChange, hex};
 
+pub use alarms::{AlarmReview, AlarmSample, alarm_name, alarm_review, check_alarms, samples};
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Edit {
     pub read: u32,
     pub changes: Vec<SettingChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alarm_review: Option<AlarmReview>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,6 +24,8 @@ pub struct Snapshot {
     pub firmware: u16,
     pub settings: String,
     pub previous: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alarms: Option<[AlarmSample; 4]>,
 }
 
 impl Snapshot {
@@ -26,7 +34,13 @@ impl Snapshot {
             firmware,
             settings: hex::encode(settings.as_report()),
             previous: previous.map(|s| hex::encode(s.as_report())),
+            alarms: None,
         }
+    }
+
+    pub fn with_alarms(mut self, readings: [AlarmSample; 4]) -> Self {
+        self.alarms = Some(readings);
+        self
     }
 }
 
@@ -34,6 +48,7 @@ impl Snapshot {
 pub enum Section {
     Calibration,
     Display,
+    Alarms,
 }
 
 pub fn section(setting: Setting) -> Option<Section> {
@@ -59,6 +74,13 @@ pub fn section(setting: Setting) -> Option<Section> {
         | Setting::MenuLock
         | Setting::ChartSource(_)
         | Setting::ChartInterval(_) => Some(Section::Display),
+        Setting::Alarm(_)
+        | Setting::AlarmLimit(_)
+        | Setting::AlarmStartupDelay
+        | Setting::AlarmBuzzer
+        | Setting::AlarmBlinkLed
+        | Setting::AlarmStopSignal
+        | Setting::SignalOutput => Some(Section::Alarms),
         _ => None,
     }
 }
@@ -90,6 +112,11 @@ pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, S
         if area == Section::Display && !setting.accepts(before.get(setting)) {
             return Err(tr(
                 "This display setting has an unknown value. Coldplate will leave it unchanged.",
+            ));
+        }
+        if area == Section::Alarms && !setting.accepts(before.get(setting)) {
+            return Err(tr(
+                "This alarm setting has an unknown value. Coldplate will leave it unchanged.",
             ));
         }
         if !seen.insert(setting) {
@@ -131,6 +158,9 @@ pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, S
             _ => {}
         }
     }
+    if group == Some(Section::Alarms) {
+        alarms::check_limits(before, &after)?;
+    }
     if flow && after.get(Setting::Alarm(Alarm::Flow)) != 0 {
         return Err(tr(
             "The flow alarm is on. Coldplate cannot predict the flow after calibration or whether the alarm would trip.",
@@ -164,6 +194,114 @@ mod tests {
             name: name.into(),
             value,
         }
+    }
+
+    fn meter() -> Settings {
+        let mut bytes = original().as_report().to_vec();
+        bytes[10] = 1;
+        bytes[0x29a..0x2a7].copy_from_slice(&[
+            0x11, 0xa0, 0xff, 10, 0x01, 0xc2, 0x0f, 0xa0, 0x11, 0x94, 0x0b, 0xb8, 1,
+        ]);
+        seal_report(&mut bytes);
+        Settings::from_report(&bytes).unwrap()
+    }
+
+    fn alarm_edit(changes: Vec<SettingChange>) -> Edit {
+        Edit {
+            read: 1,
+            alarm_review: Some(AlarmReview::OutputChecked),
+            changes,
+        }
+    }
+
+    fn readings() -> [AlarmSample; 4] {
+        [1245, 2820, 3100, 8549].map(|value| AlarmSample {
+            value: Some(value),
+            reported: false,
+        })
+    }
+
+    #[test]
+    fn alarm_write_and_undo_preserve_unrelated_bits_and_require_the_right_review() {
+        let before = meter();
+        let mut edit = alarm_edit(vec![
+            change("alarm.flow", 1),
+            change("alarm.internal", 1),
+            change("alarm.external", 1),
+            change("alarm.water-quality", 1),
+            change("alarm.flow.limit", 500),
+            change("alarm.internal.limit", 5000),
+            change("alarm.external.limit", 5200),
+            change("alarm.water-quality.limit", 2500),
+            change("alarm.buzzer", 1),
+            change("alarm.blink-led", 1),
+            change("alarm.stop-signal", 1),
+            change("alarm.startup-delay", 100),
+            change("alarm.signal-output", 5),
+        ]);
+        let sample = readings();
+        assert!(edit.approved(&before, Some(&sample)).is_err());
+        edit.alarm_review = Some(AlarmReview::SignalDisconnected);
+        let after = edit.approved(&before, Some(&sample)).unwrap();
+        let mut bytes = before.as_report().to_vec();
+        bytes[0x29a..0x2a7].copy_from_slice(&[
+            0xf1, 0xaf, 0xff, 100, 0x01, 0xf4, 0x13, 0x88, 0x14, 0x50, 0x09, 0xc4, 5,
+        ]);
+        seal_report(&mut bytes);
+        assert_eq!(bytes, after.as_report());
+        let mut undo = alarm_edit(changes(&after, &before));
+        assert!(undo.approved(&after, Some(&sample)).is_err());
+        undo.alarm_review = edit.alarm_review;
+        assert_eq!(undo.approved(&after, Some(&sample)).unwrap(), before);
+    }
+
+    #[test]
+    fn alarm_changes_need_a_reading_on_the_safe_side_and_allow_switching_off() {
+        let before = meter();
+        for (i, alarm) in Alarm::ALL.into_iter().enumerate() {
+            let key = Setting::Alarm(alarm).to_string();
+            let mut sample = readings();
+            let mut edit = alarm_edit(vec![change(&key, 1)]);
+            assert!(edit.approved(&before, None).is_err());
+            edit.alarm_review = None;
+            assert!(edit.approved(&before, Some(&sample)).is_err());
+            edit.alarm_review = Some(AlarmReview::OutputChecked);
+            let limit = before.get(Setting::AlarmLimit(alarm));
+            sample[i].value = Some(limit);
+            let on = edit.approved(&before, Some(&sample)).unwrap();
+            sample[i].value = Some(limit + if alarm.fires_below() { -1 } else { 1 });
+            assert!(check_alarms(&before, &on, &sample).is_err());
+            sample[i].value = None;
+            assert!(edit.approved(&before, Some(&sample)).is_err());
+            let action = alarm_edit(vec![change("alarm.buzzer", 1)]);
+            assert!(action.approved(&on, Some(&sample)).is_err());
+            let off = alarm_edit(vec![change(&key, 0)]);
+            assert_eq!(off.approved(&on, Some(&sample)).unwrap(), before);
+        }
+    }
+
+    #[test]
+    fn alarms_reject_unknown_modes_mixed_edits_and_out_of_range_limits() {
+        let before = meter();
+        for changes in [
+            vec![change("alarm.internal.limit", 499)],
+            vec![change("alarm.water-quality.limit", 10001)],
+            vec![change("alarm.external.limit", 10001)],
+            vec![change("alarm.flow.limit", 10001)],
+            vec![change("alarm.startup-delay", 4)],
+            vec![change("alarm.startup-delay", 101)],
+            vec![change("alarm.signal-output", 6)],
+            vec![change("alarm.buzzer", 1), change("display.rotate", 1)],
+        ] {
+            assert!(apply(&before, &changes).is_err());
+        }
+        let mut bytes = before.as_report().to_vec();
+        bytes[0x2a6] = 9;
+        seal_report(&mut bytes);
+        let unknown = Settings::from_report(&bytes).unwrap();
+        assert!(apply(&unknown, &[change("alarm.buzzer", 1)]).is_err());
+        assert!(apply(&unknown, &[change("display.rotate", 1)]).is_ok());
+        assert!(apply(&unknown, &[change("sensor.internal.offset", 25)]).is_ok());
     }
 
     #[test]
@@ -270,7 +408,10 @@ mod tests {
         for edits in [
             vec![],
             vec![change("flow.coolant", 0)],
-            vec![change("alarm.flow", 1)],
+            vec![
+                change("alarm.flow", 1),
+                change("sensor.internal.offset", 10),
+            ],
             vec![change("flow.connector", 2)],
             vec![change("flow.point2.rate", 200)],
             vec![change("sensor.internal.offset", -1501)],

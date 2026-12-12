@@ -76,8 +76,64 @@ component MeterPages inherits VerticalLayout {
     }
 }
 
+component MeterLimits inherits VerticalLayout {
+    in property <bool> enabled;
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 6px;
+        Label { horizontal-stretch: 1; text: @tr("Alarm"); font-weight: 600; }
+        Label { width: 94px; text: @tr("Last reading"); font-weight: 600; }
+        Label { width: 54px; text: @tr("Trigger"); font-weight: 600; }
+        Label { width: 134px; text: @tr("Limit"); font-weight: 600; }
+        Label { width: 75px; text: @tr("Alarm flag"); font-weight: 600; }
+    }
+    for row in App.flow-setup.alarms: HorizontalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            Toggle {
+                text: row.enabled.label;
+                on: row.enabled.on;
+                enabled: root.enabled;
+                toggled(on) => { App.edit-flow(row.enabled.key, on ? "1" : "0"); }
+            }
+        }
+        Label { width: 94px; text: row.reading; }
+        Label { width: 54px; text: row.trigger; }
+        HorizontalLayout {
+            width: 134px;
+            spacing: 5px;
+            if row.limit.kind == 1: NumberField {
+                width: 102px;
+                label: row.limit.label;
+                enabled: root.enabled;
+                scope: App.flow-setup.session;
+                value: row.limit.number;
+                scale: row.limit.scale;
+                decimals: row.limit.decimals;
+                minimum: row.limit.minimum;
+                maximum: row.limit.maximum;
+                refuse-outside: true;
+                edited(raw) => { App.edit-flow(row.limit.key, "\{raw}"); }
+            }
+            Label { text: row.limit.kind == 1 ? row.unit : row.limit.label; }
+        }
+        Label {
+            width: 75px;
+            text: row.reported ? @tr("Reported") : "—";
+            color: row.reported ? Theme.warning : Theme.text-dim;
+        }
+    }
+    Label {
+        text: @tr("Read Again refreshes these readings and flags. A flag may refer to an earlier alarm.");
+        color: Theme.text-dim;
+    }
+}
+
 component Confirmation inherits VerticalLayout {
     in property <bool> display;
+    in property <bool> alarms;
     property <bool> checked;
     callback back();
     spacing: 8px;
@@ -85,7 +141,7 @@ component Confirmation inherits VerticalLayout {
         text: App.demo ? @tr("Only this simulated meter will change.") :
             @tr("Writing to a high flow NEXT has not yet been tested on real hardware. Coldplate keeps a copy before writing. Stop other programs that change this meter first.");
     }
-    if !root.display: Label {
+    if !root.display && !root.alarms: Label {
         color: Theme.warning;
         text: @tr("Changing a reading can trigger an alarm or change a fan or pump speed. Check every controller and rule that uses it.");
     }
@@ -94,7 +150,10 @@ component Confirmation inherits VerticalLayout {
         text: @tr("This restricts the controls on the meter. You can enable the keys and unlock the menu here over USB.");
     }
     if !root.display: Toggle {
-        text: @tr("I have checked the alarms and affected outputs");
+        text: !root.alarms ? @tr("I have checked the alarms and affected outputs") :
+            App.demo ? @tr("I have reviewed the simulated alarm actions") :
+            App.flow-setup.disconnect-signal ? @tr("I have disconnected the meter’s signal cable") :
+            @tr("I have checked that nothing depends on the meter’s signal output");
         on: root.checked;
         toggled(on) => { root.checked = on; }
     }
@@ -107,7 +166,7 @@ component Confirmation inherits VerticalLayout {
         }
         Button {
             text: @tr("Apply and Save");
-            enabled: root.display ? App.can-edit-flow-display : root.checked;
+            enabled: root.display ? App.can-edit-flow-display : root.checked && (!root.alarms || App.can-edit-flow-alarms);
             clicked => { App.apply-flow(); }
         }
     }
@@ -120,12 +179,14 @@ export component HighFlowSetup inherits VerticalLayout {
     property <bool> reviewing: root.approved != "" && root.approved == root.setup.changes && root.setup.session == root.session;
     property <bool> dirty: root.setup.changes != "";
     property <bool> display: App.other-view == DeviceView.display;
-    property <bool> editable: !root.reviewing && (!root.display || App.can-edit-flow-display);
+    property <bool> alarms: App.other-view == DeviceView.alarms;
+    property <bool> editable: !root.reviewing && (!root.display || App.can-edit-flow-display) && (!root.alarms || (App.can-edit-flow-alarms && root.setup.signal-known));
     changed display => { root.approved = ""; }
+    changed alarms => { root.approved = ""; }
     spacing: Theme.panel-gap;
 
     Panel {
-        title: root.display ? @tr("Meter Display") : @tr("Sensor Calibration");
+        title: root.display ? @tr("Meter Display") : root.alarms ? @tr("Alarm Limits") : @tr("Sensor Calibration");
         if root.setup.device != "": Label { text: root.setup.device; font-weight: 600; }
         HorizontalLayout {
             spacing: 10px;
@@ -134,9 +195,12 @@ export component HighFlowSetup inherits VerticalLayout {
                 text: root.setup.saving ? @tr("Checking the high flow NEXT, writing and saving…") :
                     root.setup.reading ? @tr("Reading the high flow NEXT settings…") :
                     !root.dirty && root.setup.problem != "" ? root.setup.problem :
+                    root.alarms && !App.can-edit-flow-alarms ? @tr("Update the Coldplate service to check readings and change alarms on this high flow NEXT.") :
                     root.display && !App.can-edit-flow-display ? @tr("Update the Coldplate service to change the display of this high flow NEXT.") :
                     !App.can-calibrate-flow ? @tr("Update the Coldplate service to calibrate this high flow NEXT.") :
                     root.dirty ? @tr("Preview only. Leaving this page discards unapplied changes.") :
+                    root.alarms && root.setup.saved ? @tr("Settings read back. Save sent. Check the alarm limits and signal output.") :
+                    root.alarms ? @tr("The meter checks these limits even when Coldplate is closed. Check the signal output before changing alarms.") :
                     root.display && root.setup.saved ? @tr("Settings read back. Save sent. Check the display on the meter.") :
                     root.display ? @tr("These settings affect the meter’s screen. Coldplate keeps its own units.") :
                     root.setup.saved ? @tr("Settings read back. Save sent. Check the live readings and fan outputs.") :
@@ -152,7 +216,8 @@ export component HighFlowSetup inherits VerticalLayout {
                 clicked => { App.read-flow(); }
             }
         }
-        if root.setup.fields.length > 0: PropList {
+        if root.alarms && root.setup.alarms.length > 0: MeterLimits { enabled: root.editable; }
+        if !root.alarms && root.setup.fields.length > 0: PropList {
             height: self.needed;
             label-width: 290px;
             scope: root.setup.session;
@@ -161,10 +226,30 @@ export component HighFlowSetup inherits VerticalLayout {
             set(key, raw) => { App.edit-flow(key, raw); }
         }
     }
+    if root.alarms && root.setup.alarms.length > 0: Panel {
+        title: @tr("Alarm Actions and Signal Output");
+        Label {
+            text: @tr("The meter ignores alarms during the startup delay. The same actions apply to all four alarms.");
+            color: Theme.text-dim;
+        }
+        PropList {
+            height: self.needed;
+            label-width: 250px;
+            scope: root.setup.session;
+            enabled: root.editable;
+            settings: root.setup.fields;
+            set(key, raw) => { App.edit-flow(key, raw); }
+        }
+        Label { text: root.setup.signal-note; }
+        if root.setup.signal-warning != "" && !root.dirty: Label {
+            text: root.setup.signal-warning;
+            color: Theme.warning;
+        }
+    }
     if root.display && root.setup.pages.length > 0: MeterPages {
         enabled: root.editable;
     }
-    if !root.display && root.setup.points.length > 0: Panel {
+    if !root.display && !root.alarms && root.setup.points.length > 0: Panel {
         title: @tr("Flow Calibration");
         Label {
             text: @tr("Enter ten increasing flow rates. Corrections use the same scale as coldplatectl, from −50 to +50. The unit has not been confirmed.");
@@ -216,9 +301,15 @@ export component HighFlowSetup inherits VerticalLayout {
         title: root.reviewing ? @tr("Confirm Changes") : @tr("Pending Changes");
         Label { text: root.setup.device; font-weight: 600; }
         Label { text: root.setup.changes; }
+        if root.setup.signal-warning != "": Label { color: Theme.warning; text: root.setup.signal-warning; }
+        if root.setup.flow-in-standby: Label {
+            color: Theme.warning;
+            text: @tr("The meter may still check flow when the computer is off. A stopped pump can then trigger the flow alarm.");
+        }
         if root.setup.problem != "": Label { color: Theme.warning; text: root.setup.problem; }
         if root.reviewing: Confirmation {
             display: root.display;
+            alarms: root.alarms;
             back => { root.approved = ""; }
         }
         if !root.reviewing: HorizontalLayout {

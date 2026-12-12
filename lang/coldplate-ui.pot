@@ -370,6 +370,10 @@ msgstr ""
 msgid "About This Installation"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "Above"
+msgstr ""
+
 #. what a press of a button does to a value: it becomes the button's number
 #: crates/coldplate-ipc/src/play.rs
 msgid "Absolute"
@@ -599,7 +603,16 @@ msgstr ""
 
 #. the name of a sound
 #: crates/coldplate-ui/src/controller/play.rs
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "Alarm"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Alarm Actions and Signal Output"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Alarm Limits"
 msgstr ""
 
 #: crates/coldplate-ui/ui/alarms-page.slint
@@ -608,6 +621,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Alarm Settings"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Alarm flag"
 msgstr ""
 
 #. a value of the device: 0, 1 after an alarm, 2 during one
@@ -743,6 +760,10 @@ msgstr ""
 #. the title of a notification
 #: crates/coldplate-engine/src/session/alarms.rs
 msgid "An alarm needs attention"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "An alarm presses the computer’s power button for one second. This may shut it down or suspend it."
 msgstr ""
 
 #. a line of the event log; aquabus is the name of a connection between devices
@@ -1082,6 +1103,7 @@ msgid "Beep (system)"
 msgstr ""
 
 #. where the statistics of a value element are written
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Below"
 msgstr ""
@@ -1851,6 +1873,11 @@ msgstr ""
 msgid "Coldplate cannot send the sound or the screen this effect follows, so it does not set it up."
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow/alarms.rs
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "Coldplate cannot tell what this signal output does. Alarm changes are unavailable."
+msgstr ""
+
 #: crates/coldplate-ipc/src/state.rs
 msgid "Coldplate cannot use its service state. Restore a good copy or reset the state. Settings writes, automatic profile restoration and guarded shutdowns are on hold. Sensor feeds continue."
 msgstr ""
@@ -2364,6 +2391,7 @@ msgstr ""
 msgid "Coolant Temperature"
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Coolant temperature"
 msgstr ""
@@ -3267,6 +3295,7 @@ msgstr ""
 msgid "External Temperature"
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "External temperature"
 msgstr ""
@@ -3420,6 +3449,14 @@ msgstr ""
 #. coldplatectl, before it writes to a device; {0} is a list of programs such as "fan2go (pid 812)"
 #: crates/coldplatectl/src/main.rs
 msgid "Fan programs running: {0}."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "Fan speed from flow"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "Fan speed signal"
 msgstr ""
 
 #. what a fan output is called while it has no name
@@ -3618,6 +3655,10 @@ msgstr ""
 msgid "Flame"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "Flash the internal LED red"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Flashes with the sound of the computer."
 msgstr ""
@@ -3627,6 +3668,7 @@ msgstr ""
 msgid "Flat"
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/demo.rs
@@ -3672,6 +3714,10 @@ msgstr ""
 #. the flow the computer last sent to the LEAKSHIELD
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Flow received"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "Flow signal"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
@@ -4247,7 +4293,19 @@ msgid "I have checked every affected output"
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
+msgid "I have checked that nothing depends on the meter’s signal output"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "I have checked the alarms and affected outputs"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "I have disconnected the meter’s signal cable"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "I have reviewed the simulated alarm actions"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -4784,6 +4842,10 @@ msgstr ""
 msgid "Last heard"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Last reading"
+msgstr ""
+
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Last reading for {0} was {1} {2}."
 msgstr ""
@@ -4818,6 +4880,10 @@ msgstr ""
 #. {0} is the name of a sensor, a fan output or the flow meter
 #: crates/coldplate-ipc/src/lib.rs
 msgid "Leave the alarm for {0} off? You may miss a cooling failure. The next save will keep it off."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "Leaving this mode could cut power immediately. Disconnect the signal cable before changing modes."
 msgstr ""
 
 #. the left and the right channel of the sound
@@ -4888,6 +4954,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Lighting"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Limit"
 msgstr ""
 
 #. a limit between two parts of a bar; {0} counts from 1
@@ -5665,6 +5735,7 @@ msgstr ""
 msgid "No output action has shut the computer down or restarted it yet."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "No reading"
@@ -5958,6 +6029,7 @@ msgstr ""
 msgid "October"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
@@ -5967,6 +6039,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Off delay"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "Off during alarm"
 msgstr ""
 
 #. the input at which a hysteresis block turns 0 again
@@ -5991,6 +6067,7 @@ msgid "Offsets change the temperature readings. Conductivity sets the two ends o
 msgstr ""
 
 #. the label of the days of the week a condition holds on: "On: Mon Tue Wed"
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -6024,6 +6101,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "On delay"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "On during alarm"
 msgstr ""
 
 #. the input at which a hysteresis block turns 1
@@ -6112,10 +6193,6 @@ msgstr ""
 #. opens Coldplate's page on GitHub in the web browser
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Open Project Page"
-msgstr ""
-
-#: crates/coldplate-ui/ui/app-pages.slint
-msgid "Open Sensors to calibrate this high flow NEXT. Use Display to set its pages, units and charts."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -6622,6 +6699,10 @@ msgstr ""
 msgid "Power Limits"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "Power button"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
 msgid "Power consumption"
@@ -6990,6 +7071,10 @@ msgstr ""
 msgid "Read Again"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Read Again refreshes these readings and flags. A flag may refer to an earlier alarm."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Read again after changes elsewhere. A backup contains the last settings read and the device serial number."
 msgstr ""
@@ -7000,6 +7085,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/demo/controller.rs
 msgid "Read the QUADRO settings again before applying a change."
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow/alarms.rs
+msgid "Read the high flow NEXT again to check its alarms."
 msgstr ""
 
 #. a line of the event log; {0} says what went wrong
@@ -7203,6 +7292,10 @@ msgstr ""
 msgid "Report 0x06 was refused too"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Reported"
+msgstr ""
+
 #: crates/coldplate-ui/src/demo.rs
 msgid "Reservoir Filled"
 msgstr ""
@@ -7323,6 +7416,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Review the Alarm"
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow/alarms.rs
+msgid "Review the alarm actions and confirm the signal output before applying this change."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -7754,6 +7851,10 @@ msgid "Settings bytes 0x03 to 0x06: {0}. Most likely the time of the last save f
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
+msgid "Settings read back. Save sent. Check the alarm limits and signal output."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "Settings read back. Save sent. Check the display on the meter."
 msgstr ""
 
@@ -7915,6 +8016,10 @@ msgstr ""
 msgid "Signal Output"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "Signal output"
+msgstr ""
+
 #. a kind of block: the sine of an angle
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Sine"
@@ -8019,6 +8124,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/audio.rs
 msgid "Sound source (empty: what the default output plays)"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "Sound the buzzer"
 msgstr ""
 
 #. where the offsets and the scale of a fan's override come from
@@ -8164,6 +8273,10 @@ msgstr ""
 msgid "Starts at (°)"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "Startup delay (s)"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -8216,6 +8329,14 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Stop Sending"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "Stop the speed or flow signal"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "Stopping the signal can make a mainboard report a stopped fan. Disconnect the signal cable before applying changes."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -9318,6 +9439,30 @@ msgstr ""
 msgid "The message is published as one line of JSON: {\"Id\":…,\"Topic\":…,\"Title\":…,\"Message\":…,\"Data\":[…]}, with the title of the action as Id and Title, and in Data each data source with its Name, Id, Unit and Value; a value that cannot be read is \"NaN\"."
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "The meter checks these limits even when Coldplate is closed. Check the signal output before changing alarms."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "The meter ignores alarms during the startup delay. The same actions apply to all four alarms."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "The meter may still check flow when the computer is off. A stopped pump can then trigger the flow alarm."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "The meter sends a fan speed signal of 1000 rpm per 100 l/h."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "The meter sends a fan speed signal."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "The meter sends a flow sensor signal."
+msgstr ""
+
 #. coldplatectl quadro set; follows "Warning: fan … still runs at … %"; aquabus is the name of a connection between devices
 #: crates/coldplatectl/src/quadro.rs
 msgid "The minimum or maximum power may hold it there, start boost may keep a fan without a speed signal at 100 %, an aquaero connected by aquabus may be in control, or another fan program may have set it back."
@@ -9363,6 +9508,7 @@ msgid "The names were sent to the OCTO but could not be checked. Read them again
 msgstr ""
 
 #: crates/coldplate-engine/src/highflow.rs
+#: crates/coldplate-ui/src/demo/highflow.rs
 msgid "The new calibration could trigger an alarm or the reading is missing. Nothing was written."
 msgstr ""
 
@@ -9382,6 +9528,14 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The output block belongs to the graph; delete the sensor or the action instead."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "The output switches off during an alarm. A connected power switch can cut power to the computer."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "The output switches on during an alarm. Check what the connected equipment will do."
 msgstr ""
 
 #. where a value is used, in a line of the event log; {0} is the name of an overview page
@@ -9675,6 +9829,10 @@ msgid_plural "The signal output would switch on at once: {n} alarms are raised n
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "The signal will change. Disconnect the signal cable before applying changes. Check the receiving device before reconnecting."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "The sine of A; A is an angle in radians."
 msgstr ""
@@ -9777,6 +9935,10 @@ msgstr ""
 #. the event log of what went wrong in Coldplate's window
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The window"
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow/alarms.rs
+msgid "The {0} limit is outside the range Coldplate knows."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -10023,6 +10185,10 @@ msgstr ""
 msgid "This RGBpx effect or source cannot be edited."
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow.rs
+msgid "This alarm setting has an unknown value. Coldplate will leave it unchanged."
+msgstr ""
+
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "This backup belongs to another QUADRO. Select that controller and try again."
 msgstr ""
@@ -10145,6 +10311,10 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "This minimum is below {0} %. At low powers it depends on the fan or pump what happens: some stop, others run at full power. A power is a PWM duty, not a pump speed."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "This output can control power. Disconnect the signal cable before applying changes. Check the wiring and mode before reconnecting."
 msgstr ""
 
 #. on the page of a fan output with a power preset of 0 %, or one that follows a fan that can get 0 %
@@ -10518,6 +10688,7 @@ msgstr ""
 
 #. a kind of block: it gives 1 for a second when its input rises
 #: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "Trigger"
 msgstr ""
 
@@ -10580,6 +10751,10 @@ msgstr ""
 msgid "USB ID"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "Unavailable"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
 msgid "Unavailable · {0}"
 msgstr ""
@@ -10630,6 +10805,7 @@ msgid "Unknown mode {}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow.rs
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Unknown value {0}"
 msgstr ""
@@ -10683,6 +10859,10 @@ msgstr ""
 msgid "Update the Coldplate service to change the settings of this high flow NEXT."
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Update the Coldplate service to check readings and change alarms on this high flow NEXT."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Update the Coldplate service to edit settings."
 msgstr ""
@@ -10716,6 +10896,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/alarms-page.slint
 msgid "Upper limit"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Use Sensors to calibrate this meter, Alarms to set limits and actions, and Display to choose pages, units and charts."
 msgstr ""
 
 #. a button: use on this computer the settings last used on another one
@@ -11023,6 +11207,7 @@ msgstr ""
 msgid "Water minus room already exists. Edit it in Virtual Sensors."
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Water quality"
 msgstr ""
@@ -12351,6 +12536,10 @@ msgstr ""
 msgid "{0} PM"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "{0} alarm"
+msgstr ""
+
 #. error printed by coldplatectl; {0} is a name slot such as flow or led1, {1} the name asked for in quotes, {2} the reason
 #: crates/coldplatectl/src/highflow.rs
 #: crates/coldplatectl/src/main.rs
@@ -12442,6 +12631,10 @@ msgstr ""
 msgid "{0} has no current value."
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow/alarms.rs
+msgid "{0} has no reading. This change could trigger an alarm immediately."
+msgstr ""
+
 #. error; {0} is an output's name such as output2
 #: crates/coldplatectl/src/aquaero.rs
 msgid "{0} is given more than once"
@@ -12511,6 +12704,10 @@ msgstr ""
 msgid "{0} is taken for a pump. Its speed alarm would be off for up to 5 seconds."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "{0} limit"
+msgstr ""
+
 #. how long the statistics look back; m is short for minutes
 #: crates/coldplate-ui/src/pages/render.rs
 msgid "{0} m"
@@ -12532,6 +12729,7 @@ msgid "{0} power consumption"
 msgstr ""
 
 #. how long the statistics look back; s is short for seconds
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/pages/render.rs
 msgid "{0} s"
@@ -12572,10 +12770,22 @@ msgstr ""
 msgid "{0} would switch from PWM to DC. A pump or fan that needs a PWM signal can stop in DC mode. If nothing on it needs PWM, repeat with --force"
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow/alarms.rs
+msgid "{0} would trigger an alarm immediately. The reading is {1} {2} and the limit is {3} {2}."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "{0} {1}"
+msgstr ""
+
 #. a day with its time of day where room is short, as in "Nov 25 15:04":
 #. {0} is the month, shortened, {1} the day of the month, {2} the time of day
 #: crates/coldplate-ui/src/logchart.rs
 msgid "{0} {1} {2}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/alarms.rs
+msgid "{0} · Unknown value {1}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
