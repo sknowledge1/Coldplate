@@ -69,13 +69,16 @@ Everything else: the [user guide](docs/user-guide.md).
 |---|---|
 | **OCTO** | Fan and pump control, in the window and from the command line |
 | QUADRO | An overview page, live readings, fan control, software sensors, calibration, RGBpx single colours and colour switches, channel names and settings backups for each QUADRO in the window. Writes still need a hardware test. |
-| high flow NEXT, farbwerk 360 | Settings from the command line, built from [other projects' work](CREDITS.md) |
-| D5 NEXT | Readings and settings from the command line, only read |
+| high flow NEXT, farbwerk 360 | Live sensors in the window. Settings from the command line, built from [other projects' work](CREDITS.md) |
+| D5 NEXT | Live sensors in the window. Readings and settings from the command line, only read |
 | aquaero 5 and 6 | PWM or DC per output from the command line; its direct speed command changed no output on firmware 2104. Its own temperatures, flows and fans show in the window. |
-| LEAKSHIELD | Readings, and a pump speed and flow fed to it, from the command line |
-| aquaero 4.00, aquastream ULTIMATE and XT, farbwerk, high flow USB and mps, poweradjust 3, VISION | Recognised |
+| LEAKSHIELD | Live sensors in the window. Readings, and a pump speed and flow fed to it, from the command line |
+| aquastream ULTIMATE and XT, farbwerk, high flow USB and mps, poweradjust 3 | Live sensors in the window when the Linux driver supplies them |
+| aquaero 4.00, VISION | Recognised |
 
-Whatever the Linux kernel reads from these devices can be shown and logged.
+Expand a device and choose **Sensors**. Outside OCTO, QUADRO and aquaero,
+these readings come from the Linux driver. They can also be shown on
+overview pages and logged.
 Feature parity with the Windows software, and testing on real hardware,
 for each device: [TESTED.md](TESTED.md). Not built yet:
 [the user guide](docs/user-guide.md#not-there-yet).

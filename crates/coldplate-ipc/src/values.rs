@@ -345,13 +345,23 @@ pub fn host_text(hundredths: Option<i64>, unit: Unit) -> String {
     format!("{number} {}", unit.symbol()).trim_end().to_string()
 }
 
+fn measured_symbol(id: &str, unit: Unit) -> &'static str {
+    if unit == Unit::Rational && id.starts_with("hwmon/") && id.contains("/conductivity") {
+        "µS/cm"
+    } else {
+        unit.symbol()
+    }
+}
+
 pub fn measured_text(hundredths: Option<i64>, id: &str, unit: Unit) -> String {
     let decimals = measured_decimals(id, unit);
     let number = match hundredths {
         Some(value) => format!("{:.decimals$}", value as f64 / 100.0),
         None => NO_VALUE.to_string(),
     };
-    format!("{number} {}", unit.symbol()).trim_end().to_string()
+    format!("{number} {}", measured_symbol(id, unit))
+        .trim_end()
+        .to_string()
 }
 
 pub fn catalogue(
@@ -397,7 +407,7 @@ pub fn catalogue(
             path,
             name: sensor.name.clone(),
             title,
-            unit: sensor.unit.symbol(),
+            unit: measured_symbol(&sensor.id, sensor.unit),
             decimals,
             scale,
         });

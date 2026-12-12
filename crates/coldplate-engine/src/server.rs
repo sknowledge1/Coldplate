@@ -680,6 +680,57 @@ pub fn host_sensor_infos(host: &[HostSensor]) -> Vec<HostSensorInfo> {
         .collect()
 }
 
+fn linux_sensors(
+    found: &hidraw::Found,
+    nodes: &[hidraw::Found],
+    host: &[HostSensor],
+) -> (bool, Option<coldplate_ipc::LinuxSensors>) {
+    let mut kernel_driver = false;
+    let mut chips = std::collections::BTreeSet::new();
+    let mut ambiguous = false;
+    for node in nodes
+        .iter()
+        .filter(|node| node.product_id == found.product_id)
+    {
+        if node.hid != found.hid
+            && (found.usb_device().is_empty() || node.usb_device() != found.usb_device())
+        {
+            ambiguous |= !found.serial.is_empty() && node.serial == found.serial;
+            continue;
+        }
+        kernel_driver |= node.driver == "aquacomputer_d5next";
+        chips.extend(host.iter().filter_map(|sensor| sensor.chip_on(&node.hid)));
+    }
+    let page = match found.product_id {
+        USB_PRODUCT_ID
+        | coldplate_proto::aquaero::USB_PRODUCT_ID
+        | coldplate_proto::quadro::USB_PRODUCT_ID => false,
+        0xf003
+        | 0xf00a
+        | 0xf00b
+        | coldplate_proto::d5next::USB_PRODUCT_ID
+        | coldplate_proto::farbwerk360::USB_PRODUCT_ID
+        | coldplate_proto::highflow::USB_PRODUCT_ID
+        | coldplate_proto::leakshield::USB_PRODUCT_ID
+        | 0xf0b6
+        | 0xf0bd => true,
+        _ => kernel_driver || !chips.is_empty(),
+    };
+    let sensors = page.then(|| {
+        let chip = match chips.first() {
+            Some(chip) if chips.len() == 1 && !ambiguous => (*chip).to_owned(),
+            _ => String::new(),
+        };
+        let port = if found.serial.is_empty() {
+            found.usb_device().to_owned()
+        } else {
+            String::new()
+        };
+        coldplate_ipc::LinuxSensors { chip, port }
+    });
+    (kernel_driver, sensors)
+}
+
 impl Service {
     pub fn new(session: Session, host: Vec<HostSensor>, stop: Arc<AtomicBool>) -> Self {
         let now = Instant::now();
@@ -1457,6 +1508,7 @@ impl Service {
             let events = self.session.set_hardware(found);
             self.hub.broadcast(&events);
         }
+        self.tell_seen();
     }
 
     fn list_aquaero(&mut self) {
@@ -1476,10 +1528,11 @@ impl Service {
             self.tell_hardware();
         }
         self.aquaero_shown = self.aquaero.key(monitor.aquaero);
-        let devices = hidraw::devices(nodes)
+        let devices = hidraw::devices(nodes.clone())
             .into_iter()
             .map(|found| {
                 let known = devices::lookup(found.product_id);
+                let (kernel_driver, hwmon) = linux_sensors(&found, &nodes, &self.host);
                 let reading = match found.product_id {
                     coldplate_proto::aquaero::USB_PRODUCT_ID => {
                         self.aquaero.state(&found.serial, monitor.aquaero).text()
@@ -1505,7 +1558,8 @@ impl Service {
                     kind: known.map_or_else(String::new, |known| tr(known.kind)),
                     serial: found.serial,
                     supported: known.is_some_and(|known| known.support == devices::Support::Full),
-                    kernel_driver: found.driver == "aquacomputer_d5next",
+                    kernel_driver,
+                    hwmon,
                     unreachable: found.node.is_none(),
                     reading,
                 }

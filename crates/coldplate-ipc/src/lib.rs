@@ -1198,6 +1198,13 @@ impl Default for SensorScaling {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinuxSensors {
+    pub chip: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub port: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct SeenDevice {
     pub product: u16,
@@ -1209,6 +1216,8 @@ pub struct SeenDevice {
     pub supported: bool,
     #[serde(default)]
     pub kernel_driver: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hwmon: Option<LinuxSensors>,
     #[serde(default)]
     pub unreachable: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]

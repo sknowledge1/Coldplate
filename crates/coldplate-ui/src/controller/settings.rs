@@ -333,7 +333,11 @@ fn other_note(product: u16) -> String {
 }
 
 pub fn device_key(device: &coldplate_ipc::SeenDevice) -> String {
-    if device.serial.is_empty() {
+    if let Some(sensors) = &device.hwmon
+        && !sensors.port.is_empty()
+    {
+        format!("{:04x}:port-{}", device.product, sensors.port)
+    } else if device.serial.is_empty() {
         format!("{:04x}:{}", device.product, device.name)
     } else {
         device.serial.clone()
@@ -1304,13 +1308,14 @@ impl Controller {
             .filter(|seen| !seen.supported)
             .map(|seen| {
                 let source = coldplate_engine::readings::Source::of(seen.product, &seen.serial);
-                let mut name = seen.name.as_str();
+                let copies = self.seen.iter().filter(|device| device.product == seen.product).count();
+                let identity = device_key(seen);
+                let mut name = seen.name.clone();
                 let mut prefix = String::new();
                 let mut location = String::new();
                 if let Some(source) = &source {
-                    if seen.product == coldplate_proto::quadro::USB_PRODUCT_ID
-                        && self.seen.iter().filter(|device| device.product == seen.product).count() > 1 {
-                        name = &source.name;
+                    if seen.product == coldplate_proto::quadro::USB_PRODUCT_ID && copies > 1 {
+                        name.clone_from(&source.name);
                     }
                     prefix = format!("host/{}", source.prefix);
                     let place = |folder: &str| format!("{} › {folder}", tr("This computer"));
@@ -1319,11 +1324,30 @@ impl Controller {
                         "These values are listed under \"{0}\". The kernel driver's values of this device, if it gives any, are listed under \"{1}\".",
                         &[&place(&source.folder), &place(&tr("Mainboard"))],
                     );
+                } else if let Some(sensors) = &seen.hwmon {
+                    if !sensors.chip.is_empty() {
+                        prefix = format!("host/{}/", sensors.chip);
+                    }
+                    if copies > 1 {
+                        let code = match coldplate_engine::host::chip_code(&sensors.chip) {
+                            Some((_, code)) => code.to_owned(),
+                            None if !sensors.port.is_empty() => sensors.port.clone(),
+                            None => format!("{:08x}", coldplate_ipc::short_hash(&identity)),
+                        };
+                        name = format!("{name} {code}");
+                    }
+                    // i18n: {0} is the path to a folder of sensor readings
+                    location = trf(
+                        "Linux supplies these readings. Find them under “{0}” to add them to a page, a log or an automation.",
+                        &[&format!("{} › {}", tr("This computer"), tr("Mainboard"))],
+                    );
                 }
                 let usb_id = format!("0c70:{:04x}", seen.product);
                 crate::OtherDevice {
-                    expanded: previous.iter().any(|d| d.expanded && d.usb_id == usb_id && d.serial == seen.serial),
+                    expanded: previous.iter().any(|d| d.expanded && d.usb_id == usb_id && d.identity == identity),
                     quadro: seen.product == coldplate_proto::quadro::USB_PRODUCT_ID,
+                    hwmon: seen.hwmon.is_some(),
+                    identity: identity.into(),
                     name: name.into(),
                     kind: seen.kind.as_str().into(),
                     usb_id: usb_id.into(),
@@ -1341,7 +1365,7 @@ impl Controller {
             && let Some(selected) = selected
         {
             if let Some(place) = others.iter().position(|device| {
-                device.usb_id == selected.usb_id && device.serial == selected.serial
+                device.usb_id == selected.usb_id && device.identity == selected.identity
             }) {
                 app.set_other_selected(place as i32);
             } else {
@@ -1355,9 +1379,14 @@ impl Controller {
             self.other_page_waits = None;
             if page == window.get_page() {
                 app.set_other_selected(place as i32);
-                device.expanded = !device.prefix.is_empty();
+                device.expanded = device.hwmon || !device.prefix.is_empty();
                 app.set_other_view(
-                    if device.expanded
+                    if device.hwmon
+                        && matches!(view, crate::DeviceView::Fans | crate::DeviceView::Sensors)
+                    {
+                        crate::DeviceView::Sensors
+                    } else if device.expanded
+                        && !device.hwmon
                         && (!matches!(view, crate::DeviceView::Names | crate::DeviceView::Rgbpx)
                             || device.quadro)
                     {
@@ -1405,7 +1434,12 @@ impl Controller {
         self.show_quadro_feed(&app);
         let mut rows = Vec::new();
         let mut fans = BTreeMap::<usize, crate::FanReadings>::new();
-        if let Some(device) =
+        app.set_monitor_boards(self.play.service.monitor.boards);
+        if let Some(device) = selected.as_ref().filter(|device| device.hwmon) {
+            if self.play.service.monitor.boards && !device.prefix.is_empty() {
+                rows = self.kernel_readings(&device.prefix);
+            }
+        } else if let Some(device) =
             selected.filter(|device| !device.prefix.is_empty() && device.reading.is_empty())
         {
             for info in &self.catalogue {
@@ -1440,16 +1474,69 @@ impl Controller {
                         _ => {}
                     }
                 } else {
-                    rows.push(crate::HostSensor {
-                        id: info.id.as_str().into(),
+                    rows.push(crate::DeviceReading {
                         name: self.channel_label(slot, &info.name).into(),
                         value,
+                        ..Default::default()
                     });
                 }
             }
         }
         sync(&self.models.other_readings, rows);
         sync(&self.models.other_fans, fans.into_values().collect());
+    }
+
+    fn kernel_readings(&self, prefix: &str) -> Vec<crate::DeviceReading> {
+        let mut groups = [Vec::new(), Vec::new(), Vec::new()];
+        let inputs: Vec<_> = self
+            .catalogue
+            .iter()
+            .filter_map(|info| Some((info.id.strip_prefix(prefix)?, info)))
+            .collect();
+        let ids: Vec<_> = inputs
+            .iter()
+            .filter_map(|(_, info)| info.id.strip_prefix("host/"))
+            .collect();
+        for (key, info) in inputs {
+            if let Some(id) = info.id.strip_prefix("host/")
+                && coldplate_engine::host::raw_duplicate(id, &ids)
+            {
+                continue;
+            }
+            let kind = key.trim_end_matches(|c: char| c.is_ascii_digit());
+            let group = match kind {
+                "temp" => 1,
+                "fan" | "power" | "curr" | "in" => 2,
+                _ => 0,
+            };
+            let reading = self.reading(&info.id);
+            let mut format = info.clone();
+            format.decimals = match kind {
+                "fan" => 0,
+                "quality" | "power" | "in" | "curr" => 2,
+                _ => info.decimals,
+            };
+            let mut value = self.value_text(&format, reading);
+            if matches!(kind, "volume" | "filled") {
+                value.push_str(" ml");
+            }
+            groups[group].push(crate::DeviceReading {
+                name: info.name.as_str().into(),
+                value: value.into(),
+                missing: reading.is_none(),
+                ..Default::default()
+            });
+        }
+        for (group, title) in
+            groups
+                .iter_mut()
+                .zip([tr("Coolant"), tr("Temperatures"), tr("Speed and Power")])
+        {
+            if let Some(first) = group.first_mut() {
+                first.heading = title.into();
+            }
+        }
+        groups.into_iter().flatten().collect()
     }
 
     fn other_keys(&self) -> Vec<String> {

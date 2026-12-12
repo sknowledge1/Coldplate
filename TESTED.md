@@ -46,6 +46,7 @@ count as part of their device.
 | Part | Tested |
 |---|---|
 | OCTO output 8 | A spare fan ran at several presets and on a curve fed by software sensor 16. We checked boost, speed, current and the no-speed flag. The original settings and names were restored byte for byte. |
+| Linux sensor pages | The demo showed LEAKSHIELD, D5 NEXT and high flow NEXT. Simulated Linux files covered nine USB product IDs, two interfaces on one device, missing values and four identical pumps. Two pumps had no serial number. |
 | QUADRO fan settings | The demo changed a preset and restored it. Two controllers kept their settings after a restart in reverse order. A stand-in checked overlapping saves, stale settings and a lost connection. The window’s reads and writes still need hardware checks. |
 | QUADRO fan readings | The demo showed a curve and its follower returning to different fallback powers when a software reading expired. USB stand-ins checked missing and zero controller output, 188- and 220-byte reports, silence and recovery. No hardware test of this view yet. |
 | QUADRO overview pages | Two simulated controllers kept separate fan readings on one page. With a stand-in, the pages kept their sources after a restart in reverse order. A deleted page stayed deleted. No hardware test yet. |
