@@ -7,7 +7,7 @@ with its own copyright lines above it. This file is written by
 
 ## Crates by licence
 
-- MIT License (MIT): 370
+- MIT License (MIT): 375
 - Unicode License v3 (Unicode-3.0): 26
 - ISC License (ISC): 25
 - Apache License 2.0 (Apache-2.0): 20
@@ -1093,13 +1093,13 @@ The GNU General Public License does not permit incorporating your program into p
 
 Used by:
 
-- coldplate-device 0.5.0, https://github.com/sknowledge1/Coldplate
-- coldplate-engine 0.5.0, https://github.com/sknowledge1/Coldplate
-- coldplate-i18n 0.5.0, https://github.com/sknowledge1/Coldplate
-- coldplate-ipc 0.5.0, https://github.com/sknowledge1/Coldplate
-- coldplate-proto 0.5.0, https://github.com/sknowledge1/Coldplate
-- coldplate-ui 0.5.0, https://github.com/sknowledge1/Coldplate
-- coldplatectl 0.5.0, https://github.com/sknowledge1/Coldplate
+- coldplate-device 0.6.0, https://github.com/sknowledge1/Coldplate
+- coldplate-engine 0.6.0, https://github.com/sknowledge1/Coldplate
+- coldplate-i18n 0.6.0, https://github.com/sknowledge1/Coldplate
+- coldplate-ipc 0.6.0, https://github.com/sknowledge1/Coldplate
+- coldplate-proto 0.6.0, https://github.com/sknowledge1/Coldplate
+- coldplate-ui 0.6.0, https://github.com/sknowledge1/Coldplate
+- coldplatectl 0.6.0, https://github.com/sknowledge1/Coldplate
 
 The text is the same as under “GNU General Public License v3.0 only” above.
 
@@ -1303,7 +1303,7 @@ Used by, under each copyright line:
   - serde 1.0.229, https://github.com/serde-rs/serde
   - serde_core 1.0.229, https://github.com/serde-rs/serde
   - serde_derive 1.0.229, https://github.com/serde-rs/serde
-  - serde_json 1.0.154, https://github.com/serde-rs/json
+  - serde_json 1.0.157, https://github.com/serde-rs/json
   - serde_repr 0.1.21, https://github.com/dtolnay/serde-repr
   - siphasher 1.0.4, https://github.com/jedisct1/rust-siphash
   - smol_str 0.2.2, https://github.com/rust-analyzer/smol_str
@@ -1387,9 +1387,12 @@ Used by, under each copyright line:
   - bytes 1.12.1, https://github.com/tokio-rs/bytes
 - Copyright (c) 2018 Victor Berger
   - calloop 0.13.0, https://github.com/Smithay/calloop
+  - calloop 0.14.5, https://github.com/Smithay/calloop
   - smithay-client-toolkit 0.19.2, https://github.com/smithay/client-toolkit
+  - smithay-client-toolkit 0.20.0, https://github.com/smithay/client-toolkit
 - Copyright (c) 2023 Kirill Chibisov
   - calloop-wayland-source 0.3.0, https://github.com/smithay/calloop-wayland-source
+  - calloop-wayland-source 0.4.2, https://github.com/smithay/calloop-wayland-source
   - cursor-icon 1.2.0, https://github.com/rust-windowing/cursor-icon
   - wayland-csd-frame 0.3.0, https://github.com/rust-windowing/wayland-csd-frame
   - xkbcommon-dl 0.4.2, https://github.com/rust-windowing/xkbcommon-dl
@@ -1605,7 +1608,7 @@ Used by, under each copyright line:
   - svgtypes 0.16.2, https://github.com/linebender/svgtypes
   - ttf-parser 0.25.1, https://github.com/harfbuzz/ttf-parser
 - Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>
-  - rustls 0.23.46, https://github.com/rustls/rustls
+  - rustls 0.23.47, https://github.com/rustls/rustls
 - Copyright (c) 2023 Dirkjan Ochtman <dirkjan@ochtman.nl>
   - rustls-pki-types 1.16.0, https://github.com/rustls/pki-types
 - Copyright (c) 2020 Diggory Blake
@@ -1624,7 +1627,7 @@ Used by, under each copyright line:
 - Copyright (c) 2018 The Servo Project Developers
   - smallvec 1.16.5, https://github.com/servo/rust-smallvec
 - Copyright (c) 2018 Lucas Timmins & Victor Berger
-  - smithay-clipboard 0.7.2, https://github.com/smithay/smithay-clipboard
+  - smithay-clipboard 0.7.3, https://github.com/smithay/smithay-clipboard
 - Copyright (c) 2019- Jake Goulding
   - snafu 0.8.9, https://github.com/shepmaster/snafu
   - snafu-derive 0.8.9, https://github.com/shepmaster/snafu
@@ -1682,6 +1685,8 @@ Used by, under each copyright line:
   - wayland-client 0.31.15, https://github.com/smithay/wayland-rs
   - wayland-cursor 0.31.14, https://github.com/smithay/wayland-rs
   - wayland-protocols 0.32.13, https://github.com/smithay/wayland-rs
+  - wayland-protocols-experimental 20250721.0.1, https://github.com/smithay/wayland-rs
+  - wayland-protocols-misc 0.3.12, https://github.com/smithay/wayland-rs
   - wayland-protocols-plasma 0.3.12, https://github.com/smithay/wayland-rs
   - wayland-protocols-wlr 0.3.12, https://github.com/smithay/wayland-rs
   - wayland-scanner 0.31.11, https://github.com/smithay/wayland-rs

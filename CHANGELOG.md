@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.6.0] - 2026-12-12
+
+### Changed
+
+- **Breaking:** Require proof of origin or `--unknown-bytes` for unexplained restore changes ([#236](https://github.com/sknowledge1/Coldplate/pull/236))
+- Match a program in an automation by its full name, ignoring case ([#199](https://github.com/sknowledge1/Coldplate/pull/199))
+- Report what an aquaero speed command sent and how to check the result ([#188](https://github.com/sknowledge1/Coldplate/pull/188), [#191](https://github.com/sknowledge1/Coldplate/pull/191))
+- Show which udev installation command works for each package ([#213](https://github.com/sknowledge1/Coldplate/pull/213))
+
+### Added
+
+- Monitor the PC and OCTO from Home Assistant on the local network ([#219](https://github.com/sknowledge1/Coldplate/pull/219), [#232](https://github.com/sknowledge1/Coldplate/pull/232))
+- Let Home Assistant switch selected profiles, set inputs and supply sensor values ([#237](https://github.com/sknowledge1/Coldplate/pull/237))
+- Offer local discovery and a Water minus room sensor on the Remote page ([#237](https://github.com/sknowledge1/Coldplate/pull/237))
+- Show each QUADRO’s own fans, sensors, supply voltage and firmware ([#230](https://github.com/sknowledge1/Coldplate/pull/230))
+- Offer recovery for damaged service state and a review of the OCTO alarms ([#227](https://github.com/sknowledge1/Coldplate/pull/227))
+- Explain why an OCTO is unavailable on first start ([#215](https://github.com/sknowledge1/Coldplate/pull/215))
+
+### Fixed
+
+- Wait for the right OCTO before a global profile applies device settings ([#234](https://github.com/sknowledge1/Coldplate/pull/234))
+- Check settings and names together before an OCTO import writes either ([#233](https://github.com/sknowledge1/Coldplate/pull/233))
+- Keep temporary alarm changes out of saved OCTO settings ([#223](https://github.com/sknowledge1/Coldplate/pull/223))
+- Preserve other fan and strip values when changing overrides from the command line ([#229](https://github.com/sknowledge1/Coldplate/pull/229))
+- Keep pending saves with their OCTO across a disconnect ([#228](https://github.com/sknowledge1/Coldplate/pull/228))
+- Keep refused settings out of the next start and identify unreadable service settings ([#231](https://github.com/sknowledge1/Coldplate/pull/231), [#200](https://github.com/sknowledge1/Coldplate/pull/200))
+- Leave time for software sensors during a queue of edits ([#220](https://github.com/sknowledge1/Coldplate/pull/220))
+- Reject non-finite settings and keep linked overrides within their limits ([#197](https://github.com/sknowledge1/Coldplate/pull/197), [#198](https://github.com/sknowledge1/Coldplate/pull/198))
+- Report failed e-mail and MQTT deliveries once ([#221](https://github.com/sknowledge1/Coldplate/pull/221))
+- Keep the service running when a thread or a client connection fails ([#203](https://github.com/sknowledge1/Coldplate/pull/203), [#202](https://github.com/sknowledge1/Coldplate/pull/202))
+- Read logged values after the clock goes back ([#201](https://github.com/sknowledge1/Coldplate/pull/201))
+- Restore desktop pages when a screen returns or changes scale ([#195](https://github.com/sknowledge1/Coldplate/pull/195), [#210](https://github.com/sknowledge1/Coldplate/pull/210))
+- Read exported pages back and draw charts with very small ranges ([#196](https://github.com/sknowledge1/Coldplate/pull/196), [#206](https://github.com/sknowledge1/Coldplate/pull/206))
+- Open a large window maximised when it would extend beyond the screen ([#214](https://github.com/sknowledge1/Coldplate/pull/214))
+- Limit socket lines, mail replies and audio band ranges ([#205](https://github.com/sknowledge1/Coldplate/pull/205), [#204](https://github.com/sknowledge1/Coldplate/pull/204))
+
 ## [0.5.0] - 2026-12-06
 
 ### Changed
@@ -175,6 +211,7 @@ _Settings move to `Coldplate` in the documents folder at the first start, and a 
 
 _First release._
 
+[0.6.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.6.0
 [0.5.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.5.0
 [0.4.0]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.4.0
 [0.3.1]: https://github.com/sknowledge1/Coldplate/releases/tag/v0.3.1

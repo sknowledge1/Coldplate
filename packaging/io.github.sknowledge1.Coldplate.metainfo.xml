@@ -110,6 +110,16 @@
     <lang percentage="100">de</lang>
   </languages>
   <releases>
+    <release version="0.6.0" date="2026-12-12" type="development">
+      <description>
+        <p>Home Assistant can monitor Coldplate on your local network. On the Remote page you can allow selected profiles, inputs and sensor readings. A new virtual sensor shows the difference between water and room temperature.</p>
+        <p xml:lang="de">Home Assistant kann Coldplate im lokalen Netzwerk überwachen. Unter „Fernzugriff“ können Sie ausgewählte Profile, Eingabewerte und Messwerte freigeben. Ein neuer virtueller Sensor zeigt die Differenz zwischen Wasser- und Raumtemperatur.</p>
+        <p>The window shows each QUADRO’s fans and sensors. Global profiles wait for their OCTO. The service keeps pending saves with the right device and offers recovery if its state is damaged.</p>
+        <p xml:lang="de">Das Fenster zeigt für jeden QUADRO die zugehörigen Lüfter und Sensoren. Globale Profile warten auf ihren OCTO. Der Dienst ordnet ausstehende Speichervorgänge dem richtigen Gerät zu und bietet bei beschädigtem Dienstzustand eine Wiederherstellung an.</p>
+        <p>When restoring a device backup, keep input-01.bin beside the settings file. Unexplained changes from an unmatched backup require --unknown-bytes. Review the preview first.</p>
+        <p xml:lang="de">Lassen Sie beim Wiederherstellen einer Gerätesicherung input-01.bin neben der Einstellungsdatei. Bei unbekannten Änderungen aus einer nicht zugeordneten Sicherung ist --unknown-bytes erforderlich. Prüfen Sie zuerst die Vorschau.</p>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-12-06" type="development">
       <description>
         <p>The service reads an aquaero's own sensors and fans. It only reads, and this also works on firmware 2100 and later. The aquaero's page shows the readings, or says why there are none. The switch on the Service page turns this off.</p>

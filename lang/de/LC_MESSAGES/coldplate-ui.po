@@ -135,6 +135,10 @@ msgstr "1 Jahr"
 msgid "10 min"
 msgstr "10 min"
 
+#: crates/coldplate-engine/src/readings.rs
+msgid "12 V supply"
+msgstr "12-V-Versorgung"
+
 #. a choice after "Delete data after"
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "12 hours"
@@ -261,6 +265,16 @@ msgstr "Ein Mainboard, das dieses Drehzahlsignal überwacht, reagiert womöglich
 msgid "A minus B."
 msgstr "A minus B."
 
+#. a line of the event log
+#: crates/coldplate-engine/src/session/remote.rs
+msgid "A new Home Assistant key was made. Home Assistant has to be paired again."
+msgstr "Für Home Assistant wurde ein neuer Schlüssel erstellt. Koppeln Sie Home Assistant erneut."
+
+#. printed by coldplatectl homeassistant new-key
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "A new key was made. Pair Home Assistant again."
+msgstr "Ein neuer Schlüssel wurde erstellt. Koppeln Sie Home Assistant erneut."
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "A new number each second, somewhere between the two limits, with three decimals."
 msgstr "Jede Sekunde eine neue Zahl irgendwo zwischen den beiden Grenzwerten, mit drei Nachkommastellen."
@@ -298,7 +312,7 @@ msgid "A point of light sweeps along the LEDs over a colour that changes."
 msgstr "Ein Lichtpunkt wischt über eine wechselnde Farbe die LEDs entlang."
 
 #. the title of a notification
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "A profile acts on the signal output"
 msgstr "Ein Profil wirkt auf den Signalausgang"
 
@@ -351,6 +365,10 @@ msgstr "Über diese Installation"
 msgid "Absolute"
 msgstr "Absolut"
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Accept readings from Home Assistant"
+msgstr "Messwerte von Home Assistant annehmen"
+
 #. {0} is what the system said went wrong
 #: crates/coldplate-ui/src/controller.rs
 msgid "Access could not be allowed: {0}"
@@ -399,6 +417,10 @@ msgstr "Aktive Teile der Automatisierung"
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Active now"
 msgstr "Jetzt aktiv"
+
+#: crates/coldplate-engine/src/readings.rs
+msgid "Active profile"
+msgstr "Aktives Profil"
 
 #. coldplatectl quadro status; {0} is the number of the profile the device uses
 #: crates/coldplatectl/src/quadro.rs
@@ -474,6 +496,10 @@ msgstr "Seite hinzufügen"
 msgid "Add a Profile"
 msgstr "Profil hinzufügen"
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Add a Reading"
+msgstr "Messwert hinzufügen"
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Add a Row"
 msgstr "Zeile hinzufügen"
@@ -531,6 +557,16 @@ msgstr "Adresse"
 msgid "Address of the Project Page"
 msgstr "Adresse der Projektseite"
 
+#. label; this computer's addresses in its own networks follow, which Home Assistant can reach it at
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Address of this computer"
+msgstr "Adresse dieses Rechners"
+
+#. printed by coldplatectl homeassistant status; {0} is a list of network addresses
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Addresses: {0}"
+msgstr "Adressen: {0}"
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Adds the device's starting page at the end of the list of overview pages and keeps the pages that are there. A device Coldplate has seen before need not be plugged in."
 msgstr "Legt die Startseite des Geräts am Ende der Liste der Übersichtsseiten an und behält die vorhandenen Seiten. Ein Gerät, das Coldplate schon einmal gesehen hat, muss dafür nicht angeschlossen sein."
@@ -581,6 +617,11 @@ msgstr "Ausgelöste Alarme: keine"
 msgid "Alarms raised: {0}"
 msgstr "Ausgelöste Alarme: {0}"
 
+#. {0} lists the alarms currently switched on, or says none
+#: crates/coldplate-ipc/src/state.rs
+msgid "Alarms switched on now: {0}. All others are off. Allow saves with these switches? Check the Alarms page and turn any missing alarm back on before saving other changes."
+msgstr "Jetzt eingeschaltete Alarme: {0}. Alle anderen sind aus. Speichern mit dieser Auswahl erlauben? Prüfen Sie die Seite „Alarme“ und schalten Sie fehlende Alarme wieder ein, bevor Sie weitere Änderungen speichern."
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Alert delay in seconds"
 msgstr "Verzögerung der Warnungen in Sekunden"
@@ -620,6 +661,14 @@ msgstr "Alle Farben des Regenbogens laufen die LEDs entlang."
 msgid "Allow Access"
 msgstr "Zugriff erlauben"
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Allow Saves"
+msgstr "Speichern erlauben"
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Allow changes to selected profiles and inputs"
+msgstr "Änderungen an ausgewählten Profilen und Eingabewerten erlauben"
+
 #. a key held with another key, as a keyboard names it
 #. the Alt key, as written in this language
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -657,15 +706,14 @@ msgstr "Hängt ein OCTO, ein QUADRO oder eine D5 NEXT per aquabus an einem aquae
 msgid "An Older Coldplate Used These Settings"
 msgstr "Ein älteres Coldplate hat diese Einstellungen verwendet"
 
-#. an answer to a request to forget an alarm
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "An alarm is being switched back on. Try again in a moment."
 msgstr "Ein Alarm wird gerade wieder eingeschaltet. Versuchen Sie es gleich erneut."
 
 #. the title of a notification
-#: crates/coldplate-engine/src/session.rs
-msgid "An alarm is still off"
-msgstr "Ein Alarm ist noch aus"
+#: crates/coldplate-engine/src/session/alarms.rs
+msgid "An alarm needs attention"
+msgstr "Ein Alarm muss geprüft werden"
 
 #. a line of the event log; aquabus is the name of a connection between devices
 #: crates/coldplate-engine/src/server.rs
@@ -705,7 +753,7 @@ msgstr "Ein Eingabewert ist eine Zahl, die Sie von Hand setzen: mit dem Schieber
 msgid "An output action does something when its blocks say so: play a sound, notify you, switch a profile, start a program, send a message. Press Add to make one."
 msgstr "Eine Ausgabeaktion tut etwas, wenn ihre Blöcke es vorgeben: einen Ton abspielen, Sie benachrichtigen, ein Profil wechseln, ein Programm starten, eine Nachricht senden. Drücken Sie „Hinzufügen“, um eine anzulegen."
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/recovery.rs
 msgid "An output action has shut the computer down three times in a row. Maintenance mode is on; switch it off on the Service page."
 msgstr "Eine Ausgabeaktion hat den Computer dreimal hintereinander heruntergefahren. Der Wartungsmodus ist eingeschaltet; schalten Sie ihn auf der Seite „Dienst“ aus."
 
@@ -746,6 +794,18 @@ msgstr "UND"
 msgid "Angle"
 msgstr "Winkel"
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Announce Coldplate on this network"
+msgstr "Coldplate in diesem Netzwerk ankündigen"
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Answer Home Assistant in other private networks too"
+msgstr "Home Assistant auch in anderen privaten Netzwerken antworten"
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Answer Home Assistant in this network"
+msgstr "Home Assistant in diesem Netzwerk antworten"
+
 #. {0} is the command that starts Coldplate; what follows it on its line stays as it is, but for NAME
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid ""
@@ -758,6 +818,12 @@ msgstr ""
 "{0} --hotkey \"NAME\"\n"
 "und dieser macht das globale Profil 1 zum aktiven:\n"
 "{0} --switch-profile 1"
+
+#: crates/coldplate-engine/src/session/remote.rs
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Anyone with the pairing key can use the new permissions. Make a new key if anyone else has it."
+msgstr "Wer den Kopplungsschlüssel hat, kann die neuen Berechtigungen nutzen. Erstellen Sie einen neuen Schlüssel, falls jemand anderes ihn hat."
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Application"
@@ -1129,12 +1195,17 @@ msgid "CSV Log File"
 msgstr "CSV-Aufzeichnungsdatei"
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/profiles-page.slint
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Cancel"
 msgstr "Abbrechen"
+
+#: crates/coldplate-engine/src/web.rs
+msgid "Cannot announce Coldplate on this network. {0}"
+msgstr "Coldplate kann in diesem Netzwerk nicht angekündigt werden. {0}"
 
 #. {0} is what went wrong
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -1181,11 +1252,15 @@ msgstr "{0} kann nicht importiert werden: {1}."
 msgid "Cannot keep a copy of the OCTO's settings: {0}"
 msgstr "Von den Einstellungen des OCTO kann keine Kopie aufbewahrt werden: {0}"
 
-#. the state is what the service remembers across restarts;
-#. {0} is what the system said went wrong
+#. {0} is what went wrong when saving the service state
 #: crates/coldplate-engine/src/session.rs
 msgid "Cannot keep the state: {0}"
 msgstr "Der Zustand kann nicht gesichert werden: {0}"
+
+#. {0} is what the system said went wrong
+#: crates/coldplate-engine/src/session/remote.rs
+msgid "Cannot make a key: {0}"
+msgstr "Schlüssel kann nicht erstellt werden: {0}"
 
 #. {0} is what the system said went wrong
 #: crates/coldplate-engine/src/session/asks.rs
@@ -1199,10 +1274,20 @@ msgstr "Es kann kein Passwort erzeugt werden: {0}"
 msgid "Cannot move the settings to {0}: {1}. They stay where they were and are used from there."
 msgstr "Die Einstellungen können nicht nach {0} verschoben werden: {1}. Sie bleiben, wo sie waren, und werden von dort verwendet."
 
+#. {0} is the error when opening or creating the device profiles
+#: crates/coldplate-engine/src/session/recovery.rs
+msgid "Cannot prepare the OCTO profiles: {0}"
+msgstr "OCTO-Profile können nicht vorbereitet werden: {0}"
+
 #. {0} is what went wrong
 #: crates/coldplate-ui/src/main.rs
 msgid "Cannot put the page on the desktop: {0}"
 msgstr "Die Seite kann nicht auf den Desktop gelegt werden: {0}"
+
+#. {0} is the system's error message
+#: crates/coldplate-engine/src/quadro.rs
+msgid "Cannot read the QUADRO: {0}"
+msgstr "Der QUADRO kann nicht ausgelesen werden: {0}"
 
 #. {0} is what the system said went wrong
 #: crates/coldplate-engine/src/session.rs
@@ -1210,6 +1295,7 @@ msgid "Cannot read the log's data: {0}"
 msgstr "Die Daten der Aufzeichnung können nicht gelesen werden: {0}"
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "Cannot read the profile: {0}"
 msgstr "Das Profil kann nicht gelesen werden: {0}"
 
@@ -1228,6 +1314,7 @@ msgid "Cannot save the overview pages: {0}"
 msgstr "Die Übersichtsseiten können nicht gespeichert werden: {0}"
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "Cannot save the profile: {0}"
 msgstr "Das Profil kann nicht gespeichert werden: {0}"
 
@@ -1238,6 +1325,7 @@ msgstr "Das Bildschirmfoto kann nicht gespeichert werden: {0}"
 
 #. {0} is a file, {1} what the system said went wrong
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/recovery.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Cannot save {0}: {1}"
 msgstr "{0} kann nicht gespeichert werden: {1}"
@@ -1318,6 +1406,10 @@ msgstr "Farbe wechseln"
 msgid "Change {}"
 msgstr "{} ändern"
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Changes stay in effect until the value is changed again."
+msgstr "Die Änderung bleibt wirksam, bis der Wert erneut geändert wird."
+
 #. one button: "Change…" opens the list of values to choose another one, "Keep It" closes the list without choosing
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/props.slint
@@ -1348,9 +1440,17 @@ msgstr "Diagrammauswahl"
 msgid "Chart title"
 msgstr "Diagrammtitel"
 
+#: crates/coldplate-engine/src/session/recovery.rs
+msgid "Check Coldplate’s service state"
+msgstr "Dienstzustand von Coldplate prüfen"
+
 #: crates/coldplate-ui/src/update.rs
 msgid "Check for Updates"
 msgstr "Nach Aktualisierungen suchen"
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Check the value ID, name and limits. Use letters, numbers and hyphens for the ID."
+msgstr "Prüfen Sie die ID, den Namen und die Grenzen des Werts. Verwenden Sie für die ID Buchstaben, Ziffern und Bindestriche."
 
 #: crates/coldplate-ui/src/update.rs
 msgid "Checking…"
@@ -1378,10 +1478,19 @@ msgstr "Bild wählen…"
 msgid "Choose a Value"
 msgstr "Wert wählen"
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Choose a global profile with at most one OCTO profile and no button or profile actions."
+msgstr "Wählen Sie ein globales Profil mit höchstens einem OCTO-Profil und ohne Tasten- oder Profilaktionen."
+
 #. the first entry of the list of kinds of control, shown until one is chosen
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Choose a kind"
 msgstr "Art wählen"
+
+#. shown when the window starts without a page to open; the navigation is at the left
+#: crates/coldplate-ui/ui/app.slint
+msgid "Choose a page on the left."
+msgstr "Wählen Sie links eine Seite."
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Choose a saved chart in the settings"
@@ -1399,6 +1508,18 @@ msgstr "Wählen Sie unter „Datenquellen“ einen Wert und fügen Sie ihn zum D
 #: crates/coldplate-ui/ui/props.slint
 msgid "Choose an Icon for {}"
 msgstr "Symbol für {} wählen"
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Choose an OCTO temperature sensor and a room temperature in degrees Celsius."
+msgstr "Wählen Sie einen Temperatursensor des OCTO und eine Raumtemperatur in Grad Celsius."
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Choose an active input value or an existing global profile."
+msgstr "Wählen Sie einen aktiven Eingabewert oder ein vorhandenes globales Profil."
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Choose another source for software sensor {0} or change the controller. Outputs and fallback power in brackets: {1}. {2}"
+msgstr "Wählen Sie für Softwaresensor {0} eine andere Quelle oder ändern Sie den Regler. Ausgänge mit Ersatzleistung in Klammern: {1}. {2}"
 
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Choose how a value is shown, then press + next to the value."
@@ -1500,6 +1621,20 @@ msgstr "Coldplate ist auf das {0} eingestellt"
 msgid "Coldplate asks first when an alarm change, an import or a switch on the Profiles page would make the signal output act at once. A device profile that a global profile loads, or that is put back, is written all the same, and the event log names the alarms. Coldplate goes by the readings of now, not those at the next start. Try a new alarm with the cable off the mainboard first."
 msgstr "Coldplate fragt vorher nach, wenn eine Alarmänderung, ein Import oder ein Profilwechsel auf der Seite „Profile“ den Signalausgang sofort schalten würde. Ein Geräteprofil, das ein globales Profil lädt oder das zurückgeschrieben wird, wird trotzdem geschrieben, und das Ereignisprotokoll nennt die Alarme. Coldplate richtet sich nach den jetzigen Messwerten, nicht nach denen beim nächsten Start. Probieren Sie einen neuen Alarm zuerst aus, während das Kabel vom Mainboard abgezogen ist."
 
+#. {0} is what went wrong
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Coldplate cannot answer Home Assistant: {0}"
+msgstr "Coldplate kann Home Assistant nicht antworten: {0}"
+
+#. coldplatectl restore. input-01.bin is the status file saved by the dump command
+#: crates/coldplatectl/src/main.rs
+msgid "Coldplate cannot match input-01.bin beside this file to the connected device. Check the report length and serial number."
+msgstr "Coldplate kann die Datei input-01.bin im selben Ordner wie diese Datei dem angeschlossenen Gerät nicht zuordnen. Prüfen Sie die Länge des Reports und die Seriennummer."
+
+#: crates/coldplate-ipc/src/state.rs
+msgid "Coldplate cannot read its service state. Restore access and try again. Settings writes, automatic profile restoration and guarded shutdowns are on hold. Sensor feeds continue."
+msgstr "Coldplate kann den Dienstzustand nicht lesen. Stellen Sie den Zugriff wieder her und versuchen Sie es erneut. Coldplate schreibt vorerst keine Einstellungen, stellt Profile nicht automatisch wieder her und führt keine abgesicherten Abschaltungen aus. Die Sensoren erhalten weiter Werte."
+
 #. a line of the event log, also shown on an aquaero's page; {0} says what went wrong
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "Coldplate cannot read the aquaero's own sensors and fans: {0}. The kernel driver's readings of it are not affected."
@@ -1509,31 +1644,41 @@ msgstr "Coldplate kann die eigenen Sensoren und Lüfter des aquaero nicht lesen:
 msgid "Coldplate cannot send the sound or the screen this effect follows, so it does not set it up."
 msgstr "Coldplate kann den Ton oder den Bildschirm, dem dieser Effekt folgt, nicht senden und richtet ihn deshalb nicht ein."
 
-#. coldplatectl restore of an OCTO; {n} is a count of bytes. input-01.bin is a file name and stays as it is
-#: crates/coldplatectl/src/main.rs
-msgid "Coldplate cannot tell that this file is this OCTO's own dump: no input-01.bin beside it holds the serial number the device reports. {n} byte Coldplate does not know differs."
-msgid_plural "Coldplate cannot tell that this file is this OCTO's own dump: no input-01.bin beside it holds the serial number the device reports. {n} bytes Coldplate does not know differ."
-msgstr[0] "Coldplate kann nicht erkennen, dass diese Datei von diesem OCTO selbst stammt: Daneben liegt keine input-01.bin mit der Seriennummer, die das Gerät meldet. {n} Byte, das Coldplate nicht kennt, weicht ab."
-msgstr[1] "Coldplate kann nicht erkennen, dass diese Datei von diesem OCTO selbst stammt: Daneben liegt keine input-01.bin mit der Seriennummer, die das Gerät meldet. {n} Bytes, die Coldplate nicht kennt, weichen ab."
-
-#. coldplatectl quadro restore; {n} is a count of bytes. input-01.bin is a file name and stays as it is
-#: crates/coldplatectl/src/quadro.rs
-msgid "Coldplate cannot tell that this file is this QUADRO's own dump: no input-01.bin beside it holds the serial number the device reports. {n} byte Coldplate does not know differs."
-msgid_plural "Coldplate cannot tell that this file is this QUADRO's own dump: no input-01.bin beside it holds the serial number the device reports. {n} bytes Coldplate does not know differ."
-msgstr[0] "Coldplate kann nicht erkennen, dass diese Datei von diesem QUADRO selbst stammt: Daneben liegt keine input-01.bin mit der Seriennummer, die das Gerät meldet. {n} Byte, das Coldplate nicht kennt, weicht ab."
-msgstr[1] "Coldplate kann nicht erkennen, dass diese Datei von diesem QUADRO selbst stammt: Daneben liegt keine input-01.bin mit der Seriennummer, die das Gerät meldet. {n} Bytes, die Coldplate nicht kennt, weichen ab."
-
-#. coldplatectl highflow restore; {n} is a count of bytes. input-01.bin is a file name and stays as it is
-#: crates/coldplatectl/src/highflow.rs
-msgid "Coldplate cannot tell that this file is this high flow NEXT's own dump: no input-01.bin beside it holds the serial number the device reports. {n} byte Coldplate does not know differs."
-msgid_plural "Coldplate cannot tell that this file is this high flow NEXT's own dump: no input-01.bin beside it holds the serial number the device reports. {n} bytes Coldplate does not know differ."
-msgstr[0] "Coldplate kann nicht erkennen, dass diese Datei von diesem high flow NEXT selbst stammt: Daneben liegt keine input-01.bin mit der Seriennummer, die das Gerät meldet. {n} Byte, das Coldplate nicht kennt, weicht ab."
-msgstr[1] "Coldplate kann nicht erkennen, dass diese Datei von diesem high flow NEXT selbst stammt: Daneben liegt keine input-01.bin mit der Seriennummer, die das Gerät meldet. {n} Bytes, die Coldplate nicht kennt, weichen ab."
+#: crates/coldplate-ipc/src/state.rs
+msgid "Coldplate cannot use its service state. Restore a good copy or reset the state. Settings writes, automatic profile restoration and guarded shutdowns are on hold. Sensor feeds continue."
+msgstr "Coldplate kann den Dienstzustand nicht verwenden. Stellen Sie eine intakte Kopie wieder her oder setzen Sie den Zustand zurück. Coldplate schreibt vorerst keine Einstellungen, stellt Profile nicht automatisch wieder her und führt keine abgesicherten Abschaltungen aus. Die Sensoren erhalten weiter Werte."
 
 #. {0} is a folder, {1} what the system said went wrong
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate cannot write into the folder the AppImage is in, {0}: {1}"
 msgstr "Coldplate kann nicht in den Ordner des AppImage schreiben, {0}: {1}"
+
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Coldplate checks the settings and names together. It writes the settings first, then any changed names. The second flow name stays as it is."
+msgstr "Coldplate prüft Einstellungen und Namen gemeinsam. Zuerst werden die Einstellungen geschrieben, dann die geänderten Namen. Der zweite Durchflussname bleibt unverändert."
+
+#. a line of the event log and a notification; {0} is the name of a sensor, the flow or a fan output, {1} says what went wrong
+#: crates/coldplate-engine/src/session/alarms.rs
+msgid "Coldplate could not confirm that the alarm for {0} is back on. Open Coldplate to review it. {1}"
+msgstr "Coldplate konnte nicht bestätigen, dass der Alarm für {0} wieder eingeschaltet ist. Öffnen Sie Coldplate und prüfen Sie den Alarm. {1}"
+
+#. {0} is the name of a sensor, a fan output or the flow meter
+#: crates/coldplate-ipc/src/lib.rs
+msgid "Coldplate could not confirm that the alarm for {0} is back on. Settings and names cannot be saved until you decide what to do."
+msgstr "Coldplate konnte nicht bestätigen, dass der Alarm für {0} wieder eingeschaltet ist. Einstellungen und Namen können erst gespeichert werden, wenn Sie entschieden haben, wie es weitergeht."
+
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "Coldplate could not read back both reports. Reconnect the OCTO to check what changed."
+msgstr "Coldplate konnte die beiden Reports nicht vollständig zurücklesen. Schließen Sie den OCTO erneut an, um die Änderungen zu prüfen."
+
+#. {0} is the error when keeping a copy or replacing the state
+#: crates/coldplate-engine/src/session/recovery.rs
+msgid "Coldplate could not reset the service state. Check access and read it again. {0}"
+msgstr "Coldplate konnte den Dienstzustand nicht zurücksetzen. Prüfen Sie den Zugriff und lesen Sie den Zustand erneut ein. {0}"
+
+#: crates/coldplate-engine/src/session.rs
+msgid "Coldplate could not save the shutdown count. The computer will stay on."
+msgstr "Coldplate konnte die Anzahl der Abschaltungen nicht speichern. Der Rechner bleibt eingeschaltet."
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Coldplate does not know this effect. It stays on the device as it is."
@@ -1562,7 +1707,7 @@ msgid "Coldplate has no reading from the OCTO now, so it counts every alarm that
 msgstr "Coldplate hat gerade keine Messwerte vom OCTO und wertet daher jeden eingeschalteten Alarm als ausgelöst."
 
 #. an answer to a request to forget an alarm
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "Coldplate has no reading from the OCTO yet."
 msgstr "Coldplate hat vom OCTO noch keine Messwerte."
 
@@ -1593,6 +1738,14 @@ msgstr "Coldplate ist eine unabhängige Lüfter- und Pumpensteuerung unter Linux
 #: crates/coldplate-engine/src/main.rs
 msgid "Coldplate is now set to use the {0}; this service stops and leaves the device to it."
 msgstr "Coldplate ist jetzt auf das {0} eingestellt; dieser Dienst endet und überlässt ihm das Gerät."
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Coldplate is sending a holding temperature to keep the controller at its highest power."
+msgstr "Coldplate sendet eine feste Temperatur, damit der Regler die höchste Leistung liefert."
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Coldplate is sending a holding temperature. Check the output power. It differs from the expected power."
+msgstr "Coldplate sendet eine feste Temperatur. Prüfen Sie die Ausgangsleistung. Sie weicht vom erwarteten Wert ab."
 
 #. printed by coldplatectl; {0} is the kind of installation chosen, {1} this one ("AppImage" or "Flatpak"), {2} a command
 #: crates/coldplatectl/src/main.rs
@@ -1634,10 +1787,6 @@ msgstr ""
 msgid "Coldplate knows the speed command only from pyaquaero and has no recording of it from an aquaero. Nothing was sent. To send it anyway, repeat with --unrecorded"
 msgstr "Coldplate kennt den Drehzahlbefehl nur aus pyaquaero und hat dazu keine Aufzeichnung von einem aquaero. Nichts wurde gesendet. Soll er trotzdem gesendet werden, wiederholen Sie den Befehl mit --unrecorded"
 
-#: crates/coldplate-ui/ui/app-pages.slint
-msgid "Coldplate learns a device from what the device itself sends. The command below reads what this device says about itself, changes nothing on it, and prints a report. Attach that report to an issue on the project's page; the file CONTRIBUTING.md there says what else helps."
-msgstr "Coldplate lernt ein Gerät aus den Daten kennen, die es selbst sendet. Der Befehl unten liest, was dieses Gerät über sich mitteilt, ändert nichts daran und gibt einen Bericht aus. Hängen Sie diesen Bericht an eine Meldung (Issue) auf der Seite des Projekts an; in der Datei CONTRIBUTING.md dort steht, was sonst noch hilft."
-
 #: crates/coldplate-ui/src/controller/audio.rs
 msgid "Coldplate listens to what this computer plays, through the sound server, and takes it apart into 24 bands from 18 Hz to 4.7 kHz. Nothing of the sound is kept. Each filter below, each band and the level of each channel is a value that can be shown, logged and used in the automation."
 msgstr "Coldplate hört über den Soundserver, was dieser Computer abspielt, und zerlegt es in 24 Bänder von 18 Hz bis 4.7 kHz. Vom Ton wird nichts aufbewahrt. Jeder Filter unten, jedes Band und der Pegel jedes Kanals ist ein Wert, der angezeigt, aufgezeichnet und in der Automatisierung verwendet werden kann."
@@ -1653,6 +1802,10 @@ msgstr "Coldplate sucht nur nach einer neuen Version, wenn Sie es verlangen."
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate looks for new versions only as an AppImage or a Flatpak. Update this installation the way it was installed."
 msgstr "Coldplate sucht nur als AppImage oder Flatpak nach neuen Versionen. Aktualisieren Sie diese Installation auf dem Weg, auf dem sie installiert wurde."
+
+#: crates/coldplate-engine/src/quadro.rs
+msgid "Coldplate needs a unique USB serial number to tell this QUADRO apart."
+msgstr "Coldplate braucht eine eindeutige USB-Seriennummer, um diesen QUADRO zu erkennen."
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate notes what happens in three logs, each in a file of its own. Show puts a log on this page, the newest at the bottom; Open hands its file to the desktop's viewer for text."
@@ -1750,6 +1903,11 @@ msgstr "Coldplate {0} ist bereit. Starten Sie Coldplate neu, um es zu installier
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate {0} is the newest version."
 msgstr "Coldplate {0} ist die neueste Version."
+
+#. follows "Install the Coldplate udev rule, then try again."
+#: crates/coldplate-ipc/src/udev.rs
+msgid "Coldplate's README shows how to install it"
+msgstr "Die README von Coldplate erklärt die Installation"
 
 #: crates/coldplate-engine/src/web.rs
 #: crates/coldplate-engine/src/web/page.js
@@ -1868,6 +2026,10 @@ msgstr "Bedingung"
 msgid "Condition {0}"
 msgstr "Bedingung {0}"
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Connect the OCTO to check the fans first."
+msgstr "Schließen Sie zuerst den OCTO an, um die Lüfter zu prüfen."
+
 #. a screen reader's name for the dot of a block's input while a wire is being drawn by keyboard; {} is the input
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Connect the Wire to {}"
@@ -1958,6 +2120,11 @@ msgstr "Kopieren"
 msgid "Copy Page"
 msgstr "Seite kopieren"
 
+#. a button; the pairing string is the text pasted in Home Assistant to connect it to Coldplate
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Copy the Pairing String"
+msgstr "Kopplungszeichenfolge kopieren"
+
 #. the heading of a question before a fan output's settings are stored into other device profiles; what changes follows
 #: crates/coldplate-ui/ui/app.slint
 msgid "Copy this output's settings into the other device profiles?"
@@ -2008,6 +2175,11 @@ msgstr "Korrektur"
 msgid "Cosine"
 msgstr "Kosinus"
 
+#. {0} is the device profile number, {1} is the error
+#: crates/coldplate-engine/src/session/scheduling.rs
+msgid "Could not confirm profile {0} on the OCTO. Check the device before loading it again. {1}"
+msgstr "Profil {0} konnte auf dem OCTO nicht bestätigt werden. Prüfen Sie das Gerät, bevor Sie das Profil erneut laden. {1}"
+
 #. {0} is a version number, {1} what went wrong
 #: crates/coldplate-ui/src/update.rs
 msgid "Could not download Coldplate {0}: {1}"
@@ -2047,6 +2219,7 @@ msgstr "Strg"
 #. a value of a fan: the electric current
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Current"
 msgstr "Strom"
@@ -2287,6 +2460,10 @@ msgstr "Gerätebeschreibung"
 msgid "Device profile it loads"
 msgstr "Lädt Geräteprofil"
 
+#: crates/coldplate-engine/src/session/scheduling.rs
+msgid "Device profile skipped. The OCTO is not ready."
+msgstr "Geräteprofil übersprungen. Der OCTO ist nicht bereit."
+
 #. the first line of the question before a copy; {0} numbers of device profiles such as "2, 3, 4", {1} the name of a fan output
 #: crates/coldplate-ui/src/controller/alarms.rs
 msgid "Device profiles {0} get the settings of {1}. Nothing is written to the device until one of them is loaded."
@@ -2300,6 +2477,14 @@ msgstr "Gerät {0}"
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Dial"
 msgstr "Zifferblatt"
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Disconnect the Home Assistant value from the pump on output {0}."
+msgstr "Heben Sie die Verknüpfung des Home-Assistant-Werts mit der Pumpe an Ausgang {0} auf."
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Discovery uses UDP port 5353. Open it only on the local network."
+msgstr "Die Geräteerkennung verwendet UDP-Port 5353. Öffnen Sie ihn nur im lokalen Netzwerk."
 
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
@@ -2490,6 +2675,10 @@ msgstr "Menüreihenfolge bearbeiten"
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Edit Page"
 msgstr "Seite bearbeiten"
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Edit {0}"
+msgstr "{0} bearbeiten"
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Effect"
@@ -2764,8 +2953,8 @@ msgstr "Lüfter #{0}"
 msgid "Fan Setup"
 msgstr "Lüftereinrichtung"
 
-#. a value an aquaero measures; {0} is the number of its fan amplifier
-#: crates/coldplate-engine/src/aquaero.rs
+#. a value a controller measures; {0} is the number of its fan amplifier
+#: crates/coldplate-engine/src/readings.rs
 msgid "Fan amplifier temperature {0}"
 msgstr "Temperatur Lüfterendstufe {0}"
 
@@ -2806,35 +2995,42 @@ msgid "Fan programs running: {0}."
 msgstr "Laufende Lüfterprogramme: {0}."
 
 #. what a fan output is called while it has no name
-#. a row on an aquaero's page with a fan's speed, output, voltage, current and
-#. power consumption; {0} is the number of the fan
+#. a row on a controller's page; {0} is the number of the fan
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Fan {0}"
 msgstr "Lüfter {0}"
 
-#. a value an aquaero measures; {0} is the number of its fan
-#: crates/coldplate-engine/src/aquaero.rs
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Fan {0} can stop. Disconnect its Home Assistant value."
+msgstr "Lüfter {0} kann stehen bleiben. Heben Sie die Verknüpfung mit dem Home-Assistant-Wert auf."
+
+#. a value a controller measures; {0} is the number of its fan
+#: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} current"
 msgstr "Lüfter {0} Strom"
 
-#. a value an aquaero measures, in percent; {0} is the number of its fan
-#: crates/coldplate-engine/src/aquaero.rs
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Fan {0} has a speed alarm. Disconnect its Home Assistant value."
+msgstr "Für Lüfter {0} ist ein Drehzahlalarm eingerichtet. Heben Sie die Verknüpfung mit dem Home-Assistant-Wert auf."
+
+#. a value a controller measures, in percent; {0} is the number of its fan
+#: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} output"
 msgstr "Lüfter {0} Leistung"
 
-#. a value an aquaero measures, in watts; {0} is the number of its fan
-#: crates/coldplate-engine/src/aquaero.rs
+#. a value a controller measures, in watts; {0} is the number of its fan
+#: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} power consumption"
 msgstr "Lüfter {0} Leistungsaufnahme"
 
-#. a value an aquaero measures; {0} is the number of its fan
-#: crates/coldplate-engine/src/aquaero.rs
+#. a value a controller measures; {0} is the number of its fan
+#: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} speed"
 msgstr "Lüfter {0} Drehzahl"
 
-#. a value an aquaero measures; {0} is the number of its fan
-#: crates/coldplate-engine/src/aquaero.rs
+#. a value a controller measures; {0} is the number of its fan
+#: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} voltage"
 msgstr "Lüfter {0} Spannung"
 
@@ -2845,6 +3041,7 @@ msgstr "Lüfter {0}: {1} rpm, Leistung {2} %, {3} V, {4} A, {5} W"
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 msgid "Fans"
 msgstr "Lüfter"
@@ -2942,6 +3139,10 @@ msgstr "Firmware"
 msgid "Firmware Update"
 msgstr "Firmware-Aktualisierung"
 
+#: crates/coldplate-engine/src/readings.rs
+msgid "Firmware version"
+msgstr "Firmwareversion"
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "First LED"
 msgstr "Erste LED"
@@ -2983,8 +3184,8 @@ msgstr "Durchfluss in"
 msgid "Flow received"
 msgstr "Empfangener Durchfluss"
 
-#. a value an aquaero measures; {0} is the number of its flow slot
-#: crates/coldplate-engine/src/aquaero.rs
+#. a value a controller measures; {0} is the number of its flow slot
+#: crates/coldplate-engine/src/readings.rs
 msgid "Flow {0}"
 msgstr "Durchfluss {0}"
 
@@ -3045,14 +3246,17 @@ msgstr "Schriftgröße {0}"
 msgid "Font weight"
 msgstr "Schriftstärke"
 
+#. aquabus is the name of a connection between devices
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "For settings and backups, coldplatectl quadro uses the first QUADRO it finds. Selecting a device here does not change that. If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs."
+msgstr "Für Einstellungen und Gerätesicherungen verwendet coldplatectl quadro den ersten gefundenen QUADRO. Die Geräteauswahl hier ändert daran nichts. Ist dieser QUADRO über aquabus mit einem aquaero verbunden, steuert der aquaero die Ausgänge."
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "For the test time, the block gives the test value instead of its real value. Start the test here or by clicking the block's symbol. It keeps running when the window is closed."
 msgstr "Für die Testzeit gibt der Block den Testwert statt seines echten Werts aus. Starten Sie den Test hier oder mit einem Klick auf das Kurzzeichen des Blocks. Er läuft weiter, wenn das Fenster geschlossen wird."
 
 #. coldplatectl restore without --apply, after the line that the file may not be the device's own dump. --apply and --unknown-bytes stay as they are
-#: crates/coldplatectl/src/highflow.rs
 #: crates/coldplatectl/src/main.rs
-#: crates/coldplatectl/src/quadro.rs
 msgid "For these bytes, --apply needs --unknown-bytes too."
 msgstr "Für diese Bytes braucht --apply zusätzlich --unknown-bytes."
 
@@ -3067,7 +3271,7 @@ msgid "Forget Anyway"
 msgstr "Trotzdem vergessen"
 
 #. an answer to a request to forget alarms
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "Forget one alarm at a time."
 msgstr "Alarme lassen sich nur einzeln vergessen."
 
@@ -3222,6 +3426,7 @@ msgstr "Gibt jedes Mal, wenn A über 0 steigt, eine Sekunde lang 1 aus."
 
 #: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Global Profiles"
@@ -3238,17 +3443,17 @@ msgid "Global profile {0}"
 msgstr "Globales Profil {0}"
 
 #. a line of the event log; {0} is the number of the global profile loaded when the service starts
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "Global profile {0} is active from the start"
 msgstr "Globales Profil {0} ist seit dem Start aktiv"
 
 #. a line of the event log; {0} is the number of the global profile, chosen in the window, the tray, by a hotkey, an output action or the command line
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "Global profile {0} is active, chosen by hand"
 msgstr "Globales Profil {0} ist aktiv, von Hand gewählt"
 
 #. a line of the event log; {0} is the number of the global profile that the rules switched to
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "Global profile {0} is active, chosen by the rules"
 msgstr "Globales Profil {0} ist aktiv, von den Regeln gewählt"
 
@@ -3257,8 +3462,13 @@ msgstr "Globales Profil {0} ist aktiv, von den Regeln gewählt"
 msgid "Global profile {0} is the active one now."
 msgstr "Globales Profil {0} ist jetzt das aktive."
 
+#. {0} is the global profile number
+#: crates/coldplate-engine/src/session/scheduling.rs
+msgid "Global profile {0} is waiting for its OCTO before loading a device profile."
+msgstr "Das globale Profil {0} wartet auf seinen OCTO, bevor es ein Geräteprofil lädt."
+
 #. a line of the event log; {0} is the number of the global profile, loaded once more with "Load It Again"
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "Global profile {0} was loaded again"
 msgstr "Globales Profil {0} wurde erneut geladen"
 
@@ -3363,6 +3573,12 @@ msgstr "Zur Unterstützung des Geräts beitragen"
 msgid "Hibernate"
 msgstr "Ruhezustand"
 
+#. a button; shows or hides the pairing string
+#: crates/coldplate-ui/ui/app-pages.slint
+msgctxt "pairing string"
+msgid "Hide"
+msgstr "Ausblenden"
+
 #. button: folds the tabs below the chart away, or brings them back
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Hide the Tabs"
@@ -3377,6 +3593,10 @@ msgstr "Titelleiste der Arbeitsumgebung ausblenden"
 msgctxt "audio filter"
 msgid "High"
 msgstr "Höhen"
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Highest value"
+msgstr "Höchstwert"
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Highest value shown"
@@ -3401,13 +3621,70 @@ msgstr "Dauert"
 msgid "Holds when"
 msgstr "Trifft zu, wenn"
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Home Assistant"
+msgstr "Home Assistant"
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Home Assistant can no longer read Coldplate with the old key. Copy the new pairing string afterwards and paste it in Home Assistant to connect it again."
+msgstr "Mit dem alten Schlüssel kann Home Assistant Coldplate nicht mehr auslesen. Kopieren Sie anschließend die neue Kopplungszeichenfolge und fügen Sie sie in Home Assistant ein, um die Verbindung wiederherzustellen."
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Home Assistant chose global profile {0}."
+msgstr "Home Assistant hat das globale Profil {0} gewählt."
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Home Assistant could not make a change. {0}"
+msgstr "Home Assistant konnte eine Änderung nicht vornehmen. {0}"
+
+#. why no pairing string is given
+#. printed by coldplatectl homeassistant status
+#: crates/coldplate-engine/src/session/remote.rs
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Home Assistant is switched off."
+msgstr "Home Assistant ist ausgeschaltet."
+
+#. printed by coldplatectl homeassistant status
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Home Assistant is switched on."
+msgstr "Home Assistant ist eingeschaltet."
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Home Assistant set {0} to {1}."
+msgstr "Home Assistant hat {0} auf {1} gesetzt."
+
+#. a line of the event log
+#: crates/coldplate-engine/src/session/remote.rs
+msgid "Home Assistant switched off."
+msgstr "Home Assistant ausgeschaltet."
+
+#. a line of the event log
+#: crates/coldplate-engine/src/session/remote.rs
+msgid "Home Assistant switched on."
+msgstr "Home Assistant eingeschaltet."
+
+#. printed by coldplatectl homeassistant status; {0} is a date and time, {1} a network address
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Home Assistant was last heard {0} from {1}."
+msgstr "Letzte Anfrage von Home Assistant: {0} von {1}."
+
+#. printed by coldplatectl homeassistant status; {0} is a date and time
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Home Assistant was last heard {0}."
+msgstr "Letzte Anfrage von Home Assistant: {0}."
+
+#. printed by coldplatectl homeassistant status
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Home Assistant was not heard from since the service started."
+msgstr "Seit dem Start des Dienstes hat sich Home Assistant nicht gemeldet."
+
 #. the name a new hotkey starts with; {0} is a number
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Hotkey {0}"
 msgstr "Tastenkürzel {0}"
 
 #. a line of the event log; {0} is the name of the hotkey
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "Hotkey {0} was pressed"
 msgstr "Tastenkürzel {0} wurde gedrückt"
 
@@ -3582,10 +3859,6 @@ msgstr "Importierte Seite"
 msgid "Imported. {0}."
 msgstr "Importiert. {0}."
 
-#: crates/coldplate-ui/ui/system-page.slint
-msgid "Importing puts the backup's settings and names on the device in place of everything it holds now."
-msgstr "Beim Import ersetzen die Einstellungen und Namen der Gerätesicherung alles, was das Gerät jetzt enthält."
-
 #. button: reads something from a file
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/play-pages.slint
@@ -3670,6 +3943,7 @@ msgstr "Eingabe"
 
 #: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/play-pages.slint
@@ -3746,6 +4020,16 @@ msgstr "Er hat kein OCTO geöffnet."
 #: crates/coldplatectl/src/through.rs
 msgid "It has the OCTO open, firmware {0}."
 msgstr "Er hat das OCTO geöffnet, Firmware {0}."
+
+#. printed by coldplatectl homeassistant status
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "It is let in from other private networks too."
+msgstr "Der Zugriff ist auch aus anderen privaten Netzwerken erlaubt."
+
+#. printed by coldplatectl homeassistant status
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "It is let in from this computer's own networks only."
+msgstr "Der Zugriff ist nur aus den Netzwerken dieses Rechners erlaubt."
 
 #. {0} and {1} are folders
 #: crates/coldplate-ui/src/choice.rs
@@ -3840,6 +4124,10 @@ msgstr "Beibehalten"
 msgid "Keep This {0}"
 msgstr "Dieses {0} beibehalten"
 
+#: crates/coldplate-ipc/src/state.rs
+msgid "Keep a private copy and reset the service state? Coldplate keeps the last three damaged copies. You lose saved inputs, the chosen profile, the shutdown count and unanswered restart and alarm warnings. Guarded shutdowns can run again."
+msgstr "Private Kopie behalten und Dienstzustand zurücksetzen? Coldplate behält die letzten drei beschädigten Kopien. Gespeicherte Eingabewerte, das gewählte Profil, der Abschaltzähler und offene Neustart- und Alarmwarnungen gehen verloren. Abgesicherte Abschaltungen sind wieder möglich."
+
 #. a button: go on with the settings as they are
 #: crates/coldplate-ui/src/choice.rs
 msgid "Keep the Current Ones"
@@ -3878,6 +4166,11 @@ msgstr "Liegt im Arbeitsspeicher als {0}; andere Programme lesen den Export von 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Key"
 msgstr "Taste"
+
+#. label; the date and time the key for Home Assistant was made follows
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Key made"
+msgstr "Schlüssel erstellt"
 
 #: crates/coldplate-ui/src/controller/keys.rs
 msgid "Keyboard Shortcuts"
@@ -3922,6 +4215,15 @@ msgstr "Sprache"
 msgid "Laser"
 msgstr "Laser"
 
+#. label; when Home Assistant last asked and from which address follows
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Last heard"
+msgstr "Letzte Anfrage"
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Last reading for {0} was {1} {2}."
+msgstr "Letzter Messwert für {0}: {1} {2}."
+
 #. label; when the device's settings were last saved into this profile follows. Not an update of software
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/profiles-page.slint
@@ -3941,6 +4243,19 @@ msgstr "Später"
 msgid "Latest data"
 msgstr "Neueste Daten"
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Leave It Off"
+msgstr "Ausgeschaltet lassen"
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Leave safe mode before allowing changes from Home Assistant."
+msgstr "Beenden Sie den abgesicherten Modus, bevor Sie Änderungen durch Home Assistant erlauben."
+
+#. {0} is the name of a sensor, a fan output or the flow meter
+#: crates/coldplate-ipc/src/lib.rs
+msgid "Leave the alarm for {0} off? You may miss a cooling failure. The next save will keep it off."
+msgstr "Alarm für {0} ausgeschaltet lassen? Ein Ausfall der Kühlung könnte unbemerkt bleiben. Beim nächsten Speichern bleibt der Alarm aus."
+
 #. the left and the right channel of the sound
 #. where a text stands in the room it has
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -3952,6 +4267,10 @@ msgstr "Links"
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Left and right arrow move it, with Shift they change its length."
 msgstr "Die Pfeiltasten nach links und rechts verschieben sie, mit Umschalt ändern sie ihre Länge."
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Left empty, Home Assistant shows “Coldplate”."
+msgstr "Bleibt das Feld leer, zeigt Home Assistant „Coldplate“ an."
 
 #. where the legend of a chart stands
 #: crates/coldplate-ui/src/controller/data.rs
@@ -4178,6 +4497,10 @@ msgstr "Tiefpass"
 msgid "Lower limit"
 msgstr "Unterer Grenzwert"
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Lowest value"
+msgstr "Tiefstwert"
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Lowest value shown"
 msgstr "Niedrigster angezeigter Wert"
@@ -4226,6 +4549,14 @@ msgstr "Eingabewerte anlegen und verknüpfen"
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Make It the Active Profile"
 msgstr "Dieses Profil aktivieren"
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Make Water minus room using {0}"
+msgstr "„Wasser minus Raum“ mit {0} erstellen"
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Make a New Key for Home Assistant"
+msgstr "Neuen Schlüssel für Home Assistant erstellen"
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Make an Input Value and Link It"
@@ -4503,6 +4834,7 @@ msgstr "NVIDIA-Grafikkarte {0}"
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/audio.rs
 #: crates/coldplate-ui/src/controller/data.rs
+#: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 #: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -4534,6 +4866,15 @@ msgstr "Farbe Name"
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Name font size"
 msgstr "Schriftgröße Name"
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Name in Home Assistant"
+msgstr "Name in Home Assistant"
+
+#. printed by coldplatectl homeassistant status; {0} is the name the owner gave
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Name in Home Assistant: {0}"
+msgstr "Name in Home Assistant: {0}"
 
 #. a screen reader's name for the strip at the left edge that shows or hides the navigation
 #: crates/coldplate-ui/ui/app.slint
@@ -4571,6 +4912,11 @@ msgstr "Nie"
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Never go below the minimum"
 msgstr "Mindestleistung nie unterschreiten"
+
+#. a button; makes a new key for Home Assistant, which ends the old one
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "New Key"
+msgstr "Neuer Schlüssel"
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "New Password"
@@ -4615,7 +4961,10 @@ msgid "No OCTO can be used right now: {0}."
 msgstr "Derzeit kann kein OCTO verwendet werden: {0}."
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
+#: crates/coldplate-engine/src/session/writes.rs
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
@@ -4628,12 +4977,21 @@ msgstr "Es ist kein OCTO verbunden."
 msgid "No Tray Icon"
 msgstr "Kein Symbol im Systemabschnitt"
 
+#. why no pairing string is given
+#. printed by coldplatectl homeassistant status
+#: crates/coldplate-engine/src/session/remote.rs
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "No address of this computer in its own network is known."
+msgstr "Für diesen Rechner ist keine Adresse im eigenen Netzwerk bekannt."
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "No connection to the Coldplate service."
 msgstr "Keine Verbindung zum Coldplate-Dienst."
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
+#: crates/coldplate-engine/src/session/apply.rs
 #: crates/coldplate-engine/src/session/asks.rs
 msgid "No device is connected."
 msgstr "Es ist kein Gerät verbunden."
@@ -4642,6 +5000,11 @@ msgstr "Es ist kein Gerät verbunden."
 #: crates/coldplatectl/src/through.rs
 msgid "No global profile is active."
 msgstr "Kein globales Profil ist aktiv."
+
+#. printed by coldplatectl homeassistant status
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "No key was made yet."
+msgstr "Es wurde noch kein Schlüssel erstellt."
 
 #. an answer to a request to copy a fan's settings into the other device profiles
 #: crates/coldplate-engine/src/session.rs
@@ -4697,6 +5060,7 @@ msgstr "Es konnte kein Webbrowser geöffnet werden. Die Projektseite hat diese A
 #. a keyboard shortcut's action has no keys
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/play.rs
+#: crates/coldplate-ipc/src/state.rs
 #: crates/coldplate-ui/src/controller/keys.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "None"
@@ -4749,8 +5113,14 @@ msgstr "Nicht mit einer Temperatur gespeist: Der Lüfter läuft mit seiner Ersat
 msgid "Not protected"
 msgstr "Unverschlüsselt"
 
+#. printed by coldplatectl before it writes; pyaquaero is the name of a program
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Not seen working on real hardware: on an aquaero 6 PRO with firmware 2104, it changed no output. This sends the command pyaquaero sends, which its author used on an aquaero 6 XT. It goes out on report 0x06.\n"
+msgstr "Auf echter Hardware war keine Wirkung zu beobachten. Bei einem aquaero 6 PRO mit Firmware 2104 änderte sich kein Ausgang. Gesendet wird der Befehl von pyaquaero, den dessen Autor an einem aquaero 6 XT verwendet hat. Er wird mit Report 0x06 gesendet.\n"
+
 #. why a change to the device is refused for now
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "Not sent: the OCTO's last status report was short or showed firmware below 1000."
 msgstr "Nicht gesendet: Der letzte Statusreport des OCTO war zu kurz oder zeigte eine Firmware unter 1000."
 
@@ -4763,11 +5133,6 @@ msgstr "Nicht gesendet: {0}"
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Not writable: {0}. `coldplatectl aquaero set` refuses to write to it."
 msgstr "Nicht beschreibbar: {0}. `coldplatectl aquaero set` schreibt nicht darauf."
-
-#. printed by coldplatectl before it writes; pyaquaero is the name of a program
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Not yet tested on real hardware: this sends the command pyaquaero sends, which its author used on an aquaero 6 XT. It goes out on report 0x06.\n"
-msgstr "Noch nicht an echter Hardware getestet: Dies sendet den Befehl, den pyaquaero sendet; dessen Autor nutzte ihn an einem aquaero 6 XT. Er wird mit Report 0x06 gesendet.\n"
 
 #. printed by coldplatectl before it writes; aquacomputer_d5next is the name of a Linux driver
 #: crates/coldplatectl/src/leakshield.rs
@@ -4942,6 +5307,10 @@ msgstr "Ausschaltverzögerung"
 msgid "Off threshold"
 msgstr "Ausschaltschwelle"
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Off, Home Assistant is answered only from the networks this computer is in. On, from every private address too, such as another VLAN or a VPN."
+msgstr "Ausgeschaltet antwortet Coldplate Home Assistant nur in den Netzwerken dieses Rechners. Eingeschaltet antwortet es auch jeder privaten Adresse, etwa in einem anderen VLAN oder einem VPN."
+
 #. what is added to the reading of a temperature sensor to correct it
 #. what is added to the value that feeds a software sensor
 #: crates/coldplate-engine/src/web/page.js
@@ -5006,13 +5375,21 @@ msgid "One of them runs"
 msgstr "Eines läuft"
 
 #. an answer to a request to forget an alarm
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "Only an alarm that is switched on, marked as raised earlier and not raised now can be forgotten."
 msgstr "Vergessen lässt sich nur ein Alarm, der eingeschaltet, als zuvor ausgelöst markiert und jetzt nicht ausgelöst ist."
 
 #: crates/coldplate-ui/src/choice.rs
 msgid "Only one of them may run the service and control the device. Choose the one to keep using; the other then starts no service until it is chosen instead."
 msgstr "Nur eines von beiden darf den Dienst ausführen und das Gerät steuern. Wählen Sie das, das Sie weiter verwenden möchten; das andere startet dann keinen Dienst, bis es stattdessen gewählt wird."
+
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "Only the names changed."
+msgstr "Nur die Namen haben sich geändert."
+
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "Only the settings changed."
+msgstr "Nur die Einstellungen haben sich geändert."
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Opacity (%)"
@@ -5053,7 +5430,7 @@ msgstr "Ordner der früheren Einstellungen öffnen"
 msgid "Open the Log Folder"
 msgstr "Ordner der Aufzeichnungen öffnen"
 
-#. a button: lets the web page's port through the computer's firewall
+#. a button: lets the port of the web page and of Home Assistant through the computer's firewall
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Open the Port"
 msgstr "Port öffnen"
@@ -5115,6 +5492,7 @@ msgstr "Konturstärke"
 
 #. how much power a fan is given
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Output"
@@ -5318,6 +5696,15 @@ msgstr "Seitendateien"
 msgid "Page {0}"
 msgstr "Seite {0}"
 
+#. label; the pairing string follows, the text pasted in Home Assistant to connect it to Coldplate
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Pairing string"
+msgstr "Kopplungszeichenfolge"
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "Pairing string copied"
+msgstr "Kopplungszeichenfolge kopiert"
+
 #. a kind of element to put on an overview page
 #. a kind of page element: an area of one colour
 #: crates/coldplate-ui/src/pages/model.rs
@@ -5341,6 +5728,10 @@ msgstr "Passwort"
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Paste"
 msgstr "Einfügen"
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Paste it in Home Assistant when it adds Coldplate."
+msgstr "Fügen Sie die Zeichenfolge beim Hinzufügen von Coldplate in Home Assistant ein."
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Pause after the sequence"
@@ -5366,6 +5757,10 @@ msgstr "Spitzenwert"
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Peak value"
 msgstr "Spitzenwert"
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Permissions"
+msgstr "Berechtigungen"
 
 #: crates/coldplate-ui/ui/quick-view-page.slint
 msgid "Pick a value above to see its last ten minutes."
@@ -5441,8 +5836,10 @@ msgstr "Spitz"
 msgid "Points of light sparkle here and there."
 msgstr "Lichtpunkte funkeln hier und dort."
 
+#. label; the number of the network port Home Assistant reaches Coldplate at follows
 #. label; the number of the network port the web page is served at follows
 #: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/ui/app-pages.slint
 msgid "Port"
 msgstr "Port"
 
@@ -5450,8 +5847,14 @@ msgstr "Port"
 msgid "Port (0: the usual one)"
 msgstr "Port (0: Standard)"
 
+#. printed by coldplatectl homeassistant status; {0} is a port number
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Port: {0}"
+msgstr "Port: {0}"
+
 #. a kind of block: A to the power of B
 #: crates/coldplate-ipc/src/graph.rs
+#: crates/coldplate-ui/ui/app-pages.slint
 msgid "Power"
 msgstr "Potenz"
 
@@ -5575,6 +5978,10 @@ msgstr "Profileinstellungen"
 msgid "Profile {0}"
 msgstr "Profil {0}"
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Profile {0}  {1}"
+msgstr "Profil {0}  {1}"
+
 #. a line of the event log and a notification; {0} is the number of a device profile
 #: crates/coldplate-engine/src/session.rs
 msgid "Profile {0} could not be put back on the OCTO."
@@ -5591,7 +5998,7 @@ msgid "Profile {0} was put back on the OCTO."
 msgstr "Profil {0} wurde auf das OCTO zurückgeschrieben."
 
 #. a line of the event log and a notification; {0} is the number of a device profile, {1} whole sentences on the alarms
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "Profile {0} was written to the OCTO and acts on its signal output at once. {1}"
 msgstr "Profil {0} wurde auf das OCTO geschrieben und wirkt sofort auf dessen Signalausgang. {1}"
 
@@ -5674,6 +6081,11 @@ msgstr "Aktives Profil zurückschreiben"
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Puts the overview pages and the devices in the navigation in another order. The sections themselves keep their places."
 msgstr "Ändert die Reihenfolge der Übersichtsseiten und der Geräte in der Navigation. Die Bereiche selbst bleiben an ihrem Platz."
+
+#. QUADRO is the name of a device
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "QUADRO over USB: its own sensors and fans"
+msgstr "QUADRO über USB: eigene Sensoren und Lüfter"
 
 #. the name of a sound of the desktop's sound theme
 #: crates/coldplate-ui/src/controller/play.rs
@@ -5759,6 +6171,10 @@ msgstr "Mindestens ±"
 msgid "Read"
 msgstr "Lesen"
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Read Again"
+msgstr "Erneut lesen"
+
 #. a line of the event log; {0} says what went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "Reading the OCTO's settings and names failed: {0}. Coldplate tries again; the third failure in a row loses the device."
@@ -5791,6 +6207,11 @@ msgstr "Empfängername"
 msgid "Recording {0} at {1} for {2} s. Nothing is sent to it."
 msgstr "{0} an {1} wird {2} s lang aufgezeichnet. An das Gerät wird nichts gesendet."
 
+#. {0} is a folder of settings, {1} is a file error
+#: crates/coldplate-ipc/src/settings.rs
+msgid "Recovery of the settings in {0} is incomplete. Leave the files in place, fix the file error and restart Coldplate. {1}"
+msgstr "Die Einstellungen in {0} wurden nicht vollständig wiederhergestellt. Lassen Sie die Dateien an ihrem Platz, beheben Sie den Dateifehler und starten Sie Coldplate erneut. {1}"
+
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Rectangle"
@@ -5805,7 +6226,7 @@ msgstr "Neu lesen alle"
 msgid "Refresh every (s)"
 msgstr "Neu lesen alle (s)"
 
-#. coldplatectl restore --apply of an OCTO, QUADRO or high flow NEXT; follows the line that the file may not be the device's own dump. --unknown-bytes stays as it is
+#. coldplatectl restore --apply of an OCTO, QUADRO, high flow NEXT or farbwerk 360; follows the line that the file may not be the device's own dump. --unknown-bytes stays as it is
 #: crates/coldplatectl/src/main.rs
 msgid "Refused: nothing written. To write these bytes, add --unknown-bytes."
 msgstr "Abgelehnt: nichts geschrieben. Um diese Bytes zu schreiben, fügen Sie --unknown-bytes hinzu."
@@ -5878,6 +6299,10 @@ msgstr "Diesen Wert entfernen"
 msgid "Remove the Controller"
 msgstr "LED-Steuerung entfernen"
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Remove the Home Assistant value from the rule or output action that can make changes."
+msgstr "Entfernen Sie den Home-Assistant-Wert aus der Regel oder der Ausgabeaktion, die Änderungen vornehmen kann."
+
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Remove the Last Colour"
@@ -5894,6 +6319,10 @@ msgstr "Letzte Zeile entfernen"
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Remove this action"
 msgstr "Diese Aktion entfernen"
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Remove {0}"
+msgstr "{0} entfernen"
 
 #. a screen reader's name for the × beside a series of the chart; {} is the series
 #: crates/coldplate-ui/ui/log-pages.slint
@@ -5949,6 +6378,14 @@ msgstr "Zurücksetzen"
 msgid "Reset All Shortcuts"
 msgstr "Alle Tastenkürzel zurücksetzen"
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Reset Service State"
+msgstr "Dienstzustand zurücksetzen"
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "Reset State"
+msgstr "Zustand zurücksetzen"
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -5988,6 +6425,14 @@ msgstr "Startet neu …"
 msgid "Restore"
 msgstr "Wiederherstellen"
 
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Retry Save"
+msgstr "Erneut speichern"
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Return {0} to its startup value"
+msgstr "{0} auf den Startwert zurücksetzen"
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Reverse direction"
 msgstr "Richtung umkehren"
@@ -5995,6 +6440,14 @@ msgstr "Richtung umkehren"
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Reverse the rotation"
 msgstr "Drehung umkehren"
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "Review Alarms"
+msgstr "Alarme prüfen"
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "Review the Alarm"
+msgstr "Alarm prüfen"
 
 #. the left and the right channel of the sound
 #. where a text stands in the room it has
@@ -6017,6 +6470,10 @@ msgstr "Ringanzeige"
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Rise per second"
 msgstr "Anstieg pro Sekunde"
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Room temperature"
+msgstr "Raumtemperatur"
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Rotating rainbow"
@@ -6102,6 +6559,10 @@ msgstr "Sa"
 msgid "Saturday"
 msgstr "Samstag"
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Save"
+msgstr "Speichern"
+
 #: crates/coldplate-ui/src/files.rs
 msgid "Save Chart as Picture"
 msgstr "Diagramm als Bild speichern"
@@ -6122,6 +6583,10 @@ msgstr "Als Bild speichern"
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Save the Chart Under This Name"
 msgstr "Diagramm unter diesem Namen speichern"
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Save the OCTO profile on this computer first."
+msgstr "Speichern Sie zuerst das OCTO-Profil auf diesem Rechner."
 
 #: crates/coldplate-ui/src/pages/model.rs
 msgid "Saved chart"
@@ -6175,6 +6640,10 @@ msgstr "Zweiter Farbmodus"
 #: crates/coldplatectl/src/highflow.rs
 msgid "Second flow value (0x53): {0} l/h"
 msgstr "Zweiter Durchflusswert (0x53): {0} l/h"
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Seconds until the reading expires"
+msgstr "Sekunden bis zum Ablauf des Messwerts"
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgctxt "font weight"
@@ -6247,6 +6716,16 @@ msgstr "Sensoren"
 msgid "Sensors:"
 msgstr "Sensoren:"
 
+#. printed by coldplatectl; {0} is an output's number; the command in backticks stays as it is
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Sent the command to give output{0} back to the aquaero's own settings. `coldplatectl aquaero status` shows whether it follows them."
+msgstr "Befehl gesendet, damit output{0} wieder den Einstellungen des aquaero folgt. Mit `coldplatectl aquaero status` prüfen Sie, ob der Ausgang ihnen folgt."
+
+#. printed by coldplatectl; {0} is an output's number, {1} a percentage; the command in backticks stays as it is
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Sent the command to hold output{0} at {1} %. `coldplatectl aquaero status` shows whether the aquaero follows it, and `coldplatectl aquaero speed --unrecorded {0} auto` gives the output back. Whether a hold lasts after a restart or power loss is not known."
+msgstr "Befehl gesendet, um output{0} bei {1} % zu halten. Mit `coldplatectl aquaero status` prüfen Sie, ob der aquaero dem Befehl folgt. Mit `coldplatectl aquaero speed --unrecorded {0} auto` geben Sie den Ausgang wieder frei. Ob die Vorgabe einen Neustart oder Stromausfall überdauert, ist nicht bekannt."
+
 #. the server took the test of an account
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Sent."
@@ -6256,16 +6735,6 @@ msgstr "Gesendet."
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Sent. The LEAKSHIELD now has: pump {0}, flow {1}"
 msgstr "Gesendet. Jetzt beim LEAKSHIELD: Pumpe {0}, Durchfluss {1}"
-
-#. printed by coldplatectl; {0} is an output's number
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Sent: output{0} follows the aquaero's own settings again."
-msgstr "Gesendet: output{0} folgt wieder den eigenen Einstellungen des aquaero."
-
-#. printed by coldplatectl; {0} is an output's number, {1} a percentage; the command in backticks stays as it is
-#: crates/coldplatectl/src/aquaero.rs
-msgid "Sent: output{0} runs at {1} % until `coldplatectl aquaero speed --unrecorded {0} auto`. Whether the aquaero keeps this after a restart or power loss is not known."
-msgstr "Gesendet: output{0} läuft mit {1} % bis `coldplatectl aquaero speed --unrecorded {0} auto`. Ob der aquaero das nach einem Neustart oder Stromausfall behält, ist nicht bekannt."
 
 #: crates/coldplate-ui/src/logchart.rs
 msgctxt "month, shortened"
@@ -6347,8 +6816,8 @@ msgstr "Einstellungen werden im eigenen Format des Geräts auf dem Gerät gespei
 
 #. printed by coldplatectl; {0} is four bytes in hexadecimal such as "00 00 1a 2b"
 #: crates/coldplatectl/src/aquaero.rs
-msgid "Settings bytes 0x03 to 0x06: {0}. What they hold is not known."
-msgstr "Einstellungsbytes 0x03 bis 0x06: {0}. Was sie enthalten, ist nicht bekannt."
+msgid "Settings bytes 0x03 to 0x06: {0}. Most likely the time of the last save from the manufacturer's software, in seconds since 2009-01-01."
+msgstr "Einstellungsbytes 0x03 bis 0x06: {0}. Höchstwahrscheinlich der Zeitpunkt des letzten Speicherns mit der Software des Herstellers in Sekunden seit dem 01.01.2009."
 
 #. printed by coldplatectl
 #: crates/coldplatectl/src/aquaero.rs
@@ -6383,6 +6852,12 @@ msgstr "Kürzestes Intervall"
 #. puts an event log on the settings page
 #: crates/coldplate-ui/ui/app-pages.slint
 msgctxt "event log"
+msgid "Show"
+msgstr "Anzeigen"
+
+#. a button; shows or hides the pairing string
+#: crates/coldplate-ui/ui/app-pages.slint
+msgctxt "pairing string"
 msgid "Show"
 msgstr "Anzeigen"
 
@@ -6598,6 +7073,7 @@ msgstr "Spektrum"
 
 #. a value of a fan
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Speed"
 msgstr "Drehzahl"
@@ -6836,6 +7312,10 @@ msgstr "Schalter"
 msgid "Switch Anyway"
 msgstr "Trotzdem wechseln"
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Switch It Back On"
+msgstr "Wieder einschalten"
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Switch off what gets in the way of other monitoring programs, or what you do not want read."
 msgstr "Schalten Sie ab, was andere Überwachungsprogramme stört oder was nicht gelesen werden soll."
@@ -6843,6 +7323,11 @@ msgstr "Schalten Sie ab, was andere Überwachungsprogramme stört oder was nicht
 #: crates/coldplate-ui/src/controller/overrides.rs
 msgid "Switch on at least one part to make an input for."
 msgstr "Schalten Sie mindestens einen Teil ein, für den ein Eingabewert angelegt werden soll."
+
+#. {0} is the name of a sensor, a fan output or the flow meter
+#: crates/coldplate-ipc/src/lib.rs
+msgid "Switch the alarm for {0} back on? This can act on the signal output at once."
+msgstr "Alarm für {0} wieder einschalten? Das kann sich sofort auf den Signalausgang auswirken."
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Switch them on in the service settings, or end maintenance mode."
@@ -6942,6 +7427,10 @@ msgstr "Solldruck"
 msgid "Target temperature"
 msgstr "Solltemperatur"
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Tell us which control you need and what it should do. Leave out serial numbers and screenshots. For a read-only report, run the command below and follow the privacy checks in issue #68 before sharing anything."
+msgstr "Teilen Sie uns mit, welches Bedienelement Sie brauchen und was es tun soll. Lassen Sie Seriennummern und Bildschirmfotos weg. Für einen reinen Lesebericht führen Sie den folgenden Befehl aus und beachten Sie vor der Weitergabe die Datenschutzhinweise in Issue #68."
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Temperature"
@@ -6963,8 +7452,8 @@ msgstr "Temperatur #{0}"
 msgid "Temperature in {}"
 msgstr "Temperatur in {}"
 
-#. a value an aquaero measures; {0} is the number of its temperature input
-#: crates/coldplate-engine/src/aquaero.rs
+#. a value a controller measures; {0} is the number of its temperature input
+#: crates/coldplate-engine/src/readings.rs
 msgid "Temperature input {0}"
 msgstr "Temperatureingang {0}"
 
@@ -7048,6 +7537,11 @@ msgstr "Das ist kein Zeitraum der Aufzeichnung."
 msgid "That is not the password."
 msgstr "Das ist nicht das Passwort."
 
+#. a program sent the service a message too long to read; the service then closes the connection
+#: crates/coldplate-engine/src/server.rs
+msgid "That request is too long"
+msgstr "Diese Anfrage ist zu lang"
+
 #: crates/coldplate-ui/src/controller.rs
 msgid "The Coldplate service did not start."
 msgstr "Der Coldplate-Dienst ist nicht gestartet."
@@ -7057,6 +7551,7 @@ msgid "The Coldplate service feeds software sensors, writes the data logs, and r
 msgstr "Der Coldplate-Dienst speist Softwaresensoren, schreibt die Aufzeichnungen und betreibt virtuelle Sensoren, Ausgabeaktionen und globale Profile. Lüfter folgen ihren Kurven weiterhin auf dem Gerät selbst; nur Werte, die von diesem Computer kommen, brauchen den Dienst."
 
 #. printed by coldplatectl service
+#: crates/coldplatectl/src/homeassistant.rs
 #: crates/coldplatectl/src/through.rs
 msgid "The Coldplate service is not running."
 msgstr "Der Coldplate-Dienst läuft nicht."
@@ -7088,6 +7583,11 @@ msgstr "Der Coldplate-Dienst {0} des Flatpaks läuft."
 #: crates/coldplate-ui/src/choice.rs
 msgid "The Flatpak cannot look outside its sandbox, so it knows of the AppImage only from its last run, on {0} from {1}."
 msgstr "Das Flatpak kann nicht aus seiner Sandbox hinaussehen und kennt das AppImage daher nur von dessen letztem Start, am {0} aus {1}."
+
+#. why Home Assistant cannot connect; the key is the one Home Assistant is paired with
+#: crates/coldplate-engine/src/session/remote.rs
+msgid "The Home Assistant key in the settings cannot be read. Make a new key."
+msgstr "Der Schlüssel für Home Assistant in den Einstellungen kann nicht gelesen werden. Erstellen Sie einen neuen Schlüssel."
 
 #. printed by coldplatectl after the last packet of a feed
 #: crates/coldplatectl/src/leakshield.rs
@@ -7140,6 +7640,11 @@ msgid_plural "The OCTO holds {n} settings Coldplate did not write; the window sh
 msgstr[0] "Das OCTO hat {n} Einstellung, die Coldplate nicht geschrieben hat. Das Fenster zeigt sie jetzt an."
 msgstr[1] "Das OCTO hat {n} Einstellungen, die Coldplate nicht geschrieben hat. Das Fenster zeigt sie jetzt an."
 
+#. {0} is the device profile number
+#: crates/coldplate-engine/src/session/scheduling.rs
+msgid "The OCTO is on profile {0}."
+msgstr "Der OCTO verwendet Profil {0}."
+
 #. a line of the event log; {0} says why the device is gone, as after "Lost the OCTO:"
 #: crates/coldplate-engine/src/server.rs
 msgid "The OCTO keeps dropping out: {0}. Coldplate keeps trying, and notes it connected again once it stays for a minute."
@@ -7154,6 +7659,14 @@ msgstr "Das OCTO sendet immer wieder Statusreports mit einer anderen Seriennumme
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO keeps the settings it has, at the user's word."
 msgstr "Das OCTO behält auf Wunsch des Benutzers seine aktuellen Einstellungen."
+
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "The OCTO may lose changes at power off. Check its settings and names, then retry the save on the System page or with coldplatectl retry-save."
+msgstr "Beim Ausschalten kann der OCTO Änderungen verlieren. Prüfen Sie seine Einstellungen und Namen und versuchen Sie auf der Seite „System“ oder mit coldplatectl retry-save erneut zu speichern."
+
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "The OCTO may lose changes at power off. Check the current settings and names. Retry Save keeps both without repeating the changes."
+msgstr "Beim Ausschalten kann der OCTO Änderungen verlieren. Prüfen Sie die aktuellen Einstellungen und Namen. „Erneut speichern“ sichert beides, ohne die Änderungen zu wiederholen."
 
 #. the title of a notification
 #: crates/coldplate-engine/src/session.rs
@@ -7197,6 +7710,11 @@ msgstr "Das OCTO ist neu gestartet (Start {0})"
 msgid "The OCTO started again while it was open; it is opened afresh."
 msgstr "Das OCTO ist bei bestehender Verbindung neu gestartet. Die Verbindung wird erneut hergestellt."
 
+#. {0} is the error while writing to the device
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "The OCTO still holds the previous settings and names. {0}"
+msgstr "Der OCTO hat noch die bisherigen Einstellungen und Namen. {0}"
+
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO was given other settings again and again; Coldplate asks instead of putting the profile back."
@@ -7213,9 +7731,29 @@ msgid "The OCTO's status report cannot be read"
 msgstr "Der Statusreport des OCTO kann nicht gelesen werden"
 
 #. a line of the event log; {0} is a number of seconds
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/saves.rs
 msgid "The OCTO's status report still does not show the checksum of the settings saved {0} s ago. They may not survive a power cut."
 msgstr "Der Statusreport des OCTO zeigt noch immer nicht die Prüfsumme der vor {0} s gespeicherten Einstellungen. Einen Stromausfall überstehen sie womöglich nicht."
+
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "The OCTO, its settings, its names or the alarms have changed. Review the current values and try again."
+msgstr "Der OCTO, seine Einstellungen, seine Namen oder die Alarme haben sich geändert. Prüfen Sie die aktuellen Werte und versuchen Sie es erneut."
+
+#: crates/coldplate-engine/src/quadro.rs
+msgid "The QUADRO disconnected."
+msgstr "Die Verbindung zum QUADRO wurde getrennt."
+
+#: crates/coldplate-engine/src/quadro.rs
+msgid "The QUADRO has no hidraw device file."
+msgstr "Für den QUADRO gibt es keine hidraw-Gerätedatei."
+
+#: crates/coldplate-engine/src/quadro.rs
+msgid "The QUADRO has stopped sending status reports."
+msgstr "Der QUADRO sendet keine Status-Reports mehr."
+
+#: crates/coldplate-engine/src/quadro.rs
+msgid "The QUADRO has yet to report a running firmware version."
+msgstr "Der QUADRO hat noch keine laufende Firmwareversion gemeldet."
 
 #. the heading of a notice at the start
 #: crates/coldplate-ui/src/choice.rs
@@ -7231,23 +7769,17 @@ msgstr "Die Windows-Software hat keinen Block wie {0}."
 msgid "The accounts are not set up sensibly."
 msgstr "Die Konten sind nicht sinnvoll eingerichtet."
 
+#: crates/coldplate-engine/src/session/alarms.rs
+msgid "The alarm has changed. Check the current settings."
+msgstr "Der Alarm hat sich geändert. Prüfen Sie die aktuellen Einstellungen."
+
 #. a line of the event log; {0} is the name of a sensor, the flow or a fan output
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "The alarm of {0} is off for a moment, so the OCTO forgets that it was raised earlier."
 msgstr "Der Alarm von {0} ist kurz ausgeschaltet, damit das OCTO vergisst, dass er zuvor ausgelöst wurde."
 
-#. a line of the event log and a notification; {0} is the name of a sensor, the flow or a fan output, {1} says what went wrong
-#: crates/coldplate-engine/src/session.rs
-msgid "The alarm of {0} stays off until it is switched on again on the Alarms page. Switching it back on failed: {1}"
-msgstr "Der Alarm von {0} bleibt ausgeschaltet, bis er auf der Seite „Alarme“ wieder eingeschaltet wird. Das Wiedereinschalten ist fehlgeschlagen: {1}"
-
-#. a line of the event log; {0} is the name of a sensor, the flow or a fan output
-#: crates/coldplate-engine/src/session.rs
-msgid "The alarm of {0} was left off as found: the OCTO's settings changed after Coldplate switched it off for a moment."
-msgstr "Der Alarm von {0} blieb ausgeschaltet wie vorgefunden: Die Einstellungen des OCTO haben sich geändert, nachdem Coldplate ihn kurz ausgeschaltet hatte."
-
 #. an answer to a request to forget an alarm; {0} says what went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "The alarm was not switched off, as the note to switch it back on cannot be kept: {0}"
 msgstr "Der Alarm wurde nicht ausgeschaltet, da sich der Vermerk zum Wiedereinschalten nicht sichern lässt: {0}"
 
@@ -7490,10 +8022,25 @@ msgstr "Die Datei mit den Übersichtsseiten, {0}, kann nicht gelesen werden, und
 msgid "The firewall (ufw) is on. If a phone cannot open the page, let TCP port {0} in."
 msgstr "Die Firewall (ufw) ist eingeschaltet. Falls ein Telefon die Seite nicht öffnen kann, geben Sie TCP-Port {0} frei."
 
+#. ufw is the name of a firewall; {0} is the number of a network port
+#: crates/coldplate-ui/src/controller/web.rs
+msgid "The firewall (ufw) is on. If another device in this network cannot reach Coldplate, let TCP port {0} in."
+msgstr "Die Firewall (ufw) ist eingeschaltet. Wenn andere Geräte in diesem Netzwerk Coldplate nicht erreichen, geben Sie TCP-Port {0} frei."
+
 #. {0} is the number of a network port, {1} the name of a zone of the firewall
 #: crates/coldplate-ui/src/controller/web.rs
 msgid "The firewall does not let TCP port {0} in, so a phone cannot open the page. Its zone is “{1}”."
 msgstr "Die Firewall gibt TCP-Port {0} nicht frei, daher kann ein Telefon die Seite nicht öffnen. Die Zone der Firewall ist „{1}“."
+
+#. {0} is the number of a network port, {1} the name of a zone of the firewall
+#: crates/coldplate-ui/src/controller/web.rs
+msgid "The firewall does not let TCP port {0} in, so other devices in this network cannot reach Coldplate. Its zone is “{1}”."
+msgstr "Die Firewall sperrt TCP-Port {0}. Andere Geräte in diesem Netzwerk können Coldplate deshalb nicht erreichen. Die Zone heißt „{1}“."
+
+#. printed by coldplatectl homeassistant status
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "The firewall was not checked."
+msgstr "Die Firewall wurde nicht geprüft."
 
 #: crates/coldplate-engine/src/session.rs
 msgid "The first four global profiles stay."
@@ -7504,7 +8051,7 @@ msgid "The first rule in the list whose conditions all hold decides which profil
 msgstr "Die erste Regel der Liste, deren Bedingungen alle zutreffen, bestimmt, welches Profil geladen wird; trifft keine zu, entscheidet die Auswahl oben. Ein grüner Punkt kennzeichnet eine Regel, die gerade zutrifft, ein roter eine, die nicht zutrifft, und kein Punkt eine Regel, die nicht geprüft wurde."
 
 #. why forgetting an alarm is asked about first
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "The flow alarm would be off for up to 5 seconds."
 msgstr "Der Durchflussalarm wäre bis zu 5 Sekunden lang ausgeschaltet."
 
@@ -7517,7 +8064,7 @@ msgstr "Der Durchfluss würde {0} l/h betragen, weniger als sein Alarmgrenzwert 
 msgid "The global profiles are not set up sensibly."
 msgstr "Die globalen Profile sind nicht sinnvoll eingerichtet."
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "The global profiles are switched off."
@@ -7541,7 +8088,7 @@ msgstr "Der höchste Wert des Eingangs im gewählten Zeitraum."
 msgid "The hotkeys are not set up sensibly."
 msgstr "Die Tastenkürzel sind nicht sinnvoll eingerichtet."
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "The hotkeys are switched off."
 msgstr "Die Tastenkürzel sind ausgeschaltet."
@@ -7557,6 +8104,10 @@ msgstr "Das Symbol im Systemabschnitt ändert sich sofort, ebenso das eigene Sym
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The icon in the tray changes at once. The task bar and the application menu show the icon the desktop finds for Coldplate: for black or white, a copy is put into your own icon folder and the desktop is told to look again. A window that is open keeps the icon it was opened with."
 msgstr "Das Symbol im Systemabschnitt ändert sich sofort. Kontrollleiste und Anwendungsmenü zeigen das Symbol, das die Arbeitsumgebung für Coldplate findet: Für Schwarz oder Weiß wird eine Kopie in Ihren eigenen Symbolordner gelegt und die Arbeitsumgebung aufgefordert, erneut nachzusehen. Ein offenes Fenster behält das Symbol, mit dem es geöffnet wurde."
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "The input value is outside its limits."
+msgstr "Der Eingabewert liegt außerhalb seiner Grenzen."
 
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/ui/app.slint
@@ -7575,6 +8126,15 @@ msgstr "Der Eingang, gehalten zwischen einem unteren und einem oberen Grenzwert.
 msgid "The interface is drawn with Slint and set in the Noto Sans typeface (SIL Open Font License 1.1)."
 msgstr "Die Oberfläche wird mit Slint gezeichnet und in der Schrift Noto Sans gesetzt (SIL Open Font License 1.1)."
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "The key is never sent over the network: every request, answer and update is signed with it. They are not encrypted, so others in this network can read the values and names. Pair from this network, as the pairing string carries the key in the clear."
+msgstr "Der Schlüssel wird nie über das Netzwerk gesendet. Er signiert jede Anfrage, Antwort und Aktualisierung. Sie sind nicht verschlüsselt. Andere in diesem Netzwerk können Werte und Namen mitlesen. Koppeln Sie die Geräte in diesem Netzwerk, da die Kopplungszeichenfolge den Schlüssel im Klartext enthält."
+
+#. printed by coldplatectl homeassistant status; {0} is a date and time
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "The key was made {0}."
+msgstr "Schlüssel erstellt: {0}."
+
 #: crates/coldplate-ui/src/controller/language.rs
 msgid "The language applies at once, here and in what the service writes. A text that has no translation yet is shown in English."
 msgstr "Die Sprache gilt sofort, hier und in den Texten des Dienstes. Ein Text, der noch keine Übersetzung hat, wird auf Englisch angezeigt."
@@ -7583,6 +8143,10 @@ msgstr "Die Sprache gilt sofort, hier und in den Texten des Dienstes. Ein Text, 
 #: crates/coldplate-engine/src/session.rs
 msgid "The last {0} status reports of the OCTO show no value for software sensors Coldplate sends values to ({1}). Fans that follow them run at fallback power."
 msgstr "Die letzten {0} Statusreports des OCTO zeigen keinen Wert für Softwaresensoren, an die Coldplate Werte sendet ({1}). Lüfter, die ihnen folgen, laufen mit ihrer Ersatzleistung."
+
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "The limits must be numbers."
+msgstr "Die Grenzen müssen Zahlen sein."
 
 #: crates/coldplate-engine/src/session.rs
 msgid "The log interval has to be between 1 second and 1 hour."
@@ -7626,6 +8190,11 @@ msgstr "Die Nachricht wird als eine Zeile JSON veröffentlicht: {\"Id\":…,\"To
 msgid "The minimum or maximum power may hold it there, start boost may keep a fan without a speed signal at 100 %, an aquaero connected by aquabus may be in control, or another fan program may have set it back."
 msgstr "Die Mindest- oder Maximalleistung hält ihn womöglich dort, die Anlaufhilfe hält einen Lüfter ohne Drehzahlsignal womöglich auf 100 %, ein per aquabus angeschlossener aquaero hat womöglich die Kontrolle, oder ein anderes Lüfterprogramm hat ihn womöglich zurückgestellt."
 
+#. {0} is a number of characters
+#: crates/coldplate-engine/src/session/remote.rs
+msgid "The name has at most {0} characters and no control characters."
+msgstr "Der Name darf höchstens {0} Zeichen und keine Steuerzeichen enthalten."
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The name of a unit of your systemd, for example backup.service or backup.timer. It is started as systemctl --user start does, also from the Flatpak."
 msgstr "Der Name einer Unit Ihres systemd, zum Beispiel backup.service oder backup.timer. Sie wird gestartet wie mit systemctl --user start, auch aus dem Flatpak heraus."
@@ -7637,6 +8206,10 @@ msgstr "Der Name einer Unit Ihres systemd, zum Beispiel backup.service oder back
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The name of the program as the system lists it, for example \"steam\" or \"blender\". Installed as a Flatpak, Coldplate cannot see the programs that run outside it."
 msgstr "Der Name des Programms, wie das System ihn führt, zum Beispiel „steam“ oder „blender“. Als Flatpak installiert, sieht Coldplate keine Programme, die außerhalb des Flatpaks laufen."
+
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "The names are not valid hex text."
+msgstr "Die Namen sind kein gültiger Hexadezimaltext."
 
 #. coldplatectl, before it writes names to a device; {0} is a file
 #: crates/coldplatectl/src/main.rs
@@ -7680,6 +8253,10 @@ msgid "The page heading then takes its place: the buttons at its right minimise,
 msgstr "Die Seitenüberschrift tritt dann an ihre Stelle: Die Schaltflächen rechts darin minimieren, maximieren und schließen das Fenster; ziehen Sie die Überschrift, um das Fenster zu verschieben, doppelklicken Sie darauf, um es zu maximieren, und klicken Sie unter Wayland mit der rechten Maustaste darauf, um das Fenstermenü zu öffnen. An den Rändern lässt sich die Fenstergröße weiterhin ändern."
 
 #: crates/coldplate-ui/ui/app-pages.slint
+msgid "The pairing string carries the address, the port and the key. Paste it in Home Assistant when it adds Coldplate. Shown, it hides again after a minute."
+msgstr "Die Kopplungszeichenfolge enthält die Adresse, den Port und den Schlüssel. Fügen Sie sie beim Hinzufügen von Coldplate in Home Assistant ein. Nach dem Anzeigen wird sie nach einer Minute wieder ausgeblendet."
+
+#: crates/coldplate-ui/ui/app-pages.slint
 msgid "The password is never sent over the network: every request is signed with it. The page itself is not encrypted, so others in this network can read the values it shows. Use it only in a network you trust."
 msgstr "Das Passwort wird nie über das Netzwerk gesendet: Jede Anfrage wird damit signiert. Die Seite selbst ist nicht verschlüsselt, sodass andere in diesem Netzwerk die angezeigten Werte mitlesen können. Verwenden Sie sie nur in einem Netzwerk, dem Sie vertrauen."
 
@@ -7701,6 +8278,14 @@ msgstr "Der Port konnte nicht geöffnet werden: {0}"
 #: crates/coldplate-engine/src/session.rs
 msgid "The port has to be between {0} and {1}."
 msgstr "Der Port muss zwischen {0} und {1} liegen."
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "The reading is outside its limits."
+msgstr "Der Messwert liegt außerhalb seiner Grenzen."
+
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "The reading must be a number."
+msgstr "Der Messwert muss eine Zahl sein."
 
 #. a line of the event log; {0} is a file, {1} what went wrong
 #: crates/coldplate-engine/src/session.rs
@@ -7725,7 +8310,8 @@ msgstr "Die Regel trifft jetzt zu."
 msgid "The rule is not met now."
 msgstr "Die Regel trifft jetzt nicht zu."
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
+#: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "The rules choose the global profile while they switch profiles."
 msgstr "Solange die Regeln die Profile wechseln, wählen sie das globale Profil."
 
@@ -7743,6 +8329,14 @@ msgstr "Solange die Regeln die Profile wechseln, wählen sie das Profil."
 msgid "The sample data keeps its pages to itself; a page is put on the desktop from Coldplate started without --demo."
 msgstr "Die Beispieldaten behalten ihre Seiten für sich; eine Seite lässt sich nur aus einem ohne --demo gestarteten Coldplate auf den Desktop legen."
 
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "The save is still unconfirmed."
+msgstr "Das Speichern ist noch nicht bestätigt."
+
+#: crates/coldplate-engine/src/session.rs
+msgid "The scale and the offset have to be numbers."
+msgstr "Faktor und Offset müssen Zahlen sein."
+
 #. a line of the event log; {0} is the name of a sensor chip of the computer, such as
 #. drivetemp, {1} a number of seconds
 #: crates/coldplate-engine/src/server.rs
@@ -7754,6 +8348,10 @@ msgstr "Der Sensorchip {0} hat länger als eine halbe Sekunde für eine Antwort 
 msgid "The sensor offsets are only shown: set does not change them, and restore writes them back with the rest of the file."
 msgstr "Die Offsets der Sensoren werden nur angezeigt: set ändert sie nicht, und restore schreibt sie mit dem Rest der Datei zurück."
 
+#: crates/coldplate-engine/src/quadro.rs
+msgid "The serial numbers in the QUADRO status report and on USB differ."
+msgstr "Die Seriennummern im Status-Report des QUADRO und am USB-Anschluss stimmen nicht überein."
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The server keeps the message"
 msgstr "Der Server speichert die Nachricht"
@@ -7764,8 +8362,16 @@ msgid "The service"
 msgstr "Der Dienst"
 
 #: crates/coldplate-ui/ui/app-pages.slint
+msgid "The service has no readings for this device."
+msgstr "Der Dienst hat keine Messwerte für dieses Gerät."
+
+#: crates/coldplate-ui/ui/app-pages.slint
 msgid "The service is running in safe mode."
 msgstr "Der Dienst läuft im abgesicherten Modus."
+
+#: crates/coldplate-engine/src/server.rs
+msgid "The service is stopping. It did not carry out this request."
+msgstr "Der Dienst wird beendet. Er hat diese Anfrage nicht ausgeführt."
 
 #. {} is a command to type
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -7790,12 +8396,24 @@ msgstr "Der Dienst hat Einstellungen gesendet, die diese Version nicht versteht.
 msgid "The service started"
 msgstr "Der Dienst wurde gestartet"
 
+#: crates/coldplate-engine/src/session/recovery.rs
+msgid "The service state or the alarms changed. Review them again."
+msgstr "Der Dienstzustand oder die Alarme haben sich geändert. Prüfen Sie beides erneut."
+
+#: crates/coldplate-ipc/src/state.rs
+msgid "The service state was reset. Check the OCTO alarms before saving settings or names. An alarm may have been off temporarily."
+msgstr "Der Dienstzustand wurde zurückgesetzt. Prüfen Sie die OCTO-Alarme, bevor Sie Einstellungen oder Namen speichern. Ein Alarm war möglicherweise vorübergehend ausgeschaltet."
+
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The service stopped"
 msgstr "Der Dienst wurde beendet"
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "The settings and names changed."
+msgstr "Die Einstellungen und Namen haben sich geändert."
+
+#: crates/coldplate-engine/src/session/apply.rs
 msgid "The settings are not valid hex text."
 msgstr "Die Einstellungen sind kein gültiger Hex-Text."
 
@@ -7803,6 +8421,10 @@ msgstr "Die Einstellungen sind kein gültiger Hex-Text."
 #: crates/coldplatectl/src/main.rs
 msgid "The settings as they were are kept in {0}."
 msgstr "Die bisherigen Einstellungen liegen in {0}."
+
+#: crates/coldplate-engine/src/session/alarms.rs
+msgid "The settings changed while the alarm was off."
+msgstr "Die Einstellungen haben sich geändert, während der Alarm ausgeschaltet war."
 
 #. {0} is a folder, {1} what the system said went wrong
 #: crates/coldplate-ipc/src/lib.rs
@@ -7835,7 +8457,7 @@ msgid "The settings, profiles and logs in {0} are used. What is left of them whe
 msgstr "Die Einstellungen, Profile und Aufzeichnungen in {0} werden verwendet. Was davon am bisherigen Ort übrig ist, kann nicht entfernt werden: {1}. Jeder Start versucht es erneut."
 
 #. why forgetting an alarm is asked about first
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "The signal output pulses when an alarm is raised. Whether it pulses when an alarm is switched back on is not known."
 msgstr "Der Signalausgang gibt einen Impuls aus, wenn ein Alarm ausgelöst wird. Ob er auch einen Impuls ausgibt, wenn ein Alarm wieder eingeschaltet wird, ist nicht bekannt."
 
@@ -7874,7 +8496,12 @@ msgstr "Die Quelle hat keinen Wert: Dieser Ausgang erhält seine Ersatzleistung,
 msgid "The square root of A; 0 for a number below 0."
 msgstr "Die Quadratwurzel von A; 0 für eine Zahl unter 0."
 
+#: crates/coldplate-engine/src/session/alarms.rs
+msgid "The stored alarm number is invalid."
+msgstr "Die gespeicherte Alarmnummer ist ungültig."
+
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "The stored profile is damaged: {0}"
 msgstr "Das gespeicherte Profil ist beschädigt: {0}"
 
@@ -7911,6 +8538,10 @@ msgstr "Der Systemabschnitt zeigt jetzt das kupferfarbene Symbol, aber die Kopie
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The tray has the white icon now, but the copy for the task bar could not be written: {0}"
 msgstr "Der Systemabschnitt zeigt jetzt das weiße Symbol, aber die Kopie für die Kontrollleiste konnte nicht geschrieben werden: {0}"
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "The unit does not match the value in Coldplate."
+msgstr "Die Einheit passt nicht zum Wert in Coldplate."
 
 #. {0} and {1} are version numbers
 #: crates/coldplate-ui/src/update.rs
@@ -8001,6 +8632,10 @@ msgstr[1] "Es kann höchstens {n} virtuelle Sensoren geben."
 msgid "There is no MQTT account {0}."
 msgstr "Es gibt kein MQTT-Konto {0}."
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "There is no common holding temperature. The OCTO falls back after 15 seconds."
+msgstr "Es gibt keine gemeinsame Temperatur für die höchste Leistung. Der OCTO wechselt nach 15 Sekunden zur Ersatzleistung."
+
 #. {0} is the name of an account
 #: crates/coldplate-engine/src/session.rs
 msgid "There is no e-mail account {0}."
@@ -8018,10 +8653,11 @@ msgstr "Es gibt keinen Lüfter {0}."
 
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "There is no global profile {0}."
 msgstr "Es gibt kein globales Profil {0}."
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "There is no hotkey {0}."
 msgstr "Es gibt kein Tastenkürzel {0}."
 
@@ -8035,9 +8671,13 @@ msgstr "Es gibt keinen Eingabewert {0}."
 msgid "There is no log data to save yet."
 msgstr "Es gibt noch keine aufgezeichneten Daten zum Speichern."
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "There is no profile {0}."
 msgstr "Es gibt kein Profil {0}."
+
+#: crates/coldplate-engine/src/session/recovery.rs
+msgid "There is no service state to recover this way."
+msgstr "Es gibt keinen Dienstzustand, der sich so wiederherstellen lässt."
 
 #: crates/coldplate-engine/src/session.rs
 msgid "There is no software sensor {0}."
@@ -8077,8 +8717,7 @@ msgstr "Diese Teile werden ausgeschaltet, um zu finden, was den Dienst am Laufen
 msgid "These settings were last used on another computer; they are used here now, as chosen in the window."
 msgstr "Diese Einstellungen wurden zuletzt auf einem anderen Computer verwendet; sie werden jetzt hier verwendet, wie im Fenster gewählt."
 
-#. on an aquaero's page, below its readings; {0} and {1} are places in the lists of
-#. values, such as "This computer › Mainboard"
+#. below a device's readings; {0} and {1} are places in the list of values
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "These values are listed under \"{0}\". The kernel driver's values of this device, if it gives any, are listed under \"{1}\"."
 msgstr "Diese Werte stehen unter „{0}“. Die Werte des Kernel-Treibers für dieses Gerät stehen, falls er welche liefert, unter „{1}“."
@@ -8195,9 +8834,24 @@ msgstr "Dieses Diagramm ist nicht mehr gespeichert"
 msgid "This computer"
 msgstr "Dieser Computer"
 
+#. printed by coldplatectl homeassistant status
+#: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "This computer has a public address. Coldplate does not listen on it. Keep the port private and do not forward it on the router."
+msgstr "Dieser Rechner hat eine öffentliche Adresse. Coldplate nimmt dort keine Verbindungen an. Halten Sie den Port privat und leiten Sie ihn am Router nicht weiter."
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "This computer has no address in a home or office network right now."
 msgstr "Dieser Computer hat gerade keine Adresse in einem Heim- oder Büronetzwerk."
+
+#. why the Home Assistant group cannot be switched on
+#: crates/coldplate-engine/src/session/remote.rs
+msgid "This computer has no machine ID in /etc/machine-id, so Home Assistant cannot be switched on."
+msgstr "In /etc/machine-id fehlt die Rechnerkennung. Deshalb lässt sich Home Assistant nicht einschalten."
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "This control is not available to Home Assistant."
+msgstr "Dieses Bedienelement steht Home Assistant nicht zur Verfügung."
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "This copy of Coldplate cannot add itself to the programs started at login. The service still starts with this window."
@@ -8314,15 +8968,35 @@ msgstr "Diese Übersteuerung folgt Werten der Automatisierung. Ändern Sie sie i
 msgid "This page is empty. Unlock it with the lock next to its name to add elements."
 msgstr "Diese Seite ist leer. Entsperren Sie sie mit dem Schloss neben ihrem Namen, um Elemente hinzuzufügen."
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "This page is read-only."
+msgstr "Diese Seite ist schreibgeschützt."
+
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "This page is shown on the desktop. Take it off the desktop to see and arrange it here."
 msgstr "Diese Seite wird auf dem Desktop angezeigt. Nehmen Sie sie vom Desktop, um sie hier zu sehen und anzuordnen."
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "This profile changes a fan with a speed alarm."
+msgstr "Dieses Profil ändert einen Lüfter mit Drehzahlalarm."
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "This profile changes a pump or a fan it follows."
+msgstr "Dieses Profil ändert eine Pumpe oder einen Lüfter, dem sie folgt."
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "This profile changes an alarm or could set one off."
+msgstr "Dieses Profil ändert einen Alarm oder könnte einen auslösen."
 
 #. the heading of a question before a device profile is switched; the reasons follow
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "This profile would act on the signal output at once."
 msgstr "Dieses Profil würde sofort auf den Signalausgang wirken."
+
+#: crates/coldplate-ui/src/controller/backup.rs
+msgid "This service cannot check settings and names together. Update and restart the Coldplate service before importing."
+msgstr "Dieser Dienst kann Einstellungen und Namen nicht gemeinsam prüfen. Aktualisieren Sie den Coldplate-Dienst vor dem Import und starten Sie ihn neu."
 
 #. a line of the event log
 #: crates/coldplate-engine/src/main.rs
@@ -8347,6 +9021,11 @@ msgstr "Dieses System hat kein pkexec, um nach dem Passwort zu fragen. Installie
 #: crates/coldplate-ui/src/controller/web.rs
 msgid "This system has no pkexec to ask for the password. Run this in a terminal: {0}"
 msgstr "Dieses System hat kein pkexec, um nach dem Passwort zu fragen. Führen Sie dies in einem Terminal aus: {0}"
+
+#. {0} is the number of a pump output on the OCTO
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "This would change pump output {0}. Check the file before using --force."
+msgstr "Dadurch würde Pumpenausgang {0} geändert. Prüfen Sie die Datei, bevor Sie --force verwenden."
 
 #. {0} is this kind of installation, {1} the other one: "AppImage" or "Flatpak"
 #: crates/coldplate-ui/src/choice.rs
@@ -8436,6 +9115,33 @@ msgstr "Ganz nach hinten"
 msgid "To Front"
 msgstr "Ganz nach vorn"
 
+#. the commands follow on the next lines; keep them as they are
+#: crates/coldplate-ipc/src/udev.rs
+msgid ""
+"To install it, run these commands in a terminal outside the Flatpak:\n"
+"{0}"
+msgstr ""
+"Führen Sie zur Installation diese Befehle in einem Terminal außerhalb des Flatpak aus:\n"
+"{0}"
+
+#. the commands follow on the next lines; keep them as they are
+#: crates/coldplate-ipc/src/udev.rs
+msgid ""
+"To install it, run these commands in a terminal:\n"
+"{0}"
+msgstr ""
+"Führen Sie zur Installation diese Befehle in einem Terminal aus:\n"
+"{0}"
+
+#. {0} is the AppImage's file; --install-udev-rule is an option, keep it as it is
+#: crates/coldplate-ipc/src/udev.rs
+msgid "To install it, run {0} --install-udev-rule"
+msgstr "Führen Sie zur Installation {0} --install-udev-rule aus"
+
+#: crates/coldplate-engine/src/quadro.rs
+msgid "To read this device, switch on QUADRO over USB on the Service page."
+msgstr "Schalten Sie auf der Seite „Dienst“ die Funktion „QUADRO über USB“ ein, um dieses Gerät auszulesen."
+
 #. {0} is the file of the AppImage
 #: crates/coldplate-ui/src/choice.rs
 msgid "To remove the AppImage, delete {0}."
@@ -8457,6 +9163,10 @@ msgstr "So entfernen Sie dieses Flatpak: {0}"
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "To the value"
 msgstr "Bis zum Wert"
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Too many changes from Home Assistant. Wait before trying again."
+msgstr "Zu viele Änderungen von Home Assistant. Warten Sie vor dem nächsten Versuch."
 
 #. why a chart is not read: too many such requests are waiting
 #: crates/coldplate-engine/src/session.rs
@@ -8603,6 +9313,7 @@ msgstr "USB-ID"
 msgid "Under the message the e-mail lists each data source with its value and unit, after the line “Sensors:”."
 msgstr "Unter der Nachricht führt die E-Mail nach der Zeile „Sensoren:“ jede Datenquelle mit Wert und Einheit auf."
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Unit"
@@ -8659,6 +9370,10 @@ msgstr "Eine Ebene nach vorn"
 msgid "Update Downloaded"
 msgstr "Aktualisierung heruntergeladen"
 
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Update and restart the Coldplate service to use these controls."
+msgstr "Aktualisieren Sie den Coldplate-Dienst und starten Sie ihn neu, um diese Bedienelemente zu verwenden."
+
 #. a button in the navigation; {0} is the version Coldplate can be updated to
 #: crates/coldplate-ui/src/update.rs
 msgid "Update to {0}"
@@ -8687,6 +9402,14 @@ msgstr "Hier verwenden"
 #: crates/coldplate-ui/src/choice.rs
 msgid "Use This {0} Instead"
 msgstr "Stattdessen dieses {0} verwenden"
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Use the Coldplate integration to read sensors, fans and profiles. You choose which values and profiles Home Assistant can change."
+msgstr "Mit der Coldplate-Integration lesen Sie Sensoren, Lüfter und Profile aus. Sie bestimmen, welche Werte und Profile Home Assistant ändern darf."
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Use up to 64 different value IDs, a low and high limit and an age from 1 to 600 seconds."
+msgstr "Verwenden Sie bis zu 64 verschiedene Wert-IDs, eine Unter- und eine Obergrenze und ein Höchstalter von 1 bis 600 Sekunden."
 
 #. a sensor of the computer: the share of a drive that is in use
 #: crates/coldplate-engine/src/host.rs
@@ -8726,6 +9449,10 @@ msgstr "Werteachse {0}"
 msgid "Value Axis {0} ({1})"
 msgstr "Werteachse {0} ({1})"
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Value ID"
+msgstr "Wert-ID"
+
 #. the line at the side of a chart that its values are read off
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Value axis"
@@ -8753,6 +9480,11 @@ msgstr "Wert {0}"
 #: crates/coldplate-ui/ui/value-tree.slint
 msgid "Values"
 msgstr "Werte"
+
+#: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Values from Home Assistant"
+msgstr "Werte von Home Assistant"
 
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
@@ -8796,6 +9528,7 @@ msgstr "Virtueller Sensor {0}: {1} °C"
 #. a value of a fan
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Voltage"
 msgstr "Spannung"
@@ -8825,6 +9558,22 @@ msgstr "Wartezeit nach dem Anmelden (Sekunden)"
 msgid "Wait before running, s"
 msgstr "Verzögerung, s"
 
+#: crates/coldplate-engine/src/session/recovery.rs
+msgid "Wait for a full OCTO status report before reviewing the state."
+msgstr "Warten Sie auf einen vollständigen Status-Report des OCTO, bevor Sie den Zustand prüfen."
+
+#: crates/coldplate-engine/src/web/api.rs
+msgid "Wait for a new reading and try again."
+msgstr "Warten Sie auf einen neuen Messwert und versuchen Sie es erneut."
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Wait for the OCTO to settle and check its alarms and settings."
+msgstr "Warten Sie, bis der OCTO bereit ist, und prüfen Sie seine Alarme und Einstellungen."
+
+#: crates/coldplate-ui/src/controller/backup.rs
+msgid "Wait for the OCTO's settings and names before retrying the save."
+msgstr "Warten Sie auf die Einstellungen und Namen des OCTO, bevor Sie erneut speichern."
+
 #: crates/coldplate-ui/ui/app.slint
 msgid "Waiting for the Coldplate service."
 msgstr "Warten auf den Coldplate-Dienst."
@@ -8834,7 +9583,11 @@ msgstr "Warten auf den Coldplate-Dienst."
 msgid "Waiting for the device"
 msgstr "Warten auf das Gerät"
 
-#. a button: lets the web page's port through the computer's firewall
+#: crates/coldplate-engine/src/quadro.rs
+msgid "Waiting for the first QUADRO status report."
+msgstr "Warten auf den ersten Status-Report des QUADRO."
+
+#. a button: lets the port of the web page and of Home Assistant through the computer's firewall
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 msgid "Waiting for the password…"
@@ -8897,6 +9650,18 @@ msgstr "Grenzwert überwachen"
 msgid "Water"
 msgstr "Wasser"
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Water minus room"
+msgstr "Wasser minus Raum"
+
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "Water minus room already exists. Edit it in Virtual Sensors."
+msgstr "„Wasser minus Raum“ gibt es bereits. Bearbeiten Sie den Wert unter „Virtuelle Sensoren“."
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Water temperature sensor on the OCTO"
+msgstr "Wassertemperatursensor am OCTO"
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Wave"
 msgstr "Welle"
@@ -8950,6 +9715,10 @@ msgstr "Neuigkeiten"
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "When This Profile Is Loaded"
 msgstr "Wenn dieses Profil geladen wird"
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "When a reading expires, Coldplate stops using it. Check the fallback power before linking a fan."
+msgstr "Coldplate verwendet abgelaufene Messwerte nicht mehr. Prüfen Sie die Ersatzleistung, bevor Sie einen Lüfter verknüpfen."
 
 #. the label of what the rules do when none of them holds
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -9486,10 +10255,10 @@ msgstr "kein aquaero ist angeschlossen"
 msgid "no file chosen yet"
 msgstr "noch keine Datei gewählt"
 
-#. {0} is a device file such as /dev/hidraw3
+#. {0} is a device file such as /dev/hidraw3, {1} how to install the rule
 #: crates/coldplate-device/src/hidraw.rs
-msgid "no permission to open {0}. Install the Coldplate udev rule (packaging/udev/install-udev-rule.sh) and try again"
-msgstr "keine Berechtigung, {0} zu öffnen. Installieren Sie die udev-Regel von Coldplate (packaging/udev/install-udev-rule.sh) und versuchen Sie es erneut"
+msgid "no permission to open {0}. Install the Coldplate udev rule, then try again. {1}"
+msgstr "keine Berechtigung, {0} zu öffnen. Installieren Sie die udev-Regel von Coldplate und versuchen Sie es erneut. {1}"
 
 #. shown in place of a reading the LEAKSHIELD has not been given
 #: crates/coldplatectl/src/leakshield.rs
@@ -9527,6 +10296,11 @@ msgstr "noch nicht bekannt"
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "not reachable"
 msgstr "nicht erreichbar"
+
+#. Home Assistant has not asked Coldplate for anything yet
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "not yet"
+msgstr "noch nicht"
 
 #. stands where the value an element shows is named
 #. in place of the name of the value a data source block reads, while none is chosen
@@ -9692,10 +10466,25 @@ msgstr "ausgeschaltet · {0}"
 msgid "than"
 msgstr "Vergleichswert"
 
+#. error printed by coldplatectl homeassistant pairing
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "the Coldplate service gave no pairing string."
+msgstr "der Coldplate-Dienst hat keine Kopplungszeichenfolge geliefert."
+
 #. error printed by coldplatectl when a command that goes through the service finds none
 #: crates/coldplatectl/src/through.rs
 msgid "the Coldplate service is not running. Start it with the window."
 msgstr "der Coldplate-Dienst läuft nicht. Starten Sie ihn mit dem Fenster."
+
+#. error printed by coldplatectl homeassistant
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "the Coldplate service that runs is older and has no Home Assistant API. Restart it after the update."
+msgstr "der laufende Coldplate-Dienst ist älter und hat keine API für Home Assistant. Starten Sie ihn nach der Aktualisierung neu."
+
+#. error printed by coldplatectl homeassistant; {0} says why the service waits
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "the Coldplate service waits and does nothing yet: {0}"
+msgstr "der Coldplate-Dienst wartet und führt noch nichts aus: {0}"
 
 #. error reason
 #: crates/coldplate-device/src/leakshield.rs
@@ -9708,7 +10497,7 @@ msgid "the LEAKSHIELD's USB descriptors name no bulk OUT endpoint {0}, so nothin
 msgstr "die USB-Deskriptoren des LEAKSHIELD nennen keinen Bulk-OUT-Endpunkt {0}, daher wurde nichts gesendet"
 
 #. printed by coldplatectl; {0} is the firmware version the OCTO reports, {1} a version number such as 1017
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/overrides.rs
 msgid "the OCTO reports firmware {0}; Coldplate sends override packets only from firmware {1} on, so nothing was sent"
 msgstr "das OCTO meldet Firmware {0}; Coldplate sendet Übersteuerungspakete erst ab Firmware {1}, daher wurde nichts gesendet"
 
@@ -9902,6 +10691,11 @@ msgid_plural "the service begins its work {n} seconds after it started"
 msgstr[0] "der Dienst beginnt seine Arbeit {n} Sekunde nach seinem Start"
 msgstr[1] "der Dienst beginnt seine Arbeit {n} Sekunden nach seinem Start"
 
+#. why something was not done; {0} is what the system said went wrong
+#: crates/coldplate-engine/src/threads.rs
+msgid "the service cannot start a thread: {0}"
+msgstr "der Dienst kann keinen Thread starten: {0}"
+
 #. after "The desktop cannot be asked for hotkeys:"
 #: crates/coldplate-engine/src/hotkeys.rs
 msgid "the service is stopping"
@@ -10054,6 +10848,11 @@ msgstr "diese Datei ist keine Textdatei"
 #: crates/coldplate-proto/src/octo/backup.rs
 msgid "this is a backup of a {0}, not of an OCTO"
 msgstr "diese Gerätesicherung stammt vom Gerätetyp {0} und nicht von einem OCTO"
+
+#. why an account test was not run
+#: crates/coldplate-engine/src/effects.rs
+msgid "too many account tests are running already"
+msgstr "es laufen bereits zu viele Kontotests"
 
 #. printed by coldplatectl after "controller:"; {0} is a two-point controller's number from 1 to 16, {1} its id such as 0x0048
 #: crates/coldplatectl/src/aquaero.rs
@@ -10252,6 +11051,10 @@ msgstr "{0} hat mehr Eingänge als möglich."
 msgid "{0} has no button or action {1} to press."
 msgstr "{0} hat keine Schaltfläche oder Aktion {1}, die gedrückt werden könnte."
 
+#: crates/coldplate-engine/src/session/assistant.rs
+msgid "{0} has no current value."
+msgstr "Für {0} liegt kein aktueller Wert vor."
+
 #. error; {0} is an output's name such as output2
 #: crates/coldplatectl/src/aquaero.rs
 msgid "{0} is given more than once"
@@ -10317,7 +11120,7 @@ msgid "{0} is signed for another version than {1}. The update was refused."
 msgstr "{0} ist für eine andere Version als {1} signiert. Die Aktualisierung wurde abgelehnt."
 
 #. why forgetting an alarm is asked about first; {0} is the name of a fan output
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "{0} is taken for a pump. Its speed alarm would be off for up to 5 seconds."
 msgstr "{0} gilt als Pumpe. Der Drehzahlalarm dieses Ausgangs wäre bis zu 5 Sekunden lang ausgeschaltet."
 
@@ -10402,8 +11205,13 @@ msgstr "{0} – {1}"
 msgid "{0}, firmware {1}, structure version {2}"
 msgstr "{0}, Firmware {1}, Strukturversion {2}"
 
-#. a folder of values; {0} is a device's name, aquaero, kept as it is
-#: crates/coldplate-engine/src/aquaero.rs
+#. {0} is a date and time, {1} the network address Home Assistant asked from
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "{0}, from {1}"
+msgstr "{0}, von {1}"
+
+#. a folder of values; {0} is a device name, such as aquaero or QUADRO
+#: crates/coldplate-engine/src/readings.rs
 msgid "{0}, read by Coldplate"
 msgstr "{0}, von Coldplate gelesen"
 
@@ -10483,6 +11291,7 @@ msgstr "{0}: es gibt kein E-Mail-Konto {1}"
 #. drive, "Time"), {1} the value's name
 #. a heading: {0} is a kind of control, such as "Slider", {1} the name the user gave the control
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 #: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ipc/src/values.rs
