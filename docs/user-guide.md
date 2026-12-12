@@ -380,6 +380,7 @@ coldplatectl state-recovery               # review the service state
 coldplatectl state-recovery retry         # after repairing the file or restoring access
 coldplatectl state-recovery reset         # review a reset. Add --confirm to accept
 coldplatectl state-recovery accept-alarms # review the switches. Add --confirm to allow saves
+coldplatectl retry-save                   # save the current OCTO settings and names after a failed transfer
 coldplatectl alarm-recovery               # review an alarm that may still be off
 coldplatectl alarm-recovery switch-on     # or leave-off. Add --confirm to act
 coldplatectl input fan-boost=30           # set an input value; without =, print it
@@ -397,6 +398,9 @@ coldplatectl homeassistant status         # switches, address, port, last heard;
 | `values`, `service` | Only read from the service, also while it has no device open |
 | `homeassistant` | Only through the service, also while it has no device open. `status` exits with 2 without a service. It cannot see the firewall |
 | For other programs | An automatic export in shared memory, or `coldplatectl values --json`. The socket's own messages may change between versions |
+| OCTO import on the System page | Review the backup and any warnings. Coldplate checks settings and names together. It keeps the second flow name. If the settings fail, no names are sent |
+| Changed OCTO names | Saved at once, including any pending settings. A settings change alone waits 3.8 seconds. With an older service, restart it after updating before importing, restoring or renaming |
+| An interrupted import or a save warning | Check both the settings and the names while the service is still running. Retry Save on the System page keeps the current values. It does not repeat the import. If only the settings changed, import again to finish the names |
 | `restore --apply` | Needs `--unknown-bytes` when the file differs in bytes Coldplate does not know, unless it is the device's own dump: an `input-01.bin` beside it, as `dump` saves it, holds the serial number the device reports. Also through the service |
 
 Changes take effect at once. `set`, `name` and `restore` also keep them

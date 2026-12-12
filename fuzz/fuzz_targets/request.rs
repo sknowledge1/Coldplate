@@ -49,6 +49,44 @@ fn handle(request: Request) {
                 }
             }
         }
+        Request::ApplyOcto { review, change } => {
+            use coldplate_ipc::octo::{Change, touched};
+
+            let settings = |text: &str| octo::Settings::from_report(&hex::decode(text)?).ok();
+            let names = |text: &str| octo::Names::from_report(&hex::decode(text)?).ok();
+            if let Change::Import {
+                names: Some(report),
+                ..
+            } = &change
+            {
+                let _ = names(report);
+            }
+            match change {
+                Change::Import {
+                    settings: report, ..
+                }
+                | Change::Restore {
+                    settings: report, ..
+                } => {
+                    if let (Some(before), Some(after)) =
+                        (settings(&review.settings), settings(&report))
+                    {
+                        let _ = touched(&before, &after);
+                        let _ = after.refused_changes(&before);
+                    }
+                }
+                Change::Rename { changes } => {
+                    if let Some(mut current) = names(&review.names) {
+                        for (slot, name) in changes {
+                            if let Ok(slot) = slot.parse() {
+                                let _ = current.set(slot, &name);
+                            }
+                        }
+                    }
+                }
+                Change::RetrySave => {}
+            }
+        }
         Request::WriteSettings { report } => {
             if let Some(bytes) = hex::decode(&report)
                 && let Ok(settings) = octo::Settings::from_report(&bytes)

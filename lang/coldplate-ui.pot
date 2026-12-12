@@ -1606,6 +1606,10 @@ msgstr ""
 msgid "Coldplate cannot write into the folder the AppImage is in, {0}: {1}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Coldplate checks the settings and names together. It writes the settings first, then any changed names. The second flow name stays as it is."
+msgstr ""
+
 #. a line of the event log and a notification; {0} is the name of a sensor, the flow or a fan output, {1} says what went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "Coldplate could not confirm that the alarm for {0} is back on. Open Coldplate to review it. {1}"
@@ -1614,6 +1618,10 @@ msgstr ""
 #. {0} is the name of a sensor, a fan output or the flow meter
 #: crates/coldplate-ipc/src/lib.rs
 msgid "Coldplate could not confirm that the alarm for {0} is back on. Settings and names cannot be saved until you decide what to do."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "Coldplate could not read back both reports. Reconnect the OCTO to check what changed."
 msgstr ""
 
 #. {0} is the error when keeping a copy or replacing the state
@@ -3725,10 +3733,6 @@ msgstr ""
 msgid "Imported. {0}."
 msgstr ""
 
-#: crates/coldplate-ui/ui/system-page.slint
-msgid "Importing puts the backup's settings and names on the device in place of everything it holds now."
-msgstr ""
-
 #. button: reads something from a file
 #: crates/coldplate-ui/ui/overview-page.slint
 #: crates/coldplate-ui/ui/play-pages.slint
@@ -4844,6 +4848,7 @@ msgid "No connection to the Coldplate service."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/apply.rs
 #: crates/coldplate-engine/src/session/asks.rs
 msgid "No device is connected."
 msgstr ""
@@ -5230,6 +5235,14 @@ msgstr ""
 
 #: crates/coldplate-ui/src/choice.rs
 msgid "Only one of them may run the service and control the device. Choose the one to keep using; the other then starts no service until it is chosen instead."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "Only the names changed."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "Only the settings changed."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -6248,6 +6261,10 @@ msgstr ""
 #. a screen reader's name for the button at the top right that maximises the window, or gives it back its size
 #: crates/coldplate-ui/ui/app.slint
 msgid "Restore"
+msgstr ""
+
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "Retry Save"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -7454,6 +7471,14 @@ msgstr ""
 msgid "The OCTO keeps the settings it has, at the user's word."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "The OCTO may lose changes at power off. Check its settings and names, then retry the save on the System page or with coldplatectl retry-save."
+msgstr ""
+
+#: crates/coldplate-ui/ui/system-page.slint
+msgid "The OCTO may lose changes at power off. Check the current settings and names. Retry Save keeps both without repeating the changes."
+msgstr ""
+
 #. the title of a notification
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO reports firmware version 1"
@@ -7496,6 +7521,11 @@ msgstr ""
 msgid "The OCTO started again while it was open; it is opened afresh."
 msgstr ""
 
+#. {0} is the error while writing to the device
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "The OCTO still holds the previous settings and names. {0}"
+msgstr ""
+
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO was given other settings again and again; Coldplate asks instead of putting the profile back."
@@ -7514,6 +7544,10 @@ msgstr ""
 #. a line of the event log; {0} is a number of seconds
 #: crates/coldplate-engine/src/session/saves.rs
 msgid "The OCTO's status report still does not show the checksum of the settings saved {0} s ago. They may not survive a power cut."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "The OCTO, its settings, its names or the alarms have changed. Review the current values and try again."
 msgstr ""
 
 #: crates/coldplate-engine/src/quadro.rs
@@ -7976,6 +8010,10 @@ msgstr ""
 msgid "The name of the program as the system lists it, for example \"steam\" or \"blender\". Installed as a Flatpak, Coldplate cannot see the programs that run outside it."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "The names are not valid hex text."
+msgstr ""
+
 #. coldplatectl, before it writes names to a device; {0} is a file
 #: crates/coldplatectl/src/main.rs
 msgid "The names as they were are kept in {0}."
@@ -8085,6 +8123,10 @@ msgstr ""
 msgid "The sample data keeps its pages to itself; a page is put on the desktop from Coldplate started without --demo."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "The save is still unconfirmed."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "The scale and the offset have to be numbers."
 msgstr ""
@@ -8161,7 +8203,11 @@ msgstr ""
 msgid "The service stopped"
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "The settings and names changed."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/apply.rs
 msgid "The settings are not valid hex text."
 msgstr ""
 
@@ -8704,6 +8750,10 @@ msgstr ""
 msgid "This profile would act on the signal output at once."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/backup.rs
+msgid "This service cannot check settings and names together. Update and restart the Coldplate service before importing."
+msgstr ""
+
 #. a line of the event log
 #: crates/coldplate-engine/src/main.rs
 msgid "This service waited until another Coldplate service had stopped."
@@ -8726,6 +8776,11 @@ msgstr ""
 #. {0} is a command to type
 #: crates/coldplate-ui/src/controller/web.rs
 msgid "This system has no pkexec to ask for the password. Run this in a terminal: {0}"
+msgstr ""
+
+#. {0} is the number of a pump output on the OCTO
+#: crates/coldplate-engine/src/session/apply.rs
+msgid "This would change pump output {0}. Check the file before using --force."
 msgstr ""
 
 #. {0} is this kind of installation, {1} the other one: "AppImage" or "Flatpak"
@@ -9231,6 +9286,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/recovery.rs
 msgid "Wait for a full OCTO status report before reviewing the state."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/backup.rs
+msgid "Wait for the OCTO's settings and names before retrying the save."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint

@@ -1,0 +1,110 @@
+use coldplate_proto::octo::{AlarmRisk, Fan, Names, Setting, Settings};
+use serde::{Deserialize, Serialize};
+
+use crate::{DeviceInfo, hex};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Review {
+    pub device: DeviceInfo,
+    pub settings: String,
+    pub names: String,
+}
+
+impl Review {
+    pub fn new(device: &DeviceInfo, settings: &Settings, names: &Names) -> Self {
+        Self {
+            device: device.clone(),
+            settings: hex::encode(settings.as_report()),
+            names: hex::encode(names.as_report()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "kebab-case",
+    rename_all_fields = "kebab-case"
+)]
+pub enum Change {
+    Import {
+        settings: String,
+        names: Option<String>,
+        lower: bool,
+        alarms: Vec<Alarm>,
+    },
+    Restore {
+        settings: String,
+        force: bool,
+        alarm_now: bool,
+    },
+    Rename {
+        changes: Vec<(String, String)>,
+    },
+    RetrySave,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Alarm {
+    NoReading,
+    Temperature(usize, bool),
+    Flow,
+    Fan(usize),
+    FanStill(usize),
+    Acts(i32, usize),
+    OnNow,
+    OnOnceClear(usize),
+}
+
+impl From<&AlarmRisk> for Alarm {
+    fn from(risk: &AlarmRisk) -> Self {
+        match *risk {
+            AlarmRisk::NoReading => Self::NoReading,
+            AlarmRisk::Temperature {
+                sensor, reading, ..
+            } => Self::Temperature(sensor.number(), reading.is_some()),
+            AlarmRisk::Flow { .. } => Self::Flow,
+            AlarmRisk::Fan(fan) => Self::Fan(fan.number()),
+            AlarmRisk::FanStill(fan) => Self::FanStill(fan.number()),
+            AlarmRisk::Acts { mode, raised } => Self::Acts(mode, raised),
+            AlarmRisk::OnNow => Self::OnNow,
+            AlarmRisk::OnOnceClear { raised } => Self::OnOnceClear(raised),
+        }
+    }
+}
+
+fn fan_of(setting: Setting) -> Option<Fan> {
+    match setting {
+        Setting::HoldMinimumPower(fan)
+        | Setting::StartBoost(fan)
+        | Setting::MinimumPower(fan)
+        | Setting::MaximumPower(fan)
+        | Setting::FallbackPower(fan)
+        | Setting::ChartMaximumSpeed(fan)
+        | Setting::Mode(fan)
+        | Setting::PowerPreset(fan)
+        | Setting::Source(fan)
+        | Setting::TargetTemperature(fan)
+        | Setting::FactorP(fan)
+        | Setting::FactorI(fan)
+        | Setting::FactorD(fan)
+        | Setting::ResetTime(fan)
+        | Setting::Hysteresis(fan)
+        | Setting::StartupTemperature(fan)
+        | Setting::CurveTemperature(fan, _)
+        | Setting::CurvePower(fan, _)
+        | Setting::FanSpeedAlarm(fan) => Some(fan),
+        _ => None,
+    }
+}
+
+pub fn touched(before: &Settings, after: &Settings) -> Vec<Fan> {
+    let mut fans: Vec<Fan> = before
+        .differences(after)
+        .iter()
+        .filter_map(|difference| fan_of(difference.setting))
+        .collect();
+    fans.dedup();
+    fans
+}

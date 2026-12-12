@@ -272,11 +272,11 @@ one; ending safe mode only removes the note.
 
 ## Writes to the device
 
-Every write is read back. 3.8 seconds after the last write, or at once when
-the service stops, the device is told to keep it. A names write is saved at
-once. Without the save the device forgets settings and names at power loss;
-see `docs/devices/octo-protocol.md`. A write changes only the bytes meant,
-so no other value drifts.
+Coldplate reads back each settings and names write. The OCTO gets a save
+3.8 seconds after the last settings change, sooner at sleep or stop.
+After a names write it gets one at the next control interval, covering
+pending settings too. The status checksum covers only settings.
+See [Names and power loss](devices/octo-protocol.md#names-and-power-loss).
 
 **Pacing.** `Hidraw` (`crates/coldplate-device/src/hidraw.rs`) paces the
 control reports of every device:
@@ -311,7 +311,7 @@ at the plain socket or the Flatpak's (`coldplate_ipc::socket_paths`):
 
 | Command | While a service answers | Without one |
 |---|---|---|
-| `set`, `name`, `restore --apply` | take the settings or names from the service and send the change as the window's requests (`set-settings`, `set-name`, `write-settings`), so the service's copy and its restart watch know the write. `--no-save` is refused | check the serial for an unfinished alarm change before writing or saving |
+| `set`, `name`, `restore --apply` | send `set-settings` for individual settings and `apply-octo` for names or a settings restore. The service and its restart watch see the write. `--no-save` is refused | check the serial for an unfinished alarm change before writing or saving |
 | `state-recovery` | retry a read or confirm a state or alarm decision (protocol 5) | refused |
 | `alarm-recovery` | review the alarm or confirm a decision with `resolve-alarm` (protocol 4) | refused |
 | `profile N`, `input ID=VALUE`, `hotkey` | send the window's requests (`switch-global-profile`, `set-input`, `press-hotkey`). They do what the automation is set up to do | refused |
@@ -429,10 +429,13 @@ keeps its names. It switches all the same when the query or the read fails.
 
 **Backup files** are read, and written with an empty hash. An
 import shows the file's facts and writes nothing until the user confirms.
-It writes the settings first, then each name that differs.
+The window waits for outstanding edits before showing the offer.
 
 | File | Import |
 |---|---|
+| Confirmed changes | One `apply-octo` request carries the reviewed device and both reports. The service reads both again. It checks the limits, lower powers, alarm risks and names before writing. A stale offer needs review again |
+| Settings and optional names | Write changed settings first. On success merge names into the live report, keeping slot 25 and unknown bytes. Write at most one names report. Skip unchanged reports |
+| An uncertain transfer | Read both reports again. If a change was made or is uncertain, hold further writes and saves for this serial across reconnects. After review, Retry Save sends only the save. The hold lasts while this service runs |
 | from another device | noted, not refused |
 | made on another firmware than the device runs | both numbers named, not refused |
 | not an OCTO backup, or with reports missing or failing their checksums | refused with a message |

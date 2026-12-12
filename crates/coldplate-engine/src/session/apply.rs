@@ -1,0 +1,325 @@
+use std::time::Instant;
+
+use coldplate_device::octo::SAVE_DELAY;
+use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::octo::{Alarm, Change, Review, touched};
+use coldplate_ipc::{Event, Request, hex, is_pump};
+use coldplate_proto::octo::{
+    Fan, NameSlot, Names, Settings, alarm_settings_differ, alarms_raised_at_once,
+};
+
+use super::{Device, Outcome, Port, Session};
+use crate::guard;
+
+struct Candidate {
+    settings: Settings,
+    names: Names,
+    retry: bool,
+}
+
+fn stale() -> String {
+    tr(
+        "The OCTO, its settings, its names or the alarms have changed. Review the current values and try again.",
+    )
+}
+
+fn rename(names: &mut Names, slot: &str, name: &str) -> Result<(), String> {
+    let slot = slot
+        .parse::<NameSlot>()
+        .map_err(|error| error.to_string())?;
+    names.set(slot, name).map_err(|error| error.to_string())
+}
+
+fn reports(device: &Device) -> Vec<Event> {
+    let mut events = Session::settings_events(device);
+    events.push(Event::Names {
+        report: hex::encode(device.names.as_report()),
+    });
+    events.push(Event::OctoSaveHeld {
+        held: device.save_held,
+    });
+    events
+}
+
+impl Session {
+    pub(super) fn save_held_message() -> String {
+        tr(
+            "The OCTO may lose changes at power off. Check its settings and names, then retry the save on the System page or with coldplatectl retry-save.",
+        )
+    }
+
+    pub(super) fn checked_settings(device: &Device, report: &str) -> Result<Settings, String> {
+        let bytes =
+            hex::decode(report).ok_or_else(|| tr("The settings are not valid hex text."))?;
+        let settings = Settings::from_report(&bytes).map_err(|error| error.to_string())?;
+        let refused = settings.refused_changes(&device.settings);
+        if !refused.is_empty() {
+            return Err(refused
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join("; "));
+        }
+        Ok(settings)
+    }
+
+    fn check_pumps(&self, device: &Device, settings: &Settings) -> Result<(), String> {
+        let marks = self.config.pump_marks.get(&device.info.serial);
+        let changes = touched(&device.settings, settings);
+        for pump in Fan::all() {
+            let mark = marks.and_then(|m| m.get(&(pump.number() as u8))).copied();
+            if !is_pump(mark, &device.names.get(NameSlot::Fan(pump))) {
+                continue;
+            }
+            let mut fan = pump;
+            for _ in 0..Fan::COUNT {
+                if changes.contains(&fan) {
+                    // i18n: {0} is the number of a pump output on the OCTO
+                    return Err(trf(
+                        "This would change pump output {0}. Check the file before using --force.",
+                        &[&pump.number()],
+                    ));
+                }
+                let Some(next) = device.settings.mode(fan).leader() else {
+                    break;
+                };
+                fan = next;
+            }
+        }
+        Ok(())
+    }
+
+    fn prepare(&self, device: &Device, change: Change) -> Result<Candidate, String> {
+        let retry = change == Change::RetrySave;
+        if device.save_held != retry {
+            return Err(if retry {
+                stale()
+            } else {
+                Self::save_held_message()
+            });
+        }
+        let mut settings = device.settings.clone();
+        let mut names = device.names.clone();
+        let risks = |after: &Settings| {
+            alarms_raised_at_once(&device.settings, after, self.reading.0.as_ref())
+        };
+        match change {
+            Change::Import {
+                settings: report,
+                names: incoming,
+                lower,
+                alarms,
+            } => {
+                settings = Self::checked_settings(device, &report)?;
+                if (!lower
+                    && Fan::all()
+                        .any(|fan| guard::lowered(&settings, &device.settings, fan).is_some()))
+                    || risks(&settings).iter().map(Alarm::from).ne(alarms)
+                {
+                    return Err(stale());
+                }
+                if let Some(incoming) = incoming {
+                    let bytes = hex::decode(&incoming)
+                        .ok_or_else(|| tr("The names are not valid hex text."))?;
+                    let incoming = Names::from_report(&bytes).map_err(|error| error.to_string())?;
+                    for slot in NameSlot::all() {
+                        if slot == NameSlot::SecondFlow {
+                            continue;
+                        }
+                        let name = incoming.get(slot);
+                        if name != names.get(slot) {
+                            names.set(slot, &name).map_err(|error| error.to_string())?;
+                        }
+                    }
+                }
+            }
+            Change::Restore {
+                settings: report,
+                force,
+                alarm_now,
+            } => {
+                settings = Self::checked_settings(device, &report)?;
+                if !force {
+                    self.check_pumps(device, &settings)?;
+                }
+                if !alarm_now
+                    && alarm_settings_differ(&device.settings, &settings)
+                    && !risks(&settings).is_empty()
+                {
+                    return Err(stale());
+                }
+            }
+            Change::Rename { changes } => {
+                for (slot, name) in changes {
+                    rename(&mut names, &slot, &name)?;
+                }
+            }
+            Change::RetrySave => {}
+        }
+        Ok(Candidate {
+            settings,
+            names,
+            retry,
+        })
+    }
+
+    pub(super) fn apply_octo(
+        &mut self,
+        request: Request,
+        port: &mut dyn Port,
+        now: Instant,
+    ) -> Outcome {
+        let Some(device) = self.device.as_mut() else {
+            return Outcome::failed(tr("No device is connected."));
+        };
+        let change = match request {
+            Request::ApplyOcto { review, change } => {
+                if review.device != device.info {
+                    return Outcome::failed(stale());
+                }
+                let current = port
+                    .read_settings()
+                    .and_then(|settings| Ok((settings, port.read_names()?)));
+                let (settings, names) = match current {
+                    Ok(current) => current,
+                    Err(error) => return Outcome::failed(error.to_string()),
+                };
+                if device.settings != settings || device.names != names {
+                    device.settings = settings;
+                    device.names = names;
+                    device.save_at = None;
+                    device.saved = None;
+                    device.told = None;
+                    let mut broadcast = reports(device);
+                    broadcast.extend(self.mark_named_pumps());
+                    return Outcome {
+                        broadcast,
+                        ..Outcome::failed(stale())
+                    };
+                }
+                if *review != Review::new(&device.info, &device.settings, &device.names) {
+                    return Outcome {
+                        broadcast: reports(device),
+                        ..Outcome::failed(stale())
+                    };
+                }
+                change
+            }
+            Request::SetName { slot, name } => Change::Rename {
+                changes: vec![(slot, name)],
+            },
+            _ => return Outcome::failed(stale()),
+        };
+        let Some(device) = self.device.as_ref() else {
+            return Outcome::failed(stale());
+        };
+        let wanted = match self.prepare(device, change) {
+            Ok(wanted) => wanted,
+            Err(message) => return Outcome::failed(message),
+        };
+        self.transfer(port, wanted, now)
+    }
+
+    fn transfer(&mut self, port: &mut dyn Port, wanted: Candidate, now: Instant) -> Outcome {
+        let Some(device) = self.device.as_mut() else {
+            return Outcome::failed(stale());
+        };
+        let before = (device.settings.clone(), device.names.clone());
+        let write = wanted.settings != device.settings;
+        let rename = wanted.names != device.names;
+        if !write && !rename && !wanted.retry {
+            return Outcome::done(Vec::new());
+        }
+        if write {
+            if let Err(error) = Self::write_settings(device, port, wanted.settings) {
+                return self.transfer_failed(port, before, error);
+            }
+            device.save_at = Some(now + SAVE_DELAY);
+        }
+        if rename {
+            if let Err(error) = port.write_names(&wanted.names) {
+                return self.transfer_failed(port, before, error.to_string());
+            }
+            device.names = wanted.names;
+        }
+        if rename || wanted.retry {
+            if let Err(error) = port.save() {
+                device.save_held = true;
+                return self.transfer_failed(port, before, error.to_string());
+            }
+            if device.save_at.take().is_some() {
+                device.saved = device.written.back().map(|checksum| (now, *checksum));
+            }
+            device.save_held = false;
+            self.held_saves.remove(&device.info.serial);
+        }
+        let mut events = reports(device);
+        if rename {
+            events.extend(self.mark_named_pumps());
+        }
+        Outcome::done(events)
+    }
+
+    fn transfer_failed(
+        &mut self,
+        port: &mut dyn Port,
+        before: (Settings, Names),
+        error: String,
+    ) -> Outcome {
+        let Some(device) = self.device.as_mut() else {
+            return Outcome::failed(error);
+        };
+        let settings = port.read_settings();
+        let names = port.read_names();
+        let known = settings.is_ok() && names.is_ok();
+        let mut broadcast = Vec::new();
+        if let Ok(settings) = settings {
+            device.settings = settings;
+            device.told = None;
+            broadcast.extend(Self::settings_events(device));
+        }
+        if let Ok(names) = names {
+            device.names = names;
+            broadcast.push(Event::Names {
+                report: hex::encode(device.names.as_report()),
+            });
+        }
+        let changed = (device.settings != before.0, device.names != before.1);
+        let message = if !known || changed.0 || changed.1 || device.save_held {
+            device.save_at = None;
+            device.saved = None;
+            device.save_held = true;
+            self.held_saves.insert(device.info.serial.clone());
+            broadcast.push(Event::OctoSaveHeld { held: true });
+            let result = if !known {
+                self.reopen = true;
+                tr(
+                    "Coldplate could not read back both reports. Reconnect the OCTO to check what changed.",
+                )
+            } else {
+                match changed {
+                    (true, true) => tr("The settings and names changed."),
+                    (true, false) => tr("Only the settings changed."),
+                    (false, true) => tr("Only the names changed."),
+                    (false, false) => tr("The save is still unconfirmed."),
+                }
+            };
+            format!("{result} {} {error}", Self::save_held_message())
+        } else {
+            // i18n: {0} is the error while writing to the device
+            trf(
+                "The OCTO still holds the previous settings and names. {0}",
+                &[&error],
+            )
+        };
+        if changed.1 {
+            broadcast.extend(self.mark_named_pumps());
+        }
+        self.events
+            .note_as(coldplate_ipc::Category::Warning.name(), &message);
+        Outcome {
+            broadcast,
+            ..Outcome::failed(message)
+        }
+    }
+}
