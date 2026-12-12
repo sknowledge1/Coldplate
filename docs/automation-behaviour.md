@@ -429,9 +429,21 @@ Measured over ten service starts and two reboots:
 
 While the rules switch profiles, no profile can be chosen by hand. The
 page's button and the tray's profiles are greyed. A hotkey or output action
-that would load one notes in the event log that it did not. The start
-profile's actions are carried out in the first second the automation is
-worked out (not measured).
+that would load one notes in the event log that it did not.
+
+### Waiting for an OCTO
+
+| Case | What happens |
+|---|---|
+| A global profile loads at start, by hand or by rule | Only the device action waits for its OCTO. The event log shows pending loads, successes and failures |
+| A direct device action in an old hotkey | Skipped if the OCTO is away |
+| The OCTO connects | Coldplate checks for a restart and any unanswered question first. It evaluates the rules before the write |
+| Maintenance mode or global profiles switched off | The load waits until global profiles run again |
+| Another global profile is chosen | Only the new choice applies |
+| The action is edited | The current number for the same OCTO applies. Removing the action or the global profile cancels the load |
+| You choose a device profile, keep the settings as found, restore or import settings | Your choice cancels the waiting load for that OCTO |
+| A write cannot be confirmed | Coldplate does not repeat it on reconnect. Check the device and use "Load It Again" if needed |
+| Service restart | The usual startup choice replaces any waiting load |
 
 In older files the first profile becomes the default. Each of their
 profiles loaded the device profile of its number unless told otherwise. One
