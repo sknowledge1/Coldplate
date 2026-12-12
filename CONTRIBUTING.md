@@ -4,10 +4,9 @@ Issues and pull requests are welcome, for devices and everything else.
 
 ## Help with a device
 
-Coldplate sets up the OCTO in the window and recognises the devices the
-README lists. Own one of those? Help in three ways, easiest first.
+Own a [listed device](README.md#supported-devices)? Here are three ways to help.
 
-1. **Send a report.** This only reads, and leaves out your serial number:
+1. **Send a report.** These commands only read.
 
    ```sh
    coldplatectl probe
@@ -15,7 +14,9 @@ README lists. Own one of those? Help in three ways, easiest first.
    flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate probe
    ```
 
-   Attach the output to an issue with the "Device support" form.
+   Check [what to leave out](https://github.com/sknowledge1/Coldplate/issues/68)
+   for every device. Omit report bytes if unsure. Use the "Device support"
+   form. A description alone also helps.
 
 2. **Say what the numbers mean.** Add readings you know to the issue, such
    as water at 31.4 °C or fan 2 at 900 rpm. A few known values often show
@@ -97,8 +98,9 @@ Rules for every step:
    "Device support" issue form:
    - title: `Support for <device name>`
    - `### Device`: name and firmware version
-   - `### Output of coldplatectl probe`: the whole output in a ```text
-     block, unchanged
+   - `### Output of coldplatectl probe`: check each device first. Omit
+     report bytes for unfamiliar devices, if a serial number may remain
+     or if unsure. Put the rest in a ```text block
    - `### What the device read at that moment`: my answers from step 4,
      the `sensors` blocks, the lsusb line
    - `### System`: Coldplate version and how it is installed (AppImage,

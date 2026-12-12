@@ -143,9 +143,11 @@ drawn while nothing changes (frame times:
 ## Help out
 
 - 🧪 **Try it** on your hardware and say what works. No device? Start it with `--demo`.
-- 🔌 **Own another Aqua Computer device?** Paste the output of
-  `coldplatectl probe` (it only reads) into a
-  [device support issue](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
+- 🔌 **Own another Aqua Computer device?** Answer a
+  [read-only request](https://github.com/sknowledge1/Coldplate/issues/68)
+  or [describe a missing control](https://github.com/sknowledge1/Coldplate/issues/new?template=device-support.yml).
+  Follow work on [several devices](https://github.com/sknowledge1/Coldplate/issues/224)
+  and the [QUADRO](https://github.com/sknowledge1/Coldplate/issues/225).
 - 🐛 **Report a bug** in the
   [issues](https://github.com/sknowledge1/Coldplate/issues).
 - ⭐ **Like it?**
