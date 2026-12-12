@@ -404,6 +404,8 @@ export component NavHeader inherits Rectangle {
     Text {
         x: 5px;
         y: root.subtitle == "" ? 13px : 6px;
+        width: parent.width - (root.sorting ? 60px : root.expandable || root.has-add ? 34px : 10px);
+        overflow: elide;
         text: root.text;
         font-size: 15px;
         color: Theme.text;
@@ -413,12 +415,21 @@ export component NavHeader inherits Rectangle {
     if root.subtitle != "": Text {
         x: 5px;
         y: 26px;
-        width: parent.width - (root.sorting ? 60px : 10px);
+        width: parent.width - (root.sorting ? 60px : root.expandable ? 34px : 10px);
         text: root.subtitle;
         font-size: 11px;
         color: Theme.text-dim;
         overflow: elide;
         accessible-role: none;
+    }
+
+    if root.expandable && !root.sorting && !root.has-add: Icon {
+        x: parent.width - 24px;
+        y: (parent.height - self.height) / 2;
+        width: 18px;
+        height: 18px;
+        icon: root.expanded ? Icons.chevron-down : Icons.chevron-right;
+        colour: Theme.text-dim;
     }
 
     if root.sorting: MoveArrows {

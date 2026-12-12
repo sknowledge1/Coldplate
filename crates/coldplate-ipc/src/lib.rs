@@ -41,6 +41,10 @@ pub use play::{
 )]
 pub enum Request {
     Subscribe,
+    ReadQuadroSettings {
+        serial: String,
+        query: u32,
+    },
     SetSettings {
         changes: Vec<SettingChange>,
     },
@@ -250,7 +254,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 7;
+pub const PROTOCOL: u32 = 8;
+pub const QUADRO_SETTINGS_SINCE: u32 = 8;
 pub const HOME_CONTROL_SINCE: u32 = 7;
 pub const OCTO_REVIEW_SINCE: u32 = 6;
 pub const PAGE_VALUES_SINCE: u32 = 1;
@@ -358,6 +363,11 @@ pub enum Event {
     },
     Devices {
         devices: Vec<SeenDevice>,
+    },
+    QuadroSettings {
+        serial: String,
+        query: u32,
+        report: Result<String, String>,
     },
     OctoSaveHeld {
         held: bool,

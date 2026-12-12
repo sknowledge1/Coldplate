@@ -10,6 +10,7 @@ mod overrides;
 mod pages;
 mod play;
 mod props;
+mod quadro;
 mod rgbpx;
 mod settings;
 mod star;
@@ -90,6 +91,7 @@ pub struct Installation {
 }
 
 enum Awaiting {
+    Quadro(u32),
     Import,
     Settings,
     Name,
@@ -205,7 +207,8 @@ pub struct Controller {
     rgbpx: rgbpx::Rgbpx,
     desktop: Option<Box<dyn Fn(Option<String>)>>,
     seen: Vec<coldplate_ipc::SeenDevice>,
-    other_page_waits: Option<(crate::Page, usize)>,
+    other_page_waits: Option<(crate::Page, usize, crate::DeviceView)>,
+    quadro: quadro::Read,
     device_problem: Option<(String, ProblemKind)>,
     changes_desktop: bool,
     tray_missing: bool,
@@ -360,6 +363,7 @@ impl Controller {
             desktop: None,
             seen: Vec::new(),
             other_page_waits: None,
+            quadro: quadro::Read::default(),
             device_problem: None,
             changes_desktop: false,
             language: language::LanguageState::default(),
@@ -667,6 +671,8 @@ impl Controller {
         connect!(c, app, on_take_screenshot, |this| this.take_screenshot());
         connect!(c, app, on_other_device_shown, |this| this
             .refresh_other_readings());
+        connect!(c, app, on_read_setup, |this| this.read_quadro());
+        app.on_setup_chart(quadro::plot);
         connect!(c, app, on_open_screenshots, |this| this
             .open_folder_of("screenshots"));
         connect!(c, play, on_set_service_setting, |this, key, value| this
@@ -827,6 +833,10 @@ impl Controller {
 
     fn forget_requests(&mut self) {
         self.awaiting.clear();
+        if let Some(window) = self.window.upgrade() {
+            window.global::<App>().set_can_read_setup(false);
+        }
+        self.clear_quadro();
         self.can_import = false;
         self.pending.clear();
         self.settings_in_flight = 0;
@@ -889,6 +899,13 @@ impl Controller {
                 self.refresh_device_names();
                 self.other_page_waits = None;
             }
+            Event::QuadroSettings {
+                serial,
+                query,
+                report,
+            } => {
+                self.quadro_arrived(&serial, query, report);
+            }
             Event::DeviceProblem { message, kind } => {
                 self.device_problem = Some((message, kind));
                 self.refresh_device_problem();
@@ -947,6 +964,9 @@ impl Controller {
                 newer_settings,
             } => {
                 if let Some(window) = self.window.upgrade() {
+                    window
+                        .global::<App>()
+                        .set_can_read_setup(protocol >= coldplate_ipc::QUADRO_SETTINGS_SINCE);
                     window
                         .global::<Play>()
                         .set_service_version(version.as_str().into());
@@ -1185,10 +1205,18 @@ impl Controller {
     }
 
     fn answered(&mut self, failure: Option<String>) {
-        if let Some(message) = &failure {
+        let awaiting = self.awaiting.pop_front();
+        if let Some(message) = &failure
+            && !matches!(awaiting, Some(Awaiting::Quadro(_)))
+        {
             self.problem(message);
         }
-        match self.awaiting.pop_front() {
+        match awaiting {
+            Some(Awaiting::Quadro(query)) => {
+                if let Some(message) = failure {
+                    self.quadro_failed(query, message);
+                }
+            }
             Some(Awaiting::Import) => {
                 if failure.is_some() {
                     self.refresh_import_offer();

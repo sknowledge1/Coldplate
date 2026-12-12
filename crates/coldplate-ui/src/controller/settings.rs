@@ -1282,11 +1282,11 @@ impl Controller {
             .unwrap_or_else(|| "OCTO".to_string())
     }
 
-    pub fn open_other_device_when_seen(&mut self, place: usize) {
+    pub fn open_other_device_when_seen(&mut self, place: usize, view: crate::DeviceView) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
-        self.other_page_waits = Some((window.get_page(), place));
+        self.other_page_waits = Some((window.get_page(), place, view));
         self.refresh_device_names();
     }
 
@@ -1296,10 +1296,9 @@ impl Controller {
         };
         let app = window.global::<crate::App>();
         app.set_device_name(self.device_name().into());
-        let selected = app
-            .get_other_devices()
-            .row_data(app.get_other_selected() as usize);
-        let others: Vec<crate::OtherDevice> = self
+        let previous = app.get_other_devices();
+        let selected = previous.row_data(app.get_other_selected() as usize);
+        let mut others: Vec<crate::OtherDevice> = self
             .seen
             .iter()
             .filter(|seen| !seen.supported)
@@ -1321,10 +1320,13 @@ impl Controller {
                         &[&place(&source.folder), &place(&tr("Mainboard"))],
                     );
                 }
+                let usb_id = format!("0c70:{:04x}", seen.product);
                 crate::OtherDevice {
+                    expanded: previous.iter().any(|d| d.expanded && d.usb_id == usb_id && d.serial == seen.serial),
+                    quadro: seen.product == coldplate_proto::quadro::USB_PRODUCT_ID,
                     name: name.into(),
                     kind: seen.kind.as_str().into(),
-                    usb_id: format!("0c70:{:04x}", seen.product).into(),
+                    usb_id: usb_id.into(),
                     serial: seen.serial.as_str().into(),
                     kernel_driver: seen.kernel_driver,
                     unreachable: seen.unreachable,
@@ -1347,12 +1349,18 @@ impl Controller {
                 window.set_page(crate::Page::Overview);
             }
         }
-        if let Some((page, place)) = self.other_page_waits
-            && place < others.len()
+        if let Some((page, place, view)) = self.other_page_waits
+            && let Some(device) = others.get_mut(place)
         {
             self.other_page_waits = None;
             if page == window.get_page() {
                 app.set_other_selected(place as i32);
+                device.expanded = !device.prefix.is_empty();
+                app.set_other_view(if device.expanded {
+                    view
+                } else {
+                    crate::DeviceView::Details
+                });
                 window.set_page(crate::Page::OtherDevice);
             }
         }
@@ -1381,12 +1389,14 @@ impl Controller {
             return;
         };
         if window.get_page() != crate::Page::OtherDevice {
+            self.clear_quadro();
             return;
         }
         let app = window.global::<crate::App>();
         let selected = app
             .get_other_devices()
             .row_data(app.get_other_selected() as usize);
+        self.follow_quadro(&app, selected.as_ref());
         let mut rows = Vec::new();
         let mut fans = BTreeMap::<usize, crate::FanReadings>::new();
         if let Some(device) =

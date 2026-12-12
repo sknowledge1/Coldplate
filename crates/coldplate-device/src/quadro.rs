@@ -64,6 +64,27 @@ pub struct Quadro {
     hid: Hidraw,
 }
 
+pub struct Monitor(Hidraw);
+
+impl Monitor {
+    pub fn open(path: impl Into<PathBuf>) -> io::Result<Self> {
+        Ok(Self(
+            Hidraw::open_read_only_nonblocking(path)?.with_pause_after_refusal(PAUSE_AFTER_REFUSAL),
+        ))
+    }
+
+    pub fn next_report(&self) -> io::Result<Option<Vec<u8>>> {
+        self.0.read_input_report(Duration::ZERO)
+    }
+
+    pub fn settings(&self) -> Result<Settings, Error> {
+        let report = self
+            .0
+            .get_feature_report_if_idle(SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)?;
+        Settings::from_report(&report).map_err(Error::Settings)
+    }
+}
+
 impl Quadro {
     pub fn find() -> io::Result<Vec<PathBuf>> {
         hidraw::find(USB_VENDOR_ID, USB_PRODUCT_ID)

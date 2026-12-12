@@ -1,9 +1,12 @@
 use std::collections::BTreeMap;
+use std::sync::{Arc, Weak};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use coldplate_device::hidraw::{self, Found, Hidraw};
-use coldplate_ipc::HostSensorInfo;
+use coldplate_device::hidraw::{self, Found};
+use coldplate_device::quadro::Monitor;
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::{Event, HostSensorInfo, hex};
 use coldplate_proto::quadro::{Fan, STATUS_REPORT_ID, Status, TemperatureSensor, USB_PRODUCT_ID};
 use coldplate_proto::versions::{self, Look};
 
@@ -54,7 +57,7 @@ pub fn off() -> String {
 
 struct Reader {
     found: Found,
-    hid: Option<Hidraw>,
+    hid: Option<Arc<Monitor>>,
     last: Instant,
     status: Option<Status>,
     problem: String,
@@ -81,9 +84,9 @@ impl Reader {
             self.problem = tr("The QUADRO has no hidraw device file.");
             return;
         };
-        match Hidraw::open_read_only_nonblocking(node) {
+        match Monitor::open(node) {
             Ok(hid) => {
-                self.hid = Some(hid);
+                self.hid = Some(Arc::new(hid));
                 self.last = Instant::now();
             }
             Err(error) => {
@@ -94,11 +97,11 @@ impl Reader {
     }
 
     fn read(&mut self, now: Instant) -> Result<(), String> {
-        let Some(hid) = &mut self.hid else {
+        let Some(hid) = &self.hid else {
             return Ok(());
         };
         for _ in 0..64 {
-            let report = match hid.read_input_report(Duration::ZERO) {
+            let report = match hid.next_report() {
                 Ok(Some(report)) if report.is_empty() => {
                     self.hid = None;
                     return Err(tr("The QUADRO disconnected."));
@@ -139,10 +142,24 @@ impl Reader {
     }
 }
 
+struct Read {
+    device: Weak<Monitor>,
+    profile: Option<u8>,
+    worker: JoinHandle<Result<String, String>>,
+    clients: BTreeMap<u64, u32>,
+}
+
+impl Read {
+    fn matches(&self, hid: &Arc<Monitor>, status: &Status) -> bool {
+        self.device.ptr_eq(&Arc::downgrade(hid)) && self.profile == status.profile
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Watch {
     readers: BTreeMap<String, Reader>,
     listed: Vec<String>,
+    reads: BTreeMap<String, Read>,
 }
 
 impl Watch {
@@ -190,11 +207,19 @@ impl Watch {
 
     pub fn check(&mut self, now: Instant) -> bool {
         let mut changed = false;
-        for reader in self.readers.values_mut() {
+        for (serial, reader) in &mut self.readers {
             let before = reader.problem.clone();
             if let Err(problem) = reader.read(now) {
                 reader.status = None;
                 reader.problem = problem;
+            }
+            if let Some(read) = self.reads.get_mut(serial)
+                && reader
+                    .status
+                    .as_ref()
+                    .is_none_or(|s| s.profile != read.profile)
+            {
+                read.device = Weak::new();
             }
             changed |= before != reader.problem;
         }
@@ -209,6 +234,88 @@ impl Watch {
             || tr("Coldplate needs a unique USB serial number to tell this QUADRO apart."),
             |reader| reader.problem.clone(),
         )
+    }
+
+    fn live(&self, serial: &str) -> Option<(&Arc<Monitor>, &Status)> {
+        let reader = self.readers.get(serial)?;
+        if reader.last.elapsed() > STALE {
+            return None;
+        }
+        Some((reader.hid.as_ref()?, reader.status.as_ref()?))
+    }
+
+    pub fn read_settings(&mut self, serial: &str, client: u64, query: u32) -> Result<(), String> {
+        let Some((hid, status)) = self.live(serial) else {
+            return Err(tr("Wait for live readings from this QUADRO and try again."));
+        };
+        if let Some(read) = self.reads.get(serial) {
+            if !read.matches(hid, status) {
+                return Err(tr("The QUADRO changed during the read. Try again."));
+            }
+        } else {
+            let device = Arc::downgrade(hid);
+            let profile = status.profile;
+            let hid = Arc::clone(hid);
+            let worker = crate::threads::spawn("QUADRO settings", move || {
+                hid.settings()
+                    .map(|settings| hex::encode(settings.as_report()))
+                    .map_err(|error| {
+                        // i18n: {0} is the system or report error
+                        trf("Cannot read the QUADRO settings: {0}", &[&error])
+                    })
+            })
+            .map_err(|error| crate::threads::problem(&error))?;
+            self.reads.insert(
+                serial.into(),
+                Read {
+                    device,
+                    profile,
+                    worker,
+                    clients: BTreeMap::new(),
+                },
+            );
+        }
+        if let Some(read) = self.reads.get_mut(serial) {
+            read.clients.insert(client, query);
+        }
+        Ok(())
+    }
+
+    pub fn left(&mut self, client: u64) {
+        for read in self.reads.values_mut() {
+            read.clients.remove(&client);
+        }
+    }
+
+    pub fn settings_answers(&mut self) -> Vec<(u64, Event)> {
+        let mut answers = Vec::new();
+        let ready: Vec<_> = self
+            .reads
+            .extract_if(.., |_, read| read.worker.is_finished())
+            .collect();
+        for (serial, read) in ready {
+            let report = if self
+                .live(&serial)
+                .is_some_and(|(hid, status)| read.matches(hid, status))
+            {
+                read.worker
+                    .join()
+                    .unwrap_or_else(|_| Err(tr("Reading the QUADRO settings failed.")))
+            } else {
+                Err(tr("The QUADRO changed during the read. Try again."))
+            };
+            for (client, query) in read.clients {
+                answers.push((
+                    client,
+                    Event::QuadroSettings {
+                        serial: serial.clone(),
+                        query,
+                        report: report.clone(),
+                    },
+                ));
+            }
+        }
+        answers
     }
 
     pub fn sensors(&self) -> impl Iterator<Item = HostSensorInfo> + '_ {

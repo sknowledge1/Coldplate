@@ -1,0 +1,217 @@
+import { App, ChartData, FanConfig, FanSetup } from "state.slint";
+import { AreaChart, Button, KeyFocus, Panel, SelectableText, Units } from "widgets.slint";
+import { Theme } from "theme.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    wrap: word-wrap;
+    vertical-alignment: center;
+}
+
+component SetupRow inherits Rectangle {
+    in property <bool> heading;
+    in property <int> index;
+    in property <FanConfig> fan;
+    property <bool> selected: !root.heading && App.other-fan == root.index;
+    property <string> name: @tr("Fan {0}", root.index + 1);
+    property <string> mode: {
+        if root.fan.mode == 0 { return @tr("Power preset"); }
+        if root.fan.mode == 1 { return @tr("Target temperature"); }
+        if root.fan.mode == 2 { return @tr("Curve"); }
+        if root.fan.mode >= 3 && root.fan.mode <= 6 { return @tr("Follows fan {}", root.fan.mode - 2); }
+        return @tr("Unknown mode {}", root.fan.mode);
+    }
+    property <string> source: {
+        if root.fan.mode == 0 { return "\{(root.fan.power / 100).to-fixed(2)} %"; }
+        if root.fan.mode > 2 { return "—"; }
+        if root.fan.source < 4 { return @tr("Temperature input {0}", root.fan.source + 1); }
+        if root.fan.source == 4 { return @tr("Flow"); }
+        if root.fan.source <= 20 { return @tr("Software sensor {0}", root.fan.source - 4); }
+        if root.fan.source == 65535 { return @tr("No source"); }
+        return @tr("Source {0}", root.fan.source);
+    }
+
+    height: root.heading ? 26px : 34px;
+    border-radius: 4px;
+    background: root.selected ? Theme.nav-selected : !root.heading && touch.has-hover ? Theme.row-hover : transparent;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        for value[i] in [
+            root.heading ? "" : root.name,
+            root.heading ? @tr("Controller") : root.mode,
+            root.heading ? @tr("Source or Preset") : root.source,
+            root.heading ? @tr("Power Limits") : "\{(root.fan.min-power / 100).to-fixed(2)} – \{(root.fan.max-power / 100).to-fixed(2)} %",
+            root.heading ? @tr("Fallback") : "\{(root.fan.fallback / 100).to-fixed(2)} %",
+            root.heading ? @tr("Start Boost") : root.fan.start-boost ? @tr("On") : @tr("Off"),
+        ]: Text {
+            width: i == 0 ? 10% : i <= 2 ? 22% : i == 3 ? 20% : 13%;
+            text: value;
+            color: root.heading ? Theme.text-dim : Theme.text;
+            font-size: 12px;
+            font-weight: i == 0 ? 600 : 400;
+            horizontal-alignment: i > 2 ? right : left;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: !root.heading;
+        clicked => { App.other-fan = root.index; }
+    }
+
+    if !root.heading: KeyFocus {
+        activate => { App.other-fan = root.index; }
+    }
+}
+
+component Curve inherits HorizontalLayout {
+    in property <FanSetup> setup;
+    height: 190px;
+    spacing: 18px;
+
+    Rectangle {
+        horizontal-stretch: 1;
+        plot := Rectangle {
+            x: 48px;
+            width: parent.width - self.x - 10px;
+            y: 10px;
+            height: parent.height - 36px;
+            background: Theme.field;
+
+            for power in [0, 25, 50, 75, 100]: Rectangle {
+                height: 1px;
+                y: (1 - power / 100) * parent.height;
+                background: Theme.grid;
+                Text {
+                    x: -48px;
+                    y: -10px;
+                    height: 20px;
+                    width: 40px;
+                    color: Theme.text-dim;
+                    text: "\{power} %";
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                }
+            }
+            AreaChart {
+                property <ChartData> data: App.setup-chart(root.setup.points, plot.width / 1px, plot.height / 1px);
+                label: @tr("Fan curve: controller output over the temperature of the source");
+                area: self.data.area;
+                line: self.data.line;
+                made-width: self.data.width;
+                made-height: self.data.height;
+            }
+            for point in root.setup.points: Rectangle {
+                visible: point.y >= 0 && point.y <= 1;
+                x: point.x * parent.width - 3px;
+                y: point.y * parent.height - 3px;
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.accent-line;
+            }
+            Text {
+                y: parent.height + 6px;
+                width: parent.width;
+                color: Theme.text-dim;
+                text: @tr("Temperature in {}", Units.temperature-unit);
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            for limit[i] in [root.setup.low, root.setup.high]: Text {
+                visible: root.setup.low < root.setup.high && parent.width > 215px;
+                y: parent.height + 6px;
+                width: parent.width;
+                text: (Units.temperature(limit) / 100).to-fixed(2);
+                color: Theme.text-dim;
+                horizontal-alignment: i == 0 ? left : right;
+            }
+        }
+    }
+    for offset in [0, 8]: VerticalLayout {
+        width: 134px;
+        for n in [0, 1, 2, 3, 4, 5, 6, 7]: HorizontalLayout {
+            Label {
+                width: 70px;
+                text: "\{(Units.temperature(root.setup.temperatures[n + offset]) / 100).to-fixed(2)} \{Units.temperature-unit}";
+                horizontal-alignment: right;
+            }
+            Label {
+                width: 64px;
+                text: "\{(root.setup.powers[n + offset] / 100).to-fixed(2)} %";
+                horizontal-alignment: right;
+            }
+        }
+    }
+}
+
+export component QuadroFans inherits VerticalLayout {
+    property <FanSetup> setup: App.fan-setups[App.other-fan];
+    property <FanConfig> fan: root.setup.fan;
+    property <bool> waiting: App.fan-setups.length == 0 && App.setup-problem == "";
+    spacing: Theme.panel-gap;
+    Panel {
+        title: @tr("Fan Settings");
+        HorizontalLayout {
+            spacing: 12px;
+            Label {
+                horizontal-stretch: 1;
+                text: !App.can-read-setup ? @tr("Update the Coldplate service to read QUADRO settings.") :
+                    App.reading-setup ? @tr("Reading the QUADRO settings…") :
+                    root.waiting ? @tr("Waiting for live readings from this QUADRO.") :
+                    App.setup-problem != "" ? App.setup-problem :
+                    @tr("Select a fan for details. These settings are read-only. Read them again after a change.");
+            }
+            if App.can-read-setup: Button {
+                text: @tr("Read Again");
+                enabled: !root.waiting;
+                clicked => { App.read-setup(); }
+            }
+        }
+        if App.fan-setups.length > 0: VerticalLayout {
+            SetupRow { heading: true; }
+            for setup[index] in App.fan-setups: SetupRow {
+                index: index;
+                fan: setup.fan;
+            }
+        }
+    }
+    if App.fan-setups.length > 0: Panel {
+        title: @tr("Fan {0}", App.other-fan + 1);
+        HorizontalLayout {
+            spacing: 24px;
+            alignment: start;
+            Label {
+                text: root.fan.hold-min ? @tr("Hold minimum power is on.") : @tr("Hold minimum power is off.");
+            }
+            Label {
+                text: @tr("Chart maximum: {} rpm", root.fan.chart-max);
+            }
+        }
+        if root.fan.mode == 0: Label {
+            text: @tr("Power preset: {} %", (root.fan.power / 100).to-fixed(2));
+        }
+        if root.fan.mode == 1: Label {
+            text: @tr("Target temperature: {0} {1}     Hysteresis: {2} K     Reset time: {3} s",
+                (Units.temperature(root.fan.target) / 100).to-fixed(2), Units.temperature-unit,
+                (root.fan.hysteresis / 100).to-fixed(2), (root.fan.reset-time / 10).to-fixed(1));
+        }
+        if root.fan.mode == 1: Label {
+            text: @tr("P: {0}     I: {1}     D: {2}", root.fan.p, root.fan.i, root.fan.d);
+        }
+        if root.fan.mode == 2: Label {
+            text: @tr("Startup temperature: {0} {1}", (Units.temperature(root.fan.startup) / 100).to-fixed(2), Units.temperature-unit);
+        }
+        if root.fan.mode == 2: Curve { setup: root.setup; }
+        if root.fan.mode >= 3 && root.fan.mode <= 6: Label {
+            text: @tr("This output follows the controller of fan {}.", root.fan.mode - 2);
+        }
+        Label {
+            color: Theme.text-dim;
+            text: @tr("If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs.");
+        }
+    }
+}
