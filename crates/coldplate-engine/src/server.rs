@@ -37,6 +37,8 @@ use crate::threads;
 use crate::tray::Shown;
 use crate::web::{Asking, Web};
 
+const COMMAND_BUDGET: Duration = Duration::from_millis(100);
+const COMMAND_QUEUE: usize = 128;
 const POLL: Duration = Duration::from_millis(20);
 const RECONNECT_INTERVAL: Duration = Duration::from_secs(3);
 const STATUS_TIMEOUT: Duration = Duration::from_secs(5);
@@ -71,10 +73,82 @@ pub enum Command {
     Left {
         client: u64,
     },
+    Quit {
+        client: u64,
+        sender: SyncSender<Arc<str>>,
+        submitted: usize,
+    },
     Hotkeys(Report),
     Sleep(Sleep),
     Desktop(Asked),
     Web(Asking),
+}
+
+#[derive(Clone)]
+pub struct Commands {
+    normal: SyncSender<Command>,
+    urgent: Sender<Command>,
+}
+
+pub struct Inbox {
+    normal: Receiver<Command>,
+    urgent: Receiver<Command>,
+}
+
+pub fn channel() -> (Commands, Inbox) {
+    let (normal, requests) = mpsc::sync_channel(COMMAND_QUEUE);
+    let (urgent, interrupts) = mpsc::channel();
+    (
+        Commands { normal, urgent },
+        Inbox {
+            normal: requests,
+            urgent: interrupts,
+        },
+    )
+}
+
+impl Commands {
+    pub fn send(&self, command: Command) -> bool {
+        if command.urgent() {
+            self.urgent.send(command).is_ok()
+        } else {
+            self.normal.send(command).is_ok()
+        }
+    }
+}
+
+impl Command {
+    fn urgent(&self) -> bool {
+        matches!(
+            self,
+            Self::Quit { .. } | Self::Sleep(_) | Self::Desktop(Asked::Stop(_))
+        )
+    }
+}
+
+impl Inbox {
+    fn recv_timeout(&self, wait: Duration) -> Result<Command, RecvTimeoutError> {
+        if let Ok(command) = self.urgent.try_recv() {
+            return Ok(command);
+        }
+        self.normal.recv_timeout(wait)
+    }
+
+    pub(crate) fn batch(
+        &self,
+        start: Instant,
+        last_status: Instant,
+        mut handle: impl FnMut(Command) -> Option<Instant>,
+    ) {
+        let until = (start + COMMAND_BUDGET).min(last_status + HOST_INTERVAL);
+        while let Ok(command) = self.recv_timeout(Duration::ZERO) {
+            let interrupt = command.urgent();
+            let Some(now) = handle(command) else { break };
+            if interrupt || now >= until {
+                break;
+            }
+        }
+    }
 }
 
 pub enum Waiting {
@@ -86,7 +160,7 @@ pub enum Waiting {
 const HOLD_INTERVAL: Duration = Duration::from_millis(250);
 
 pub fn hold_back(
-    commands: &Receiver<Command>,
+    commands: &Inbox,
     reason: &str,
     mut look: impl FnMut() -> Waiting,
 ) -> Option<Vec<Command>> {
@@ -117,10 +191,12 @@ pub fn hold_back(
             Command::Left { client } => {
                 senders.remove(client);
             }
-            Command::Request {
-                request: Request::Quit,
-                ..
+            Command::Quit {
+                sender, submitted, ..
             } => {
+                if *submitted == 0 {
+                    let _ = sender.try_send(line_of(&Event::Done));
+                }
                 let stopping = line_of(&Event::Stopping);
                 for sender in senders.values() {
                     let _ = sender.try_send(Arc::clone(&stopping));
@@ -162,7 +238,7 @@ pub fn bind(path: &Path) -> io::Result<UnixListener> {
     UnixListener::bind(path)
 }
 
-pub fn accept_clients(listener: UnixListener, commands: Sender<Command>) -> io::Result<()> {
+pub fn accept_clients(listener: UnixListener, commands: Commands) -> io::Result<()> {
     threads::spawn("coldplate-accept", move || {
         let mut next_client = 0u64;
         let mut refusing = false;
@@ -198,7 +274,7 @@ pub fn accept_clients(listener: UnixListener, commands: Sender<Command>) -> io::
     Ok(())
 }
 
-fn serve_client(client: u64, stream: UnixStream, commands: Sender<Command>) -> io::Result<()> {
+fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Result<()> {
     let (sender, outbox) = mpsc::sync_channel::<Arc<str>>(CLIENT_QUEUE);
     let mut writer = stream.try_clone()?;
     let joined = Command::Joined {
@@ -214,17 +290,30 @@ fn serve_client(client: u64, stream: UnixStream, commands: Sender<Command>) -> i
         }
         let _ = writer.shutdown(Shutdown::Both);
     })?;
-    if commands.send(joined).is_err() {
-        return Ok(());
-    }
-
-    let left = commands.clone();
-    let reading = threads::spawn("coldplate-client", move || {
+    threads::spawn("coldplate-client", move || {
         let mut reader = BufReader::new(stream);
+        let mut join = Some(joined);
+        let mut submitted = 0;
         loop {
             match read_message::<Request>(&mut reader, MOST_REQUEST_LINE) {
+                Ok(Some(Request::Quit)) => {
+                    let _ = commands.send(Command::Quit {
+                        client,
+                        sender,
+                        submitted,
+                    });
+                    return;
+                }
                 Ok(Some(request)) => {
-                    if commands.send(Command::Request { client, request }).is_err() {
+                    if let Some(joined) = join.take()
+                        && !commands.send(joined)
+                    {
+                        return;
+                    }
+                    if request != Request::Subscribe {
+                        submitted += 1;
+                    }
+                    if !commands.send(Command::Request { client, request }) {
                         break;
                     }
                 }
@@ -249,12 +338,10 @@ fn serve_client(client: u64, stream: UnixStream, commands: Sender<Command>) -> i
                 Err(_) => break,
             }
         }
-        let _ = commands.send(Command::Left { client });
-    });
-    if let Err(error) = reading {
-        let _ = left.send(Command::Left { client });
-        return Err(error);
-    }
+        if join.is_none() {
+            let _ = commands.send(Command::Left { client });
+        }
+    })?;
     Ok(())
 }
 
@@ -270,6 +357,7 @@ struct Client {
     sender: SyncSender<Arc<str>>,
     stream: UnixStream,
     subscribed: bool,
+    handled: usize,
 }
 
 struct Hub {
@@ -285,6 +373,7 @@ impl Hub {
                 sender,
                 stream,
                 subscribed: false,
+                handled: 0,
             },
         );
     }
@@ -313,8 +402,8 @@ impl Hub {
         }
     }
 
-    fn settle(&self) {
-        if self.clients.values().any(|client| client.subscribed) {
+    fn settle(&self, quitting: bool) {
+        if quitting || self.clients.values().any(|client| client.subscribed) {
             // Lets the clients' writer threads pass on the last events.
             thread::sleep(Duration::from_millis(150));
         }
@@ -508,7 +597,6 @@ impl Port for OctoPort {
 pub struct Service {
     session: Session,
     hub: Hub,
-    commands: Receiver<Command>,
     host: Vec<HostSensor>,
     reader: Reader,
     octo_node: Option<PathBuf>,
@@ -534,6 +622,7 @@ pub struct Service {
     usb_fix_noted: bool,
     keys: Option<Keys>,
     work_from: Instant,
+    sleep_until: Instant,
     audio: Option<(Capture, Audio)>,
     audio_problem: Option<String>,
     aquaero: Watch,
@@ -541,7 +630,6 @@ pub struct Service {
     work_begun: bool,
     discover: Box<dyn Fn(coldplate_ipc::Monitor) -> Vec<HostSensor>>,
     released: Box<dyn FnMut() -> Option<String>>,
-    earlier: Vec<Command>,
     next_choice_check: Instant,
     desktop: Option<Desktop>,
     next_desktop: Instant,
@@ -590,12 +678,7 @@ pub fn host_sensor_infos(host: &[HostSensor]) -> Vec<HostSensorInfo> {
 }
 
 impl Service {
-    pub fn new(
-        session: Session,
-        host: Vec<HostSensor>,
-        commands: Receiver<Command>,
-        stop: Arc<AtomicBool>,
-    ) -> Self {
+    pub fn new(session: Session, host: Vec<HostSensor>, stop: Arc<AtomicBool>) -> Self {
         let now = Instant::now();
         let mut reader = Reader::default();
         reader.set(&host);
@@ -605,7 +688,6 @@ impl Service {
                 clients: HashMap::new(),
                 web: Web::none(),
             },
-            commands,
             host,
             reader,
             octo_node: None,
@@ -631,6 +713,7 @@ impl Service {
             usb_fix_noted: false,
             keys: None,
             work_from: now,
+            sleep_until: now,
             audio: None,
             audio_problem: None,
             aquaero: Watch::default(),
@@ -638,7 +721,6 @@ impl Service {
             work_begun: false,
             discover: Box::new(crate::host::discover_all),
             released: Box::new(|| None),
-            earlier: Vec::new(),
             next_choice_check: now,
             desktop: None,
             next_desktop: now,
@@ -662,12 +744,6 @@ impl Service {
     }
 
     #[must_use]
-    pub fn with_earlier(mut self, earlier: Vec<Command>) -> Self {
-        self.earlier = earlier;
-        self
-    }
-
-    #[must_use]
     pub fn with_hotkeys(mut self, keys: Keys) -> Self {
         self.keys = Some(keys);
         self
@@ -680,9 +756,9 @@ impl Service {
     }
 
     #[must_use]
-    pub fn with_web(mut self, commands: Sender<Command>) -> Self {
+    pub fn with_web(mut self, commands: Commands) -> Self {
         self.hub.web = Web::new(Arc::new(move |asking| {
-            commands.send(Command::Web(asking)).is_ok()
+            commands.normal.try_send(Command::Web(asking)).is_ok()
         }));
         self
     }
@@ -693,7 +769,7 @@ impl Service {
         self
     }
 
-    pub fn run(mut self) {
+    pub fn run(mut self, commands: Inbox, earlier: Vec<Command>) {
         self.notify.ready();
         // i18n: a line of the event log
         self.session.note(&tr("The service started"));
@@ -713,12 +789,24 @@ impl Service {
         if let Some(keys) = &self.keys {
             keys.want(self.session.hotkeys().to_vec(), false);
         }
-        for command in std::mem::take(&mut self.earlier) {
-            self.handle(command);
-        }
-        while !self.stop.load(Ordering::Relaxed) && !self.session.quit_requested() {
+        let mut earlier = earlier.into_iter();
+        while !self.stopping() {
             let now = Instant::now();
             self.notify.alive(now);
+            if let Ok(command) = commands.urgent.try_recv() {
+                self.handle(command);
+                continue;
+            }
+            if now < self.sleep_until {
+                if let Ok(command) = commands.urgent.recv_timeout(POLL) {
+                    self.handle(command);
+                }
+                continue;
+            }
+            if let Some(command) = earlier.next() {
+                self.handle(command);
+                continue;
+            }
             if now >= self.next_choice_check {
                 self.next_choice_check = now + CHOICE_INTERVAL;
                 if let Some(why) = (self.released)() {
@@ -732,7 +820,7 @@ impl Service {
             }
             self.follow_desktop(now);
             if now < self.work_from {
-                self.wait_for_work(now);
+                self.wait_for_work(now, &commands);
                 continue;
             }
             if self.port.is_none() && now >= self.next_connect {
@@ -741,23 +829,32 @@ impl Service {
             }
             if self.port.is_some() {
                 self.read_device();
-                while let Ok(command) = self.commands.try_recv() {
-                    self.notify.alive(Instant::now());
+                commands.batch(Instant::now(), self.last_status, |command| {
                     self.handle(command);
-                }
+                    (!self.stopping()).then(Instant::now)
+                });
             } else {
                 self.note_long_loss(now);
                 self.listen();
-                self.wait_without_device();
+                self.wait_without_device(&commands);
             }
-            self.do_what_is_due();
+            if let Ok(command) = commands.urgent.try_recv() {
+                self.handle(command);
+            }
+            if !self.stopping() && Instant::now() >= self.sleep_until {
+                self.do_what_is_due();
+            }
         }
 
         self.notify.stopping();
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         let exported = self.session.finish(port);
         self.hub.broadcast(&exported);
-        self.hub.settle();
+        self.hub.settle(self.session.quit_requested());
+    }
+
+    fn stopping(&self) -> bool {
+        self.stop.load(Ordering::Relaxed) || self.session.quit_requested()
     }
 
     fn follow_desktop(&mut self, now: Instant) {
@@ -1104,15 +1201,29 @@ impl Service {
         }
     }
 
+    fn latest_status(&mut self) -> Result<Option<Vec<u8>>, DeviceError> {
+        let mut latest = None;
+        let mut wait = POLL;
+        for _ in 0..64 {
+            let Some(port) = &mut self.port else { break };
+            let report = match port.octo.read_status_report(wait) {
+                Ok(report) => report,
+                Err(DeviceError::NoStatus) => break,
+                Err(error) => return Err(error),
+            };
+            wait = Duration::ZERO;
+            if report.first() != Some(&STATUS_REPORT_ID) || !self.same_device(&report) {
+                continue;
+            }
+            self.last_status = Instant::now();
+            self.session.keep_latest_status(&mut latest, report)?;
+        }
+        Ok(latest)
+    }
+
     fn read_device(&mut self) {
-        let Some(port) = &mut self.port else {
-            return;
-        };
-        match port.octo.read_status_report(POLL) {
-            Ok(report)
-                if report.first() == Some(&STATUS_REPORT_ID) && self.same_device(&report) =>
-            {
-                self.last_status = Instant::now();
+        match self.latest_status() {
+            Ok(Some(report)) => {
                 self.sample(Some(&report));
                 if let Some(line) = self.dropouts.stayed(self.last_status) {
                     self.session.note(&line);
@@ -1121,7 +1232,7 @@ impl Service {
                     self.reopen();
                 }
             }
-            Ok(_) | Err(DeviceError::NoStatus) => {
+            Ok(None) => {
                 if self.last_status.elapsed() > STATUS_TIMEOUT {
                     if self.identity_dropping {
                         self.identity_losses = self.identity_losses.saturating_add(1);
@@ -1184,12 +1295,12 @@ impl Service {
         }
     }
 
-    fn wait_for_work(&mut self, now: Instant) {
+    fn wait_for_work(&mut self, now: Instant, commands: &Inbox) {
         let wait = self
             .work_from
             .saturating_duration_since(now)
             .min(self.longest_wait());
-        match self.commands.recv_timeout(wait) {
+        match commands.recv_timeout(wait) {
             Ok(command) => self.handle(command),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => thread::sleep(wait),
@@ -1212,18 +1323,22 @@ impl Service {
         }
     }
 
-    fn wait_without_device(&mut self) {
+    fn wait_without_device(&mut self, commands: &Inbox) {
         let due = self.next_connect.min(self.next_host_sample);
         let wait = due
             .saturating_duration_since(Instant::now())
             .min(self.longest_wait());
-        match self.commands.recv_timeout(wait) {
+        match commands.recv_timeout(wait) {
             Ok(command) => self.handle(command),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => thread::sleep(wait),
         }
         let now = Instant::now();
-        if self.port.is_none() && now >= self.next_host_sample {
+        if !self.stopping()
+            && now >= self.sleep_until
+            && self.port.is_none()
+            && now >= self.next_host_sample
+        {
             self.next_host_sample = now + HOST_INTERVAL;
             self.sample(None);
         }
@@ -1334,6 +1449,11 @@ impl Service {
                 self.session.left(client);
             }
             Command::Request { client, request } => {
+                if request != Request::Subscribe
+                    && let Some(entry) = self.hub.clients.get_mut(&client)
+                {
+                    entry.handled += 1;
+                }
                 if request == Request::Subscribe {
                     self.hub.subscribe(client);
                     if let Some(desktop) = &self.desktop {
@@ -1362,6 +1482,27 @@ impl Service {
                     keys.want(self.session.hotkeys().to_vec(), ask);
                 }
             }
+            Command::Quit {
+                client,
+                sender,
+                submitted,
+            } => {
+                self.session.handle(Request::Quit, None, Instant::now());
+                let handled = self
+                    .hub
+                    .clients
+                    .get(&client)
+                    .map_or(0, |entry| entry.handled);
+                for _ in handled..submitted {
+                    let failed = Event::Failed {
+                        message: tr("The service is stopping. It did not carry out this request."),
+                    };
+                    if sender.try_send(line_of(&failed)).is_err() {
+                        return;
+                    }
+                }
+                let _ = sender.try_send(line_of(&Event::Done));
+            }
             Command::Hotkeys(Report::Bound(bound)) => {
                 let events = self.session.set_hotkeys_bound(bound);
                 self.hub.broadcast(&events);
@@ -1379,9 +1520,11 @@ impl Service {
                     Ok(events) => self.hub.broadcast(&events),
                     Err(error) => self.lose_device(&error),
                 }
+                self.sleep_until = Instant::now() + Duration::from_secs(crate::session::SLEEP_GAP);
                 drop(lock);
             }
             Command::Sleep(Sleep::Woke) => {
+                self.sleep_until = Instant::now();
                 self.session.woke();
                 crate::nvidia::forget();
                 self.aquaero.woke();

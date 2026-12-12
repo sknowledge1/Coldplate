@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
 use std::time::Instant;
 
 use clap::{Parser, Subcommand};
@@ -120,7 +119,7 @@ fn chosen_finish(config_path: &Path) -> Finish {
 }
 
 struct Waits<'a> {
-    commands: &'a mpsc::Receiver<server::Command>,
+    commands: &'a server::Inbox,
     stop: &'a AtomicBool,
     notify: Notify,
     watch: package::Watch,
@@ -276,7 +275,7 @@ fn run(
     let listener = server::bind(&socket)?;
     let _socket_file = SocketFile(socket.clone());
     eprintln!("listening at {}", socket.display());
-    let (sender, commands) = mpsc::channel();
+    let (sender, commands) = server::channel();
     server::accept_clients(listener, sender.clone())?;
 
     let mut waits = Waits {
@@ -467,15 +466,14 @@ fn run(
     });
     coldplate_engine::sleep::watch({
         let sender = sender.clone();
-        move |told| sender.send(server::Command::Sleep(told)).is_ok()
+        move |told| sender.send(server::Command::Sleep(told))
     });
     let web = sender.clone();
     let ask: Ask = Arc::new(move |asked| {
         let _ = sender.send(server::Command::Desktop(asked));
     });
     let desktop = Desktop::start(&ask, finish);
-    Service::new(session, sensors, commands, stop)
-        .with_earlier(earlier)
+    Service::new(session, sensors, stop)
         .with_hotkeys(keys)
         .with_desktop(desktop)
         .with_notify(notify)
@@ -493,7 +491,7 @@ fn run(
                 )
             })
         })
-        .run();
+        .run(commands, earlier);
     eprintln!("stopped");
     Ok(())
 }
