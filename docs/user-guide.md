@@ -28,6 +28,7 @@ For the OCTO. What each setting does on the device is measured in
 | Data logs | Any number, each with its own values, interval and time to keep, as CSV files. |
 | Automatic exports | Any number of XML, JSON or CSV files, on disk or in shared memory. |
 | Web page | Sensors, Fans, Profiles and Global Profiles in a browser, on a phone or another computer in the same network, to read and to change. Off until switched on; see [Web page](#web-page). |
+| Home Assistant | Lets Home Assistant in the same network read values, alarms and profiles. Off until switched on; see [Home Assistant](#home-assistant). |
 
 ### Automation
 
@@ -245,7 +246,7 @@ driver, as `sensors` shows them, keep working beside Coldplate. Source:
 | An older version used settings a newer one had saved | The newer version offers once to bring them back. Both sets stay either way, one of them in `Coldplate/kept`. |
 | The folder is missing | Coldplate waits for it and leaves the device alone. The window says how to start without settings. |
 | Last used on another computer | The window asks before they are used here. Until then the service leaves the device alone. |
-| A program that syncs or backs up the documents folder | Carries the passwords in `accounts.json` with it. |
+| A program that syncs or backs up the documents folder | Carries the passwords and the Home Assistant key in `accounts.json` with it. |
 
 E-mail and MQTT passwords are stored as typed in `accounts.json`. Only its
 owner can read the file, so anyone who can read that user's files can too.
@@ -275,6 +276,19 @@ open.
 | Port | 3184 unless changed, never below 1024. |
 | Firewall | Where firewalld keeps the port shut, the Remote page says so. "Open the Port" lets it in and keeps it open; the system may ask for the administrator's password first. With ufw switched on the button does the same. With another firewall, let TCP in on the port yourself. A Flatpak cannot see ufw, and without the permission for firewalld it only names the port. |
 | No encryption | The page is plain HTTP. Others in the network can read the values it shows, but not the password. Someone who can change the traffic on its way could still take the page over. Use it only in a network you trust. |
+
+## Home Assistant
+
+| Part | How it works |
+|---|---|
+| Switching it on | "Answer Home Assistant in this network" in the Home Assistant group on the Remote page. Home Assistant can then read values, alarms and profiles, and change nothing. |
+| The integration | Coldplate's integration for Home Assistant is coming, in its own repository, Coldplate_HA. |
+| Pairing | "Copy the Pairing String" and paste it into the integration. "Show" shows it for a minute. The string holds the address, the port and the key. |
+| Who reaches it | Home Assistant on this computer, or in the network of its Ethernet or Wi-Fi. "Answer Home Assistant in other private networks too" also lets in other private addresses, as for the web page. |
+| Key | Coldplate makes it, one per computer. "New Key" makes another; pair again then. It is kept in clear in `accounts.json`. |
+| Last heard | The group shows when Home Assistant was last heard, and from where. Nothing else keeps it. |
+| Port and firewall | Those of the web page. The group warns when this computer holds a public address. |
+| No encryption | Plain HTTP: others in the network can read the values. Pair from the local network. What else is not protected: [Home Assistant's API](home-assistant.md#not-protected). |
 
 ## The Flatpak
 
@@ -358,12 +372,16 @@ coldplatectl input fan-boost=30           # set an input value; without =, print
 coldplatectl hotkey "Quiet"               # what that hotkey does
 coldplatectl values --json --watch        # every value the service has, each second
 coldplatectl service                      # exit 0: runs with the OCTO, 1: without, 2: not running
+coldplatectl homeassistant on             # also off, new-key, other-networks on|off
+coldplatectl homeassistant pairing        # the pairing string, with the key
+coldplatectl homeassistant status         # switches, address, port, last heard; no key
 ```
 
 | Command | What it does |
 |---|---|
 | `profile`, `input`, `hotkey` | Only through the service, as the window, the tray or a hotkey would. The pump marks do not apply to them |
 | `values`, `service` | Only read from the service, also while it has no device open |
+| `homeassistant` | Only through the service, also while it has no device open. `status` exits with 2 without a service. It cannot see the firewall |
 | For other programs | An automatic export in shared memory, or `coldplatectl values --json`. The socket's own messages may change between versions |
 | `restore --apply` | Needs `--unknown-bytes` when the file differs in bytes Coldplate does not know, unless it is the device's own dump: an `input-01.bin` beside it, as `dump` saves it, holds the serial number the device reports. Also through the service |
 

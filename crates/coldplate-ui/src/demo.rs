@@ -35,6 +35,7 @@ use crate::client::{Backend, Deliver, Incoming};
 use crate::firmware::{Firmware, SoftwareSensors};
 
 const HISTORY: u64 = 900;
+const DEMO_PORT: u16 = 3194;
 const FULL_SPEED: [f32; 8] = [
     1680.0, 1450.0, 1380.0, 1335.0, 1465.0, 1360.0, 2780.0, 1500.0,
 ];
@@ -107,9 +108,16 @@ fn pass(web: &Web, deliver: &Deliver, events: Vec<Event>) {
 fn follow_web(web: &mut Web, device: &mut Device, deliver: &Deliver, running: bool) {
     let (mut wanted, password) = device.session.web_wanted();
     wanted.on &= running;
+    let mut api = device.session.home_assistant_wanted();
+    api.on &= running;
     let session = &device.session;
-    let (addresses, problem) = web.follow(wanted, &password, Instant::now(), || session.snapshot());
-    let events = device.session.web_is(addresses, problem);
+    let followed = web.follow(wanted, &password, &api, Instant::now(), || {
+        session.snapshot()
+    });
+    let mut events = device
+        .session
+        .web_is(followed.addresses.clone(), followed.problem.clone());
+    events.extend(device.session.home_assistant_is(&followed));
     pass(web, deliver, events);
 }
 
@@ -641,6 +649,7 @@ fn accounts() -> Accounts {
             ..MailAccount::default()
         }],
         web_password: String::new(),
+        home_assistant: std::collections::BTreeMap::new(),
         mqtt: vec![MqttAccount {
             name: "Home broker".into(),
             server: "broker.local".into(),
@@ -738,7 +747,7 @@ impl Device {
             exports: Vec::new(),
             ..seed
         });
-        let config = config.unwrap_or_else(|| Config {
+        let mut config = config.unwrap_or_else(|| Config {
             logs: vec![LogSet {
                 id: "cooling".into(),
                 name: "Cooling".into(),
@@ -749,6 +758,9 @@ impl Device {
             accounts: accounts(),
             ..Config::default()
         });
+        if config.service.web.port == coldplate_ipc::WEB_PORT {
+            config.service.web.port = DEMO_PORT;
+        }
         let mut hardware = hardware();
         let clock = host::time_sensors();
         let aquaero = aquaero_state(config.service.monitor.aquaero, aquaero_trouble);
@@ -764,6 +776,7 @@ impl Device {
             host_sensors(&clock, &slots),
             Box::new(Quiet::default()),
         );
+        session.set_mark(Some("00000000".into()));
         session
             .connected(
                 &mut hardware,

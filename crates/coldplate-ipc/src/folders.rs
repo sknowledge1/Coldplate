@@ -109,7 +109,7 @@ pub enum Machine {
 
 const MACHINE_ID: &str = "/etc/machine-id";
 
-pub(crate) fn own_mark() -> Option<String> {
+pub fn own_mark() -> Option<String> {
     let id = fs::read_to_string(MACHINE_ID).ok()?;
     let id = id.trim();
     (!id.is_empty()).then(|| format!("{:08x}", crate::short_hash(id)))

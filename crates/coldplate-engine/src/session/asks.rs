@@ -158,6 +158,7 @@ impl Session {
     }
 
     pub fn web_is(&mut self, addresses: Vec<String>, problem: Option<String>) -> Vec<Event> {
+        let problem = problem.filter(|_| self.config.service.web.on);
         if let Some(problem) = problem.as_ref().filter(|_| problem != self.web_shown.1) {
             // i18n: a line of the event log; {0} says what went wrong
             let line = trf("The web page cannot be served: {0}", &[problem]);

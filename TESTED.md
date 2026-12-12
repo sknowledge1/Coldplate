@@ -43,6 +43,10 @@ multiswitch work only with an older version of the Windows software.
 Parts without USB, such as the Calitemp, high flow 2 and RGBpx strips,
 count as part of their device.
 
+| Part | Tested |
+|---|---|
+| Home Assistant's API | With `coldplate --demo` only; not on real hardware with Home Assistant |
+
 ## Updating this file
 
 - **Coldplate does more with a device:** change its feature parity.

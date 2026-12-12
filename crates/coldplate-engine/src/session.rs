@@ -40,6 +40,7 @@ use crate::profiles::{self, PROFILE_COUNT, ProfileStore};
 use crate::state::{AlarmsOff, State};
 
 mod asks;
+mod remote;
 
 pub use asks::{Ask, Asked};
 
@@ -190,6 +191,9 @@ pub struct Session {
     reads: LogReads,
     web_shown: (Vec<String>, Option<String>),
     web_told: Option<Event>,
+    mark: Option<String>,
+    home_assistant_seen: crate::web::Followed,
+    home_assistant_told: Option<Event>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -674,6 +678,9 @@ impl Session {
             reads: LogReads::default(),
             web_shown: (Vec::new(), None),
             web_told: None,
+            mark: None,
+            home_assistant_seen: crate::web::Followed::default(),
+            home_assistant_told: None,
         };
         session.remember_software_units(Instant::now());
         session.note_old_scale_uses();
@@ -2999,6 +3006,7 @@ impl Session {
         self.restart_pending = None;
         self.refresh_failures = 0;
         self.mark_named_pumps();
+        self.home_assistant_connected();
         Ok(self.device_events())
     }
 
@@ -3111,6 +3119,7 @@ impl Session {
             self.service_event(),
             self.accounts_event(),
             self.web_event(),
+            self.home_assistant_event(),
             Event::Devices {
                 devices: self.seen.clone(),
             },
@@ -3150,6 +3159,7 @@ impl Session {
             Event::DeviceChanged {
                 notice: self.changed_notice().cloned(),
             },
+            self.has_read_event(&device.info.serial),
         ]
         .into_iter()
         .chain(self.description_event())
@@ -3760,6 +3770,9 @@ impl Session {
                 }
             }
             Request::NewWebPassword => self.new_web_password(),
+            Request::SetHomeAssistant { settings } => self.set_home_assistant(settings),
+            Request::NewHomeAssistantKey => self.new_home_assistant_key(),
+            Request::HomeAssistantPairing => self.home_assistant_pairing(),
             Request::SetSoftwareSensor { sensor, source } => {
                 self.set_software_sensor(sensor, source, port, now)
             }
@@ -4960,6 +4973,9 @@ impl Session {
                         .note(&trf("Cannot switch profile: {0}", &[&message])),
                 }
             }
+        }
+        if let Some(read) = self.mark_read(status.as_ref(), now) {
+            events.push(read);
         }
         if stored_changed {
             self.state.touch(now);

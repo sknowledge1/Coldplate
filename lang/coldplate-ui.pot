@@ -259,6 +259,16 @@ msgstr ""
 msgid "A minus B."
 msgstr ""
 
+#. a line of the event log
+#: crates/coldplate-engine/src/session/remote.rs
+msgid "A new Home Assistant key was made. Home Assistant has to be paired again."
+msgstr ""
+
+#. printed by coldplatectl homeassistant new-key
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "A new key was made. Pair Home Assistant again."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "A new number each second, somewhere between the two limits, with three decimals."
 msgstr ""
@@ -529,6 +539,16 @@ msgstr ""
 msgid "Address of the Project Page"
 msgstr ""
 
+#. label; this computer's addresses in its own networks follow, which Home Assistant can reach it at
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Address of this computer"
+msgstr ""
+
+#. printed by coldplatectl homeassistant status; {0} is a list of network addresses
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Addresses: {0}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Adds the device's starting page at the end of the list of overview pages and keeps the pages that are there. A device Coldplate has seen before need not be plugged in."
 msgstr ""
@@ -738,6 +758,14 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Angle"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Answer Home Assistant in other private networks too"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Answer Home Assistant in this network"
 msgstr ""
 
 #. {0} is the command that starts Coldplate; what follows it on its line stays as it is, but for NAME
@@ -1178,6 +1206,11 @@ msgid "Cannot keep the state: {0}"
 msgstr ""
 
 #. {0} is what the system said went wrong
+#: crates/coldplate-engine/src/session/remote.rs
+msgid "Cannot make a key: {0}"
+msgstr ""
+
+#. {0} is what the system said went wrong
 #: crates/coldplate-engine/src/session/asks.rs
 msgid "Cannot make a password: {0}"
 msgstr ""
@@ -1493,6 +1526,11 @@ msgstr ""
 #. shown under the signal output modes while a mode that can act on the computer is chosen
 #: crates/coldplate-ui/ui/alarms-page.slint
 msgid "Coldplate asks first when an alarm change, an import or a switch on the Profiles page would make the signal output act at once. A device profile that a global profile loads, or that is put back, is written all the same, and the event log names the alarms. Coldplate goes by the readings of now, not those at the next start. Try a new alarm with the cable off the mainboard first."
+msgstr ""
+
+#. {0} is what went wrong
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Coldplate cannot answer Home Assistant: {0}"
 msgstr ""
 
 #. a line of the event log, also shown on an aquaero's page; {0} says what went wrong
@@ -1951,6 +1989,11 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Copy Page"
+msgstr ""
+
+#. a button; the pairing string is the text pasted in Home Assistant to connect it to Coldplate
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Copy the Pairing String"
 msgstr ""
 
 #. the heading of a question before a fan output's settings are stored into other device profiles; what changes follows
@@ -3358,6 +3401,12 @@ msgstr ""
 msgid "Hibernate"
 msgstr ""
 
+#. a button; shows or hides the pairing string
+#: crates/coldplate-ui/ui/app-pages.slint
+msgctxt "pairing string"
+msgid "Hide"
+msgstr ""
+
 #. button: folds the tabs below the chart away, or brings them back
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Hide the Tabs"
@@ -3394,6 +3443,51 @@ msgstr ""
 #. the label of how many of the programs have to run: one, all or none
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Holds when"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Home Assistant"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Home Assistant can no longer read Coldplate with the old key. Copy the new pairing string afterwards and paste it in Home Assistant to connect it again."
+msgstr ""
+
+#. why no pairing string is given
+#. printed by coldplatectl homeassistant status
+#: crates/coldplate-engine/src/session/remote.rs
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Home Assistant is switched off."
+msgstr ""
+
+#. printed by coldplatectl homeassistant status
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Home Assistant is switched on."
+msgstr ""
+
+#. a line of the event log
+#: crates/coldplate-engine/src/session/remote.rs
+msgid "Home Assistant switched off."
+msgstr ""
+
+#. a line of the event log
+#: crates/coldplate-engine/src/session/remote.rs
+msgid "Home Assistant switched on."
+msgstr ""
+
+#. printed by coldplatectl homeassistant status; {0} is a date and time, {1} a network address
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Home Assistant was last heard {0} from {1}."
+msgstr ""
+
+#. printed by coldplatectl homeassistant status; {0} is a date and time
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Home Assistant was last heard {0}."
+msgstr ""
+
+#. printed by coldplatectl homeassistant status
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Home Assistant was not heard from since the service started."
 msgstr ""
 
 #. the name a new hotkey starts with; {0} is a number
@@ -3729,6 +3823,16 @@ msgstr ""
 msgid "It has the OCTO open, firmware {0}."
 msgstr ""
 
+#. printed by coldplatectl homeassistant status
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "It is let in from other private networks too."
+msgstr ""
+
+#. printed by coldplatectl homeassistant status
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "It is let in from this computer's own networks only."
+msgstr ""
+
 #. {0} and {1} are folders
 #: crates/coldplate-ui/src/choice.rs
 msgid "It kept only what it knew. The settings as the newer Coldplate left them are in {0}. Bring them back? The ones in use now are then kept in {1}, unchanged; what was changed since is only there."
@@ -3861,6 +3965,11 @@ msgstr ""
 msgid "Key"
 msgstr ""
 
+#. label; the date and time the key for Home Assistant was made follows
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Key made"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/keys.rs
 msgid "Keyboard Shortcuts"
 msgstr ""
@@ -3904,6 +4013,11 @@ msgstr ""
 msgid "Laser"
 msgstr ""
 
+#. label; when Home Assistant last asked and from which address follows
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Last heard"
+msgstr ""
+
 #. label; when the device's settings were last saved into this profile follows. Not an update of software
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/profiles-page.slint
@@ -3935,6 +4049,10 @@ msgstr ""
 msgid "Left and right arrow move it, with Shift they change its length."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Left empty, Home Assistant shows “Coldplate”."
+msgstr ""
+
 #. where the legend of a chart stands
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Legend"
@@ -3955,6 +4073,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Let the rules switch profiles"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Lets Home Assistant in this network read the sensors, fans and profiles. Home Assistant needs Coldplate's integration for it."
 msgstr ""
 
 #. a value of the audio analysis: how loud the left channel is
@@ -4207,6 +4329,10 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Make It the Active Profile"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Make a New Key for Home Assistant"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -4517,6 +4643,15 @@ msgstr ""
 msgid "Name font size"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Name in Home Assistant"
+msgstr ""
+
+#. printed by coldplatectl homeassistant status; {0} is the name the owner gave
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Name in Home Assistant: {0}"
+msgstr ""
+
 #. a screen reader's name for the strip at the left edge that shows or hides the navigation
 #: crates/coldplate-ui/ui/app.slint
 msgid "Navigation"
@@ -4552,6 +4687,11 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Never go below the minimum"
+msgstr ""
+
+#. a button; makes a new key for Home Assistant, which ends the old one
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "New Key"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -4610,6 +4750,13 @@ msgstr ""
 msgid "No Tray Icon"
 msgstr ""
 
+#. why no pairing string is given
+#. printed by coldplatectl homeassistant status
+#: crates/coldplate-engine/src/session/remote.rs
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "No address of this computer in its own network is known."
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "No connection to the Coldplate service."
@@ -4623,6 +4770,11 @@ msgstr ""
 #. printed by coldplatectl profile
 #: crates/coldplatectl/src/through.rs
 msgid "No global profile is active."
+msgstr ""
+
+#. printed by coldplatectl homeassistant status
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "No key was made yet."
 msgstr ""
 
 #. an answer to a request to copy a fan's settings into the other device profiles
@@ -4922,6 +5074,10 @@ msgstr ""
 msgid "Off threshold"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Off, Home Assistant is answered only from the networks this computer is in. On, from every private address too, such as another VLAN or a VPN."
+msgstr ""
+
 #. what is added to the reading of a temperature sensor to correct it
 #. what is added to the value that feeds a software sensor
 #: crates/coldplate-engine/src/web/page.js
@@ -5033,7 +5189,7 @@ msgstr ""
 msgid "Open the Log Folder"
 msgstr ""
 
-#. a button: lets the web page's port through the computer's firewall
+#. a button: lets the port of the web page and of Home Assistant through the computer's firewall
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Open the Port"
 msgstr ""
@@ -5298,6 +5454,15 @@ msgstr ""
 msgid "Page {0}"
 msgstr ""
 
+#. label; the pairing string follows, the text pasted in Home Assistant to connect it to Coldplate
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Pairing string"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "Pairing string copied"
+msgstr ""
+
 #. a kind of element to put on an overview page
 #. a kind of page element: an area of one colour
 #: crates/coldplate-ui/src/pages/model.rs
@@ -5320,6 +5485,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Paste"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "Paste it in Home Assistant when it adds Coldplate."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -5421,13 +5590,20 @@ msgstr ""
 msgid "Points of light sparkle here and there."
 msgstr ""
 
+#. label; the number of the network port Home Assistant reaches Coldplate at follows
 #. label; the number of the network port the web page is served at follows
 #: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/ui/app-pages.slint
 msgid "Port"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Port (0: the usual one)"
+msgstr ""
+
+#. printed by coldplatectl homeassistant status; {0} is a port number
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "Port: {0}"
 msgstr ""
 
 #. a kind of block: A to the power of B
@@ -6366,6 +6542,12 @@ msgctxt "event log"
 msgid "Show"
 msgstr ""
 
+#. a button; shows or hides the pairing string
+#: crates/coldplate-ui/ui/app-pages.slint
+msgctxt "pairing string"
+msgid "Show"
+msgstr ""
+
 #. a switch: the ring shows a number set here instead of the value
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Show a number of its own"
@@ -7042,6 +7224,7 @@ msgid "The Coldplate service feeds software sensors, writes the data logs, and r
 msgstr ""
 
 #. printed by coldplatectl service
+#: crates/coldplatectl/src/homeassistant.rs
 #: crates/coldplatectl/src/through.rs
 msgid "The Coldplate service is not running."
 msgstr ""
@@ -7070,6 +7253,11 @@ msgstr ""
 #. {0} is a date and time, {1} the file of the AppImage
 #: crates/coldplate-ui/src/choice.rs
 msgid "The Flatpak cannot look outside its sandbox, so it knows of the AppImage only from its last run, on {0} from {1}."
+msgstr ""
+
+#. why Home Assistant cannot connect; the key is the one Home Assistant is paired with
+#: crates/coldplate-engine/src/session/remote.rs
+msgid "The Home Assistant key in the settings cannot be read. Make a new key."
 msgstr ""
 
 #. printed by coldplatectl after the last packet of a feed
@@ -7473,9 +7661,24 @@ msgstr ""
 msgid "The firewall (ufw) is on. If a phone cannot open the page, let TCP port {0} in."
 msgstr ""
 
+#. ufw is the name of a firewall; {0} is the number of a network port
+#: crates/coldplate-ui/src/controller/web.rs
+msgid "The firewall (ufw) is on. If another device in this network cannot reach Coldplate, let TCP port {0} in."
+msgstr ""
+
 #. {0} is the number of a network port, {1} the name of a zone of the firewall
 #: crates/coldplate-ui/src/controller/web.rs
 msgid "The firewall does not let TCP port {0} in, so a phone cannot open the page. Its zone is “{1}”."
+msgstr ""
+
+#. {0} is the number of a network port, {1} the name of a zone of the firewall
+#: crates/coldplate-ui/src/controller/web.rs
+msgid "The firewall does not let TCP port {0} in, so other devices in this network cannot reach Coldplate. Its zone is “{1}”."
+msgstr ""
+
+#. printed by coldplatectl homeassistant status
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "The firewall was not checked."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -7558,6 +7761,15 @@ msgstr ""
 msgid "The interface is drawn with Slint and set in the Noto Sans typeface (SIL Open Font License 1.1)."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "The key is never sent over the network: every request, answer and update is signed with it. They are not encrypted, so others in this network can read the values and names. Pair from this network, as the pairing string carries the key in the clear."
+msgstr ""
+
+#. printed by coldplatectl homeassistant status; {0} is a date and time
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "The key was made {0}."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/language.rs
 msgid "The language applies at once, here and in what the service writes. A text that has no translation yet is shown in English."
 msgstr ""
@@ -7607,6 +7819,11 @@ msgstr ""
 #. coldplatectl quadro set; follows "Warning: fan … still runs at … %"; aquabus is the name of a connection between devices
 #: crates/coldplatectl/src/quadro.rs
 msgid "The minimum or maximum power may hold it there, start boost may keep a fan without a speed signal at 100 %, an aquaero connected by aquabus may be in control, or another fan program may have set it back."
+msgstr ""
+
+#. {0} is a number of characters
+#: crates/coldplate-engine/src/session/remote.rs
+msgid "The name has at most {0} characters and no control characters."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -7660,6 +7877,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/design.rs
 msgid "The page heading then takes its place: the buttons at its right minimise, maximise and close the window; drag the heading to move the window, double-click it to maximise the window and, on Wayland, right-click it for the window menu. The edges still resize the window."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "The pairing string carries the address, the port and the key. Paste it in Home Assistant when it adds Coldplate. Shown, it hides again after a minute."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -8180,6 +8401,20 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "This computer has no address in a home or office network right now."
+msgstr ""
+
+#. why the Home Assistant group cannot be switched on
+#: crates/coldplate-engine/src/session/remote.rs
+msgid "This computer has no machine ID in /etc/machine-id, so Home Assistant cannot be switched on."
+msgstr ""
+
+#. printed by coldplatectl homeassistant status
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "This computer holds a public IPv4 address. Make sure the port cannot be reached from the internet."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "This computer holds a public internet address, so the port shows as open from the internet. Coldplate refuses such connections, but each one takes a place until then. Let the port in only from this network."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -8832,7 +9067,7 @@ msgstr ""
 msgid "Waiting for the device"
 msgstr ""
 
-#. a button: lets the web page's port through the computer's firewall
+#. a button: lets the port of the web page and of Home Assistant through the computer's firewall
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 msgid "Waiting for the password…"
@@ -9524,6 +9759,11 @@ msgstr ""
 msgid "not reachable"
 msgstr ""
 
+#. Home Assistant has not asked Coldplate for anything yet
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "not yet"
+msgstr ""
+
 #. stands where the value an element shows is named
 #. in place of the name of the value a data source block reads, while none is chosen
 #. stands where the value a condition looks at has not been chosen
@@ -9688,9 +9928,24 @@ msgstr ""
 msgid "than"
 msgstr ""
 
+#. error printed by coldplatectl homeassistant pairing
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "the Coldplate service gave no pairing string."
+msgstr ""
+
 #. error printed by coldplatectl when a command that goes through the service finds none
 #: crates/coldplatectl/src/through.rs
 msgid "the Coldplate service is not running. Start it with the window."
+msgstr ""
+
+#. error printed by coldplatectl homeassistant
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "the Coldplate service that runs is older and has no Home Assistant API. Restart it after the update."
+msgstr ""
+
+#. error printed by coldplatectl homeassistant; {0} says why the service waits
+#: crates/coldplatectl/src/homeassistant.rs
+msgid "the Coldplate service waits and does nothing yet: {0}"
 msgstr ""
 
 #. error reason
@@ -10406,6 +10661,11 @@ msgstr ""
 #. printed by coldplatectl; {0} is the model such as "aquaero 6", {1} and {2} are version numbers
 #: crates/coldplatectl/src/aquaero.rs
 msgid "{0}, firmware {1}, structure version {2}"
+msgstr ""
+
+#. {0} is a date and time, {1} the network address Home Assistant asked from
+#: crates/coldplate-ui/src/controller/home_assistant.rs
+msgid "{0}, from {1}"
 msgstr ""
 
 #. a folder of values; {0} is a device's name, aquaero, kept as it is

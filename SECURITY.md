@@ -26,8 +26,10 @@ Any other fix is an ordinary pull request.
 - Writes to a device, and the rules that keep a pump running.
 - The service's socket, and who may send it commands.
 - `pkexec` and the host commands the Flatpak runs.
-- Stored passwords for mail, MQTT and the web page.
+- Stored passwords for mail, MQTT and the web page, and the Home
+  Assistant key.
 - The web page: who may open it, and what it may change.
+- Home Assistant's API: who may reach it, and its signatures.
 - The updater, and the signature it checks on each release.
 
 Problems in a dependency belong to that project. Tell us too if Coldplate

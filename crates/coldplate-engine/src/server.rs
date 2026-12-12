@@ -850,6 +850,7 @@ impl Service {
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         let exported = self.session.finish(port);
         self.hub.broadcast(&exported);
+        self.hub.web.bye();
         self.hub.settle(self.session.quit_requested());
     }
 
@@ -1520,10 +1521,12 @@ impl Service {
                     Ok(events) => self.hub.broadcast(&events),
                     Err(error) => self.lose_device(&error),
                 }
+                self.hub.web.sleeping();
                 self.sleep_until = Instant::now() + Duration::from_secs(crate::session::SLEEP_GAP);
                 drop(lock);
             }
             Command::Sleep(Sleep::Woke) => {
+                self.hub.web.woke();
                 self.sleep_until = Instant::now();
                 self.session.woke();
                 crate::nvidia::forget();
@@ -1542,12 +1545,16 @@ impl Service {
 
     fn follow_web(&mut self, now: Instant) {
         let (wanted, password) = self.session.web_wanted();
+        let api = self.session.home_assistant_wanted();
         let session = &self.session;
-        let (addresses, problem) = self
+        let followed = self
             .hub
             .web
-            .follow(wanted, &password, now, || session.snapshot());
-        let events = self.session.web_is(addresses, problem);
+            .follow(wanted, &password, &api, now, || session.snapshot());
+        let mut events = self
+            .session
+            .web_is(followed.addresses.clone(), followed.problem.clone());
+        events.extend(self.session.home_assistant_is(&followed));
         self.hub.broadcast(&events);
     }
 

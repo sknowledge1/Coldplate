@@ -24,9 +24,9 @@ use serde::{Deserialize, Serialize};
 use i18n::{tr_static, trc, trf, trn};
 pub use play::{
     AccountKind, Accounts, Action, AutoRule, Category, Compare, ControlKind, Deed, FanOverride,
-    GlobalProfile, GlobalProfiles, Hotkey, InputControl, InputValue, MailAccount, MqttAccount,
-    OutputAction, Payload, Power, Press, ProcessNeed, RuleCondition, Security, VirtualSensor,
-    WhenNone,
+    GlobalProfile, GlobalProfiles, HomeAssistant, Hotkey, InputControl, InputValue, MailAccount,
+    MqttAccount, OutputAction, Payload, Power, Press, ProcessNeed, RuleCondition, Security,
+    VirtualSensor, WhenNone,
 };
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -215,12 +215,26 @@ pub enum Request {
         pages: Vec<PageValues>,
     },
     NewWebPassword,
+    SetHomeAssistant {
+        settings: HomeAssistantSwitches,
+    },
+    NewHomeAssistantKey,
+    HomeAssistantPairing,
     Quit,
 }
 
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 pub const PAGE_VALUES_SINCE: u32 = 1;
 pub const FOLDER_SINCE: u32 = 2;
+pub const HOME_ASSISTANT_SINCE: u32 = 3;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct HomeAssistantSwitches {
+    pub on: bool,
+    pub other_networks: bool,
+    pub name: String,
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PageValues {
@@ -415,6 +429,29 @@ pub enum Event {
         password: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         problem: Option<String>,
+    },
+    HomeAssistant {
+        settings: HomeAssistantSwitches,
+        #[serde(default)]
+        port: u16,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        addresses: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        key_made: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        heard: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        heard_from: Option<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        public: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        problem: Option<String>,
+    },
+    HomeAssistantPairing {
+        pairing: String,
+    },
+    HasRead {
+        ids: Vec<String>,
     },
     Stopping,
     Done,

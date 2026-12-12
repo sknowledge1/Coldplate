@@ -953,7 +953,7 @@ export component AppWindow inherits Window {
                         height: parent.height - 16px;
                         spacing: 2px;
                         notice-title := SelectableText {
-                            text: App.notice-kind == 1 ? @tr("Readings exported") : App.notice-kind == 2 ? @tr("Zoom") : @tr("Screenshot");
+                            text: App.notice-kind == 1 ? @tr("Readings exported") : App.notice-kind == 2 ? @tr("Zoom") : App.notice-kind == 3 ? @tr("Pairing string copied") : @tr("Screenshot");
                             font-size: 13px;
                             font-weight: 600;
                             color: Theme.notice-text;
