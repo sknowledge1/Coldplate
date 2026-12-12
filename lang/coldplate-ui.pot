@@ -725,6 +725,10 @@ msgid_plural "An export holds at most {n} values."
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/coldplate-engine/src/session.rs
+msgid "An export is already writing this file or two exports are running. Try again when one finishes."
+msgstr ""
+
 #. {0} is the title of a kind of block, such as "Addition"
 #: crates/coldplate-ipc/src/graph.rs
 msgid "An input of {0} is not a number."
@@ -1213,15 +1217,6 @@ msgstr ""
 msgid "Cannot change {0}: {1}"
 msgstr ""
 
-#. {0} is the name of a data log, {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
-msgid "Cannot delete the log {0}: {1}"
-msgstr ""
-
-#: crates/coldplate-engine/src/session.rs
-msgid "Cannot delete the log's data: {0}"
-msgstr ""
-
 #. {0} is the name of a file, {1} why it was not written, a sentence of its own
 #: crates/coldplate-ui/src/files.rs
 msgid "Cannot export {0}: {1}"
@@ -1292,6 +1287,11 @@ msgstr ""
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/writes.rs
 msgid "Cannot read the profile: {0}"
+msgstr ""
+
+#. {0} is a log ID, {1} what went wrong
+#: crates/coldplate-engine/src/session/logs.rs
+msgid "Cannot remove old readings from {0}: {1}"
 msgstr ""
 
 #. {0} is a file, {1} what the system said went wrong
@@ -2181,6 +2181,20 @@ msgstr ""
 #. {0} is a version number, {1} what went wrong
 #: crates/coldplate-ui/src/update.rs
 msgid "Could not download Coldplate {0}: {1}"
+msgstr ""
+
+#. {0} is a file count, {1} what went wrong
+#: crates/coldplate-engine/src/logwrite.rs
+msgid "Could not finish clearing the log. Files removed: {0}. {1}"
+msgstr ""
+
+#. {0} is a reading count, {1} what went wrong
+#: crates/coldplate-engine/src/logwrite.rs
+msgid "Could not finish deleting readings. Readings removed: {0}. {1}"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/logs.rs
+msgid "Could not flush the data logs: {0}"
 msgstr ""
 
 #. {0} is what went wrong
@@ -4459,6 +4473,16 @@ msgstr ""
 #. the name a new log gets; {0} is a number
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Log {0}"
+msgstr ""
+
+#. {0} is a data log ID, {1} the error
+#: crates/coldplate-engine/src/session/logs.rs
+msgid "Log {0} missed a row: {1}"
+msgstr ""
+
+#. {0} is a data log ID, {1} how many rows were lost
+#: crates/coldplate-engine/src/session/logs.rs
+msgid "Log {0} writes again. Rows missed: {1}."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -7616,6 +7640,7 @@ msgid "That is not a request: {0}"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/logs.rs
 msgid "That is not a stretch of the log."
 msgstr ""
 
@@ -7959,6 +7984,10 @@ msgstr ""
 msgid "The curve waits for the startup temperature, {0}. Until then the output gets {1} %."
 msgstr ""
 
+#: crates/coldplate-engine/src/datalog.rs
+msgid "The data log was removed."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The default profile is loaded when the service starts and, while the rules switch profiles, whenever none of them holds, unless they are set to keep the active one. With the switch above, the start loads the profile last chosen by hand instead; while the rules switch profiles, they choose it from the start."
 msgstr ""
@@ -8105,6 +8134,10 @@ msgstr ""
 msgid "The file with the overview pages, {0}, cannot be read, and no copy of it could be kept: {1}. It is replaced when a page is changed."
 msgstr ""
 
+#: crates/coldplate-engine/src/storage.rs
+msgid "The file writer stopped. Check the files before trying again."
+msgstr ""
+
 #. ufw is the name of a firewall; {0} is the number of a network port
 #: crates/coldplate-ui/src/controller/web.rs
 msgid "The firewall (ufw) is on. If a phone cannot open the page, let TCP port {0} in."
@@ -8236,8 +8269,17 @@ msgstr ""
 msgid "The limits must be numbers."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/logs.rs
+msgid "The log flush finished after its deadline."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "The log interval has to be between 1 second and 1 hour."
+msgstr ""
+
+#. {0} is a file count, {1} lists log IDs and file errors
+#: crates/coldplate-engine/src/logwrite.rs
+msgid "The log list was saved. Files removed: {0}. Could not finish deleting: {1}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
@@ -8776,7 +8818,9 @@ msgstr ""
 msgid "There is no strip {0}."
 msgstr ""
 
+#: crates/coldplate-engine/src/logwrite.rs
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/logs.rs
 msgid "There is no such data log."
 msgstr ""
 
@@ -9147,6 +9191,11 @@ msgstr ""
 msgid "Time of day"
 msgstr ""
 
+#. {0} is how many file operations may still be unfinished
+#: crates/coldplate-engine/src/storage.rs
+msgid "Time ran out waiting for storage. Operations still unconfirmed: {0}."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Time range"
 msgstr ""
@@ -9243,6 +9292,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Too many changes from Home Assistant. Wait before trying again."
+msgstr ""
+
+#: crates/coldplate-engine/src/storage.rs
+msgid "Too many files are waiting to be written. Try again in a moment."
 msgstr ""
 
 #. why a chart is not read: too many such requests are waiting

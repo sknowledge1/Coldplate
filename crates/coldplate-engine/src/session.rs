@@ -15,7 +15,7 @@ use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
     AccountKind, Accounts, Action, AudioFilter, ChangedNotice, Deed, DeviceInfo, Event,
     ExportFormat, ExportSet, FanOverride, GlobalProfiles, HostSensorInfo, Hotkey, InputControl,
-    InputValue, LOG_INTERVAL, LOG_KEEP, LogSet, LogState, OutputAction, PageValues, Payload, Power,
+    InputValue, LOG_INTERVAL, LOG_KEEP, LogSet, OutputAction, PageValues, Payload, Power,
     ProblemKind, PumpFloor, Request, RestartChoice, Sample, SeenDevice, SensorScaling,
     ServiceSettings, Unit, VirtualSensor, hex, i18n,
 };
@@ -28,7 +28,7 @@ use coldplate_proto::octo::{
 use coldplate_proto::versions::{self, Listening, Look, NotRunning, OCTO_OVERRIDE_FROM};
 
 use crate::config::Config;
-use crate::datalog::{DataLog, LogFiles};
+use crate::datalog::LogFiles;
 use crate::desktop::Stop;
 use crate::effects::{Doer, Errand, Failure, Mail, Message, Note, Shown};
 use crate::events::{Category, EventLog};
@@ -43,6 +43,7 @@ mod alarms;
 mod apply;
 mod asks;
 mod assistant;
+mod logs;
 mod recovery;
 mod remote;
 mod saves;
@@ -151,7 +152,7 @@ pub struct Session {
     history: VecDeque<Sample>,
     parked_saves: HashMap<String, saves::Owed>,
     held_saves: HashSet<String>,
-    logs: HashMap<String, DataLog>,
+    logs: logs::Logs,
     prune_at: u64,
     exported_at: HashMap<String, u64>,
     export_problems: BTreeMap<String, String>,
@@ -551,11 +552,6 @@ impl Session {
                 }
             }
         }
-        let logs = config
-            .logs
-            .iter()
-            .map(|log| (log.id.clone(), DataLog::new(log_dir.join(&log.id))))
-            .collect();
         let mut session = Self {
             host_sensors: Self::all_sensors(&hardware, &config),
             runtime: Runtime::new(&config.play),
@@ -584,7 +580,7 @@ impl Session {
             history: VecDeque::new(),
             parked_saves: HashMap::new(),
             held_saves: HashSet::new(),
-            logs,
+            logs: logs::Logs::default(),
             prune_at: 0,
             exported_at: HashMap::new(),
             export_problems: BTreeMap::new(),
@@ -626,6 +622,11 @@ impl Session {
             home_assistant_told: None,
             assistant: assistant::Assistant::default(),
         };
+        if !session.config.logs.is_empty()
+            && let Err(error) = session.configure_logs(None, session.config.logs.clone())
+        {
+            session.note(&error);
+        }
         session.remember_software_units(Instant::now());
         session.note_old_scale_uses();
         if let Some(problem) = session.state_recovery() {
@@ -809,10 +810,28 @@ impl Session {
                 Err(error) => eprintln!("could not tell the OCTO to keep its settings: {error}"),
             }
         }
-        events.extend(self.exports_finished());
         self.state.stored.running_boot = None;
         self.state.touch(Instant::now());
         self.keep_state();
+        let deadline = Instant::now() + crate::storage::DRAIN;
+        self.logs.stop(deadline, &self.events);
+        while !self.exporting.is_empty() && Instant::now() < deadline {
+            events.extend(self.exports_done());
+            if !self.exporting.is_empty() {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+        }
+        events.extend(self.exports_done());
+        if !self.exporting.is_empty() {
+            let message = crate::storage::late(self.exporting.len());
+            self.note(&message);
+            for (path, _) in self.exporting.drain(..) {
+                events.push(Event::LogExported {
+                    path,
+                    problem: Some(message.clone()),
+                });
+            }
+        }
         // i18n: a line of the event log
         self.note(&tr("The service stopped"));
         events
@@ -1103,27 +1122,6 @@ impl Session {
         }
     }
 
-    fn logs_event(&self) -> Event {
-        Event::Logs {
-            logs: self
-                .config
-                .logs
-                .iter()
-                .map(|log| {
-                    let (since, logged) = self
-                        .logs
-                        .get(&log.id)
-                        .map_or((None, Vec::new()), DataLog::contents);
-                    LogState {
-                        log: log.clone(),
-                        since,
-                        logged,
-                    }
-                })
-                .collect(),
-        }
-    }
-
     fn exports_event(&self) -> Event {
         Event::Exports {
             exports: self.config.exports.clone(),
@@ -1250,15 +1248,11 @@ impl Session {
         events
     }
 
-    pub fn exports_finished(&mut self) -> Vec<Event> {
-        self.exports_done(true)
-    }
-
-    fn exports_done(&mut self, wait: bool) -> Vec<Event> {
+    fn exports_done(&mut self) -> Vec<Event> {
         let mut events = Vec::new();
         let mut running = Vec::new();
         for (path, thread) in std::mem::take(&mut self.exporting) {
-            if !wait && !thread.is_finished() {
+            if !thread.is_finished() {
                 running.push((path, thread));
                 continue;
             }
@@ -1281,12 +1275,12 @@ impl Session {
         events
     }
 
-    pub fn log_answers(&mut self, wait: bool) -> Vec<(u64, Event)> {
-        self.reads.answers(wait)
+    pub fn log_answers(&mut self) -> Vec<(u64, Event)> {
+        self.reads.answers()
     }
 
     pub fn reads_logs(&self) -> bool {
-        self.reads.busy()
+        self.reads.busy() || !self.exporting.is_empty() || self.logs.busy()
     }
 
     pub fn left(&mut self, client: u64) {
@@ -1297,7 +1291,7 @@ impl Session {
     }
 
     fn read_log(&mut self, client: u64, log: &str, read: Read, replaces: Option<u32>) -> Outcome {
-        let Some(files) = self.logs.get(log) else {
+        if !self.logs.contains(log) {
             return Outcome {
                 broadcast: Vec::new(),
                 reply: vec![read.of_nothing(), Event::Done],
@@ -1307,10 +1301,11 @@ impl Session {
             // i18n: why a chart is not read: too many such requests are waiting
             return Outcome::failed(tr("Too much is being read from the data logs already."));
         }
-        match self
-            .reads
-            .ask(client, files.files_to_read(), read, replaces)
-        {
+        let files = match self.logs.read(log) {
+            Ok(files) => files,
+            Err(message) => return Outcome::failed(message),
+        };
+        match self.reads.ask(client, files, read, replaces) {
             Ok(()) => Outcome::done(Vec::new()),
             // i18n: {0} is what the system said went wrong
             Err(error) => Outcome::failed(trf("Cannot read the log's data: {0}", &[&error])),
@@ -1973,7 +1968,7 @@ impl Session {
         }
     }
 
-    fn set_logs(&mut self, logs: Vec<LogSet>) -> Outcome {
+    fn set_logs(&mut self, client: u64, logs: Vec<LogSet>) -> Outcome {
         if logs.len() > MOST_OF_A_KIND {
             return Outcome::failed(trn(
                 "There can be at most {n} data log.",
@@ -2016,31 +2011,10 @@ impl Session {
                 ));
             }
         }
-        let mut changed = self.config.clone();
-        changed.logs = logs;
-        let previous = match self.commit(changed) {
-            Ok(previous) => previous,
-            Err(message) => return Outcome::failed(message),
-        };
-        for old in &previous.logs {
-            if self.config.logs.iter().all(|log| log.id != old.id)
-                && let Some(mut gone) = self.logs.remove(&old.id)
-                && let Err(error) = gone.clear()
-            {
-                // i18n: {0} is the name of a data log, {1} what the system said went wrong
-                self.events.note(&trf(
-                    "Cannot delete the log {0}: {1}",
-                    &[&in_quotes(&old.name), &error],
-                ));
-            }
+        match self.configure_logs(Some(client), logs) {
+            Ok(()) => Outcome::default(),
+            Err(problem) => Outcome::failed(problem),
         }
-        for log in &self.config.logs {
-            self.logs
-                .entry(log.id.clone())
-                .or_insert_with(|| DataLog::new(self.folders.logs.join(&log.id)));
-        }
-        self.prune_at = 0;
-        Outcome::done(vec![self.logs_event()])
     }
 
     fn set_exports(&mut self, exports: Vec<ExportSet>) -> Outcome {
@@ -3753,37 +3727,14 @@ impl Session {
             }
             Request::SetAccounts { accounts } => self.set_accounts(accounts),
             Request::TestAccount { kind, name } => self.test_account(kind, &name),
-            Request::SetLogs { logs } => self.set_logs(logs),
-            Request::ClearLog { log } => {
-                let Some(files) = self.logs.get_mut(&log) else {
-                    return Outcome::failed(tr("There is no such data log."));
-                };
-                match files.clear() {
-                    Ok(()) => Outcome::done(vec![self.logs_event()]),
-                    Err(error) => {
-                        Outcome::failed(trf("Cannot delete the log's data: {0}", &[&error]))
-                    }
-                }
-            }
+            Request::SetLogs { logs } => self.set_logs(client, logs),
+            Request::ClearLog { log } => self.erase(client, log, None),
             Request::DeleteLogData {
                 log,
                 value,
                 from,
                 to,
-            } => {
-                let Some(files) = self.logs.get_mut(&log) else {
-                    return Outcome::failed(tr("There is no such data log."));
-                };
-                if to < from {
-                    return Outcome::failed(tr("That is not a stretch of the log."));
-                }
-                match files.delete(&value, from, to) {
-                    Ok(_) => Outcome::done(vec![self.logs_event()]),
-                    Err(error) => {
-                        Outcome::failed(trf("Cannot delete the log's data: {0}", &[&error]))
-                    }
-                }
-            }
+            } => self.erase(client, log, Some((value, from, to))),
             Request::ExportLogData {
                 log,
                 value,
@@ -3796,7 +3747,7 @@ impl Session {
                 factor,
                 offset,
             } => {
-                let Some(files) = self.logs.get(&log) else {
+                if !self.logs.contains(&log) {
                     return Outcome::failed(tr("There is no such data log."));
                 };
                 if to < from {
@@ -3811,6 +3762,17 @@ impl Session {
                         ],
                     ));
                 }
+                if self.exporting.len() >= 2
+                    || self.exporting.iter().any(|(writing, _)| writing == &path)
+                {
+                    return Outcome::failed(tr(
+                        "An export is already writing this file or two exports are running. Try again when one finishes.",
+                    ));
+                }
+                let files = match self.logs.read(&log) {
+                    Ok(files) => files,
+                    Err(message) => return Outcome::failed(message),
+                };
                 let file = Exported {
                     name: if name.is_empty() { value.clone() } else { name },
                     log,
@@ -3818,11 +3780,15 @@ impl Session {
                     unit,
                     scale: (factor, offset),
                 };
-                let files = files.files_to_read();
                 let written = path.clone();
                 let thread = std::thread::Builder::new()
                     .name(EXPORT_THREAD.into())
-                    .spawn(move || file.write(&files, from, to, &written, format));
+                    .spawn(move || {
+                        let files = files
+                            .recv()
+                            .map_err(|_| io::Error::other(crate::storage::stopped()))?;
+                        file.write(&files, from, to, &written, format)
+                    });
                 match thread {
                     Ok(thread) => {
                         self.exporting.push((path, thread));
@@ -4375,7 +4341,6 @@ impl Session {
         self.reading = (status.clone(), host.clone());
         let mut events = watched;
         events.extend(self.deliveries());
-        events.extend(self.exports_done(false));
         if exports_changed {
             events.push(self.exports_event());
         }
@@ -4540,18 +4505,7 @@ impl Session {
             self.prune_at = time + PRUNE_INTERVAL;
         }
         for log in &self.config.logs {
-            let Some(files) = self.logs.get_mut(&log.id) else {
-                continue;
-            };
-            if log.active && !log.values.is_empty() {
-                let values: Vec<Option<f64>> = log.values.iter().map(read).collect();
-                if let Err(error) = files.record(time, log.interval, &log.values, &values) {
-                    eprintln!("cannot write the data log {:?}: {error}", log.name);
-                }
-            }
-            if prune && let Err(error) = files.prune(time, log.keep_seconds) {
-                eprintln!("cannot delete old files of the log {:?}: {error}", log.name);
-            }
+            self.logs.record(time, log, read, prune, &self.events);
         }
 
         let mut changed = false;
@@ -4776,10 +4730,12 @@ impl Session {
         }
         // i18n: a line of the event log
         self.events.note(&tr("The computer is going to sleep."));
-        match port {
+        let result = match port {
             Some(port) => self.save_now(port),
             None => Ok(Vec::new()),
-        }
+        };
+        self.logs.flush(&self.events);
+        result
     }
 
     pub fn woke(&mut self) {
@@ -6245,6 +6201,54 @@ mod tests {
         assert!(
             sensor("hwmon/quadro/power1").read().is_err(),
             "an error number read as unsigned feeds nothing"
+        );
+    }
+
+    #[test]
+    fn stalled_log_writes_leave_the_sensor_packets_and_sleep_save_running() {
+        let mut f = fixture();
+        feed(&mut f, 1, "hwmon/cpu/temp1");
+        let (release, wait) = std::sync::mpsc::channel();
+        f.session.logs.stall(wait);
+        let log = LogSet {
+            interval: 1,
+            values: vec!["host/hwmon/cpu/temp1".into()],
+            ..Default::default()
+        };
+        assert!(
+            handle(&mut f, Request::SetLogs { logs: vec![log] })
+                .reply
+                .is_empty()
+        );
+        assert!(
+            handle(&mut f, set("fan8.power", 520))
+                .reply
+                .contains(&Event::Done)
+        );
+        for second in 1..=260 {
+            let before = f.port.sent.len();
+            sample_report(
+                &mut f,
+                second,
+                &later(&status_report(), second as u32, None),
+            );
+            assert_eq!(f.port.sent.len(), before + 1);
+            assert_eq!(
+                f.port.sent[before][0],
+                Some(SoftwareSensorValue::Temperature(Temperature(4000)))
+            );
+        }
+        assert!(f.session.changing_log(0));
+        let before = f.port.log.len();
+        f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+        assert_eq!(&f.port.log[before..], ["save"]);
+        drop(release);
+        f.session.finish(Some(&mut f.port));
+        assert!(
+            f.session
+                .storage_updates()
+                .iter()
+                .any(|(_, outcome)| outcome.reply.contains(&Event::Done))
         );
     }
 
