@@ -1,0 +1,301 @@
+use coldplate_ipc::quadro::{NameChange, name_changes, renamed};
+use coldplate_ipc::{
+    Request, hex,
+    i18n::{tr, trf},
+};
+use coldplate_proto::quadro::{NameSlot, Names, SoftwareSensor, TemperatureSensor};
+use slint::{ComponentHandle, Model, ModelRc, SharedString};
+
+use super::{Controller, Edit, Pending, source};
+use crate::{App, ChannelName, DeviceView};
+
+fn channel(slot: NameSlot) -> (i32, String) {
+    match slot {
+        NameSlot::Fan(fan) => (0, trf("Fan {0}", &[&fan.number()])),
+        NameSlot::TemperatureSensor(sensor) => (1, source(sensor.index() as i32)),
+        NameSlot::Flow => (1, source(4)),
+        NameSlot::SoftwareSensor(sensor) => (2, source(sensor.index() as i32 + 5)),
+        NameSlot::LedController(led) => (3, trf("LED controller {0}", &[&led.number()])),
+        NameSlot::Strip => (3, tr("RGBpx strip")),
+    }
+}
+
+fn named(names: Option<&Names>, slot: NameSlot, label: &str) -> String {
+    if let Some(names) = names {
+        let value = names.get(slot);
+        let name = value.trim();
+        if !name.is_empty() && name != label && !name.chars().any(char::is_control) {
+            return format!("{label} · {name}");
+        }
+    }
+    label.to_owned()
+}
+
+fn changes(app: &App) -> Vec<NameChange> {
+    app.get_channel_names()
+        .iter()
+        .filter(|row| row.value != row.saved)
+        .map(|row| NameChange {
+            slot: row.key.to_string(),
+            name: row.value.to_string(),
+        })
+        .collect()
+}
+
+impl Controller {
+    pub(in crate::controller) fn channel_label(&self, key: &str, label: &str) -> String {
+        let Some(names) = &self.quadro.names else {
+            return label.to_owned();
+        };
+        let slot = if let Some(n) = key.strip_prefix("temp") {
+            n.parse()
+                .ok()
+                .and_then(TemperatureSensor::from_number)
+                .map(NameSlot::TemperatureSensor)
+        } else if key == "flow1" {
+            Some(NameSlot::Flow)
+        } else {
+            key.parse().ok()
+        };
+        slot.map_or_else(|| label.to_owned(), |s| named(Some(names), s, label))
+    }
+
+    pub(super) fn set_channel_labels(&self, app: &App) {
+        let names = self.quadro.names.as_ref();
+        let sources: Vec<SharedString> = (0..=21)
+            .map(|index| {
+                let label = source(index);
+                match index {
+                    0..=3 => {
+                        TemperatureSensor::new(index as usize).map(NameSlot::TemperatureSensor)
+                    }
+                    4 => Some(NameSlot::Flow),
+                    5..=20 => {
+                        SoftwareSensor::new((index - 5) as usize).map(NameSlot::SoftwareSensor)
+                    }
+                    _ => None,
+                }
+                .map_or_else(|| label.clone(), |slot| named(names, slot, &label))
+                .into()
+            })
+            .collect();
+        app.set_setup_sources(sources.as_slice().into());
+    }
+
+    pub(in crate::controller) fn name_request_failed(&mut self, query: u32, message: String) {
+        if self.quadro.pending.contains_key(&query) || self.quadro.view == Some(DeviceView::Names) {
+            self.quadro_failed(query, message);
+        } else if self.quadro.query == query
+            && self.quadro.target.is_some()
+            && let Some(window) = self.window.upgrade()
+        {
+            window.global::<App>().set_channel_error(message.into());
+        }
+    }
+
+    pub(in crate::controller) fn quadro_names(
+        &mut self,
+        serial: &str,
+        query: u32,
+        report: Result<String, String>,
+    ) {
+        let pending = self.quadro.pending.get(&query);
+        let expected = match pending {
+            Some((target, Pending::Names(_))) => Some(target),
+            None if self.quadro.query == query && self.quadro.names.is_none() => {
+                self.quadro.target.as_ref()
+            }
+            _ => None,
+        };
+        let Some(target) = expected.filter(|t| t.serial == serial).cloned() else {
+            return;
+        };
+        let result = report.and_then(|text| {
+            hex::decode(&text)
+                .and_then(|bytes| Names::from_report(&bytes).ok())
+                .ok_or_else(|| tr("The service sent an invalid QUADRO names report."))
+        });
+        let names = match result {
+            Ok(names) => names,
+            Err(error) => return self.name_request_failed(query, error),
+        };
+        if matches!(pending, Some((_, Pending::Names(e))) if e.after != names) {
+            return self.name_request_failed(
+                query,
+                tr("The QUADRO names differ from the ones you approved. Read the names again."),
+            );
+        }
+        let written = pending.is_some();
+        if let Some((device, Pending::Names(edit))) = self.quadro.pending.remove(&query) {
+            self.quadro.previous_names.insert(device, edit);
+        }
+        if self.quadro.target.as_ref() != Some(&target)
+            || self.quadro.query != query
+            || (written && self.quadro.view != Some(DeviceView::Names))
+        {
+            if self
+                .quadro
+                .target
+                .as_ref()
+                .is_some_and(|t| t.serial == serial)
+            {
+                self.read_quadro();
+            }
+            return;
+        }
+        self.quadro.names = Some(names);
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<App>();
+        self.set_channel_labels(&app);
+        app.set_channel_error("".into());
+        if self.quadro.view == Some(DeviceView::Names) {
+            app.set_reading_setup(false);
+            app.set_saving_setup(false);
+            self.restore_names(false);
+            app.set_saved_setup(written);
+        }
+        self.refresh_other_readings();
+    }
+
+    pub(super) fn restore_names(&self, undo: bool) {
+        let (Some(window), Some(before), Some(target)) = (
+            self.window.upgrade(),
+            &self.quadro.names,
+            &self.quadro.target,
+        ) else {
+            return;
+        };
+        let app = window.global::<App>();
+        let previous = self
+            .quadro
+            .previous_names
+            .get(target)
+            .filter(|edit| edit.after == *before)
+            .filter(|edit| {
+                renamed(before, &name_changes(before, &edit.before))
+                    .is_ok_and(|restored| restored == edit.before)
+            });
+        let draft = if undo {
+            let Some(previous) = previous else { return };
+            &previous.before
+        } else {
+            before
+        };
+        let rows: Vec<_> = NameSlot::all()
+            .into_iter()
+            .map(|slot| {
+                let (group, label) = channel(slot);
+                ChannelName {
+                    key: slot.to_string().into(),
+                    group,
+                    label: label.into(),
+                    saved: before.get(slot).into(),
+                    value: draft.get(slot).into(),
+                    problem: SharedString::default(),
+                }
+            })
+            .collect();
+        app.set_channel_names(ModelRc::new(slint::VecModel::from(rows)));
+        app.set_can_restore_setup(previous.is_some());
+        self.review_names(&app);
+    }
+
+    pub(in crate::controller) fn edit_channel(&mut self, index: i32, name: SharedString) {
+        let (Some(window), Some(names)) = (self.window.upgrade(), &self.quadro.names) else {
+            return;
+        };
+        let app = window.global::<App>();
+        if self.quadro.view != Some(DeviceView::Names)
+            || app.get_saving_setup()
+            || !app.get_can_name_quadro()
+        {
+            return;
+        }
+        let rows = app.get_channel_names();
+        let Some(mut row) = rows.row_data(index as usize) else {
+            return;
+        };
+        let Ok(slot) = row.key.parse::<NameSlot>() else {
+            return;
+        };
+        row.value = name;
+        row.problem = if row.value == row.saved {
+            SharedString::default()
+        } else {
+            names
+                .clone()
+                .set(slot, &row.value)
+                .err()
+                .map(|e| e.to_string().into())
+                .unwrap_or_default()
+        };
+        rows.set_row_data(index as usize, row);
+        self.review_names(&app);
+    }
+
+    fn review_names(&self, app: &App) {
+        let mut lines = Vec::new();
+        let mut problem = String::new();
+        for row in app
+            .get_channel_names()
+            .iter()
+            .filter(|row| row.value != row.saved)
+        {
+            if !row.problem.is_empty() && problem.is_empty() {
+                problem = trf("{0}: {1}", &[&row.label, &row.problem]);
+            }
+            lines.push(format!(
+                "{}   {:?} → {:?}",
+                row.label,
+                row.saved.as_str(),
+                row.value.as_str()
+            ));
+        }
+        app.set_setup_review(lines.join("\n").into());
+        app.set_setup_error(problem.into());
+        app.set_saved_setup(false);
+        app.set_low_setup(false);
+    }
+
+    pub(super) fn apply_names(&mut self) {
+        let (Some(window), Some(before), Some(target)) = (
+            self.window.upgrade(),
+            &self.quadro.names,
+            &self.quadro.target,
+        ) else {
+            return;
+        };
+        let app = window.global::<App>();
+        if !app.get_can_name_quadro()
+            || !app.get_service_connected()
+            || app.get_saving_setup()
+            || !app.get_setup_error().is_empty()
+            || app
+                .get_other_devices()
+                .row_data(app.get_other_selected() as usize)
+                .is_none_or(|d| !d.quadro || d.serial.as_str() != target.serial)
+        {
+            return;
+        }
+        let changes = changes(&app);
+        let after = match renamed(before, &changes) {
+            Ok(after) => after,
+            Err(error) => return app.set_setup_error(error.into()),
+        };
+        let read = self.quadro.query;
+        let query = read.wrapping_add(1);
+        let request = Request::ApplyQuadroNames {
+            serial: target.serial.clone(),
+            read,
+            query,
+            changes,
+        };
+        let edit = Edit {
+            before: before.clone(),
+            after,
+        };
+        self.queue_setup(query, target.clone(), Pending::Names(edit), request, &app);
+    }
+}

@@ -286,6 +286,8 @@ enum StartPage {
     System,
     #[value(help = "The navigation in sort mode, as \"Edit menu order\" leaves it")]
     MenuOrder,
+    #[value(help = "Edit the channel names of a QUADRO selected by --other")]
+    Names,
     #[value(help = "Show fans or device details for the device selected by --other")]
     OtherDevice,
 }
@@ -691,7 +693,7 @@ fn run_service() -> std::io::Error {
 fn main() -> Result<(), slint::PlatformError> {
     let token = activation::from_environment();
     let cli = Cli::parse();
-    let other = matches!(cli.page, Some(StartPage::OtherDevice))
+    let other = matches!(cli.page, Some(StartPage::OtherDevice | StartPage::Names))
         || (cli.other.is_some()
             && matches!(
                 cli.page,
@@ -960,13 +962,18 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     match cli.page {
-        Some(StartPage::Fans | StartPage::Sensors | StartPage::System | StartPage::OtherDevice)
-            if other && cli.desktop.is_none() && cli.bench.is_none() =>
-        {
+        Some(
+            StartPage::Fans
+            | StartPage::Sensors
+            | StartPage::System
+            | StartPage::OtherDevice
+            | StartPage::Names,
+        ) if other && cli.desktop.is_none() && cli.bench.is_none() => {
             let place = cli.other.map_or(0, |other| usize::from(other) - 1);
             let view = match cli.page {
                 Some(StartPage::Sensors) => DeviceView::Sensors,
                 Some(StartPage::System) => DeviceView::Details,
+                Some(StartPage::Names) => DeviceView::Names,
                 _ => DeviceView::Fans,
             };
             controller
@@ -996,7 +1003,7 @@ fn main() -> Result<(), slint::PlatformError> {
         Some(StartPage::Profiles) => window.set_page(Page::Profiles),
         Some(StartPage::System) => window.set_page(Page::System),
         Some(StartPage::MenuOrder) => window.set_page(Page::Sorting),
-        Some(StartPage::OtherDevice) => {}
+        Some(StartPage::OtherDevice | StartPage::Names) => {}
         None => {}
     }
     if cli.demo_star_ask {

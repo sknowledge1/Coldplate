@@ -1,0 +1,66 @@
+import { App } from "state.slint";
+import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
+import { Button, ModeTile, Panel, SelectableText, TextField } from "widgets.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    wrap: word-wrap;
+    vertical-alignment: center;
+}
+
+export component ChannelEditor inherits Panel {
+    in-out property <int> group;
+    property <int> cursor: -1;
+    property <[string]> groups: [@tr("Fans"), @tr("Sensors"), @tr("Software Sensors"), @tr("Lighting")];
+    title: root.groups[root.group];
+    HorizontalLayout {
+        alignment: start;
+        spacing: 10px;
+        for name[i] in root.groups: ModeTile {
+            text: name;
+            small: true;
+            width: 128px;
+            icon: [Icons.fan, Icons.gauge, Icons.monitor, Icons.bulb][i];
+            selected: root.group == i;
+            cursor: root.cursor == i;
+            focused => { root.cursor = i; }
+            clicked => { root.group = i; }
+            step(by) => {
+                root.group = Math.mod(i + by + 4, 4);
+                root.cursor = root.group;
+            }
+        }
+    }
+    Label {
+        color: Theme.text-dim;
+        text: @tr("Use up to 23 plain characters without accents. Clear a name to use the default label.");
+    }
+    VerticalLayout {
+        for row[index] in App.channel-names: VerticalLayout {
+            if row.group == root.group: HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                padding-bottom: 7px;
+                Label { width: 155px; text: row.label; }
+                TextField {
+                    scope: App.setup-session;
+                    label: row.label;
+                    live: true;
+                    max-length: 24;
+                    value: row.value;
+                    edited(text) => { App.edit-channel(index, text); }
+                }
+                Button {
+                    text: @tr("Reset");
+                    enabled: row.saved != row.value;
+                    clicked => { App.edit-channel(index, row.saved); }
+                }
+            }
+            if row.group == root.group && row.problem != "": Label {
+                color: Theme.warning;
+                text: row.problem;
+            }
+        }
+    }
+}

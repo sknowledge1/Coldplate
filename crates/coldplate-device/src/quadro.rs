@@ -83,6 +83,13 @@ impl Monitor {
             .get_feature_report_if_idle(SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)?;
         Settings::from_report(&report).map_err(Error::Settings)
     }
+
+    pub fn names(&self) -> Result<Names, Error> {
+        let report = self
+            .0
+            .get_feature_report_if_idle(NAMES_REPORT_ID, NAMES_REPORT_LEN)?;
+        Names::from_report(&report).map_err(Error::Names)
+    }
 }
 
 impl Quadro {

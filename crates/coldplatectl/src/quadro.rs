@@ -529,15 +529,23 @@ fn changed(before: &Settings, wanted: &[(Setting, i32)]) -> Result<Settings, Box
     Ok(after)
 }
 
-fn uses_quadro(service: &mut crate::through::Socket) -> Result<bool, Box<dyn Error>> {
+fn writer(enabled: bool, since: u32) -> Result<Option<crate::through::Socket>, Box<dyn Error>> {
+    if !enabled {
+        return Ok(None);
+    }
+    let Some(mut service) = crate::service()? else {
+        return Ok(None);
+    };
     write_message(&mut service.writer, &Request::Subscribe)?;
     let until = Instant::now() + crate::SERVICE_TIMEOUT;
     loop {
         match service.next(until)? {
-            Event::Hello { protocol, .. } if protocol < coldplate_ipc::QUADRO_EDITS_SINCE => {
-                return Ok(false);
+            Event::Hello { protocol, .. } if protocol < since => {
+                return Ok(None);
             }
-            Event::Service { settings, .. } => return Ok(settings.monitor.quadro),
+            Event::Service { settings, .. } => {
+                return Ok(settings.monitor.quadro.then_some(service));
+            }
             Event::Failed { message } => return Err(crate::refusal(&message)),
             _ => {}
         }
@@ -549,22 +557,36 @@ fn report(
     request: &Request,
     serial: &str,
     query: u32,
-) -> Result<Settings, Box<dyn Error>> {
+) -> Result<Vec<u8>, Box<dyn Error>> {
+    let names = matches!(
+        request,
+        Request::ReadQuadroNames { .. } | Request::ApplyQuadroNames { .. }
+    );
     write_message(&mut service.writer, request)?;
     let until = Instant::now() + Duration::from_secs(25);
     loop {
-        match service.next(until)? {
-            Event::QuadroSettings {
-                serial: id,
-                query: answer,
-                report,
-            } if id == serial && query == answer => {
+        match (names, service.next(until)?) {
+            (
+                false,
+                Event::QuadroSettings {
+                    serial: id,
+                    query: answer,
+                    report,
+                },
+            )
+            | (
+                true,
+                Event::QuadroNames {
+                    serial: id,
+                    query: answer,
+                    report,
+                },
+            ) if id == serial && query == answer => {
                 let data = report.map_err(|message| crate::refusal(&message))?;
-                return Ok(Settings::from_report(
-                    &coldplate_ipc::hex::decode(&data).ok_or("invalid QUADRO report")?,
-                )?);
+                return coldplate_ipc::hex::decode(&data)
+                    .ok_or_else(|| "invalid QUADRO report".into());
             }
-            Event::Failed { message } => return Err(crate::refusal(&message)),
+            (_, Event::Failed { message }) => return Err(crate::refusal(&message)),
             _ => {}
         }
     }
@@ -587,16 +609,10 @@ fn set(
     }
 
     let found = selected(serial)?;
-    let mut writer = if save && keep == Keep::Copy {
-        crate::service()?
-    } else {
-        None
-    };
-    if let Some(service) = &mut writer
-        && !uses_quadro(service)?
-    {
-        writer = None;
-    }
+    let mut writer = writer(
+        save && keep == Keep::Copy,
+        coldplate_ipc::QUADRO_EDITS_SINCE,
+    )?;
     let serial = &found.serial;
     let access = if writer.is_some() {
         Access::ReadOnly
@@ -605,7 +621,7 @@ fn set(
     };
     let mut device = open_selected(&found, access, true)?;
     let before = if let Some(service) = &mut writer {
-        report(
+        Settings::from_report(&report(
             service,
             &Request::ReadQuadroSettings {
                 serial: serial.clone(),
@@ -613,7 +629,7 @@ fn set(
             },
             serial,
             1,
-        )?
+        )?)?
     } else {
         device.read_settings()?
     };
@@ -650,7 +666,7 @@ fn set(
         };
         let stored = report(service, &request, serial, 2)
             .map_err(|error| format!("{error}. Check the QUADRO settings before trying again."))?;
-        if stored != after {
+        if stored != after.as_report() {
             return Err("the QUADRO read-back differs from the requested settings".into());
         }
         crate::written_by_service()?;
@@ -665,53 +681,77 @@ fn set(
     }
 }
 
-fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>, Box<dyn Error>> {
-    let mut after = before.clone();
-    let mut text = String::new();
-    for &(slot, new_name) in wanted {
-        let old_name = before.get(slot);
-        after.set(slot, new_name).map_err(|error| {
-            // i18n: error printed by coldplatectl; {0} is a name slot such as flow or led1, {1} the name asked for in quotes, {2} the reason
-            trf(
-                "{0} cannot be named {1}: {2}",
-                &[&slot, &format!("{new_name:?}"), &error],
-            )
-        })?;
-        if old_name != new_name {
-            writeln!(text, "name.{slot}: {old_name:?} -> {new_name:?}")?;
-        }
-    }
-    if after == *before {
-        print(&format!(
-            "{}\n",
-            // i18n: printed by coldplatectl
-            tr("The device already holds these names. Nothing written.")
-        ))?;
-        return Ok(None);
-    }
-    print(&text)?;
-    print(UNTESTED)?;
-    Ok(Some(after))
-}
-
 fn name(serial: Option<&str>, names: &[String], keep: Keep) -> CommandResult {
-    let mut wanted = Vec::new();
+    let mut changes: Vec<quadro::NameChange> = Vec::new();
     for entry in names {
         let (key, text) = entry.split_once('=').ok_or_else(|| {
             // i18n: error printed by coldplatectl; {0} is what was typed, in quotes. SLOT=TEXT stays as it is
             trf("{0} is not of the form SLOT=TEXT", &[&format!("{entry:?}")])
         })?;
-        wanted.push((key.parse::<NameSlot>()?, text));
+        let slot = key.parse::<NameSlot>()?.to_string();
+        if let Some(change) = changes.iter_mut().find(|c| c.slot == slot) {
+            change.name = text.into();
+        } else {
+            changes.push(quadro::NameChange {
+                slot,
+                name: text.into(),
+            });
+        }
     }
-    let device = open(serial, Access::ReadWrite)?;
-    let before = device.read_names()?;
-    let Some(after) = renamed(&before, &wanted)? else {
-        return Ok(());
+    let found = selected(serial)?;
+    let mut writer = writer(keep == Keep::Copy, coldplate_ipc::QUADRO_NAMES_SINCE)?;
+    let serial = &found.serial;
+    let access = if writer.is_some() {
+        Access::ReadOnly
+    } else {
+        Access::ReadWrite
     };
+    let device = open_selected(&found, access, true)?;
+    let before = if let Some(service) = &mut writer {
+        let request = Request::ReadQuadroNames {
+            serial: serial.clone(),
+            query: 1,
+        };
+        Names::from_report(&report(service, &request, serial, 1)?)?
+    } else {
+        device.read_names()?
+    };
+    let mut text = String::new();
+    for change in &changes {
+        let slot = change.slot.parse::<NameSlot>()?;
+        let old = before.get(slot);
+        if old != change.name {
+            writeln!(text, "name.{slot}: {old:?} -> {:?}", change.name)?;
+        }
+    }
+    if text.is_empty() {
+        return print(&format!(
+            "{}\n",
+            tr("The device already holds these names. Nothing written.")
+        ));
+    }
+    let after = quadro::renamed(&before, &changes)?;
+    print(&text)?;
+    print(UNTESTED)?;
     before_write_notice(device.path(), DriverPwm::Outputs)?;
-    keep_before_write(keep, "quadro", device.path(), before.as_report(), true)?;
-    device.write_names(&after)?;
-    finish_write(&device, true)
+    if let Some(service) = &mut writer {
+        let request = Request::ApplyQuadroNames {
+            serial: serial.clone(),
+            read: 1,
+            query: 2,
+            changes,
+        };
+        let stored = report(service, &request, serial, 2)
+            .map_err(|error| format!("{error}. Check the QUADRO names before trying again."))?;
+        if stored != after.as_report() {
+            return Err("the QUADRO read-back differs from the requested names".into());
+        }
+        crate::written_by_service()
+    } else {
+        keep_before_write(keep, "quadro", device.path(), before.as_report(), true)?;
+        device.write_names(&after)?;
+        finish_write(&device, true)
+    }
 }
 
 fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {

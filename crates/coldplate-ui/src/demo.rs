@@ -912,17 +912,30 @@ impl Device {
             return Vec::new();
         }
         if let Request::ReadQuadroSettings { serial, query }
-        | Request::ApplyQuadroSettings { serial, query, .. } = &request
+        | Request::ApplyQuadroSettings { serial, query, .. }
+        | Request::ReadQuadroNames { serial, query }
+        | Request::ApplyQuadroNames { serial, query, .. } = &request
         {
             if self.session.monitor().quadro
                 && let Some(device) = self.quadros.iter_mut().find(|d| d.serial == *serial)
             {
                 return vec![
                     Event::Done,
-                    Event::QuadroSettings {
-                        serial: serial.clone(),
-                        query: *query,
-                        report: device.answer(*query, &request),
+                    if matches!(
+                        request,
+                        Request::ReadQuadroNames { .. } | Request::ApplyQuadroNames { .. }
+                    ) {
+                        Event::QuadroNames {
+                            serial: serial.clone(),
+                            query: *query,
+                            report: device.answer_names(*query, &request),
+                        }
+                    } else {
+                        Event::QuadroSettings {
+                            serial: serial.clone(),
+                            query: *query,
+                            report: device.answer(*query, &request),
+                        }
                     },
                 ];
             }

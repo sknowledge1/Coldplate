@@ -1356,11 +1356,13 @@ impl Controller {
             if page == window.get_page() {
                 app.set_other_selected(place as i32);
                 device.expanded = !device.prefix.is_empty();
-                app.set_other_view(if device.expanded {
-                    view
-                } else {
-                    crate::DeviceView::Details
-                });
+                app.set_other_view(
+                    if device.expanded && (view != crate::DeviceView::Names || device.quadro) {
+                        view
+                    } else {
+                        crate::DeviceView::Details
+                    },
+                );
                 window.set_page(crate::Page::OtherDevice);
             }
         }
@@ -1412,10 +1414,13 @@ impl Controller {
                     .and_then(|rest| rest.split_once('/'))
                     && let Ok(number) = fan.parse::<usize>()
                 {
-                    let row = fans.entry(number).or_insert_with(|| crate::FanReadings {
+                    let row = fans.entry(number).or_insert_with(|| {
                         // i18n: a row on a controller's page; {0} is the number of the fan
-                        name: trf("Fan {0}", &[&number]).into(),
-                        ..Default::default()
+                        let label = trf("Fan {0}", &[&number]);
+                        crate::FanReadings {
+                            name: self.channel_label(&format!("fan{number}"), &label).into(),
+                            ..Default::default()
+                        }
                     });
                     match part {
                         "speed" => row.speed = value,
@@ -1428,7 +1433,7 @@ impl Controller {
                 } else {
                     rows.push(crate::HostSensor {
                         id: info.id.as_str().into(),
-                        name: info.name.as_str().into(),
+                        name: self.channel_label(slot, &info.name).into(),
                         value,
                     });
                 }

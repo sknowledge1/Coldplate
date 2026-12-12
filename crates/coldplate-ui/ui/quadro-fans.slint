@@ -1,4 +1,5 @@
 import { App, ChartData, DeviceView, FanConfig, FanSetup } from "state.slint";
+import { ChannelEditor } from "quadro-names.slint";
 import { Calibration, Backups } from "quadro-sensors.slint";
 import { AreaChart, Button, KeyFocus, Panel, SelectableText, Units, NumberField, Toggle, Slider } from "widgets.slint";
 import { Picker } from "props.slint";
@@ -15,7 +16,7 @@ component SetupRow inherits Rectangle {
     in property <int> index;
     in property <FanConfig> fan;
     property <bool> selected: !root.heading && App.other-fan == root.index;
-    property <string> name: @tr("Fan {0}", root.index + 1);
+    property <string> name: root.index < App.other-fans.length ? App.other-fans[root.index].name : @tr("Fan {0}", root.index + 1);
     property <string> mode: {
         if root.fan.mode == 0 { return @tr("Power preset"); }
         if root.fan.mode == 1 { return @tr("Target temperature"); }
@@ -26,9 +27,7 @@ component SetupRow inherits Rectangle {
     property <string> source: {
         if root.fan.mode == 0 { return "\{(root.fan.power / 100).to-fixed(2)} %"; }
         if root.fan.mode > 2 { return "—"; }
-        if root.fan.source < 4 { return @tr("Temperature input {0}", root.fan.source + 1); }
-        if root.fan.source == 4 { return @tr("Flow"); }
-        if root.fan.source <= 20 { return @tr("Software sensor {0}", root.fan.source - 4); }
+        if root.fan.source >= 0 && root.fan.source <= 20 { return App.setup-sources[root.fan.source]; }
         if root.fan.source == 65535 { return @tr("No source"); }
         return @tr("Source {0}", root.fan.source);
     }
@@ -184,12 +183,15 @@ component Confirmation inherits VerticalLayout {
         text: App.demo ? @tr("Only this simulated controller will change.") :
             @tr("Writing to a QUADRO has not yet been tested on real hardware. Coldplate keeps a copy before writing. Check for other fan control programs first.");
     }
-    Label {
+    if App.other-view == DeviceView.names: Label {
+        text: @tr("Only the listed names will change. Check the controller and the spelling before saving.");
+    }
+    if App.other-view != DeviceView.names: Label {
         color: Theme.warning;
         text: App.low-setup ? @tr("An output may stop or run below 20 %. A pump could stop. Check every affected output, including fans that follow another.") :
             @tr("A pump on any affected output could slow down or stop. Check the limits and fallback first.");
     }
-    Toggle {
+    if App.other-view != DeviceView.names: Toggle {
         text: @tr("I have checked every affected output");
         on: root.checked;
         toggled(on) => { root.checked = on; }
@@ -203,7 +205,7 @@ component Confirmation inherits VerticalLayout {
         }
         Button {
             text: @tr("Apply and Save");
-            enabled: root.checked;
+            enabled: App.other-view == DeviceView.names || root.checked;
             clicked => { App.apply-setup(App.low-setup && root.checked); }
         }
     }
@@ -246,7 +248,7 @@ component Editor inherits Panel {
     property <int> mode: root.fan.mode;
     property <int> skip: App.other-fan + 3;
 
-    title: @tr("Fan {0}", App.other-fan + 1);
+    title: App.other-fan < App.other-fans.length ? App.other-fans[App.other-fan].name : @tr("Fan {0}", App.other-fan + 1);
     HorizontalLayout {
         spacing: 10px;
         alignment: start;
@@ -263,7 +265,7 @@ component Editor inherits Panel {
         }
         if root.mode == 1 || root.mode == 2: Label { text: @tr("Source"); }
         if root.mode == 1 || root.mode == 2: Picker {
-            width: 193px;
+            width: 248px;
             label: @tr("Source");
             choices: App.setup-sources;
             choice: root.fan.source == 65535 ? 21 : root.fan.source;
@@ -343,29 +345,33 @@ component Editor inherits Panel {
 export component QuadroSetup inherits VerticalLayout {
     property <bool> fans: App.other-view == DeviceView.fans;
     property <bool> sensors: App.other-view == DeviceView.sensors;
+    property <bool> names: App.other-view == DeviceView.names;
+    property <int> name-group;
     property <FanSetup> setup: App.fan-setups[App.other-fan];
     property <FanConfig> fan: root.setup.fan;
     property <string> approved;
     property <int> approved-session;
     property <bool> reviewing: App.setup-review != "" && root.approved == App.setup-review && root.approved-session == App.setup-session;
     property <bool> editing: App.can-edit-setup && !root.reviewing && !App.saving-setup;
-    property <bool> waiting: App.fan-setups.length == 0 && App.setup-problem == "";
+    property <bool> waiting: (root.names ? App.channel-names.length == 0 : App.fan-setups.length == 0) && App.setup-problem == "";
     spacing: Theme.panel-gap;
     Panel {
-        title: root.fans ? @tr("Fan Settings") : root.sensors ? @tr("Sensor Settings") : @tr("Backup and Restore");
-        if !root.fans && App.fan-setups.length > 0: Label { text: App.setup-device; font-weight: 600; }
+        title: root.names ? @tr("Channel Names") : root.fans ? @tr("Fan Settings") : root.sensors ? @tr("Sensor Settings") : @tr("Backup and Restore");
+        if !root.fans && !root.waiting && App.setup-problem == "": Label { text: App.setup-device; font-weight: 600; }
         HorizontalLayout {
             spacing: 12px;
             Label {
                 horizontal-stretch: 1;
                 text: !App.can-read-setup ? @tr("Update the Coldplate service to read QUADRO settings.") :
                     App.saving-setup ? @tr("Checking the QUADRO, writing and saving…") :
-                    App.reading-setup ? @tr("Reading the QUADRO settings…") :
+                    App.reading-setup ? (root.names ? @tr("Reading the QUADRO names…") : @tr("Reading the QUADRO settings…")) :
                     root.waiting ? @tr("Waiting for live readings from this QUADRO.") :
                     App.setup-problem != "" ? App.setup-problem :
                     !App.can-edit-setup ? @tr("Update the Coldplate service to edit settings.") :
+                    App.saved-setup && root.names ? @tr("Names read back. Save sent.") :
                     App.saved-setup ? @tr("Settings read back. Save sent. Check the live readings and fan outputs.") :
                     App.setup-review != "" ? @tr("Preview only. Leaving this page discards unapplied changes.") :
+                    root.names ? @tr("Choose a group to edit names stored on this QUADRO.") :
                     root.fans ? @tr("Select a fan to edit it. Review changes before saving.") :
                     root.sensors ? @tr("Calibration changes can affect fans. Review the affected outputs before saving.") :
                     @tr("Read again after changes elsewhere. A backup contains the last settings read and the device serial number.");
@@ -380,6 +386,7 @@ export component QuadroSetup inherits VerticalLayout {
                 clicked => { App.read-setup(); }
             }
         }
+        if App.channel-error != "": Label { text: App.channel-error; color: Theme.warning; }
         if root.fans && App.fan-setups.length > 0: VerticalLayout {
             SetupRow { heading: true; }
             for setup[index] in App.fan-setups: SetupRow {
@@ -389,12 +396,13 @@ export component QuadroSetup inherits VerticalLayout {
         }
         if App.other-view == DeviceView.details && App.fan-setups.length > 0: Backups { }
     }
+    if root.names && root.editing && App.channel-names.length > 0: ChannelEditor { group <=> root.name-group; }
     if root.sensors && App.fan-setups.length > 0 && !root.reviewing: Calibration {
         editable: root.editing;
     }
     if root.fans && App.fan-setups.length > 0 && root.editing: Editor { setup: root.setup; }
     if root.fans && App.fan-setups.length > 0 && !App.can-edit-setup: Panel {
-        title: @tr("Fan {0}", App.other-fan + 1);
+        title: App.other-fan < App.other-fans.length ? App.other-fans[App.other-fan].name : @tr("Fan {0}", App.other-fan + 1);
         HorizontalLayout {
             spacing: 24px;
             alignment: start;

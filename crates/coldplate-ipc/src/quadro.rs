@@ -2,11 +2,50 @@ use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use coldplate_proto::quadro::{CurvePoint, Fan, Setting, Settings, Status, pump_risk};
+use coldplate_proto::quadro::{
+    CurvePoint, Fan, NameSlot, Names, Setting, Settings, Status, pump_risk,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::SettingChange;
 use crate::i18n::{tr, trf};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NameChange {
+    pub slot: String,
+    pub name: String,
+}
+
+pub fn name_changes(before: &Names, after: &Names) -> Vec<NameChange> {
+    NameSlot::all()
+        .into_iter()
+        .filter_map(|slot| {
+            let name = after.get(slot);
+            (name != before.get(slot)).then(|| NameChange {
+                slot: slot.to_string(),
+                name,
+            })
+        })
+        .collect()
+}
+
+pub fn renamed(before: &Names, changes: &[NameChange]) -> Result<Names, String> {
+    let mut after = before.clone();
+    let mut seen = HashSet::new();
+    for change in changes {
+        let slot = change.slot.parse::<NameSlot>().map_err(|e| e.to_string())?;
+        if !seen.insert(slot) {
+            return Err(tr("The same QUADRO name was given twice."));
+        }
+        if before.get(slot) != change.name {
+            after.set(slot, &change.name).map_err(|e| e.to_string())?;
+        }
+    }
+    if after == *before {
+        return Err(tr("The device already holds these names. Nothing written."));
+    }
+    Ok(after)
+}
 
 #[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -289,6 +328,48 @@ mod tests {
     use super::*;
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::quadro::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+
+    #[test]
+    fn only_edited_name_slots_and_the_checksum_change() {
+        use coldplate_proto::quadro::{NAMES_REPORT_ID, NAMES_REPORT_LEN};
+        let mut bytes = [0; NAMES_REPORT_LEN];
+        bytes[0] = NAMES_REPORT_ID;
+        bytes[2] = 3;
+        bytes[3..8].copy_from_slice(b"Front");
+        bytes[3 + 24 * 4] = 0xe0;
+        bytes[3 + 24 * 17 + 9] = 0xff;
+        seal_report(&mut bytes);
+        let before = Names::from_report(&bytes).unwrap();
+        let edit = |slot: &str, name: &str| NameChange {
+            slot: slot.into(),
+            name: name.into(),
+        };
+        let changes = [
+            edit("fan1", ""),
+            edit("sensor1", ""),
+            edit("soft16", "12345678901234567890123"),
+        ];
+        let after = renamed(&before, &changes).unwrap();
+        bytes[3..8].fill(0);
+        let start = 3 + 24 * 39;
+        bytes[start..start + 23].copy_from_slice(changes[2].name.as_bytes());
+        seal_report(&mut bytes);
+        assert_eq!(after.as_report(), bytes);
+        assert_eq!(
+            renamed(&after, &name_changes(&after, &before)).unwrap(),
+            before
+        );
+        for rejected in [
+            vec![edit("fan5", "Rear")],
+            vec![edit("strip", "é")],
+            vec![edit("flow", "bad\nname")],
+            vec![edit("fan1", "Front")],
+            vec![edit("led8", "123456789012345678901234")],
+            vec![edit("sensor2", "In"), edit("sensor02", "Out")],
+        ] {
+            assert!(renamed(&before, &rejected).is_err());
+        }
+    }
 
     fn settings() -> Settings {
         let mut bytes = [0; SETTINGS_REPORT_LEN];

@@ -197,6 +197,11 @@ quadroctl). A name holds at most 23 ASCII characters.
 
 quadroctl numbers the slots from 1.
 
+Names in the window and `coldplatectl quadro name` can change 34 slots.
+Coldplate keeps the other eight and all unedited bytes outside the checksum.
+It checks the new report before sending the same save as for settings.
+Writes still need a hardware test.
+
 ## Software sensor packet `0x04`
 
 67 bytes on bulk OUT `0x02`, unlike the OCTO's 51 (**reported**). Coldplate

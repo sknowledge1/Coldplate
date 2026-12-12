@@ -92,6 +92,7 @@ pub struct Installation {
 
 enum Awaiting {
     Quadro(u32),
+    QuadroNames(u32),
     Import,
     Settings,
     Name,
@@ -671,6 +672,8 @@ impl Controller {
         connect!(c, app, on_take_screenshot, |this| this.take_screenshot());
         connect!(c, app, on_other_device_shown, |this| this
             .refresh_other_readings());
+        connect!(c, app, on_edit_channel, |this, index, name| this
+            .edit_channel(index, name));
         connect!(c, app, on_read_setup, |this| this.read_quadro());
         connect!(c, app, on_edit_setup, |this, fan, field, value| this
             .edit_setup(fan, &field, value));
@@ -846,6 +849,7 @@ impl Controller {
         if let Some(window) = self.window.upgrade() {
             window.global::<App>().set_can_read_setup(false);
             window.global::<App>().set_can_edit_setup(false);
+            window.global::<App>().set_can_name_quadro(false);
         }
         if let Some(message) = self.quadro.disconnected() {
             self.problem(&message);
@@ -913,6 +917,11 @@ impl Controller {
                 self.refresh_device_names();
                 self.other_page_waits = None;
             }
+            Event::QuadroNames {
+                serial,
+                query,
+                report,
+            } => self.quadro_names(&serial, query, report),
             Event::QuadroSettings {
                 serial,
                 query,
@@ -984,6 +993,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_edit_setup(protocol >= coldplate_ipc::QUADRO_EDITS_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_name_quadro(protocol >= coldplate_ipc::QUADRO_NAMES_SINCE);
                     window
                         .global::<Play>()
                         .set_service_version(version.as_str().into());
@@ -1224,11 +1236,19 @@ impl Controller {
     fn answered(&mut self, failure: Option<String>) {
         let awaiting = self.awaiting.pop_front();
         if let Some(message) = &failure
-            && !matches!(awaiting, Some(Awaiting::Quadro(_)))
+            && !matches!(
+                awaiting,
+                Some(Awaiting::Quadro(_) | Awaiting::QuadroNames(_))
+            )
         {
             self.problem(message);
         }
         match awaiting {
+            Some(Awaiting::QuadroNames(query)) => {
+                if let Some(message) = failure {
+                    self.name_request_failed(query, message);
+                }
+            }
             Some(Awaiting::Quadro(query)) => {
                 if let Some(message) = failure {
                     self.quadro_failed(query, message);
