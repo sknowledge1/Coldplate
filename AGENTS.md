@@ -86,13 +86,13 @@ calling one done, say which of these it touched.
   push, never with `--all` or `--mirror`.
 - A commit title names the area, then what holds now: `Service: waits at a
   start`. So does a pull request's, in at most 72 characters.
-- A pull request's text follows `.github/pull_request_template.md`. It says
-  what holds after the merge, not which commits led there.
+- Follow `.github/pull_request_template.md`. Describe the merged result.
+  Update the description during review and check it against the final diff.
 - Plans, notes, snapshots and anything else that stays off GitHub live
   in `internal_use/`, which git ignores, sorted into subfolders.
 - Tags, releases and making the repository public need the owner's word.
 - No real serial numbers or personal details in tracked files.
-- Say in a pull request which AI model wrote part of it.
+- Name each contributing AI model once in the pull request.
 - Open nothing public for a fix that [SECURITY.md](SECURITY.md) keeps
   private. Tell the owner.
 - Never write, draft or edit the Flathub manifest, its pull request or

@@ -1,25 +1,47 @@
-<!-- One problem per pull request. The title names the area, then what holds now, in at most 72 characters. -->
+<!-- One problem per pull request. The title names the area and the result in at most 72 characters. -->
+<!-- Update this description during review. Check it against the final diff before merging. -->
 
 ## Why
 
-<!-- The problem, in a sentence or two. Write "Closes #…" if an issue shows it. -->
+<!-- Who runs into the problem, and when? Use "Closes #…" for a full fix and "Related to #…" for context. -->
 
 ## What this changes
 
-<!-- What holds after the merge, not the steps that led there. -->
+<!-- Describe the result after merging. Skip the commit history. Which devices and interfaces change? Which are exceptions? -->
+<!-- Explain any non-obvious choice. Which alternative did you rule out, and why? -->
+<!-- Link prerequisites in merge order and any work left for another issue or pull request. -->
+
+## Risks and compatibility
+
+<!-- What could regress? Flag breaks in settings, backups, scripts or command output. -->
+<!-- Give migration and recovery steps. Can users switch back? Can older versions read the files? -->
+<!-- A short answer such as "Docs only" is fine. -->
 
 ## Device writes
 
-<!-- Does it write to a device in a new way? "No" is an answer. -->
+<!-- Include changes to existing writes. Which devices, values, limits, triggers or timings change? -->
+<!-- How do pump protection and restart behaviour change? What happens on failure? -->
+<!-- Write "No" if writes are unchanged. -->
+
+## How to verify
+
+<!-- Give the setup and steps or commands a reviewer can repeat. What should they see before and after? -->
+<!-- Prefer --demo or a stand-in. Follow CONTRIBUTING.md for real hardware. For docs, say what to compare. -->
 
 ## How it was checked
+
+<!-- Give observations and measurements. Omit routine CI results. Put long output in <details>. -->
+<!-- If no device is involved, replace the list with a sentence giving results and any checks skipped. -->
 
 - On the demo device (`--demo`):
 - On real hardware (which device and firmware):
 - Not checked, and why:
 
-<!-- For a change to the window, upload `--demo` pictures from before and after here. -->
+<!-- For window changes, upload labelled before and after --demo pictures here. Never show real device data. -->
 
 ## Anything else a reviewer should know
 
-<!-- Name any AI model or other tool that wrote part of this. For code, pictures or texts from another project, give a link, the commit and the licence. -->
+<!-- Which file should reviewers read first? Where do you want feedback? -->
+<!-- Credit each contributing AI model or tool once. Omit generated footers. -->
+<!-- For borrowed code, pictures or text, link the project and commit and name the licence. -->
+<!-- Remove this last section if unused. -->
