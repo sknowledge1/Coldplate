@@ -310,7 +310,7 @@ msgid "A point of light sweeps along the LEDs over a colour that changes."
 msgstr ""
 
 #. the title of a notification
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "A profile acts on the signal output"
 msgstr ""
 
@@ -705,7 +705,7 @@ msgid "An alarm is being switched back on. Try again in a moment."
 msgstr ""
 
 #. the title of a notification
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "An alarm needs attention"
 msgstr ""
 
@@ -1285,6 +1285,7 @@ msgid "Cannot read the log's data: {0}"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "Cannot read the profile: {0}"
 msgstr ""
 
@@ -1303,6 +1304,7 @@ msgid "Cannot save the overview pages: {0}"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "Cannot save the profile: {0}"
 msgstr ""
 
@@ -1646,7 +1648,7 @@ msgid "Coldplate checks the settings and names together. It writes the settings 
 msgstr ""
 
 #. a line of the event log and a notification; {0} is the name of a sensor, the flow or a fan output, {1} says what went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "Coldplate could not confirm that the alarm for {0} is back on. Open Coldplate to review it. {1}"
 msgstr ""
 
@@ -1695,7 +1697,7 @@ msgid "Coldplate has no reading from the OCTO now, so it counts every alarm that
 msgstr ""
 
 #. an answer to a request to forget an alarm
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "Coldplate has no reading from the OCTO yet."
 msgstr ""
 
@@ -2159,7 +2161,7 @@ msgid "Cosine"
 msgstr ""
 
 #. {0} is the device profile number, {1} is the error
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "Could not confirm profile {0} on the OCTO. Check the device before loading it again. {1}"
 msgstr ""
 
@@ -2443,7 +2445,7 @@ msgstr ""
 msgid "Device profile it loads"
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "Device profile skipped. The OCTO is not ready."
 msgstr ""
 
@@ -3254,7 +3256,7 @@ msgid "Forget Anyway"
 msgstr ""
 
 #. an answer to a request to forget alarms
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "Forget one alarm at a time."
 msgstr ""
 
@@ -3426,17 +3428,17 @@ msgid "Global profile {0}"
 msgstr ""
 
 #. a line of the event log; {0} is the number of the global profile loaded when the service starts
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "Global profile {0} is active from the start"
 msgstr ""
 
 #. a line of the event log; {0} is the number of the global profile, chosen in the window, the tray, by a hotkey, an output action or the command line
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "Global profile {0} is active, chosen by hand"
 msgstr ""
 
 #. a line of the event log; {0} is the number of the global profile that the rules switched to
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "Global profile {0} is active, chosen by the rules"
 msgstr ""
 
@@ -3446,12 +3448,12 @@ msgid "Global profile {0} is the active one now."
 msgstr ""
 
 #. {0} is the global profile number
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "Global profile {0} is waiting for its OCTO before loading a device profile."
 msgstr ""
 
 #. a line of the event log; {0} is the number of the global profile, loaded once more with "Load It Again"
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "Global profile {0} was loaded again"
 msgstr ""
 
@@ -3667,7 +3669,7 @@ msgid "Hotkey {0}"
 msgstr ""
 
 #. a line of the event log; {0} is the name of the hotkey
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "Hotkey {0} was pressed"
 msgstr ""
 
@@ -4933,6 +4935,8 @@ msgstr ""
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
+#: crates/coldplate-engine/src/session/writes.rs
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
@@ -4958,6 +4962,7 @@ msgid "No connection to the Coldplate service."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/apply.rs
 #: crates/coldplate-engine/src/session/asks.rs
 msgid "No device is connected."
@@ -5087,6 +5092,7 @@ msgstr ""
 
 #. why a change to the device is refused for now
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "Not sent: the OCTO's last status report was short or showed firmware below 1000."
 msgstr ""
 
@@ -5339,7 +5345,7 @@ msgid "One of them runs"
 msgstr ""
 
 #. an answer to a request to forget an alarm
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "Only an alarm that is switched on, marked as raised earlier and not raised now can be forgotten."
 msgstr ""
 
@@ -5962,7 +5968,7 @@ msgid "Profile {0} was put back on the OCTO."
 msgstr ""
 
 #. a line of the event log and a notification; {0} is the number of a device profile, {1} whole sentences on the alarms
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "Profile {0} was written to the OCTO and acts on its signal output at once. {1}"
 msgstr ""
 
@@ -7603,7 +7609,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. {0} is the device profile number
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "The OCTO is on profile {0}."
 msgstr ""
 
@@ -7736,12 +7742,12 @@ msgid "The alarm has changed. Check the current settings."
 msgstr ""
 
 #. a line of the event log; {0} is the name of a sensor, the flow or a fan output
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "The alarm of {0} is off for a moment, so the OCTO forgets that it was raised earlier."
 msgstr ""
 
 #. an answer to a request to forget an alarm; {0} says what went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "The alarm was not switched off, as the note to switch it back on cannot be kept: {0}"
 msgstr ""
 
@@ -8013,7 +8019,7 @@ msgid "The first rule in the list whose conditions all hold decides which profil
 msgstr ""
 
 #. why forgetting an alarm is asked about first
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "The flow alarm would be off for up to 5 seconds."
 msgstr ""
 
@@ -8026,7 +8032,7 @@ msgstr ""
 msgid "The global profiles are not set up sensibly."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app.slint
 msgid "The global profiles are switched off."
@@ -8050,7 +8056,7 @@ msgstr ""
 msgid "The hotkeys are not set up sensibly."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "The hotkeys are switched off."
 msgstr ""
@@ -8272,7 +8278,7 @@ msgstr ""
 msgid "The rule is not met now."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "The rules choose the global profile while they switch profiles."
 msgstr ""
@@ -8419,7 +8425,7 @@ msgid "The settings, profiles and logs in {0} are used. What is left of them whe
 msgstr ""
 
 #. why forgetting an alarm is asked about first
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "The signal output pulses when an alarm is raised. Whether it pulses when an alarm is switched back on is not known."
 msgstr ""
 
@@ -8463,6 +8469,7 @@ msgid "The stored alarm number is invalid."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "The stored profile is damaged: {0}"
 msgstr ""
 
@@ -8614,10 +8621,11 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "There is no global profile {0}."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 msgid "There is no hotkey {0}."
 msgstr ""
 
@@ -8631,7 +8639,7 @@ msgstr ""
 msgid "There is no log data to save yet."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/writes.rs
 msgid "There is no profile {0}."
 msgstr ""
 
@@ -11062,7 +11070,7 @@ msgid "{0} is signed for another version than {1}. The update was refused."
 msgstr ""
 
 #. why forgetting an alarm is asked about first; {0} is the name of a fan output
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "{0} is taken for a pump. Its speed alarm would be off for up to 5 seconds."
 msgstr ""
 
@@ -11233,6 +11241,7 @@ msgstr ""
 #. drive, "Time"), {1} the value's name
 #. a heading: {0} is a kind of control, such as "Slider", {1} the name the user gave the control
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/scheduling.rs
 #: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ipc/src/values.rs
