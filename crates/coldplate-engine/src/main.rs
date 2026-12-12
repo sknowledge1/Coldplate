@@ -440,6 +440,7 @@ fn run(
         server::host_sensor_infos(&sensors),
         Box::new(coldplate_engine::effects::System::default()),
     );
+    session.set_mark(folders::own_mark());
     for note in &notes {
         session.note(note);
     }

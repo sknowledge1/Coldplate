@@ -757,6 +757,7 @@ impl Service {
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         let exported = self.session.finish(port);
         self.hub.broadcast(&exported);
+        self.hub.web.bye();
         self.hub.settle();
     }
 
@@ -1379,9 +1380,11 @@ impl Service {
                     Ok(events) => self.hub.broadcast(&events),
                     Err(error) => self.lose_device(&error),
                 }
+                self.hub.web.sleeping();
                 drop(lock);
             }
             Command::Sleep(Sleep::Woke) => {
+                self.hub.web.woke();
                 self.session.woke();
                 crate::nvidia::forget();
                 self.aquaero.woke();
