@@ -120,7 +120,7 @@ Rules for every step:
 8. If I want to write the code: read CONTRIBUTING.md and
    docs/devices/adding-a-device.md, then help me make a pull request,
    instead of or after the issue. It follows
-   .github/pull_request_template.md, says that an AI assistant helped, and
+   .github/pull_request_template.md, names the AI model once, and
    never contains recordings, dumps, screenshots of my device or serial
    numbers.
 ````
@@ -206,13 +206,17 @@ tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you chan
   device; `--snapshot file.png --page fans --zoom 150 --design light`
   saves a page as a picture and exits. Without `--demo` the window uses
   the real device. Stop a Flatpak service first, or a second one starts.
-- **In the pull request**, say why, and what holds after the merge, not
-  the steps that led there. Say what you tested on real hardware and what
-  you couldn't. Name any AI model or other tool that wrote part of it.
-- **Its title** names the area, then what holds now, in at most 72
-  characters. A list of things in a title means several pull requests.
-- **Pictures:** for a change to the window, add `--demo` pictures from
-  before and after to the pull request. Upload them there; commit none.
+- **Titles** name the area and what holds now in at most 72 characters.
+  Split a list into separate pull requests.
+- **Follow the [template](.github/pull_request_template.md).** Explain
+  why and what holds after merging. Cover risks, recovery and changed
+  writes. Give repeatable steps, hardware results and gaps. Credit each
+  contributing AI model or tool once. Skip routine CI output.
+- **Window changes** need labelled before and after `--demo` pictures.
+  Upload them to the description. Commit none.
+- **Update the description** during review and check it against the
+  final diff before merging. [CI warns](tools/lint-pr.py) about missing
+  answers and pictures.
 - **Flathub:** a person writes its manifest, its pull request and the
   replies there. Flathub accepts no AI help with them.
 - **Docs:** short sentences; each thing once.
