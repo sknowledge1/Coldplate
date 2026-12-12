@@ -374,6 +374,7 @@ impl Controller {
             pages: pages::PagesState::install(
                 &window.global::<Pages>(),
                 folder.as_ref().map(|folder| folder.join("pages.json")),
+                window.get_desktop_mode(),
             ),
             play: play::PlayState::install(&window.global::<Play>(), folder),
             opened_at: std::time::Instant::now(),
@@ -675,6 +676,8 @@ impl Controller {
         connect!(c, app, on_edit_channel, |this, index, name| this
             .edit_channel(index, name));
         connect!(c, app, on_read_setup, |this| this.read_quadro());
+        connect!(c, app, on_add_quadro_page, |this, serial| this
+            .add_quadro_page(&serial));
         connect!(c, app, on_edit_setup, |this, fan, field, value| this
             .edit_setup(fan, &field, value));
         connect!(c, app, on_calibrate_setup, |this, input, value| this
@@ -914,6 +917,8 @@ impl Controller {
             }
             Event::Devices { devices } => {
                 self.seen = devices;
+                self.resolve_quadro_overview();
+                self.quadro_inventory_changed();
                 self.refresh_device_names();
                 self.other_page_waits = None;
             }
@@ -975,6 +980,7 @@ impl Controller {
             }
             Event::Sample(sample) => {
                 self.history.push_back(moment(sample));
+                self.check_quadro_pages();
                 while self.history.len() > HISTORY_LEN {
                     self.history.pop_front();
                 }
@@ -1096,6 +1102,7 @@ impl Controller {
             }
             Event::History { samples } => {
                 self.history = samples.into_iter().map(moment).collect();
+                self.check_quadro_pages();
                 while self.history.len() > HISTORY_LEN {
                     self.history.pop_front();
                 }
@@ -1103,6 +1110,7 @@ impl Controller {
             }
             Event::HostSensors { sensors } => {
                 self.host_sensors = sensors;
+                self.quadro_inventory_changed();
                 self.follow_renamed_sensors();
                 self.refresh_static();
             }

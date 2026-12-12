@@ -2370,11 +2370,10 @@ impl Controller {
             heading_row(&tr("Overview Pages")),
             button_row(
                 "make-page",
-                &tr("Make the Starting Page for the Device Again"),
+                &tr("Add an OCTO Overview Page"),
             ),
             note_row(&tr(
-                "Adds the device's starting page at the end of the list of overview pages and keeps the \
-                 pages that are there. A device Coldplate has seen before need not be plugged in.",
+                "An OCTO Coldplate has seen before can be unplugged. For a QUADRO, choose Add Overview Page on its System page.",
             )),
             heading_row(&tr("Menu Order")),
             note_row(&tr(

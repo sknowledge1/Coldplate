@@ -11,9 +11,9 @@ Every page has a lock, the padlock next to its name in the navigation.
 | Locked | Is only looked at: its controls work, and a click on an element does nothing else |
 | Unlocked | Shows its grid and a side panel; its elements are moved, sized, stacked, copied and removed instead of used |
 
-The lock is kept per page in `pages.json`, so a page starts as it was left. A
-new page starts unlocked; "Done" in the side panel locks it. The page on the
-desktop is never unlocked there.
+Each page keeps its lock in `pages.json`. A new blank page starts unlocked.
+Starting pages for devices open locked. Choose Done in the side panel to
+lock a page. Pages on the desktop stay locked there.
 
 ## The grid
 
@@ -133,14 +133,24 @@ order" in Settings starts a sort mode:
 
 ## The device's starting page
 
-On the first start, with no pages yet, Coldplate adds a starting page for the
-device once it is connected. "Make the starting page for the device again"
-in Settings adds one more at each press, at the end, without a question; the
-others stay. The first is named after the device, later ones numbered
-("OCTO 2"). The device need not be plugged in if Coldplate has seen it:
-`ui.json` keeps the name of the one last connected. The elements show values
-by IDs that name the kind of device (`octo/...`), not its serial number.
-Coldplate serves one OCTO.
+| Device | When the page appears | How to make another |
+| --- | --- | --- |
+| OCTO | On the first start with no saved pages, once an OCTO connects | Settings → Add an OCTO Overview Page. An OCTO seen before can be unplugged. |
+| QUADRO | Once per controller when its USB readings arrive. Each page shows four temperatures, flow, supply voltage, the active profile and four fans. | On that QUADRO, choose System → Add Overview Page. |
+
+A new copy goes at the end of the list. If the name is taken, Coldplate
+adds a number. The page chosen to open at start stays the same.
+
+The OCTO page uses `octo/…` values. Coldplate serves one OCTO.
+Each QUADRO page uses the same short code as its folder under This computer.
+The cards stay with the controller when USB order changes.
+`pages.json` keeps the IDs of controllers that have had a starting page.
+Deleting a page leaves it deleted.
+
+On any page, choose Fan and then an OCTO or QUADRO speed. The card shows
+the speed history, output percentage, current, voltage and power of that
+fan. A missing QUADRO reading shows dashes. If the page extends beyond
+the window, zoom out with Ctrl and the mouse wheel.
 
 ## Page files
 
