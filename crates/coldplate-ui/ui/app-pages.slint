@@ -798,7 +798,7 @@ export component RemotePage inherits Rectangle {
 
             if Play.home-assistant-on && Play.home-assistant-public: Notice {
                 warning: true;
-                text: @tr("This computer holds a public internet address, so the port shows as open from the internet. Coldplate refuses such connections, but each one takes a place until then. Let the port in only from this network.");
+                text: @tr("This computer has a public address. Coldplate does not listen on it. Keep the port private and do not forward it on the router.");
             }
 
             if Play.home-assistant-on && Play.home-assistant-addresses == "" && Play.home-assistant-problem == "": Label {

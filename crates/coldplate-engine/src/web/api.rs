@@ -8,7 +8,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use coldplate_ipc::values::{self, FanValue, Source, ValueInfo};
 use coldplate_ipc::{Unit, is_pump};
-use coldplate_proto::octo::{NameSlot, Setting};
+use coldplate_proto::octo::{Fan, NameSlot, Setting, Status, TemperatureSensor};
 use ring::hmac;
 use serde_json::{Map, Value, json};
 
@@ -194,6 +194,95 @@ struct Item {
     decimals: usize,
     step: f64,
     measurement: bool,
+    flag: Option<Flag>,
+}
+
+#[derive(Clone, Copy)]
+enum Flag {
+    SpeedAlarm(Fan),
+    TemperatureAlarm(TemperatureSensor),
+    FlowAlarm,
+    NoSpeed(Fan),
+    Boosting(Fan),
+}
+
+impl Flag {
+    fn raised(self, status: &Status) -> bool {
+        match self {
+            Self::SpeedAlarm(fan) => status.alarms_now.fan(fan.index()),
+            Self::TemperatureAlarm(sensor) => status.alarms_now.temperature(sensor.index()),
+            Self::FlowAlarm => status.alarms_now.flow(),
+            Self::NoSpeed(fan) => status.fans[fan.index()].no_speed,
+            Self::Boosting(fan) => status.fans[fan.index()].boosting,
+        }
+    }
+}
+
+fn add_flags(items: &mut Vec<Item>, seen: &Seen, device: &str) {
+    let (Some(settings), Some(names)) = (&seen.settings, &seen.names) else {
+        return;
+    };
+    let mut add = |id: String, kind: &str, slot: NameSlot, flag: Flag| {
+        let mut entry = json!({"id": id, "device": device, "kind": kind, "decimals": 0});
+        let name = names.get(slot);
+        if !name.is_empty() {
+            entry["name"] = Value::from(name);
+        }
+        if let NameSlot::Fan(fan) = slot {
+            entry["fan"] = Value::from(fan.number());
+        }
+        entry[if kind == "alarm" { "shown" } else { "extra" }] = Value::Bool(true);
+        items.push(Item {
+            id,
+            entry,
+            decimals: 0,
+            step: 1.0,
+            measurement: false,
+            flag: Some(flag),
+        });
+    };
+    for fan in Fan::all() {
+        let n = fan.number();
+        let slot = NameSlot::Fan(fan);
+        if settings.get(Setting::FanSpeedAlarm(fan)) != 0 {
+            add(
+                format!("octo/alarms/fan{n}"),
+                "alarm",
+                slot,
+                Flag::SpeedAlarm(fan),
+            );
+        }
+        add(
+            format!("octo/fan{n}/stalled"),
+            "stalled",
+            slot,
+            Flag::NoSpeed(fan),
+        );
+        add(
+            format!("octo/fan{n}/boosting"),
+            "boosting",
+            slot,
+            Flag::Boosting(fan),
+        );
+    }
+    for sensor in TemperatureSensor::all() {
+        if settings.get(Setting::TemperatureAlarm(sensor)) != 0 {
+            add(
+                format!("octo/alarms/sensor{}", sensor.number()),
+                "alarm",
+                NameSlot::TemperatureSensor(sensor),
+                Flag::TemperatureAlarm(sensor),
+            );
+        }
+    }
+    if settings.get(Setting::FlowAlarm) != 0 {
+        add(
+            "octo/alarms/flow".into(),
+            "alarm",
+            NameSlot::Flow,
+            Flag::FlowAlarm,
+        );
+    }
 }
 
 struct Kept {
@@ -268,7 +357,19 @@ fn step_of(unit: Unit, decimals: usize) -> f64 {
 fn item(info: &ValueInfo, seen: &Seen, device: Option<&str>) -> Option<Item> {
     let source = Source::parse(&info.id, &seen.host, &seen.fed_by)?;
     let unit = source.unit(&seen.host, &seen.fed_by)?;
-    let kind = kind_of(&info.id, source);
+    let difference = values::is_temperature(unit)
+        && seen.subtractions.get(&info.id).is_some_and(|ids| {
+            ids.iter().all(|id| {
+                Source::parse(id, &seen.host, &seen.fed_by)
+                    .and_then(|part| part.unit(&seen.host, &seen.fed_by))
+                    == Some(unit)
+            })
+        });
+    let kind = if difference {
+        "temperature-difference"
+    } else {
+        kind_of(&info.id, source)
+    };
     let state = matches!(kind, "alarm" | "profile" | "global-profile");
     let fan_name = |fan| {
         seen.names
@@ -337,6 +438,7 @@ fn item(info: &ValueInfo, seen: &Seen, device: Option<&str>) -> Option<Item> {
         decimals: info.decimals,
         step: step_of(unit, info.decimals),
         measurement: !state,
+        flag: None,
     })
 }
 
@@ -377,7 +479,10 @@ impl Api {
         if self.wanted == *wanted {
             return false;
         }
-        let stays = wanted.on && wanted.key.is_some() && wanted.key == self.wanted.key;
+        let stays = wanted.on
+            && wanted.key.is_some()
+            && wanted.key == self.wanted.key
+            && (!self.wanted.other_networks || wanted.other_networks);
         if self.on() && !stays {
             self.end_all(true);
         }
@@ -543,6 +648,7 @@ impl Api {
         if let Some(serial) = serial {
             match id {
                 Some(id) => {
+                    add_flags(&mut device, seen, &id);
                     self.kept = Some(Kept {
                         serial,
                         id,
@@ -570,9 +676,18 @@ impl Api {
 
     fn reading(&self, seen: &Seen) -> Reading {
         let read = |item: &Item, live: bool| {
-            let value = live
-                .then(|| Source::parse(&item.id, &seen.host, &seen.fed_by))
-                .flatten()
+            if !live {
+                return (Value::Null, None);
+            }
+            if let Some(flag) = item.flag {
+                return (
+                    seen.status
+                        .as_ref()
+                        .map_or(Value::Null, |status| Value::Bool(flag.raised(status))),
+                    None,
+                );
+            }
+            let value = Source::parse(&item.id, &seen.host, &seen.fed_by)
                 .and_then(|source| source.read(seen.status.as_ref(), &seen.host_values));
             number(value, item.decimals)
         };
@@ -1158,6 +1273,36 @@ mod tests {
         let mut link = Link::new(HERE);
         server.route(&mut answer, request, &mut link).unwrap();
         String::from_utf8(answer).unwrap()
+    }
+
+    #[test]
+    fn flags_follow_the_live_bits_of_an_octo_report() {
+        let text = include_str!("../../../coldplate-proto/testdata/status-firmware-1021.hex");
+        let digits: String = text.lines().filter(|line| !line.starts_with('#')).collect();
+        let mut report: Vec<_> = (0..digits.len())
+            .step_by(2)
+            .map(|at| u8::from_str_radix(&digits[at..at + 2], 16).unwrap())
+            .collect();
+        let fan = Fan::new(1).unwrap();
+        let sensor = TemperatureSensor::new(2).unwrap();
+        report[0x96] = 0x08;
+        report[0x137..0x139].copy_from_slice(&[0x14, 0x02]);
+        let status = Status::parse(&report).unwrap();
+        assert!(Flag::SpeedAlarm(fan).raised(&status));
+        assert!(Flag::TemperatureAlarm(sensor).raised(&status));
+        assert!(Flag::FlowAlarm.raised(&status));
+        assert!(Flag::NoSpeed(fan).raised(&status));
+        assert!(!Flag::Boosting(fan).raised(&status));
+
+        report[0x96] = 0x04;
+        report[0x137..0x139].fill(0);
+        report[0x13b..0x13d].copy_from_slice(&[0x14, 0x02]);
+        let status = Status::parse(&report).unwrap();
+        assert!(!Flag::SpeedAlarm(fan).raised(&status));
+        assert!(!Flag::TemperatureAlarm(sensor).raised(&status));
+        assert!(!Flag::FlowAlarm.raised(&status));
+        assert!(!Flag::NoSpeed(fan).raised(&status));
+        assert!(Flag::Boosting(fan).raised(&status));
     }
 
     #[test]

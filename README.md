@@ -46,8 +46,8 @@
 - 📊 **Overview pages** with gauges, charts and bars, also on the desktop.
 - 🧩 **Automation:** virtual sensors, alerts by notification, e-mail or MQTT,
   profiles switched by rule or hotkey.
-- 🏠 **Home Assistant** reads values and alarms in your network; its
-  integration is coming.
+- 🏠 **[Home Assistant](https://github.com/sknowledge1/Coldplate_HA)**
+  reads values, alarms and profiles in your network.
 - 💡 **RGBpx lighting**, data logs, tray icon, light and dark designs,
   English, German ([corrections welcome](docs/translating.md#correcting-a-translation)).
 

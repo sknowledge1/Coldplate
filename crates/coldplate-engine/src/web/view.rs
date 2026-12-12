@@ -1,5 +1,6 @@
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+use coldplate_ipc::graph::{Input, Kind};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::values::{self, NO_VALUE, host_text, measured_text};
 use coldplate_ipc::{
@@ -56,6 +57,7 @@ pub struct Seen {
     overrides: Vec<FanOverride>,
     pub(super) marks: Vec<Option<bool>>,
     pub(super) notice: Option<ChangedNotice>,
+    pub(super) subtractions: BTreeMap<String, [String; 2]>,
     pub(super) has_read: BTreeSet<String>,
     history: VecDeque<Value>,
 }
@@ -174,6 +176,32 @@ impl Seen {
             Event::DeviceChanged { notice } => {
                 self.notice.clone_from(notice);
                 &["notice"]
+            }
+            Event::VirtualSensors { sensors } => {
+                self.subtractions = sensors
+                    .iter()
+                    .filter_map(|sensor| {
+                        let graph = &sensor.graph;
+                        let out = graph.blocks.iter().find(|block| block.kind == Kind::Out)?;
+                        let input = |wire| match wire {
+                            Input::From { from } => graph.block(from),
+                            Input::Fixed(_) => None,
+                        };
+                        let result = input(out.input(0))?;
+                        if result.kind != Kind::Subtract {
+                            return None;
+                        }
+                        let source = |index| match &input(result.input(index))?.kind {
+                            Kind::Source { value, .. } => Some(value.clone()),
+                            _ => None,
+                        };
+                        Some((
+                            format!("host/{}", sensor.host_id()),
+                            [source(0)?, source(1)?],
+                        ))
+                    })
+                    .collect();
+                &[]
             }
             Event::HasRead { ids } => {
                 self.has_read = ids.iter().cloned().collect();
