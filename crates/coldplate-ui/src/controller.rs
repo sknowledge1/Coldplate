@@ -195,6 +195,7 @@ pub struct Controller {
     event_log_shown: Option<Category>,
     login_folder: Option<PathBuf>,
     login_portal: Option<Box<dyn Fn(bool)>>,
+    demo_telemetry: Option<bool>,
     config_folder: Option<PathBuf>,
     data_folder: Option<PathBuf>,
     screenshot_folder: Option<PathBuf>,
@@ -350,6 +351,7 @@ impl Controller {
             event_log_shown: None,
             login_folder: None,
             login_portal: None,
+            demo_telemetry: window.global::<App>().get_demo().then_some(true),
             config_folder: None,
             data_folder: None,
             screenshot_folder: None,
@@ -713,8 +715,10 @@ impl Controller {
             .set_audio_setting(&key, &value));
         connect!(c, play, on_set_account_setting, |this, key, value| this
             .set_account_setting(&key, &value));
-        connect!(c, play, on_refresh_event_log, |this| this
-            .refresh_event_log());
+        connect!(c, play, on_refresh_settings_page, |this| {
+            this.refresh_app_settings();
+            this.refresh_event_log();
+        });
         connect!(c, play, on_switch_event_log, |this, index, on| this
             .switch_event_log(index, on));
         connect!(c, play, on_show_event_log, |this, index| this

@@ -44,6 +44,11 @@
       funktioniert, ist noch nicht gezeigt.
     </p>
     <p>
+      Anonymous telemetry helps us choose which devices and Linux setups to
+      test. It is on by default at first start and weekly. Turn it off in
+      Settings → Privacy or run coldplatectl telemetry off before first start.
+    </p>
+    <p>
       Coldplate is independent. It is not made, endorsed or supported by Aqua
       Computer GmbH &amp; Co. KG. Aqua Computer and OCTO are their trademarks.
     </p>

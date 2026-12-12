@@ -5,6 +5,7 @@ A release needs the private release key, so only its holder can make one.
 | Step | What |
 |---|---|
 | Translations | The pass in [translating.md](translating.md#the-translation-pass), until `tools/extract-texts.py --check --sync --lint --complete all` passes |
+| Telemetry | Check the [notice](telemetry.md) against the fields, the [receiver](telemetry-server.md) and its logging settings. An empty host disables sending in both packages |
 | Version | `version` in `Cargo.toml`. `tools/dev cargo update --workspace --offline` brings `Cargo.lock` in step, and `tools/third-party-notices.sh` the notices. `fuzz/Cargo.lock` names the crates' version too |
 | Texts | An entry in `CHANGELOG.md`, a `<release>` in `packaging/*.metainfo.xml`, and the version in the download links and under Install in `README.md` |
 | Build | From a clean checkout of the commit on `main` that holds all of the above. The AppImage's bytes follow from the commit, not from the tag, so the Reproduce workflow builds them again |

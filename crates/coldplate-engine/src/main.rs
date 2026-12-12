@@ -23,6 +23,8 @@ use coldplate_ipc::folders::{self, Folders, Held, Machine, Place};
 use coldplate_ipc::taking;
 use coldplate_ipc::{Finish, i18n, package};
 
+mod telemetry;
+
 #[derive(Parser)]
 #[command(name = "coldplated", version, about = "Coldplate background service")]
 struct Cli {
@@ -59,7 +61,10 @@ fn main() -> ExitCode {
     std::panic::set_hook(Box::new(move |panic| {
         report(panic);
         let thread = std::thread::current();
-        if !matches!(thread.name(), Some(EXPORT_THREAD | LOG_READ_THREAD)) {
+        if !matches!(
+            thread.name(),
+            Some(EXPORT_THREAD | LOG_READ_THREAD | telemetry::THREAD)
+        ) {
             std::process::abort();
         }
     }));
@@ -477,6 +482,7 @@ fn run(
         let _ = sender.send(server::Command::Desktop(asked));
     });
     let desktop = Desktop::start(&ask, finish);
+    telemetry::start(Arc::clone(&stop));
     Service::new(session, sensors, stop)
         .with_hotkeys(keys)
         .with_desktop(desktop)

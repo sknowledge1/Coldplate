@@ -15,6 +15,7 @@
 [![Download the Flatpak](https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white)](https://github.com/sknowledge1/Coldplate/releases/download/v0.6.0/Coldplate.flatpak)
 
 [Install](#install) ·
+[Privacy](docs/telemetry.md#how-to-turn-it-off) ·
 [Devices](#supported-devices) ·
 [How it works](#how-it-works) ·
 [Device collector](collect_devices/README.md) ·
@@ -53,8 +54,9 @@
 - 💡 **RGBpx lighting**, data logs, tray icon, light and dark designs,
   English, German ([corrections welcome](docs/translating.md#correcting-a-translation)).
 
-No telemetry, account or cloud; the update check can be switched off.
-Everything else: the [user guide](docs/user-guide.md).
+By default, Coldplate sends [anonymous telemetry](docs/telemetry.md)
+on first start and weekly. [Opt out before launch](docs/telemetry.md#how-to-turn-it-off)
+or in **Settings → Privacy**.
 
 > [!WARNING]
 > **Coldplate controls cooling hardware.** A wrong setting can stop a fan or
@@ -87,7 +89,7 @@ for each device: [TESTED.md](TESTED.md). Not built yet:
 
 ## Install
 
-0.6.0 is a beta. Download it above or from the
+Download the 0.6.0 beta above or from the
 [Releases page](https://github.com/sknowledge1/Coldplate/releases).
 
 ```sh

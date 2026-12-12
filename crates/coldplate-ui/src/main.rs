@@ -816,6 +816,7 @@ fn main() -> Result<(), slint::PlatformError> {
             std::process::exit(1);
         }
     }
+    window.global::<App>().set_demo(demo);
     let controller = Controller::install(
         &window,
         start
@@ -872,7 +873,6 @@ fn main() -> Result<(), slint::PlatformError> {
     files::install(&window, &controller);
     let _choice = if demo {
         controller.borrow_mut().set_starter_blocks(cli.dashboards);
-        window.global::<App>().set_demo(true);
         let seed = cli.demo_config.as_deref().map(|path| {
             coldplate_engine::config::Config::load(path).unwrap_or_else(|error| {
                 eprintln!("coldplate: {error}");
