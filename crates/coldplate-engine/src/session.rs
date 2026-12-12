@@ -3581,6 +3581,7 @@ impl Session {
                 broadcast: Vec::new(),
                 reply: self.snapshot(),
             },
+            Request::ReadQuadroSettings { .. } => Outcome::failed(tr("No QUADRO is available.")),
             Request::Quit => {
                 self.quit = true;
                 Outcome::done(Vec::new())

@@ -26,6 +26,9 @@ if [[ "$pages" == *other-device* ]]; then
     pages+=" aquaero"
     if [[ "$help" == *--demo-quadros* ]]; then
         pages+=" quadro"
+        if [[ "$help" == *"1 to 4 for QUADRO"* ]]; then
+            pages+=" quadro-curve quadro-sensors quadro-details"
+        fi
     fi
 fi
 
@@ -36,6 +39,9 @@ for page in $pages; do
         service) args+=(--size 1500x3900 --zoom 90) ;;
         aquaero) args=(--page other-device --other 2) ;;
         quadro) args=(--page other-device --other 3 --demo-quadros 2) ;;
+        quadro-curve) args=(--page fans --other 3 --demo-quadros 2 --fan 2) ;;
+        quadro-sensors) args=(--page sensors --other 3 --demo-quadros 2) ;;
+        quadro-details) args=(--page system --other 3 --demo-quadros 2) ;;
     esac
     for design in light dark; do
         file="$out/$page-$design.png"

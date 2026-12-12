@@ -1,6 +1,8 @@
 import { Theme } from "theme.slint";
 import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText } from "widgets.slint";
 import { PropList } from "props.slint";
+import { DeviceView } from "state.slint";
+import { QuadroFans } from "quadro-fans.slint";
 import { App, Octo, Play, OtherDevice, FanReadings, PropRow, Updates } from "state.slint";
 
 component Label inherits SelectableText {
@@ -1079,15 +1081,22 @@ component FanRow inherits HorizontalLayout {
 export component OtherDevicePage inherits Rectangle {
     property <OtherDevice> device: App.other-devices[App.other-selected];
     property <bool> readable: root.device.prefix != "";
-    property <bool> showing: root.readable && root.device.reading == "" && (App.other-readings.length > 0 || App.other-fans.length > 0);
+    property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (App.other-view == DeviceView.fans ? App.other-fans.length > 0 : App.other-readings.length > 0);
     clip: true;
     init => {
         App.other-device-shown();
     }
 
     PageScroll {
-        if root.showing && App.other-fans.length > 0: Panel {
-            title: @tr("Fans");
+        if App.other-view != DeviceView.details && !root.showing: Panel {
+            title: root.device.name;
+            Label {
+                text: !App.service-connected ? @tr("Waiting for the Coldplate service.") : root.device.reading != "" ? root.device.reading : @tr("The service has no readings for this device.");
+            }
+        }
+
+        if App.other-view == DeviceView.fans && root.showing: Panel {
+            title: @tr("Live Readings");
             VerticalLayout {
                 spacing: 4px;
                 FanRow {
@@ -1107,12 +1116,11 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
-        if root.readable: Panel {
+        if App.other-view == DeviceView.fans && root.showing && root.device.quadro: QuadroFans { }
+
+        if App.other-view == DeviceView.sensors && root.showing: Panel {
             title: @tr("Readings");
-            if !root.showing: Label {
-                text: root.device.reading != "" ? root.device.reading : @tr("The service has no readings for this device.");
-            }
-            if root.showing: VerticalLayout {
+            VerticalLayout {
                 spacing: 4px;
                 for row in App.other-readings: Fact {
                     name: row.name;
@@ -1120,13 +1128,13 @@ export component OtherDevicePage inherits Rectangle {
                 }
             }
 
-            if root.showing: Label {
+            Label {
                 color: Theme.text-dim;
                 text: root.device.location;
             }
         }
 
-        Panel {
+        if App.other-view == DeviceView.details: Panel {
             title: root.device.name;
             Label {
                 text: root.readable ? @tr("This page is read-only.") : @tr("Coldplate recognises this device. Its pages are still to be built.");
@@ -1165,7 +1173,7 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
-        Panel {
+        if App.other-view == DeviceView.details: Panel {
             title: @tr("Helping to Get It Supported");
             Label {
                 color: Theme.text-dim;

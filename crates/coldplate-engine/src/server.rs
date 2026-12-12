@@ -1466,12 +1466,28 @@ impl Service {
             Command::Left { client } => {
                 self.hub.leave(client);
                 self.session.left(client);
+                self.quadros.left(client);
             }
             Command::Request { client, request } => {
                 if request != Request::Subscribe
                     && let Some(entry) = self.hub.clients.get_mut(&client)
                 {
                     entry.handled += 1;
+                }
+                if let Request::ReadQuadroSettings { serial, query } = request {
+                    let result = if self.session.monitor().quadro {
+                        self.quadros.read_settings(&serial, client, query)
+                    } else {
+                        Err(crate::quadro::off())
+                    };
+                    self.hub.reply(
+                        client,
+                        &[match result {
+                            Ok(()) => Event::Done,
+                            Err(message) => Event::Failed { message },
+                        }],
+                    );
+                    return;
                 }
                 if request == Request::Subscribe {
                     self.hub.subscribe(client);
@@ -1650,6 +1666,9 @@ impl Service {
             || self.aquaero.key(self.session.monitor().aquaero) != self.aquaero_shown
         {
             self.tell_seen();
+        }
+        for (client, event) in self.quadros.settings_answers() {
+            self.hub.reply(client, &[event]);
         }
         let Some(port) = &mut self.port else {
             let _ = self.session.tick(None, now);

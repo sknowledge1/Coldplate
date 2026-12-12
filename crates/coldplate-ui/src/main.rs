@@ -82,13 +82,13 @@ struct Cli {
     dashboards: usize,
     #[arg(long, value_enum, help = "Page to open")]
     page: Option<StartPage>,
-    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u8).range(1..=8), help = "Fan to show on the Fans page, 1 to 8")]
+    #[arg(long, value_name = "N", value_parser = clap::value_parser!(u8).range(1..=8), help = "Fan to show on the Fans page, 1 to 8 for OCTO or 1 to 4 for QUADRO")]
     fan: Option<u8>,
     #[arg(
         long,
         value_name = "N",
         value_parser = clap::value_parser!(u8).range(1..),
-        help = "With --page other-device, show device N. In the demo 1 is LEAKSHIELD, 2 is aquaero and 3 is QUADRO"
+        help = "Select device N for --page other-device, fans, sensors or system. In the demo 1 is LEAKSHIELD, 2 is aquaero and 3 is QUADRO"
     )]
     other: Option<u8>,
     #[arg(
@@ -286,7 +286,7 @@ enum StartPage {
     System,
     #[value(help = "The navigation in sort mode, as \"Edit menu order\" leaves it")]
     MenuOrder,
-    #[value(help = "A device with a read-only page. Select it with --other")]
+    #[value(help = "Show fans or device details for the device selected by --other")]
     OtherDevice,
 }
 
@@ -691,6 +691,20 @@ fn run_service() -> std::io::Error {
 fn main() -> Result<(), slint::PlatformError> {
     let token = activation::from_environment();
     let cli = Cli::parse();
+    let other = matches!(cli.page, Some(StartPage::OtherDevice))
+        || (cli.other.is_some()
+            && matches!(
+                cli.page,
+                Some(StartPage::Fans | StartPage::Sensors | StartPage::System)
+            ));
+    if other
+        && cli
+            .fan
+            .is_some_and(|fan| usize::from(fan) > coldplate_proto::quadro::Fan::COUNT)
+    {
+        eprintln!("coldplate: a QUADRO has four fans. Choose a fan from 1 to 4.");
+        std::process::exit(2);
+    }
 
     if cli.login {
         if package::Look::read().is_some_and(|look| !look.standing().may_drive()) {
@@ -946,6 +960,19 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     match cli.page {
+        Some(StartPage::Fans | StartPage::Sensors | StartPage::System | StartPage::OtherDevice)
+            if other && cli.desktop.is_none() && cli.bench.is_none() =>
+        {
+            let place = cli.other.map_or(0, |other| usize::from(other) - 1);
+            let view = match cli.page {
+                Some(StartPage::Sensors) => DeviceView::Sensors,
+                Some(StartPage::System) => DeviceView::Details,
+                _ => DeviceView::Fans,
+            };
+            controller
+                .borrow_mut()
+                .open_other_device_when_seen(place, view);
+        }
         Some(StartPage::Overview) => window.set_page(Page::Overview),
         Some(StartPage::QuickView) => window.set_page(Page::QuickView),
         Some(StartPage::Analyze) => window.set_page(Page::AnalyzeData),
@@ -969,10 +996,6 @@ fn main() -> Result<(), slint::PlatformError> {
         Some(StartPage::Profiles) => window.set_page(Page::Profiles),
         Some(StartPage::System) => window.set_page(Page::System),
         Some(StartPage::MenuOrder) => window.set_page(Page::Sorting),
-        Some(StartPage::OtherDevice) if cli.desktop.is_none() && cli.bench.is_none() => {
-            let place = cli.other.map_or(0, |other| usize::from(other) - 1);
-            controller.borrow_mut().open_other_device_when_seen(place);
-        }
         Some(StartPage::OtherDevice) => {}
         None => {}
     }
@@ -982,7 +1005,11 @@ fn main() -> Result<(), slint::PlatformError> {
     if cli.demo_no_tray {
         controller.borrow_mut().tray_arrived(false);
     }
-    if let Some(fan) = cli.fan {
+    if let Some(fan) = cli.fan
+        && other
+    {
+        window.global::<App>().set_other_fan(i32::from(fan) - 1);
+    } else if let Some(fan) = cli.fan {
         let octo = window.global::<Octo>();
         octo.set_selected_fan(i32::from(fan) - 1);
         octo.invoke_fan_selected();

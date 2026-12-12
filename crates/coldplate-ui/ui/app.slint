@@ -13,6 +13,8 @@ import { LogSettingsPage, AnalyzePage, ExportPage } from "log-pages.slint";
 import { VirtualSensorsPage, InputValuesPage, OutputActionsPage, GlobalProfilesPage, HotkeysPage } from "play-pages.slint";
 import { SettingsPage, ServicePage, RemotePage, AudioVideoPage, AccountsPage, HelpPage, OtherDevicePage, SortingPage } from "app-pages.slint";
 import { RingStretch, RingFace, Updates, Choice } from "state.slint";
+import { DeviceView, FanSetup } from "state.slint";
+export { DeviceView, FanSetup }
 import { Play, ItemRow, ChartMark, PortRow, BlockRow, WireRow, BlockKindRow, ProfileRow } from "state.slint";
 import { App, OtherDevice, FanReadings, Octo, Pages, Data, PlotPoint, AxisTick, ChartData, FanLive, FanConfig, FollowChoice, SensorInfo, SourceChoice, HostSensor, ProfileInfo, ImportOffer, PageElement, Prim, PropRow, Swatch, PageInfo, ValueRow, LogLine, LevelRow } from "state.slint";
 
@@ -253,11 +255,19 @@ export component AppWindow inherits Window {
     changed page => {
         Play.selection-changed();
         Octo.stop-picking-override();
+        if root.page != Page.other-device { App.other-device-shown(); }
+    }
+
+    function show-device(place: int, view: DeviceView) {
+        App.other-selected = place;
+        App.other-view = view;
+        root.page = Page.other-device;
+        App.other-device-shown();
     }
 
     in-out property <bool> nav-open: true;
     in-out property <bool> data-log-open;
-    in-out property <bool> device-open: true;
+    in-out property <bool> device-open: Octo.connected || App.other-devices.length == 0;
     in-out property <bool> automation-open;
     in-out property <bool> app-open;
 
@@ -295,7 +305,12 @@ export component AppWindow inherits Window {
         if page == Page.remote { return @tr("Remote"); }
         if page == Page.audio-video { return @tr("Audio and Video"); }
         if page == Page.accounts { return @tr("Accounts"); }
-        if page == Page.other-device { return App.other-devices[App.other-selected].name; }
+        if page == Page.other-device {
+            let device = App.other-devices[App.other-selected];
+            if App.other-view == DeviceView.fans { return device.name + " · " + (device.quadro ? @tr("Fans") : @tr("Outputs")); }
+            if App.other-view == DeviceView.sensors { return device.name + " · " + @tr("Sensors"); }
+            return device.name;
+        }
         return @tr("Help");
     }
 
@@ -541,22 +556,47 @@ export component AppWindow inherits Window {
                                         }
                                     }
                                 }
-                                if device-place >= 0: other-device := NavHeader {
-                                    text: App.other-devices[device-place].name;
-                                    selected: root.page == Page.other-device && App.other-selected == device-place;
-                                    sorting: root.page == Page.sorting;
-                                    can-up: place > 0;
-                                    can-down: place < App.device-places.length - 1;
-                                    up-clicked => {
-                                        App.move-device(place, -1);
+                                if device-place >= 0: other := VerticalLayout {
+                                    property <OtherDevice> device: App.other-devices[device-place];
+                                    property <bool> selected: root.page == Page.other-device && App.other-selected == device-place;
+                                    spacing: 5px;
+                                    NavHeader {
+                                        text: other.device.name;
+                                        expandable: other.device.prefix != "";
+                                        expanded: other.device.expanded;
+                                        selected: other.selected && !self.expanded;
+                                        sorting: root.page == Page.sorting;
+                                        can-up: place > 0;
+                                        can-down: place < App.device-places.length - 1;
+                                        up-clicked => { App.move-device(place, -1); }
+                                        down-clicked => { App.move-device(place, 1); }
+                                        clicked => {
+                                            if self.expandable {
+                                                App.other-devices[device-place].expanded = !self.expanded;
+                                            } else {
+                                                root.show-device(device-place, DeviceView.details);
+                                            }
+                                        }
                                     }
-                                    down-clicked => {
-                                        App.move-device(place, 1);
-                                    }
-                                    clicked => {
-                                        App.other-selected = device-place;
-                                        root.page = Page.other-device;
-                                        App.other-device-shown();
+                                    if other.device.expanded: VerticalLayout {
+                                        NavItem {
+                                            text: @tr("Sensors");
+                                            icon: Icons.gauge;
+                                            selected: other.selected && App.other-view == DeviceView.sensors;
+                                            clicked => { root.show-device(device-place, DeviceView.sensors); }
+                                        }
+                                        NavItem {
+                                            text: other.device.quadro ? @tr("Fans") : @tr("Outputs");
+                                            icon: Icons.fan;
+                                            selected: other.selected && App.other-view == DeviceView.fans;
+                                            clicked => { root.show-device(device-place, DeviceView.fans); }
+                                        }
+                                        NavItem {
+                                            text: @tr("Device Details");
+                                            icon: Icons.gear;
+                                            selected: other.selected && App.other-view == DeviceView.details;
+                                            clicked => { root.show-device(device-place, DeviceView.details); }
+                                        }
                                     }
                                 }
                             }

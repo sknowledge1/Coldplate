@@ -2434,7 +2434,7 @@ fn probe(seconds: u64, with_serial: bool) -> CommandResult {
             describe_device(&mut report, node, probed, seconds, with_serial, linux);
             continue;
         };
-        let heard = Hidraw::open_read_only(path).and_then(|mut device| {
+        let heard = Hidraw::open_read_only(path).and_then(|device| {
             let until = Instant::now() + Duration::from_secs(seconds);
             let mut kinds: Heard = Vec::new();
             while let Some(left) = until.checked_duration_since(Instant::now()) {

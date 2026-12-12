@@ -464,6 +464,56 @@ fn quadro_serial(index: u8) -> String {
     format!("00000-{:05}", index + 4)
 }
 
+fn quadro_settings(index: u8) -> String {
+    use coldplate_proto::quadro::{
+        Fan, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting, Settings,
+    };
+
+    let mut report = [0; SETTINGS_REPORT_LEN];
+    report[0] = SETTINGS_REPORT_ID;
+    report[2] = 3;
+    seal_report(&mut report);
+    let mut settings = Settings::from_report(&report).expect("a sealed QUADRO report");
+    let mut set = |setting, value| settings.set(setting, value).expect("valid QUADRO setting");
+    let offset = i32::from(index) * 100;
+    for fan in Fan::all() {
+        set(Setting::Mode(fan), [0, 2, 1, 4][fan.index()]);
+        set(Setting::PowerPreset(fan), 4500 + offset);
+        set(
+            Setting::Source(fan),
+            [0xffff, i32::from(index % 2), 1, 0xffff][fan.index()],
+        );
+        set(
+            Setting::MinimumPower(fan),
+            [0, 1000, 1500, 500][fan.index()],
+        );
+        set(
+            Setting::MaximumPower(fan),
+            [10000, 10000, 9500, 7500][fan.index()],
+        );
+        set(
+            Setting::FallbackPower(fan),
+            [10000, 8000, 9000, 7500][fan.index()],
+        );
+        set(Setting::ChartMaximumSpeed(fan), 2000);
+        set(Setting::HoldMinimumPower(fan), i32::from(fan.number() == 3));
+        set(Setting::StartBoost(fan), i32::from(fan.number() != 4));
+        set(Setting::TargetTemperature(fan), 3000 + offset);
+        set(Setting::FactorP(fan), 1400);
+        set(Setting::FactorI(fan), 1200);
+        set(Setting::ResetTime(fan), 40);
+        set(Setting::Hysteresis(fan), 20);
+        let (curve, start) =
+            coldplate_engine::curve::automatic(2200 + offset, 4000 + offset, 1500, 10000, 3);
+        set(Setting::StartupTemperature(fan), start);
+        for (point, (temperature, power)) in CurvePoint::all().zip(curve) {
+            set(Setting::CurveTemperature(fan, point), temperature);
+            set(Setting::CurvePower(fan, point), power);
+        }
+    }
+    coldplate_ipc::hex::encode(settings.as_report())
+}
+
 fn quadro_status(index: u8, time: u64) -> coldplate_proto::quadro::Status {
     use coldplate_proto::quadro::{FanStatus, Status};
 
@@ -489,7 +539,7 @@ fn quadro_status(index: u8, time: u64) -> coldplate_proto::quadro::Status {
             None,
         ],
         fans: [
-            fan(915, 4500, 128),
+            fan(915, 4500 + offset, 128),
             fan(1100, 5200, 168),
             fan(1245, 6150, 201),
             fan(730, 3800, 95),
@@ -893,6 +943,24 @@ impl Device {
     pub fn handle(&mut self, request: Request) -> Vec<Event> {
         if request == Request::Subscribe {
             return Vec::new();
+        }
+        if let Request::ReadQuadroSettings { serial, query } = request {
+            if self.session.monitor().quadro
+                && let Some(index) =
+                    (0..self.controllers.quadros).find(|&i| quadro_serial(i) == serial)
+            {
+                return vec![
+                    Event::Done,
+                    Event::QuadroSettings {
+                        serial,
+                        query,
+                        report: Ok(quadro_settings(index)),
+                    },
+                ];
+            }
+            return vec![Event::Failed {
+                message: tr("No QUADRO is available."),
+            }];
         }
         let outcome = self
             .session

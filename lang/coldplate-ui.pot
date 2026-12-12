@@ -1274,6 +1274,11 @@ msgstr ""
 msgid "Cannot put the page on the desktop: {0}"
 msgstr ""
 
+#. {0} is the system or report error
+#: crates/coldplate-engine/src/quadro.rs
+msgid "Cannot read the QUADRO settings: {0}"
+msgstr ""
+
 #. {0} is the system's error message
 #: crates/coldplate-engine/src/quadro.rs
 msgid "Cannot read the QUADRO: {0}"
@@ -1420,6 +1425,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Chart Setup"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Chart maximum: {} rpm"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -2053,6 +2062,10 @@ msgstr ""
 msgid "Control the speed by the data source"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Controller"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Controller output"
@@ -2222,6 +2235,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Current Value"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Curve"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -2420,6 +2437,10 @@ msgstr ""
 #. {0} is the name of an overview page
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Desktop page: {0}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "Device Details"
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
@@ -2901,6 +2922,10 @@ msgstr ""
 msgid "Fall per second"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Fallback"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Fallback power in %"
@@ -2933,6 +2958,10 @@ msgstr ""
 msgid "Fan #{0}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Fan Settings"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Fan Setup"
@@ -2955,6 +2984,7 @@ msgstr ""
 #. a screen reader's name for the chart of a fan curve
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Fan curve: controller output over the temperature of the source"
 msgstr ""
 
@@ -2983,6 +3013,7 @@ msgstr ""
 #. a row on a controller's page; {0} is the number of the fan
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Fan {0}"
 msgstr ""
 
@@ -3026,7 +3057,6 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
-#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 msgid "Fans"
 msgstr ""
@@ -3160,6 +3190,10 @@ msgstr ""
 msgid "Flat"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Flow"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Flow in"
 msgstr ""
@@ -3199,6 +3233,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/design.rs
 msgctxt "design"
 msgid "Follow the system"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Follows fan {}"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -3591,6 +3629,14 @@ msgstr ""
 msgid "Highest, lowest, average"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Hold minimum power is off."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Hold minimum power is on."
+msgstr ""
+
 #. the status line under Coldplate in the desktop's list of background apps; at most 96 characters
 #: crates/coldplate-engine/src/server.rs
 msgid "Holding back: another Coldplate uses the device"
@@ -3719,6 +3765,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "If Something Is Wrong"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs."
 msgstr ""
 
 #. stars are GitHub's way to bookmark and recommend a project
@@ -4333,6 +4383,10 @@ msgstr ""
 msgid "List the profiles in the tray menu"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Live Readings"
+msgstr ""
+
 #. button next to a saved chart: shows that chart again
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Load"
@@ -4944,6 +4998,11 @@ msgstr ""
 msgid "No OCTO is connected."
 msgstr ""
 
+#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-ui/src/demo.rs
+msgid "No QUADRO is available."
+msgstr ""
+
 #. the heading of a note that the desktop shows no tray icon for Coldplate
 #: crates/coldplate-ui/ui/app.slint
 msgid "No Tray Icon"
@@ -4994,6 +5053,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "No source"
 msgstr ""
 
@@ -5268,6 +5328,10 @@ msgstr ""
 msgid "October"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Off"
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Off delay"
 msgstr ""
@@ -5290,6 +5354,7 @@ msgstr ""
 
 #. the label of the days of the week a condition holds on: "On: Mon Tue Wed"
 #: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "On"
 msgstr ""
 
@@ -5621,6 +5686,10 @@ msgstr ""
 msgid "Output {0}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Outputs"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Overview Pages"
@@ -5634,6 +5703,10 @@ msgstr ""
 #. a unit typed in for a ring; empty takes the unit of the value
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Own unit"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "P: {0}     I: {1}     D: {2}"
 msgstr ""
 
 #. printed by coldplatectl after "controller:"; {0} is a PID controller's number from 1 to 8, {1} its id such as 0x0040
@@ -5850,6 +5923,10 @@ msgstr ""
 msgid "Power (limit 25 W)"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Power Limits"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/values.rs
 msgid "Power consumption"
@@ -5862,7 +5939,12 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Power preset"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Power preset: {} %"
 msgstr ""
 
 #: crates/coldplate-engine/src/host.rs
@@ -6142,12 +6224,21 @@ msgid "Read"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Read Again"
 msgstr ""
 
 #. a line of the event log; {0} says what went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "Reading the OCTO's settings and names failed: {0}. Coldplate tries again; the third failure in a row loses the device."
+msgstr ""
+
+#: crates/coldplate-engine/src/quadro.rs
+msgid "Reading the QUADRO settings failed."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Reading the QUADRO settings…"
 msgstr ""
 
 #. on an aquaero's page, where its readings would be
@@ -6615,6 +6706,10 @@ msgstr ""
 msgid "Seconds until the reading expires"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Select a fan for details. These settings are read-only. Read them again after a change."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages.rs
 msgctxt "font weight"
 msgid "Semibold"
@@ -6981,6 +7076,7 @@ msgstr ""
 
 #. where a value is used, in a line of the event log; {0} is a number
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Software sensor {0}"
 msgstr ""
 
@@ -7026,9 +7122,14 @@ msgstr ""
 msgid "Source"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Source or Preset"
+msgstr ""
+
 #. a source of a fan's controller that has no name: {0} is its number
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ui/src/controller.rs
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Source {0}"
 msgstr ""
 
@@ -7083,6 +7184,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/app-pages.slint
 msgctxt "service"
 msgid "Start"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Start Boost"
 msgstr ""
 
 #. what an output action does; systemd keeps the name, a unit is a service or a timer of it
@@ -7145,6 +7250,10 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Startup temperature"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Startup temperature: {0} {1}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -7394,7 +7503,12 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Target temperature"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Target temperature: {0} {1}     Hysteresis: {2} K     Reset time: {3} s"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -7419,11 +7533,13 @@ msgstr ""
 
 #. the caption of a fan curve's temperature axis; {} is °C or °F
 #: crates/coldplate-ui/ui/fans-page.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Temperature in {}"
 msgstr ""
 
 #. a value a controller measures; {0} is the number of its temperature input
 #: crates/coldplate-engine/src/readings.rs
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Temperature input {0}"
 msgstr ""
 
@@ -7705,6 +7821,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/apply.rs
 msgid "The OCTO, its settings, its names or the alarms have changed. Review the current values and try again."
+msgstr ""
+
+#: crates/coldplate-engine/src/quadro.rs
+msgid "The QUADRO changed during the read. Try again."
 msgstr ""
 
 #: crates/coldplate-engine/src/quadro.rs
@@ -8356,6 +8476,7 @@ msgid "The service sent names this version does not understand."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs
+#: crates/coldplate-ui/src/controller/quadro.rs
 msgid "The service sent settings this version does not understand."
 msgstr ""
 
@@ -8915,6 +9036,10 @@ msgstr ""
 msgid "This output drives a pump"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "This output follows the controller of fan {}."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/asks.rs
 #: crates/coldplate-engine/src/web/page.js
 msgid "This override follows values of the automation. Change it in the Coldplate window."
@@ -9298,6 +9423,10 @@ msgstr ""
 msgid "Unix time"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Unknown mode {}"
+msgstr ""
+
 #. the colour of the part of a bar the value does not reach
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Unlit part"
@@ -9324,6 +9453,10 @@ msgstr ""
 
 #: crates/coldplatectl/src/homeassistant.rs
 msgid "Update and restart the Coldplate service to use these controls."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Update the Coldplate service to read QUADRO settings."
 msgstr ""
 
 #. a button in the navigation; {0} is the version Coldplate can be updated to
@@ -9518,6 +9651,10 @@ msgstr ""
 msgid "Wait for a new reading and try again."
 msgstr ""
 
+#: crates/coldplate-engine/src/quadro.rs
+msgid "Wait for live readings from this QUADRO and try again."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Wait for the OCTO to settle and check its alarms and settings."
 msgstr ""
@@ -9526,6 +9663,11 @@ msgstr ""
 msgid "Wait for the OCTO's settings and names before retrying the save."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Waiting for live readings from this QUADRO."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 msgid "Waiting for the Coldplate service."
 msgstr ""
