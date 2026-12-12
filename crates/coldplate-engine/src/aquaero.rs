@@ -7,9 +7,12 @@ use std::time::{Duration, Instant};
 
 use coldplate_device::aquaero::{AquaeroListener, Error};
 use coldplate_device::hidraw;
+use coldplate_ipc::HostSensorInfo;
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::{HostSensorInfo, Unit};
 use coldplate_proto::aquaero::Readings;
+
+use crate::readings::Source;
+pub use crate::readings::{FanPart, Slot};
 
 const READ_WAIT: Duration = Duration::from_millis(200);
 const STALE: Duration = Duration::from_secs(10);
@@ -19,99 +22,12 @@ const LONGEST_RETRY: Duration = Duration::from_secs(300);
 pub type Latest = Arc<Mutex<Option<(Instant, Readings)>>>;
 type Problem = Arc<Mutex<Option<String>>>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum FanPart {
-    Speed,
-    Output,
-    Voltage,
-    Current,
-    Power,
-}
-
-impl FanPart {
-    const ALL: [Self; 5] = [
-        Self::Speed,
-        Self::Output,
-        Self::Voltage,
-        Self::Current,
-        Self::Power,
-    ];
-
-    fn key(self) -> &'static str {
-        match self {
-            Self::Speed => "speed",
-            Self::Output => "output",
-            Self::Voltage => "voltage",
-            Self::Current => "current",
-            Self::Power => "power",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Slot {
-    Temperature(usize),
-    Amplifier(usize),
-    Flow(usize),
-    Fan(usize, FanPart),
-}
-
-impl Slot {
-    pub fn id(self) -> String {
-        match self {
-            Self::Temperature(index) => format!("aquaero/temp{}", index + 1),
-            Self::Amplifier(index) => format!("aquaero/amplifier{}", index + 1),
-            Self::Flow(index) => format!("aquaero/flow{}", index + 1),
-            Self::Fan(index, part) => format!("aquaero/fan{}/{}", index + 1, part.key()),
-        }
-    }
-
-    fn name(self) -> String {
-        match self {
-            // i18n: a value an aquaero measures; {0} is the number of its temperature input
-            Self::Temperature(index) => trf("Temperature input {0}", &[&(index + 1)]),
-            // i18n: a value an aquaero measures; {0} is the number of its fan amplifier
-            Self::Amplifier(index) => trf("Fan amplifier temperature {0}", &[&(index + 1)]),
-            // i18n: a value an aquaero measures; {0} is the number of its flow slot
-            Self::Flow(index) => trf("Flow {0}", &[&(index + 1)]),
-            // i18n: a value an aquaero measures; {0} is the number of its fan
-            Self::Fan(index, FanPart::Speed) => trf("Fan {0} speed", &[&(index + 1)]),
-            // i18n: a value an aquaero measures, in percent; {0} is the number of its fan
-            Self::Fan(index, FanPart::Output) => trf("Fan {0} output", &[&(index + 1)]),
-            // i18n: a value an aquaero measures; {0} is the number of its fan
-            Self::Fan(index, FanPart::Voltage) => trf("Fan {0} voltage", &[&(index + 1)]),
-            // i18n: a value an aquaero measures; {0} is the number of its fan
-            Self::Fan(index, FanPart::Current) => trf("Fan {0} current", &[&(index + 1)]),
-            // i18n: a value an aquaero measures, in watts; {0} is the number of its fan
-            Self::Fan(index, FanPart::Power) => trf("Fan {0} power consumption", &[&(index + 1)]),
-        }
-    }
-
-    pub fn unit(self) -> Unit {
-        match self {
-            Self::Temperature(_) | Self::Amplifier(_) => Unit::Celsius,
-            Self::Flow(_) => Unit::LitrePerHour,
-            Self::Fan(_, FanPart::Speed) => Unit::Rpm,
-            Self::Fan(_, FanPart::Output) => Unit::Percent,
-            Self::Fan(_, FanPart::Voltage) => Unit::Volt,
-            Self::Fan(_, FanPart::Current) => Unit::Ampere,
-            Self::Fan(_, FanPart::Power) => Unit::Watt,
-        }
-    }
-}
-
 pub fn folder_name() -> String {
-    // i18n: a folder of values; {0} is a device's name, aquaero, kept as it is
-    trf("{0}, read by Coldplate", &[&"aquaero"])
+    Source::aquaero().folder
 }
 
 pub fn info(slot: Slot) -> HostSensorInfo {
-    HostSensorInfo {
-        id: slot.id(),
-        name: slot.name(),
-        unit: slot.unit(),
-        folder: vec![folder_name()],
-    }
+    Source::aquaero().info(slot)
 }
 
 pub fn present(readings: &Readings) -> Vec<Slot> {
@@ -154,14 +70,15 @@ pub fn hundredths(readings: &Readings, slot: Slot) -> Option<i64> {
             .map(|tenths| i64::from(tenths) * 10),
         Slot::Fan(index, part) => {
             let fan = fan(index)?;
-            Some(match part {
-                FanPart::Speed => i64::from(fan.rpm) * 100,
-                FanPart::Output => i64::from(fan.power_centipercent),
-                FanPart::Voltage => i64::from(fan.voltage_centivolts),
-                FanPart::Current => (i64::from(fan.current_milliamps) + 5) / 10,
-                FanPart::Power => i64::from(fan.power_centiwatts),
-            })
+            Some(part.hundredths(
+                fan.rpm,
+                fan.power_centipercent,
+                fan.voltage_centivolts,
+                fan.current_milliamps,
+                fan.power_centiwatts,
+            ))
         }
+        Slot::Supply | Slot::Firmware | Slot::Profile => None,
     }
 }
 

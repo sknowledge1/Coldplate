@@ -3,6 +3,7 @@
 
 use super::{Fan, ParseError, STATUS_REPORT_ID, SoftwareSensor, Temperature, TemperatureSensor};
 
+const SERIAL_OFFSET: usize = 0x03;
 const FIRMWARE_OFFSET: usize = 0x0D;
 const TEMP_SENSORS_OFFSET: usize = 0x34;
 const SOFTWARE_SENSORS_OFFSET: usize = 0x3C;
@@ -32,6 +33,7 @@ pub struct FanStatus {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Status {
+    pub serial: (u16, u16),
     pub firmware: u16,
     pub supply_centivolts: u16,
     pub flow_decilitres_per_hour: u16,
@@ -61,6 +63,7 @@ impl Status {
             (raw != SENSOR_ABSENT).then_some(Temperature(raw))
         };
         let mut status = Self {
+            serial: (u16_at(SERIAL_OFFSET), u16_at(SERIAL_OFFSET + 2)),
             firmware: u16_at(FIRMWARE_OFFSET),
             supply_centivolts: u16_at(SUPPLY_VOLTAGE_OFFSET),
             flow_decilitres_per_hour: u16_at(FLOW_OFFSET),

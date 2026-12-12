@@ -23,6 +23,8 @@ mod nvidia;
 pub mod play;
 pub mod portal;
 pub mod profiles;
+pub mod quadro;
+pub mod readings;
 pub mod server;
 pub mod session;
 pub mod sleep;

@@ -319,6 +319,13 @@ pub fn unlisted_software_sensors(
 }
 
 pub fn measured_decimals(id: &str, unit: Unit) -> usize {
+    if id.starts_with("quadro/") || id.starts_with("aquaero/") {
+        return match unit {
+            Unit::Rpm | Unit::Number => 0,
+            Unit::Volt | Unit::Ampere | Unit::Watt => 2,
+            _ => 1,
+        };
+    }
     if unit == Unit::Number || id.starts_with("time/") || id.starts_with("coldplate/") {
         0
     } else {

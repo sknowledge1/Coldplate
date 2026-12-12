@@ -1,7 +1,7 @@
 import { Theme } from "theme.slint";
 import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText } from "widgets.slint";
 import { PropList } from "props.slint";
-import { App, Octo, Play, OtherDevice, PropRow, Updates } from "state.slint";
+import { App, Octo, Play, OtherDevice, FanReadings, PropRow, Updates } from "state.slint";
 
 component Label inherits SelectableText {
     font-size: 12px;
@@ -1059,18 +1059,77 @@ export component AudioVideoPage inherits Rectangle {
     }
 }
 
+component FanRow inherits HorizontalLayout {
+    in property <FanReadings> readings;
+    in property <bool> heading;
+    min-height: 22px;
+    Label {
+        width: 16%;
+        text: root.readings.name;
+        font-weight: 600;
+    }
+    for value in [root.readings.speed, root.readings.output, root.readings.voltage, root.readings.current, root.readings.power]: Label {
+        width: 16.8%;
+        text: value;
+        color: root.heading ? Theme.text-dim : Theme.text;
+        horizontal-alignment: right;
+    }
+}
+
 export component OtherDevicePage inherits Rectangle {
     property <OtherDevice> device: App.other-devices[App.other-selected];
+    property <bool> readable: root.device.prefix != "";
+    property <bool> showing: root.readable && root.device.reading == "" && (App.other-readings.length > 0 || App.other-fans.length > 0);
     clip: true;
     init => {
         App.other-device-shown();
     }
 
     PageScroll {
+        if root.showing && App.other-fans.length > 0: Panel {
+            title: @tr("Fans");
+            VerticalLayout {
+                spacing: 4px;
+                FanRow {
+                    heading: true;
+                    readings: {
+                        name: "",
+                        speed: @tr("Speed"),
+                        output: @tr("Output"),
+                        voltage: @tr("Voltage"),
+                        current: @tr("Current"),
+                        power: @tr("Power"),
+                    };
+                }
+                for fan in App.other-fans: FanRow {
+                    readings: fan;
+                }
+            }
+        }
+
+        if root.readable: Panel {
+            title: @tr("Readings");
+            if !root.showing: Label {
+                text: root.device.reading != "" ? root.device.reading : @tr("The service has no readings for this device.");
+            }
+            if root.showing: VerticalLayout {
+                spacing: 4px;
+                for row in App.other-readings: Fact {
+                    name: row.name;
+                    value: row.value;
+                }
+            }
+
+            if root.showing: Label {
+                color: Theme.text-dim;
+                text: root.device.location;
+            }
+        }
+
         Panel {
             title: root.device.name;
             Label {
-                text: @tr("Coldplate recognises this device. Its pages are still to be built.");
+                text: root.readable ? @tr("This page is read-only.") : @tr("Coldplate recognises this device. Its pages are still to be built.");
             }
 
             Fact {
@@ -1090,12 +1149,12 @@ export component OtherDevicePage inherits Rectangle {
                 value: root.device.serial == "" ? @tr("not given") : root.device.serial;
             }
 
-            if root.device.kernel-driver: Label {
+            if root.device.kernel-driver && !root.readable: Label {
                 color: Theme.text-dim;
                 text: @tr("Its sensors are read by the Linux kernel's own driver. They are listed among this computer's sensors, so they can be put on overview pages, logged and used in the automation.");
             }
 
-            if root.device.unreachable: Label {
+            if root.device.unreachable && !root.readable: Label {
                 color: Theme.text-dim;
                 text: @tr("No Linux driver has taken this device, so its sensors cannot be read. The report of the command below says why and what helps.");
             }
@@ -1106,31 +1165,11 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
-        if root.device.readable: Panel {
-            title: @tr("Readings");
-            if root.device.reading != "": Label {
-                text: root.device.reading;
-            }
-
-            if root.device.reading == "": VerticalLayout {
-                spacing: 4px;
-                for row in App.other-readings: Fact {
-                    name: row.name;
-                    value: row.value;
-                }
-            }
-
-            if root.device.reading == "": Label {
-                color: Theme.text-dim;
-                text: App.other-readings-where;
-            }
-        }
-
         Panel {
             title: @tr("Helping to Get It Supported");
             Label {
                 color: Theme.text-dim;
-                text: @tr("Coldplate learns a device from what the device itself sends. The command below reads what this device says about itself, changes nothing on it, and prints a report. Attach that report to an issue on the project's page; the file CONTRIBUTING.md there says what else helps.");
+                text: @tr("Tell us which control you need and what it should do. Leave out serial numbers and screenshots. For a read-only report, run the command below and follow the privacy checks in issue #68 before sharing anything.");
             }
 
             Label {
@@ -1139,7 +1178,7 @@ export component OtherDevicePage inherits Rectangle {
 
             Label {
                 color: Theme.text-dim;
-                text: "https://github.com/sknowledge1/Coldplate/issues";
+                text: "https://github.com/sknowledge1/Coldplate/issues/68";
             }
         }
     }

@@ -87,9 +87,8 @@ struct Cli {
     #[arg(
         long,
         value_name = "N",
-        hide = true,
         value_parser = clap::value_parser!(u8).range(1..),
-        help = "With --page other-device: the device to show, 1 for the first listed"
+        help = "With --page other-device, show device N. In the demo 1 is LEAKSHIELD, 2 is aquaero and 3 is QUADRO"
     )]
     other: Option<u8>,
     #[arg(
@@ -191,6 +190,14 @@ struct Cli {
     demo_aquaero: Option<DemoAquaero>,
     #[arg(
         long,
+        value_name = "N",
+        requires = "demo",
+        value_parser = clap::value_parser!(u8).range(0..=4),
+        help = "With --demo, show this many QUADROs, from 0 to 4. The default is 1"
+    )]
+    demo_quadros: Option<u8>,
+    #[arg(
+        long,
         requires = "demo",
         hide = true,
         help = "With --demo: show the note that asks for a star on GitHub, for a look at it"
@@ -279,9 +286,7 @@ enum StartPage {
     System,
     #[value(help = "The navigation in sort mode, as \"Edit menu order\" leaves it")]
     MenuOrder,
-    #[value(
-        help = "The page of the first device listed without pages of its own, once the service lists it"
-    )]
+    #[value(help = "A device with a read-only page. Select it with --other")]
     OtherDevice,
 }
 
@@ -859,7 +864,10 @@ fn main() -> Result<(), slint::PlatformError> {
             cli.bench.is_none(),
             seed,
             cli.demo_problem.map(DemoProblem::kind),
-            cli.demo_aquaero.map(DemoAquaero::trouble),
+            demo::Controllers {
+                aquaero: cli.demo_aquaero.map(DemoAquaero::trouble),
+                quadros: cli.demo_quadros.unwrap_or(1),
+            },
         ));
         controller.borrow_mut().set_backend(backend);
         None

@@ -887,6 +887,7 @@ pub struct Monitor {
     pub boards: bool,
     pub power_supplies: bool,
     pub aquaero: bool,
+    pub quadro: bool,
 }
 
 impl Monitor {
@@ -899,6 +900,7 @@ impl Monitor {
         boards: false,
         power_supplies: false,
         aquaero: false,
+        quadro: false,
     };
 }
 
@@ -913,6 +915,7 @@ impl Default for Monitor {
             boards: true,
             power_supplies: false,
             aquaero: true,
+            quadro: true,
         }
     }
 }
@@ -928,6 +931,7 @@ struct MonitorFile {
     boards: bool,
     power_supplies: Option<bool>,
     aquaero: Option<bool>,
+    quadro: Option<bool>,
 }
 
 impl Default for MonitorFile {
@@ -942,6 +946,7 @@ impl Default for MonitorFile {
             boards: monitor.boards,
             power_supplies: None,
             aquaero: None,
+            quadro: None,
         }
     }
 }
@@ -950,6 +955,7 @@ impl From<MonitorFile> for Monitor {
     fn from(file: MonitorFile) -> Self {
         let power_supplies = file.power_supplies.unwrap_or(file.boards);
         let aquaero = file.aquaero.unwrap_or(file.boards);
+        let quadro = file.quadro.unwrap_or(file.boards);
         Self {
             processor: file.processor,
             graphics: file.graphics,
@@ -959,6 +965,7 @@ impl From<MonitorFile> for Monitor {
             boards: file.boards,
             power_supplies,
             aquaero,
+            quadro,
         }
     }
 }
