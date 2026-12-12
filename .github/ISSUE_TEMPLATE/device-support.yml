@@ -6,8 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you. Coldplate learns a device from what it sends, so a report from your device is what gets things started.
-        `coldplatectl probe` reads only; it writes nothing to any device.
+        Tell us which reading or control you need. A description alone helps, even for an older device.
+        To answer a [specific request](https://github.com/sknowledge1/Coldplate/issues/68), use the form it names.
+        Leave out personal details, serial numbers, screenshots, dumps and recordings.
   - type: input
     id: device
     attributes:
@@ -16,15 +17,19 @@ body:
     validations:
       required: true
   - type: textarea
+    id: feature
+    attributes:
+      label: What you want to do in the window
+      description: Describe the missing reading or setting in your own words. For an accessory, name the controller and how they connect.
+  - type: textarea
     id: probe
     attributes:
       label: Output of `coldplatectl probe`
       description: |
-        From the Flatpak: `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate probe`.
-        The report leaves out your device's serial number, so it can be pasted as it is.
+        Optional. Run `coldplatectl probe --seconds 10` to read the device. Never add `--with-serial`.
+        In the Flatpak use `flatpak run --command=coldplatectl io.github.sknowledge1.Coldplate probe --seconds 10`.
+        Check every device for serial numbers. Omit report bytes for unfamiliar devices, if the tool warns that a serial number may remain, or if unsure.
       render: text
-    validations:
-      required: true
   - type: textarea
     id: readings
     attributes:

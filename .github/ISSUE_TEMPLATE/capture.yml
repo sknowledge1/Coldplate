@@ -6,8 +6,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thank you. Each request says which commands to run and what to post.
-        Its commands only read, unless a step says otherwise. Never add `--with-serial`.
+        Pick a [request](https://github.com/sknowledge1/Coldplate/issues/68) first.
+        Follow its safety and privacy instructions. Coldplate only reads.
+        Never use `--with-serial`. Leave out serial numbers and personal details.
   - type: input
     id: request
     attributes:
@@ -15,11 +16,62 @@ body:
       description: The link or number of the issue you answer
     validations:
       required: true
+  - type: dropdown
+    id: product
+    attributes:
+      label: Product
+      description: Select all that apply. Include the controller for an accessory.
+      multiple: true
+      options:
+        - "OCTO"
+        - "QUADRO"
+        - "aquaero 6 LT"
+        - "aquaero 6 PRO"
+        - "D5 NEXT"
+        - "aquastream ULTIMATE"
+        - "high flow NEXT"
+        - "LEAKSHIELD"
+        - "farbwerk USB"
+        - "farbwerk 360"
+        - "VISION"
+        - "VISION RGBpx"
+        - "AMPINEL"
+        - "poweradjust 3 standard"
+        - "poweradjust 3 Ultra"
+        - "mps flow 100/200/400"
+        - "mps pressure Delta 40/100/1000"
+        - "aqualis fill level sensor"
+        - "CALITEMP"
+        - "high flow 2"
+        - "high flow LT"
+        - "RGBpx LED strips"
+        - "RGBpx Splitty4"
+        - "RGBpx Splitty12 ACTIVE"
+        - "aquaero 6 XT"
+        - "aquaero 5 LT"
+        - "aquaero 5 PRO"
+        - "aquaero 5 XT"
+        - "aquastream XT"
+        - "farbwerk nano"
+        - "poweradjust 2"
+        - "aquaduct mark IV"
+        - "aquaduct mark V"
+        - "aquaduct eco"
+        - "tubemeter"
+        - "high flow USB"
+        - "mps pressure Delta 500"
+        - "D5 pump with USB and aquabus"
+        - "aquaero 4"
+        - "aquaduct mark III"
+        - "multiswitch"
+        - "Other or unsure"
+    validations:
+      required: true
   - type: input
     id: device
     attributes:
-      label: Device and firmware
-      description: The device's name and firmware version, as the request asks for it. Leave the serial number out.
+      label: Model and firmware
+      description: Give the exact model and firmware if known. Say which devices use USB or aquabus.
     validations:
       required: true
   - type: textarea
@@ -37,8 +89,9 @@ body:
     attributes:
       label: What the commands printed
       description: |
-        Only the lines the request asks for. `probe` and `record` leave the serial number out.
-        Where the request names the bytes that hold it, set them to `00`. Attach no `dump` files: they hold it.
+        Include only the requested lines. Check each device for serial numbers, even in hex.
+        Follow the masking instructions in the request. If unsure, leave out the report bytes.
+        Keep dumps, recordings and screenshots private.
       render: text
     validations:
       required: true
@@ -52,7 +105,7 @@ body:
     attributes:
       label: Before you post
       options:
-        - label: Nothing was written to the device, except a step the request asks for
+        - label: Coldplate only read the device. I followed the safety rules in the request.
           required: true
         - label: What I post holds no serial number, and no file of the manufacturer's software is attached
           required: true
