@@ -852,6 +852,7 @@ impl Service {
         }
 
         self.notify.stopping();
+        self.quadros.finish();
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         let exported = self.session.finish(port);
         self.storage_updates();
@@ -1524,9 +1525,13 @@ impl Service {
                 {
                     entry.handled += 1;
                 }
-                if let Request::ReadQuadroSettings { serial, query } = request {
+                if matches!(
+                    request,
+                    Request::ReadQuadroSettings { .. } | Request::ApplyQuadroSettings { .. }
+                ) {
                     let result = if self.session.monitor().quadro {
-                        self.quadros.read_settings(&serial, client, query)
+                        self.quadros
+                            .settings(&request, client, self.session.before_write())
                     } else {
                         Err(crate::quadro::off())
                     };
@@ -1551,6 +1556,7 @@ impl Service {
                     desktop.set_finish(*finish);
                     self.next_desktop = Instant::now();
                 }
+                let monitoring = self.session.monitor().quadro;
                 let about_hotkeys = match request {
                     Request::SetHotkeys { .. } => Some(false),
                     Request::BindHotkeys => Some(true),
@@ -1565,6 +1571,9 @@ impl Service {
                 self.hub.reply(client, &outcome.reply);
                 if editing && !self.session.changing_log(client) {
                     self.log_answered(client);
+                }
+                if monitoring && !self.session.monitor().quadro {
+                    self.quadros.invalidate();
                 }
                 let done = outcome.reply.contains(&Event::Done);
                 if let (Some(ask), true, Some(keys)) = (about_hotkeys, done, &self.keys) {
@@ -1615,6 +1624,7 @@ impl Service {
                     Ok(events) => self.hub.broadcast(&events),
                     Err(error) => self.lose_device(&error),
                 }
+                self.quadros.invalidate();
                 self.hub.web.sleeping();
                 self.sleep_until = Instant::now() + Duration::from_secs(crate::session::SLEEP_GAP);
                 drop(lock);
@@ -1627,7 +1637,7 @@ impl Service {
                 self.session.resume_logs();
                 crate::nvidia::forget();
                 self.aquaero.woke();
-                self.quadros.woke();
+                self.quadros.invalidate();
                 self.next_look = Instant::now();
                 self.rediscover_due = true;
             }

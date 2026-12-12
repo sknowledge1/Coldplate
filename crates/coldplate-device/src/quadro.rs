@@ -122,6 +122,29 @@ impl Quadro {
         Status::parse(&self.read_status_report(timeout)?).map_err(Error::Status)
     }
 
+    pub fn still_connected(&mut self, expected: &Status) -> Result<bool, Error> {
+        if !self
+            .read_status(Duration::from_secs(3))?
+            .same_session(expected)
+        {
+            return Ok(false);
+        }
+        for _ in 0..64 {
+            let Some(report) = self.hid.read_input_report(Duration::ZERO)? else {
+                return Ok(true);
+            };
+            if report.is_empty()
+                || (report.first() == Some(&STATUS_REPORT_ID)
+                    && !Status::parse(&report)
+                        .map_err(Error::Status)?
+                        .same_session(expected))
+            {
+                return Ok(false);
+            }
+        }
+        Ok(false)
+    }
+
     pub fn read_settings_report(&self) -> io::Result<Vec<u8>> {
         self.hid
             .get_feature_report(SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)

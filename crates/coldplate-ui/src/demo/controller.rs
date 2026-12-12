@@ -1,0 +1,201 @@
+use crate::firmware::{Gains, TargetController, on_curve};
+use coldplate_ipc::{Request, hex, i18n::tr};
+use coldplate_proto::checksum::seal_report;
+use coldplate_proto::quadro::{CurvePoint, Fan, FanStatus, Setting, Settings, Status, Temperature};
+
+fn initial(index: u8) -> Settings {
+    use coldplate_proto::quadro::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+
+    let mut report = [0; SETTINGS_REPORT_LEN];
+    report[0] = SETTINGS_REPORT_ID;
+    report[2] = 3;
+    seal_report(&mut report);
+    let mut settings = Settings::from_report(&report).expect("a sealed QUADRO report");
+    let mut set = |setting, value| settings.set(setting, value).expect("valid QUADRO setting");
+    set(Setting::FlowPulsesPerLitre, 169);
+    let offset = i32::from(index) * 100;
+    for fan in Fan::all() {
+        set(Setting::Mode(fan), [0, 2, 1, 4][fan.index()]);
+        set(Setting::PowerPreset(fan), 4500 + offset);
+        set(
+            Setting::Source(fan),
+            [0xffff, i32::from(index % 2), 1, 0xffff][fan.index()],
+        );
+        set(
+            Setting::MinimumPower(fan),
+            [0, 1000, 1500, 500][fan.index()],
+        );
+        set(
+            Setting::MaximumPower(fan),
+            [10000, 10000, 9500, 7500][fan.index()],
+        );
+        set(
+            Setting::FallbackPower(fan),
+            [10000, 8000, 9000, 7500][fan.index()],
+        );
+        set(Setting::ChartMaximumSpeed(fan), 2000);
+        set(Setting::HoldMinimumPower(fan), i32::from(fan.number() == 3));
+        set(Setting::StartBoost(fan), i32::from(fan.number() != 4));
+        set(Setting::TargetTemperature(fan), 3000 + offset);
+        set(Setting::FactorP(fan), 1400);
+        set(Setting::FactorI(fan), 1200);
+        set(Setting::ResetTime(fan), 40);
+        set(Setting::Hysteresis(fan), 20);
+        let (curve, start) =
+            coldplate_engine::curve::automatic(2200 + offset, 4000 + offset, 1500, 10000, 3);
+        set(Setting::StartupTemperature(fan), start);
+        for (point, (temperature, power)) in CurvePoint::all().zip(curve) {
+            set(Setting::CurveTemperature(fan, point), temperature);
+            set(Setting::CurvePower(fan, point), power);
+        }
+    }
+    settings
+}
+
+pub(super) struct Quadro {
+    pub serial: String,
+    index: u8,
+    read: Option<u32>,
+    saved: Settings,
+    targets: [TargetController; Fan::COUNT],
+    running: [bool; Fan::COUNT],
+}
+
+impl Quadro {
+    pub fn new(index: u8) -> Self {
+        Self {
+            serial: super::quadro_serial(index),
+            index,
+            read: None,
+            saved: initial(index),
+            targets: Default::default(),
+            running: [true; Fan::COUNT],
+        }
+    }
+
+    pub fn restart(&mut self) {
+        self.read = None;
+        self.targets = Default::default();
+        self.running.fill(true);
+    }
+
+    pub fn answer(&mut self, query: u32, request: &Request) -> Result<String, String> {
+        if let Request::ApplyQuadroSettings {
+            read,
+            changes,
+            allow_low,
+            ..
+        } = request
+        {
+            if self.read.take() != Some(*read) {
+                return Err(tr(
+                    "Read the QUADRO settings again before applying a change.",
+                ));
+            }
+            let after = coldplate_ipc::quadro::checked(&self.saved, changes, *allow_low)?;
+            self.saved = Settings::from_report(after.as_report()).map_err(|e| e.to_string())?;
+        }
+        self.read = Some(query);
+        Ok(hex::encode(self.saved.as_report()))
+    }
+
+    fn output(&mut self, fan: Fan, status: &Status) -> Option<i32> {
+        let get = |key| self.saved.get(key);
+        let i = fan.index();
+        let source = get(Setting::Source(fan));
+        let measured = || {
+            status
+                .temperatures
+                .get(source as usize)?
+                .map(|t| i32::from(t.0))
+        };
+        let result = match get(Setting::Mode(fan)) {
+            0 => get(Setting::PowerPreset(fan)),
+            1 => {
+                let gains = Gains {
+                    p: get(Setting::FactorP(fan)),
+                    i: get(Setting::FactorI(fan)),
+                    d: get(Setting::FactorD(fan)),
+                    reset: get(Setting::ResetTime(fan)),
+                    hysteresis: get(Setting::Hysteresis(fan)),
+                };
+                let error = measured()? - get(Setting::TargetTemperature(fan));
+                for _ in 0..TargetController::LOOPS_PER_SECOND {
+                    self.targets[i].run_loop(error, gains);
+                }
+                self.targets[i].output(error, gains)
+            }
+            2 => {
+                let at = measured()?;
+                if self.running[i] || at >= get(Setting::StartupTemperature(fan)) {
+                    let points: Vec<_> = CurvePoint::all()
+                        .map(|p| {
+                            (
+                                get(Setting::CurveTemperature(fan, p)) as f32,
+                                get(Setting::CurvePower(fan, p)) as f32,
+                            )
+                        })
+                        .collect();
+                    on_curve(&points, at as f32).round() as i32
+                } else {
+                    0
+                }
+            }
+            _ => return None,
+        };
+        self.running[i] = result > 0;
+        Some(result)
+    }
+
+    pub fn status(&mut self, time: u64) -> Status {
+        let offset = u16::from(self.index) * 100;
+        let drift = ((time as f64 / 8.0).sin() * 12.0) as i16;
+        let mut status = Status {
+            firmware: 1034,
+            serial: (0, u16::from(self.index) + 4),
+            supply_centivolts: 1205,
+            flow_decilitres_per_hour: 865 + offset,
+            temperatures: [
+                Some(Temperature(3050 + offset as i16 + drift)),
+                Some(Temperature(2840 + drift)),
+                Some(Temperature(2230)),
+                None,
+            ],
+            profile: Some(1 + self.index),
+            ..Status::default()
+        };
+        let controllers: Vec<_> = Fan::all().map(|fan| self.output(fan, &status)).collect();
+        let get = |key| self.saved.get(key);
+        for fan in Fan::all() {
+            let mut source = fan;
+            for _ in 0..Fan::COUNT {
+                let Some(next) = Fan::new((get(Setting::Mode(source)) - 3) as usize) else {
+                    break;
+                };
+                source = next;
+            }
+            let min = get(Setting::MinimumPower(fan));
+            let max = get(Setting::MaximumPower(fan));
+            let controller = controllers[source.index()];
+            let power = match controller {
+                None => get(Setting::FallbackPower(fan)),
+                Some(0) if get(Setting::HoldMinimumPower(fan)) == 0 => 0,
+                Some(value) => min + value * (max - min) / 10000,
+            };
+            let current = (power / 35) as u16;
+            status.fans[fan.index()] = FanStatus {
+                rpm: if power == 0 {
+                    0
+                } else {
+                    ((power / 5) as u16).saturating_add_signed(drift)
+                },
+                power_centipercent: power as u16,
+                voltage_centivolts: 1200,
+                current_milliamps: current,
+                power_centiwatts: current * 12 / 10,
+                controller_centipercent: controller.map(|n| n as u16),
+            };
+        }
+        status
+    }
+}

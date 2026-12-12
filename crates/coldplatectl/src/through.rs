@@ -16,7 +16,7 @@ use coldplate_proto::octo::{Names, Status};
 
 use crate::{CommandResult, SERVICE_TIMEOUT, Service, print, refusal};
 
-type Socket = Service<BufReader<UnixStream>, UnixStream>;
+pub(crate) type Socket = Service<BufReader<UnixStream>, UnixStream>;
 
 pub(crate) fn connect() -> io::Result<Option<(Socket, PathBuf)>> {
     for path in coldplate_ipc::socket_paths() {

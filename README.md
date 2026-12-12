@@ -68,7 +68,7 @@ Everything else: the [user guide](docs/user-guide.md).
 | Device | What Coldplate does |
 |---|---|
 | **OCTO** | Fan and pump control, in the window and from the command line |
-| QUADRO | Each controller’s four fans, their settings, temperatures, flow and supply voltage in the window. Changes, names and backups from the command line. |
+| QUADRO | Live readings and fan control for each QUADRO in the window. Names and backups from the command line. Writes still need a hardware test. |
 | high flow NEXT, farbwerk 360 | Settings from the command line, built from [other projects' work](CREDITS.md) |
 | D5 NEXT | Readings and settings from the command line, only read |
 | aquaero 5 and 6 | PWM or DC per output from the command line; its direct speed command changed no output on firmware 2104. Its own temperatures, flows and fans show in the window. |

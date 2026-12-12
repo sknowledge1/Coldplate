@@ -9,6 +9,7 @@ pub mod logfile;
 pub mod octo;
 pub mod package;
 pub mod play;
+pub mod quadro;
 pub mod sandbox;
 pub mod settings;
 pub mod state;
@@ -44,6 +45,13 @@ pub enum Request {
     ReadQuadroSettings {
         serial: String,
         query: u32,
+    },
+    ApplyQuadroSettings {
+        serial: String,
+        read: u32,
+        query: u32,
+        changes: Vec<SettingChange>,
+        allow_low: bool,
     },
     SetSettings {
         changes: Vec<SettingChange>,
@@ -254,7 +262,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 8;
+pub const PROTOCOL: u32 = 9;
+pub const QUADRO_EDITS_SINCE: u32 = 9;
 pub const QUADRO_SETTINGS_SINCE: u32 = 8;
 pub const HOME_CONTROL_SINCE: u32 = 7;
 pub const OCTO_REVIEW_SINCE: u32 = 6;

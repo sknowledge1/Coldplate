@@ -1,15 +1,120 @@
-use coldplate_ipc::i18n::tr;
+use std::collections::HashMap;
+
+use coldplate_engine::readings::Source;
+use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::quadro::{changes, preview};
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::quadro::{CurvePoint, Fan, Setting, Settings};
-use slint::{ComponentHandle, Model, ModelRc};
+use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
 use super::{Awaiting, Controller};
 use crate::{App, ChartData, DeviceView, FanConfig, FanSetup, OtherDevice, PlotPoint, chart};
 
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Target {
+    serial: String,
+    profile: Option<u8>,
+    firmware: u16,
+}
+
+struct Edit {
+    before: Settings,
+    after: Settings,
+}
+
 #[derive(Default)]
 pub(super) struct Read {
     query: u32,
-    target: Option<(String, Option<u8>)>,
+    target: Option<Target>,
+    edit: Option<Edit>,
+    pending: HashMap<u32, (Target, Edit)>,
+    undo: HashMap<Target, Edit>,
+}
+
+impl Read {
+    pub(super) fn disconnected(&mut self) -> Option<String> {
+        if self.pending.is_empty() {
+            return None;
+        }
+        let devices: Vec<_> = self
+            .pending
+            .drain()
+            .map(|(_, (target, _))| Source::quadro(&target.serial).name)
+            .collect();
+        Some(trf(
+            "Lost the connection while saving changes to {0}. Read the settings again and check the live outputs.",
+            &[&devices.join(", ")],
+        ))
+    }
+}
+
+fn source(index: i32) -> String {
+    match index {
+        0..=3 => trf("Temperature input {0}", &[&(index + 1)]),
+        4 => tr("Flow"),
+        5..=20 => trf("Software sensor {0}", &[&(index - 4)]),
+        _ => tr("No source"),
+    }
+}
+
+fn description(setting: Setting) -> String {
+    use Setting::*;
+    let (fan, label) = match setting {
+        Mode(f) => (f, tr("Controller")),
+        Source(f) => (f, tr("Source")),
+        HoldMinimumPower(f) => (f, tr("Hold minimum power")),
+        StartBoost(f) => (f, tr("Start boost")),
+        MinimumPower(f) => (f, tr("Minimum power")),
+        MaximumPower(f) => (f, tr("Maximum power")),
+        FallbackPower(f) => (f, tr("Fallback power")),
+        ChartMaximumSpeed(f) => (f, tr("Chart maximum")),
+        PowerPreset(f) => (f, tr("Power preset")),
+        TargetTemperature(f) => (f, tr("Target temperature")),
+        FactorP(f) => (f, tr("P")),
+        FactorI(f) => (f, tr("I")),
+        FactorD(f) => (f, tr("D")),
+        ResetTime(f) => (f, tr("Reset time")),
+        Hysteresis(f) => (f, tr("Hysteresis")),
+        StartupTemperature(f) => (f, tr("Startup temperature")),
+        CurveTemperature(f, p) => (f, trf("Point {0} temperature", &[&p.number()])),
+        CurvePower(f, p) => (f, trf("Point {0} output", &[&p.number()])),
+        TemperatureOffset(sensor) => {
+            return trf("Temperature input {0} offset", &[&sensor.number()]);
+        }
+        FlowPulsesPerLitre => return tr("Pulses per litre"),
+        FlowCorrection => return tr("Flow correction"),
+    };
+    trf("Fan {0} · {1}", &[&fan.number(), &label])
+}
+
+fn value(setting: Setting, raw: i32, fahrenheit: bool) -> String {
+    match setting {
+        Setting::Mode(_) => match raw {
+            0 => tr("Power preset"),
+            1 => tr("Target temperature"),
+            2 => tr("Curve"),
+            3..=6 => trf("Follows fan {0}", &[&(raw - 2)]),
+            _ => raw.to_string(),
+        },
+        Setting::Source(_) => source(raw),
+        Setting::TargetTemperature(_)
+        | Setting::CurveTemperature(..)
+        | Setting::StartupTemperature(_)
+            if fahrenheit =>
+        {
+            format!("{:.2} °F", f64::from(raw) * 0.018 + 32.0)
+        }
+        Setting::HoldMinimumPower(_) | Setting::StartBoost(_) => {
+            if raw != 0 {
+                tr("On")
+            } else {
+                tr("Off")
+            }
+        }
+        _ => format!("{} {}", setting.format(raw), setting.unit())
+            .trim_end()
+            .into(),
+    }
 }
 
 impl Controller {
@@ -18,7 +123,13 @@ impl Controller {
             && let Some(window) = self.window.upgrade()
         {
             let app = window.global::<App>();
+            self.quadro.edit = None;
             app.set_fan_setups(ModelRc::default());
+            app.set_setup_review("".into());
+            app.set_setup_error("".into());
+            app.set_saved_setup(false);
+            app.set_saving_setup(false);
+            app.set_can_restore_setup(false);
             app.set_setup_problem("".into());
             app.set_reading_setup(false);
         }
@@ -32,26 +143,52 @@ impl Controller {
                 && d.quadro
                 && d.reading.is_empty()
                 && !d.serial.is_empty()
-                && self.reading_raw(&format!("{}firmware", d.prefix)).is_some()
         }) else {
             self.clear_quadro();
             return;
         };
-        let profile = self
-            .reading_raw(&format!("{}profile", device.prefix))
-            .map(|n| n as u8);
-        if self
-            .quadro
-            .target
-            .as_ref()
-            .is_some_and(|(serial, last)| serial == device.serial.as_str() && *last == profile)
-        {
+        let Some(firmware) = self.reading_raw(&format!("{}firmware", device.prefix)) else {
+            self.clear_quadro();
+            return;
+        };
+        let target = Target {
+            serial: device.serial.to_string(),
+            profile: self
+                .reading_raw(&format!("{}profile", device.prefix))
+                .map(|n| n as u8),
+            firmware: firmware as u16,
+        };
+        if self.quadro.target.as_ref() == Some(&target) {
             return;
         }
         self.clear_quadro();
-        self.quadro.target = Some((device.serial.to_string(), profile));
+        let mut label = trf(
+            "{0}, firmware {1}",
+            &[&Source::quadro(&target.serial).name, &target.firmware],
+        );
+        if let Some(profile) = target.profile {
+            label = trf("{0}, profile {1}", &[&label, &profile]);
+        }
+        if let Some(note) = coldplate_proto::versions::QUADRO.note(target.firmware) {
+            label.push(' ');
+            label.push_str(&note);
+        }
+        app.set_setup_device(label.into());
+        let choices: Vec<SharedString> = (0..=21).map(|n| source(n).into()).collect();
+        app.set_setup_sources(choices.as_slice().into());
+        let busy = self
+            .quadro
+            .pending
+            .values()
+            .any(|(other, _)| other.serial == target.serial);
+        self.quadro.target = Some(target);
+        if busy {
+            app.set_saving_setup(true);
+            return;
+        }
         self.quadro.query = self.quadro.query.wrapping_add(1);
         let query = self.quadro.query;
+        app.set_setup_session(query as i32);
         app.set_reading_setup(true);
         self.send(
             Request::ReadQuadroSettings {
@@ -67,43 +204,233 @@ impl Controller {
         self.refresh_other_readings();
     }
 
-    pub(super) fn quadro_failed(&self, query: u32, message: String) {
-        if self.quadro.query == query
-            && self.quadro.target.is_some()
-            && let Some(window) = self.window.upgrade()
-        {
+    pub(super) fn quadro_failed(&mut self, query: u32, message: String) {
+        if let Some((target, _)) = self.quadro.pending.remove(&query) {
+            self.problem(&trf(
+                "{0}: {1}",
+                &[&Source::quadro(&target.serial).name, &message],
+            ));
+            if self
+                .quadro
+                .target
+                .as_ref()
+                .is_none_or(|t| t.serial != target.serial)
+            {
+                return;
+            }
+        } else if self.quadro.query != query || self.quadro.target.is_none() {
+            return;
+        }
+        if let Some(window) = self.window.upgrade() {
             let app = window.global::<App>();
+            self.quadro.edit = None;
             app.set_reading_setup(false);
+            app.set_saving_setup(false);
+            app.set_fan_setups(ModelRc::default());
             app.set_setup_problem(message.into());
         }
     }
 
-    pub(super) fn quadro_arrived(&self, serial: &str, query: u32, report: Result<String, String>) {
-        if self.quadro.query != query
-            || self
-                .quadro
-                .target
-                .as_ref()
-                .is_none_or(|(id, _)| id != serial)
-        {
+    pub(super) fn quadro_arrived(
+        &mut self,
+        serial: &str,
+        query: u32,
+        report: Result<String, String>,
+    ) {
+        let pending = self.quadro.pending.get(&query);
+        let target = match pending {
+            Some((target, _)) => Some(target),
+            None if query == self.quadro.query && self.quadro.edit.is_none() => {
+                self.quadro.target.as_ref()
+            }
+            None => None,
+        };
+        let Some(target) = target.filter(|t| t.serial == serial).cloned() else {
             return;
-        }
+        };
         let parsed = report.and_then(|text| {
             hex::decode(&text)
                 .and_then(|bytes| Settings::from_report(&bytes).ok())
                 .ok_or_else(|| tr("The service sent settings this version does not understand."))
         });
-        match parsed {
-            Err(problem) => self.quadro_failed(query, problem),
-            Ok(settings) => {
-                if let Some(window) = self.window.upgrade() {
-                    let app = window.global::<App>();
-                    app.set_reading_setup(false);
-                    let fans: Vec<_> = Fan::all().map(|fan| setup(&settings, fan)).collect();
-                    app.set_fan_setups(fans.as_slice().into());
+        let settings = match parsed {
+            Err(problem) => return self.quadro_failed(query, problem),
+            Ok(settings) => settings,
+        };
+        if pending.is_some_and(|(_, e)| e.after != settings) {
+            return self.quadro_failed(
+                query,
+                tr("The QUADRO read-back differs from the settings you approved. Read the settings again."),
+            );
+        }
+        let saved = self.quadro.pending.remove(&query);
+        let written = saved.is_some();
+        if let Some((device, edit)) = saved {
+            self.quadro.undo.insert(device, edit);
+        }
+        if self.quadro.target.as_ref() != Some(&target) {
+            if self
+                .quadro
+                .target
+                .as_ref()
+                .is_some_and(|t| t.serial == serial)
+            {
+                self.read_quadro();
+            }
+            return;
+        }
+        if query != self.quadro.query {
+            self.read_quadro();
+            return;
+        }
+        self.quadro.edit = Some(Edit {
+            before: settings.clone(),
+            after: settings,
+        });
+        if let Some(window) = self.window.upgrade() {
+            let app = window.global::<App>();
+            app.set_reading_setup(false);
+            app.set_saving_setup(false);
+            self.show_setup(&app);
+            app.set_saved_setup(written);
+        }
+    }
+
+    fn show_setup(&self, app: &App) {
+        let (Some(edit), Some(target)) = (&self.quadro.edit, &self.quadro.target) else {
+            return;
+        };
+        let fans: Vec<_> = Fan::all().map(|fan| setup(&edit.after, fan)).collect();
+        app.set_fan_setups(fans.as_slice().into());
+        app.set_can_restore_setup(
+            self.quadro
+                .undo
+                .get(target)
+                .is_some_and(|e| e.after == edit.before),
+        );
+        app.set_saved_setup(false);
+        app.set_setup_error("".into());
+        app.set_low_setup(false);
+        let list = edit.before.differences(&edit.after);
+        let fahrenheit = self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
+        let mut lines: Vec<_> = list
+            .iter()
+            .map(|d| {
+                format!(
+                    "{}   {} → {}",
+                    description(d.setting),
+                    value(d.setting, d.from, fahrenheit),
+                    value(d.setting, d.to, fahrenheit)
+                )
+            })
+            .collect();
+        if !list.is_empty() {
+            match preview(&edit.before, &changes(&edit.before, &edit.after)) {
+                Ok(review) => {
+                    app.set_low_setup(review.low);
+                    let fans: Vec<_> = review
+                        .outputs
+                        .iter()
+                        .map(|f| f.number().to_string())
+                        .collect();
+                    if !fans.is_empty() {
+                        lines.insert(0, trf("Affected outputs: {0}", &[&fans.join(", ")]));
+                    }
                 }
+                Err(problem) => app.set_setup_error(problem.into()),
             }
         }
+        app.set_setup_review(lines.join("\n").into());
+    }
+
+    pub(super) fn edit_setup(&mut self, fan: i32, field: &str, value: i32) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<App>();
+        if !app.get_can_edit_setup() || app.get_other_fan() != fan {
+            return;
+        }
+        let Some(edit) = &mut self.quadro.edit else {
+            return;
+        };
+        let Some(fan) = Fan::new(fan as usize) else {
+            return;
+        };
+        let Ok(setting) = format!("fan{}.{field}", fan.number()).parse::<Setting>() else {
+            return;
+        };
+        if let Err(error) = edit.after.set(setting, value) {
+            app.set_setup_error(error.to_string().into());
+            return;
+        }
+        self.show_setup(&app);
+    }
+
+    pub(super) fn restore_setup(&mut self, undo: bool) {
+        let (Some(window), Some(edit), Some(target)) = (
+            self.window.upgrade(),
+            &mut self.quadro.edit,
+            &self.quadro.target,
+        ) else {
+            return;
+        };
+        edit.after = if undo {
+            let Some(previous) = self
+                .quadro
+                .undo
+                .get(target)
+                .filter(|e| e.after == edit.before)
+            else {
+                return;
+            };
+            previous.before.clone()
+        } else {
+            edit.before.clone()
+        };
+        self.show_setup(&window.global::<App>());
+    }
+
+    pub(super) fn apply_setup(&mut self, allow_low: bool) {
+        let (Some(window), Some(target), Some(edit)) = (
+            self.window.upgrade(),
+            &self.quadro.target,
+            &self.quadro.edit,
+        ) else {
+            return;
+        };
+        let app = window.global::<App>();
+        let changes = changes(&edit.before, &edit.after);
+        if !app.get_can_edit_setup()
+            || !app.get_service_connected()
+            || changes.is_empty()
+            || !app.get_setup_error().is_empty()
+            || (app.get_low_setup() && !allow_low)
+            || app
+                .get_other_devices()
+                .row_data(app.get_other_selected() as usize)
+                .is_none_or(|d| !d.quadro || d.serial.as_str() != target.serial)
+        {
+            return;
+        }
+        let read = self.quadro.query;
+        let query = read.wrapping_add(1);
+        let request = Request::ApplyQuadroSettings {
+            serial: target.serial.clone(),
+            read,
+            query,
+            changes,
+            allow_low,
+        };
+        let Some(edit) = self.quadro.edit.take() else {
+            return;
+        };
+        self.quadro.query = query;
+        self.quadro.pending.insert(query, (target.clone(), edit));
+        app.set_saving_setup(true);
+        app.set_setup_review("".into());
+        app.set_can_restore_setup(false);
+        self.send(request, Awaiting::Quadro(query));
     }
 }
 
@@ -170,4 +497,13 @@ pub(super) fn plot(points: ModelRc<PlotPoint>, width: f32, height: f32) -> Chart
         height,
         ..Default::default()
     }
+}
+
+pub(super) fn nearest(points: ModelRc<PlotPoint>, x: f32, y: f32) -> i32 {
+    let distance = |point: &PlotPoint| (point.x - x).powi(2) + (point.y - y).powi(2);
+    points
+        .iter()
+        .enumerate()
+        .min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b)))
+        .map_or(0, |(i, _)| i as i32)
 }

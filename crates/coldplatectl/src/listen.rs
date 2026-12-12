@@ -28,6 +28,10 @@ pub fn listen(heard: &Heard) -> Result<Listened, Box<dyn Error>> {
     let Some(node) = nodes.first() else {
         return Ok(Listened::NoDevice);
     };
+    on_node(heard, node)
+}
+
+pub fn on_node(heard: &Heard, node: &std::path::Path) -> Result<Listened, Box<dyn Error>> {
     let hid = Hidraw::open_read_only(node)
         .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
     let until = Instant::now() + LISTEN;

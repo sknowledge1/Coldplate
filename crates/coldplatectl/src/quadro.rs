@@ -1,6 +1,7 @@
 use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -8,6 +9,7 @@ use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::quadro::{Quadro, SAVE_DELAY};
 use coldplate_i18n::{tr, trf};
+use coldplate_ipc::{Event, Request, write_message};
 use coldplate_proto::quadro::{
     Coolant, Difference, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, NameSlot, Names, PumpRisk,
     Setting, Settings, Status, pump_risk,
@@ -99,18 +101,18 @@ struct RestoreFlags {
     keep: Keep,
 }
 
-pub fn run(command: Command) -> CommandResult {
+pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
     match command {
-        Command::Status => status(),
-        Command::Get { filter } => get(filter.as_deref()),
+        Command::Status => status(serial),
+        Command::Get { filter } => get(serial, filter.as_deref()),
         Command::Set {
             changes,
             no_save,
             force,
             no_keep,
-        } => set(&changes, !no_save, force, Keep::unless(no_keep)),
-        Command::Name { names, no_keep } => name(&names, Keep::unless(no_keep)),
-        Command::Dump { dir } => dump(&dir),
+        } => set(serial, &changes, !no_save, force, Keep::unless(no_keep)),
+        Command::Name { names, no_keep } => name(serial, &names, Keep::unless(no_keep)),
+        Command::Dump { dir } => dump(serial, &dir),
         Command::Restore {
             file,
             apply,
@@ -120,6 +122,7 @@ pub fn run(command: Command) -> CommandResult {
             unknown_bytes,
             no_keep,
         } => restore(
+            serial,
             &file,
             RestoreFlags {
                 apply,
@@ -133,22 +136,69 @@ pub fn run(command: Command) -> CommandResult {
     }
 }
 
-fn open(access: Access) -> Result<Quadro, Box<dyn Error>> {
-    let nodes = Quadro::find()?;
-    let Some(node) = nodes.first() else {
-        return Err("no QUADRO is connected".into());
+pub(crate) fn selected(serial: Option<&str>) -> Result<hidraw::Found, Box<dyn Error>> {
+    let mut candidates = hidraw::nodes(coldplate_proto::quadro::USB_VENDOR_ID)?
+        .into_iter()
+        .filter(|d| {
+            d.product_id == coldplate_proto::quadro::USB_PRODUCT_ID
+                && serial.is_none_or(|s| d.serial == s)
+        });
+    let Some(found) = candidates.next() else {
+        return Err(if serial.is_some() {
+            "no QUADRO matches that serial number"
+        } else {
+            "no QUADRO is connected"
+        }
+        .into());
     };
-    let opened = match access {
-        Access::ReadOnly => Quadro::open_read_only(node),
-        Access::ReadWrite => Quadro::open_read_write(node),
-    };
-    opened.map_err(|error| {
-        hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install).into()
-    })
+    if candidates.next().is_some() {
+        return Err("more than one QUADRO matches. Select a unique device with coldplatectl quadro --serial NUMBER".into());
+    }
+    Ok(found)
 }
 
-fn status() -> CommandResult {
-    let mut device = open(Access::ReadOnly)?;
+fn open(serial: Option<&str>, access: Access) -> Result<Quadro, Box<dyn Error>> {
+    let found = selected(serial)?;
+    open_selected(
+        &found,
+        access,
+        serial.is_some() || access == Access::ReadWrite,
+    )
+}
+
+fn open_selected(
+    found: &hidraw::Found,
+    access: Access,
+    verify: bool,
+) -> Result<Quadro, Box<dyn Error>> {
+    let node = found
+        .node
+        .as_ref()
+        .ok_or("the selected QUADRO has no hidraw device file")?;
+    let mut device = match access {
+        Access::ReadOnly => Quadro::open_read_only(node),
+        Access::ReadWrite => Quadro::open_read_write(node),
+    }
+    .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
+    if verify {
+        let status = device.read_status(STATUS_TIMEOUT)?;
+        let (first, second) = status.serial;
+        if found.serial != format!("{first:05}-{second:05}")
+            || !matches!(
+                versions::of_firmware(status.firmware),
+                versions::Look::Running(_)
+            )
+        {
+            return Err(
+                "the QUADRO did not confirm its USB serial number and running firmware".into(),
+            );
+        }
+    }
+    Ok(device)
+}
+
+fn status(serial: Option<&str>) -> CommandResult {
+    let mut device = open(serial, Access::ReadOnly)?;
     let status = device.read_status(STATUS_TIMEOUT)?;
 
     let mut text = String::new();
@@ -296,8 +346,8 @@ fn note_unknown_flow_rate(differences: &[Difference]) -> CommandResult {
     print(&format!("{text}\n"))
 }
 
-fn get(filter: Option<&str>) -> CommandResult {
-    let device = open(Access::ReadOnly)?;
+fn get(serial: Option<&str>, filter: Option<&str>) -> CommandResult {
+    let device = open(serial, Access::ReadOnly)?;
     let settings = device.read_settings()?;
     let wanted = |key: &str| filter.is_none_or(|filter| key.contains(filter));
     let mut text = String::new();
@@ -478,7 +528,54 @@ fn changed(before: &Settings, wanted: &[(Setting, i32)]) -> Result<Settings, Box
     Ok(after)
 }
 
-fn set(changes: &[String], save: bool, force: bool, keep: Keep) -> CommandResult {
+fn uses_quadro(service: &mut crate::through::Socket) -> Result<bool, Box<dyn Error>> {
+    write_message(&mut service.writer, &Request::Subscribe)?;
+    let until = Instant::now() + crate::SERVICE_TIMEOUT;
+    loop {
+        match service.next(until)? {
+            Event::Hello { protocol, .. } if protocol < coldplate_ipc::QUADRO_EDITS_SINCE => {
+                return Ok(false);
+            }
+            Event::Service { settings, .. } => return Ok(settings.monitor.quadro),
+            Event::Failed { message } => return Err(crate::refusal(&message)),
+            _ => {}
+        }
+    }
+}
+
+fn report(
+    service: &mut crate::Service<impl BufRead, impl Write>,
+    request: &Request,
+    serial: &str,
+    query: u32,
+) -> Result<Settings, Box<dyn Error>> {
+    write_message(&mut service.writer, request)?;
+    let until = Instant::now() + Duration::from_secs(25);
+    loop {
+        match service.next(until)? {
+            Event::QuadroSettings {
+                serial: id,
+                query: answer,
+                report,
+            } if id == serial && query == answer => {
+                let data = report.map_err(|message| crate::refusal(&message))?;
+                return Ok(Settings::from_report(
+                    &coldplate_ipc::hex::decode(&data).ok_or("invalid QUADRO report")?,
+                )?);
+            }
+            Event::Failed { message } => return Err(crate::refusal(&message)),
+            _ => {}
+        }
+    }
+}
+
+fn set(
+    serial: Option<&str>,
+    changes: &[String],
+    save: bool,
+    force: bool,
+    keep: Keep,
+) -> CommandResult {
     let wanted = parse_changes(changes)?;
     refuse_pump_risks(wanted.iter().copied(), force)?;
     if wanted
@@ -488,9 +585,45 @@ fn set(changes: &[String], save: bool, force: bool, keep: Keep) -> CommandResult
         crate::warn_flow_source();
     }
 
-    let mut device = open(Access::ReadWrite)?;
-    let before = device.read_settings()?;
+    let found = selected(serial)?;
+    let mut writer = if save && keep == Keep::Copy {
+        crate::service()?
+    } else {
+        None
+    };
+    if let Some(service) = &mut writer
+        && !uses_quadro(service)?
+    {
+        writer = None;
+    }
+    let serial = &found.serial;
+    let access = if writer.is_some() {
+        Access::ReadOnly
+    } else {
+        Access::ReadWrite
+    };
+    let mut device = open_selected(&found, access, true)?;
+    let before = if let Some(service) = &mut writer {
+        report(
+            service,
+            &Request::ReadQuadroSettings {
+                serial: serial.clone(),
+                query: 1,
+            },
+            serial,
+            1,
+        )?
+    } else {
+        device.read_settings()?
+    };
     let after = changed(&before, &wanted)?;
+    if after != before {
+        coldplate_ipc::quadro::checked(
+            &before,
+            &coldplate_ipc::quadro::changes(&before, &after),
+            force,
+        )?;
+    }
     let differences = before.differences(&after);
     if differences.is_empty() {
         return print("The device already holds these values. Nothing written.\n");
@@ -506,9 +639,25 @@ fn set(changes: &[String], save: bool, force: bool, keep: Keep) -> CommandResult
     } else {
         device.read_status(STATUS_TIMEOUT).ok()
     };
-    keep_before_write(keep, "quadro", device.path(), before.as_report(), false)?;
-    device.write_settings(&after)?;
-    finish_write(&device, save)?;
+    if let Some(service) = &mut writer {
+        let request = Request::ApplyQuadroSettings {
+            serial: serial.clone(),
+            read: 1,
+            query: 2,
+            changes: coldplate_ipc::quadro::changes(&before, &after),
+            allow_low: force,
+        };
+        let stored = report(service, &request, serial, 2)
+            .map_err(|error| format!("{error}. Check the QUADRO settings before trying again."))?;
+        if stored != after {
+            return Err("the QUADRO read-back differs from the requested settings".into());
+        }
+        crate::written_by_service()?;
+    } else {
+        keep_before_write(keep, "quadro", device.path(), before.as_report(), false)?;
+        device.write_settings(&after)?;
+        finish_write(&device, save)?;
+    }
     match baseline {
         Some(baseline) => check_followed(&mut device, &baseline, &watched, save),
         None => Ok(()),
@@ -544,7 +693,7 @@ fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>,
     Ok(Some(after))
 }
 
-fn name(names: &[String], keep: Keep) -> CommandResult {
+fn name(serial: Option<&str>, names: &[String], keep: Keep) -> CommandResult {
     let mut wanted = Vec::new();
     for entry in names {
         let (key, text) = entry.split_once('=').ok_or_else(|| {
@@ -553,7 +702,7 @@ fn name(names: &[String], keep: Keep) -> CommandResult {
         })?;
         wanted.push((key.parse::<NameSlot>()?, text));
     }
-    let device = open(Access::ReadWrite)?;
+    let device = open(serial, Access::ReadWrite)?;
     let before = device.read_names()?;
     let Some(after) = renamed(&before, &wanted)? else {
         return Ok(());
@@ -564,8 +713,8 @@ fn name(names: &[String], keep: Keep) -> CommandResult {
     finish_write(&device, true)
 }
 
-fn dump(dir: &Path) -> CommandResult {
-    let mut device = open(Access::ReadOnly)?;
+fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {
+    let mut device = open(serial, Access::ReadOnly)?;
     fs::create_dir_all(dir).map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
 
     let mut summary = String::new();
@@ -618,16 +767,19 @@ fn refuse_out_of_range(wanted: &Settings, current: &Settings) -> CommandResult {
         .into())
 }
 
-fn restore(file: &Path, flags: RestoreFlags) -> CommandResult {
+fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandResult {
     let report =
         fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
     let mut wanted =
         Settings::from_report(&report).map_err(|error| format!("{}: {error}", file.display()))?;
-    let mut device = open(if flags.apply {
-        Access::ReadWrite
-    } else {
-        Access::ReadOnly
-    })?;
+    let mut device = open(
+        serial,
+        if flags.apply {
+            Access::ReadWrite
+        } else {
+            Access::ReadOnly
+        },
+    )?;
     let current = device.read_settings()?;
 
     let mut text = address_line(&current, &mut wanted, flags.file_address);
@@ -666,6 +818,13 @@ fn restore(file: &Path, flags: RestoreFlags) -> CommandResult {
         return crate::preview_restore(count, own, flags.unknown_bytes);
     }
     refuse_out_of_range(&wanted, &current)?;
+    if !differences.is_empty() {
+        coldplate_ipc::quadro::checked(
+            &current,
+            &coldplate_ipc::quadro::changes(&current, &wanted),
+            flags.force,
+        )?;
+    }
     refuse_foreign_bytes(own, unexplained.len(), flags.unknown_bytes)?;
     refuse_pump_risks(
         differences

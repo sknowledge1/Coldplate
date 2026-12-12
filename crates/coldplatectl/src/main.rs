@@ -256,6 +256,9 @@ enum Command {
     Service,
     /// Commands for the QUADRO (reading tried on real hardware, writing not yet)
     Quadro {
+        /// USB serial number from Device Details. Required with several QUADROs
+        #[arg(long)]
+        serial: Option<String>,
         #[command(subcommand)]
         command: quadro::Command,
     },
@@ -310,7 +313,7 @@ type CommandResult = Result<(), Box<dyn Error>>;
 
 fn main() -> ExitCode {
     coldplate_i18n::set_language(coldplate_i18n::system_language());
-    let cli = Cli::parse();
+    let mut cli = Cli::parse();
     if matches!(cli.command, Command::Service) {
         return through::state();
     }
@@ -330,15 +333,27 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     if let Some((heard, writing)) = heard_for(&cli.command) {
-        let checked = listen::listen(&heard)
-            .map_err(|error| error.to_string())
-            .and_then(|listened| match listened {
-                listen::Listened::NoDevice => Ok(None),
-                listen::Listened::Heard(look) if writing => {
-                    listen::refuse_before_change(&heard, look)
-                }
-                listen::Listened::Heard(look) => listen::refuse_firmware_1(&heard, look),
-            });
+        let listened = if let Command::Quadro { serial, .. } = &mut cli.command {
+            quadro::selected(serial.as_deref()).and_then(|selected| {
+                *serial = Some(selected.serial);
+                let node = selected
+                    .node
+                    .ok_or("the selected QUADRO has no hidraw device file")?;
+                listen::on_node(&heard, &node)
+            })
+        } else {
+            listen::listen(&heard)
+        };
+        let checked =
+            listened
+                .map_err(|error| error.to_string())
+                .and_then(|listened| match listened {
+                    listen::Listened::NoDevice => Ok(None),
+                    listen::Listened::Heard(look) if writing => {
+                        listen::refuse_before_change(&heard, look)
+                    }
+                    listen::Listened::Heard(look) => listen::refuse_firmware_1(&heard, look),
+                });
         match checked {
             Ok(None) => {}
             Ok(Some(warning)) => eprintln!("coldplatectl: {warning}"),
@@ -421,7 +436,7 @@ fn main() -> ExitCode {
             changes,
             with_serial,
         }),
-        Command::Quadro { command } => quadro::run(command),
+        Command::Quadro { command, serial } => quadro::run(command, serial.as_deref()),
         Command::D5Next { command } => d5next::run(command),
         Command::Highflow { command } => highflow::run(command),
         Command::Farbwerk360 { command } => farbwerk360::run(command),
@@ -457,7 +472,7 @@ fn writes(command: &Command) -> bool {
         | Command::Profile { number: Some(_) }
         | Command::Hotkey { .. } => true,
         Command::Input { input } => input.contains('='),
-        Command::Quadro { command } => matches!(
+        Command::Quadro { command, .. } => matches!(
             command,
             quadro::Command::Set { .. }
                 | quadro::Command::Name { .. }
@@ -563,7 +578,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         | Command::Profile { number: Some(_) }
         | Command::Hotkey { .. } => octo,
         Command::Input { input } if input.contains('=') => octo,
-        Command::Quadro { command } => match command {
+        Command::Quadro { command, .. } => match command {
             quadro::Command::Get { .. }
             | quadro::Command::Dump { .. }
             | quadro::Command::Restore { apply: false, .. } => quadro,
