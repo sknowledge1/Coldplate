@@ -858,23 +858,13 @@ impl Doer for System {
 
     fn mail(&mut self, account: &MailAccount, mail: &Mail, errand: Errand) {
         let (account, mail) = (account.clone(), mail.clone());
-        deliver(&self.delivered, errand, move || {
-            let result = mail::send(&account, &mail);
-            if let Err(error) = &result {
-                eprintln!("cannot send the e-mail through {}: {error}", account.name);
-            }
-            result
-        });
+        deliver(&self.delivered, errand, move || mail::send(&account, &mail));
     }
 
     fn mqtt(&mut self, account: &MqttAccount, message: &Message, errand: Errand) {
         let (account, message) = (account.clone(), message.clone());
         deliver(&self.delivered, errand, move || {
-            let result = mqtt::publish(&account, &message);
-            if let Err(error) = &result {
-                eprintln!("cannot publish to {}: {error}", account.name);
-            }
-            result
+            mqtt::publish(&account, &message)
         });
     }
 
