@@ -5,8 +5,7 @@ use coldplate_ipc::{AlarmRecovery, Event, hex};
 use coldplate_proto::octo::{Settings, Status};
 
 use super::{
-    Outcome, Port, SaveOwed, Session, WRITTEN_KEPT, alarm_switch, alarms_switched_on,
-    switched_alarms,
+    Outcome, Port, Session, WRITTEN_KEPT, alarm_switch, alarms_switched_on, switched_alarms,
 };
 
 impl Session {
@@ -45,30 +44,6 @@ impl Session {
             || tr("An alarm is being switched back on. Try again in a moment."),
             |recovery| recovery.text(),
         )
-    }
-
-    pub(super) fn park_save(&mut self) {
-        if let (Some(device), Some(due)) = (&self.device, self.save_at.take()) {
-            self.save_owed = Some(SaveOwed {
-                serial: device.info.serial.clone(),
-                settings: device.settings.clone(),
-                names: device.names.clone(),
-                due,
-            });
-        }
-    }
-
-    pub(super) fn resume_save(&mut self) {
-        if let Some(device) = &self.device
-            && !self.alarms_pending()
-            && let Some(owed) = self
-                .save_owed
-                .take_if(|owed| owed.serial == device.info.serial)
-            && owed.settings == device.settings
-            && owed.names == device.names
-        {
-            self.save_at = Some(owed.due);
-        }
     }
 
     fn mark_attempt(&mut self, serial: &str) -> Result<(), String> {

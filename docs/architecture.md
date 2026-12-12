@@ -353,7 +353,8 @@ settings. The service keeps these per serial number in its state
 - **After a start** settings and names are read again, and overrides and
   software sensor values resent, in the same second. A device that
   restarted while open is reopened, so no handle from before its USB reset
-  is used. What Coldplate wrote and any owed save are kept.
+  is used. The service keeps pending saves by serial number.
+  A save resumes only when settings and names still match.
 - The remembered status is updated only after the settings were reread. If
   that fails, the device is lost, reopened, and the restart seen then.
 - **Changed settings**, after a start or without a write of Coldplate's,
