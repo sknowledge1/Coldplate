@@ -7,6 +7,7 @@ flowchart LR
     ctl["coldplatectl"] <-->|USB: reads, and writes<br/>without the service| octo
     ctl -->|writes, while<br/>the service runs| service
     browser["a browser in<br/>the same network"] <-->|HTTP, when<br/>switched on| service
+    ha["Home Assistant in<br/>the same network"] <-->|HTTP, reads only,<br/>when switched on| service
 ```
 
 ## The service owns the device
@@ -306,6 +307,8 @@ at the plain socket or the Flatpak's (`coldplate_ipc::socket_paths`):
 | `set`, `name`, `restore --apply` | take the settings or names from the service and send the change as the window's requests (`set-settings`, `set-name`, `write-settings`), so the service's copy and its restart watch know the write. `--no-save` is refused | write and save the report itself |
 | `profile N`, `input ID=VALUE`, `hotkey` | send the window's requests (`switch-global-profile`, `set-input`, `press-hotkey`). They do what the automation is set up to do | refused |
 | `profile`, `input ID`, `values`, `service` | subscribe and print what the events say, also while the service has no device open | `service` exits with 2, the others are refused |
+| `homeassistant on`, `off`, `new-key`, `other-networks` | send the window's requests (`set-home-assistant`, `new-home-assistant-key`), to a service whose `hello` names protocol 3 or later (`HOME_ASSISTANT_SINCE`). They need no device | refused |
+| `homeassistant pairing`, `status` | ask for the pairing string, or print the `home-assistant` event; neither needs a device. `status` prints no key | `status` exits with 2, `pairing` is refused |
 
 **Pumps.** Unless given `--force`, `set`, `restore --apply` and `override`
 leave alone pumps and any fan whose settings a pump uses. The marks are in
@@ -544,11 +547,12 @@ language to the service. See `docs/translating.md`.
 
 | Part | How |
 |---|---|
-| Server | `crates/coldplate-engine/src/web.rs`, on the standard library's sockets: a thread per connection, 32 at most. It runs only while switched on |
+| Server | `crates/coldplate-engine/src/web.rs`, on the standard library's sockets: a thread per connection, 32 at most. It runs while the page or Home Assistant is switched on, for both on one port |
+| Home Assistant | `web/api.rs` and `web/near.rs` serve `/api…`. The contract is [home-assistant.md](home-assistant.md) |
 | Page | `web/page.html`, `page.css` and `page.js` beside it, built into the service and sent as they are. No build step, no script from elsewhere |
 | Fonts | the window's Noto Sans in two weights, cut down to Latin letters by `tools/web-fonts.py`: about 21 KB each. Other letters are drawn in the browser's font |
 | Device logic | none in the page. Curves, controller speeds and follower settings are in the service's `curve.rs` and `fans.rs`, which the window uses too |
-| Demo | `coldplate --demo` serves the page for its made-up device |
+| Demo | `coldplate --demo` serves the page and the API for its made-up device, on port 3194 |
 
 | Request | Answer |
 |---|---|
@@ -559,11 +563,13 @@ language to the service. See `docs/translating.md`.
 | `GET /check` | 200 when signed with the right password, 401 otherwise |
 | `GET /events` | what the service broadcasts, as server-sent events, one topic per page part. A new viewer first gets the last state of each topic and the history |
 | `POST /ask` | one change as JSON (`Ask` in `session/asks.rs`). The answer says whether it was done, or carries the alarm question to confirm |
+| `/api`, `/api/1/…` | Home Assistant's API, signed with its own key and sessions |
 
 | Rule | How |
 |---|---|
-| Who may connect | loopback, private and link-local addresses; every other peer gets 403 |
-| Password | 16 characters from `/dev/urandom`. It is never sent: it is the key of an HMAC-SHA256 over session, count, method, path and body. The header is `Authorization: Coldplate <session>.<count>.<signature>` |
+| Who may connect | loopback, private and link-local addresses; every other peer gets 403. The API's rule is narrower |
+| Each switch | opens only its own routes. With the page off, its paths answer 404, whatever password is kept. With Home Assistant off, `/api…` answers 403 `switched-off` |
+| Password | 16 characters from `/dev/urandom`. It is never sent: it is the key of an HMAC-SHA256 over session, count, method, path and body. The header is `Authorization: Coldplate <session>.<count>.<signature>`. The Home Assistant key is refused here, and the password on `/api…` |
 | Replays | a session takes each count once, within the last 64. A wrong signature is answered after 300 ms. An unknown session is answered at once, and the page begins a new one |
 | Signing in the page | `crypto.subtle` is missing on plain HTTP, so `page.js` carries its own SHA-256 |
 | Firewall | `crates/coldplate-ui/src/firewall.rs`. The window asks firewalld, on the system bus, for the zone of the default route's interface and that zone's ports. "Open the Port" calls `addPort` for the kept and the running settings; polkit asks for the password. With ufw switched on it runs `pkexec ufw allow` |
@@ -649,6 +655,7 @@ same inode inside the sandbox.
 | Another mark | the service waits as for the folder's lock: it reads no settings and opens no device. It notifies once and tells a window why |
 | The question | the window asks at its start, before it starts a service (`choice.rs`). "Use Them Here" writes this computer's mark, and the service goes on; the event log says so |
 | A folder synced between two computers | asks at each start after the other one used it |
+| Home Assistant | each mark has its own entry in `accounts.json`, off at first. The other computer's is left alone |
 
 Claiming USB interface 0 for the bulk endpoint is exclusive too. Both go
 when the OCTO starts again with new device nodes; for that moment only the
@@ -664,7 +671,7 @@ choice keeps a second service away.
 |---|---|
 | Service configuration | `settings/engine.toml` |
 | Automation (inputs, graphs, global profiles, hotkeys), with the settings version | `settings/automation.json` |
-| E-mail and MQTT accounts and the web page's password, readable by the user only | `settings/accounts.json` |
+| E-mail and MQTT accounts, the web page's password, and Home Assistant's key and switches per computer's mark, readable by the user only | `settings/accounts.json` |
 | An untouched copy of settings from a newer Coldplate | `settings/newer-settings/` |
 | Overview pages, saved charts, the window's settings | `settings/pages.json`, `charts.json`, `ui.json` |
 | The mark of the computer that last used the settings | `settings/machine` |

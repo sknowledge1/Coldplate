@@ -30,6 +30,7 @@ another rule fights the task, say so and ask before breaking it.
 | A device without support yet | [docs/devices/adding-a-device.md](docs/devices/adding-a-device.md) |
 | Automation, logs and exports | [docs/automation-behaviour.md](docs/automation-behaviour.md) |
 | Overview pages and page files | [docs/page-editing.md](docs/page-editing.md) |
+| Home Assistant's API | [docs/home-assistant.md](docs/home-assistant.md) |
 | A release | [docs/releasing.md](docs/releasing.md) |
 
 ## The whole change
