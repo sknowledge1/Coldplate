@@ -47,7 +47,8 @@
 - 🧩 **Automation:** virtual sensors, alerts by notification, e-mail or MQTT,
   profiles switched by rule or hotkey.
 - 🏠 **[Home Assistant](https://github.com/sknowledge1/Coldplate_HA)**
-  reads values, alarms and profiles in your network.
+  reads values and alarms in your network. You can let it choose profiles,
+  set inputs and send readings such as room temperature.
 - 💡 **RGBpx lighting**, data logs, tray icon, light and dark designs,
   English, German ([corrections welcome](docs/translating.md#correcting-a-translation)).
 

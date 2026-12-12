@@ -1,4 +1,5 @@
 mod api;
+mod discovery;
 mod near;
 mod view;
 
@@ -50,8 +51,13 @@ const WRONG_PASSWORD_WAIT: Duration = Duration::from_millis(300);
 const LOOK: Duration = Duration::from_secs(5);
 const SECURITY: &str = "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n";
 
+pub enum WebRequest {
+    Page(Ask),
+    Command(api::Pending),
+}
+
 pub struct Asking {
-    pub ask: Ask,
+    pub ask: WebRequest,
     pub reply: Sender<String>,
 }
 
@@ -93,6 +99,10 @@ pub fn pairing(address: &str, port: u16, key: &[u8; 16]) -> String {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ApiWanted {
+    pub blocked: bool,
+    pub access: coldplate_ipc::assistant::Access,
+    pub controls: Vec<Value>,
+    pub input_values: BTreeMap<String, Value>,
     pub on: bool,
     pub other_networks: bool,
     pub key: Option<[u8; 16]>,
@@ -772,9 +782,12 @@ impl Server {
             }
         };
         let (reply, answered) = mpsc::channel();
-        let answer = (self.hand)(Asking { ask, reply })
-            .then(|| answered.recv_timeout(ANSWER_WAIT).ok())
-            .flatten();
+        let answer = (self.hand)(Asking {
+            ask: WebRequest::Page(ask),
+            reply,
+        })
+        .then(|| answered.recv_timeout(ANSWER_WAIT).ok())
+        .flatten();
         match answer {
             Some(answer) => respond_json(stream, "200 OK", &answer),
             None => respond_json(
@@ -843,6 +856,8 @@ impl Drop for Serving {
 }
 
 pub struct Web {
+    discovery: Option<discovery::Discovery>,
+    announce_on: Option<Ipv4Addr>,
     hand: Hand,
     board: Arc<Board>,
     serving: Option<Serving>,
@@ -854,11 +869,30 @@ pub struct Web {
 }
 
 impl Web {
+    pub fn answer_request(
+        &self,
+        session: &mut crate::session::Session,
+        request: WebRequest,
+        port: Option<&mut dyn crate::session::Port>,
+        now: Instant,
+    ) -> (Vec<Event>, String) {
+        match request {
+            WebRequest::Page(ask) => {
+                let asked = session.asked(ask, port, now);
+                let text = answer(&asked);
+                (asked.outcome.broadcast, text)
+            }
+            WebRequest::Command(pending) => pending.answer(&self.board, session, port, now),
+        }
+    }
+
     pub fn new(hand: Hand) -> Self {
         let now = Instant::now();
         Self {
             hand,
             board: Arc::new(Board::default()),
+            discovery: None,
+            announce_on: None,
             serving: None,
             password: String::new(),
             shown: (Vec::new(), None),
@@ -932,6 +966,10 @@ impl Web {
                     .collect();
                 let lan = lan_addresses();
                 let addresses = near::own_addresses(&bound, &lan);
+                self.announce_on = lan
+                    .first()
+                    .filter(|address| !public && addresses.contains(address))
+                    .and_then(|address| address.parse().ok());
                 let page_addresses = lan
                     .into_iter()
                     .filter(|address| {
@@ -944,9 +982,21 @@ impl Web {
                 self.near = (addresses, public);
             }
         }
+        let discovery_problem = discovery::Discovery::follow(
+            &mut self.discovery,
+            api,
+            self.announce_on
+                .filter(|_| self.serving.is_some() && !self.near.1),
+            wanted.port,
+            now,
+        )
+        .err()
+        .map(|error| {
+            coldplate_ipc::i18n::trf("Cannot announce Coldplate on this network. {0}", &[&error])
+        });
         Followed {
             addresses: self.shown.0.clone(),
-            problem: self.shown.1.clone(),
+            problem: self.shown.1.clone().or(discovery_problem),
             api_addresses: if api.on {
                 self.near.0.clone()
             } else {

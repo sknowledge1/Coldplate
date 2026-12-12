@@ -1160,6 +1160,7 @@ pub struct Accounts {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", default)]
 pub struct HomeAssistant {
+    pub access: crate::assistant::Access,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub key: String,
     #[serde(skip_serializing_if = "String::is_empty")]

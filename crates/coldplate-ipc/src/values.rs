@@ -367,12 +367,17 @@ pub fn catalogue(
             continue;
         }
         let (mut decimals, scale) = presentation(sensor.unit);
-        let made_here = sensor.id.starts_with("virtual/") || sensor.id.starts_with("input/");
+        let made_here = sensor.id.starts_with("remote/")
+            || sensor.id.starts_with("virtual/")
+            || sensor.id.starts_with("input/");
         if !made_here {
             decimals = measured_decimals(&sensor.id, sensor.unit);
         }
         let mut path = vec![computer.clone()];
-        let title = if sensor.id.starts_with("virtual/") {
+        let title = if sensor.id.starts_with("remote/") {
+            path = vec![tr("Values from Home Assistant")];
+            sensor.name.clone()
+        } else if sensor.id.starts_with("virtual/") {
             path.push(tr("Virtual Sensors"));
             sensor.name.clone()
         } else if sensor.id.starts_with("input/") {

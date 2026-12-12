@@ -1556,9 +1556,12 @@ impl Service {
             Command::Desktop(asked) => self.asked(asked),
             Command::Web(Asking { ask, reply }) => {
                 let port = self.port.as_mut().map(|port| port as &mut dyn Port);
-                let asked = self.session.asked(ask, port, Instant::now());
-                self.hub.broadcast(&asked.outcome.broadcast);
-                let _ = reply.send(crate::web::answer(&asked));
+                let (events, answer) =
+                    self.hub
+                        .web
+                        .answer_request(&mut self.session, ask, port, Instant::now());
+                self.hub.broadcast(&events);
+                let _ = reply.send(answer);
             }
         }
     }

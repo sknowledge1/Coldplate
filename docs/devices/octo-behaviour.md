@@ -180,6 +180,8 @@ On a power preset the input offset is added to the output too:
 | 30 % | output offset 10 %, scale 2 | 80 % |
 | 0 % | offsets of 20.8, scale 2 | 83.2 % |
 | 0 % | the input offset alone | 41.6 % |
+| 0 % | output offset 20 %, scale 1 | 20 % |
+| 0 % | output offset 20 %, scale 0 | 0 % |
 
 The device keeps an override until told otherwise and reports what it
 holds. That an override is gone after a power loss is assumed: every

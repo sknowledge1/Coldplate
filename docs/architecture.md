@@ -7,7 +7,7 @@ flowchart LR
     ctl["coldplatectl"] <-->|USB: reads, and writes<br/>without the service| octo
     ctl -->|writes, while<br/>the service runs| service
     browser["a browser in<br/>the same network"] <-->|HTTP, when<br/>switched on| service
-    ha["Home Assistant in<br/>the same network"] <-->|HTTP, reads only,<br/>when switched on| service
+    ha["Home Assistant in<br/>the same network"] <-->|signed HTTP,<br/>when switched on| service
 ```
 
 ## The service owns the device
@@ -572,7 +572,7 @@ language to the service. See `docs/translating.md`.
 | Part | How |
 |---|---|
 | Server | `crates/coldplate-engine/src/web.rs`, on the standard library's sockets: a thread per connection, 32 at most. The page and Home Assistant share a port. While either is on, one thread accepts per local IPv4 address. The limit holds across all addresses |
-| Home Assistant | `web/api.rs` and `web/near.rs` serve `/api…`. The contract is [home-assistant.md](home-assistant.md) |
+| Home Assistant | `web/api.rs` checks the session and `web/near.rs` the network. `session/assistant.rs` checks each change on the service thread. `web/discovery.rs` answers local discovery queries on request. The contract is [home-assistant.md](home-assistant.md) |
 | Page | `web/page.html`, `page.css` and `page.js` beside it, built into the service and sent as they are. No build step, no script from elsewhere |
 | Fonts | the window's Noto Sans in two weights, cut down to Latin letters by `tools/web-fonts.py`: about 21 KB each. Other letters are drawn in the browser's font |
 | Device logic | none in the page. Curves, controller speeds and follower settings are in the service's `curve.rs` and `fans.rs`, which the window uses too |

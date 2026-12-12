@@ -45,7 +45,9 @@ count as part of their device.
 
 | Part | Tested |
 |---|---|
-| Home Assistant's API | Home Assistant 2026.12.2 paired with `coldplate --demo` and read its values. No real hardware |
+| Home Assistant | Home Assistant 2026.12.2 paired with `coldplate --demo`. It read values, chose a profile, set an input and sent room temperature. The room reading and the difference expired together |
+| Local discovery | In an isolated network the demo answered mDNS beside a second listener. It stopped announcing when a public address appeared |
+| Controller override | On an unused OCTO output a 20 % offset gave 20 % at scale 1 and 0 % at scale 0. The baseline was restored. Profile changes, holding temperatures and wakes for Home Assistant were checked on stand-ins only |
 
 ## Updating this file
 

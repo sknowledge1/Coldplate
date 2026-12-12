@@ -14,7 +14,7 @@ use coldplate_engine::play::Clock;
 use coldplate_engine::quadro;
 use coldplate_engine::server::host_sensor_infos;
 use coldplate_engine::session::{Port, Session};
-use coldplate_engine::web::{self, Asking, Web};
+use coldplate_engine::web::{Asking, Web};
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
 use coldplate_ipc::i18n::tr;
@@ -162,11 +162,13 @@ fn run(
                 pass(&web, deliver, events);
             }
             Ok(Asked::Web(Asking { ask, reply })) if running => {
-                let asked = device
-                    .session
-                    .asked(ask, Some(&mut device.hardware), Instant::now());
-                let answer = web::answer(&asked);
-                pass(&web, deliver, asked.outcome.broadcast);
+                let (events, answer) = web.answer_request(
+                    &mut device.session,
+                    ask,
+                    Some(&mut device.hardware),
+                    Instant::now(),
+                );
+                pass(&web, deliver, events);
                 let _ = reply.send(answer);
             }
             Ok(Asked::Request(_) | Asked::Web(_)) => {}

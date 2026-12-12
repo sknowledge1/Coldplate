@@ -108,6 +108,66 @@ pub fn leader(settings: &Settings, fan: Fan) -> Option<(Fan, FanMode)> {
     None
 }
 
+pub fn holding(settings: &Settings, fan: Fan, offset: i16) -> Option<(i16, i32)> {
+    let get = |key| settings.get(key);
+    let low = get(Setting::MinimumPower(fan));
+    let high = get(Setting::MaximumPower(fan));
+    if !(0..=10_000).contains(&low) || !(low..=10_000).contains(&high) {
+        return None;
+    }
+    let (input, asked) = match settings.mode(fan) {
+        FanMode::Curve => {
+            let mut previous = None;
+            let mut peak = None;
+            for point in CurvePoint::all() {
+                let temperature = get(Setting::CurveTemperature(fan, point));
+                let power = get(Setting::CurvePower(fan, point));
+                if previous.is_some_and(|last| temperature <= last)
+                    || !(0..=10_000).contains(&power)
+                {
+                    return None;
+                }
+                previous = Some(temperature);
+                if peak.is_none_or(|(_, max)| power >= max) {
+                    peak = Some((temperature, power));
+                }
+            }
+            let (temperature, power) = peak?;
+            if temperature < get(Setting::StartupTemperature(fan)) || power == 0 {
+                return None;
+            }
+            (temperature, power)
+        }
+        FanMode::TargetTemperature => {
+            let p = get(Setting::FactorP(fan));
+            let i = get(Setting::FactorI(fan));
+            if p == 0 && i == 0 {
+                return None;
+            }
+            let target = get(Setting::TargetTemperature(fan));
+            let limit = i32::from(coldplate_proto::octo::SOFTWARE_SENSOR_LIMIT);
+            let error = (limit - target + i32::from(offset))
+                .min(limit - target)
+                .min(134_217_727 / p.max(1))
+                .min((i32::MAX - 10_000 * 131_072) / i.max(1))
+                .min(10_000.max((2_560_000 + p.max(1) - 1) / p.max(1)));
+            if error <= 0
+                || error < get(Setting::Hysteresis(fan))
+                || (i == 0 && error * p < 2_560_000)
+            {
+                return None;
+            }
+            (target + error, 10_000)
+        }
+        _ => return None,
+    };
+    let raw = i16::try_from(input - i32::from(offset)).ok()?;
+    if raw.unsigned_abs() > coldplate_proto::octo::SOFTWARE_SENSOR_LIMIT as u16 {
+        return None;
+    }
+    Some((raw, low + asked * (high - low) / 10_000))
+}
+
 pub fn lowest_output(settings: &Settings, fan: Fan) -> i32 {
     match leader(settings, fan) {
         Some((fan, FanMode::PowerPreset)) => settings.get(Setting::PowerPreset(fan)),
@@ -240,6 +300,27 @@ mod tests {
 
     fn pump() -> Fan {
         Fan::from_number(7).unwrap()
+    }
+
+    #[test]
+    fn a_holding_temperature_has_to_start_the_controller_and_reach_its_peak() {
+        let mut s = pump_on_old_curve();
+        let f = pump();
+        assert_eq!(holding(&s, f, 100), Some((4395, 9030)));
+        s.set(Setting::StartupTemperature(f), 5000).unwrap();
+        assert_eq!(holding(&s, f, 0), None);
+        s.set_mode(f, FanMode::TargetTemperature).unwrap();
+        assert_eq!(holding(&s, f, 0), None);
+        s.set(Setting::FactorP(f), 30_000).unwrap();
+        s.set(Setting::FactorI(f), 30_000).unwrap();
+        s.set(Setting::TargetTemperature(f), 3_000).unwrap();
+        assert_eq!(holding(&s, f, -100), Some((7573, 10_000)));
+        s.set(Setting::FactorP(f), 0).unwrap();
+        assert!(holding(&s, f, 0).is_some());
+        s.set(Setting::MaximumPower(f), 200).unwrap();
+        assert_eq!(holding(&s, f, 0), None);
+        s.set_mode(f, FanMode::PowerPreset).unwrap();
+        assert_eq!(holding(&s, f, 0), None);
     }
 
     fn pump_on_old_curve() -> Settings {
