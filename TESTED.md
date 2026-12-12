@@ -46,6 +46,7 @@ count as part of their device.
 | Part | Tested |
 |---|---|
 | QUADRO fan settings | The demo changed a preset and restored it. Two controllers kept their settings after a restart in reverse order. A stand-in checked overlapping saves, stale settings and a lost connection. The window’s reads and writes still need hardware checks. |
+| QUADRO fan readings | The demo showed a curve and its follower returning to different fallback powers when a software reading expired. USB stand-ins checked missing and zero controller output, 188- and 220-byte reports, silence and recovery. No hardware test of this view yet. |
 | QUADRO overview pages | Two simulated controllers kept separate fan readings on one page. With a stand-in, the pages kept their sources after a restart in reverse order. A deleted page stayed deleted. No hardware test yet. |
 | QUADRO software sensors | The demo scaled a CPU temperature and let it expire. Two USB stand-ins checked packets, a busy interface, missing inputs, a profile change and a service restart without an OCTO. No hardware write yet. |
 | QUADRO lighting | The demo changed a threshold and a colour on one of two controllers, then restored both. USB stand-ins checked the saved bytes, a failed read-back, a restart and an exact restore. No hardware write yet. |

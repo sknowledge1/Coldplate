@@ -5,7 +5,7 @@ use coldplate_proto::quadro::{Fan, Setting, Settings, SoftwareSensor, USB_PRODUC
 use slint::{ComponentHandle, Model, SharedString};
 
 use super::{App, Awaiting, Controller, DeviceView, Read};
-use crate::QuadroFeed;
+use crate::{FanInput, QuadroFeed};
 
 fn off(sensor: u8) -> Feed {
     Feed {
@@ -16,27 +16,26 @@ fn off(sensor: u8) -> Feed {
     }
 }
 
+fn fan_source(settings: &Settings, mut fan: Fan) -> Option<i32> {
+    for _ in 0..Fan::COUNT {
+        match settings.get(Setting::Mode(fan)) {
+            1 | 2 => return Some(settings.get(Setting::Source(fan))),
+            mode @ 3..=6 => fan = Fan::new((mode - 3) as usize)?,
+            _ => return None,
+        }
+    }
+    None
+}
+
 fn affected(settings: &Settings) -> String {
     let mut outputs = Vec::new();
     for fan in Fan::all() {
-        let mut leader = fan;
-        for _ in 0..Fan::COUNT {
-            let mode = settings.get(Setting::Mode(leader));
-            if (1..=2).contains(&mode) {
-                let source = settings.get(Setting::Source(leader));
-                if (5..=20).contains(&source) {
-                    let fallback = settings.get(Setting::FallbackPower(fan)) as f64 / 100.0;
-                    outputs.push(trf(
-                        "Fan {0} uses software sensor {1}. Fallback power is {2} %.",
-                        &[&fan.number(), &(source - 4), &format!("{fallback:.2}")],
-                    ));
-                }
-                break;
-            }
-            let Some(next) = Fan::new((mode - 3) as usize) else {
-                break;
-            };
-            leader = next;
+        if let Some(source @ 5..=20) = fan_source(settings, fan) {
+            let fallback = settings.get(Setting::FallbackPower(fan)) as f64 / 100.0;
+            outputs.push(trf(
+                "Fan {0} uses software sensor {1}. Fallback power is {2} %.",
+                &[&fan.number(), &(source - 4), &format!("{fallback:.2}")],
+            ));
         }
     }
     outputs.join("\n")
@@ -87,14 +86,85 @@ impl Controller {
             )
     }
 
-    pub(in crate::controller) fn show_quadro_feed(&self, app: &App) {
-        let Some(target) =
-            self.quadro.target.as_ref().filter(|_| {
-                self.quadro.view == Some(DeviceView::Sensors) && app.get_can_feed_quadro()
-            })
-        else {
+    fn feed_problem(&self, target: &Target) -> &str {
+        self.seen
+            .iter()
+            .find(|d| d.product == USB_PRODUCT_ID && d.serial == target.serial)
+            .map(|d| d.feed_problem.as_str())
+            .unwrap_or_default()
+    }
+
+    fn feed_sample(&self, feed: &Feed) -> (Option<f64>, Option<i16>) {
+        let input = self.reading_raw(&format!("host/{}", feed.source));
+        let preview = input.and_then(|v| feed.value((v * 100.0).round() as i64));
+        (input, preview)
+    }
+
+    fn show_fan_inputs(&self, app: &App, target: &Target) {
+        let Some(edit) = &self.quadro.edit else {
             return;
         };
+        let set = self.quadro.saved(target);
+        let problem = self.feed_problem(target);
+        let prefix = Source::quadro(&target.serial).prefix;
+        let inputs: Vec<_> = Fan::all()
+            .map(|fan| {
+                let source = fan_source(&edit.after, fan).unwrap_or(-1);
+                let key = match source {
+                    0..=3 => format!("temp{}", source + 1),
+                    4 => "flow1".to_owned(),
+                    5..=20 => format!("soft{}", source - 4),
+                    _ => {
+                        return FanInput {
+                            source,
+                            ..Default::default()
+                        };
+                    }
+                };
+                let value = self.reading_raw(&format!("host/{prefix}{key}"));
+                let mut input = FanInput {
+                    source,
+                    present: value.is_some(),
+                    value: value.map_or(0, |v| (v * 100.0).round() as i32),
+                    ..Default::default()
+                };
+                if source >= 5
+                    && app.get_can_feed_quadro()
+                    && let Some(feed) = set
+                        .slots
+                        .iter()
+                        .find(|slot| i32::from(slot.sensor) == source - 4)
+                {
+                    input.saved = self.feed_name(&feed.source).into();
+                    input.problem = if set.target != *target {
+                        tr("The saved source is paused because the firmware or profile changed.")
+                            .into()
+                    } else if !problem.is_empty() {
+                        problem.into()
+                    } else if self.feed_sample(feed).1.is_none() {
+                        tr("The saved source has no usable temperature.").into()
+                    } else {
+                        SharedString::default()
+                    };
+                }
+                input
+            })
+            .collect();
+        if !app.get_fan_inputs().iter().eq(inputs.iter().cloned()) {
+            app.set_fan_inputs(inputs.as_slice().into());
+        }
+    }
+
+    pub(in crate::controller) fn show_quadro_feed(&self, app: &App) {
+        let Some(target) = &self.quadro.target else {
+            return;
+        };
+        if self.quadro.view == Some(DeviceView::Fans) {
+            return self.show_fan_inputs(app, target);
+        }
+        if self.quadro.view != Some(DeviceView::Sensors) || !app.get_can_feed_quadro() {
+            return;
+        }
         let set = self.quadro.saved(target);
         let previous = app.get_quadro_feed();
         let number = previous.sensor.clamp(1, 16) as u8;
@@ -135,20 +205,12 @@ impl Controller {
         if !app.get_feed_sources().iter().eq(sources.iter().cloned()) {
             app.set_feed_sources(sources.as_slice().into());
         }
-        let id = format!("host/{}", draft.source);
-        let input = self.reading_raw(&id);
-        let preview = input.and_then(|v| draft.value((v * 100.0).round() as i64));
+        let (input, preview) = self.feed_sample(draft);
         let prefix = Source::quadro(&target.serial).prefix;
         let received = self.reading_raw(&format!("host/{prefix}soft{}", draft.sensor));
         let temperature = |v: Option<f64>| {
             SharedString::from(v.map_or_else(|| "—".to_owned(), |x| format!("{x:.2} °C")))
         };
-        let problem = self
-            .seen
-            .iter()
-            .find(|d| d.product == USB_PRODUCT_ID && d.serial == target.serial)
-            .map(|d| d.feed_problem.as_str())
-            .unwrap_or_default();
         let state = QuadroFeed {
             sensor: i32::from(draft.sensor),
             source: index as i32,
@@ -165,7 +227,7 @@ impl Controller {
                 .map(|e| affected(&e.before))
                 .unwrap_or_default()
                 .into(),
-            problem: problem.into(),
+            problem: self.feed_problem(target).into(),
             dirty: draft != &saved,
             paused: set.target != *target,
         };

@@ -1825,10 +1825,6 @@ msgstr ""
 msgid "Coldplate could not save the shutdown count. The computer will stay on."
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-fans.slint
-msgid "Coldplate does not feed this software sensor. Without a reading, the output can use fallback power."
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Coldplate does not know this effect. It stays on the device as it is."
 msgstr ""
@@ -2224,6 +2220,7 @@ msgid "Control the speed by the data source"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Controller"
 msgstr ""
@@ -2236,6 +2233,10 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Controller override"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Controller shows the requested power. Limits, start boost and fallback can change the fan output."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -3165,6 +3166,10 @@ msgstr ""
 msgid "Fallback power in %"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Fallback power: {} %"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Fallback time in s"
 msgstr ""
@@ -3190,6 +3195,10 @@ msgstr ""
 #. a value of the hardware monitor: a fan's speed; {0} is its number
 #: crates/coldplate-engine/src/host.rs
 msgid "Fan #{0}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Fan Output"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -3255,6 +3264,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Fan {0} can stop. Disconnect its Home Assistant value."
+msgstr ""
+
+#: crates/coldplate-engine/src/readings.rs
+msgid "Fan {0} controller output"
 msgstr ""
 
 #. a value a controller measures; {0} is the number of its fan
@@ -4696,6 +4709,10 @@ msgstr ""
 msgid "Live Readings"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Live input"
+msgstr ""
+
 #. button next to a saved chart: shows that chart again
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Load"
@@ -5381,6 +5398,10 @@ msgstr ""
 msgid "No output action has shut the computer down or restarted it yet."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "No reading"
+msgstr ""
+
 #. the first choice of the sound an output action plays
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "No sound"
@@ -5391,6 +5412,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "No source"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "No source assigned in Coldplate. Choose one on the Sensors page."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -5760,6 +5785,10 @@ msgid "Only one of them may run the service and control the device. Choose the o
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Only software sensors 1–8 are confirmed to work with fan curves."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Only the listed names will change. Check the controller and the spelling before saving."
 msgstr ""
 
@@ -5805,6 +5834,10 @@ msgstr ""
 #. opens Coldplate's page on GitHub in the web browser
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Open Project Page"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Open Software Sensor"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -7122,6 +7155,7 @@ msgstr ""
 msgid "Saved chart"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Saved source: {}"
 msgstr ""
@@ -9050,6 +9084,14 @@ msgstr ""
 msgid "The save is unconfirmed. Read the QUADRO again before making another change."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/feeds.rs
+msgid "The saved source has no usable temperature."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/feeds.rs
+msgid "The saved source is paused because the firmware or profile changed."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "The scale and the offset have to be numbers."
 msgstr ""
@@ -10158,6 +10200,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Update the Coldplate service to edit settings."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Update the Coldplate service to manage software sensors."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint

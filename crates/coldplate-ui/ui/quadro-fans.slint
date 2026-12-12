@@ -1,4 +1,4 @@
-import { App, ChartData, DeviceView, FanConfig, FanSetup } from "state.slint";
+import { App, ChartData, DeviceView, FanConfig, FanInput, FanSetup } from "state.slint";
 import { ChannelEditor } from "quadro-names.slint";
 import { Lighting } from "quadro-lighting.slint";
 import { Calibration, Backups, SoftwareSensors } from "quadro-sensors.slint";
@@ -69,8 +69,73 @@ component SetupRow inherits Rectangle {
     }
 }
 
+component InputStatus inherits VerticalLayout {
+    in property <int> index: App.other-fan;
+    in property <bool> reviewing;
+    property <FanInput> reading: App.fan-inputs[root.index];
+    property <FanConfig> fan: App.fan-setups[root.index].fan;
+    property <int> source: root.reading.source;
+    property <bool> software: root.source >= 5 && root.source <= 20;
+    property <bool> flow: root.source == 4;
+    property <bool> known: root.source >= 0 && root.source <= 20;
+    property <string> value: !root.reading.present ? @tr("No reading") :
+        root.flow ? "\{(Units.flow-shown(Math.round(root.reading.value / 10)) / Units.flow-scale).to-fixed(Units.flow-decimals)} \{Units.flow-unit}" :
+        "\{(Units.temperature(root.reading.value) / 100).to-fixed(2)} \{Units.temperature-unit}";
+    spacing: 6px;
+    if root.known: HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        if root.reviewing: Label { text: @tr("Fan {0}", root.index + 1); font-weight: 600; }
+        Label {
+            text: root.reviewing || root.fan.mode >= 3 || !App.can-edit-setup ?
+                App.setup-sources[root.source] : @tr("Live input");
+        }
+        Label {
+            text: root.value;
+            font-weight: 600;
+            color: root.reading.present ? Theme.text : Theme.warning;
+        }
+        if root.reviewing || !root.reading.present: Label {
+            text: @tr("Fallback power: {} %", (root.fan.fallback / 100).to-fixed(2));
+            color: root.reading.present ? Theme.text : Theme.warning;
+        }
+    }
+    if !root.known: Label {
+        color: Theme.warning;
+        text: @tr("Choose a source before applying changes.");
+    }
+    if root.flow: Label {
+        color: Theme.warning;
+        text: @tr("Check how this firmware interprets flow before relying on it for cooling.");
+    }
+    if root.software: HorizontalLayout {
+        spacing: 10px;
+        Label {
+            horizontal-stretch: 1;
+            text: !App.can-feed-quadro ? @tr("Update the Coldplate service to manage software sensors.") :
+                root.reading.saved == "" ? @tr("No source assigned in Coldplate. Choose one on the Sensors page.") :
+                @tr("Saved source: {}", root.reading.saved);
+        }
+        if App.can-feed-quadro && App.setup-review == "" && !App.saving-setup: Button {
+            text: @tr("Open Software Sensor");
+            clicked => {
+                let slot = root.source - 5;
+                App.other-view = DeviceView.sensors;
+                App.other-device-shown();
+                App.edit-quadro-feed("slot", slot);
+            }
+        }
+    }
+    if root.reading.problem != "": Label { text: root.reading.problem; color: Theme.warning; }
+    if root.software && root.source > 12: Label {
+        text: @tr("Only software sensors 1–8 are confirmed to work with fan curves.");
+        color: Theme.warning;
+    }
+}
+
 component Curve inherits HorizontalLayout {
     in property <FanSetup> setup;
+    property <FanInput> reading: App.fan-inputs[App.other-fan];
     in property <bool> editing;
     in-out property <int> selected;
     property <int> left-edge;
@@ -109,6 +174,20 @@ component Curve inherits HorizontalLayout {
                 line: self.data.line;
                 made-width: self.data.width;
                 made-height: self.data.height;
+            }
+            if root.reading.present && root.reading.source != 4 && root.setup.low < root.setup.high
+                && root.reading.value >= root.setup.low && root.reading.value <= root.setup.high: Rectangle {
+                x: (root.reading.value - root.setup.low) * parent.width / (root.setup.high - root.setup.low) - self.width / 2;
+                width: 2px;
+                background: Theme.text;
+                Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: -3px;
+                    width: 8px;
+                    height: 8px;
+                    background: Theme.text;
+                    border-radius: 4px;
+                }
             }
             for point[i] in root.setup.points: Rectangle {
                 property <bool> chosen: root.editing && root.selected == i;
@@ -287,12 +366,7 @@ component Editor inherits Panel {
             edited(value) => { App.edit-setup(App.other-fan, "power", value); }
         }
     }
-    if (root.mode == 1 || root.mode == 2) && root.fan.source >= 4: Label {
-        color: Theme.warning;
-        text: root.fan.source == 4 ? @tr("Check how this firmware interprets flow before relying on it for cooling.") :
-            root.fan.source > 20 ? @tr("Choose a source before applying changes.") :
-            @tr("Coldplate does not feed this software sensor. Without a reading, the output can use fallback power.");
-    }
+    if App.other-fan < App.fan-inputs.length && App.fan-inputs[App.other-fan].source >= 0: InputStatus { }
     if root.mode == 1: HorizontalLayout {
         spacing: 20px;
         alignment: start;
@@ -416,6 +490,7 @@ export component QuadroSetup inherits VerticalLayout {
     if root.fans && App.fan-setups.length > 0 && root.editing: Editor { setup: root.setup; }
     if root.fans && App.fan-setups.length > 0 && !App.can-edit-setup: Panel {
         title: App.other-fan < App.other-fans.length ? App.other-fans[App.other-fan].name : @tr("Fan {0}", App.other-fan + 1);
+        if App.other-fan < App.fan-inputs.length && App.fan-inputs[App.other-fan].source >= 0: InputStatus { }
         HorizontalLayout {
             spacing: 24px;
             alignment: start;
@@ -449,6 +524,15 @@ export component QuadroSetup inherits VerticalLayout {
         title: root.reviewing ? @tr("Confirm Changes") : @tr("Pending Changes");
         Label { text: App.setup-device; font-weight: 600; }
         Label { text: App.setup-review; }
+        if root.reviewing && root.fans: VerticalLayout {
+            spacing: 8px;
+            for output in App.review-outputs: VerticalLayout {
+                if output < App.fan-inputs.length && App.fan-inputs[output].source >= 0: InputStatus {
+                    index: output;
+                    reviewing: true;
+                }
+            }
+        }
         if App.setup-error != "": Label { color: Theme.warning; text: App.setup-error; }
         if root.reviewing: Confirmation {
             back => { root.approved = ""; }
