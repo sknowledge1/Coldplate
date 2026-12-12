@@ -7416,7 +7416,7 @@ msgid "The OCTO's status report cannot be read"
 msgstr ""
 
 #. a line of the event log; {0} is a number of seconds
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/saves.rs
 msgid "The OCTO's status report still does not show the checksum of the settings saved {0} s ago. They may not survive a power cut."
 msgstr ""
 

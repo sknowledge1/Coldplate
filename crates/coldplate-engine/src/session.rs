@@ -42,6 +42,7 @@ use crate::state::{AlarmsOff, State};
 mod alarms;
 mod asks;
 mod remote;
+mod saves;
 
 pub use asks::{Ask, Asked};
 
@@ -68,7 +69,6 @@ const OFFSET_LIMIT: f64 = 100.0;
 const SCALE_LIMIT: f64 = 10.0;
 const SOFTWARE_SOURCE_FIRST: i32 = 5;
 const NOT_TAKEN_AFTER: u8 = 20;
-const SAVE_SHOWN_WITHIN: Duration = Duration::from_secs(5);
 const FORGET_WITHIN: Duration = Duration::from_secs(5);
 
 pub trait Port {
@@ -91,13 +91,6 @@ pub trait Port {
     }
 }
 
-struct SaveOwed {
-    serial: String,
-    settings: Settings,
-    names: Names,
-    due: Instant,
-}
-
 struct Device {
     info: DeviceInfo,
     settings: Settings,
@@ -105,6 +98,8 @@ struct Device {
     profiles: ProfileStore,
     written: VecDeque<u16>,
     told: Option<Vec<PumpFloor>>,
+    save_at: Option<Instant>,
+    saved: Option<(Instant, u16)>,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -150,9 +145,7 @@ pub struct Session {
     page_values: BTreeMap<u64, Vec<PageValues>>,
     unlisted_old: Vec<String>,
     history: VecDeque<Sample>,
-    save_at: Option<Instant>,
-    saved: Option<(Instant, u16)>,
-    save_owed: Option<SaveOwed>,
+    parked_saves: HashMap<String, saves::Owed>,
     logs: HashMap<String, DataLog>,
     prune_at: u64,
     exported_at: HashMap<String, u64>,
@@ -640,9 +633,7 @@ impl Session {
             folders,
             device: None,
             history: VecDeque::new(),
-            save_at: None,
-            saved: None,
-            save_owed: None,
+            parked_saves: HashMap::new(),
             logs,
             prune_at: 0,
             exported_at: HashMap::new(),
@@ -1960,7 +1951,7 @@ impl Session {
                             Self::look_before_switching(port, false);
                             let switched = Self::load_profile(device, port, *profile);
                             if device.settings != before {
-                                self.save_at = Some(now + SAVE_DELAY);
+                                device.save_at = Some(now + SAVE_DELAY);
                             }
                             if switched.is_ok() {
                                 self.warn_profile_alarms(*profile, &risks);
@@ -2960,9 +2951,9 @@ impl Session {
             }
         }
         self.park_save();
-        let mut written = match self.device.take() {
-            Some(before) if before.info.serial == info.serial => before.written,
-            _ => VecDeque::new(),
+        let (mut written, saved) = match self.device.take() {
+            Some(before) if before.info.serial == info.serial => (before.written, before.saved),
+            _ => (VecDeque::new(), None),
         };
         if let Some(checksum) = restored {
             written.push_back(checksum);
@@ -2984,6 +2975,8 @@ impl Session {
             profiles,
             written,
             told: None,
+            save_at: None,
+            saved,
         });
         self.resume_save();
         self.fresh = true;
@@ -3000,14 +2993,18 @@ impl Session {
         self.device = None;
         self.forget_until = None;
         self.reopen = false;
-        self.saved = None;
         self.sent_software = [false; SoftwareSensor::COUNT];
         self.not_taken = [0; SoftwareSensor::COUNT];
         vec![Event::Device { device: None }]
     }
 
     pub fn refresh(&mut self, port: &mut dyn Port) -> Result<Vec<Event>, DeviceError> {
-        if self.device.is_none() || self.save_at.is_some() || self.listening.pending() {
+        if self
+            .device
+            .as_ref()
+            .is_none_or(|device| device.save_at.is_some())
+            || self.listening.pending()
+        {
             return Ok(Vec::new());
         }
         let read = port
@@ -3322,30 +3319,6 @@ impl Session {
         Ok(events)
     }
 
-    fn watch_save(&mut self, shown: u16, now: Instant) {
-        let Some((at, checksum)) = self.saved else {
-            return;
-        };
-        let replaced = self.device.as_ref().is_none_or(|device| {
-            device.written.back() != Some(&checksum) || device.settings.checksum() != checksum
-        });
-        if shown == checksum || replaced {
-            self.saved = None;
-            return;
-        }
-        if now.saturating_duration_since(at) < SAVE_SHOWN_WITHIN {
-            return;
-        }
-        self.saved = None;
-        // i18n: a line of the event log; {0} is a number of seconds
-        let line = trf(
-            "The OCTO's status report still does not show the checksum of the settings saved {0} s ago. They may not survive a power cut.",
-            &[&SAVE_SHOWN_WITHIN.as_secs()],
-        );
-        self.events
-            .note_as(coldplate_ipc::Category::Warning.name(), &line);
-    }
-
     fn watch_taken(&mut self, status: &Status) {
         for ((count, sent), shown) in self
             .not_taken
@@ -3605,7 +3578,7 @@ impl Session {
             Ok(loaded) => {
                 let mut events = back;
                 events.extend(loaded);
-                self.save_at = Some(now + SAVE_DELAY);
+                device.save_at = Some(now + SAVE_DELAY);
                 self.warn_profile_alarms(profile, &risks);
                 events.extend(self.set_changed_notice(None, now));
                 events
@@ -4059,7 +4032,7 @@ impl Session {
                         let renamed = device.names != before.1;
                         let wrote = device.settings != before.0;
                         if renamed || wrote {
-                            self.save_at = Some(now + SAVE_DELAY);
+                            device.save_at = Some(now + SAVE_DELAY);
                         }
                         if let Some((profile, risks)) = warned.filter(|_| wrote) {
                             self.warn_profile_alarms(profile, &risks);
@@ -4582,7 +4555,7 @@ impl Session {
                 && port.write_names(&names).is_ok()
             {
                 device.names = names;
-                self.save_at = Some(now + SAVE_DELAY);
+                device.save_at = Some(now + SAVE_DELAY);
                 broadcast.push(Event::Names {
                     report: hex::encode(device.names.as_report()),
                 });
@@ -5192,32 +5165,14 @@ impl Session {
         values
     }
 
-    pub fn tick(&mut self, port: Option<&mut dyn Port>, now: Instant) -> Result<(), DeviceError> {
-        if let Err(error) = self.state.save_if_due(now) {
-            eprintln!("cannot keep the state: {error}");
-        }
-        if let (Some(due), Some(port)) = (self.save_at, port)
-            && now >= due
-            && !self.listening.pending()
-            && !self.alarms_pending()
-        {
-            port.save()?;
-            self.save_at = None;
-            self.saved = self
-                .device
-                .as_ref()
-                .and_then(|device| device.written.back())
-                .map(|checksum| (now, *checksum));
-        }
-        Ok(())
-    }
-
     pub fn going_to_sleep(
         &mut self,
         port: Option<&mut dyn Port>,
     ) -> Result<Vec<Event>, DeviceError> {
         self.asleep = true;
-        self.saved = None;
+        if let Some(device) = &mut self.device {
+            device.saved = None;
+        }
         // i18n: a line of the event log
         self.events.note(&tr("The computer is going to sleep."));
         match port {
@@ -5234,19 +5189,6 @@ impl Session {
             "The computer woke up. Output actions that alert wait {0} s.",
             &[&self.config.service.wake_hold],
         ));
-    }
-
-    pub fn save_now(&mut self, port: &mut dyn Port) -> Result<Vec<Event>, DeviceError> {
-        let mut events = Vec::new();
-        if !self.listening.pending() {
-            events = self.alarms_back(port);
-        }
-        self.keep_state();
-        if self.save_at.is_some() && !self.listening.pending() && !self.alarms_pending() {
-            port.save()?;
-            self.save_at = None;
-        }
-        Ok(events)
     }
 
     pub fn keep_state(&mut self) {
@@ -5601,6 +5543,66 @@ mod tests {
             .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
             .unwrap();
         assert_eq!(f.port.log, ["write settings", "save"]);
+    }
+
+    #[test]
+    fn a_pending_save_stays_with_each_octo_across_disconnects() {
+        let mut f = fixture();
+        let mut other = FakePort::new();
+        let second = DeviceInfo {
+            serial: "12345-00099".into(),
+            ..octo()
+        };
+        let later = f.start + Duration::from_secs(1);
+        f.session
+            .handle(set("fan8.power", 500), Some(&mut f.port), f.start);
+        f.session.disconnected();
+        f.session.connected(&mut other, second.clone()).unwrap();
+        f.session
+            .handle(set("fan8.power", 700), Some(&mut other), later);
+        f.session.disconnected();
+
+        f.session.connected(&mut f.port, octo()).unwrap();
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY)
+            .unwrap();
+        assert_eq!(f.port.log, ["write settings", "save"]);
+        f.session.disconnected();
+        f.session.connected(&mut other, second).unwrap();
+        f.session
+            .tick(Some(&mut other), f.start + SAVE_DELAY)
+            .unwrap();
+        assert_eq!(other.log, ["write settings"]);
+        f.session
+            .tick(Some(&mut other), later + SAVE_DELAY)
+            .unwrap();
+        assert_eq!(other.log, ["write settings", "save"]);
+    }
+
+    #[test]
+    fn identical_reports_from_another_octo_do_not_release_a_save() {
+        let mut f = fixture();
+        handle(&mut f, set("fan8.power", 500));
+        f.session.disconnected();
+        let mut other = FakePort::new();
+        other.settings = f.port.settings.clone();
+        other.names = f.port.names.clone();
+        let second = DeviceInfo {
+            serial: "12345-00099".into(),
+            ..octo()
+        };
+        f.session.connected(&mut other, second).unwrap();
+        f.session.save_now(&mut other).unwrap();
+        assert!(other.log.is_empty());
+        f.session.disconnected();
+
+        f.port
+            .names
+            .set(NameSlot::Fan(Fan::from_number(8).unwrap()), "Rear")
+            .unwrap();
+        f.session.connected(&mut f.port, octo()).unwrap();
+        f.session.save_now(&mut f.port).unwrap();
+        assert_eq!(f.port.log, ["write settings"]);
     }
 
     #[test]
@@ -5962,7 +5964,7 @@ mod tests {
         f.port.fail_writes = false;
         f.port.log.clear();
         assert!(f.session.alarm_recovery().is_some());
-        assert!(f.session.save_at.is_none());
+        assert!(f.session.device.as_ref().unwrap().save_at.is_none());
         f
     }
 
@@ -7385,7 +7387,7 @@ mod tests {
         );
         assert_eq!(pump_marks_in(&events).unwrap()[4], Some(true));
 
-        f.session.save_at = None;
+        f.session.device.as_mut().unwrap().save_at = None;
         f.port.names.set(NameSlot::Fan(fan(3)), "Pump 3").unwrap();
         let events = f.session.refresh(&mut f.port).unwrap();
         assert_eq!(pump_marks_in(&events).unwrap()[2], Some(true));
