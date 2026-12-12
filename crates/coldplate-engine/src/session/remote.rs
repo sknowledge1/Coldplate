@@ -4,6 +4,8 @@ use super::Session;
 use crate::web::{ApiWanted, Followed};
 
 impl Session {
+    pub fn set_mark(&mut self, _mark: Option<String>) {}
+
     pub fn home_assistant_wanted(&self) -> ApiWanted {
         ApiWanted::default()
     }
