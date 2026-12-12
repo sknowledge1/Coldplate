@@ -42,7 +42,13 @@ All multi-byte numbers are big-endian. Offsets count from the report ID byte.
 
 ## Status report `0x01`
 
-Interrupt IN, 327 bytes, about once a second, no checksum. **seen**
+Interrupt IN, 327 bytes, no checksum. The mean interval over 300 reports
+was 1.010 s (**seen** on firmware 1021).
+
+Fields can show different stages of a change. A software sensor update
+finished 19 ms before a report. The controller word had changed, yet the
+sensor and fan power still showed their old values. All three agreed in
+the next report (**seen** on software sensor 16 and output 8).
 
 Coldplate reads a longer report alike, as the kernel driver does, and
 refuses a shorter one. While the device is open, it leaves out a report
@@ -61,6 +67,7 @@ restarts.
 | `0x1C` | 4 | seconds run in all (**assumed**: its value, about 52.6 million s, and a rise of 7204 s over 9267 s that held a half-hour power cut), in steps of 1200 s (**seen**: rises by exactly 1200 each time the time since the start passes a multiple of 1200 s) |
 | `0x3D` + 2n | 2 | temperature sensor n (0..3), 0.01 °C; `0x7FFF` = not connected. Signed is **assumed**: no sensor was ever below 0 °C; it rests on the shared encoding of the software sensor slots, which are read signed |
 | `0x45` + 2n | 2 | software sensor n (0..15), same encoding: the value last supplied by the host, whatever its unit |
+| `0x65` + n | 1 | unit of software sensor n (0..15). For sensor 16, `0x74` echoed 3, 5 and 8 and cleared when the value expired (**seen**). All three units gave the same curve output for the same number. Other slots are **assumed**. |
 | `0x75` | 2 | supply voltage, 0.01 V (**seen**: 12.17 V while the fans reported 12.17 V) |
 | `0x77` | 2 | current of all fans, mA (**seen**: the sum of the fans' currents in 87 % of recorded reports, 1 to 4 mA off in the rest) |
 | `0x79` | 2 | electrical power of all fans, 0.01 W (**seen**: the sum of the fans' powers in 86 %, 1 to 4 off in the rest). The maker's product page allows at most 100 W for all fans together and 25 W per fan output; the System and fan pages name these limits |
@@ -288,12 +295,15 @@ LED controllers in the same 70-byte records. Colour lists and limits:
 | adding a limit | halfway between the lowest value and the first limit, the half rounded up (775 gave 388, then 194); the new part gets the first part's colour. Coldplate writes it so | halfway between the lowest value and the first limit, in front of the others, with a red part above it; colours after the last part stay. The bar graph and colour switch were recorded with a red first part, so whether they copy its colour cannot be told |
 | taking a limit away | takes the first limit away | |
 
-Choosing a sound source writes no report. It starts bulk packets `0x0A` of
-51 bytes: selector, 48 bytes, CRC. They come 30.7 a second over 106 s,
-until the controller gets an effect without sound. A sound effect without a source
-sent none. That the sound effects need them is **assumed** from when they
-are sent. What the 48 bytes hold is **open**: the recording VM had no sound
-and every data byte was 0.
+Choosing a sound source starts bulk packets `0x0A` without a settings
+write. Each holds the selector, 48 data bytes and a checksum. The Windows
+software sent about 31 per second during playback. A sound effect without
+a source sent none.
+
+With Sound bars on controllers 1–5 and 7, only bytes 1, 5, 9, 13, 17
+and 25 changed (**seen** with tones in a VM). Bytes 1 and 5 tracked
+left and right volume. Byte 25 tracked combined volume on strip 2.
+Four bytes per controller is **assumed**. Silence gave 48 zeros.
 
 ### Alarms and profile
 
@@ -571,7 +581,7 @@ Stated as each project states it; neither has been checked here yet.
 
 ## Not captured yet
 
-- what the 48 bytes of the sound packet `0x0A` hold
+- the other sound bytes and how each effect uses them
 - the brightness a strip reports with a scale laid over it
 - how the backup file's hash is computed
 - a status report from firmware 1019 or 1020 taken after a save, to show what `0x0F` holds there
