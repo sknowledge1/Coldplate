@@ -37,7 +37,7 @@
 - On real hardware (which device and firmware):
 - Not checked, and why:
 
-<!-- For window changes, upload labelled before and after --demo pictures here. Never show real device data. -->
+<!-- If you include screenshots, use --demo. Never show real device data. -->
 
 ## Anything else a reviewer should know
 

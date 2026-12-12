@@ -214,11 +214,10 @@ tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you chan
   why and what holds after merging. Cover risks, recovery and changed
   writes. Give repeatable steps, hardware results and gaps. Credit each
   contributing AI model or tool once. Skip routine CI output.
-- **Window changes** need labelled before and after `--demo` pictures.
-  Upload them to the description. Commit none.
+- **Screenshots are optional.** Use `--demo` and keep them out of commits.
 - **Update the description** during review and check it against the
   final diff before merging. [CI warns](tools/lint-pr.py) about missing
-  answers and pictures.
+  answers.
 - **Flathub:** a person writes its manifest, its pull request and the
   replies there. Flathub accepts no AI help with them.
 - **Docs:** short sentences; each thing once.
