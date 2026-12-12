@@ -48,7 +48,9 @@ pub enum Request {
     HighFlowSettings {
         serial: String,
         query: u32,
-        edit: Option<highflow::Edit>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        with_names: bool,
+        edit: Option<highflow::Change>,
     },
     ReadQuadroSettings {
         serial: String,
@@ -293,7 +295,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 18;
+pub const PROTOCOL: u32 = 19;
+pub const HIGH_FLOW_NAMES_SINCE: u32 = 19;
 pub const HIGH_FLOW_RGBPX_SINCE: u32 = 18;
 pub const OCTO_SOUND_SINCE: u32 = 17;
 pub const SPEED_SCALES_SINCE: u32 = 16;

@@ -897,6 +897,7 @@ impl Controller {
             window.global::<App>().set_can_edit_flow_display(false);
             window.global::<App>().set_can_edit_flow_alarms(false);
             window.global::<App>().set_can_edit_flow_rgbpx(false);
+            window.global::<App>().set_can_name_flow(false);
         }
         if let Some(message) = self.quadro.disconnected() {
             self.problem(&message);
@@ -1079,6 +1080,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_edit_flow_rgbpx(protocol >= coldplate_ipc::HIGH_FLOW_RGBPX_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_name_flow(protocol >= coldplate_ipc::HIGH_FLOW_NAMES_SINCE);
                     window
                         .global::<Play>()
                         .set_service_version(version.as_str().into());

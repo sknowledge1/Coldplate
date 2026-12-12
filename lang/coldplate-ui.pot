@@ -1297,6 +1297,10 @@ msgstr ""
 msgid "CCD{0} (Tdie)"
 msgstr ""
 
+#: crates/coldplate-ui/src/demo/highflow.rs
+msgid "CPU"
+msgstr ""
+
 #. a sensor of the computer: how busy one core of the processor is; {0} is its number
 #: crates/coldplate-engine/src/host.rs
 msgid "CPU Core #{0}"
@@ -1522,6 +1526,10 @@ msgstr ""
 msgid "Cannot write {0}: {1}"
 msgstr ""
 
+#: crates/coldplate-ui/src/demo/highflow.rs
+msgid "Case"
+msgstr ""
+
 #. the label of the choice among Information, Success, Warning and Error
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Category"
@@ -1727,6 +1735,10 @@ msgstr ""
 msgid "Choose a local temperature in °C that does not depend on Home Assistant or a QUADRO software sensor."
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow/names.rs
+msgid "Choose a name the high flow NEXT can change."
+msgstr ""
+
 #. shown when the window starts without a page to open; the navigation is at the left
 #: crates/coldplate-ui/ui/app.slint
 msgid "Choose a page on the left."
@@ -1767,6 +1779,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Choose another source for software sensor {0} or change the controller. Outputs and fallback power in brackets: {1}. {2}"
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow/names.rs
+msgid "Choose each high flow NEXT name only once."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow.rs
@@ -1898,6 +1914,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Coldplate cannot read the telemetry setting. Sending is off."
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow/names.rs
+msgid "Coldplate cannot restore this name exactly. Leave it unchanged."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -2299,7 +2319,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/host.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
-#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/src/controller/highflow/names.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "Conductivity"
 msgstr ""
@@ -2406,6 +2426,7 @@ msgid "Controller speed"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "Controller {0}"
 msgstr ""
 
@@ -2423,6 +2444,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/demo/highflow.rs
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Coolant"
 msgstr ""
@@ -2433,7 +2455,7 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
-#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "Coolant temperature"
 msgstr ""
 
@@ -2546,12 +2568,12 @@ msgstr ""
 msgid "Could not flush the data logs: {0}"
 msgstr ""
 
-#: crates/coldplate-engine/src/quadro/write.rs
-msgid "Could not keep the original QUADRO data. Nothing was written. {0}"
+#: crates/coldplate-engine/src/highflow.rs
+msgid "Could not keep a copy of the original high flow NEXT data. Nothing was written. {0}"
 msgstr ""
 
-#: crates/coldplate-engine/src/highflow.rs
-msgid "Could not keep the original high flow NEXT settings. Nothing was written. {0}"
+#: crates/coldplate-engine/src/quadro/write.rs
+msgid "Could not keep the original QUADRO data. Nothing was written. {0}"
 msgstr ""
 
 #. {0} is what went wrong
@@ -2924,7 +2946,7 @@ msgid "Display time in s"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
-#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "Dissipated power"
 msgstr ""
 
@@ -3365,7 +3387,7 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
-#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "External temperature"
 msgstr ""
 
@@ -3741,7 +3763,7 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
-#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/src/controller/highflow/names.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "Flow"
@@ -3966,6 +3988,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "GNOME shows no tray icons. Coldplate keeps controlling the fans in the background. The Service page shows whether the service runs, and its Stop button ends it. For a tray icon, install the extension \"AppIndicator and KStatusNotifierItem Support\" from extensions.gnome.org or your distribution's packages, then log out and in again."
+msgstr ""
+
+#: crates/coldplate-ui/src/demo/highflow.rs
+msgid "GPU"
 msgstr ""
 
 #. a value of a graphics card: the temperature or the load of its chip
@@ -5257,6 +5283,10 @@ msgstr ""
 msgid "Looks the input up in a table of points. Between points it reads off a straight line, or, set to steps, keeps the output of the point below."
 msgstr ""
 
+#: crates/coldplate-ui/src/demo/highflow.rs
+msgid "Loop inlet"
+msgstr ""
+
 #. a line of the event log; {n} is a number of seconds, {0} says why the device is gone, as after "Lost the OCTO:"
 #: crates/coldplate-engine/src/server.rs
 msgid "Lost the OCTO {n} second ago: {0}"
@@ -5311,6 +5341,10 @@ msgstr ""
 #. {0} is the firmware version a backup file was made on, {1} the one the connected device runs
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Made on firmware {0}; this OCTO runs {1}."
+msgstr ""
+
+#: crates/coldplate-ui/src/demo/highflow.rs
+msgid "Main loop"
 msgstr ""
 
 #: crates/coldplate-engine/src/host.rs
@@ -5494,12 +5528,20 @@ msgstr ""
 msgid "Message that stays"
 msgstr ""
 
+#: crates/coldplate-ui/src/demo/highflow.rs
+msgid "Meter"
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Meter Display"
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Meter Lighting"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Meter Names"
 msgstr ""
 
 #. the name of the audio analysis's filter over the middle bands
@@ -5699,6 +5741,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Names read back. Save sent."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Names read back. Save sent. Check the labels on the meter."
 msgstr ""
 
 #. a screen reader's name for the strip at the left edge that shows or hides the navigation
@@ -7149,6 +7195,10 @@ msgstr ""
 msgid "RGBpx strip"
 msgstr ""
 
+#: crates/coldplate-ui/src/demo/highflow.rs
+msgid "Radiator"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Rain"
 msgstr ""
@@ -7443,6 +7493,10 @@ msgstr ""
 msgid "Reported"
 msgstr ""
 
+#: crates/coldplate-ui/src/demo/highflow.rs
+msgid "Reservoir"
+msgstr ""
+
 #: crates/coldplate-ui/src/demo.rs
 msgid "Reservoir Filled"
 msgstr ""
@@ -7607,6 +7661,10 @@ msgstr ""
 #. how much a rate limit block's output may rise each second
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Rise per second"
+msgstr ""
+
+#: crates/coldplate-ui/src/demo/highflow.rs
+msgid "Room"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
@@ -8259,7 +8317,7 @@ msgstr ""
 #. where a value is used, in a line of the event log; {0} is a number
 #: crates/coldplate-engine/src/readings.rs
 #: crates/coldplate-engine/src/session.rs
-#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/src/controller/highflow/names.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Software sensor {0}"
 msgstr ""
@@ -9324,6 +9382,7 @@ msgid "The desktop took the hotkeys: {0}"
 msgstr ""
 
 #. printed by coldplatectl
+#: crates/coldplate-ipc/src/highflow/names.rs
 #: crates/coldplate-ipc/src/quadro.rs
 #: crates/coldplatectl/src/highflow.rs
 #: crates/coldplatectl/src/main.rs
@@ -9666,6 +9725,10 @@ msgstr ""
 msgid "The meter sends a flow sensor signal."
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "The meter stores these names. Naming a software sensor does not send a reading."
+msgstr ""
+
 #. coldplatectl quadro set; follows "Warning: fan … still runs at … %"; aquabus is the name of a connection between devices
 #: crates/coldplatectl/src/quadro.rs
 msgid "The minimum or maximum power may hold it there, start boost may keep a fan without a speed signal at 100 %, an aquaero connected by aquabus may be in control, or another fan program may have set it back."
@@ -9927,6 +9990,7 @@ msgid "The service sent an invalid QUADRO names report."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs
+#: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "The service sent names this version does not understand."
 msgstr ""
 
@@ -10873,6 +10937,10 @@ msgstr ""
 msgid "Torque"
 msgstr ""
 
+#: crates/coldplate-ui/src/demo/highflow.rs
+msgid "Total"
+msgstr ""
+
 #. a folder of values: the working memory alone
 #: crates/coldplate-engine/src/host.rs
 msgid "Total Memory"
@@ -11029,7 +11097,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
-#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "Unknown value {0}"
 msgstr ""
 
@@ -11096,6 +11164,11 @@ msgstr ""
 msgid "Update the Coldplate service to check readings and change alarms on this high flow NEXT."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow.rs
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Update the Coldplate service to edit names on this high flow NEXT."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Update the Coldplate service to edit settings."
 msgstr ""
@@ -11132,7 +11205,7 @@ msgid "Upper limit"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, and RGBpx for lighting."
+msgid "Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, RGBpx for lighting and Names for channel labels."
 msgstr ""
 
 #. a button: use on this computer the settings last used on another one
@@ -11304,6 +11377,7 @@ msgid "Voltage #{0}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
+#: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "Volume"
 msgstr ""
 
@@ -11429,6 +11503,7 @@ msgstr ""
 #. a coolant; "DP Ultra" is the name of another one
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/src/demo/highflow.rs
 #: crates/coldplate-ui/ui/sensors-page.slint
 #: crates/coldplatectl/src/quadro.rs
 msgid "Water"
@@ -11448,7 +11523,7 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
-#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "Water quality"
 msgstr ""
 
@@ -12734,6 +12809,10 @@ msgstr ""
 msgid "{0}  {1} → {2}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/names.rs
+msgid "{0}  “{1}” → “{2}”"
+msgstr ""
+
 #. the window's zoom level; {0} is a number
 #: crates/coldplate-ui/src/controller/keys.rs
 msgid "{0} %"
@@ -13048,6 +13127,7 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "{0} · {1}"
 msgstr ""
 

@@ -287,7 +287,7 @@ enum StartPage {
     System,
     #[value(help = "The navigation in sort mode, as \"Edit menu order\" leaves it")]
     MenuOrder,
-    #[value(help = "Edit the channel names of a QUADRO selected by --other")]
+    #[value(help = "Edit the channel names of a high flow NEXT or QUADRO selected by --other")]
     Names,
     #[value(help = "Set the display of a high flow NEXT selected by --other")]
     Display,

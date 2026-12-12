@@ -450,6 +450,7 @@ export struct MeterAlarm {
 }
 
 export struct FlowSetup {
+    names: [ChannelName],
     light-index: int,
     lights: [QuadroLight],
     brightness: int,
@@ -493,6 +494,7 @@ export global App {
     in property <bool> can-edit-flow-display;
     in property <bool> can-edit-flow-alarms;
     in property <bool> can-edit-flow-rgbpx;
+    in property <bool> can-name-flow;
     in property <FlowSetup> flow-setup;
     callback read-flow();
     callback edit-flow(key: string, raw: string);
