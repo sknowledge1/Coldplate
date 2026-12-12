@@ -46,8 +46,10 @@ mod assistant;
 mod recovery;
 mod remote;
 mod saves;
+mod scheduling;
 
 pub use asks::{Ask, Asked};
+use scheduling::Chosen;
 
 pub const EXPORT_THREAD: &str = "coldplate-export";
 pub const LOG_READ_THREAD: &str = "coldplate-log-read";
@@ -193,14 +195,6 @@ pub struct Session {
     home_assistant_seen: crate::web::Followed,
     home_assistant_told: Option<Event>,
     assistant: assistant::Assistant,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Chosen {
-    Hand,
-    Again,
-    Rule,
-    Start,
 }
 
 pub fn upper_first(text: &str) -> String {
@@ -1896,191 +1890,6 @@ impl Session {
         }
     }
 
-    pub fn press_hotkey(
-        &mut self,
-        hotkey: &str,
-        port: Option<&mut dyn Port>,
-        now: Instant,
-    ) -> Result<Vec<Event>, String> {
-        let ids = crate::hotkeys::ids(&self.config.play.hotkeys);
-        let position = ids
-            .iter()
-            .position(|id| id == hotkey)
-            .or_else(|| {
-                self.config
-                    .play
-                    .hotkeys
-                    .iter()
-                    .position(|known| known.name == hotkey)
-            })
-            .ok_or_else(|| trf("There is no hotkey {0}.", &[&in_quotes(hotkey)]))?;
-        if !self.running().hotkeys {
-            return Err(tr("The hotkeys are switched off."));
-        }
-        let pressed = self.config.play.hotkeys[position].clone();
-        self.events
-            // i18n: a line of the event log; {0} is the name of the hotkey
-            .note(&trf("Hotkey {0} was pressed", &[&in_quotes(&pressed.name)]));
-        Ok(self.do_deeds(&pressed.actions, &pressed.name, false, port, now))
-    }
-
-    fn do_deeds(
-        &mut self,
-        deeds: &[Deed],
-        whose: &str,
-        global: bool,
-        mut port: Option<&mut dyn Port>,
-        now: Instant,
-    ) -> Vec<Event> {
-        let mut events = Vec::new();
-        for deed in deeds {
-            let done = match deed {
-                Deed::GlobalProfile { profile } => self
-                    .switch_global(*profile, Chosen::Hand, lend(&mut port), now)
-                    .map(|changed| events.extend(changed)),
-                Deed::DeviceProfile { profile, serial } => {
-                    let ready = self.ready_for_profile()
-                        && self.device.as_ref().is_some_and(|device| {
-                            serial.is_empty() || *serial == device.info.serial
-                        });
-                    if let Some(port) = lend(&mut port).filter(|_| ready) {
-                        if !global {
-                            self.cancel_device_profile();
-                        }
-                        self.apply_device_profile(*profile, port, now)
-                            .map(|changed| events.extend(changed))
-                    } else if global && !self.state.holds_settings() {
-                        if self.pending_profiles.insert(serial.clone()) {
-                            // i18n: {0} is the global profile number
-                            self.events.note(&trf(
-                                "Global profile {0} is waiting for its OCTO before loading a device profile.",
-                                &[&self.active_profile],
-                            ));
-                        }
-                        Ok(())
-                    } else {
-                        Err(tr("Device profile skipped. The OCTO is not ready."))
-                    }
-                }
-                Deed::Press { input, control } => self.press_control(input, control, now),
-                Deed::DesktopPage { page } => {
-                    events.push(Event::ShowPage {
-                        page: page.clone(),
-                        desktop: true,
-                    });
-                    Ok(())
-                }
-                Deed::ShowPage { page } => {
-                    events.push(Event::ShowPage {
-                        page: page.clone(),
-                        desktop: false,
-                    });
-                    Ok(())
-                }
-            };
-            if let Err(message) = done {
-                self.events
-                    // i18n: {0} is the name of a thing, {1} what is wrong with it
-                    .note(&trf("{0}: {1}", &[&in_quotes(whose), &message]));
-            }
-        }
-        events
-    }
-
-    fn ready_for_profile(&self) -> bool {
-        self.restart_pending.is_some_and(guard::Held::settled)
-            && !self.reopen
-            && !self.listening.pending()
-            && self.changed_notice().is_none()
-            && !self.alarms_pending()
-            && self.device.as_ref().is_some_and(|device| !device.save_held)
-    }
-
-    fn cancel_device_profile(&mut self) {
-        if let Some(device) = &self.device {
-            self.pending_profiles.remove(&device.info.serial);
-            self.pending_profiles.remove("");
-        }
-    }
-
-    fn pending_device_profiles(&mut self, port: &mut dyn Port, now: Instant) -> Vec<Event> {
-        if self.pending_profiles.is_empty() || !self.ready_for_profile() {
-            return Vec::new();
-        }
-        let profiles = &self.config.play.profiles;
-        let Some(device) = &self.device else {
-            return Vec::new();
-        };
-        if !profiles.has(self.active_profile) {
-            return Vec::new();
-        }
-        let specific = self.pending_profiles.remove(&device.info.serial);
-        let any = self.pending_profiles.remove("");
-        if !specific && !any {
-            return Vec::new();
-        }
-        let active = &profiles.profiles[usize::from(self.active_profile) - 1];
-        let wanted: Vec<u8> = active
-            .actions
-            .iter()
-            .filter_map(|deed| match deed {
-                Deed::DeviceProfile { profile, serial }
-                    if (any && serial.is_empty())
-                        || (specific && *serial == device.info.serial) =>
-                {
-                    Some(*profile)
-                }
-                _ => None,
-            })
-            .collect();
-        let mut events = Vec::new();
-        for profile in wanted {
-            match self.apply_device_profile(profile, port, now) {
-                Ok(changed) => {
-                    events.extend(changed);
-                    self.events
-                        // i18n: {0} is the device profile number
-                        .note(&trf("The OCTO is on profile {0}.", &[&profile]));
-                }
-                Err(message) => {
-                    // i18n: {0} is the device profile number, {1} is the error
-                    self.events.note(&trf(
-                        "Could not confirm profile {0} on the OCTO. Check the device before loading it again. {1}",
-                        &[&profile, &message],
-                    ));
-                    break;
-                }
-            }
-        }
-        events
-    }
-
-    fn apply_device_profile(
-        &mut self,
-        profile: u8,
-        port: &mut dyn Port,
-        now: Instant,
-    ) -> Result<Vec<Event>, String> {
-        let Some(device) = self.device.as_mut() else {
-            return Err(tr("No OCTO is connected."));
-        };
-        if device.settings.get(Setting::ActiveProfile) == i32::from(profile) {
-            return Ok(Vec::new());
-        }
-        let next = Self::stored_profile(device, profile)?;
-        let risks = alarms_raised_at_once(&device.settings, &next, self.reading.0.as_ref());
-        self.remote_settings(Some(&next), None)?;
-        let device = self
-            .device
-            .as_mut()
-            .ok_or_else(|| tr("No OCTO is connected."))?;
-        Self::look_before_switching(port, false);
-        let events = Self::write_settings(device, port, next)?;
-        device.save_at = Some(now + SAVE_DELAY);
-        self.warn_profile_alarms(profile, &risks);
-        Ok(events)
-    }
-
     fn set_service(&mut self, mut settings: ServiceSettings) -> Outcome {
         if !i18n::languages()
             .iter()
@@ -2311,60 +2120,6 @@ impl Session {
             }
             Err(message) => Outcome::failed(message),
         }
-    }
-
-    fn switch_global(
-        &mut self,
-        profile: u8,
-        chosen: Chosen,
-        port: Option<&mut dyn Port>,
-        now: Instant,
-    ) -> Result<Vec<Event>, String> {
-        if !self.running().profiles {
-            return Err(tr("The global profiles are switched off."));
-        }
-        let profiles = &self.config.play.profiles;
-        if !profiles.has(profile) {
-            return Err(trf("There is no global profile {0}.", &[&profile]));
-        }
-        let by_hand = matches!(chosen, Chosen::Hand | Chosen::Again);
-        if by_hand && profiles.automatic {
-            return Err(tr(
-                "The rules choose the global profile while they switch profiles.",
-            ));
-        }
-        let loaded = profiles.profiles[usize::from(profile) - 1].clone();
-        self.start_profile = None;
-        if by_hand && self.state.stored.profile != profile {
-            self.state.stored.profile = profile;
-            self.state.touch(now);
-        }
-        if self.active_profile == profile && chosen != Chosen::Again {
-            return Ok(Vec::new());
-        }
-        let line = match chosen {
-            Chosen::Again if self.active_profile == profile => {
-                // i18n: a line of the event log; {0} is the number of the global profile, loaded once more with "Load It Again"
-                trf("Global profile {0} was loaded again", &[&profile])
-            }
-            Chosen::Hand | Chosen::Again => {
-                // i18n: a line of the event log; {0} is the number of the global profile, chosen in the window, the tray, by a hotkey, an output action or the command line
-                trf("Global profile {0} is active, chosen by hand", &[&profile])
-            }
-            // i18n: a line of the event log; {0} is the number of the global profile that the rules switched to
-            Chosen::Rule => trf(
-                "Global profile {0} is active, chosen by the rules",
-                &[&profile],
-            ),
-            // i18n: a line of the event log; {0} is the number of the global profile loaded when the service starts
-            Chosen::Start => trf("Global profile {0} is active from the start", &[&profile]),
-        };
-        self.events.note(&line);
-        self.active_profile = profile;
-        self.pending_profiles.clear();
-        let mut events = vec![self.global_profiles_event()];
-        events.extend(self.do_deeds(&loaded.actions, &loaded.name, true, port, now));
-        Ok(events)
     }
 
     fn note_unread(&mut self, index: usize, id: &str) {
