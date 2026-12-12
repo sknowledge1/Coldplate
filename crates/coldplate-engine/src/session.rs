@@ -20,10 +20,10 @@ use coldplate_ipc::{
     ServiceSettings, Unit, VirtualSensor, hex, i18n,
 };
 use coldplate_proto::octo::{
-    AlarmRisk, CurvePoint, FIRST_STRIP_CHANNEL, Fan, MAX_NAME_LEN, NameSlot, Names,
-    OVERRIDE_CHANNELS, Override, SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET,
-    STATUS_REPORT_ID, STATUS_REPORT_LEN, STRIP_COUNT, Setting, Settings, SoftwareSensor,
-    SoftwareSensorValue, Status, Temperature, TemperatureSensor, alarms_raised_at_once,
+    CurvePoint, FIRST_STRIP_CHANNEL, Fan, MAX_NAME_LEN, NameSlot, Names, OVERRIDE_CHANNELS,
+    Override, SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET, STATUS_REPORT_ID,
+    STATUS_REPORT_LEN, STRIP_COUNT, Setting, Settings, SoftwareSensor, SoftwareSensorValue, Status,
+    Temperature,
 };
 use coldplate_proto::versions::{self, Listening, Look, NotRunning, OCTO_OVERRIDE_FROM};
 
@@ -37,7 +37,7 @@ use crate::logread::{LogReads, Read};
 use crate::mqtt::{Datum, json_payload};
 use crate::play::Runtime;
 use crate::profiles::{self, PROFILE_COUNT, ProfileStore};
-use crate::state::{AlarmsOff, State};
+use crate::state::State;
 
 mod alarms;
 mod apply;
@@ -46,8 +46,11 @@ mod assistant;
 mod recovery;
 mod remote;
 mod saves;
+mod scheduling;
+mod writes;
 
 pub use asks::{Ask, Asked};
+use scheduling::Chosen;
 
 pub const EXPORT_THREAD: &str = "coldplate-export";
 pub const LOG_READ_THREAD: &str = "coldplate-log-read";
@@ -70,7 +73,6 @@ const REFRESH_TRIES: u8 = 3;
 const VIRTUAL_LIMIT: f64 = 9.0e15;
 const SOFTWARE_SOURCE_FIRST: i32 = 5;
 const NOT_TAKEN_AFTER: u8 = 20;
-const FORGET_WITHIN: Duration = Duration::from_secs(5);
 
 pub trait Port {
     fn read_settings(&mut self) -> Result<Settings, DeviceError>;
@@ -195,14 +197,6 @@ pub struct Session {
     assistant: assistant::Assistant,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Chosen {
-    Hand,
-    Again,
-    Rule,
-    Start,
-}
-
 pub fn upper_first(text: &str) -> String {
     let mut chars = text.chars();
     chars.next().map_or_else(String::new, |first| {
@@ -256,31 +250,6 @@ fn global_profile_sensor() -> HostSensorInfo {
 
 const GLOBAL_PROFILE: &str = "coldplate/global-profile";
 
-fn alarm_switch(alarm: u32) -> Option<Setting> {
-    let index = usize::try_from(alarm).ok()?;
-    match index {
-        0..=7 => Fan::from_number(index + 1).map(Setting::FanSpeedAlarm),
-        8..=11 => TemperatureSensor::from_number(index - 7).map(Setting::TemperatureAlarm),
-        12 => Some(Setting::FlowAlarm),
-        _ => None,
-    }
-}
-
-fn alarm_switches(alarms: u16) -> impl Iterator<Item = Setting> {
-    (0..16)
-        .filter(move |alarm| alarms & (1 << alarm) != 0)
-        .filter_map(alarm_switch)
-}
-
-fn alarms_switched_on(settings: &Settings, alarms: u16) -> Result<Settings, DeviceError> {
-    let mut back = settings.clone();
-    for setting in alarm_switches(alarms) {
-        back.set(setting, 1)
-            .map_err(|error| DeviceError::Io(io::Error::other(error.to_string())))?;
-    }
-    Ok(back)
-}
-
 fn fan_settings(fan: Fan) -> impl Iterator<Item = Setting> {
     let each: [fn(Fan) -> Setting; 16] = [
         Setting::HoldMinimumPower,
@@ -308,12 +277,6 @@ fn fan_settings(fan: Fan) -> impl Iterator<Item = Setting> {
                 Setting::CurvePower(fan, point),
             ]
         }))
-}
-
-fn switched_alarms(settings: &Settings) -> u16 {
-    (0..16u32)
-        .filter(|&alarm| alarm_switch(alarm).is_some_and(|setting| settings.get(setting) != 0))
-        .fold(0, |all, alarm| all | 1 << alarm)
 }
 
 fn service_sensors() -> Vec<HostSensorInfo> {
@@ -1896,191 +1859,6 @@ impl Session {
         }
     }
 
-    pub fn press_hotkey(
-        &mut self,
-        hotkey: &str,
-        port: Option<&mut dyn Port>,
-        now: Instant,
-    ) -> Result<Vec<Event>, String> {
-        let ids = crate::hotkeys::ids(&self.config.play.hotkeys);
-        let position = ids
-            .iter()
-            .position(|id| id == hotkey)
-            .or_else(|| {
-                self.config
-                    .play
-                    .hotkeys
-                    .iter()
-                    .position(|known| known.name == hotkey)
-            })
-            .ok_or_else(|| trf("There is no hotkey {0}.", &[&in_quotes(hotkey)]))?;
-        if !self.running().hotkeys {
-            return Err(tr("The hotkeys are switched off."));
-        }
-        let pressed = self.config.play.hotkeys[position].clone();
-        self.events
-            // i18n: a line of the event log; {0} is the name of the hotkey
-            .note(&trf("Hotkey {0} was pressed", &[&in_quotes(&pressed.name)]));
-        Ok(self.do_deeds(&pressed.actions, &pressed.name, false, port, now))
-    }
-
-    fn do_deeds(
-        &mut self,
-        deeds: &[Deed],
-        whose: &str,
-        global: bool,
-        mut port: Option<&mut dyn Port>,
-        now: Instant,
-    ) -> Vec<Event> {
-        let mut events = Vec::new();
-        for deed in deeds {
-            let done = match deed {
-                Deed::GlobalProfile { profile } => self
-                    .switch_global(*profile, Chosen::Hand, lend(&mut port), now)
-                    .map(|changed| events.extend(changed)),
-                Deed::DeviceProfile { profile, serial } => {
-                    let ready = self.ready_for_profile()
-                        && self.device.as_ref().is_some_and(|device| {
-                            serial.is_empty() || *serial == device.info.serial
-                        });
-                    if let Some(port) = lend(&mut port).filter(|_| ready) {
-                        if !global {
-                            self.cancel_device_profile();
-                        }
-                        self.apply_device_profile(*profile, port, now)
-                            .map(|changed| events.extend(changed))
-                    } else if global && !self.state.holds_settings() {
-                        if self.pending_profiles.insert(serial.clone()) {
-                            // i18n: {0} is the global profile number
-                            self.events.note(&trf(
-                                "Global profile {0} is waiting for its OCTO before loading a device profile.",
-                                &[&self.active_profile],
-                            ));
-                        }
-                        Ok(())
-                    } else {
-                        Err(tr("Device profile skipped. The OCTO is not ready."))
-                    }
-                }
-                Deed::Press { input, control } => self.press_control(input, control, now),
-                Deed::DesktopPage { page } => {
-                    events.push(Event::ShowPage {
-                        page: page.clone(),
-                        desktop: true,
-                    });
-                    Ok(())
-                }
-                Deed::ShowPage { page } => {
-                    events.push(Event::ShowPage {
-                        page: page.clone(),
-                        desktop: false,
-                    });
-                    Ok(())
-                }
-            };
-            if let Err(message) = done {
-                self.events
-                    // i18n: {0} is the name of a thing, {1} what is wrong with it
-                    .note(&trf("{0}: {1}", &[&in_quotes(whose), &message]));
-            }
-        }
-        events
-    }
-
-    fn ready_for_profile(&self) -> bool {
-        self.restart_pending.is_some_and(guard::Held::settled)
-            && !self.reopen
-            && !self.listening.pending()
-            && self.changed_notice().is_none()
-            && !self.alarms_pending()
-            && self.device.as_ref().is_some_and(|device| !device.save_held)
-    }
-
-    fn cancel_device_profile(&mut self) {
-        if let Some(device) = &self.device {
-            self.pending_profiles.remove(&device.info.serial);
-            self.pending_profiles.remove("");
-        }
-    }
-
-    fn pending_device_profiles(&mut self, port: &mut dyn Port, now: Instant) -> Vec<Event> {
-        if self.pending_profiles.is_empty() || !self.ready_for_profile() {
-            return Vec::new();
-        }
-        let profiles = &self.config.play.profiles;
-        let Some(device) = &self.device else {
-            return Vec::new();
-        };
-        if !profiles.has(self.active_profile) {
-            return Vec::new();
-        }
-        let specific = self.pending_profiles.remove(&device.info.serial);
-        let any = self.pending_profiles.remove("");
-        if !specific && !any {
-            return Vec::new();
-        }
-        let active = &profiles.profiles[usize::from(self.active_profile) - 1];
-        let wanted: Vec<u8> = active
-            .actions
-            .iter()
-            .filter_map(|deed| match deed {
-                Deed::DeviceProfile { profile, serial }
-                    if (any && serial.is_empty())
-                        || (specific && *serial == device.info.serial) =>
-                {
-                    Some(*profile)
-                }
-                _ => None,
-            })
-            .collect();
-        let mut events = Vec::new();
-        for profile in wanted {
-            match self.apply_device_profile(profile, port, now) {
-                Ok(changed) => {
-                    events.extend(changed);
-                    self.events
-                        // i18n: {0} is the device profile number
-                        .note(&trf("The OCTO is on profile {0}.", &[&profile]));
-                }
-                Err(message) => {
-                    // i18n: {0} is the device profile number, {1} is the error
-                    self.events.note(&trf(
-                        "Could not confirm profile {0} on the OCTO. Check the device before loading it again. {1}",
-                        &[&profile, &message],
-                    ));
-                    break;
-                }
-            }
-        }
-        events
-    }
-
-    fn apply_device_profile(
-        &mut self,
-        profile: u8,
-        port: &mut dyn Port,
-        now: Instant,
-    ) -> Result<Vec<Event>, String> {
-        let Some(device) = self.device.as_mut() else {
-            return Err(tr("No OCTO is connected."));
-        };
-        if device.settings.get(Setting::ActiveProfile) == i32::from(profile) {
-            return Ok(Vec::new());
-        }
-        let next = Self::stored_profile(device, profile)?;
-        let risks = alarms_raised_at_once(&device.settings, &next, self.reading.0.as_ref());
-        self.remote_settings(Some(&next), None)?;
-        let device = self
-            .device
-            .as_mut()
-            .ok_or_else(|| tr("No OCTO is connected."))?;
-        Self::look_before_switching(port, false);
-        let events = Self::write_settings(device, port, next)?;
-        device.save_at = Some(now + SAVE_DELAY);
-        self.warn_profile_alarms(profile, &risks);
-        Ok(events)
-    }
-
     fn set_service(&mut self, mut settings: ServiceSettings) -> Outcome {
         if !i18n::languages()
             .iter()
@@ -2311,60 +2089,6 @@ impl Session {
             }
             Err(message) => Outcome::failed(message),
         }
-    }
-
-    fn switch_global(
-        &mut self,
-        profile: u8,
-        chosen: Chosen,
-        port: Option<&mut dyn Port>,
-        now: Instant,
-    ) -> Result<Vec<Event>, String> {
-        if !self.running().profiles {
-            return Err(tr("The global profiles are switched off."));
-        }
-        let profiles = &self.config.play.profiles;
-        if !profiles.has(profile) {
-            return Err(trf("There is no global profile {0}.", &[&profile]));
-        }
-        let by_hand = matches!(chosen, Chosen::Hand | Chosen::Again);
-        if by_hand && profiles.automatic {
-            return Err(tr(
-                "The rules choose the global profile while they switch profiles.",
-            ));
-        }
-        let loaded = profiles.profiles[usize::from(profile) - 1].clone();
-        self.start_profile = None;
-        if by_hand && self.state.stored.profile != profile {
-            self.state.stored.profile = profile;
-            self.state.touch(now);
-        }
-        if self.active_profile == profile && chosen != Chosen::Again {
-            return Ok(Vec::new());
-        }
-        let line = match chosen {
-            Chosen::Again if self.active_profile == profile => {
-                // i18n: a line of the event log; {0} is the number of the global profile, loaded once more with "Load It Again"
-                trf("Global profile {0} was loaded again", &[&profile])
-            }
-            Chosen::Hand | Chosen::Again => {
-                // i18n: a line of the event log; {0} is the number of the global profile, chosen in the window, the tray, by a hotkey, an output action or the command line
-                trf("Global profile {0} is active, chosen by hand", &[&profile])
-            }
-            // i18n: a line of the event log; {0} is the number of the global profile that the rules switched to
-            Chosen::Rule => trf(
-                "Global profile {0} is active, chosen by the rules",
-                &[&profile],
-            ),
-            // i18n: a line of the event log; {0} is the number of the global profile loaded when the service starts
-            Chosen::Start => trf("Global profile {0} is active from the start", &[&profile]),
-        };
-        self.events.note(&line);
-        self.active_profile = profile;
-        self.pending_profiles.clear();
-        let mut events = vec![self.global_profiles_event()];
-        events.extend(self.do_deeds(&loaded.actions, &loaded.name, true, port, now));
-        Ok(events)
     }
 
     fn note_unread(&mut self, index: usize, id: &str) {
@@ -4230,296 +3954,6 @@ impl Session {
         }
     }
 
-    fn checked_write(
-        &mut self,
-        port: &mut dyn Port,
-        settings: Settings,
-    ) -> Result<Vec<Event>, String> {
-        self.remote_settings(Some(&settings), None)?;
-        let device = self
-            .device
-            .as_mut()
-            .ok_or_else(|| tr("No OCTO is connected."))?;
-        Self::write_settings(device, port, settings)
-    }
-
-    fn handle_device_request(
-        &mut self,
-        request: Request,
-        port: &mut dyn Port,
-    ) -> Result<Vec<Event>, String> {
-        let device = self
-            .device
-            .as_ref()
-            .ok_or_else(|| tr("No OCTO is connected."))?;
-        match request {
-            Request::SetSettings { changes } => {
-                let mut settings = device.settings.clone();
-                for change in &changes {
-                    let setting: Setting = change.name.parse().map_err(
-                        |error: coldplate_proto::octo::ParseSettingError| error.to_string(),
-                    )?;
-                    settings
-                        .set(setting, change.value)
-                        .map_err(|error| error.to_string())?;
-                }
-                self.checked_write(port, settings)
-            }
-            Request::WriteSettings { report } => {
-                let settings = Self::checked_settings(device, &report)?;
-                self.checked_write(port, settings)
-            }
-            Request::SaveProfile { profile } => {
-                self.remote_settings(None, None)?;
-                Self::check_profile(profile)?;
-                device
-                    .profiles
-                    .save(
-                        profile,
-                        Self::as_profile(&device.settings, profile).as_report(),
-                    )
-                    .map_err(|error| trf("Cannot save the profile: {0}", &[&error]))?;
-                Ok(vec![Self::profiles_event(device)])
-            }
-            Request::SwitchProfile { profile, .. } => {
-                Self::check_profile(profile)?;
-                if device.settings.get(Setting::ActiveProfile) == i32::from(profile) {
-                    return Ok(Self::settings_events(device));
-                }
-                self.checked_write(port, Self::stored_profile(device, profile)?)
-            }
-            _ => Err("That is not something a device is asked.".to_string()),
-        }
-    }
-
-    fn look_before_switching(port: &mut dyn Port, names: bool) {
-        // Recorded: the Windows software asks these before a switch; the answers are not used.
-        if let Err(error) = port.query() {
-            eprintln!("the device query before a profile switch failed: {error}");
-        }
-        if names && let Err(error) = port.read_names() {
-            eprintln!("reading the names before a profile switch failed: {error}");
-        }
-    }
-
-    fn load_profile(
-        device: &mut Device,
-        port: &mut dyn Port,
-        profile: u8,
-    ) -> Result<Vec<Event>, String> {
-        let settings = Self::stored_profile(device, profile)?;
-        Self::write_settings(device, port, settings)
-    }
-
-    fn profile_alarms(device: &Device, profile: u8, status: Option<&Status>) -> Vec<AlarmRisk> {
-        Self::stored_profile(device, profile).map_or_else(
-            |_| Vec::new(),
-            |stored| alarms_raised_at_once(&device.settings, &stored, status),
-        )
-    }
-
-    fn warn_profile_alarms(&mut self, profile: u8, risks: &[AlarmRisk]) {
-        if risks.is_empty() {
-            return;
-        }
-        let said: Vec<String> = risks.iter().map(ToString::to_string).collect();
-        // i18n: a line of the event log and a notification; {0} is the number of a device profile, {1} whole sentences on the alarms
-        let line = trf(
-            "Profile {0} was written to the OCTO and acts on its signal output at once. {1}",
-            &[&profile, &said.join(" ")],
-        );
-        self.events
-            .note_as(coldplate_ipc::Category::Warning.name(), &line);
-        self.doer.notify(&Note {
-            source: "profile-alarms",
-            // i18n: the title of a notification
-            title: &tr("A profile acts on the signal output"),
-            text: &line,
-            category: coldplate_ipc::Category::Warning,
-            marked: false,
-            shown: Shown::Stays,
-        });
-    }
-
-    fn alarm_name(names: &Names, alarm: u32) -> String {
-        let slot = match alarm_switch(alarm) {
-            Some(Setting::FanSpeedAlarm(fan)) => NameSlot::Fan(fan),
-            Some(Setting::TemperatureAlarm(sensor)) => NameSlot::TemperatureSensor(sensor),
-            _ => NameSlot::Flow,
-        };
-        let name = names.get(slot);
-        if name.trim().is_empty() {
-            slot.to_string()
-        } else {
-            name
-        }
-    }
-
-    fn alarm_left_off(&mut self, name: &str, error: &str) {
-        // i18n: a line of the event log and a notification; {0} is the name of a sensor, the flow or a fan output, {1} says what went wrong
-        let line = trf(
-            "Coldplate could not confirm that the alarm for {0} is back on. Open Coldplate to review it. {1}",
-            &[&in_quotes(name), &error],
-        );
-        self.events
-            .note_as(coldplate_ipc::Category::Warning.name(), &line);
-        self.doer.notify(&Note {
-            source: "alarm-left-off",
-            // i18n: the title of a notification
-            title: &tr("An alarm needs attention"),
-            text: &line,
-            category: coldplate_ipc::Category::Warning,
-            marked: false,
-            shown: Shown::Stays,
-        });
-    }
-
-    fn forget_risks(
-        &self,
-        device: &Device,
-        off: &Settings,
-        status: &Status,
-        alarm: u32,
-    ) -> Vec<String> {
-        let mut risks = Vec::new();
-        if let Some(Setting::FanSpeedAlarm(fan)) = alarm_switch(alarm) {
-            let mark = self
-                .config
-                .pump_marks
-                .get(&device.info.serial)
-                .and_then(|marks| marks.get(&(fan.number() as u8)))
-                .copied();
-            let name = device.names.get(NameSlot::Fan(fan));
-            if coldplate_ipc::is_pump(mark, &name) {
-                // i18n: why forgetting an alarm is asked about first; {0} is the name of a fan output
-                risks.push(trf(
-                    "{0} is taken for a pump. Its speed alarm would be off for up to 5 seconds.",
-                    &[&in_quotes(&name)],
-                ));
-            }
-        }
-        if alarm_switch(alarm) == Some(Setting::FlowAlarm) {
-            // i18n: why forgetting an alarm is asked about first
-            risks.push(tr("The flow alarm would be off for up to 5 seconds."));
-        }
-        if device.settings.get(Setting::SignalOutput) == 1 {
-            // i18n: why forgetting an alarm is asked about first
-            risks.push(tr(
-                "The signal output pulses when an alarm is raised. Whether it pulses when an alarm is switched back on is not known.",
-            ));
-        }
-        for risk in alarms_raised_at_once(&device.settings, off, Some(status))
-            .into_iter()
-            .chain(alarms_raised_at_once(off, &device.settings, Some(status)))
-        {
-            let said = risk.to_string();
-            if !risks.contains(&said) {
-                risks.push(said);
-            }
-        }
-        risks
-    }
-
-    fn forget_alarms(
-        &mut self,
-        alarms: u16,
-        confirmed: bool,
-        port: Option<&mut dyn Port>,
-        held: bool,
-        now: Instant,
-    ) -> Outcome {
-        if held {
-            return Outcome::failed(tr(
-                "Not sent: the OCTO's last status report was short or showed firmware below 1000.",
-            ));
-        }
-        let (Some(port), Some(device)) = (port, self.device.as_ref()) else {
-            return Outcome::failed(tr("No device is connected."));
-        };
-        if device.save_held {
-            return Outcome::failed(Self::save_held_message());
-        }
-        if alarms.count_ones() != 1 {
-            // i18n: an answer to a request to forget alarms
-            return Outcome::failed(tr("Forget one alarm at a time."));
-        }
-        if self.alarms_pending() {
-            return Outcome::failed(self.alarm_blocked());
-        }
-        let Some(status) = self.reading.0.clone() else {
-            // i18n: an answer to a request to forget an alarm
-            return Outcome::failed(tr("Coldplate has no reading from the OCTO yet."));
-        };
-        let chosen = alarms
-            & switched_alarms(&device.settings)
-            & status.alarms_seen.0
-            & !status.alarms_now.0;
-        if chosen == 0 {
-            // i18n: an answer to a request to forget an alarm
-            return Outcome::failed(tr(
-                "Only an alarm that is switched on, marked as raised earlier and not raised now can be forgotten.",
-            ));
-        }
-        let alarm = chosen.trailing_zeros();
-        let mut off = device.settings.clone();
-        for setting in alarm_switches(chosen) {
-            if let Err(error) = off.set(setting, 0) {
-                return Outcome::failed(error.to_string());
-            }
-        }
-        if !confirmed {
-            let risks = self.forget_risks(device, &off, &status, alarm);
-            if !risks.is_empty() {
-                return Outcome {
-                    broadcast: Vec::new(),
-                    reply: vec![
-                        Event::ForgetAlarmRisks {
-                            alarms: chosen,
-                            risks,
-                        },
-                        Event::Done,
-                    ],
-                };
-            }
-        }
-        let name = Self::alarm_name(&device.names, alarm);
-        let serial = device.info.serial.clone();
-        let record = AlarmsOff {
-            alarms: chosen,
-            checksum: off.checksum(),
-            expected: Some(hex::encode(off.as_report())),
-            failed: false,
-        };
-        self.state.stored.alarms_off.insert(serial.clone(), record);
-        if let Err(error) = self.state.save_durable() {
-            self.state.stored.alarms_off.remove(&serial);
-            // i18n: an answer to a request to forget an alarm; {0} says what went wrong
-            return Outcome::failed(trf(
-                "The alarm was not switched off, as the note to switch it back on cannot be kept: {0}",
-                &[&error],
-            ));
-        }
-        self.park_save();
-        self.forget_until = Some(now + FORGET_WITHIN);
-        let Some(device) = self.device.as_mut() else {
-            return Outcome::failed(tr("No device is connected."));
-        };
-        match Self::write_settings(device, port, off) {
-            Ok(events) => {
-                // i18n: a line of the event log; {0} is the name of a sensor, the flow or a fan output
-                self.events.note(&trf(
-                    "The alarm of {0} is off for a moment, so the OCTO forgets that it was raised earlier.",
-                    &[&in_quotes(&name)],
-                ));
-                Outcome::done(events)
-            }
-            Err(message) => {
-                self.forget_until = Some(now);
-                Outcome::failed(message)
-            }
-        }
-    }
-
     fn copy_fan(&mut self, fan: u8, confirmed: bool) -> Outcome {
         let Some(device) = self.device.as_ref() else {
             return Outcome::failed(tr("No device is connected."));
@@ -4620,67 +4054,6 @@ impl Session {
             broadcast: vec![profiles_event],
             reply,
         }
-    }
-
-    fn stored_profile(device: &Device, profile: u8) -> Result<Settings, String> {
-        Self::check_profile(profile)?;
-        let stored = device
-            .profiles
-            .load(profile)
-            .map_err(|error| trf("Cannot read the profile: {0}", &[&error]))?;
-        let mut settings = match stored {
-            Some(report) => Settings::from_report(&report)
-                .map_err(|error| trf("The stored profile is damaged: {0}", &[&error]))?,
-            None => device.settings.clone(),
-        };
-        settings
-            .set(Setting::ActiveProfile, i32::from(profile))
-            .map_err(|error| error.to_string())?;
-        Ok(settings)
-    }
-
-    fn as_profile(settings: &Settings, profile: u8) -> Settings {
-        let mut kept = settings.clone();
-        let _ = kept.set(Setting::ActiveProfile, i32::from(profile));
-        kept
-    }
-
-    fn check_profile(profile: u8) -> Result<(), String> {
-        if (1..=PROFILE_COUNT).contains(&profile) {
-            Ok(())
-        } else {
-            Err(trf("There is no profile {0}.", &[&profile]))
-        }
-    }
-
-    fn write_settings(
-        device: &mut Device,
-        port: &mut dyn Port,
-        settings: Settings,
-    ) -> Result<Vec<Event>, String> {
-        if device.save_held {
-            return Err(Self::save_held_message());
-        }
-        if settings != device.settings {
-            port.write_settings(&settings)
-                .map_err(|error| error.to_string())?;
-            device.written.push_back(settings.checksum());
-            if device.written.len() > WRITTEN_KEPT {
-                device.written.pop_front();
-            }
-            device.settings = settings;
-            device.told = None;
-        }
-        Ok(Self::settings_events(device))
-    }
-
-    fn settings_events(device: &Device) -> Vec<Event> {
-        vec![
-            Event::Settings {
-                report: hex::encode(device.settings.as_report()),
-            },
-            Self::profiles_event(device),
-        ]
     }
 
     fn set_software_sensor(
@@ -5495,6 +4868,7 @@ mod tests {
         STATUS_REPORT_ID, STATUS_REPORT_LEN, TemperatureSensor,
     };
 
+    use super::alarms::FORGET_WITHIN;
     use super::*;
     use crate::play::Clock;
     use crate::{curve, fans};

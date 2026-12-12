@@ -1,14 +1,229 @@
-use std::time::Instant;
+use std::io;
+use std::time::{Duration, Instant};
 
-use coldplate_ipc::i18n::tr;
+use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{AlarmRecovery, Event, hex};
-use coldplate_proto::octo::{Settings, Status};
-
-use super::{
-    Outcome, Port, Session, WRITTEN_KEPT, alarm_switch, alarms_switched_on, switched_alarms,
+use coldplate_proto::octo::{
+    Fan, NameSlot, Names, Setting, Settings, Status, TemperatureSensor, alarms_raised_at_once,
 };
 
+use super::{Device, DeviceError, Outcome, Port, Session, WRITTEN_KEPT, in_quotes};
+use crate::effects::{Note, Shown};
+use crate::state::AlarmsOff;
+
+pub(super) const FORGET_WITHIN: Duration = Duration::from_secs(5);
+
+fn alarm_switch(alarm: u32) -> Option<Setting> {
+    let index = usize::try_from(alarm).ok()?;
+    match index {
+        0..=7 => Fan::from_number(index + 1).map(Setting::FanSpeedAlarm),
+        8..=11 => TemperatureSensor::from_number(index - 7).map(Setting::TemperatureAlarm),
+        12 => Some(Setting::FlowAlarm),
+        _ => None,
+    }
+}
+
+pub(super) fn alarm_switches(alarms: u16) -> impl Iterator<Item = Setting> {
+    (0..16)
+        .filter(move |alarm| alarms & (1 << alarm) != 0)
+        .filter_map(alarm_switch)
+}
+
+fn alarms_switched_on(settings: &Settings, alarms: u16) -> Result<Settings, DeviceError> {
+    let mut back = settings.clone();
+    for setting in alarm_switches(alarms) {
+        back.set(setting, 1)
+            .map_err(|error| DeviceError::Io(io::Error::other(error.to_string())))?;
+    }
+    Ok(back)
+}
+
+pub(super) fn switched_alarms(settings: &Settings) -> u16 {
+    (0..16u32)
+        .filter(|&alarm| alarm_switch(alarm).is_some_and(|setting| settings.get(setting) != 0))
+        .fold(0, |all, alarm| all | 1 << alarm)
+}
+
 impl Session {
+    pub(super) fn alarm_name(names: &Names, alarm: u32) -> String {
+        let slot = match alarm_switch(alarm) {
+            Some(Setting::FanSpeedAlarm(fan)) => NameSlot::Fan(fan),
+            Some(Setting::TemperatureAlarm(sensor)) => NameSlot::TemperatureSensor(sensor),
+            _ => NameSlot::Flow,
+        };
+        let name = names.get(slot);
+        if name.trim().is_empty() {
+            slot.to_string()
+        } else {
+            name
+        }
+    }
+
+    pub(super) fn alarm_left_off(&mut self, name: &str, error: &str) {
+        // i18n: a line of the event log and a notification; {0} is the name of a sensor, the flow or a fan output, {1} says what went wrong
+        let line = trf(
+            "Coldplate could not confirm that the alarm for {0} is back on. Open Coldplate to review it. {1}",
+            &[&in_quotes(name), &error],
+        );
+        self.events
+            .note_as(coldplate_ipc::Category::Warning.name(), &line);
+        self.doer.notify(&Note {
+            source: "alarm-left-off",
+            // i18n: the title of a notification
+            title: &tr("An alarm needs attention"),
+            text: &line,
+            category: coldplate_ipc::Category::Warning,
+            marked: false,
+            shown: Shown::Stays,
+        });
+    }
+
+    fn forget_risks(
+        &self,
+        device: &Device,
+        off: &Settings,
+        status: &Status,
+        alarm: u32,
+    ) -> Vec<String> {
+        let mut risks = Vec::new();
+        if let Some(Setting::FanSpeedAlarm(fan)) = alarm_switch(alarm) {
+            let mark = self
+                .config
+                .pump_marks
+                .get(&device.info.serial)
+                .and_then(|marks| marks.get(&(fan.number() as u8)))
+                .copied();
+            let name = device.names.get(NameSlot::Fan(fan));
+            if coldplate_ipc::is_pump(mark, &name) {
+                // i18n: why forgetting an alarm is asked about first; {0} is the name of a fan output
+                risks.push(trf(
+                    "{0} is taken for a pump. Its speed alarm would be off for up to 5 seconds.",
+                    &[&in_quotes(&name)],
+                ));
+            }
+        }
+        if alarm_switch(alarm) == Some(Setting::FlowAlarm) {
+            // i18n: why forgetting an alarm is asked about first
+            risks.push(tr("The flow alarm would be off for up to 5 seconds."));
+        }
+        if device.settings.get(Setting::SignalOutput) == 1 {
+            // i18n: why forgetting an alarm is asked about first
+            risks.push(tr(
+                "The signal output pulses when an alarm is raised. Whether it pulses when an alarm is switched back on is not known.",
+            ));
+        }
+        for risk in alarms_raised_at_once(&device.settings, off, Some(status))
+            .into_iter()
+            .chain(alarms_raised_at_once(off, &device.settings, Some(status)))
+        {
+            let said = risk.to_string();
+            if !risks.contains(&said) {
+                risks.push(said);
+            }
+        }
+        risks
+    }
+
+    pub(super) fn forget_alarms(
+        &mut self,
+        alarms: u16,
+        confirmed: bool,
+        port: Option<&mut dyn Port>,
+        held: bool,
+        now: Instant,
+    ) -> Outcome {
+        if held {
+            return Outcome::failed(tr(
+                "Not sent: the OCTO's last status report was short or showed firmware below 1000.",
+            ));
+        }
+        let (Some(port), Some(device)) = (port, self.device.as_ref()) else {
+            return Outcome::failed(tr("No device is connected."));
+        };
+        if device.save_held {
+            return Outcome::failed(Self::save_held_message());
+        }
+        if alarms.count_ones() != 1 {
+            // i18n: an answer to a request to forget alarms
+            return Outcome::failed(tr("Forget one alarm at a time."));
+        }
+        if self.alarms_pending() {
+            return Outcome::failed(self.alarm_blocked());
+        }
+        let Some(status) = self.reading.0.clone() else {
+            // i18n: an answer to a request to forget an alarm
+            return Outcome::failed(tr("Coldplate has no reading from the OCTO yet."));
+        };
+        let chosen = alarms
+            & switched_alarms(&device.settings)
+            & status.alarms_seen.0
+            & !status.alarms_now.0;
+        if chosen == 0 {
+            // i18n: an answer to a request to forget an alarm
+            return Outcome::failed(tr(
+                "Only an alarm that is switched on, marked as raised earlier and not raised now can be forgotten.",
+            ));
+        }
+        let alarm = chosen.trailing_zeros();
+        let mut off = device.settings.clone();
+        for setting in alarm_switches(chosen) {
+            if let Err(error) = off.set(setting, 0) {
+                return Outcome::failed(error.to_string());
+            }
+        }
+        if !confirmed {
+            let risks = self.forget_risks(device, &off, &status, alarm);
+            if !risks.is_empty() {
+                return Outcome {
+                    broadcast: Vec::new(),
+                    reply: vec![
+                        Event::ForgetAlarmRisks {
+                            alarms: chosen,
+                            risks,
+                        },
+                        Event::Done,
+                    ],
+                };
+            }
+        }
+        let name = Self::alarm_name(&device.names, alarm);
+        let serial = device.info.serial.clone();
+        let record = AlarmsOff {
+            alarms: chosen,
+            checksum: off.checksum(),
+            expected: Some(hex::encode(off.as_report())),
+            failed: false,
+        };
+        self.state.stored.alarms_off.insert(serial.clone(), record);
+        if let Err(error) = self.state.save_durable() {
+            self.state.stored.alarms_off.remove(&serial);
+            // i18n: an answer to a request to forget an alarm; {0} says what went wrong
+            return Outcome::failed(trf(
+                "The alarm was not switched off, as the note to switch it back on cannot be kept: {0}",
+                &[&error],
+            ));
+        }
+        self.park_save();
+        self.forget_until = Some(now + FORGET_WITHIN);
+        let Some(device) = self.device.as_mut() else {
+            return Outcome::failed(tr("No device is connected."));
+        };
+        match Self::write_settings(device, port, off) {
+            Ok(events) => {
+                // i18n: a line of the event log; {0} is the name of a sensor, the flow or a fan output
+                self.events.note(&trf(
+                    "The alarm of {0} is off for a moment, so the OCTO forgets that it was raised earlier.",
+                    &[&in_quotes(&name)],
+                ));
+                Outcome::done(events)
+            }
+            Err(message) => {
+                self.forget_until = Some(now);
+                Outcome::failed(message)
+            }
+        }
+    }
+
     pub(super) fn alarms_pending(&self) -> bool {
         self.state.holds_settings()
             || self.device.as_ref().is_some_and(|device| {

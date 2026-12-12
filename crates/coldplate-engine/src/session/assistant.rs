@@ -1,6 +1,8 @@
 use coldplate_ipc::assistant::{Access, Command, Reading};
 use coldplate_ipc::play::RuleCondition;
-use coldplate_proto::octo::{FanMode, alarm_settings_differ, output_differs};
+use coldplate_proto::octo::{
+    FanMode, TemperatureSensor, alarm_settings_differ, alarms_raised_at_once, output_differs,
+};
 use serde_json::{Value, json};
 
 use super::*;
