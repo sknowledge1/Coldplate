@@ -599,6 +599,11 @@ msgstr ""
 msgid "Alarms raised: {0}"
 msgstr ""
 
+#. {0} lists the alarms currently switched on, or says none
+#: crates/coldplate-ipc/src/state.rs
+msgid "Alarms switched on now: {0}. All others are off. Allow saves with these switches? Check the Alarms page and turn any missing alarm back on before saving other changes."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Alert delay in seconds"
 msgstr ""
@@ -636,6 +641,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Allow Access"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "Allow Saves"
 msgstr ""
 
 #. a key held with another key, as a keyboard names it
@@ -718,7 +727,7 @@ msgstr ""
 msgid "An output action does something when its blocks say so: play a sound, notify you, switch a profile, start a program, send a message. Press Add to make one."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/recovery.rs
 msgid "An output action has shut the computer down three times in a row. Maintenance mode is on; switch it off on the Service page."
 msgstr ""
 
@@ -1198,8 +1207,7 @@ msgstr ""
 msgid "Cannot keep a copy of the OCTO's settings: {0}"
 msgstr ""
 
-#. the state is what the service remembers across restarts;
-#. {0} is what the system said went wrong
+#. {0} is what went wrong when saving the service state
 #: crates/coldplate-engine/src/session.rs
 msgid "Cannot keep the state: {0}"
 msgstr ""
@@ -1219,6 +1227,11 @@ msgstr ""
 #: crates/coldplate-engine/src/main.rs
 #: crates/coldplate-ui/src/main.rs
 msgid "Cannot move the settings to {0}: {1}. They stay where they were and are used from there."
+msgstr ""
+
+#. {0} is the error when opening or creating the device profiles
+#: crates/coldplate-engine/src/session/recovery.rs
+msgid "Cannot prepare the OCTO profiles: {0}"
 msgstr ""
 
 #. {0} is what went wrong
@@ -1260,6 +1273,7 @@ msgstr ""
 
 #. {0} is a file, {1} what the system said went wrong
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/recovery.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Cannot save {0}: {1}"
 msgstr ""
@@ -1368,6 +1382,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Chart title"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/recovery.rs
+msgid "Check Coldplate’s service state"
 msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
@@ -1532,6 +1550,10 @@ msgstr ""
 msgid "Coldplate cannot answer Home Assistant: {0}"
 msgstr ""
 
+#: crates/coldplate-ipc/src/state.rs
+msgid "Coldplate cannot read its service state. Restore access and try again. Settings writes, automatic profile restoration and guarded shutdowns are on hold. Sensor feeds continue."
+msgstr ""
+
 #. a line of the event log, also shown on an aquaero's page; {0} says what went wrong
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "Coldplate cannot read the aquaero's own sensors and fans: {0}. The kernel driver's readings of it are not affected."
@@ -1562,6 +1584,10 @@ msgid_plural "Coldplate cannot tell that this file is this high flow NEXT's own 
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/coldplate-ipc/src/state.rs
+msgid "Coldplate cannot use its service state. Restore a good copy or reset the state. Settings writes, automatic profile restoration and guarded shutdowns are on hold. Sensor feeds continue."
+msgstr ""
+
 #. {0} is a folder, {1} what the system said went wrong
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate cannot write into the folder the AppImage is in, {0}: {1}"
@@ -1575,6 +1601,15 @@ msgstr ""
 #. {0} is the name of a sensor, a fan output or the flow meter
 #: crates/coldplate-ipc/src/lib.rs
 msgid "Coldplate could not confirm that the alarm for {0} is back on. Settings and names cannot be saved until you decide what to do."
+msgstr ""
+
+#. {0} is the error when keeping a copy or replacing the state
+#: crates/coldplate-engine/src/session/recovery.rs
+msgid "Coldplate could not reset the service state. Check access and read it again. {0}"
+msgstr ""
+
+#: crates/coldplate-engine/src/session.rs
+msgid "Coldplate could not save the shutdown count. The computer will stay on."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -3935,6 +3970,10 @@ msgstr ""
 msgid "Keep This {0}"
 msgstr ""
 
+#: crates/coldplate-ipc/src/state.rs
+msgid "Keep a private copy and reset the service state? Coldplate keeps the last three damaged copies. You lose saved inputs, the chosen profile, the shutdown count and unanswered restart and alarm warnings. Guarded shutdowns can run again."
+msgstr ""
+
 #. a button: go on with the settings as they are
 #: crates/coldplate-ui/src/choice.rs
 msgid "Keep the Current Ones"
@@ -4850,6 +4889,7 @@ msgstr ""
 #. a keyboard shortcut's action has no keys
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ipc/src/play.rs
+#: crates/coldplate-ipc/src/state.rs
 #: crates/coldplate-ui/src/controller/keys.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "None"
@@ -5934,6 +5974,10 @@ msgstr ""
 msgid "Read"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Read Again"
+msgstr ""
+
 #. a line of the event log; {0} says what went wrong
 #: crates/coldplate-engine/src/session.rs
 msgid "Reading the OCTO's settings and names failed: {0}. Coldplate tries again; the third failure in a row loses the device."
@@ -6124,6 +6168,14 @@ msgstr ""
 msgid "Reset All Shortcuts"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app.slint
+msgid "Reset Service State"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "Reset State"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -6169,6 +6221,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Reverse the rotation"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "Review Alarms"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
@@ -8028,6 +8084,14 @@ msgstr ""
 msgid "The service started"
 msgstr ""
 
+#: crates/coldplate-engine/src/session/recovery.rs
+msgid "The service state or the alarms changed. Review them again."
+msgstr ""
+
+#: crates/coldplate-ipc/src/state.rs
+msgid "The service state was reset. Check the OCTO alarms before saving settings or names. An alarm may have been off temporarily."
+msgstr ""
+
 #. a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "The service stopped"
@@ -8283,6 +8347,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
 msgid "There is no profile {0}."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/recovery.rs
+msgid "There is no service state to recover this way."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -9090,6 +9158,10 @@ msgstr ""
 #. the label of a number of seconds; "s" is the unit
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Wait before running, s"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/recovery.rs
+msgid "Wait for a full OCTO status report before reviewing the state."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint

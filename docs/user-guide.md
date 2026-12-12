@@ -227,6 +227,12 @@ driver, as `sensors` shows them, keep working beside Coldplate. Source:
 | Otherwise, in the same boot: a crash, a hang, SIGKILL | At its next start, an event log line and a notification: fans that follow computer values may have run at their fallback power meanwhile |
 | Otherwise, before the computer last went off | At its next start, an event log line |
 
+| If Coldplate cannot read its state | What to do |
+|---|---|
+| Lost access or damaged file | Restore access or a good copy of `state/state.json` and choose **Read Again**. Sensor feeds continue. OCTO settings and names, automatic profile restoration and guarded shutdowns and restarts wait |
+| No usable copy | **Reset State** keeps up to three damaged copies. A reset loses saved inputs, the selected profile, the shutdown count and pending questions |
+| After a reset | Use **Review Alarms** to check which OCTO alarms are still on. Once you allow saves, turn any missing alarm back on before making other changes |
+
 | A fan that follows a flow, a speed or a percentage | How |
 |---|---|
 | Turn the value into degrees | A virtual sensor with a Table block, given the unit °C |
@@ -368,6 +374,10 @@ coldplatectl record reports.txt --seconds 300       # every report sent, only re
 coldplatectl record --node /dev/hidraw3 --changes   # which bytes change
 coldplated sensors                        # what this computer can measure
 coldplatectl profile 2                    # global profile 2, as the window does
+coldplatectl state-recovery               # review the service state
+coldplatectl state-recovery retry         # after repairing the file or restoring access
+coldplatectl state-recovery reset         # review a reset. Add --confirm to accept
+coldplatectl state-recovery accept-alarms # review the switches. Add --confirm to allow saves
 coldplatectl alarm-recovery               # review an alarm that may still be off
 coldplatectl alarm-recovery switch-on     # or leave-off. Add --confirm to act
 coldplatectl input fan-boost=30           # set an input value; without =, print it

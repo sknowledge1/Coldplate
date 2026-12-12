@@ -552,11 +552,11 @@ worked out without acting. A rise in that minute is used up: an action still
 holding afterwards waits for its next rise. Measured: the first ran 61 s
 after the end, only for a later rise.
 
-Automatic maintenance mode switches it on at a service start after an output
-action shut down or restarted the computer three times in a row. Each has to
-be within ten minutes of the service starting. The Service page lists the
-last three such times, kept in `state.json`. A command or a unit that shuts
-the computer down is not counted, and does not wait after a start or waking.
+Automatic maintenance mode starts after three consecutive shutdowns or
+restarts by output actions within ten minutes of service startup. The
+Service page lists the last three times from `state.json`. Guarded shutdowns
+and restarts require a readable, writable count. Other automation continues.
+Commands and units bypass the count and the startup and wake delays.
 
 ## After a service start or waking
 

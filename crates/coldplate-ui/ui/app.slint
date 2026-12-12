@@ -1156,11 +1156,15 @@ export component AppWindow inherits Window {
                             alignment: center;
                             spacing: 6px;
                             put-back-button := Button {
-                                text: Octo.recover-alarm ? @tr("Switch It Back On")
+                                text: Octo.state-recovery == 3 ? @tr("Review Alarms")
+                                    : Octo.state-recovery > 0 ? @tr("Read Again")
+                                    : Octo.recover-alarm ? @tr("Switch It Back On")
                                     // i18n: a button: write the device's stored profile, given by its number, back to it
                                     : @tr("Put Profile {0} Back", Octo.changed-profile);
                                 clicked => {
-                                    if Octo.recover-alarm {
+                                    if Octo.state-recovery > 0 {
+                                        Octo.recover-state(Octo.state-recovery != 3);
+                                    } else if Octo.recover-alarm {
                                         Octo.resolve-alarm(true);
                                     } else {
                                         Octo.put-profile-back();
@@ -1168,13 +1172,16 @@ export component AppWindow inherits Window {
                                 }
                             }
 
-                            keep-button := Button {
-                                width: put-back-button.width;
-                                text: Octo.recover-alarm ? @tr("Leave It Off")
+                            if Octo.state-recovery == 0 || Octo.state-recovery == 2: keep-button := Button {
+                                min-width: put-back-button.width;
+                                text: Octo.state-recovery == 2 ? @tr("Reset State")
+                                    : Octo.recover-alarm ? @tr("Leave It Off")
                                     // i18n: a button: leave the device with the settings it has now
                                     : @tr("Keep");
                                 clicked => {
-                                    if Octo.recover-alarm {
+                                    if Octo.state-recovery == 2 {
+                                        Octo.recover-state(false);
+                                    } else if Octo.recover-alarm {
                                         Octo.resolve-alarm(false);
                                     } else {
                                         Octo.keep-device-settings();
@@ -1242,7 +1249,9 @@ export component AppWindow inherits Window {
                             padding: 18px;
                             spacing: 10px;
                             alarm-heading := SelectableText {
-                                text: Octo.alarm-question-kind >= 4 ? @tr("Review the Alarm")
+                                text: Octo.alarm-question-kind == 7 ? @tr("Review Alarms")
+                                    : Octo.alarm-question-kind == 6 ? @tr("Reset Service State")
+                                    : Octo.alarm-question-kind >= 4 ? @tr("Review the Alarm")
                                     : Octo.alarm-question-kind == 1
                                     // i18n: the heading of a question before a device profile is switched; the reasons follow
                                     ? @tr("This profile would act on the signal output at once.")
@@ -1281,7 +1290,9 @@ export component AppWindow inherits Window {
                                 }
 
                                 alarm-anyway := Button {
-                                    text: Octo.alarm-question-kind == 4 ? @tr("Switch It Back On")
+                                    text: Octo.alarm-question-kind == 7 ? @tr("Allow Saves")
+                                        : Octo.alarm-question-kind == 6 ? @tr("Reset State")
+                                        : Octo.alarm-question-kind == 4 ? @tr("Switch It Back On")
                                         : Octo.alarm-question-kind == 5 ? @tr("Leave It Off")
                                         : Octo.alarm-question-kind == 1
                                         // i18n: a button: switch the device profile although it acts on the device's signal output at once

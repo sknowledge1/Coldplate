@@ -1,127 +1,215 @@
-use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Write as _};
 use std::os::unix::fs::OpenOptionsExt as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use coldplate_ipc::{ChangedNotice, Unit};
-use serde::{Deserialize, Serialize};
+pub use coldplate_ipc::state::{AlarmsOff, DeviceSeen, Stored};
 
 const SAVE_DELAY: Duration = Duration::from_secs(5);
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Stored {
-    pub inputs: BTreeMap<String, f64>,
-    pub kept: BTreeMap<String, f64>,
-    pub blocks: BTreeMap<String, f64>,
-    pub profile: u8,
-    pub shutdowns: u32,
-    pub shutdown_times: Vec<u64>,
-    pub software_units: Vec<Option<Unit>>,
-    pub devices: BTreeMap<String, DeviceSeen>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub running_boot: Option<String>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub alarms_off: BTreeMap<String, AlarmsOff>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    pub read: BTreeMap<String, BTreeSet<String>>,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct AlarmsOff {
-    pub alarms: u16,
-    pub checksum: u16,
-    pub expected: Option<String>,
-    pub failed: bool,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct DeviceSeen {
-    pub starts: u32,
-    pub uptime: u32,
-    pub checksum: u16,
-    pub firmware: u16,
-    pub notice: Option<ChangedNotice>,
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source {
+    FirstRun,
+    Read,
+    Damaged([u8; 32]),
+    Inaccessible,
 }
 
 pub struct State {
     path: Option<PathBuf>,
     pub stored: Stored,
+    source: Source,
     changed: Option<Instant>,
+    saving: Option<JoinHandle<io::Result<()>>>,
+}
+
+fn fingerprint(bytes: &[u8]) -> [u8; 32] {
+    let mut result = [0; 32];
+    result.copy_from_slice(ring::digest::digest(&ring::digest::SHA256, bytes).as_ref());
+    result
+}
+
+fn read(path: &Path) -> (Source, Stored) {
+    match coldplate_ipc::state::read(path) {
+        Ok(Some(bytes)) => match Stored::decode(&bytes) {
+            Ok(stored) => (Source::Read, stored),
+            Err(_) => (Source::Damaged(fingerprint(&bytes)), Stored::default()),
+        },
+        Ok(None) => (Source::FirstRun, Stored::default()),
+        Err(_) => (Source::Inaccessible, Stored::default()),
+    }
+}
+
+fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    fs::create_dir_all(folder)?;
+    let temporary = path.with_added_extension("tmp");
+    if let Err(error) = fs::remove_file(&temporary)
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        return Err(error);
+    }
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&temporary)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    fs::rename(&temporary, path)?;
+    fs::File::open(folder)?.sync_all()
 }
 
 impl State {
     pub fn load(path: Option<PathBuf>) -> Self {
-        let stored = path
-            .as_ref()
-            .and_then(|path| fs::read_to_string(path).ok())
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        let (source, stored) = path
+            .as_deref()
+            .map_or_else(|| (Source::FirstRun, Stored::default()), read);
         Self {
             path,
             stored,
+            source,
             changed: None,
+            saving: None,
         }
+    }
+
+    pub fn holds_settings(&self) -> bool {
+        self.blocked() || self.stored.check_alarms
+    }
+
+    pub fn blocked(&self) -> bool {
+        matches!(self.source, Source::Damaged(_) | Source::Inaccessible)
+    }
+
+    pub fn damaged(&self) -> Option<String> {
+        match self.source {
+            Source::Damaged(hash) => Some(coldplate_ipc::hex::encode(&hash)),
+            _ => None,
+        }
+    }
+
+    pub fn retry(&mut self) -> bool {
+        if !self.blocked() {
+            return false;
+        }
+        let Some(path) = &self.path else { return false };
+        let (source, stored) = read(path);
+        self.source = match source {
+            Source::FirstRun => Source::Inaccessible,
+            other => other,
+        };
+        if self.source != Source::Read {
+            return false;
+        }
+        self.stored = stored;
+        self.changed = None;
+        true
+    }
+
+    pub fn reset(&mut self, reviewed: &str) -> io::Result<()> {
+        if self.damaged().as_deref() != Some(reviewed) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let path = self.path.as_ref().ok_or(io::ErrorKind::InvalidInput)?;
+        let read_original = || {
+            coldplate_ipc::state::read(path)?
+                .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+        };
+        let bytes = read_original()?;
+        if Source::Damaged(fingerprint(&bytes)) != self.source {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let copy = (1..=3)
+            .map(|index| path.with_added_extension(format!("damaged-{index}")))
+            .min_by_key(|copy| fs::symlink_metadata(copy).and_then(|m| m.modified()).ok())
+            .ok_or(io::ErrorKind::InvalidInput)?;
+        replace(&copy, &bytes)?;
+        if read_original()? != bytes {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        let stored = Stored {
+            check_alarms: true,
+            ..Stored::default()
+        };
+        replace(path, &serde_json::to_vec_pretty(&stored)?)?;
+        self.source = Source::Read;
+        self.stored = stored;
+        self.changed = None;
+        Ok(())
     }
 
     pub fn touch(&mut self, now: Instant) {
-        self.changed.get_or_insert(now);
-    }
-
-    pub fn save_if_due(&mut self, now: Instant) -> io::Result<()> {
-        match self.changed {
-            Some(since) if now.duration_since(since) >= SAVE_DELAY => {
-                let saved = self.save();
-                if saved.is_err() {
-                    self.changed = Some(now);
-                }
-                saved
-            }
-            _ => Ok(()),
+        if !self.blocked() {
+            self.changed.get_or_insert(now);
         }
     }
 
+    fn finish_write(&mut self) -> io::Result<()> {
+        if let Some(saving) = self.saving.take() {
+            saving
+                .join()
+                .map_err(|_| io::Error::other("state writer stopped"))??;
+        }
+        Ok(())
+    }
+
+    pub fn save_if_due(&mut self, now: Instant) -> io::Result<()> {
+        if self
+            .saving
+            .as_ref()
+            .is_some_and(|writer| !writer.is_finished())
+        {
+            return Ok(());
+        }
+        if let Err(error) = self.finish_write() {
+            self.changed = Some(now);
+            return Err(error);
+        }
+        if self
+            .changed
+            .is_some_and(|since| now.saturating_duration_since(since) >= SAVE_DELAY)
+        {
+            if let Some(path) = self.path.clone() {
+                let stored = self.stored.clone();
+                self.saving = Some(
+                    thread::Builder::new()
+                        .name("state".into())
+                        .spawn(move || replace(&path, &serde_json::to_vec_pretty(&stored)?))?,
+                );
+            }
+            self.changed = None;
+        }
+        Ok(())
+    }
+
     pub fn save(&mut self) -> io::Result<()> {
-        self.write(!self.stored.alarms_off.is_empty())
+        if self.blocked() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        if self.finish_write().is_err() {
+            self.touch(Instant::now());
+        }
+        if self.changed.is_some()
+            && let Some(path) = &self.path
+        {
+            replace(path, &serde_json::to_vec_pretty(&self.stored)?)?;
+        }
+        self.changed = None;
+        Ok(())
     }
 
     pub fn save_durable(&mut self) -> io::Result<()> {
         self.touch(Instant::now());
-        self.write(true)
+        self.save()
     }
+}
 
-    fn write(&mut self, durable: bool) -> io::Result<()> {
-        if self.changed.is_none() {
-            return Ok(());
-        }
-        if let Some(path) = &self.path {
-            if let Some(folder) = path.parent() {
-                fs::create_dir_all(folder)?;
-            }
-            let temporary = path.with_extension("json.tmp");
-            let bytes = serde_json::to_vec_pretty(&self.stored)?;
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create(true)
-                .mode(0o600)
-                .truncate(true)
-                .custom_flags(libc::O_NOFOLLOW)
-                .open(&temporary)?;
-            file.write_all(&bytes)?;
-            if durable {
-                file.sync_all()?;
-            }
-            fs::rename(temporary, path)?;
-            if durable && let Some(folder) = path.parent() {
-                fs::File::open(folder)?.sync_all()?;
-            }
-        }
-        self.changed = None;
-        Ok(())
+impl Drop for State {
+    fn drop(&mut self) {
+        let _ = self.finish_write();
     }
 }
 

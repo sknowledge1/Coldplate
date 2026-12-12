@@ -159,6 +159,7 @@ pub struct Controller {
     pump_marks: Vec<Option<bool>>,
     changed_notice: Option<ChangedNotice>,
     alarm_recovery: Option<AlarmRecovery>,
+    state_recovery: Option<coldplate_ipc::state::Recovery>,
     import_offer: Option<coldplate_proto::octo::Backup>,
     alarm_wait: Option<alarms::AlarmWait>,
     history: VecDeque<Moment>,
@@ -308,6 +309,7 @@ impl Controller {
             pump_marks: Vec::new(),
             changed_notice: None,
             alarm_recovery: None,
+            state_recovery: None,
             import_offer: None,
             alarm_wait: None,
             history: VecDeque::new(),
@@ -424,6 +426,15 @@ impl Controller {
         connect!(c, octo, on_copy_fan_to_profiles, |this, fan| {
             if let Some(fan) = fan_at(fan) {
                 this.copy_fan(fan.number() as u8, false);
+            }
+        });
+        connect!(c, octo, on_recover_state, |this, retry| {
+            if retry {
+                this.send(Request::ReadState, Awaiting::Other);
+            } else if let Some(recovery) = this.state_recovery.clone()
+                && let Some(question) = recovery.question()
+            {
+                this.ask_about_alarms(alarms::AlarmWait::State(recovery), &question);
             }
         });
         connect!(c, octo, on_resolve_alarm, |this, switch_on| {
@@ -745,6 +756,7 @@ impl Controller {
                 self.set_service_connected(true);
             }
             Incoming::Disconnected => {
+                self.state_recovery = None;
                 self.service_takes_page_values(false);
                 self.home_assistant_offered(false);
                 self.forget_requests();
@@ -1055,6 +1067,15 @@ impl Controller {
                 self.pump_marks = marks;
                 self.refresh_static();
             }
+            Event::StateRecovery { recovery } => {
+                if self.state_recovery != recovery
+                    && matches!(self.alarm_wait, Some(alarms::AlarmWait::State(_)))
+                {
+                    self.cancel_alarm_change();
+                }
+                self.state_recovery = recovery;
+                self.refresh_changed_notice();
+            }
             Event::AlarmRecovery { recovery } => {
                 if self.alarm_recovery != recovery
                     && matches!(self.alarm_wait, Some(alarms::AlarmWait::Resolve(..)))
@@ -1106,6 +1127,17 @@ impl Controller {
             return;
         };
         let octo = window.global::<Octo>();
+        use coldplate_ipc::state::Recovery;
+        octo.set_state_recovery(match self.state_recovery {
+            None => 0,
+            Some(Recovery::Inaccessible) => 1,
+            Some(Recovery::Damaged { .. }) => 2,
+            Some(Recovery::Alarms { .. }) => 3,
+        });
+        if let Some(problem) = &self.state_recovery {
+            octo.set_changed_notice(problem.text().into());
+            return;
+        }
         octo.set_recover_alarm(self.alarm_recovery.is_some());
         if let Some(recovery) = &self.alarm_recovery {
             octo.set_changed_notice(recovery.text().into());
