@@ -1,0 +1,29 @@
+accepted = [
+    "GPL-3.0-or-later",
+    "GPL-3.0-only",
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unlicense",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "CDLA-Permissive-2.0",
+    "MPL-2.0",
+    "LGPL-2.1-only",
+    "LGPL-2.1-or-later",
+    "LGPL-3.0-only",
+    "LGPL-3.0-or-later",
+    "GPL-2.0-or-later",
+]
+targets = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-gnu"]
+ignore-build-dependencies = false
+ignore-dev-dependencies = true
+
+[clipboard-win]
+accepted = ["BSL-1.0"]
+
+[error-code]
+accepted = ["BSL-1.0"]

@@ -1,0 +1,70 @@
+[package]
+name = "coldplate-collect"
+description = "Read-only device reports for Coldplate"
+version = "0.5.0"
+edition = "2024"
+rust-version = "1.92"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace]
+resolver = "3"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "warn"
+redundant_clone = "warn"
+needless_collect = "warn"
+map_unwrap_or = "warn"
+fn_params_excessive_bools = "warn"
+unnecessary_wraps = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+disallowed_methods = "allow"
+
+[lints]
+workspace = true
+
+[lib]
+path = "lib.rs"
+
+[[bin]]
+name = "coldplate-collect"
+path = "main.rs"
+required-features = ["desktop"]
+
+[features]
+default = ["desktop"]
+desktop = ["dep:arboard", "dep:png", "dep:rfd", "dep:slint", "dep:slint-build", "dep:webbrowser"]
+
+[dependencies]
+coldplate-i18n = { path = "../../crates/coldplate-i18n" }
+coldplate-proto = { path = "../../crates/coldplate-proto" }
+clap = { version = "4.6", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.23"
+roxmltree = "0.21"
+arboard = { version = "3.7", default-features = false, optional = true }
+png = { version = "0.18", optional = true }
+rfd = { version = "0.18", optional = true }
+slint = { version = "=1.18.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "accessibility"], optional = true }
+webbrowser = { version = "1.2", optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+coldplate-device = { path = "../../crates/coldplate-device" }
+
+[target.'cfg(windows)'.dependencies]
+hidapi = { version = "2.6.7", default-features = false, features = ["windows-native"] }
+windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
+
+[build-dependencies]
+slint-build = { version = "=1.18.1", optional = true }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+overflow-checks = true
+
+[profile.release.package."*"]
+overflow-checks = false

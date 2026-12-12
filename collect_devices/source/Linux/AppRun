@@ -1,0 +1,14 @@
+#!/bin/sh
+here="$(dirname "$(readlink -f "$0")")"
+
+known="$( (ldconfig -p || /sbin/ldconfig -p || /usr/sbin/ldconfig -p) 2>/dev/null )"
+for folder in "$here"/usr/lib/fallback/*; do
+    [ -d "$folder" ] || continue
+    case "$known" in
+        *"${folder##*/} (libc6,x86-64)"*) ;;
+        *) LD_LIBRARY_PATH="$folder${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+    esac
+done
+[ -n "${LD_LIBRARY_PATH:-}" ] && export LD_LIBRARY_PATH
+
+exec "$here/usr/bin/coldplate-collect" "$@"

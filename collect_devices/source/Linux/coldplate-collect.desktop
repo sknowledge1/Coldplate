@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Coldplate Device Collector
+Comment=Review a read-only device report
+Exec=coldplate-collect
+Icon=coldplate-collect
+Terminal=false
+Categories=Utility;

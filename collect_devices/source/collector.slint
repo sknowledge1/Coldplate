@@ -1,0 +1,265 @@
+import { Button, CheckBox, ComboBox, LineEdit, Palette, ProgressIndicator, ScrollView, TextEdit } from "std-widgets.slint";
+import { Theme } from "../../crates/coldplate-ui/ui/theme.slint";
+
+export struct Entry {
+    name: string,
+    detail: string,
+    include: bool,
+    retry: bool,
+}
+
+component Label inherits Text {
+    in property <bool> muted;
+    in property <bool> strong;
+    color: root.muted ? Theme.text-dim : Theme.text;
+    wrap: word-wrap;
+    vertical-alignment: center;
+    font-weight: root.strong ? 600 : 400;
+    vertical-stretch: 0;
+}
+
+component Card inherits Rectangle {
+    border-color: Theme.frame;
+    background: Theme.panel;
+    border-radius: 8px;
+    border-width: 1px;
+    vertical-stretch: 0;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        @children
+    }
+}
+
+export component Collector inherits Window {
+    title: @tr("Coldplate Device Collector");
+    default-font-family: Theme.font;
+    private property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    init => { Theme.dark = root.dark; }
+    changed dark => { Theme.dark = root.dark; }
+    default-font-size: 15px;
+    background: Theme.window;
+    min-width: 550px;
+    min-height: 440px;
+    preferred-width: 670px;
+    preferred-height: 630px;
+    in property <bool> demo;
+    in-out property <int> step;
+    in property <bool> busy;
+    in property <float> progress;
+    in property <string> activity;
+    in-out property <string> message;
+    in property <string> link;
+    in property <[Entry]> entries;
+    in property <string> report;
+    in property <string> summary;
+    in property <bool> backup;
+    in property <bool> selected;
+    in property <string> subject;
+    in property <[string]> sensors;
+    in-out property <int> sensor;
+    in-out property <int> coolant;
+    in property <bool> pair;
+    in-out property <bool> connected;
+    changed sensor => { root.coolant = 0; }
+    in-out property <bool> longer;
+    in-out property <bool> more;
+    in-out property <bool> expanded;
+    in property <bool> marked;
+    in property <int> seconds;
+    callback begin(int);
+    callback cancel();
+    callback pick-backup();
+    callback include(int, bool);
+    callback preview(bool);
+    callback save();
+    callback share();
+    callback describe();
+    callback mark();
+    public function scheme(dark: bool) {
+        Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
+    }
+    VerticalLayout {
+        padding: 24px;
+        spacing: 16px;
+        HorizontalLayout {
+            spacing: 10px;
+            for name[index] in [@tr("Start"), @tr("Check"), @tr("Share or Save")]: HorizontalLayout {
+                spacing: 7px;
+                Rectangle {
+                    width: 25px;
+                    height: 25px;
+                    border-radius: 13px;
+                    background: root.step >= index ? Theme.accent : Theme.tile;
+                    Text {
+                        text: index + 1;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        color: root.step >= index ? Theme.on-accent : Theme.text;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+                }
+                Label { text: name; strong: root.step == index; muted: root.step != index; }
+            }
+        }
+        if root.demo: Label { text: @tr("Demo · Made-up devices. Sharing is off."); muted: true; }
+        Label {
+            text: root.busy ? @tr("Reading Your Devices…") : root.step == 0 ? @tr("Help Coldplate Support Your Device") :
+                root.step == 1 ? @tr("Check Your Devices") : @tr("Your Report Is Ready");
+            font-size: 23px;
+            strong: true;
+        }
+        if root.busy: VerticalLayout {
+            spacing: 14px;
+            ProgressIndicator { progress: root.progress; }
+            Label { text: root.activity; strong: true; }
+            Label { text: @tr("You can keep using your computer. Leave your settings as they are."); }
+            if root.longer: Button {
+                text: root.marked ? @tr("Event Marked") : @tr("Mark an Event Now");
+                enabled: !root.marked;
+                clicked => { root.mark(); }
+            }
+            Rectangle {}
+        }
+        if !root.busy && root.step == 0: ScrollView {
+            VerticalLayout {
+                spacing: 14px;
+                Card {
+                    Label { text: @tr("We’ll read your connected Aqua Computer devices for about {} seconds.", root.longer ? 120 : root.seconds); }
+                    Label { text: @tr("The report includes models, firmware, sensor readings and selected settings. You choose which devices to include."); muted: true; }
+                    Label { text: @tr("No serial numbers or custom names. Nothing is changed or sent."); strong: true; }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        text: root.more ? @tr("Fewer Details") : @tr("Add More Details");
+                        clicked => { root.more = !root.more; }
+                    }
+                }
+                if root.more: CheckBox {
+                    text: @tr("Listen for two minutes to catch changes during normal use");
+                    checked <=> root.longer;
+                }
+                if root.more && !root.demo: HorizontalLayout {
+                    spacing: 12px;
+                    Button {
+                        text: root.backup ? @tr("Remove Backup") : @tr("Choose Backup…");
+                        clicked => { root.pick-backup(); }
+                    }
+                    Label { text: @tr("Only the model, versions, item types and sizes are included."); muted: true; }
+                }
+                Rectangle {}
+            }
+        }
+        if !root.busy && root.step == 1: ScrollView {
+            VerticalLayout {
+                spacing: 12px;
+                Label { text: @tr("Untick a device to leave all its details out of the report."); muted: true; }
+                for item[index] in root.entries: Card {
+                    HorizontalLayout {
+                        CheckBox {
+                            text: item.name;
+                            checked: item.include;
+                            toggled => { root.include(index, self.checked); }
+                        }
+                        Rectangle {}
+                        if item.retry: Button {
+                            text: @tr("Retry");
+                            clicked => { root.begin(index); }
+                        }
+                    }
+                    Label { text: item.detail; muted: true; }
+                }
+                if root.pair: Card {
+                    CheckBox {
+                        text: @tr("My QUADRO connects to the aquaero by aquabus");
+                        checked <=> root.connected;
+                    }
+                    Label { text: @tr("Leave this unticked if you’re unsure."); muted: true; }
+                }
+                if root.subject != "": Card {
+                    Label { text: @tr("Optional · {}", root.subject); strong: true; }
+                    Label { text: @tr("Which flow sensor is selected in the Windows software? If you can’t tell the devices apart, skip this."); }
+                    ComboBox { model: root.sensors; current-index <=> root.sensor; }
+                    if root.sensor > 0 && root.sensor <= 3: VerticalLayout {
+                        Label { text: @tr("Coolant and fitting diameter"); }
+                        ComboBox {
+                            model: [@tr("I’m Not Sure"), @tr("DP Ultra · over 7 mm"), @tr("DP Ultra · up to 7 mm"), @tr("Water · over 7 mm"), @tr("Water · up to 7 mm")];
+                            current-index <=> root.coolant;
+                        }
+                    }
+                    if root.sensor >= 4 && root.sensor <= 5: VerticalLayout {
+                        Label { text: @tr("Coolant"); }
+                        ComboBox { model: [@tr("I’m Not Sure"), "DP Ultra", @tr("Water")]; current-index <=> root.coolant; }
+                    }
+                }
+                if root.backup: HorizontalLayout {
+                    Button { text: @tr("Remove Backup"); clicked => { root.pick-backup(); } }
+                    Label { text: @tr("A separate backup outline is included."); }
+                }
+                Rectangle {}
+            }
+        }
+        if !root.busy && root.step == 2: VerticalLayout {
+            spacing: 12px;
+            Label { text: @tr("Nothing has been sent. Review your report before posting it in a public GitHub comment."); }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: root.expanded ? @tr("Show Summary") : @tr("View Full Report");
+                    clicked => { root.expanded = !root.expanded; }
+                }
+            }
+            if !root.expanded: ScrollView {
+                VerticalLayout {
+                    Card { Label { text: root.summary; } }
+                    Rectangle {}
+                }
+            }
+            if root.expanded: TextEdit { text: root.report; read-only: true; wrap: word-wrap; }
+            if !root.demo: LineEdit { text: root.link; read-only: true; }
+        }
+        if root.message != "": Label { text: root.message; strong: true; }
+        HorizontalLayout {
+            spacing: 8px;
+            Button {
+                text: root.busy || root.step == 0 ? @tr("Cancel") : @tr("Discard");
+                clicked => { root.cancel(); }
+            }
+            if !root.busy && root.step == 2: Button {
+                text: @tr("Back");
+                clicked => { root.step = 1; root.message = ""; }
+            }
+            Rectangle {}
+            if !root.busy && root.step == 0 && root.message != "" && !root.demo: Button {
+                text: @tr("Describe My Device");
+                clicked => { root.describe(); }
+            }
+            if !root.busy && root.step == 0: Button {
+                text: root.message == "" ? @tr("Create Report") : @tr("Try Again");
+                primary: true;
+                clicked => { root.begin(-1); }
+            }
+            if !root.busy && root.step == 1 && (root.subject != "" || root.pair): Button {
+                text: @tr("Skip All");
+                clicked => { root.preview(true); }
+            }
+            if !root.busy && root.step == 1: Button {
+                text: @tr("Continue");
+                primary: true;
+                enabled: root.selected;
+                clicked => { root.preview(false); }
+            }
+            if !root.busy && root.step == 2: Button {
+                text: @tr("Save As…");
+                clicked => { root.save(); }
+            }
+            if !root.busy && root.step == 2 && !root.demo: Button {
+                text: @tr("Copy Report and Open GitHub");
+                primary: true;
+                clicked => { root.share(); }
+            }
+        }
+    }
+}
