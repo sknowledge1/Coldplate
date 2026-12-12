@@ -49,6 +49,7 @@ mod logs;
 mod recovery;
 mod remote;
 mod saves;
+mod scales;
 mod scheduling;
 mod writes;
 
@@ -156,6 +157,7 @@ pub struct Session {
     page_values: BTreeMap<u64, Vec<PageValues>>,
     unlisted_old: Vec<String>,
     history: VecDeque<Sample>,
+    scales: scales::Scales,
     parked_saves: HashMap<String, saves::Owed>,
     held_saves: HashSet<String>,
     logs: logs::Logs,
@@ -589,6 +591,7 @@ impl Session {
             folders,
             device: None,
             history: VecDeque::new(),
+            scales: scales::Scales::default(),
             parked_saves: HashMap::new(),
             held_saves: HashSet::new(),
             logs: logs::Logs::default(),
@@ -915,6 +918,7 @@ impl Session {
     pub fn set_hardware(&mut self, hardware: Vec<HostSensorInfo>) -> Vec<Event> {
         self.hardware = hardware;
         let mut events = Vec::new();
+        self.prune_speed_inputs(&mut events);
         if let Some((renamed, play_changed)) = renamed_sensors(&self.config, &self.hardware) {
             match self.commit(renamed) {
                 Ok(_) => {
@@ -2848,6 +2852,8 @@ impl Session {
         self.refresh_failures = 0;
         self.mark_named_pumps();
         self.home_assistant_connected();
+        self.break_speed_runs();
+        self.refresh_scales();
         Ok(self.device_events())
     }
 
@@ -2858,7 +2864,13 @@ impl Session {
         self.reopen = false;
         self.sent_software = [false; SoftwareSensor::COUNT];
         self.not_taken = [0; SoftwareSensor::COUNT];
-        vec![Event::Device { device: None }, self.state_event()]
+        self.break_speed_runs();
+        self.refresh_scales();
+        vec![
+            Event::Device { device: None },
+            self.state_event(),
+            self.scales_event(),
+        ]
     }
 
     pub fn refresh(&mut self, port: &mut dyn Port) -> Result<Vec<Event>, DeviceError> {
@@ -2974,7 +2986,11 @@ impl Session {
 
     fn device_events(&self) -> Vec<Event> {
         let Some(device) = &self.device else {
-            let mut events = vec![self.state_event(), Event::Device { device: None }];
+            let mut events = vec![
+                self.state_event(),
+                Event::Device { device: None },
+                self.scales_event(),
+            ];
             if let Some((message, kind)) = &self.device_problem {
                 events.push(Event::DeviceProblem {
                     message: message.clone(),
@@ -2998,6 +3014,7 @@ impl Session {
             },
             Self::profiles_event(device),
             self.pump_marks_event(),
+            self.scales_event(),
             self.state_event(),
             self.alarm_event(),
             Event::DeviceChanged {
@@ -3740,6 +3757,7 @@ impl Session {
                 }
             }
             Request::SetService { settings } => self.set_service(settings),
+            Request::SetSpeedScale { key, action } => self.set_speed_scale(key, action),
             Request::MarkPump { fan, pump } => self.mark_pump(fan, pump),
             Request::KeepDeviceSettings => {
                 if let Err(message) = self.remote_settings(None, None) {
@@ -4483,6 +4501,10 @@ impl Session {
         {
             events.extend(self.pending_device_profiles(port, now));
         }
+        if last.is_some_and(|last| time != last.saturating_add(1)) {
+            self.break_speed_runs();
+        }
+        self.sample_scales(status.as_ref(), now, &mut events);
         if let Some(read) = self.mark_read(status.as_ref(), now) {
             events.push(read);
         }
@@ -4625,6 +4647,7 @@ impl Session {
         port: Option<&mut dyn Port>,
     ) -> Result<Vec<Event>, DeviceError> {
         self.clear_readings();
+        self.break_speed_runs();
         self.asleep = true;
         if let Some(device) = &mut self.device {
             device.saved = None;
@@ -4643,6 +4666,7 @@ impl Session {
 
     pub fn woke(&mut self) {
         self.clear_readings();
+        self.break_speed_runs();
         self.asleep = false;
         self.woke = true;
         // i18n: a line of the event log; {0} is a number of seconds

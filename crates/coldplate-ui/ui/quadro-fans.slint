@@ -1,3 +1,5 @@
+import { SpeedDisplay } from "state.slint";
+import { SpeedScaleRow } from "speed-scale.slint";
 import { App, ChartData, DeviceView, FanConfig, FanInput, FanSetup } from "state.slint";
 import { ChannelEditor } from "quadro-names.slint";
 import { Lighting } from "quadro-lighting.slint";
@@ -327,6 +329,7 @@ component Field inherits HorizontalLayout {
 
 component Editor inherits Panel {
     in property <FanSetup> setup;
+    property <SpeedDisplay> speed-scale: App.other-fans[App.other-fan].speed-scale;
     property <FanConfig> fan: root.setup.fan;
     property <int> point;
     property <int> mode: root.fan.mode;
@@ -417,8 +420,9 @@ component Editor inherits Panel {
             on: root.fan.start-boost;
             toggled(on) => { App.edit-setup(App.other-fan, "start-boost", on ? 1 : 0); }
         }
-        Field { label: @tr("Chart maximum"); key: "chart-maximum-speed"; value: root.fan.chart-max; maximum: 65535; decimals: 0; unit: @tr("rpm"); }
+        if !root.speed-scale.automatic: Field { label: @tr("Chart maximum"); key: "chart-maximum-speed"; value: root.fan.chart-max; maximum: 65535; decimals: 0; unit: @tr("rpm"); }
     }
+    if root.speed-scale.key != "": SpeedScaleRow { scale: root.speed-scale; }
 }
 
 export component QuadroSetup inherits VerticalLayout {

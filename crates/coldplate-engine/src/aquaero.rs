@@ -85,12 +85,16 @@ pub fn hundredths(readings: &Readings, slot: Slot) -> Option<i64> {
 }
 
 pub fn fresh(latest: &Latest, slot: Slot) -> Option<i64> {
+    timed(latest, slot).map(|(_, value)| value)
+}
+
+pub(crate) fn timed(latest: &Latest, slot: Slot) -> Option<(Instant, i64)> {
     let latest = lock(latest);
     let (at, readings) = latest.as_ref()?;
     if at.elapsed() > STALE {
         return None;
     }
-    hundredths(readings, slot)
+    Some((*at, hundredths(readings, slot)?))
 }
 
 fn problem_line(problem: &str) -> String {
@@ -393,6 +397,10 @@ impl Watch {
             reached: self.reached.clone(),
             missing: self.missing,
         }
+    }
+
+    pub(crate) fn serial(&self) -> Option<&str> {
+        self.followed.as_ref().map(|device| device.serial.as_str())
     }
 
     pub fn listed(&self) -> Option<(Latest, Vec<Slot>)> {

@@ -53,6 +53,12 @@ msgstr ""
 msgid "0 when A is above 0, otherwise 1."
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/speed-scale.slint
+#: crates/coldplatectl/src/through.rs
+msgid "0–{} rpm"
+msgstr ""
+
 #. a choice after "Delete data after"
 #. how often a chart is read anew: once a day
 #. a choice of how far back a chart reads: the last day
@@ -1000,7 +1006,10 @@ msgid "Auto"
 msgstr ""
 
 #. how the connection to a mail server is protected: as the port and the server allow
+#: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/ui/speed-scale.slint
+#: crates/coldplatectl/src/through.rs
 msgid "Automatic"
 msgstr ""
 
@@ -1430,6 +1439,10 @@ msgstr ""
 #. {0} is what went wrong
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Cannot save the screenshot: {0}"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/scales.rs
+msgid "Cannot save the speed scale: {0}"
 msgstr ""
 
 #. {0} is the file error
@@ -2708,6 +2721,10 @@ msgstr ""
 #. the name of a sound: the usual one
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Default"
+msgstr ""
+
+#: crates/coldplatectl/src/through.rs
+msgid "Default chart range"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -4145,6 +4162,12 @@ msgctxt "audio filter"
 msgid "High"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/speed-scale.slint
+#: crates/coldplatectl/src/through.rs
+msgid "Highest sustained: {} rpm"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Highest value"
 msgstr ""
@@ -4728,7 +4751,7 @@ msgid "Keep This {0}"
 msgstr ""
 
 #: crates/coldplate-ipc/src/state.rs
-msgid "Keep a private copy and reset the service state? Coldplate keeps the last three damaged copies. You lose saved inputs, the chosen profile, the shutdown count and unanswered restart and alarm warnings. Guarded shutdowns can run again."
+msgid "Keep a private copy and reset the service state? Coldplate keeps the last three damaged copies. You lose saved inputs, speed scale choices and peaks, the chosen profile, the shutdown count and unanswered restart and alarm warnings. Guarded shutdowns can run again."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow.rs
@@ -5265,6 +5288,12 @@ msgstr ""
 msgid "Makes an input value in the automation for each part switched on here and links it. The inputs can then be set from overview pages and the tray."
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/speed-scale.slint
+#: crates/coldplatectl/src/through.rs
+msgid "Manual"
+msgstr ""
+
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Manual Setup"
 msgstr ""
@@ -5733,6 +5762,12 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "No output action has shut the computer down or restarted it yet."
+msgstr ""
+
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/speed-scale.slint
+#: crates/coldplatectl/src/through.rs
+msgid "No peak recorded"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
@@ -7129,6 +7164,10 @@ msgstr ""
 msgid "Received: {}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/speed-scale.slint
+msgid "Recent readings"
+msgstr ""
+
 #. the name an e-mail is addressed to, beside the address
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Recipient name"
@@ -7324,6 +7363,11 @@ msgstr ""
 msgid "Reset All Shortcuts"
 msgstr ""
 
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/speed-scale.slint
+msgid "Reset Peak"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app.slint
 msgid "Reset Service State"
 msgstr ""
@@ -7379,6 +7423,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Restore Previous"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/scales.rs
+msgid "Restore the service state before changing the speed scale."
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
@@ -7592,6 +7640,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Sawtooth wave"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Scale Top"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -8173,6 +8225,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Speed and Power"
+msgstr ""
+
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/speed-scale.slint
+msgid "Speed scale"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -10045,6 +10102,11 @@ msgstr ""
 msgid "There is no software sensor {0}."
 msgstr ""
 
+#. error printed by coldplatectl speed-scale; {0} is the ID typed
+#: crates/coldplatectl/src/through.rs
+msgid "There is no speed scale for {0}."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "There is no strip {0}."
 msgstr ""
@@ -10415,6 +10477,11 @@ msgstr ""
 #. on the page of a fan output whose controller reads a software sensor; {0} is the fallback power in whole percent
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "This source comes from the computer. After the computer starts or wakes, until Coldplate's service feeds it, and from 15 seconds after the service stops, this output gets its fallback power: {0} %."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/session/scales.rs
+msgid "This speed reading is no longer available."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs
@@ -10839,6 +10906,7 @@ msgid "Update Downloaded"
 msgstr ""
 
 #: crates/coldplatectl/src/homeassistant.rs
+#: crates/coldplatectl/src/through.rs
 msgid "Update and restart the Coldplate service to use these controls."
 msgstr ""
 
@@ -11111,6 +11179,12 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/backup.rs
 msgid "Wait for the OCTO's settings and names before retrying the save."
+msgstr ""
+
+#: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/speed-scale.slint
+#: crates/coldplatectl/src/through.rs
+msgid "Waiting for a sustained speed"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -13027,6 +13101,10 @@ msgid "{n} wire joins pins Coldplate cannot place and was left out; the input it
 msgid_plural "{n} wires join pins Coldplate cannot place and were left out; the inputs they led to keep their preset"
 msgstr[0] ""
 msgstr[1] ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "{} rpm"
+msgstr ""
 
 #. read out for an entry of a list that is switched off; {} is what the entry shows below its name
 #: crates/coldplate-ui/ui/log-pages.slint

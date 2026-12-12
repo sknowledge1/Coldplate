@@ -9,10 +9,10 @@ use std::time::Instant;
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::values::{self, Source, ValueInfo};
 use coldplate_ipc::{
-    APP_ID, DeviceInfo, Event, GlobalProfiles, HostSensorInfo, InputValue, Request, Sample, hex,
-    write_message,
+    APP_ID, DeviceInfo, Event, GlobalProfiles, HostSensorInfo, InputValue, Request, Sample,
+    SpeedScaleAction, hex, write_message,
 };
-use coldplate_proto::octo::{Names, Status};
+use coldplate_proto::octo::{Names, Setting, Settings, Status};
 
 use crate::{CommandResult, SERVICE_TIMEOUT, Service, print, refusal};
 
@@ -203,6 +203,80 @@ pub fn hotkey(name: &str) -> CommandResult {
     needed()?.ask(&Request::PressHotkey {
         hotkey: name.to_string(),
     })
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum ScaleAction {
+    Automatic,
+    Manual,
+    Reset,
+}
+
+pub fn speed_scale(wanted: Option<&str>, action: Option<ScaleAction>) -> CommandResult {
+    let mut service = needed()?;
+    write_message(&mut service.writer, &Request::Subscribe)?;
+    let until = Instant::now() + SERVICE_TIMEOUT;
+    let mut settings = None;
+    let scales = loop {
+        match service.next(until)? {
+            Event::Hello { protocol, .. } if protocol < coldplate_ipc::SPEED_SCALES_SINCE => {
+                return Err(
+                    tr("Update and restart the Coldplate service to use these controls.").into(),
+                );
+            }
+            Event::Settings { report } => {
+                settings =
+                    hex::decode(&report).and_then(|bytes| Settings::from_report(&bytes).ok());
+            }
+            Event::SpeedScales { scales } => break scales,
+            Event::Failed { message } => return Err(refusal(&message)),
+            _ => {}
+        }
+    };
+    if let Some(id) = wanted {
+        let scale = scales.get(id).ok_or_else(|| {
+            // i18n: error printed by coldplatectl speed-scale; {0} is the ID typed
+            trf("There is no speed scale for {0}.", &[&format!("{id:?}")])
+        })?;
+        if let Some(action) = action {
+            return service.ask(&Request::SetSpeedScale {
+                key: scale.key.clone(),
+                action: match action {
+                    ScaleAction::Automatic => SpeedScaleAction::Automatic,
+                    ScaleAction::Manual => SpeedScaleAction::Manual,
+                    ScaleAction::Reset => SpeedScaleAction::Reset,
+                },
+            });
+        }
+    }
+    let mut text = String::new();
+    for (id, scale) in scales {
+        if wanted.is_some_and(|wanted| wanted != id) {
+            continue;
+        }
+        let manual = match (&settings, Source::parse(&id, &[], &[])) {
+            (Some(settings), Some(Source::Fan(fan, _))) => {
+                settings.get(Setting::ChartMaximumSpeed(fan))
+            }
+            _ => 0,
+        };
+        let mode = if scale.automatic {
+            tr("Automatic")
+        } else {
+            tr("Manual")
+        };
+        let range = match scale.effective(manual) {
+            0 => tr("Default chart range"),
+            top => trf("0–{} rpm", &[&top]),
+        };
+        let peak = match scale.peak {
+            0 if scale.automatic => tr("Waiting for a sustained speed"),
+            0 => tr("No peak recorded"),
+            peak => trf("Highest sustained: {} rpm", &[&peak]),
+        };
+        writeln!(text, "{id}  {mode}  {range}  {peak}")?;
+    }
+    print(&text)
 }
 
 fn shown(value: Option<f64>) -> String {

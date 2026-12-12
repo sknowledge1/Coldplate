@@ -1470,7 +1470,11 @@ impl Service {
         }
         self.rediscover_due |= readings.moved;
         let mut values = readings.values;
-        values.extend(self.quadros.values());
+        let mut speeds = self
+            .reader
+            .speeds(&self.host, &values, self.aquaero.serial());
+        self.quadros.sample(&mut values, &mut speeds);
+        self.session.speed_inputs(speeds);
         values
     }
 

@@ -1,3 +1,4 @@
+import { SpeedScaleRow } from "speed-scale.slint";
 import { Theme } from "theme.slint";
 import { AreaChart, SelectableText } from "widgets.slint";
 import { Data } from "state.slint";
@@ -57,9 +58,17 @@ export component QuickViewPage inherits Rectangle {
                     color: Theme.text;
                 }
 
+                if Data.quick-speed-scale.key != "": SpeedScaleRow {
+                    x: 14px;
+                    y: 34px;
+                    width: parent.width - 28px;
+                    height: 24px;
+                    scale: Data.quick-speed-scale;
+                    recent: true;
+                }
                 for tick in Data.chart-ticks: SelectableText {
                     x: 0px;
-                    y: 36px + tick.position * plot.height - 6px;
+                    y: plot.y + tick.position * plot.height - 6px;
                     width: 54px;
                     height: self.preferred-height;
                     text: tick.text;
@@ -69,9 +78,9 @@ export component QuickViewPage inherits Rectangle {
                 }
                 plot := Rectangle {
                     x: 60px;
-                    y: 36px;
+                    y: Data.quick-speed-scale.key == "" ? 36px : 72px;
                     width: parent.width - 76px;
-                    height: parent.height - 52px;
+                    height: parent.height - self.y - 16px;
                     init => {
                         Data.chart-resized(self.width, self.height);
                     }

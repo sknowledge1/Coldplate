@@ -1,0 +1,38 @@
+import { Theme } from "theme.slint";
+import { Button, SelectableText } from "widgets.slint";
+import { Picker } from "props.slint";
+import { App, SpeedDisplay } from "state.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    vertical-alignment: center;
+}
+
+export component SpeedScaleRow inherits HorizontalLayout {
+    in property <SpeedDisplay> scale;
+    in property <bool> recent;
+    spacing: 12px;
+    alignment: start;
+    Label { text: @tr("Speed scale"); }
+    Picker {
+        label: @tr("Speed scale");
+        width: root.recent ? 162px : 128px;
+        choices: [@tr("Automatic"), root.recent ? @tr("Recent readings") : @tr("Manual")];
+        choice: root.scale.automatic ? 0 : 1;
+        chosen(index) => { App.set-speed-scale(root.scale.key, index == 0); }
+    }
+    Label {
+        text: @tr("0–{} rpm", root.scale.top);
+        font-weight: 600;
+    }
+    Label {
+        text: root.scale.peak > 0 ? @tr("Highest sustained: {} rpm", root.scale.peak) :
+            root.scale.automatic ? @tr("Waiting for a sustained speed") : @tr("No peak recorded");
+        color: Theme.text-dim;
+    }
+    Button {
+        text: @tr("Reset Peak");
+        enabled: root.scale.peak > 0;
+        clicked => { App.reset-speed-scale(root.scale.key); }
+    }
+}

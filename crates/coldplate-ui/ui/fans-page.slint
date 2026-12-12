@@ -1,3 +1,4 @@
+import { SpeedScaleRow } from "speed-scale.slint";
 import { Theme } from "theme.slint";
 import { Icon, Icons } from "icons.slint";
 import { Panel, FanTile, ValueBar, ModeTile, NumberField, TextField, Toggle, Slider, AreaChart, Button, Notice, PageScroll, Units, KeyFocus, ListKeys, FocusRing, SelectableText } from "widgets.slint";
@@ -443,8 +444,8 @@ export component FansPage inherits Rectangle {
                         bar-width: parent.bar-width;
                         label: @tr("Rotation speed");
                         value: "\{root.live.rpm} rpm";
-                        fraction: root.live.rpm / Math.max(1, root.fan.chart-max);
-                        maximum: root.fan.chart-max;
+                        fraction: root.live.rpm / Math.max(1, Octo.speed-scale.top);
+                        maximum: Octo.speed-scale.top;
                     }
 
                     power-bar := ValueBar {
@@ -484,7 +485,7 @@ export component FansPage inherits Rectangle {
                         x: 0px;
                         y: step / 4 * history-plot.height - 6px;
                         width: 34px;
-                        text: Math.round(root.fan.chart-max * (4 - step) / 4);
+                        text: Math.round(Octo.speed-scale.top * (4 - step) / 4);
                         font-size: 9px;
                         color: Theme.text;
                         horizontal-alignment: right;
@@ -583,6 +584,9 @@ export component FansPage inherits Rectangle {
                         color: Theme.text;
                     }
                 }
+            }
+            if Octo.speed-scale.key != "": SpeedScaleRow {
+                scale: Octo.speed-scale;
             }
         }
 
@@ -1584,7 +1588,7 @@ export component FansPage inherits Rectangle {
                 }
             }
 
-            if root.fan.mode < 3: HorizontalLayout {
+            if !Octo.speed-scale.automatic && (root.fan.mode < 3 || Octo.speed-scale.key != ""): HorizontalLayout {
                 alignment: start;
                 spacing: 15px;
                 height: 25px;

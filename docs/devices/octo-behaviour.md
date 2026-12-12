@@ -123,9 +123,10 @@ every second at 4 s, every 25 ms at 0 and 0.1 s.
 output and output. Its own minimum, maximum, "hold minimum power" and
 controller override are ignored; only its own start boost still acts.
 Chains work; a fan following itself keeps the output it had. Coldplate
-offers only fans with settings of their own and shows only a follower's
-name. Choosing the mode in the window or on the web page copies the
-followed fan's flags, minimum, maximum and chart speed. The Windows
+offers only fans with settings of their own. Each follower keeps its
+own automatic speed scale. Choosing the mode in the window or on the
+web page copies the followed fan's flags, minimum, maximum and manual
+chart speed. The Windows
 software does the same (see `docs/devices/octo-protocol.md`). Other followers of that fan get them
 too, except pumps, and none before the window knows names and pump marks.
 A pump set to follow gets them and keeps that maximum afterwards.
@@ -258,7 +259,7 @@ every number field of the window.
 | Hysteresis | 0 to 10 K | 0.1 K | 0.1 K |
 | Curve point temperature, startup temperature | -20 to 110 °C | 0.1 °C | 1 °C |
 | Curve point controller output | 0 to 100 % | 0.1 % | 1 % |
-| Top of the speed scale | 100 to 20000 rpm | 1 rpm | 100 rpm |
+| Top of the speed scale (manual) | 100 to 20000 rpm | 1 rpm | 100 rpm |
 | Upper limit of a temperature alarm | -20 to 100 °C | 0.1 °C | 1 °C |
 | Lower limit of the flow alarm | 0 to 300 l/h | 0.1 l/h | 1 l/h |
 | Override: input offset, output offset | -100 to 100 K, % | 0.1 | |

@@ -570,6 +570,7 @@ impl Controller {
         let data = window.global::<Data>();
         let Some(info) = self.data.selected.as_deref().and_then(|id| self.info(id)) else {
             data.set_selected(SharedString::new());
+            data.set_quick_speed_scale(Default::default());
             return;
         };
         data.set_selected(info.id.as_str().into());
@@ -585,7 +586,32 @@ impl Controller {
             .iter()
             .flatten()
             .fold(0f32, |high, &value| high.max(value));
-        let top = round_up(f64::from(highest)) as f32;
+        let mut top = round_up(f64::from(highest)) as f32;
+        let mut display = crate::SpeedDisplay::default();
+        if self.speed_scales.contains_key(&info.id) {
+            let recent = if highest > 0.0 {
+                top as i32
+            } else {
+                info.scale as i32
+            };
+            let device = info.id.starts_with("octo/") || info.id.starts_with("host/quadro/");
+            let fallback = if let (Some(Source::Fan(fan, _)), Some(settings)) = (
+                Source::parse(&info.id, &self.host_sensors, &self.host_sources),
+                &self.shown,
+            ) {
+                settings.get(coldplate_proto::octo::Setting::ChartMaximumSpeed(fan))
+            } else if device {
+                info.scale as i32
+            } else {
+                recent
+            };
+            let scale = self.speed_display(&info.id, fallback);
+            top = scale.top.max(1) as f32;
+            if !device {
+                display = scale;
+            }
+        }
+        data.set_quick_speed_scale(display);
         let drawn = chart::history(readings, top, width, height, VISIBLE_SAMPLES);
         data.set_chart(ChartData {
             area: drawn.area.into(),

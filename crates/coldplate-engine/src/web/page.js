@@ -506,7 +506,54 @@ function drawChart(canvas, index, top) {
     pen.stroke();
   };
   trace(2, CURRENT_TOP, colour("--line"));
-  trace(1, Math.max(top, 100), colour("--accent-line"));
+  trace(1, top, colour("--accent-line"));
+}
+
+function speedScale(index) {
+  return S.topics.scales && S.topics.scales[index];
+}
+
+function scaleControls(fan, index) {
+  const scale = speedScale(index);
+  if (!scale) {
+    return null;
+  }
+  const send = (action) => ask({ do: "speed-scale", key: scale.key, action });
+  const mode = tr("Speed scale");
+  const choices = [["automatic", tr("Automatic")], ["manual", tr("Manual")]];
+  const reset = button(tr("Reset Peak"), () => send("reset"));
+  const update = () => {
+    const current = speedScale(index);
+    reset.disabled = !current || !current.peak;
+  };
+  S.lives.push(update);
+  update();
+  const peak = live(() => {
+    const current = speedScale(index);
+    if (current && current.peak) {
+      return trf("Highest sustained: {} rpm", current.peak);
+    }
+    return current && current.automatic ? tr("Waiting for a sustained speed") : tr("No peak recorded");
+  });
+  return h(
+    "div",
+    { class: "set" },
+    setting(mode, select(mode, choices, scale.automatic ? "automatic" : "manual", send)),
+    scale.automatic ? null : numberSetting(tr("Top of the speed scale"), {
+      value: fan.chart_max,
+      min: 100,
+      max: 20000,
+      unit: "rpm",
+      send: (raw) => {
+        const current = speedScale(index);
+        if (current && !current.automatic) {
+          fanAsk(index, "chart-maximum-speed", raw);
+        }
+      },
+    }),
+    peak,
+    reset,
+  );
 }
 
 function statusPanel(fan, index) {
@@ -533,9 +580,11 @@ function statusPanel(fan, index) {
     role: "img",
     "aria-label": tr("Rotation speed") + ", " + tr("Current"),
   });
-  S.lives.push(showNotes, () => drawChart(canvas, index, fan.chart_max));
+  const top = () => Math.max((speedScale(index) || {}).top || fan.chart_max, 100);
+  const draw = () => drawChart(canvas, index, top());
+  S.lives.push(showNotes, draw);
   showNotes();
-  requestAnimationFrame(() => drawChart(canvas, index, fan.chart_max));
+  requestAnimationFrame(draw);
   return panel(
     [fan.pump ? icon("pump") : icon("fan"), h("span", null, fan.name)],
     h(
@@ -550,7 +599,8 @@ function statusPanel(fan, index) {
     ),
     notes,
     canvas,
-    h("div", { class: "legend" }, h("span", null, tr("Rotation speed")), h("span", { class: "second" }, tr("Current"))),
+    h("div", { class: "legend" }, live(() => tr("Rotation speed") + " · " + trf("0–{} rpm", top())), h("span", { class: "second" }, tr("Current"))),
+    scaleControls(fan, index),
   );
 }
 
@@ -964,7 +1014,6 @@ function outputPanel(fan, index) {
       numberSetting(tr("Minimum power in %"), { ...percent, value: fan.min_power, min: 0, max: fan.max_power, send: (raw) => fanAsk(index, "minimum-power", raw) }),
       numberSetting(tr("Maximum power in %"), { ...percent, value: fan.max_power, min: fan.min_power, max: 10000, send: (raw) => fanAsk(index, "maximum-power", raw) }),
       numberSetting(tr("Fallback power in %"), { ...percent, value: fan.fallback, min: 0, max: 10000, send: (raw) => fanAsk(index, "fallback-power", raw) }),
-      numberSetting(tr("Top of the speed scale"), { value: fan.chart_max, min: 100, max: 20000, unit: "rpm", send: (raw) => fanAsk(index, "chart-maximum-speed", raw) }),
     ),
     toggle(tr("Never go below the minimum"), fan.hold_min, (on) => fanAsk(index, "hold-minimum-power", on ? 1 : 0)),
     toggle(tr("Full power until it turns"), fan.start_boost, (on) => fanAsk(index, "start-boost", on ? 1 : 0)),
@@ -1512,6 +1561,18 @@ function take(topic, data) {
   if (topic === "history") {
     S.history = data.samples || [];
     refresh();
+    return;
+  }
+  if (topic === "scales") {
+    const previous = speedScale(S.fan);
+    S.topics.scales = data;
+    const current = speedScale(S.fan);
+    if (S.page === "fans") {
+      refresh();
+      if (previous?.key !== current?.key || previous?.automatic !== current?.automatic) {
+        render();
+      }
+    }
     return;
   }
   S.topics[topic] = data;
