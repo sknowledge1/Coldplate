@@ -9,8 +9,6 @@ use std::io::{self, BufRead, BufReader, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -21,6 +19,7 @@ mod highflow;
 mod homeassistant;
 mod leakshield;
 mod listen;
+mod overrides;
 mod quadro;
 mod record;
 mod through;
@@ -35,12 +34,12 @@ use coldplate_ipc::{
     read_message, write_message,
 };
 use coldplate_proto::octo::{
-    Difference, Fan, NAMES_REPORT_ID, NAMES_REPORT_LEN, NameSlot, Names, OVERRIDE_CHANNELS,
-    Override, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, STATUS_FIRMWARE_OFFSET, STATUS_REPORT_ID,
-    STATUS_REPORT_LEN, Setting, Settings, SoftwareSensor, SoftwareSensorValue, Status, Temperature,
-    USB_PRODUCT_ID, alarm_settings_differ, alarms_raised_at_once, blank_serial,
+    Difference, Fan, NAMES_REPORT_ID, NAMES_REPORT_LEN, NameSlot, Names, SETTINGS_REPORT_ID,
+    SETTINGS_REPORT_LEN, STATUS_FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_LEN, Setting,
+    Settings, SoftwareSensor, SoftwareSensorValue, Status, Temperature, USB_PRODUCT_ID,
+    alarm_settings_differ, alarms_raised_at_once, blank_serial,
 };
-use coldplate_proto::versions::{self, Look, OCTO_OVERRIDE_FROM};
+use coldplate_proto::versions::{self, Look};
 use serde::Deserialize;
 
 const STATUS_TIMEOUT: Duration = Duration::from_secs(3);
@@ -184,24 +183,7 @@ enum Command {
     },
     /// Lay offsets and a scale over fan controllers for a while, for
     /// example: fan8.input=1.5 fan8.output=10 fan8.scale=1.2
-    Override {
-        /// input: kelvin added to the controller's source; output: percent
-        /// added to its output; scale: factor its output is multiplied by
-        #[arg(required = true, value_name = "FANn.WHAT=VALUE")]
-        values: Vec<String>,
-        /// How long to keep the override before taking it back
-        #[arg(long, default_value_t = 10)]
-        seconds: u32,
-        /// Send it once instead of once a second
-        #[arg(long)]
-        once: bool,
-        /// Leave the override on the device instead of taking it back
-        #[arg(long)]
-        keep: bool,
-        /// Override fans that Coldplate takes for pumps too
-        #[arg(long)]
-        force: bool,
-    },
+    Override(overrides::Options),
     /// Print what every connected Aqua Computer device says about itself.
     /// Nothing is written to any device. The report is what to attach to
     /// a request for supporting a device; serial numbers are left out of it
@@ -402,13 +384,7 @@ fn main() -> ExitCode {
             Keep::unless(no_keep),
         ),
         Command::Info => info(),
-        Command::Override {
-            values,
-            seconds,
-            once,
-            keep,
-            force,
-        } => override_fans(&values, seconds, once, keep, force),
+        Command::Override(options) => options.run(),
         Command::Feed {
             values,
             seconds,
@@ -464,7 +440,7 @@ fn writes(command: &Command) -> bool {
         Command::Set { .. }
         | Command::Name { .. }
         | Command::Feed { .. }
-        | Command::Override { .. }
+        | Command::Override(_)
         | Command::Restore { apply: true, .. }
         | Command::StateRecovery {
             choice: Some(_), ..
@@ -572,7 +548,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         Command::Set { .. }
         | Command::Name { .. }
         | Command::Feed { .. }
-        | Command::Override { .. }
+        | Command::Override(_)
         | Command::Restore { apply: true, .. }
         | Command::AlarmRecovery {
             choice: Some(_),
@@ -1049,6 +1025,9 @@ fn status() -> CommandResult {
             fan.amps(),
             fan.watts()
         )?;
+    }
+    if let Some(held) = overrides::active(&status) {
+        writeln!(text, "Overrides: {held}")?;
     }
     print(&text)
 }
@@ -2980,120 +2959,6 @@ fn feed(entries: &[String], seconds: u32, watch_after: u32) -> CommandResult {
     Ok(())
 }
 
-fn override_fans(
-    entries: &[String],
-    seconds: u32,
-    once: bool,
-    keep: bool,
-    force: bool,
-) -> CommandResult {
-    let mut overrides = [Override::NONE; OVERRIDE_CHANNELS];
-    for entry in entries {
-        let parsed = entry.split_once('=').and_then(|(key, value)| {
-            let (fan, what) = key.split_once('.')?;
-            let fan = Fan::from_number(fan.strip_prefix("fan")?.parse().ok()?)?;
-            let value: f64 = value.trim().parse().ok()?;
-            Some((fan, what, value))
-        });
-        let Some((fan, what, value)) = parsed else {
-            return Err(format!("{entry:?} is not of the form FANn.WHAT=VALUE").into());
-        };
-        let fitted = |scaled: f64| {
-            (-32_768.0..32_768.0)
-                .contains(&scaled)
-                .then_some(scaled.round() as i16)
-        };
-        let one = &mut overrides[fan.index()];
-        let stored = match what {
-            "input" => fitted(value * 100.0).map(|raw| one.input_offset = raw),
-            "output" => fitted(value * 100.0).map(|raw| one.output_offset = raw),
-            "scale" => fitted(value * 1000.0).map(|raw| one.output_scale = raw),
-            _ => return Err(format!("{what:?} is not input, output or scale").into()),
-        };
-        if stored.is_none() {
-            return Err(format!("{value} is out of range for {what}").into());
-        }
-    }
-
-    let pumps = Pumps::read(force, &engine_files(force)?)?;
-    let mut device = open_octo(Access::ReadOnly)?;
-    override_allowed(device.read_status(STATUS_TIMEOUT)?.firmware)?;
-    if let Some(pumps) = &pumps {
-        let overridden: Vec<Fan> = Fan::all()
-            .filter(|fan| overrides[fan.index()] != Override::NONE)
-            .collect();
-        let settings = device.read_settings()?;
-        pumps.check_on(&mut device, &settings, &overridden)?;
-    }
-    warn_octo_if_aquaero_present()?;
-    let bulk = open_bulk(&device)?;
-    let stop = Arc::new(AtomicBool::new(false));
-    for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
-        signal_hook::flag::register(signal, Arc::clone(&stop))?;
-    }
-    let mut watch = |second: u32| -> CommandResult {
-        let status = device.read_status(STATUS_TIMEOUT)?;
-        let fans: Vec<String> = Fan::all()
-            .filter(|fan| overrides[fan.index()] != Override::NONE)
-            .map(|fan| {
-                let reading = &status.fans[fan.index()];
-                format!(
-                    "fan{}: controller {:.2} %, output {:.2} %",
-                    fan.number(),
-                    f64::from(reading.controller_centipercent) / 100.0,
-                    f64::from(reading.power_centipercent) / 100.0
-                )
-            })
-            .collect();
-        print(&format!("{second:3} s  {}\n", fans.join("  ")))
-    };
-    hold_overrides(
-        &overrides,
-        (seconds, once, keep),
-        &stop,
-        &mut |packet| Ok(bulk.send_overrides(packet)?),
-        &mut watch,
-    )
-}
-
-fn override_allowed(firmware: u16) -> CommandResult {
-    if firmware >= OCTO_OVERRIDE_FROM {
-        return Ok(());
-    }
-    // i18n: printed by coldplatectl; {0} is the firmware version the OCTO reports, {1} a version number such as 1017
-    Err(trf(
-        "the OCTO reports firmware {0}; Coldplate sends override packets only from firmware {1} on, so nothing was sent",
-        &[&firmware, &OCTO_OVERRIDE_FROM],
-    )
-    .into())
-}
-
-fn hold_overrides(
-    overrides: &[Override; OVERRIDE_CHANNELS],
-    (seconds, once, keep): (u32, bool, bool),
-    stop: &AtomicBool,
-    send: &mut dyn FnMut(&[Override; OVERRIDE_CHANNELS]) -> CommandResult,
-    watch: &mut dyn FnMut(u32) -> CommandResult,
-) -> CommandResult {
-    let mut hold = || -> CommandResult {
-        for second in 1..=seconds {
-            if stop.load(Ordering::Relaxed) {
-                break;
-            }
-            if second == 1 || !once {
-                send(overrides)?;
-            }
-            watch(second)?;
-        }
-        Ok(())
-    };
-    let held = hold();
-    if !keep {
-        send(&[Override::NONE; OVERRIDE_CHANNELS])?;
-    }
-    held
-}
-
 fn dump(dir: &Path) -> CommandResult {
     let mut device = open_octo(Access::ReadOnly)?;
     fs::create_dir_all(dir).map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
@@ -3412,7 +3277,7 @@ mod tests {
         assert_eq!(sent(service), [Request::Subscribe]);
     }
 
-    fn pumps_from(files: &[&str]) -> Pumps {
+    pub(super) fn pumps_from(files: &[&str]) -> Pumps {
         let mut pumps = Pumps::default();
         for file in files {
             pumps.add(file).unwrap();
@@ -3420,7 +3285,7 @@ mod tests {
         pumps
     }
 
-    fn blank_names() -> Names {
+    pub(super) fn blank_names() -> Names {
         let mut names = vec![0u8; NAMES_REPORT_LEN];
         names[0] = NAMES_REPORT_ID;
         seal_report(&mut names);
@@ -3455,7 +3320,7 @@ mod tests {
         check(&pumps_from(&[twice]), 2).unwrap_err();
     }
 
-    fn blank_settings() -> Settings {
+    pub(super) fn blank_settings() -> Settings {
         let mut report = vec![0u8; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
         report[2] = 2;
@@ -3582,43 +3447,6 @@ mod tests {
     }
 
     #[test]
-    fn an_override_is_taken_back_however_the_hold_ends_unless_it_is_kept() {
-        let none = [Override::NONE; OVERRIDE_CHANNELS];
-        let mut held = none;
-        held[7].output_offset = 1000;
-        let mut sent = Vec::new();
-        let result = hold_overrides(
-            &held,
-            (10, false, false),
-            &AtomicBool::new(false),
-            &mut |packet| {
-                sent.push(*packet);
-                Ok(())
-            },
-            &mut |second| match second {
-                2 => Err("no status report".into()),
-                _ => Ok(()),
-            },
-        );
-        assert!(result.is_err());
-        assert_eq!(sent, [held, held, none]);
-
-        let mut sent = Vec::new();
-        hold_overrides(
-            &held,
-            (10, false, false),
-            &AtomicBool::new(true),
-            &mut |packet| {
-                sent.push(*packet);
-                Ok(())
-            },
-            &mut |_| Ok(()),
-        )
-        .unwrap();
-        assert_eq!(sent, [none], "stopped by a signal");
-    }
-
-    #[test]
     fn the_save_is_sent_when_the_line_before_it_could_not_be_printed() {
         let mut saved = false;
         let result = save_after(Duration::ZERO, Err(OutputClosed.into()), || {
@@ -3684,7 +3512,8 @@ mod tests {
             "alarm-recovery leave-off --confirm",
             "name fan1=Front",
             "feed soft1=30",
-            "override fan1.power=50",
+            "override fan1.output=50",
+            "override --clear-all",
             "restore settings.bin --apply",
             "quadro set fan1.mode=pwm",
             "quadro name fan1=Front",
@@ -3703,11 +3532,5 @@ mod tests {
                 .unwrap();
             assert!(matches!(heard_for(&cli.command), Some((_, true))), "{line}");
         }
-    }
-
-    #[test]
-    fn override_packets_go_only_to_firmware_1017_and_later() {
-        assert!(override_allowed(1016).is_err());
-        assert!(override_allowed(1017).is_ok());
     }
 }

@@ -74,6 +74,19 @@ pub struct Override {
 }
 
 impl Override {
+    pub const OFFSET_LIMIT: f64 = 100.0;
+    pub const SCALE_LIMIT: f64 = 10.0;
+
+    pub fn typed_offset(value: f64) -> Option<i16> {
+        (value.abs() <= Self::OFFSET_LIMIT).then(|| (value * 100.0).round() as i16)
+    }
+
+    pub fn typed_scale(value: f64) -> Option<i16> {
+        (0.0..=Self::SCALE_LIMIT)
+            .contains(&value)
+            .then(|| (value * 1000.0).round() as i16)
+    }
+
     pub const NONE: Self = Self {
         input_offset: 0,
         output_offset: 0,

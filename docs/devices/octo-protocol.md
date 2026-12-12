@@ -436,8 +436,7 @@ does the same. Some one-off commands of `coldplatectl` release it straight
 after a packet, with no such failure seen here:
 
 - `info`, after the device query and its answer;
-- `override`, after its last packet, which puts the overrides back to
-  neutral;
+- `override`, after checking its last packet against a fresh status report;
 - `feed`, which reads a status report after its last packet.
 
 ### Device query: `C8 64`

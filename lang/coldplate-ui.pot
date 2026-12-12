@@ -10065,7 +10065,7 @@ msgid "the LEAKSHIELD's USB descriptors name no bulk OUT endpoint {0}, so nothin
 msgstr ""
 
 #. printed by coldplatectl; {0} is the firmware version the OCTO reports, {1} a version number such as 1017
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/overrides.rs
 msgid "the OCTO reports firmware {0}; Coldplate sends override packets only from firmware {1} on, so nothing was sent"
 msgstr ""
 

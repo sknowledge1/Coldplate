@@ -66,8 +66,6 @@ const PUT_BACK_SPAN: Duration = Duration::from_secs(600);
 const FOREIGN_NOTE_GAP: Duration = Duration::from_secs(60);
 const REFRESH_TRIES: u8 = 3;
 const VIRTUAL_LIMIT: f64 = 9.0e15;
-const OFFSET_LIMIT: f64 = 100.0;
-const SCALE_LIMIT: f64 = 10.0;
 const SOFTWARE_SOURCE_FIRST: i32 = 5;
 const NOT_TAKEN_AFTER: u8 = 20;
 const FORGET_WITHIN: Duration = Duration::from_secs(5);
@@ -2569,13 +2567,18 @@ impl Session {
                     0
                 }
             };
-            let offset =
-                |value: f64| fitted(value * 100.0, -OFFSET_LIMIT * 100.0, OFFSET_LIMIT * 100.0);
+            let offset = |value: f64| {
+                fitted(
+                    value * 100.0,
+                    -Override::OFFSET_LIMIT * 100.0,
+                    Override::OFFSET_LIMIT * 100.0,
+                )
+            };
             *fan = Override {
                 input_offset: offset(input),
                 output_offset: offset(output),
                 output_scale: if scale.is_finite() {
-                    fitted(scale * 1000.0, 0.0, SCALE_LIMIT * 1000.0)
+                    fitted(scale * 1000.0, 0.0, Override::SCALE_LIMIT * 1000.0)
                 } else {
                     Override::NONE.output_scale
                 },
@@ -2616,9 +2619,9 @@ impl Session {
         {
             return refused;
         }
-        let numbers_ok = settings.input_offset.abs() <= OFFSET_LIMIT
-            && settings.output_offset.abs() <= OFFSET_LIMIT
-            && (0.0..=SCALE_LIMIT).contains(&settings.output_scale);
+        let numbers_ok = Override::typed_offset(settings.input_offset).is_some()
+            && Override::typed_offset(settings.output_offset).is_some()
+            && Override::typed_scale(settings.output_scale).is_some();
         if !numbers_ok || !Self::override_ids_ok(&settings) {
             return Outcome::failed(tr(
                 "An input offset is up to 100 K either way, an output offset up to 100 % either \
@@ -2643,7 +2646,7 @@ impl Session {
         if !(1..=STRIP_COUNT).contains(&number) {
             return Outcome::failed(trf("There is no strip {0}.", &[&strip]));
         }
-        if !(0.0..=SCALE_LIMIT).contains(&settings.output_scale)
+        if Override::typed_scale(settings.output_scale).is_none()
             || !Self::override_ids_ok(&settings)
         {
             return Outcome::failed(tr("An output scale is between 0 and 10."));
@@ -4787,17 +4790,7 @@ impl Session {
                 };
                 self.overrides_now(&read)
             };
-            let mut held = [Override::NONE; OVERRIDE_CHANNELS];
-            for (held, fan) in held.iter_mut().zip(&status.fans) {
-                *held = Override {
-                    input_offset: fan.input_offset,
-                    output_offset: fan.output_offset,
-                    output_scale: fan.output_scale as i16,
-                };
-            }
-            for (held, strip) in held[FIRST_STRIP_CHANNEL..].iter_mut().zip(&status.strips) {
-                held.output_scale = strip.output_scale as i16;
-            }
+            let held = status.overrides();
             let firmware = self
                 .device
                 .as_ref()

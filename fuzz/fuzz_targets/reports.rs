@@ -57,6 +57,7 @@ fn octo_settings(settings: &octo::Settings, body: &[u8]) {
 fn octo(body: &[u8]) {
     let _ = octo::Status::identity(&with_id(body, octo::STATUS_REPORT_ID));
     if let Ok(status) = octo::Status::parse(&with_id(body, octo::STATUS_REPORT_ID)) {
+        let _ = octo::override_packet(&status.overrides());
         let _ = status.to_report();
         let _ = status.serial_text();
     }
