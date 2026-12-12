@@ -44,6 +44,7 @@ mod apply;
 mod asks;
 mod assistant;
 mod exports;
+mod feeds;
 mod logs;
 mod recovery;
 mod remote;
@@ -139,6 +140,10 @@ pub struct Session {
     folders: Folders,
     hardware: Vec<HostSensorInfo>,
     host_sensors: Vec<HostSensorInfo>,
+    quadro_packets: Vec<(
+        coldplate_ipc::quadro::Target,
+        coldplate_proto::quadro::SoftwareValues,
+    )>,
     device: Option<Device>,
     device_problem: Option<(String, ProblemKind)>,
     problems_noted: HashSet<(PathBuf, std::mem::Discriminant<ProblemKind>)>,
@@ -368,6 +373,12 @@ fn renamed_sensors(config: &Config, hardware: &[HostSensorInfo]) -> Option<(Conf
         .flatten()
         .chain(
             changed
+                .quadro_feeds
+                .iter_mut()
+                .flat_map(|set| set.slots.iter_mut().map(|s| &mut s.source)),
+        )
+        .chain(
+            changed
                 .logs
                 .iter_mut()
                 .flat_map(|log| log.values.iter_mut()),
@@ -402,6 +413,12 @@ fn uses_of(config: &Config, pages: &[&PageValues], id: &str) -> Vec<String> {
             || crate::host::renamed(saved, &[id]).is_some()
     };
     let mut places = Vec::new();
+    for set in &config.quadro_feeds {
+        for slot in set.slots.iter().filter(|s| used(&s.source)) {
+            let name = crate::readings::Source::quadro(&set.target.serial).name;
+            places.push(trf("{0}, software sensor {1}", &[&name, &slot.sensor]));
+        }
+    }
     for (index, saved) in config.software_sensors.iter().enumerate() {
         if saved.as_deref().is_some_and(used) {
             // i18n: where a value is used, in a line of the event log; {0} is a number
@@ -547,6 +564,7 @@ impl Session {
         }
         let mut session = Self {
             host_sensors: Self::all_sensors(&hardware, &config),
+            quadro_packets: Vec::new(),
             runtime: Runtime::new(&config.play),
             virtual_last: Self::starting_sensors(
                 &config.play.sensors,
@@ -3458,6 +3476,7 @@ impl Session {
 
     fn software_sensors_event(&self) -> Event {
         Event::SoftwareSensors {
+            quadros: self.config.quadro_feeds.clone(),
             sources: self.config.software_sensors.to_vec(),
             scaling: self.config.software_scaling.to_vec(),
             units: self.software_units(),
@@ -3594,6 +3613,11 @@ impl Session {
             Request::ResetHomeAssistantInput { id } => self.reset_remote_input(&id),
             Request::NewHomeAssistantKey => self.new_home_assistant_key(),
             Request::HomeAssistantPairing => self.home_assistant_pairing(),
+            Request::SetQuadroFeeds {
+                target,
+                before,
+                after,
+            } => self.set_quadro_feeds(target, before, after),
             Request::SetSoftwareSensor { sensor, source } => {
                 self.set_software_sensor(sensor, source, port, now)
             }
@@ -4118,6 +4142,7 @@ impl Session {
         measured: Vec<Option<i64>>,
         port: Option<&mut dyn Port>,
     ) -> Result<Vec<Event>, DeviceError> {
+        self.quadro_packets.clear();
         let mut port = port;
         let now = Instant::now();
         if let Some(raw) = report
@@ -4278,6 +4303,7 @@ impl Session {
             std::borrow::Cow::Owned(frozen)
         };
 
+        self.prepare_quadro_feeds(&device_host);
         let mut watched = Vec::new();
         if let (Some(port), Some(status)) = (port.as_deref_mut(), status.as_ref()) {
             watched = self.watch_device(status, port, now)?;
@@ -4972,6 +4998,87 @@ mod tests {
     fn fan8_power(port: &FakePort) -> i32 {
         port.settings
             .get(Setting::PowerPreset(Fan::from_number(8).unwrap()))
+    }
+
+    #[test]
+    fn quadro_packets_follow_only_the_saved_controller_after_restart_and_drop_missing_values() {
+        use coldplate_ipc::quadro::{Feed, Feeds, Target};
+        let mut f = fixture();
+        let target = Target {
+            serial: "00000-00004".into(),
+            firmware: 1033,
+            profile: Some(1),
+            demo: false,
+        };
+        let other = Target {
+            serial: "00000-00005".into(),
+            ..target
+        };
+        let source = Feed {
+            sensor: 16,
+            source: "hwmon/cpu/temp1".into(),
+            thousandths: 500,
+            offset_hundredths: 500,
+        };
+        let mut set = Feeds {
+            target: target.clone(),
+            slots: Vec::new(),
+        };
+        let add = set.change(16, Some(source.clone()));
+        assert_eq!(
+            f.session.handle(add.clone(), None, f.start).reply,
+            [Event::Done]
+        );
+        assert!(matches!(
+            f.session.handle(add, None, f.start).reply[..],
+            [Event::Failed { .. }]
+        ));
+        set.slots.push(source);
+        f.session.config = Config::load_or_default(&f.config_path).unwrap();
+        assert_eq!(f.session.config.quadro_feeds, [set.clone()]);
+        let sample = |session: &mut Session, cpu| {
+            session
+                .sample(100, None, vec![cpu, Some(4000), None, None], None)
+                .unwrap();
+        };
+        sample(&mut f.session, Some(5303));
+        let mut expected = coldplate_proto::quadro::SoftwareValues::default();
+        expected[15] = Some(Temperature(3151));
+        assert_eq!(f.session.quadro_values(&target), Some(&expected));
+        assert!(f.session.quadro_values(&other).is_none());
+        for wrong in [
+            Target {
+                profile: Some(2),
+                ..target.clone()
+            },
+            Target {
+                firmware: 1034,
+                ..target.clone()
+            },
+            Target {
+                demo: true,
+                ..target.clone()
+            },
+        ] {
+            assert!(f.session.quadro_values(&wrong).is_none());
+        }
+        for lost in [None, Some(i64::MAX)] {
+            sample(&mut f.session, lost);
+            assert_eq!(f.session.quadro_values(&target), Some(&Default::default()));
+        }
+        f.session.config.service.monitor.quadro = false;
+        sample(&mut f.session, Some(5300));
+        assert!(f.session.quadro_values(&target).is_none());
+        assert_eq!(
+            f.session.handle(set.change(16, None), None, f.start).reply,
+            [Event::Done]
+        );
+        assert!(
+            Config::load_or_default(&f.config_path)
+                .unwrap()
+                .quadro_feeds
+                .is_empty()
+        );
     }
 
     #[test]

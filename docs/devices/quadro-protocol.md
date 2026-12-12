@@ -204,21 +204,22 @@ Writes still need a hardware test.
 
 ## Software sensor packet `0x04`
 
-67 bytes on bulk OUT `0x02`, unlike the OCTO's 51 (**reported**). Coldplate
-does not send it yet.
+67 bytes on bulk OUT `0x02` (**reported**). The service claims interface 0
+without detaching a driver. Each packet replaces all 16 readings.
+Coldplate sends temperatures only. There is no save command.
 
 | Bytes | Meaning |
 |---|---|
 | 0 | `0x04` |
-| 1 .. 32 | sixteen values, 0.01 °C |
+| 1 .. 32 | sixteen signed values, 0.01 °C, big-endian. `0x7FFF` means off |
 | 33 .. 48 | sixteen unit bytes: 0 off, 3 temperature, 5 percent, 7 power (kernel repository notes) |
 | 49 .. 64 | sixteen bytes `0x64` |
-| 65 .. 66 | checksum over bytes 1 to 64 |
+| 65 .. 66 | CRC-16/USB over bytes 1 to 64, big-endian |
 
 | Fact | Source |
 |---|---|
 | Sent through hidraw instead of interface 0, the packet fails with EPIPE | quadro-ctl |
-| Detaching a kernel driver from interface 0 once left the device needing re-enumeration. Claiming the interface without a detach works. Coldplate claims the OCTO's interface 0 without one | quadro-ctl |
+| Detaching a kernel driver from interface 0 once left the device needing re-enumeration. Claiming the interface without a detach works | quadro-ctl |
 | Without a new packet, a value lapses after about 5 to 10 s: the status shows none, and a fan using it goes to its fallback power. On the OCTO a value lasts 15 s | quadro-ctl, firmware 1033 |
 | Sources 5..12 (software sensors 1..8) reach a curve: shown by a sweep of these eight | quadro-ctl |
 | Sources 13..20 (software sensors 9..16) are said not to reach a curve; not shown. Coldplate's `set` accepts 5..20 | quadro-ctl |
@@ -230,7 +231,7 @@ selection and when `coldplatectl quadro` uses the service.
 
 | Step | Check |
 |---|---|
-| Before a write | Coldplate warns that writes are untested. The [service](../architecture.md) checks both serials, firmware, power-up count and profile when present. The report must still match the one shown. |
+| Before changing settings or names | Coldplate warns that writes are untested. The [service](../architecture.md) checks both serials, firmware, power-up count and profile when present. The report must still match the one shown. |
 | Fan settings | The window, `set` and `restore --apply` refuse loops and reversed power limits on affected outputs. A target or curve needs a source. Curve temperatures must increase. |
 | Pump risk | Any output may drive a pump. Minimum, maximum, fallback, preset or curve power below 20 %, or switching off hold minimum, needs `--force`. Changing mode also checks the power settings it activates. Calibrating an input checks the active settings of outputs using it. The window asks about every affected output, including followers. |
 | Write | The window and `set` change only the requested fields and the checksum. Each write is read back and compared byte for byte. |

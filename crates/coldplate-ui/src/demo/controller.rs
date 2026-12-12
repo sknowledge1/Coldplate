@@ -89,6 +89,7 @@ pub(super) struct Quadro {
     names_read: Option<u32>,
     targets: [TargetController; Fan::COUNT],
     running: [bool; Fan::COUNT],
+    sent: Option<(u64, coldplate_proto::quadro::SoftwareValues)>,
 }
 
 impl Quadro {
@@ -102,10 +103,12 @@ impl Quadro {
             names_read: None,
             targets: Default::default(),
             running: [true; Fan::COUNT],
+            sent: None,
         }
     }
 
     pub fn restart(&mut self) {
+        self.sent = None;
         self.read = None;
         self.names_read = None;
         self.targets = Default::default();
@@ -151,10 +154,12 @@ impl Quadro {
         let i = fan.index();
         let source = get(Setting::Source(fan));
         let measured = || {
-            status
-                .temperatures
-                .get(source as usize)?
-                .map(|t| i32::from(t.0))
+            match source {
+                0..=3 => status.temperatures[source as usize],
+                5..=12 => status.software_sensors[(source - 5) as usize],
+                _ => None,
+            }
+            .map(|t| i32::from(t.0))
         };
         let result = match get(Setting::Mode(fan)) {
             0 => get(Setting::PowerPreset(fan)),
@@ -194,11 +199,27 @@ impl Quadro {
         Some(result)
     }
 
+    pub fn target(&self) -> coldplate_ipc::quadro::Target {
+        coldplate_ipc::quadro::Target {
+            serial: self.serial.clone(),
+            demo: true,
+            firmware: 1034,
+            profile: Some(1 + self.index),
+        }
+    }
+
+    pub fn feed(&mut self, time: u64, session: &coldplate_engine::session::Session) {
+        if let Some(values) = session.quadro_values(&self.target()) {
+            self.sent = Some((time, *values));
+        }
+    }
+
     pub fn status(&mut self, time: u64) -> Status {
+        let target = self.target();
         let offset = u16::from(self.index) * 100;
         let drift = ((time as f64 / 8.0).sin() * 12.0) as i16;
         let mut status = Status {
-            firmware: 1034,
+            firmware: target.firmware,
             serial: (0, u16::from(self.index) + 4),
             supply_centivolts: 1205,
             flow_decilitres_per_hour: 865 + offset,
@@ -208,9 +229,15 @@ impl Quadro {
                 Some(Temperature(2230)),
                 None,
             ],
-            profile: Some(1 + self.index),
+            profile: target.profile,
             ..Status::default()
         };
+        if let Some((sent, values)) = self.sent
+            && time.saturating_sub(sent) < 6
+        {
+            status.software_sensors = values;
+            status.software_units = values.map(|v| if v.is_some() { 3 } else { 0 });
+        }
         for sensor in TemperatureSensor::all() {
             if let Some(reading) = &mut status.temperatures[sensor.index()] {
                 reading.0 += self.saved.get(Setting::TemperatureOffset(sensor)) as i16;

@@ -77,6 +77,11 @@ pub enum Request {
         slot: String,
         name: String,
     },
+    SetQuadroFeeds {
+        target: quadro::Target,
+        before: Vec<quadro::Feed>,
+        after: Vec<quadro::Feed>,
+    },
     SetSoftwareSensor {
         sensor: u8,
         source: Option<String>,
@@ -272,7 +277,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 10;
+pub const PROTOCOL: u32 = 11;
+pub const QUADRO_FEEDS_SINCE: u32 = 11;
 pub const QUADRO_NAMES_SINCE: u32 = 10;
 pub const QUADRO_EDITS_SINCE: u32 = 9;
 pub const QUADRO_SETTINGS_SINCE: u32 = 8;
@@ -416,6 +422,8 @@ pub enum Event {
         sensors: Vec<HostSensorInfo>,
     },
     SoftwareSensors {
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        quadros: Vec<quadro::Feeds>,
         sources: Vec<Option<String>>,
         #[serde(default)]
         scaling: Vec<SensorScaling>,
@@ -1204,6 +1212,10 @@ pub struct SeenDevice {
     pub unreachable: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub reading: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub feed_problem: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quadro_target: Option<quadro::Target>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

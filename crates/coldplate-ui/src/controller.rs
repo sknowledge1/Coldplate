@@ -676,6 +676,10 @@ impl Controller {
         connect!(c, app, on_edit_channel, |this, index, name| this
             .edit_channel(index, name));
         connect!(c, app, on_read_setup, |this| this.read_quadro());
+        connect!(c, app, on_edit_quadro_feed, |this, field, value| this
+            .edit_quadro_feed(&field, value));
+        connect!(c, app, on_apply_quadro_feed, |this| this
+            .apply_quadro_feed());
         connect!(c, app, on_add_quadro_page, |this, serial| this
             .add_quadro_page(&serial));
         connect!(c, app, on_edit_setup, |this, fan, field, value| this
@@ -853,6 +857,7 @@ impl Controller {
             window.global::<App>().set_can_read_setup(false);
             window.global::<App>().set_can_edit_setup(false);
             window.global::<App>().set_can_name_quadro(false);
+            window.global::<App>().set_can_feed_quadro(false);
         }
         if let Some(message) = self.quadro.disconnected() {
             self.problem(&message);
@@ -1003,6 +1008,9 @@ impl Controller {
                         .global::<App>()
                         .set_can_name_quadro(protocol >= coldplate_ipc::QUADRO_NAMES_SINCE);
                     window
+                        .global::<App>()
+                        .set_can_feed_quadro(protocol >= coldplate_ipc::QUADRO_FEEDS_SINCE);
+                    window
                         .global::<Play>()
                         .set_service_version(version.as_str().into());
                 }
@@ -1115,10 +1123,12 @@ impl Controller {
                 self.refresh_static();
             }
             Event::SoftwareSensors {
+                quadros,
                 sources,
                 scaling,
                 units,
             } => {
+                self.quadro.set_feeds(quadros);
                 self.host_sources = sources;
                 self.host_scaling = scaling;
                 self.host_units = units;

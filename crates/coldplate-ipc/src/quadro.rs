@@ -47,13 +47,76 @@ pub fn renamed(before: &Names, changes: &[NameChange]) -> Result<Names, String> 
     Ok(after)
 }
 
-#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Target {
     pub serial: String,
     pub firmware: u16,
     pub profile: Option<u8>,
     pub demo: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Feed {
+    pub sensor: u8,
+    pub source: String,
+    pub thousandths: i32,
+    pub offset_hundredths: i32,
+}
+
+impl Feed {
+    pub fn offered(info: &crate::HostSensorInfo) -> bool {
+        info.unit == crate::Unit::Celsius && Self::allowed(&info.id)
+    }
+
+    fn allowed(id: &str) -> bool {
+        !id.is_empty()
+            && !id.starts_with("remote/")
+            && !(id.starts_with("quadro/") && id.contains("/soft"))
+            && !id.starts_with("hwmon/quadro")
+    }
+
+    pub fn value(&self, raw: i64) -> Option<i16> {
+        let scaled = i128::from(raw) * i128::from(self.thousandths)
+            + 1000 * i128::from(self.offset_hundredths);
+        let value = scaled / 1000;
+        (-32766..=32766).contains(&value).then_some(value as i16)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Feeds {
+    pub target: Target,
+    pub slots: Vec<Feed>,
+}
+
+impl Feeds {
+    pub fn valid(&self) -> bool {
+        let mut used = HashSet::new();
+        !self.target.serial.is_empty()
+            && !self.slots.is_empty()
+            && self.slots.iter().all(|slot| {
+                (1..=16).contains(&slot.sensor)
+                    && used.insert(slot.sensor)
+                    && Feed::allowed(&slot.source)
+                    && (1..=10000).contains(&slot.thousandths)
+                    && (-32766..=32766).contains(&slot.offset_hundredths)
+            })
+    }
+
+    pub fn change(&self, sensor: u8, replacement: Option<Feed>) -> crate::Request {
+        let mut after = self.slots.clone();
+        after.retain(|s| s.sensor != sensor);
+        after.extend(replacement);
+        after.sort_by_key(|s| s.sensor);
+        crate::Request::SetQuadroFeeds {
+            target: self.target.clone(),
+            before: self.slots.clone(),
+            after,
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]

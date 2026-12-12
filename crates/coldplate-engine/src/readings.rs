@@ -95,6 +95,7 @@ impl FanPart {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Slot {
     Temperature(usize),
+    Software(usize),
     Amplifier(usize),
     Flow(usize),
     Fan(usize, FanPart),
@@ -110,6 +111,7 @@ impl Slot {
             Self::Firmware => "firmware".into(),
             Self::Profile => "profile".into(),
             Self::Temperature(index) => format!("temp{}", index + 1),
+            Self::Software(index) => format!("soft{}", index + 1),
             Self::Amplifier(index) => format!("amplifier{}", index + 1),
             Self::Flow(index) => format!("flow{}", index + 1),
             Self::Fan(index, part) => format!("fan{}/{}", index + 1, part.key()),
@@ -123,6 +125,7 @@ impl Slot {
             Self::Profile => tr("Active profile"),
             // i18n: a value a controller measures; {0} is the number of its temperature input
             Self::Temperature(index) => trf("Temperature input {0}", &[&(index + 1)]),
+            Self::Software(index) => trf("Software sensor {0}", &[&(index + 1)]),
             // i18n: a value a controller measures; {0} is the number of its fan amplifier
             Self::Amplifier(index) => trf("Fan amplifier temperature {0}", &[&(index + 1)]),
             // i18n: a value a controller measures; {0} is the number of its flow slot
@@ -144,7 +147,7 @@ impl Slot {
         match self {
             Self::Supply => Unit::Volt,
             Self::Firmware | Self::Profile => Unit::Number,
-            Self::Temperature(_) | Self::Amplifier(_) => Unit::Celsius,
+            Self::Temperature(_) | Self::Software(_) | Self::Amplifier(_) => Unit::Celsius,
             Self::Flow(_) => Unit::LitrePerHour,
             Self::Fan(_, FanPart::Speed) => Unit::Rpm,
             Self::Fan(_, FanPart::Output) => Unit::Percent,

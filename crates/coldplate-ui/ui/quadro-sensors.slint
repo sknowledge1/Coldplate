@@ -1,5 +1,5 @@
-import { App, SensorSetup } from "state.slint";
-import { Button, Panel, SelectableText, NumberField, Slider } from "widgets.slint";
+import { App, SensorSetup, QuadroFeed } from "state.slint";
+import { Button, Panel, SelectableText, NumberField, Slider, Toggle } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
 
@@ -7,6 +7,143 @@ component Label inherits SelectableText {
     font-size: 12px;
     wrap: word-wrap;
     vertical-alignment: center;
+}
+
+export component SoftwareSensors inherits Panel {
+    title: @tr("Software Sensors");
+    property <QuadroFeed> feed: App.quadro-feed;
+    property <int> approved: -1;
+    property <bool> reviewing: root.feed.dirty && root.approved == App.feed-session;
+    property <bool> checked;
+    property <bool> editing: !root.reviewing && App.setup-review == "" && !App.saving-setup;
+    property <bool> can-start: !root.feed.paused && App.fan-setups.length > 0;
+    Label {
+        text: @tr("The service sends local temperatures to this QUADRO. Use sensors 1–8 for fan curves. Sensors 9–16 have not been confirmed to work with curves.");
+    }
+    if root.feed.problem != "": Label { text: root.feed.problem; color: Theme.warning; }
+    if root.feed.paused: Label {
+        text: @tr("The firmware or profile has changed. Sending is paused. Switch back or turn off the saved sources before starting again.");
+        color: Theme.warning;
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        Label { width: 144px; text: @tr("Software sensor"); }
+        Picker {
+            horizontal-stretch: 1;
+            label: @tr("Software sensor");
+            choices: App.feed-slots;
+            choice: root.feed.sensor - 1;
+            enabled: !root.reviewing;
+            chosen(index) => { App.edit-quadro-feed("slot", index); }
+        }
+        Label { width: 178px; text: @tr("Received: {}", root.feed.received); }
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        Label { width: 144px; text: @tr("Data source"); }
+        Picker {
+            horizontal-stretch: 1;
+            label: @tr("Data source");
+            choices: App.feed-sources;
+            choice: root.feed.source;
+            enabled: root.editing && root.can-start;
+            chosen(index) => { App.edit-quadro-feed("source", index); }
+        }
+        Label { width: 178px; text: @tr("Input: {}", root.feed.input); }
+    }
+    if root.feed.source > 0: HorizontalLayout {
+        spacing: 12px;
+        Label { width: 144px; text: @tr("Multiplier"); }
+        NumberField {
+            width: 92px;
+            scope: App.feed-session;
+            enabled: root.editing && root.can-start;
+            label: @tr("Multiplier");
+            value: root.feed.multiplier;
+            scale: 1000;
+            decimals: 3;
+            minimum: 1;
+            maximum: 10000;
+            step: 10;
+            refuse-outside: true;
+            edited(value) => { App.edit-quadro-feed("multiplier", value); }
+        }
+        Label { text: @tr("Offset"); }
+        NumberField {
+            width: 92px;
+            scope: App.feed-session;
+            enabled: root.editing && root.can-start;
+            label: @tr("Offset");
+            unit: "K";
+            value: root.feed.offset;
+            scale: 100;
+            decimals: 2;
+            minimum: -32766;
+            maximum: 32766;
+            step: 10;
+            refuse-outside: true;
+            edited(value) => { App.edit-quadro-feed("offset", value); }
+        }
+        Label { text: "K"; horizontal-stretch: 1; }
+        Label { width: 178px; text: @tr("Preview: {}", root.feed.preview); }
+    }
+    if root.feed.source > 0 && root.feed.preview == "—": Label {
+        text: @tr("The input is missing or outside the range. The QUADRO will have no value for this sensor.");
+        color: Theme.warning;
+    }
+    if root.feed.dirty: Label { text: @tr("Saved source: {}", root.feed.saved); }
+    if root.reviewing: Label { text: App.setup-device; font-weight: 600; }
+    if root.reviewing: Label {
+        text: App.demo ? @tr("Only this simulated controller will change.") :
+            @tr("Sending to a QUADRO is untested on real hardware. Each packet replaces all 16 values. Stop other programs that send values to this controller. The service resumes after a restart.");
+    }
+    if root.reviewing && root.feed.outputs != "": Label { text: root.feed.outputs; }
+    if root.reviewing: Label {
+        color: Theme.warning;
+        text: @tr("A pump could slow down or stop. If sending stops, fans can switch to fallback power after about 5–10 seconds.");
+    }
+    if root.reviewing: Toggle {
+        text: @tr("I have checked every affected output");
+        on: root.checked;
+        toggled(on) => { root.checked = on; }
+    }
+    if root.reviewing: HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Button {
+            text: @tr("Back to Editing");
+            clicked => { root.approved = -1; }
+        }
+        Button {
+            text: root.feed.source == 0 ? @tr("Stop Sending") : @tr("Save and Send");
+            enabled: root.checked;
+            clicked => {
+                root.approved = -1;
+                App.apply-quadro-feed();
+            }
+        }
+    }
+    if !root.reviewing && (root.feed.dirty || root.feed.source > 0): HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        if root.feed.source > 0 && !root.feed.dirty: Button {
+            text: @tr("Turn Off");
+            enabled: root.editing;
+            clicked => { App.edit-quadro-feed("source", 0); }
+        }
+        if root.feed.dirty: Button {
+            text: @tr("Discard");
+            clicked => { App.edit-quadro-feed("discard", 0); }
+        }
+        if root.feed.dirty: Button {
+            text: @tr("Review");
+            enabled: root.editing && (root.can-start || root.feed.source == 0);
+            clicked => {
+                root.checked = false;
+                root.approved = App.feed-session;
+            }
+        }
+    }
 }
 
 export component Calibration inherits VerticalLayout {

@@ -512,6 +512,8 @@ fn host_sensors(clock: &[HostSensor], aquaero: &[Slot], quadros: u8) -> Vec<Host
 
 fn other_devices(aquaero: &State, quadros: u8, on: bool) -> Vec<SeenDevice> {
     let seen = |product: u16, serial: &str, reading: String| SeenDevice {
+        feed_problem: String::new(),
+        quadro_target: None,
         product,
         name: coldplate_proto::devices::shown_name(product, ""),
         kind: coldplate_proto::devices::lookup(product)
@@ -908,6 +910,18 @@ impl Device {
     }
 
     pub fn handle(&mut self, request: Request) -> Vec<Event> {
+        if let Request::SetQuadroFeeds {
+            target,
+            before,
+            after,
+        } = &request
+            && after.iter().any(|slot| !before.contains(slot))
+            && !self.quadros.iter().any(|device| device.target() == *target)
+        {
+            return vec![Event::Failed {
+                message: tr("No QUADRO is available."),
+            }];
+        }
         if request == Request::Subscribe {
             return Vec::new();
         }
@@ -1139,6 +1153,9 @@ impl Device {
                 .sample(time, Some(&report), host, Some(&mut self.hardware))
                 .expect("the made-up device answers"),
         );
+        for controller in self.quadros.iter_mut().take(usize::from(quadros)) {
+            controller.feed(time, &self.session);
+        }
         events
     }
 }

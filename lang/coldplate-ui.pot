@@ -314,6 +314,10 @@ msgstr ""
 msgid "A profile acts on the signal output"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "A pump could slow down or stop. If sending stops, fans can switch to fallback power after about 5–10 seconds."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "A pump on any affected output could slow down or stop. Check the limits and fallback first."
 msgstr ""
@@ -1018,6 +1022,7 @@ msgid "Axis title"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Back to Editing"
 msgstr ""
 
@@ -1387,6 +1392,10 @@ msgstr ""
 msgid "Cannot save {0}: {1}"
 msgstr ""
 
+#: crates/coldplate-engine/src/quadro.rs
+msgid "Cannot send software sensors to {0}. Check USB access and close other programs using the interface. {1}"
+msgstr ""
+
 #. {0} says what went wrong
 #: crates/coldplate-ui/src/choice.rs
 msgid "Cannot start Coldplate again: {0}. Quit and start it yourself, so it brings the settings back."
@@ -1522,6 +1531,10 @@ msgstr ""
 msgid "Check how this firmware interprets flow before relying on it for cooling."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/feeds.rs
+msgid "Check the QUADRO sensor number, multiplier and offset."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Check the value ID, name and limits. Use letters, numbers and hyphens for the ID."
 msgstr ""
@@ -1579,6 +1592,10 @@ msgstr ""
 #. the first entry of the list of kinds of control, shown until one is chosen
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Choose a kind"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/feeds.rs
+msgid "Choose a local temperature in °C that does not depend on Home Assistant or a QUADRO software sensor."
 msgstr ""
 
 #. shown when the window starts without a page to open; the navigation is at the left
@@ -2459,6 +2476,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Data source"
 msgstr ""
@@ -2635,6 +2653,7 @@ msgid "Dial"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Discard"
 msgstr ""
 
@@ -3221,6 +3240,10 @@ msgstr ""
 #. a value a controller measures; {0} is the number of its fan
 #: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} speed"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/feeds.rs
+msgid "Fan {0} uses software sensor {1}. Fallback power is {2} %."
 msgstr ""
 
 #. a value a controller measures; {0} is the number of its fan
@@ -3954,6 +3977,7 @@ msgid "I"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "I have checked every affected output"
 msgstr ""
 
@@ -4214,6 +4238,10 @@ msgstr ""
 #. {0} is the name of an input value, {1} of one of its controls
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Input: {0} – {1}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Input: {}"
 msgstr ""
 
 #. {0} is a version number
@@ -5076,6 +5104,7 @@ msgstr ""
 
 #. what the value that feeds a software sensor is multiplied by
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Multiplier"
 msgstr ""
@@ -5570,6 +5599,7 @@ msgid "October"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/src/controller/quadro/feeds.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Off"
 msgstr ""
@@ -5590,6 +5620,7 @@ msgstr ""
 #. what is added to the reading of a temperature sensor to correct it
 #. what is added to the value that feeds a software sensor
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Offset"
 msgstr ""
@@ -5674,6 +5705,7 @@ msgid "Only the settings changed."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Only this simulated controller will change."
 msgstr ""
 
@@ -6269,6 +6301,10 @@ msgstr ""
 msgid "Preview only. Leaving this page discards unapplied changes."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Preview: {}"
+msgstr ""
+
 #. a screen reader's name for the button "<" that shows the curve point before
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -6575,6 +6611,10 @@ msgstr ""
 msgid "Readings exported"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Received: {}"
+msgstr ""
+
 #. the name an e-mail is addressed to, beside the address
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Recipient name"
@@ -6830,6 +6870,10 @@ msgstr ""
 msgid "Reverse the rotation"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Review"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app.slint
 msgid "Review Alarms"
 msgstr ""
@@ -6981,6 +7025,10 @@ msgstr ""
 msgid "Save Shown Data"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Save and Send"
+msgstr ""
+
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Save as Picture"
 msgstr ""
@@ -6995,6 +7043,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/pages/model.rs
 msgid "Saved chart"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Saved source: {}"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -7092,6 +7144,10 @@ msgstr ""
 #. the name e-mails are sent under, beside the sender address
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Sender name"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Sending to a QUADRO is untested on real hardware. Each packet replaces all 16 values. Stop other programs that send values to this controller. The service resumes after a restart."
 msgstr ""
 
 #. the test of an account is on its way
@@ -7440,10 +7496,16 @@ msgid "Snowfall"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-names.slint
+#: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Software Sensors"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Software sensor"
+msgstr ""
+
 #. where a value is used, in a line of the event log; {0} is a number
+#: crates/coldplate-engine/src/readings.rs
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Software sensor {0}"
@@ -7671,6 +7733,10 @@ msgstr ""
 #. a screen reader's name for the dot at a block's output; after it, the input the wire goes to is pressed
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Stop Drawing the Wire"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Stop Sending"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -8248,6 +8314,10 @@ msgstr ""
 msgid "The QUADRO settings file is too large."
 msgstr ""
 
+#: crates/coldplate-engine/src/session/feeds.rs
+msgid "The QUADRO software sensors changed. Review them again."
+msgstr ""
+
 #: crates/coldplate-engine/src/quadro/write.rs
 msgid "The QUADRO, its profile, settings or names changed. Read it again and review the change."
 msgstr ""
@@ -8562,6 +8632,10 @@ msgstr ""
 msgid "The firewall was not checked."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "The firmware or profile has changed. Sending is paused. Switch back or turn off the saved sources before starting again."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "The first four global profiles stay."
 msgstr ""
@@ -8623,6 +8697,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The icon in the tray changes at once. The task bar and the application menu show the icon the desktop finds for Coldplate: for black or white, a copy is put into your own icon folder and the desktop is told to look again. A window that is open keeps the icon it was opened with."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "The input is missing or outside the range. The QUADRO will have no value for this sensor."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -8925,6 +9003,10 @@ msgstr ""
 #. {} is a command to type
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "The service says what it does on its standard error; under systemd, read it with: {}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "The service sends local temperatures to this QUADRO. Use sensors 1–8 for fan curves. Sensors 9–16 have not been confirmed to work with curves."
 msgstr ""
 
 #. on the LEAKSHIELD's page; "coldplatectl leakshield feed" is a command and stays as it is
@@ -9858,6 +9940,10 @@ msgstr ""
 msgid "Tuesday"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Turn Off"
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Turns 1 once A reaches the on threshold and back to 0 once it reaches the off threshold; in between it keeps what it gave. With the on threshold below the off threshold, it works the other way round. It starts at 0."
 msgstr ""
@@ -9876,6 +9962,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "USB ID"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/feeds.rs
+msgid "Unavailable · {0}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -10169,6 +10259,7 @@ msgid "Wait for a new reading and try again."
 msgstr ""
 
 #: crates/coldplate-engine/src/quadro.rs
+#: crates/coldplate-engine/src/server.rs
 msgid "Wait for live readings from this QUADRO and try again."
 msgstr ""
 
@@ -11848,6 +11939,10 @@ msgstr ""
 #. printed by coldplatectl before a change; {0} says what the device showed
 #: crates/coldplatectl/src/listen.rs
 msgid "{0}, so nothing is sent to it"
+msgstr ""
+
+#: crates/coldplate-engine/src/session.rs
+msgid "{0}, software sensor {1}"
 msgstr ""
 
 #. a day with its time of day, as in "Wednesday, November 25, 2026 3:04 PM":

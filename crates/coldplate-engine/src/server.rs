@@ -1379,7 +1379,12 @@ impl Service {
         let host = self.read_host();
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         match self.session.sample(time, report, host, port) {
-            Ok(events) => self.hub.broadcast(&events),
+            Ok(events) => {
+                self.hub.broadcast(&events);
+                if self.quadros.feed(&mut self.session) {
+                    self.tell_seen();
+                }
+            }
             Err(error) => self.lose_device(&error),
         }
     }
@@ -1485,6 +1490,16 @@ impl Service {
                     _ => String::new(),
                 };
                 SeenDevice {
+                    quadro_target: if found.product_id == coldplate_proto::quadro::USB_PRODUCT_ID {
+                        self.quadros.target(&found.serial)
+                    } else {
+                        None
+                    },
+                    feed_problem: if found.product_id == coldplate_proto::quadro::USB_PRODUCT_ID {
+                        self.quadros.feed_problem(&found.serial)
+                    } else {
+                        String::new()
+                    },
                     product: found.product_id,
                     name: devices::shown_name(found.product_id, &found.name),
                     kind: known.map_or_else(String::new, |known| tr(known.kind)),
@@ -1543,6 +1558,22 @@ impl Service {
                         &[match result {
                             Ok(()) => Event::Done,
                             Err(message) => Event::Failed { message },
+                        }],
+                    );
+                    return;
+                }
+                if let Request::SetQuadroFeeds {
+                    target,
+                    before,
+                    after,
+                } = &request
+                    && after.iter().any(|slot| !before.contains(slot))
+                    && self.quadros.target(&target.serial).as_ref() != Some(target)
+                {
+                    self.hub.reply(
+                        client,
+                        &[Event::Failed {
+                            message: tr("Wait for live readings from this QUADRO and try again."),
                         }],
                     );
                     return;

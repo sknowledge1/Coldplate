@@ -50,6 +50,8 @@ For the OCTO. What each setting does on the device is measured in
 | Quick view | Every value at a glance. |
 | QUADRO and aquaero | Expand a QUADRO for Sensors, Fans, Names and System. An aquaero has Sensors, Outputs and Device Details. A short code tells several QUADROs apart. Find the same codes under “This computer”. Each family has a switch under Service → Hardware Monitoring. The kernel driver’s readings appear separately under Mainboard. |
 | QUADRO → Sensors | Adjust each temperature input by up to ±15 K. For flow, enter 10 to 1000 pulses per litre and a correction of up to ±10 %. The named presets use OCTO rates. Check the rate for your sensor, coolant and fittings. |
+| Software Sensors on a QUADRO | Choose a sensor and a local temperature in °C. Set the multiplier and offset, then review the preview and fallback power. Save and Send replaces all 16 values. Stop other senders first. Check Received against the preview on the next sample. Only sensors 1 to 8 are confirmed for fan curves. |
+| Turn Off | Select the software sensor and review the change. When sending stops, a fan can fall back after about 5 to 10 s. A pump could stop. The service keeps sources across restarts, separately from backups. Sending pauses on a different firmware or reported profile. Switch back or clear the saved sources. |
 | QUADRO → Fans | Select a fan. Choose a preset, a target temperature, a curve or another fan to follow. Drag a point or enter its temperature and power. Set limits, fallback and start boost. Changes stay on this page until you apply them. |
 | QUADRO → Names | Name fans, temperature inputs, flow, software sensors, LED controllers and the RGBpx strip. Use up to 23 printable ASCII characters. Clear a field to use the default label. Review Changes lists edits from every group. After saving, check the labels beside the readings on Fans and Sensors. Restore Previous appears while the window can put the old names back exactly. |
 | QUADRO → System | Save Backup writes the last settings read to a Coldplate JSON file. Keep it private. It includes the serial number. Preview Backup lists changes for the same controller, firmware and profile. The device keeps its aquabus address, names and unknown settings. Demo files work only in the demo. |
@@ -81,7 +83,7 @@ Service page shows whether the service runs, and Stop there ends it.
 | Device | Not built yet |
 |---|---|
 | OCTO | RGBpx effects that follow sound or the screen (shown, not set up). Backup files the Windows software accepts: their hash is of unknown derivation. |
-| QUADRO | Lighting, device profile switching, software sensor feeds and manual aquabus addressing. |
+| QUADRO | Lighting, device profile switching, non-temperature feeds and manual aquabus addressing. |
 | aquaero 5 and 6 | Pages for its settings. Setting an output's power. Controllers, alarms, device profiles, lighting, the display, the aquabus setup, restoring its settings, feeding its software sensors. |
 | D5 NEXT | Any write. Pages in the window, lighting, the display, device profiles, feeding its software sensors. |
 | high flow NEXT | Pages in the window: its settings, display, alarms and backups are set, and its volume counter reset, from the command line. Device profiles, feeding its software sensors. |
@@ -471,7 +473,7 @@ on real hardware (see [TESTED.md](../TESTED.md)). Each prints a line saying
 so before it writes anything.
 
 ```sh
-coldplatectl quadro [--serial NUMBER] status|get|set|name|dump|restore
+coldplatectl quadro [--serial NUMBER] status|get|set|name|feed|dump|restore
 coldplatectl highflow status|get|set|name|dump|restore|reset-volume
 coldplatectl farbwerk360 status|get|set|dump|restore
 coldplatectl d5next status|get|dump          # only reads
@@ -482,6 +484,7 @@ coldplatectl leakshield status|feed          # feed sends pump speed and flow
 | Device | Safety |
 |---|---|
 | QUADRO selection | With several QUADROs, give `--serial` before the command. Use the serial number under System. The selection in the window is separate. |
+| QUADRO feeds | `quadro feed` lists saved sources. Preview with `quadro --serial NUMBER feed soft1=ID`. Use a temperature ID from `coldplatectl values` or `off` to stop, even while unplugged. Add `--scale` and `--offset` to adjust the value. Apply with `--apply`. Requires service protocol 11. |
 | QUADRO backups | `quadro dump` saves names separately. It adds `quadro-settings.json` when it recognises the reports. Settings backups leave names alone. `quadro restore` accepts this file, a backup from System or a raw settings report. Only a raw report allows `--file-address` or `--unknown-bytes`. |
 | QUADRO writes | With USB monitoring on, `set` uses the service from protocol 9 and `name` from protocol 10. Both open the device directly with an older service, with monitoring off, without a service or with `--no-keep`. File restores and `set --no-save` always open it directly. All take the same device lock. |
 | QUADRO | Any output may drive a pump. So `set` and `restore` refuse a minimum, maximum or fallback power, a power preset or a curve point below 20 %, and switching off "hold minimum power", unless `--force` is given. The limit refers to power. Calibration checks the active settings of outputs using the input, including followers. Restore keeps the device’s aquabus address by default. |
