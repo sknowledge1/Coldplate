@@ -705,7 +705,7 @@ msgid "An alarm is being switched back on. Try again in a moment."
 msgstr ""
 
 #. the title of a notification
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "An alarm needs attention"
 msgstr ""
 
@@ -1646,7 +1646,7 @@ msgid "Coldplate checks the settings and names together. It writes the settings 
 msgstr ""
 
 #. a line of the event log and a notification; {0} is the name of a sensor, the flow or a fan output, {1} says what went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "Coldplate could not confirm that the alarm for {0} is back on. Open Coldplate to review it. {1}"
 msgstr ""
 
@@ -1695,7 +1695,7 @@ msgid "Coldplate has no reading from the OCTO now, so it counts every alarm that
 msgstr ""
 
 #. an answer to a request to forget an alarm
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "Coldplate has no reading from the OCTO yet."
 msgstr ""
 
@@ -3254,7 +3254,7 @@ msgid "Forget Anyway"
 msgstr ""
 
 #. an answer to a request to forget alarms
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "Forget one alarm at a time."
 msgstr ""
 
@@ -4959,6 +4959,7 @@ msgid "No connection to the Coldplate service."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/apply.rs
 #: crates/coldplate-engine/src/session/asks.rs
 msgid "No device is connected."
@@ -5088,6 +5089,7 @@ msgstr ""
 
 #. why a change to the device is refused for now
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "Not sent: the OCTO's last status report was short or showed firmware below 1000."
 msgstr ""
 
@@ -5340,7 +5342,7 @@ msgid "One of them runs"
 msgstr ""
 
 #. an answer to a request to forget an alarm
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "Only an alarm that is switched on, marked as raised earlier and not raised now can be forgotten."
 msgstr ""
 
@@ -7737,12 +7739,12 @@ msgid "The alarm has changed. Check the current settings."
 msgstr ""
 
 #. a line of the event log; {0} is the name of a sensor, the flow or a fan output
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "The alarm of {0} is off for a moment, so the OCTO forgets that it was raised earlier."
 msgstr ""
 
 #. an answer to a request to forget an alarm; {0} says what went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "The alarm was not switched off, as the note to switch it back on cannot be kept: {0}"
 msgstr ""
 
@@ -8014,7 +8016,7 @@ msgid "The first rule in the list whose conditions all hold decides which profil
 msgstr ""
 
 #. why forgetting an alarm is asked about first
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "The flow alarm would be off for up to 5 seconds."
 msgstr ""
 
@@ -8420,7 +8422,7 @@ msgid "The settings, profiles and logs in {0} are used. What is left of them whe
 msgstr ""
 
 #. why forgetting an alarm is asked about first
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "The signal output pulses when an alarm is raised. Whether it pulses when an alarm is switched back on is not known."
 msgstr ""
 
@@ -11064,7 +11066,7 @@ msgid "{0} is signed for another version than {1}. The update was refused."
 msgstr ""
 
 #. why forgetting an alarm is asked about first; {0} is the name of a fan output
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/alarms.rs
 msgid "{0} is taken for a pump. Its speed alarm would be off for up to 5 seconds."
 msgstr ""
 

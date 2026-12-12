@@ -5,10 +5,8 @@ use coldplate_ipc::Event;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::state::Recovery;
 
-use super::{
-    Config, EventLog, Note, Outcome, Port, SHUTDOWN_STREAK, Session, Shown, State, alarm_switches,
-    switched_alarms,
-};
+use super::alarms::{alarm_switches, switched_alarms};
+use super::{Config, EventLog, Note, Outcome, Port, SHUTDOWN_STREAK, Session, Shown, State};
 
 impl Session {
     pub(super) fn startup_profile(config: &Config, state: &State) -> Option<u8> {
