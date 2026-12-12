@@ -727,6 +727,11 @@ msgstr ""
 msgid "An aquaero output may drive a pump, and Coldplate cannot tell which. Below 100 %, output{0} could slow or stop it. Nothing was sent. If no pump is on output{0}, repeat with --force"
 msgstr ""
 
+#. {0} is an export name, {1} what went wrong
+#: crates/coldplate-engine/src/session/exports.rs
+msgid "An earlier write of export {0} failed: {1}"
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "An export holds at most {n} value."
 msgid_plural "An export holds at most {n} values."
@@ -806,6 +811,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Announce Coldplate on this network"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/exports.rs
+msgid "Another export is writing this file."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
@@ -948,6 +957,10 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Automatic Setup"
+msgstr ""
+
+#: crates/coldplate-engine/src/session/exports.rs
+msgid "Automatic exports finished flushing after their deadline."
 msgstr ""
 
 #. the title of a notification
@@ -2940,9 +2953,8 @@ msgstr ""
 msgid "Export {0}"
 msgstr ""
 
-#. a line of the event log; {0} is the name of an automatic export,
-#. {1} what the system said went wrong
-#: crates/coldplate-engine/src/session.rs
+#. {0} is the name of an automatic export, {1} what went wrong
+#: crates/coldplate-engine/src/session/exports.rs
 msgid "Export {0} cannot be written: {1}. It is tried again at its next time."
 msgstr ""
 
@@ -2951,8 +2963,15 @@ msgstr ""
 msgid "Export {0} now writes to {1}: the folder it wrote to was moved with the settings. A program that reads the file must be pointed at the new one."
 msgstr ""
 
-#. a line of the event log; {0} is the name of an automatic export
-#: crates/coldplate-engine/src/session.rs
+#. {0} is an export name, {n} how many scheduled writes were skipped
+#: crates/coldplate-engine/src/session/exports.rs
+msgid "Export {0} skipped {n} write."
+msgid_plural "Export {0} skipped {n} writes."
+msgstr[0] ""
+msgstr[1] ""
+
+#. {0} is the name of an automatic export
+#: crates/coldplate-engine/src/session/exports.rs
 msgid "Export {0} writes again."
 msgstr ""
 
@@ -11028,6 +11047,7 @@ msgstr ""
 
 #. why an export is not written
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/exports.rs
 msgid "the path is not a full one, beginning with /"
 msgstr ""
 

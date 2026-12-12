@@ -300,7 +300,10 @@ impl Session {
 
     pub fn storage_updates(&mut self) -> Vec<(u64, Outcome)> {
         let mut updates = Vec::new();
-        let exported = self.exports_done();
+        let mut exported = self.exports_done();
+        if self.automatic.completed(&self.events) {
+            exported.push(self.exports_event());
+        }
         if !exported.is_empty() {
             updates.push((
                 0,
@@ -414,7 +417,8 @@ impl Session {
         updates
     }
 
-    pub fn resume_logs(&mut self) {
+    pub fn resume_storage(&mut self) {
+        self.automatic.resume(&self.events);
         if self.logs.flush_pending > 0
             && let Some(queue) = &self.logs.queue
         {

@@ -52,21 +52,22 @@ Clients get fifteen minutes of history.
 ## Data logs and exports
 
 The service logs even with the window closed. It takes the time, columns
-and readings together. A crash can lose queued rows.
+and readings together. A crash can lose queued rows and exports.
 
 | Part | How |
 |---|---|
 | Order | One writer handles rows, pruning, deletion and log changes in turn. Later rows survive a deletion even at the same time. Reusing a log ID starts a new log |
-| Backlog | Up to 256 jobs or 8 MiB. The service refuses changes that will not fit. It keeps sampling and notes the first loss and the count of missed rows on recovery |
+| Backlog | Each writer accepts up to 256 jobs or 8 MiB. The service refuses changes that will not fit. It keeps sampling and notes the first loss and the count of missed rows on recovery |
 | Replies | A change holds later requests from that client until the writer replies. Even a partial deletion gives a fresh list and says how much went |
 | Sleep | The device save comes first. A flush runs without holding up sleep. The service reports work pending on wake and flushes taking over 250 ms |
-| Stop | The service allows five seconds to drain, flush and finish file exports. It reports unconfirmed work |
+| Stop | Both writers and historical exports share five seconds to drain and flush. The service reports unconfirmed work |
 | Files | a folder of CSV files per log, one row per interval (a second to an hour). A file is named after its first second and holds rows of the hour that follows. A new file starts every hour, when the logged values change, and when the clock goes back to a time no file's hour holds. Two files' hours can overlap |
 | Rows | every row has every column; an unreadable value is an empty field. A gap can mean the service was off or storage fell behind |
 | Keeping | everything, or a span from an hour to a thousand days |
 | Pruning | every three minutes, after the clock goes back, and when the logs are set up anew. Files whose hour is all older go whole; a file whose hour reaches into the span is rewritten and named after its earliest kept row. So the oldest row can be up to three minutes older than the span |
 | Deleting one value's readings over a stretch | leaves `-` in its fields, including both ends of the stretch |
-| Exports | write to a full path. A missing folder is made only inside `exports` of the folder in use. Each is tried again at its next time. The event log notes once when one stops and once when it works again. The exports event carries the reason to the window |
+| Automatic exports | A separate writer receives the time, values, names and units together. It resolves portal paths, writes each file and syncs its data. It replaces a waiting snapshot only for the same settings and path, never across another write to that path or a flush |
+| Shared destination | Automatic exports run in order. If a historical export is already writing the same path, the automatic export misses that turn. A historical export to a path already in use is refused |
 | Exports in the Flatpak | a new export's path is in `exports` of the folder Coldplate uses, made by the window, as outside the Flatpak. "Choose the Folder…" picks a folder through the file chooser portal (`rfd`), a persistent document of the document portal. The service has the same application ID, so it writes there at its `/run/user/<uid>/doc/` path, temporary file and rename included. The window shows the path on the computer from the attribute `user.document-portal.host-path`. So do the notice, the problem and the event log line of an "Export Data" file. A service outside the Flatpak writes to that path instead (`portal.rs`) |
 
 A query gives each value the steps in which it was written, so a deleted
