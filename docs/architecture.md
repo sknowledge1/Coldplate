@@ -318,6 +318,7 @@ at the plain socket or the Flatpak's (`coldplate_ipc::socket_paths`):
 | `profile`, `input ID`, `values`, `service` | subscribe and print what the events say, also while the service has no device open | `service` exits with 2, the others are refused |
 | `homeassistant on`, `off`, `new-key`, `other-networks` | send the window's requests (`set-home-assistant`, `new-home-assistant-key`), to a service whose `hello` names protocol 3 or later (`HOME_ASSISTANT_SINCE`). They need no device | refused |
 | `homeassistant pairing`, `status` | ask for the pairing string, or print the `home-assistant` event; neither needs a device. `status` prints no key | `status` exits with 2, `pairing` is refused |
+| `override` | needs the bulk interface free | drop queued reports and check the starting values twice. Restore them only if the same OCTO still holds the requested overrides. A restart or a drop in uptime stops all writes |
 
 **Pumps.** Unless given `--force`, `set`, `restore --apply` and `override`
 leave alone pumps and any fan whose settings a pump uses. The marks are in

@@ -3,8 +3,9 @@ use std::fmt;
 use coldplate_i18n::trn;
 
 use super::{
-    FAN_COUNT, SOFTWARE_SENSOR_COUNT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET, STATUS_REPORT_ID,
-    STATUS_REPORT_LEN, STRIP_COUNT, TEMP_SENSOR_COUNT,
+    FAN_COUNT, FIRST_STRIP_CHANNEL, OVERRIDE_CHANNELS, Override, SOFTWARE_SENSOR_COUNT,
+    STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_LEN, STRIP_COUNT,
+    TEMP_SENSOR_COUNT,
 };
 
 const SERIAL_OFFSET: usize = 0x03;
@@ -318,6 +319,21 @@ impl Status {
             }
         }
         report
+    }
+
+    pub fn overrides(&self) -> [Override; OVERRIDE_CHANNELS] {
+        let mut held = [Override::NONE; OVERRIDE_CHANNELS];
+        for (held, fan) in held.iter_mut().zip(&self.fans) {
+            *held = Override {
+                input_offset: fan.input_offset,
+                output_offset: fan.output_offset,
+                output_scale: fan.output_scale as i16,
+            };
+        }
+        for (held, strip) in held[FIRST_STRIP_CHANNEL..].iter_mut().zip(&self.strips) {
+            held.output_scale = strip.output_scale as i16;
+        }
+        held
     }
 
     pub fn serial_text(&self) -> String {

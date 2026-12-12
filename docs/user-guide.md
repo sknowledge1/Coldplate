@@ -403,6 +403,20 @@ writes and saves the changes, so the window shows them and `--no-save` is
 refused. Stop the service to try a change without saving it. `feed`,
 `override` and `info` need the service stopped.
 
+`override fan8.input=2` adds 2 K to fan 8's source. Other offsets and
+scales stay as they are. Offsets take −100 to 100 K or percentage points.
+Scales take 0 to 10.
+
+| Option | What stays on the OCTO |
+|---|---|
+| No option | The starting values return after ten seconds or on Ctrl+C. Set the time with `--seconds`. Zero sends nothing |
+| `--once` | The same, with the change sent once instead of once a second |
+| `--keep` | The new values. To reset just fan 8's input offset, use `override fan8.input=0 --once --keep` |
+| `override --clear-all` | Zero offsets and scale 1 on all eight fans, and scale 1 on both strips. A protected change stops the whole command |
+
+Check active overrides with `coldplatectl status`, especially after a lost
+connection. The service applies its own overrides at start.
+
 | How `coldplatectl` writes | What it keeps first |
 |---|---|
 | Directly, with `set`, `name` or `restore`: to the OCTO with the service stopped, and to every other device | The settings or names report it read, in `before-write` in Coldplate's folder, a folder per device. The newest 20 of each stay. `restore` of the OCTO, QUADRO, high flow NEXT or farbwerk 360 takes a settings copy. A copy that cannot be written stops the change; `--no-keep` writes without one. |
