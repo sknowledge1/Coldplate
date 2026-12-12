@@ -364,7 +364,7 @@ Without a service, `name` keeps "pump" in an unmarked pump's name.
 
 | Part | Rule |
 |---|---|
-| Protocol 15 | `speed-scales` maps speed IDs to modes, peaks, rounded tops and output keys. `set-speed-scale` accepts a current key. The OCTO, QUADRO and aquaero keys include a hash of the serial. Linux readings keep their chip and channel IDs. |
+| Protocol 16 | `speed-scales` maps speed IDs to modes, peaks, rounded tops and output keys. `set-speed-scale` accepts a current key. The OCTO, QUADRO and aquaero keys include a hash of the serial. Linux readings keep their chip and channel IDs. |
 | Service state | Each output keeps its mode and the peak for this week and last. A week counts 604800 valid samples. The service never writes learned ranges to hardware. |
 | Sustained peak | The highest minimum of ten consecutive fresh readings. A stop, gap, missing signal or OCTO start boost breaks the run. A cached report counts once. |
 
@@ -542,6 +542,7 @@ Service page, taking effect at once:
 | QUADRO lighting | Protocol 12 adds RGBpx fields to `apply-quadro-settings`. The window can show the settings with an older service. It requires protocol 12 for changes, including a restore that affects RGBpx. |
 | QUADRO backups | The window and CLI read the same JSON file. The serial number, firmware, profile and demo flag must match. The client compares report `0x03` with the current one and submits only known changes. Before writing, the service keeps a raw copy of the report it will change. Settings writes also keep the latest JSON copy per firmware and profile. Names stay out of this file. |
 | high flow NEXT settings | Sensors asks for `high-flow-settings` by serial number from protocol 13. Display can change settings from protocol 14. A worker reads status and settings over USB. Each edit covers one page and refers to the same client's last read. The service checks the connection, firmware, report and alarms before writing. It keeps the old report and checks every byte after the write, before the save and after it. Restore Previous opens on the last page saved. It needs the same meter, firmware and resulting report. |
+| high flow NEXT alarms | Protocol 15 adds readings and alarm flags to the reply. The recovery file omits them. The service checks affected limits against the reviewed readings and a fresh USB report. Alarm edits require confirmation. A signal mode change, a power mode or stopping the signal requires confirmation that the cable is disconnected. The device cannot detect the wiring. |
 | Wi-Fi utilization | from the bit rate the kernel last sent with (`crates/coldplate-engine/src/wifi.rs`, nl80211, as `iw dev <if> link` shows it). An unplugged cable has no speed and no utilization |
 | Power supplies in a configuration without that group | read with the mainboard's chips |
 | Samples | hundredths of the unit as 64-bit numbers. Unix time in hundredths needs more than 32 bits. Lists show one decimal, none for counts, time and uptime. Direct USB readings of an aquaero or QUADRO show whole rpm and two decimals for volts, amps and watts |

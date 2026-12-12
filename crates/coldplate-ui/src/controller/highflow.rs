@@ -1,3 +1,4 @@
+mod alarms;
 mod display;
 
 use std::collections::HashMap;
@@ -14,9 +15,20 @@ use crate::{App, DeviceView, FlowPoint, FlowSetup, OtherDevice, PropRow};
 
 struct Draft {
     firmware: u16,
+    alarms: Option<[highflow::AlarmSample; 4]>,
     before: Settings,
     after: Settings,
     previous: Option<Settings>,
+}
+
+impl Draft {
+    fn edit(&self, read: u32) -> Edit {
+        Edit {
+            read,
+            changes: highflow::changes(&self.before, &self.after),
+            alarm_review: highflow::alarm_review(&self.before, &self.after),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -32,6 +44,7 @@ fn section(view: DeviceView) -> Option<Section> {
     match view {
         DeviceView::Sensors => Some(Section::Calibration),
         DeviceView::Display => Some(Section::Display),
+        DeviceView::Alarms => Some(Section::Alarms),
         _ => None,
     }
 }
@@ -53,6 +66,7 @@ fn label(setting: Setting) -> String {
         Setting::Connector => tr("Connector bore"),
         Setting::CalibrationRate(p) => trf("Flow rate at point {0} (l/h)", &[&p.number()]),
         Setting::CalibrationCorrection(p) => trf("Correction at point {0}", &[&p.number()]),
+        _ if highflow::section(setting) == Some(Section::Alarms) => alarms::label(setting),
         _ => display::label(setting),
     }
 }
@@ -64,6 +78,7 @@ fn value(setting: Setting, raw: i32) -> String {
         (Setting::Connector, 0) => tr("Over 7 mm"),
         (Setting::Connector, 1) => tr("Under 7 mm"),
         _ if highflow::section(setting) == Some(Section::Display) => display::value(setting, raw),
+        _ if highflow::section(setting) == Some(Section::Alarms) => alarms::value(setting, raw),
         _ => setting.format(raw),
     }
 }
@@ -109,6 +124,7 @@ fn parse(snapshot: Snapshot) -> Result<Draft, String> {
     });
     Ok(Draft {
         firmware: snapshot.firmware,
+        alarms: snapshot.alarms,
         after: before.clone(),
         before,
         previous,
@@ -269,12 +285,11 @@ impl Controller {
         let error = if changes.is_empty() {
             String::new()
         } else {
-            highflow::apply(
-                &draft.before,
-                &highflow::changes(&draft.before, &draft.after),
-            )
-            .err()
-            .unwrap_or_default()
+            draft
+                .edit(self.highflow.query)
+                .approved(&draft.before, draft.alarms.as_ref())
+                .err()
+                .unwrap_or_default()
         };
         let mut setup = FlowSetup {
             device: device.into(),
@@ -289,6 +304,7 @@ impl Controller {
             ..Default::default()
         };
         match area {
+            Section::Alarms => alarms::show(&mut setup, draft),
             Section::Display => display::show(&mut setup, &draft.before, &draft.after),
             Section::Calibration => {
                 let fields = [
@@ -322,6 +338,16 @@ impl Controller {
             return;
         };
         let change = match area {
+            Section::Alarms => {
+                if !self
+                    .window
+                    .upgrade()
+                    .is_some_and(|w| w.global::<App>().get_can_edit_flow_alarms())
+                {
+                    return;
+                }
+                alarms::edit(key, value)
+            }
             Section::Display => {
                 if !self
                     .window
@@ -376,6 +402,7 @@ impl Controller {
             || window.get_page() != crate::Page::OtherDevice
             || section(app.get_other_view()) != Some(area)
             || (area == Section::Display && !app.get_can_edit_flow_display())
+            || (area == Section::Alarms && !app.get_can_edit_flow_alarms())
             || !belongs(&draft.before, &draft.after, area)
             || app
                 .get_other_devices()
@@ -384,12 +411,11 @@ impl Controller {
         {
             return;
         }
-        let changes = highflow::changes(&draft.before, &draft.after);
-        if highflow::apply(&draft.before, &changes).as_ref() != Ok(&draft.after) {
+        let edit = draft.edit(self.highflow.query);
+        if edit.approved(&draft.before, draft.alarms.as_ref()).as_ref() != Ok(&draft.after) {
             return;
         }
-        let read = self.highflow.query;
-        let query = read.wrapping_add(1);
+        let query = self.highflow.query.wrapping_add(1);
         let serial = serial.clone();
         self.highflow
             .pending
@@ -404,7 +430,7 @@ impl Controller {
             Request::HighFlowSettings {
                 serial,
                 query,
-                edit: Some(Edit { read, changes }),
+                edit: Some(edit),
             },
             Awaiting::HighFlow(query),
         );

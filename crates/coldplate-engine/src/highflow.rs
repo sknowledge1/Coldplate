@@ -59,7 +59,7 @@ impl Watch {
                 .filter(|(read, review)| *read == edit.read && review.found == found)
                 .ok_or_else(changed)?;
             let before = decode(&review.snapshot.settings).ok_or_else(changed)?;
-            let after = highflow::apply(&before, &edit.changes)?;
+            let after = edit.approved(&before, review.snapshot.alarms.as_ref())?;
             self.reviews.retain(|(_, s), _| *s != serial);
             Some((review.snapshot.firmware, before, after))
         } else {
@@ -185,7 +185,8 @@ fn run(
             });
         return Ok(Review {
             found,
-            snapshot: Snapshot::new(firmware, &current, previous.as_ref()),
+            snapshot: Snapshot::new(firmware, &current, previous.as_ref())
+                .with_alarms(highflow::samples(&status)),
         });
     };
     if firmware != expected || current != before {
@@ -206,6 +207,7 @@ fn run(
     if live.firmware != expected || device.read_settings().map_err(|e| e.to_string())? != before {
         return Err(changed());
     }
+    highflow::check_alarms(&before, &after, &highflow::samples(&live))?;
     if !alarms_firing_at_once(&before, &after, &live).is_empty() {
         return Err(tr(
             "The new calibration could trigger an alarm or the reading is missing. Nothing was written.",
@@ -223,10 +225,14 @@ fn run(
         {
             return Err(uncertain());
         }
-        check(&found, &awake).map_err(|_| uncertain())
+        check(&found, &awake).map_err(|_| uncertain())?;
+        Ok(highflow::samples(&status))
     };
     confirm(&mut device)?;
     device.save().map_err(|e| format!("{} {e}", uncertain()))?;
-    confirm(&mut device)?;
-    Ok(Review { found, snapshot })
+    let alarms = confirm(&mut device)?;
+    Ok(Review {
+        found,
+        snapshot: snapshot.with_alarms(alarms),
+    })
 }
