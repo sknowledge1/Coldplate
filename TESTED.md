@@ -46,6 +46,7 @@ count as part of their device.
 | Part | Tested |
 |---|---|
 | OCTO output 8 | A spare fan ran at several presets and on a curve fed by software sensor 16. We checked boost, speed, current and the no-speed flag. The original settings and names were restored byte for byte. |
+| OCTO window | On a simulated OCTO the window changed and restored a name, fan power, a temperature offset, flow correction, brightness and a profile. A refused write left the previous value in place. A bad checksum on read-back left the new value unsaved. |
 | Linux sensor pages | The demo showed LEAKSHIELD, D5 NEXT and high flow NEXT. Simulated Linux files covered nine USB product IDs, two interfaces on one device, missing values and four identical pumps. Two pumps had no serial number. |
 | high flow NEXT calibration | The demo changed and restored the coolant offset, coolant type and flow table. Two USB stand-ins checked device selection, a firmware change, alarm limits and a failed read-back. Restoring after a service restart brought back every byte. |
 | QUADRO fan settings | The demo changed a preset and restored it. Two controllers kept their settings after a restart in reverse order. A stand-in checked overlapping saves, stale settings and a lost connection. The window’s reads and writes still need hardware checks. |
