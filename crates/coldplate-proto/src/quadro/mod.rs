@@ -3,6 +3,7 @@
 
 mod bulk;
 mod names;
+mod rgbpx;
 mod setting;
 mod settings;
 mod status;
@@ -11,6 +12,7 @@ use std::fmt;
 
 pub use bulk::{SoftwareValues, software_sensor_packet};
 pub use names::{NameSlot, Names, NamesError, ParseNameSlotError};
+pub use rgbpx::{LedField, Lighting};
 pub use setting::{Kind, ParseSettingError, Setting};
 pub use settings::{Difference, Settings, SettingsError, ValueError};
 pub use status::{FanStatus, STATUS_REPORT_MIN_LEN, Status};
@@ -68,6 +70,8 @@ macro_rules! index_type {
 
 index_type!(Fan, 4);
 index_type!(LedController, 8);
+index_type!(LedColour, 6);
+index_type!(LedThreshold, 5);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PumpRisk {

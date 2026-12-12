@@ -1357,7 +1357,10 @@ impl Controller {
                 app.set_other_selected(place as i32);
                 device.expanded = !device.prefix.is_empty();
                 app.set_other_view(
-                    if device.expanded && (view != crate::DeviceView::Names || device.quadro) {
+                    if device.expanded
+                        && (!matches!(view, crate::DeviceView::Names | crate::DeviceView::Rgbpx)
+                            || device.quadro)
+                    {
                         view
                     } else {
                         crate::DeviceView::Details

@@ -676,6 +676,8 @@ impl Controller {
         connect!(c, app, on_edit_channel, |this, index, name| this
             .edit_channel(index, name));
         connect!(c, app, on_read_setup, |this| this.read_quadro());
+        connect!(c, app, on_edit_light, |this, index, field, value| this
+            .edit_light(index, &field, &value));
         connect!(c, app, on_edit_quadro_feed, |this, field, value| this
             .edit_quadro_feed(&field, value));
         connect!(c, app, on_apply_quadro_feed, |this| this
@@ -858,6 +860,7 @@ impl Controller {
             window.global::<App>().set_can_edit_setup(false);
             window.global::<App>().set_can_name_quadro(false);
             window.global::<App>().set_can_feed_quadro(false);
+            window.global::<App>().set_can_light_quadro(false);
         }
         if let Some(message) = self.quadro.disconnected() {
             self.problem(&message);
@@ -1010,6 +1013,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_feed_quadro(protocol >= coldplate_ipc::QUADRO_FEEDS_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_light_quadro(protocol >= coldplate_ipc::QUADRO_RGBPX_SINCE);
                     window
                         .global::<Play>()
                         .set_service_version(version.as_str().into());

@@ -115,7 +115,9 @@ impl Settings {
             Layout::U8(offset) => i32::from(report[offset]),
             Layout::U16(offset) => i32::from(word(offset)),
             Layout::I16(offset) => i32::from(word(offset) as i16),
-            Layout::Bit8 { offset, mask } => i32::from(report[offset] & mask != 0),
+            Layout::Bit8 { offset, mask } => {
+                i32::from((report[offset] & mask != 0) != (setting == Setting::LedStripsEnabled))
+            }
         }
     }
 
@@ -124,7 +126,7 @@ impl Settings {
     }
 
     pub fn set(&mut self, setting: Setting, value: i32) -> Result<(), ValueError> {
-        if !setting.accepts(value) {
+        if !setting.accepts(value) || !self.supports(setting) {
             return Err(ValueError { setting, value });
         }
         let report = &mut self.report;
@@ -137,7 +139,7 @@ impl Settings {
                 report[offset..offset + 2].copy_from_slice(&(value as i16).to_be_bytes());
             }
             Layout::Bit8 { offset, mask } => {
-                if value != 0 {
+                if (value != 0) != (setting == Setting::LedStripsEnabled) {
                     report[offset] |= mask;
                 } else {
                     report[offset] &= !mask;
@@ -173,8 +175,7 @@ impl Settings {
     }
 
     pub fn differences(&self, other: &Self) -> Vec<Difference> {
-        Setting::all()
-            .into_iter()
+        self.shared_settings(other)
             .filter_map(|setting| {
                 let (from, to) = (self.get(setting), other.get(setting));
                 (from != to).then_some(Difference { setting, from, to })
@@ -184,7 +185,7 @@ impl Settings {
 
     pub fn unexplained_differences(&self, other: &Self) -> Vec<usize> {
         let mut known = vec![0u8; SETTINGS_REPORT_LEN];
-        for setting in Setting::all() {
+        for setting in self.shared_settings(other) {
             match setting.layout() {
                 Layout::Bit8 { offset, mask } => known[offset] |= mask,
                 layout => {
@@ -302,7 +303,7 @@ mod tests {
         }
         seal_report(&mut before);
         let before = Settings::from_report(&before).unwrap();
-        for setting in Setting::all() {
+        for setting in before.shared_settings(&before) {
             let value = [1, 0, 2, 100, 4]
                 .into_iter()
                 .find(|&v| setting.accepts(v) && before.get(setting) != v)

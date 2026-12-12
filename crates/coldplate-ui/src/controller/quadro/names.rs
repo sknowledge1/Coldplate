@@ -149,6 +149,7 @@ impl Controller {
         };
         let app = window.global::<App>();
         self.set_channel_labels(&app);
+        self.show_lighting(&app);
         app.set_channel_error("".into());
         if self.quadro.view == Some(DeviceView::Names) {
             app.set_reading_setup(false);

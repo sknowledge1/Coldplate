@@ -6,6 +6,42 @@ use coldplate_proto::quadro::{
     Temperature, TemperatureSensor,
 };
 
+fn lighting(report: &mut [u8], index: u8) {
+    use coldplate_proto::octo::{Hsv, LED_RECORD_LEN, LedRecord};
+
+    report[0x18a] = 204 - index * 24;
+    for (slot, (start, count, colour)) in [
+        (0, 30, (32, 185, 209)),
+        (30, 15, (196, 103, 224)),
+        (45, 30, (242, 164, 80)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let begin = 0x18d + slot * LED_RECORD_LEN;
+        let bytes = &mut report[begin..begin + LED_RECORD_LEN];
+        let mut led = LedRecord::parse(bytes).expect("one LED record");
+        led.first_led = start;
+        led.led_count = count;
+        led.effect = 1;
+        led.source = 0xffff;
+        led.colours[0] = Hsv::from_rgb(colour.0, colour.1, colour.2);
+        if slot == 0 {
+            led.effect = 0x12;
+            led.flags = 1;
+            led.source = u16::from(index % 2);
+            led.speed.from = 20;
+            led.speed.to = 70;
+            led.parameters[0] = 2;
+            led.parameters[2] = 32 + i16::from(index);
+            led.parameters[3] = 42;
+            led.colours[1] = Hsv::from_rgb(250, 186, 45);
+            led.colours[2] = Hsv::from_rgb(231, 71, 55);
+        }
+        bytes.copy_from_slice(&led.to_bytes());
+    }
+}
+
 fn initial(index: u8) -> Settings {
     use coldplate_proto::quadro::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
 
@@ -13,6 +49,7 @@ fn initial(index: u8) -> Settings {
     report[0] = SETTINGS_REPORT_ID;
     report[2] = 3;
     report[3] = 28 + index % 2;
+    lighting(&mut report, index);
     seal_report(&mut report);
     let mut settings = Settings::from_report(&report).expect("a sealed QUADRO report");
     let mut set = |setting, value| settings.set(setting, value).expect("valid QUADRO setting");
@@ -74,6 +111,12 @@ fn initial_names(index: u8) -> Names {
         ),
         (NameSlot::Flow, "Loop"),
         (NameSlot::Strip, "Case"),
+        (
+            NameSlot::LedController(
+                coldplate_proto::quadro::LedController::new(0).expect("first LED controller"),
+            ),
+            "Coolant",
+        ),
     ] {
         names.set(slot, label).expect("valid demo name");
     }

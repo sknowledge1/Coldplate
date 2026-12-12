@@ -340,7 +340,15 @@ export struct FanReadings {
     power: string,
 }
 
-export enum DeviceView { details, sensors, fans, names }
+export enum DeviceView { details, sensors, fans, names, rgbpx }
+
+export struct QuadroLight {
+    name: string,
+    effect: string,
+    first: int,
+    count: int,
+    colours: [color],
+}
 
 export struct ChannelName {
     group: int,
@@ -411,6 +419,15 @@ export global App {
     in property <[ChannelName]> channel-names;
     in property <bool> can-name-quadro;
     in property <bool> can-feed-quadro;
+    in property <bool> can-light-quadro;
+    in property <bool> only-lighting;
+    in property <bool> strip-on;
+    in property <int> strip-brightness;
+    in property <string> strip-name;
+    in property <int> light-index;
+    in property <[QuadroLight]> light-rows;
+    in property <[PropRow]> light-controls;
+    callback edit-light(index: int, field: string, value: string);
     in property <QuadroFeed> quadro-feed;
     in property <[string]> feed-slots;
     in property <[string]> feed-sources;
