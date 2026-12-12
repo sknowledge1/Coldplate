@@ -13,11 +13,11 @@ use coldplate_ipc::play::{MQTT_TEST_TOPIC, is_id};
 use coldplate_ipc::taking;
 use coldplate_ipc::values::{self, STATE_PREFIX, Source};
 use coldplate_ipc::{
-    AccountKind, Accounts, Action, AudioFilter, ChangedNotice, Deed, DeviceInfo, Event,
-    ExportFormat, ExportSet, FanOverride, GlobalProfiles, HostSensorInfo, Hotkey, InputControl,
-    InputValue, LOG_INTERVAL, LOG_KEEP, LogSet, OutputAction, PageValues, Payload, Power,
-    ProblemKind, PumpFloor, Request, RestartChoice, Sample, SeenDevice, SensorScaling,
-    ServiceSettings, Unit, VirtualSensor, hex, i18n,
+    AccountKind, Accounts, Action, AudioFilter, ChangedNotice, Deed, DeviceInfo, Event, ExportSet,
+    FanOverride, GlobalProfiles, HostSensorInfo, Hotkey, InputControl, InputValue, LOG_INTERVAL,
+    LOG_KEEP, LogSet, OutputAction, PageValues, Payload, Power, ProblemKind, PumpFloor, Request,
+    RestartChoice, Sample, SeenDevice, SensorScaling, ServiceSettings, Unit, VirtualSensor, hex,
+    i18n,
 };
 use coldplate_proto::octo::{
     CurvePoint, FIRST_STRIP_CHANNEL, Fan, MAX_NAME_LEN, NameSlot, Names, OVERRIDE_CHANNELS,
@@ -43,6 +43,7 @@ mod alarms;
 mod apply;
 mod asks;
 mod assistant;
+mod exports;
 mod logs;
 mod recovery;
 mod remote;
@@ -154,8 +155,7 @@ pub struct Session {
     held_saves: HashSet<String>,
     logs: logs::Logs,
     prune_at: u64,
-    exported_at: HashMap<String, u64>,
-    export_problems: BTreeMap<String, String>,
+    automatic: exports::Automatic,
     runtime: Runtime,
     input_values: Vec<f64>,
     virtual_last: Vec<Option<i64>>,
@@ -496,13 +496,6 @@ fn name_ok(name: &str) -> bool {
     !name.trim().is_empty() && name.chars().count() <= MOST_NAME_LEN
 }
 
-fn xml_text(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
-}
-
 impl Session {
     pub fn new(
         mut config: Config,
@@ -582,8 +575,7 @@ impl Session {
             held_saves: HashSet::new(),
             logs: logs::Logs::default(),
             prune_at: 0,
-            exported_at: HashMap::new(),
-            export_problems: BTreeMap::new(),
+            automatic: exports::Automatic::default(),
             input_values,
             active_profile: 0,
             pending_profiles: HashSet::new(),
@@ -814,7 +806,12 @@ impl Session {
         self.state.touch(Instant::now());
         self.keep_state();
         let deadline = Instant::now() + crate::storage::DRAIN;
+        self.automatic.flush(deadline, &self.events);
+        self.automatic.close();
         self.logs.stop(deadline, &self.events);
+        if self.automatic.finish(deadline, &self.events) {
+            events.push(self.exports_event());
+        }
         while !self.exporting.is_empty() && Instant::now() < deadline {
             events.extend(self.exports_done());
             if !self.exporting.is_empty() {
@@ -1129,7 +1126,7 @@ impl Session {
     fn exports_event(&self) -> Event {
         Event::Exports {
             exports: self.config.exports.clone(),
-            problems: self.export_problems.clone(),
+            problems: self.automatic.problems(),
         }
     }
 
@@ -1284,7 +1281,7 @@ impl Session {
     }
 
     pub fn reads_logs(&self) -> bool {
-        self.reads.busy() || !self.exporting.is_empty() || self.logs.busy()
+        self.reads.busy() || !self.exporting.is_empty() || self.logs.busy() || self.automatic.busy()
     }
 
     pub fn left(&mut self, client: u64) {
@@ -2061,8 +2058,9 @@ impl Session {
         let mut changed = self.config.clone();
         changed.exports = exports;
         match self.commit(changed) {
-            Ok(_) => {
-                self.exported_at.clear();
+            Ok(previous) => {
+                self.automatic
+                    .reconfigure(&previous.exports, &self.config.exports, &self.events);
                 Outcome::done(vec![self.exports_event()])
             }
             Err(message) => Outcome::failed(message),
@@ -3769,6 +3767,7 @@ impl Session {
                     ));
                 }
                 if self.exporting.len() >= 2
+                    || self.automatic.writing(&path)
                     || self.exporting.iter().any(|(writing, _)| writing == &path)
                 {
                     return Outcome::failed(tr(
@@ -4514,77 +4513,33 @@ impl Session {
             self.logs.record(time, log, read, prune, &self.events);
         }
 
-        let mut changed = false;
-        for export in &self.config.exports {
-            let due = !self.standing_by
-                && export.active
-                && self
-                    .exported_at
-                    .get(&export.id)
-                    .is_none_or(|last| time >= last + u64::from(export.interval) || time < *last);
-            if !due {
-                continue;
-            }
-            self.exported_at.insert(export.id.clone(), time);
-            let values: Vec<Option<f64>> = export.values.iter().map(read).collect();
-            match self.export(export, time, &values) {
-                Ok(()) => {
-                    if self.export_problems.remove(&export.id).is_some() {
-                        // i18n: a line of the event log; {0} is the name of an automatic export
-                        let line = trf("Export {0} writes again.", &[&in_quotes(&export.name)]);
-                        self.events.note(&line);
-                        changed = true;
-                    }
-                }
-                Err(error) => {
-                    let problem = error.to_string();
-                    let before = self
-                        .export_problems
-                        .insert(export.id.clone(), problem.clone());
-                    if before.is_none() {
-                        // i18n: a line of the event log; {0} is the name of an automatic export,
-                        // i18n: {1} what the system said went wrong
-                        let line = trf(
-                            "Export {0} cannot be written: {1}. It is tried again at its next time.",
-                            &[&in_quotes(&export.name), &problem],
-                        );
-                        self.events.note(&line);
-                    }
-                    changed |= before.as_ref() != Some(&problem);
-                }
-            }
+        if self.standing_by {
+            return false;
         }
-        let before = self.export_problems.len();
-        let exports = &self.config.exports;
-        self.export_problems.retain(|id, _| {
-            exports
+        let mut changed = false;
+        let mut labels = None;
+        for export in self.config.exports.iter().filter(|export| export.active) {
+            let Some(target) = self.automatic.due(export, time) else {
+                continue;
+            };
+            let labels = labels.get_or_insert_with(|| self.export_labels());
+            let in_use = self
+                .exporting
                 .iter()
-                .any(|export| &export.id == id && export.active)
-        });
-        changed | (self.export_problems.len() != before)
+                .any(|(writing, _)| writing == &target.path);
+            let snapshot = exports::Snapshot::capture(time, export, labels, read);
+            changed |= self.automatic.submit(
+                target,
+                snapshot,
+                in_use,
+                &self.folders.exports,
+                &self.events,
+            );
+        }
+        changed
     }
 
-    fn export(&self, export: &ExportSet, time: u64, readings: &[Option<f64>]) -> io::Result<()> {
-        let Some(path) = export.file() else {
-            return Ok(());
-        };
-        if !path.is_absolute() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                // i18n: why an export is not written
-                tr("the path is not a full one, beginning with /"),
-            ));
-        }
-        if taking::within(&path, &self.folders.exports).is_some()
-            && let Some(folder) = path.parent()
-        {
-            fs::create_dir_all(folder)?;
-        }
-        let path = if std::env::var_os("FLATPAK_ID").is_some() {
-            path
-        } else {
-            crate::portal::outside(&path)
-        };
+    fn export_labels(&self) -> exports::Labels {
         let folder = self.device.as_ref().map(|device| {
             let serial = &device.info.serial;
             let description = self.config.descriptions.get(serial);
@@ -4595,101 +4550,11 @@ impl Session {
             .as_ref()
             .zip(folder.as_deref())
             .map(|(device, folder)| (folder, &device.names));
-        let known = values::catalogue(&self.host_sensors, device, &self.config.software_sensors);
-        let rows: Vec<(&str, &str, Option<f64>, &str)> = export
-            .values
-            .iter()
-            .zip(readings)
-            .map(|(id, &value)| {
-                let info = known.iter().find(|info| &info.id == id);
-                (
-                    id.as_str(),
-                    info.map_or(id.as_str(), |info| info.title.as_str()),
-                    value,
-                    info.map_or("", |info| info.unit),
-                )
-            })
-            .collect();
-        let quoted = |field: &str| {
-            if field.contains([',', '"', '\n']) {
-                format!("\"{}\"", field.replace('"', "\"\""))
-            } else {
-                field.to_string()
-            }
-        };
-        let text = match export.format {
-            ExportFormat::Json => {
-                let values: Vec<serde_json::Value> = rows
-                    .iter()
-                    .map(|(id, name, value, unit)| {
-                        serde_json::json!({"id": id, "name": name, "value": value, "unit": unit})
-                    })
-                    .collect();
-                let mut text = serde_json::to_string_pretty(
-                    &serde_json::json!({"time": time, "values": values}),
-                )?;
-                text.push('\n');
-                text
-            }
-            ExportFormat::Xml => {
-                let mut text = format!(
-                    "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<coldplate time=\"{time}\">\n"
-                );
-                for (id, name, value, unit) in &rows {
-                    let value = value.map_or_else(String::new, |value| value.to_string());
-                    text.push_str(&format!(
-                        "  <value id=\"{}\" name=\"{}\" unit=\"{}\">{value}</value>\n",
-                        xml_text(id),
-                        xml_text(name),
-                        xml_text(unit)
-                    ));
-                }
-                text.push_str("</coldplate>\n");
-                text
-            }
-            ExportFormat::Csv => {
-                let mut heading = String::from("time");
-                for (_, name, _, unit) in &rows {
-                    let column = if unit.is_empty() {
-                        (*name).to_string()
-                    } else {
-                        format!("{name} ({unit})")
-                    };
-                    heading.push(',');
-                    heading.push_str(&quoted(&column));
-                }
-                let mut row = time.to_string();
-                for (_, _, value, _) in &rows {
-                    row.push(',');
-                    if let Some(value) = value {
-                        row.push_str(&value.to_string());
-                    }
-                }
-                use std::io::{BufRead as _, Write as _};
-                let mut first = String::new();
-                if let Ok(file) = fs::File::open(&path) {
-                    let _ = io::BufReader::new(file).read_line(&mut first);
-                }
-                let same_heading = first.trim_end_matches(['\r', '\n']) == heading;
-                if !same_heading && !first.is_empty() {
-                    let mut kept = path.as_os_str().to_owned();
-                    kept.push(format!(".until-{time}"));
-                    fs::rename(&path, kept)?;
-                }
-                let mut file = fs::OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&path)?;
-                if !same_heading {
-                    writeln!(file, "{heading}")?;
-                }
-                return writeln!(file, "{row}");
-            }
-        };
-        let mut temporary = path.as_os_str().to_owned();
-        temporary.push(".tmp");
-        fs::write(&temporary, text)?;
-        fs::rename(&temporary, path)
+        values::catalogue(&self.host_sensors, device, &self.config.software_sensors)
+            .into_iter()
+            .rev()
+            .map(|info| (info.id, (info.title, info.unit)))
+            .collect()
     }
 
     fn software_sensor_values(
@@ -4741,6 +4606,8 @@ impl Session {
             None => Ok(Vec::new()),
         };
         self.logs.flush(&self.events);
+        self.automatic
+            .flush(Instant::now() + crate::storage::SLEEP, &self.events);
         result
     }
 
@@ -6208,6 +6075,58 @@ mod tests {
             sensor("hwmon/quadro/power1").read().is_err(),
             "an error number read as unsigned feeds nothing"
         );
+    }
+
+    #[test]
+    fn a_stalled_automatic_export_leaves_sensor_packets_and_the_sleep_save_running() {
+        let mut f = fixture();
+        feed(&mut f, 1, "hwmon/cpu/temp1");
+        let (release, wait) = std::sync::mpsc::channel();
+        f.session
+            .automatic
+            .stall(f.session.folders.exports.clone(), wait);
+        let path = f._dir.path().join("panel.json");
+        let export = ExportSet {
+            path: path.display().to_string(),
+            interval: 1,
+            values: vec!["host/hwmon/cpu/temp1".into()],
+            ..Default::default()
+        };
+        assert!(
+            handle(
+                &mut f,
+                Request::SetExports {
+                    exports: vec![export]
+                }
+            )
+            .reply
+            .contains(&Event::Done)
+        );
+        assert!(
+            handle(&mut f, set("fan8.power", 520))
+                .reply
+                .contains(&Event::Done)
+        );
+        for second in 1..=4 {
+            let before = f.port.sent.len();
+            sample_report(
+                &mut f,
+                second,
+                &later(&status_report(), second as u32, None),
+            );
+            assert_eq!(f.port.sent.len(), before + 1);
+            assert_eq!(
+                f.port.sent[before][0],
+                Some(SoftwareSensorValue::Temperature(Temperature(4000)))
+            );
+        }
+        assert!(f.session.automatic.writing(&path));
+        let before = f.port.log.len();
+        f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+        assert_eq!(&f.port.log[before..], ["save"]);
+        assert!(!path.exists());
+        drop(release);
+        f.session.finish(Some(&mut f.port));
     }
 
     #[test]

@@ -96,6 +96,30 @@ impl<J: Send + 'static, T, R: Send + 'static> Queue<J, T, R> {
         self.pending.len()
     }
 
+    pub fn tags(&self) -> impl Iterator<Item = &T> {
+        self.pending.iter().map(|(_, tag)| tag)
+    }
+
+    pub fn revise_latest(
+        &mut self,
+        bytes: usize,
+        candidate: impl Fn(&T) -> bool,
+        revise: impl FnOnce(&mut T) -> bool,
+    ) -> bool {
+        if self.jobs.is_none() || self.thread.as_ref().is_none_or(JoinHandle::is_finished) {
+            return false;
+        }
+        let Some((old, tag)) = self.pending.iter_mut().rfind(|(_, tag)| candidate(tag)) else {
+            return false;
+        };
+        if bytes > BYTES - self.bytes + *old || !revise(tag) {
+            return false;
+        }
+        self.bytes = self.bytes - *old + bytes;
+        *old = bytes;
+        true
+    }
+
     pub fn take(&mut self) -> Option<(T, Result<R, String>)> {
         let result = match self.replies.try_recv() {
             Ok(answer) => Ok(answer),

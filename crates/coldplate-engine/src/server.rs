@@ -1634,7 +1634,7 @@ impl Service {
                 self.sleep_until = Instant::now();
                 self.session.woke();
                 self.storage_updates();
-                self.session.resume_logs();
+                self.session.resume_storage();
                 crate::nvidia::forget();
                 self.aquaero.woke();
                 self.quadros.invalidate();

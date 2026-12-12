@@ -513,16 +513,19 @@ They are not tied to the clock.
 
 ## Automatic exports
 
-The service rewrites a file with the newest readings of chosen values. XML
-or JSON is replaced each time; CSV gets a row added each time. See also
+The service queues readings while it samples. Files can lag behind the
+window. See also
 [architecture.md](architecture.md#data-logs-and-exports).
 
 | Topic | Behaviour |
 | --- | --- |
 | Units | As measured, with their own unit (25 °C gives 25 and `°C`, 77 °F gives 77 and `°F`, 2 l/min gives 2 and `l/m`), whatever the window shows. The window's units never relabel a value; a program that wants °F converts what it reads |
 | Path | Full, or starting with `~/`. A relative path is refused with an explanation and the previous one kept, since its place would depend on the folder the service started in |
-| Missing folder | Not made. Nothing is written and each due time tries again, so the file appears at the first time after the folder exists. The same goes for a file that cannot be written for another reason |
-| Failures | Noted once in the service's event log with the reason, and once on recovery ("Export "Panel" writes again."). Meanwhile the export list shows the reason in place of the file, in full below its settings |
+| CSV | Accepted rows go to the file in order. When the headings change, the old file gets an end time in its name |
+| XML and JSON | Each file holds one snapshot. When the writer falls behind, a newer snapshot can replace one still waiting |
+| Changing or switching off an export | Writes already accepted can still finish with their original names, units and path |
+| Missing folder | The service creates it only under its own exports folder. Elsewhere it tries again at the next interval |
+| Failures | The export list shows the reason. The service notes the first failure and the recovery in the event log. A full queue skips new writes. The event log counts skipped writes, including replaced snapshots, when writing resumes or the export ends |
 | A new export | Writes to `exports` in Coldplate's folder, its file name following the type |
 | In the Flatpak | "Choose the Folder…" asks for another folder through the desktop's file dialog. The service then writes there through the document portal, at a path under `/run/user/<uid>/doc/`; the settings say where other programs find the file. Other folders cannot be written. The AppImage writes an export set up this way to the same place. Shared memory works as everywhere |
 
