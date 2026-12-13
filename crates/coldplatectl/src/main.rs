@@ -987,7 +987,7 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
         let until = Instant::now() + SERVICE_TIMEOUT;
         loop {
             match self.next(until)? {
-                Event::Device { device: None } => {
+                Event::Device { device: None, .. } => {
                     return Err(
                         "the Coldplate service is running and has no OCTO open at the moment"
                             .into(),
@@ -1028,6 +1028,7 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
         let names = self.held(|event| match event {
             Event::Device {
                 device: Some(device),
+                ..
             } => {
                 serial = device.serial;
                 None
@@ -1052,7 +1053,7 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
                 protocol = number;
                 None
             }
-            Event::Device { device: Some(info) } => {
+            Event::Device { device: Some(info), .. } => {
                 if protocol < coldplate_ipc::OCTO_REVIEW_SINCE {
                     return Some(Err("This service cannot check the reviewed settings and names together. Update and restart the Coldplate service.".to_string()));
                 }
@@ -3506,6 +3507,7 @@ mod tests {
         let mut answers = Vec::new();
         let events = [
             Event::Device {
+                connection: 1,
                 device: Some(DeviceInfo {
                     name: "OCTO".into(),
                     serial: "12345-00042".into(),

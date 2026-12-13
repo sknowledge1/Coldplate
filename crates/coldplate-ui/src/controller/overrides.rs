@@ -22,6 +22,7 @@ const TAKE_AWAY: [&str; 3] = [
 
 impl Controller {
     pub(super) fn overrides_arrived(&mut self, overrides: Vec<FanOverride>) {
+        self.confirmed_overrides.clone_from(&overrides);
         self.overrides = overrides;
         self.refresh_static();
     }

@@ -57,6 +57,15 @@ Match the client, serial, connection and query before using a reply.
 An oversized request (over 4 MiB) gets `failed` and closes the socket.
 Clients disconnect on events over 64 MiB.
 
+From protocol 48, each socket keeps its first live OCTO connection.
+Subscribing again refreshes the reports without changing the target.
+A socket opened offline can wait for its first OCTO. Each open and
+disconnect changes the connection number, even with the same serial.
+To accept a new target, send `use-octo` with the `connection` from the
+`device` event and the exact serial, or a null serial while offline.
+A mismatch blocks OCTO edits on that socket until a match or a new
+socket. Other controllers and subscriptions stay available.
+
 ## Writes to the device
 
 [Hidraw](../crates/coldplate-device/src/hidraw.rs) serialises control reports
@@ -242,6 +251,12 @@ named source must never silently select the microphone.
 [The controller](../crates/coldplate-ui/src/controller.rs) shows edits
 immediately. It merges later edits while one settings request is pending.
 Refusals restore the confirmed value and show the reason.
+When the OCTO changes, the window discards pending edits and rebuilds
+its editors so a focused field cannot submit a previous draft.
+It acknowledges the new connection in the same queue as edits.
+The window restores confirmed overrides on reconnect. It refuses global
+profile edits, manual actions and hotkeys until the first device report
+on a new socket. Requests for an old socket stay off the new one.
 On a 240 Hz 4K display, `--bench` measured 240 fps on Fans and 120 fps
 with eight copies of the sample dashboard.
 

@@ -86,7 +86,7 @@ impl Seen {
                 self.version.clone_from(version);
                 &["hello"]
             }
-            Event::Device { device } => {
+            Event::Device { device, .. } => {
                 self.device.clone_from(device);
                 if device.is_some() {
                     self.problem = None;

@@ -49,6 +49,10 @@ pub use play::{
 )]
 pub enum Request {
     Subscribe,
+    UseOcto {
+        connection: u64,
+        serial: Option<String>,
+    },
     SetD5NextLighting {
         serial: String,
         query: u32,
@@ -406,7 +410,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 47;
+pub const PROTOCOL: u32 = 48;
+pub const OCTO_CONNECTION_SINCE: u32 = 48;
 pub const QUADRO_EFFECTS_SINCE: u32 = 47;
 pub const QUADRO_SINGLE_COLOUR_SINCE: u32 = 46;
 pub const QUADRO_AQUABUS_SINCE: u32 = 45;
@@ -551,6 +556,8 @@ pub enum Event {
     },
     Device {
         device: Option<DeviceInfo>,
+        #[serde(default)]
+        connection: u64,
     },
     Devices {
         devices: Vec<SeenDevice>,

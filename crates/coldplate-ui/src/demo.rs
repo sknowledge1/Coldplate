@@ -152,12 +152,15 @@ fn run(
 ) {
     let mut device = Device::new(seed, controllers);
     let connect = |device: &mut Device| {
-        deliver(Incoming::Connected);
+        deliver(Incoming::Connected(0));
         for event in device.snapshot() {
             deliver(Incoming::Event(event));
         }
         if let Some(kind) = problem {
-            deliver(Incoming::Event(Event::Device { device: None }));
+            deliver(Incoming::Event(Event::Device {
+                device: None,
+                connection: 0,
+            }));
             deliver(Incoming::Event(Event::DeviceProblem {
                 message: String::new(),
                 kind,
