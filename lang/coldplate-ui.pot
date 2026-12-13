@@ -235,6 +235,10 @@ msgstr ""
 msgid "A control sets an input value; choose one for it. Input values are made on the \"Input Values\" page of the automation."
 msgstr ""
 
+#: crates/coldplatectl/src/aquaero.rs
+msgid "A controller can also drive fans on aquabus."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "A data log needs a name of at most {n} character."
 msgid_plural "A data log needs a name of at most {n} characters."
@@ -2092,6 +2096,10 @@ msgstr ""
 msgid "Coldplate asks first when an alarm change, an import or a switch on the Profiles page would make the signal output act at once. A device profile that a global profile loads, or that is put back, is written all the same, and the event log names the alarms. Coldplate goes by the readings of now, not those at the next start. Try a new alarm with the cable off the mainboard first."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Coldplate can draw a curve only when all 16 temperatures rise in order and every output is between 0 and 100 %."
+msgstr ""
+
 #. {0} is what went wrong
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Coldplate cannot answer Home Assistant: {0}"
@@ -2195,6 +2203,7 @@ msgid "Coldplate does not know this effect. It stays on the device as it is."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
+#: crates/coldplatectl/src/aquaero.rs
 msgid "Coldplate does not recognise this aquaero settings layout."
 msgstr ""
 
@@ -2666,6 +2675,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Controller"
@@ -2673,6 +2683,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Controller Curve"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Controller Settings"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -2706,6 +2720,7 @@ msgid "Controller {0}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/app.slint
 msgid "Controllers"
 msgstr ""
 
@@ -2986,7 +3001,16 @@ msgid "Curve start temperature"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplatectl/src/aquaero.rs
 msgid "Curve {0}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Curve {}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Curves"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -3587,6 +3611,10 @@ msgstr ""
 msgid "Enable strip"
 msgstr ""
 
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Enabled (0x01)"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "End (%)"
 msgstr ""
@@ -3847,6 +3875,7 @@ msgstr ""
 msgid "Fall per second"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Fallback"
@@ -3873,6 +3902,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Fallback value"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Fallback {0}"
 msgstr ""
 
 #. the heading of the page that sets up one fan
@@ -5781,6 +5814,19 @@ msgstr ""
 msgid "Local Output Settings"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Local Outputs"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Local outputs · {}"
+msgstr ""
+
+#. {0} lists the aquaero's own outputs on this controller, such as "1, 3"
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Local outputs: {0}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Lock device menu"
 msgstr ""
@@ -6528,6 +6574,10 @@ msgstr ""
 msgid "No key was made yet."
 msgstr ""
 
+#: crates/coldplatectl/src/aquaero.rs
+msgid "No local outputs"
+msgstr ""
+
 #: crates/coldplate-ui/src/demo.rs
 msgid "No matching D5 NEXT is connected."
 msgstr ""
@@ -6582,6 +6632,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "No source"
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "No source (0xffff)"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -7006,8 +7060,16 @@ msgstr ""
 msgid "Only one of them may run the service and control the device. Choose the one to keep using; the other then starts no service until it is chosen instead."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Only outputs 1–4 are listed. A controller with no local outputs may still drive an expansion device."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Only software sensors 1–8 are confirmed to work with fan curves."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Only temperature inputs and expansion sensors use °F. Other sources can represent temperature differences."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -7160,6 +7222,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -7373,7 +7436,12 @@ msgstr ""
 msgid "PID controller {0} ({1})"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "PID controllers"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplatectl/src/aquaero.rs
 msgid "PID {0}"
 msgstr ""
 
@@ -7525,6 +7593,7 @@ msgstr ""
 msgid "Play a sound"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -7545,6 +7614,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Point speed"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Point {0}"
 msgstr ""
 
 #. {0} is the number of the curve point shown, {1} how many there are
@@ -7683,7 +7756,12 @@ msgid "Precision"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplatectl/src/aquaero.rs
 msgid "Preset {0}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Presets"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/keys.rs
@@ -8987,6 +9065,10 @@ msgstr ""
 msgid "Sensitivity"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Sensor"
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Sensor Calibration"
 msgstr ""
@@ -9238,6 +9320,10 @@ msgstr ""
 msgid "Shortest interval"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Show"
+msgstr ""
+
 #. puts an event log on the settings page
 #: crates/coldplate-ui/ui/app-pages.slint
 msgctxt "event log"
@@ -9418,6 +9504,10 @@ msgstr ""
 msgid "Software Sensors"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Software and virtual sensors stay in °C because the aquaero does not say whether a value is a temperature or a temperature difference."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Software sensor"
 msgstr ""
@@ -9426,9 +9516,11 @@ msgstr ""
 #: crates/coldplate-engine/src/readings.rs
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ipc/src/aquaero.rs
+#: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplatectl/src/aquaero.rs
 msgid "Software sensor {0}"
 msgstr ""
 
@@ -9439,6 +9531,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Software sensor {}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Software sensors"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/backup.rs
@@ -9605,6 +9701,10 @@ msgstr ""
 msgid "Start at {0}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Start at {}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -9629,6 +9729,10 @@ msgstr ""
 msgid "Start in Safe Mode"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Start temperature unavailable"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Start the Service in Safe Mode"
 msgstr ""
@@ -9643,6 +9747,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Start with the profile last chosen by hand"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Start {0}"
 msgstr ""
 
 #. a line of the event log
@@ -9681,6 +9789,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Startup value"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "State"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -9741,6 +9853,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Stored Curve"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Stored controller output by source temperature"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
@@ -9959,6 +10075,7 @@ msgstr ""
 msgid "Tangent"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Target"
@@ -9983,11 +10100,13 @@ msgid "Target temperature: {0} {1}     Hysteresis: {2} K     Reset time: {3} s"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplatectl/src/aquaero.rs
 msgid "Target {0}"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/highflow/display.rs
+#: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -10031,6 +10150,7 @@ msgid "Temperature Offsets"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "Temperature Source"
 msgstr ""
 
@@ -10506,6 +10626,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "The aquaero changed. Read the settings again."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "The aquaero uses the fallback when updates stop. A matching reading alone cannot tell you whether the timeout has expired."
 msgstr ""
 
 #. a line of the event log; {0} says what went wrong
@@ -12196,6 +12320,14 @@ msgstr ""
 msgid "Time since waking"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Timeout"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Timeout {0} s"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Times are written as hours, minutes and seconds, such as 22:30:00. The condition holds from the first time up to the second; one that ends before it starts runs over midnight, one that ends where it starts holds all day. The day that counts is the one it is now, also after midnight."
 msgstr ""
@@ -12439,7 +12571,12 @@ msgstr ""
 msgid "Two virtual sensors have the ID {0}."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Two-point controllers"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/aquaero.rs
+#: crates/coldplatectl/src/aquaero.rs
 msgid "Two-point {0}"
 msgstr ""
 
@@ -12457,6 +12594,7 @@ msgid "USB · {0}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
+#: crates/coldplatectl/src/aquaero.rs
 msgid "Unavailable"
 msgstr ""
 
@@ -12515,6 +12653,7 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplatectl/src/aquaero.rs
 msgid "Unknown ({0})"
 msgstr ""
 
@@ -12533,6 +12672,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
 msgid "Unknown source ({0})"
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Unknown state ({0})"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow.rs
@@ -12887,10 +13030,6 @@ msgstr ""
 #. printed by coldplatectl aquaero status; a virtual sensor is a value the aquaero calculates from other sensors; {0} is its number, {1} a temperature such as 43.80
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Virtual sensor {0}: {1} °C"
-msgstr ""
-
-#: crates/coldplate-ui/ui/app-pages.slint
-msgid "Virtual sensors stay in °C because the aquaero does not say whether a value is a temperature or a temperature difference."
 msgstr ""
 
 #. a value of a fan
@@ -14779,6 +14918,7 @@ msgid "{0} power consumption"
 msgstr ""
 
 #. how long the statistics look back; s is short for seconds
+#: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/pages/render.rs

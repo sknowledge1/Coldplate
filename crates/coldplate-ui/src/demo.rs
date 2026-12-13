@@ -469,7 +469,7 @@ fn aquaero_readings(drift: f32, noise: &mut Noise) -> Readings {
         flows: [None; 14],
         fans: [None; 12],
     };
-    readings.temperatures[0] = Some(wobble(2031.0, 30.0) as i16);
+    readings.temperatures[0] = Some(wobble(3300.0, 30.0) as i16);
     readings.expansion_temperatures[2] = Some(wobble(2412.0, 25.0) as i16);
     readings.software_sensors[0] = Some(wobble(4520.0, 200.0) as i16);
     readings.virtual_sensors[0] = readings.temperatures[0]
@@ -494,7 +494,9 @@ fn aquaero_readings(drift: f32, noise: &mut Noise) -> Readings {
 }
 
 fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
-    use coldplate_ipc::aquaero::{Control, Mode, Output, Snapshot};
+    use coldplate_ipc::aquaero::{
+        Control, Controllers, Curve, Mode, Output, Point, Snapshot, Software, Target,
+    };
     use coldplate_proto::aquaero::{FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST};
 
     let pair = Output {
@@ -512,6 +514,46 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
             hundredths: 3000,
         },
     };
+    let mut targets = [Target {
+        source: 0xffff,
+        target: Some(3500),
+    }; 8];
+    targets[0] = Target {
+        source: 0x10,
+        target: Some(4500),
+    };
+    let mut two_point = [0xffff; 16];
+    two_point[0] = 0x0a;
+    let controllers = Controllers {
+        curves: std::array::from_fn(|index| {
+            let source = [0x0a, 0, 0x18, 0xffff][index];
+            let low: i16 = [2000, 1500, -1000, 2000][index];
+            let levels = [
+                0, 1000, 1450, 1900, 2400, 3100, 3900, 4800, 5800, 6900, 8000, 9000, 9500, 9800,
+                10000, 10000,
+            ];
+            Curve {
+                source,
+                start: Some(low + 350),
+                points: std::array::from_fn(|i| Point {
+                    temperature: Some(low + i as i16 * 200),
+                    power: if index == 1 {
+                        levels[i]
+                    } else {
+                        1000 + 600 * i as u16
+                    },
+                }),
+            }
+        }),
+        targets,
+        two_point,
+        presets: std::array::from_fn(|i| ((i % 10) as u16 + 1) * 1000),
+        software: [Software {
+            state: 1,
+            fallback: Some(5000),
+            timeout: 300,
+        }; 8],
+    };
     Snapshot {
         status: AQUAERO_STATUS.into(),
         outputs: [
@@ -521,8 +563,8 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
                 min_power: 2000,
                 control: Control::Curve {
                     number: 2,
-                    source: 0,
-                    start: Some(1850),
+                    source: controllers.curves[1].source,
+                    start: controllers.curves[1].start,
                 },
                 ..pair
             },
@@ -533,14 +575,15 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
                 max_rpm: 1850,
                 control: Control::Pid {
                     number: 1,
-                    source: 0x10,
-                    target: Some(4500),
+                    source: targets[0].source,
+                    target: targets[0].target,
                 },
                 ..pair
             },
             pair,
             pair,
         ],
+        controllers: Some(Box::new(controllers)),
     }
 }
 

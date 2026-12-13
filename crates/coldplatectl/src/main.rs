@@ -700,7 +700,9 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
             _ => return None,
         },
         Command::Aquaero { command } => match command {
-            aquaero::Command::Get | aquaero::Command::Dump => aquaero,
+            aquaero::Command::Get | aquaero::Command::Controllers | aquaero::Command::Dump => {
+                aquaero
+            }
             _ if writing => aquaero,
             _ => return None,
         },

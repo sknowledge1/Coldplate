@@ -767,7 +767,8 @@ impl Controller {
         self.conversions.clear();
         for index in 0..self.catalogue.len() {
             let info = &self.catalogue[index];
-            let may_be_temperature_difference = info.id.starts_with("host/aquaero/virtual");
+            let may_be_temperature_difference = info.id.starts_with("host/aquaero/virtual")
+                || info.id.starts_with("host/aquaero/soft");
             if may_be_temperature_difference {
                 continue;
             }
@@ -1422,7 +1423,9 @@ impl Controller {
                         )
                     {
                         view
-                    } else if view == crate::DeviceView::Pump {
+                    } else if view == crate::DeviceView::Pump
+                        || (view == crate::DeviceView::Controllers && !device.aquaero)
+                    {
                         crate::DeviceView::Details
                     } else if device.farbwerk {
                         match view {

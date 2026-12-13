@@ -1,5 +1,6 @@
 use coldplate_proto::aquaero::{
-    Controller, Model, OUTPUT_COUNT, OutputMode, STRUCTURE_VERSION, Settings, TemperatureSource,
+    Controller, Controls, Model, OUTPUT_COUNT, OutputMode, STRUCTURE_VERSION, Settings,
+    TemperatureSource,
 };
 use coldplate_proto::versions::FIRST_RUNNING;
 use serde::{Deserialize, Serialize};
@@ -7,10 +8,73 @@ use serde::{Deserialize, Serialize};
 use crate::AquaeroStatus;
 use crate::i18n::{tr, trf};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub status: AquaeroStatus,
     pub outputs: [Output; OUTPUT_COUNT],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub controllers: Option<Box<Controllers>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Controllers {
+    pub curves: [Curve; 4],
+    pub targets: [Target; 8],
+    pub two_point: [u16; 16],
+    pub presets: [u16; 32],
+    pub software: [Software; 8],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Curve {
+    pub source: u16,
+    pub start: Option<i16>,
+    pub points: [Point; 16],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Point {
+    pub temperature: Option<i16>,
+    pub power: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Target {
+    pub source: u16,
+    pub target: Option<i16>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Software {
+    pub state: u8,
+    pub fallback: Option<i16>,
+    pub timeout: u16,
+}
+
+impl From<Controls> for Controllers {
+    fn from(controls: Controls) -> Self {
+        Self {
+            curves: controls.curves.map(|curve| Curve {
+                source: curve.source,
+                start: curve.start,
+                points: curve.points.map(|point| Point {
+                    temperature: point.temperature,
+                    power: point.power,
+                }),
+            }),
+            targets: controls.targets.map(|pid| Target {
+                source: pid.source,
+                target: pid.target,
+            }),
+            two_point: controls.two_point,
+            presets: controls.presets,
+            software: controls.software.map(|sensor| Software {
+                state: sensor.state,
+                fallback: sensor.fallback,
+                timeout: sensor.timeout,
+            }),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -76,13 +140,13 @@ pub fn check_status(status: AquaeroStatus) -> Result<(), String> {
 impl Snapshot {
     pub fn read(status: AquaeroStatus, settings: &Settings) -> Result<Self, String> {
         check_status(status)?;
-        let Some(controls) = settings.output_controls() else {
+        let Some(controls) = settings.controls() else {
             return Err(tr(
                 "Coldplate does not recognise this aquaero settings layout.",
             ));
         };
         let outputs = std::array::from_fn(|index| {
-            let row = controls[index];
+            let row = controls.outputs[index];
             let mode = match (settings.mode(index), settings.regulates_speed(index)) {
                 (Ok(OutputMode::Pwm), _) => Mode::Pwm,
                 (_, Ok(true)) => Mode::Speed,
@@ -126,7 +190,11 @@ impl Snapshot {
                 control,
             }
         });
-        Ok(Self { status, outputs })
+        Ok(Self {
+            status,
+            outputs,
+            controllers: Some(Box::new(Controllers::from(controls))),
+        })
     }
 }
 
@@ -136,6 +204,14 @@ pub fn source_name(raw: u16) -> String {
         Some(TemperatureSource::Expansion(n)) => trf("Expansion sensor {0}", &[&n]),
         Some(TemperatureSource::Software(n)) => trf("Software sensor {0}", &[&n]),
         Some(TemperatureSource::Virtual(n)) => trf("Virtual sensor {0}", &[&n]),
+        None if raw == 0xffff => tr("No source (0xffff)"),
         None => trf("Unknown source ({0})", &[&format!("{raw:#06x}")]),
+    }
+}
+
+pub fn software_state_name(state: u8) -> String {
+    match state {
+        1 => tr("Enabled (0x01)"),
+        _ => trf("Unknown state ({0})", &[&format!("{state:#04x}")]),
     }
 }

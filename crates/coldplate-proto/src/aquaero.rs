@@ -61,6 +61,8 @@ pub const FLAG_START_BOOST: u8 = 0x04;
 
 const SETTINGS_STRUCTURE_OFFSET: usize = 0x01;
 const SETTINGS_OPEN_BYTES: std::ops::RangeInclusive<usize> = 0x03..=0x06;
+const SOFTWARE_SETTINGS_START: usize = 0x177;
+const SOFTWARE_SETTINGS_LEN: usize = 5;
 const FAN_BLOCK_START: usize = 0x20C;
 const FAN_BLOCK_LEN: usize = 20;
 const MIN_POWER_OFFSET: usize = 0x04;
@@ -567,6 +569,42 @@ impl Settings {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Controls {
+    pub outputs: [OutputControl; OUTPUT_COUNT],
+    pub curves: [Curve; 4],
+    pub targets: [Target; 8],
+    pub two_point: [u16; 16],
+    pub presets: [u16; 32],
+    pub software: [Software; SOFTWARE_SENSOR_COUNT],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Curve {
+    pub source: u16,
+    pub start: Option<i16>,
+    pub points: [Point; 16],
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Point {
+    pub temperature: Option<i16>,
+    pub power: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Target {
+    pub source: u16,
+    pub target: Option<i16>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Software {
+    pub state: u8,
+    pub fallback: Option<i16>,
+    pub timeout: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Controller {
     Preset {
         number: u16,
@@ -628,7 +666,7 @@ impl Settings {
         u16::from_be_bytes([self.report[offset], self.report[offset + 1]])
     }
 
-    pub fn output_controls(&self) -> Option<[OutputControl; OUTPUT_COUNT]> {
+    pub fn controls(&self) -> Option<Controls> {
         if self.word(SETTINGS_STRUCTURE_OFFSET) != STRUCTURE_VERSION {
             return None;
         }
@@ -636,40 +674,68 @@ impl Settings {
             let word = self.word(at);
             (word != NO_SENSOR).then_some(word as i16)
         };
-        Some(std::array::from_fn(|index| {
+        let curves = std::array::from_fn(|n| {
+            let block = CURVE_START + n * CURVE_LEN;
+            Curve {
+                source: self.word(block),
+                start: temperature(block + 2),
+                points: std::array::from_fn(|i| Point {
+                    temperature: temperature(block + 4 + 2 * i),
+                    power: self.word(block + 36 + 2 * i),
+                }),
+            }
+        });
+        let targets = std::array::from_fn(|n| {
+            let block = PID_START + n * PID_LEN;
+            Target {
+                source: self.word(block),
+                target: temperature(block + 2),
+            }
+        });
+        let two_point = std::array::from_fn(|n| self.word(TWO_POINT_START + n * TWO_POINT_LEN));
+        let presets = std::array::from_fn(|n| self.word(PRESET_START + 2 * n));
+        let software = std::array::from_fn(|n| {
+            let block = SOFTWARE_SETTINGS_START + n * SOFTWARE_SETTINGS_LEN;
+            Software {
+                state: self.report[block],
+                fallback: temperature(block + 1),
+                timeout: self.word(block + 3),
+            }
+        });
+        let outputs = std::array::from_fn(|index| {
             let block = FAN_BLOCK_START + index * FAN_BLOCK_LEN;
             let id = self.word(block + CONTROLLER_OFFSET);
             let controller = match id {
                 CONTROLLER_PID..CONTROLLER_TWO_POINT => {
                     let slot = id - CONTROLLER_PID;
-                    let offset = PID_START + PID_LEN * usize::from(slot);
+                    let pid = targets[usize::from(slot)];
                     Controller::Pid {
                         number: slot + 1,
-                        source: self.word(offset),
-                        target: temperature(offset + 2),
+                        source: pid.source,
+                        target: pid.target,
                     }
                 }
                 CONTROLLER_TWO_POINT..CONTROLLER_CURVE => {
                     let slot = id - CONTROLLER_TWO_POINT;
                     Controller::TwoPoint {
                         number: slot + 1,
-                        source: self.word(TWO_POINT_START + TWO_POINT_LEN * usize::from(slot)),
+                        source: two_point[usize::from(slot)],
                     }
                 }
                 CONTROLLER_CURVE..CONTROLLER_PRESET => {
                     let slot = id - CONTROLLER_CURVE;
-                    let offset = CURVE_START + CURVE_LEN * usize::from(slot);
+                    let curve = &curves[usize::from(slot)];
                     Controller::Curve {
                         number: slot + 1,
-                        source: self.word(offset),
-                        start: temperature(offset + 2),
+                        source: curve.source,
+                        start: curve.start,
                     }
                 }
                 CONTROLLER_PRESET..CONTROLLER_END => {
                     let slot = id - CONTROLLER_PRESET;
                     Controller::Preset {
                         number: slot + 1,
-                        hundredths: self.word(PRESET_START + 2 * usize::from(slot)),
+                        hundredths: presets[usize::from(slot)],
                     }
                 }
                 CONTROLLER_NONE => Controller::None,
@@ -686,7 +752,15 @@ impl Settings {
                 id,
                 controller,
             }
-        }))
+        });
+        Some(Controls {
+            outputs,
+            curves,
+            targets,
+            two_point,
+            presets,
+            software,
+        })
     }
 }
 
@@ -967,7 +1041,7 @@ mod tests {
         report[0x59C..0x5A0].copy_from_slice(&[0x00, 0x10, 0x03, 0x20]);
 
         let settings = Settings::from_report(&report).unwrap();
-        let outputs = settings.output_controls().unwrap();
+        let outputs = settings.controls().unwrap().outputs;
         let Controller::Pid {
             number,
             source,
@@ -982,6 +1056,29 @@ mod tests {
             Some(TemperatureSource::Software(1))
         );
         assert_eq!(target, Some(800));
+    }
+
+    #[test]
+    fn issue_144_curve_two_keeps_its_points_without_a_local_output() {
+        let mut report = vec![0; SETTINGS_REPORT_LEN];
+        report[..3].copy_from_slice(&[0x0B, 0x04, 0xB0]);
+        report[0x177..0x17C].copy_from_slice(&hex("01 13 88 01 2c"));
+        report[0x660..0x668].copy_from_slice(&hex("00 15 22 f1 07 d0 09 e2"));
+        report[0x682..0x688].copy_from_slice(&hex("27 10 07 d0 09 e5"));
+        report[0x6A2..0x6A4].copy_from_slice(&hex("27 10"));
+
+        let controls = Settings::from_report(&report).unwrap().controls().unwrap();
+        let curve = controls.curves[1];
+        assert_eq!(curve.source, 0x15);
+        assert_eq!(curve.start, Some(8945));
+        for (index, temperature, power) in [(0, 2000, 2000), (1, 2530, 2533), (15, 10000, 10000)] {
+            assert_eq!(curve.points[index].temperature, Some(temperature));
+            assert_eq!(curve.points[index].power, power);
+        }
+        let sensor = controls.software[0];
+        assert_eq!(sensor.state, 1);
+        assert_eq!(sensor.fallback, Some(5000));
+        assert_eq!(sensor.timeout, 300);
     }
 
     #[test]

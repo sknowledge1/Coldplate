@@ -6,6 +6,7 @@ use clap::Subcommand;
 use coldplate_device::aquaero::{Aquaero, Error as DeviceError};
 use coldplate_device::hidraw;
 use coldplate_i18n::{tr, trf, trn};
+use coldplate_ipc::aquaero::{software_state_name, source_name};
 use coldplate_ipc::package;
 use coldplate_proto::aquaero::{
     self, Controller, FLAG_FUSE, FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST, FanSpeed, OUTPUT_COUNT,
@@ -29,6 +30,9 @@ pub enum Command {
     /// flags, limits, boost, fuse, controller and sensor source. Only
     /// reads
     Get,
+    /// Print all stored curves, PID targets, two-point sources, presets
+    /// and software sensor settings. Only reads
+    Controllers,
     /// Print the status and settings reports of the connected aquaero as
     /// hex, each line with its offset, and the serial number set to zero.
     /// Only reads
@@ -74,6 +78,7 @@ pub fn run(command: Command) -> CommandResult {
     match command {
         Command::Status => status(),
         Command::Get => get(),
+        Command::Controllers => controllers(),
         Command::Dump => dump(),
         Command::Set {
             changes,
@@ -193,7 +198,7 @@ fn get() -> CommandResult {
         }
         Err(error) => not_writable = Some(error.to_string()),
     }
-    let controls = settings.output_controls();
+    let controls = settings.controls().map(|bank| bank.outputs);
     for index in 0..OUTPUT_COUNT {
         writeln!(text, "{}", output_line(&settings, index))?;
         if let Some(controls) = &controls {
@@ -260,6 +265,104 @@ fn get() -> CommandResult {
             &[&reason],
         );
         writeln!(text, "{line}")?;
+    }
+    print(&text)
+}
+
+fn local_outputs(outputs: &[OutputControl], follows: impl Fn(Controller) -> bool) -> String {
+    let numbers = outputs
+        .iter()
+        .enumerate()
+        .filter(|(_, output)| follows(output.controller))
+        .map(|(i, _)| (i + 1).to_string())
+        .collect::<Vec<_>>();
+    if numbers.is_empty() {
+        tr("No local outputs")
+    } else {
+        // i18n: {0} lists the aquaero's own outputs on this controller, such as "1, 3"
+        trf("Local outputs: {0}", &[&numbers.join(", ")])
+    }
+}
+
+fn controllers() -> CommandResult {
+    let (device, report) = open(Access::ReadOnly)?;
+    let settings = Settings::from_report(&report)?;
+    let bank = settings
+        .controls()
+        .ok_or_else(|| tr("Coldplate does not recognise this aquaero settings layout."))?;
+    let temperature = |value: Option<i16>| {
+        value.map_or_else(
+            || tr("Unavailable"),
+            |raw| format!("{:.2} °C", f64::from(raw) / 100.0),
+        )
+    };
+    let power = |raw: u16| {
+        if raw > 10_000 {
+            trf("Unknown ({0})", &[&format!("{raw:#06x}")])
+        } else {
+            format!("{:.2} %", f64::from(raw) / 100.0)
+        }
+    };
+
+    let mut text = trf("aquaero on {0}", &[&device.path().display()]);
+    let note = tr("A controller can also drive fans on aquabus.");
+    writeln!(text, "\n{note}")?;
+    for (i, curve) in bank.curves.iter().enumerate() {
+        let n = i + 1;
+        let local = local_outputs(
+            &bank.outputs,
+            |c| matches!(c, Controller::Curve { number, .. } if usize::from(number) == n),
+        );
+        let name = trf("Curve {0}", &[&n]);
+        let source = source_name(curve.source);
+        let start = trf("Start {0}", &[&temperature(curve.start)]);
+        writeln!(text, "\n{name}  {source}  {start}  {local}")?;
+        for (j, point) in curve.points.iter().enumerate() {
+            let label = trf("Point {0}", &[&(j + 1)]);
+            let degrees = temperature(point.temperature);
+            let output = power(point.power);
+            writeln!(text, "  {label:<9}  {degrees:>10}  {output:>8}")?;
+        }
+    }
+    text.push('\n');
+    for (i, pid) in bank.targets.iter().enumerate() {
+        let n = i + 1;
+        let local = local_outputs(
+            &bank.outputs,
+            |c| matches!(c, Controller::Pid { number, .. } if usize::from(number) == n),
+        );
+        let name = trf("PID {0}", &[&n]);
+        let source = source_name(pid.source);
+        let target = trf("Target {0}", &[&temperature(pid.target)]);
+        writeln!(text, "{name}  {source}  {target}  {local}")?;
+    }
+    text.push('\n');
+    for (i, &raw) in bank.two_point.iter().enumerate() {
+        let n = i + 1;
+        let local = local_outputs(
+            &bank.outputs,
+            |c| matches!(c, Controller::TwoPoint { number, .. } if usize::from(number) == n),
+        );
+        let name = trf("Two-point {0}", &[&n]);
+        writeln!(text, "{name}  {}  {local}", source_name(raw))?;
+    }
+    text.push('\n');
+    for (i, &raw) in bank.presets.iter().enumerate() {
+        let n = i + 1;
+        let local = local_outputs(
+            &bank.outputs,
+            |c| matches!(c, Controller::Preset { number, .. } if usize::from(number) == n),
+        );
+        let name = trf("Preset {0}", &[&n]);
+        writeln!(text, "{name:<9}  {:>8}  {local}", power(raw))?;
+    }
+    text.push('\n');
+    for (i, sensor) in bank.software.iter().enumerate() {
+        let name = trf("Software sensor {0}", &[&(i + 1)]);
+        let state = software_state_name(sensor.state);
+        let fallback = trf("Fallback {0}", &[&temperature(sensor.fallback)]);
+        let timeout = trf("Timeout {0} s", &[&sensor.timeout]);
+        writeln!(text, "{name}  {state}  {fallback}  {timeout}")?;
     }
     print(&text)
 }
@@ -435,7 +538,7 @@ fn controller_source(controller: Controller) -> Option<String> {
         Controller::TwoPoint { source, .. } => (source, None),
         _ => return None,
     };
-    let name = coldplate_ipc::aquaero::source_name(source);
+    let name = source_name(source);
     Some(match detail {
         Some(setting) => trf("source: {0}, {1}", &[&name, &setting]),
         None => trf("source: {0}", &[&name]),

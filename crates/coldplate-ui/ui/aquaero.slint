@@ -1,0 +1,220 @@
+import { App, AquaeroCurve, AquaeroRow, ChartData } from "state.slint";
+import { AreaChart, KeyFocus, SelectableText, Units } from "widgets.slint";
+import { Picker } from "props.slint";
+import { Theme } from "theme.slint";
+
+component Label inherits SelectableText {
+    font-size: 12px;
+    vertical-alignment: center;
+    wrap: word-wrap;
+}
+
+component Row inherits HorizontalLayout {
+    in property <bool> heading;
+    in property <string> name;
+    in property <[string]> values;
+    in property <bool> point;
+    min-height: 24px;
+    Label {
+        width: root.point ? 18% : 25%;
+        text: root.name;
+        font-weight: root.heading ? 400 : 600;
+        color: root.heading ? Theme.text-dim : Theme.text;
+    }
+    for value in root.values: HorizontalLayout {
+        width: root.point ? 41% : root.values.length == 3 ? 25% : 37.5%;
+        padding-left: 6px;
+        Label {
+            text: value;
+            horizontal-alignment: right;
+            color: root.heading ? Theme.text-dim : Theme.text;
+        }
+    }
+}
+
+component CurveCard inherits Rectangle {
+    in property <string> name;
+    in property <AquaeroCurve> curve;
+    in property <bool> selected;
+    callback choose();
+    horizontal-stretch: 1;
+    border-radius: 5px;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? Theme.selection-line : Theme.field-border;
+    background: touch.has-hover ? Theme.tile-hover : Theme.tile;
+    accessible-role: radio-button;
+    accessible-label: root.name;
+    accessible-description: root.curve.source;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.choose(); }
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 4px;
+        Text {
+            text: root.name;
+            font-size: 14px;
+            font-weight: 600;
+            color: root.selected ? Theme.accent-line : Theme.text;
+        }
+        Text {
+            text: root.curve.source;
+            wrap: word-wrap;
+            font-size: 12px;
+            color: Theme.text;
+        }
+    }
+    touch := TouchArea {
+        clicked => { root.choose(); }
+    }
+    KeyFocus {
+        activate => { root.choose(); }
+    }
+}
+
+component CurveChart inherits Rectangle {
+    in property <AquaeroCurve> curve;
+    height: 222px;
+    plot := Rectangle {
+        x: 50px;
+        y: 10px;
+        width: parent.width - 84px;
+        height: parent.height - 40px;
+        background: Theme.field;
+        for power in [0, 25, 50, 75, 100]: Rectangle {
+            height: 1px;
+            y: (1 - power / 100) * parent.height;
+            background: Theme.grid;
+            Text {
+                x: -50px;
+                y: -10px;
+                height: 20px;
+                width: 42px;
+                color: Theme.text-dim;
+                text: "\{power} %";
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+        AreaChart {
+            property <ChartData> data: App.setup-chart(root.curve.points, plot.width / 1px, plot.height / 1px);
+            label: @tr("Stored controller output by source temperature");
+            area: self.data.area;
+            line: self.data.line;
+            made-width: self.data.width;
+            made-height: self.data.height;
+        }
+        for point in root.curve.points: Rectangle {
+            x: point.x * parent.width - self.width / 2;
+            y: point.y * parent.height - self.height / 2;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: Theme.accent-line;
+        }
+        for index in [0, 5, 10, 15]: Text {
+            property <length> at: root.curve.points[index].x * parent.width;
+            visible: index == 0 || index == 15 || (self.at > 90px && parent.width - self.at > 90px
+                && (root.curve.points[10].x - root.curve.points[5].x) * parent.width > 90px);
+            x: self.at - self.width / 2;
+            y: parent.height + 8px;
+            text: root.curve.rows[index].values[0];
+            color: Theme.text-dim;
+        }
+    }
+}
+
+component StoredCurve inherits VerticalLayout {
+    in property <AquaeroCurve> curve;
+    spacing: 10px;
+    HorizontalLayout {
+        spacing: 20px;
+        Label { text: root.curve.start == "—" ? @tr("Start temperature unavailable") : @tr("Start at {}", root.curve.start); font-weight: 600; }
+        Label { text: @tr("Local outputs · {}", root.curve.outputs); horizontal-alignment: right; }
+    }
+    if root.curve.points.length == 16: CurveChart { curve: root.curve; }
+    if root.curve.points.length != 16: Label {
+        text: @tr("Coldplate can draw a curve only when all 16 temperatures rise in order and every output is between 0 and 100 %.");
+    }
+    HorizontalLayout {
+        spacing: 40px;
+        for offset in [0, 8]: VerticalLayout {
+            horizontal-stretch: 1;
+            Row {
+                point: true;
+                heading: true;
+                name: @tr("Point");
+                values: [@tr("Temperature"), @tr("Output")];
+            }
+            for i in [0, 1, 2, 3, 4, 5, 6, 7]: Row {
+                point: true;
+                name: root.curve.rows[offset + i].name;
+                values: root.curve.rows[offset + i].values;
+            }
+        }
+    }
+}
+
+export component StoredControllers inherits VerticalLayout {
+    property <int> group;
+    property <int> chosen: -1;
+    property <int> current: root.chosen < 0 ? App.aquaero-setup.first-curve : root.chosen;
+    property <[AquaeroRow]> rows: root.group == 1 ? App.aquaero-setup.targets
+        : root.group == 2 ? App.aquaero-setup.two-point : root.group == 3 ? App.aquaero-setup.presets : App.aquaero-setup.software;
+
+    if App.aquaero-setup.curves.length == 4: VerticalLayout {
+        spacing: 12px;
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            Label { text: @tr("Show"); }
+            Picker {
+                width: 245px;
+                label: @tr("Show");
+                choices: [@tr("Curves"), @tr("PID controllers"), @tr("Two-point controllers"), @tr("Presets"), @tr("Software sensors")];
+                choice: root.group;
+                chosen(index) => { root.group = index; }
+            }
+        }
+        if root.group == 0: HorizontalLayout {
+            spacing: 8px;
+            for curve[i] in App.aquaero-setup.curves: CurveCard {
+                name: @tr("Curve {}", i + 1);
+                curve: curve;
+                selected: root.current == i;
+                choose => { root.chosen = i; }
+            }
+        }
+        if root.group == 0: StoredCurve {
+            curve: App.aquaero-setup.curves[root.current];
+        }
+        if root.group != 0: VerticalLayout {
+            spacing: 4px;
+            Row {
+                heading: true;
+                name: root.group == 4 ? @tr("Sensor") : @tr("Controller");
+                values: root.group == 1 ? [@tr("Temperature Source"), @tr("Target"), @tr("Local Outputs")]
+                    : root.group == 2 ? [@tr("Temperature Source"), @tr("Local Outputs")]
+                    : root.group == 3 ? [@tr("Output"), @tr("Local Outputs")]
+                    : [@tr("State"), @tr("Fallback"), @tr("Timeout")];
+            }
+            for entry in root.rows: Row {
+                name: entry.name;
+                values: entry.values;
+            }
+        }
+        if root.group != 4: Label {
+            color: Theme.text-dim;
+            text: @tr("Only outputs 1–4 are listed. A controller with no local outputs may still drive an expansion device.");
+        }
+        if root.group == 4: Label {
+            color: Theme.text-dim;
+            text: @tr("The aquaero uses the fallback when updates stop. A matching reading alone cannot tell you whether the timeout has expired.");
+        }
+        if Units.fahrenheit && (root.group == 0 || root.group == 1 || root.group == 4): Label {
+            color: Theme.text-dim;
+            text: @tr("Only temperature inputs and expansion sensors use °F. Other sources can represent temperature differences.");
+        }
+    }
+}
