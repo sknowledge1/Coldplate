@@ -1096,7 +1096,7 @@ export component OtherDevicePage inherits Rectangle {
     property <OtherDevice> device: App.other-devices[App.other-selected];
     property <bool> scaled: root.device.quadro && App.other-fans.length > 0 && App.other-fans[0].speed-scale.key != "";
     property <bool> readable: root.device.hwmon || root.device.prefix != "";
-    property <bool> pump-settings: root.device.d5next && App.service-connected && (App.other-view == DeviceView.pump || App.other-view == DeviceView.fans || App.other-view == DeviceView.alarms);
+    property <bool> pump-settings: root.device.d5next && App.service-connected && (App.other-view == DeviceView.pump || App.other-view == DeviceView.fans || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx);
     property <bool> pump: root.device.d5next && App.other-view == DeviceView.sensors && App.service-connected && App.d5-readings.ready;
     property <bool> shield: root.device.leakshield && App.other-view == DeviceView.sensors && App.service-connected && App.leak-readings.ready;
     property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (App.other-view == DeviceView.fans ? App.other-fans.length > 0 : App.other-readings.length > 0);

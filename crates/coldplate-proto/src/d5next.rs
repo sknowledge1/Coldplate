@@ -2,7 +2,9 @@
 // commit ac7ca99), Copyright Lamberto Basti, licensed under the Apache License 2.0.
 
 mod fan;
+mod lighting;
 pub use fan::FanField;
+pub use lighting::LIGHT_EFFECTS;
 
 use std::fmt;
 

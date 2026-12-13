@@ -34,7 +34,7 @@ if [[ "$pages" == *other-device* ]]; then
         fi
     fi
     if [[ "$help" == *--demo-quadros* ]]; then
-        pages+=" quadro leakshield-sensors d5next-sensors d5next-fan d5next-alarms"
+        pages+=" quadro leakshield-sensors d5next-sensors d5next-fan d5next-alarms d5next-rgbpx"
         if [[ "$pages" != *pump* ]]; then
             pages+=" pump"
         fi
@@ -55,6 +55,11 @@ for page in $pages; do
         names) args+=(--other 3 --demo-quadros 2) ;;
         aquaero) args=(--page other-device --other 2) ;;
         d5next-sensors) args=(--page sensors --other 4 --size 1350x1030) ;;
+        d5next-rgbpx)
+            view=system
+            if [[ "$help" == *"D5 NEXT lighting"* ]]; then view=rgbpx; fi
+            args=(--page "$view" --other 4 --size 1350x1240)
+            ;;
         pump|d5next-fan|d5next-alarms)
             if [[ "$page" == pump ]]; then page=d5next-pump; fi
             view=sensors

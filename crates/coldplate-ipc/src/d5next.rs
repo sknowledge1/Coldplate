@@ -1,4 +1,5 @@
 use coldplate_proto::d5next::{FanField, SETTINGS_REPORT_LEN, Settings, Status};
+use coldplate_proto::octo::Hsv;
 use coldplate_proto::versions::FIRST_RUNNING;
 use serde::{Deserialize, Serialize};
 
@@ -18,7 +19,65 @@ pub struct FanEdit {
     pub confirm_fan: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Lighting {
+    pub enabled: bool,
+    pub brightness: u8,
+    pub effect: u8,
+    pub hue: u16,
+    pub saturation: u8,
+}
+
+impl From<&Settings> for Lighting {
+    fn from(settings: &Settings) -> Self {
+        let colour = settings.led_colour();
+        Self {
+            enabled: settings.leds_enabled(),
+            effect: settings.led_effect(),
+            hue: colour.hue,
+            saturation: colour.saturation,
+            brightness: colour.value,
+        }
+    }
+}
+
+impl Lighting {
+    pub fn colour(self) -> Hsv {
+        Hsv {
+            hue: self.hue,
+            saturation: self.saturation,
+            value: self.brightness,
+        }
+    }
+
+    pub fn set_rgb(&mut self, red: u8, green: u8, blue: u8) {
+        let colour = Hsv::from_rgb(red, green, blue);
+        self.brightness = colour.value;
+        if self.brightness != 0 {
+            self.hue = colour.hue;
+            self.saturation = colour.saturation;
+        }
+    }
+
+    pub fn apply_to(self, before: &Settings) -> Result<Settings, String> {
+        before.with_lighting(self.enabled, self.effect, self.colour())
+    }
+
+    pub fn recovery(before: &Settings, saved: &Settings) -> Option<Self> {
+        let lighting = Self::from(saved);
+        let after = lighting.apply_to(before).ok()?;
+        (before != &after).then_some(lighting)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LightingEdit {
+    pub read: u32,
+    pub lighting: Lighting,
+}
+
 pub enum Edit {
+    Lighting(LightingEdit),
     Calibration(Calibration),
     Fan(FanEdit),
 }
@@ -27,6 +86,7 @@ impl Edit {
     pub fn read(&self) -> u32 {
         match self {
             Self::Calibration(edit) => edit.read,
+            Self::Lighting(edit) => edit.read,
             Self::Fan(edit) => edit.read,
         }
     }
@@ -34,6 +94,11 @@ impl Edit {
     pub fn request(self, serial: String, query: u32) -> Request {
         match self {
             Self::Calibration(edit) => Request::CalibrateD5Next {
+                serial,
+                query,
+                edit,
+            },
+            Self::Lighting(edit) => Request::SetD5NextLighting {
                 serial,
                 query,
                 edit,
@@ -49,6 +114,7 @@ impl Edit {
     pub fn apply(&self, snapshot: &Snapshot) -> Result<Settings, String> {
         match self {
             Self::Calibration(edit) => snapshot.calibrated(edit.offset),
+            Self::Lighting(edit) => snapshot.lighting(edit.lighting),
             Self::Fan(edit) if edit.confirm_fan => snapshot.fan(&edit.changes),
             Self::Fan(_) => Err(tr("Confirm that the D5 NEXT connector drives only a fan.")),
         }
@@ -85,6 +151,10 @@ pub struct Snapshot {
     pub previous_fan: Vec<SettingChange>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub original_fan: Vec<SettingChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_lighting: Option<Lighting>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original_lighting: Option<Lighting>,
 }
 
 impl Snapshot {
@@ -99,6 +169,8 @@ impl Snapshot {
             original: None,
             previous_fan: Vec::new(),
             original_fan: Vec::new(),
+            previous_lighting: None,
+            original_lighting: None,
         }
     }
 
@@ -108,6 +180,16 @@ impl Snapshot {
         }
         self.current()
             .ok_or_else(|| tr("Read the D5 NEXT settings again."))
+    }
+
+    pub fn lighting(&self, lighting: Lighting) -> Result<Settings, String> {
+        let before = self.running()?;
+        self.check_coolant(&before)?;
+        let after = lighting.apply_to(&before)?;
+        if before == after {
+            return Err(tr("The D5 NEXT already has these lighting settings."));
+        }
+        Ok(after)
     }
 
     pub fn fan(&self, changes: &[SettingChange]) -> Result<Settings, String> {
@@ -179,6 +261,42 @@ mod tests {
     use super::*;
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::d5next::SETTINGS_REPORT_ID;
+
+    #[test]
+    fn lighting_writes_need_a_running_pump_and_a_real_change() {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[663] = 1;
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        let mut state = Snapshot::new(
+            &Status {
+                firmware: 1019,
+                ..Default::default()
+            },
+            &before,
+        );
+        let mut lighting = Lighting::from(&before);
+        lighting.set_rgb(0, 0, 255);
+        let edit = Edit::Lighting(LightingEdit { read: 7, lighting });
+        assert!(edit.apply(&state).is_err());
+        state.coolant = Some(3000);
+        state.alarms = Some(16);
+        assert!(edit.apply(&state).is_err());
+        state.alarms = Some(0);
+        let written = edit.apply(&state).unwrap();
+        assert_eq!(Lighting::from(&written), lighting);
+        assert_eq!(
+            Lighting::recovery(&written, &before)
+                .unwrap()
+                .apply_to(&written)
+                .unwrap(),
+            before
+        );
+        assert!(state.lighting(Lighting::from(&before)).is_err());
+        state.firmware = 1;
+        assert!(edit.apply(&state).is_err());
+    }
 
     #[test]
     fn fan_writes_require_confirmation_and_reversible_settings() {

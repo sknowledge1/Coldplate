@@ -8,7 +8,7 @@ Coldplate has yet to test this pump.
 | [open-aqua](https://github.com/lamba92/open-aqua) (commit `ac7ca99`; lists the D5 NEXT as "experimental"): `DeviceRegistry.kt`, `StatusReportParser.kt`, `ConfigParser.kt`, `docs/devices/SPECIFICATIONS.md` | most offsets |
 | the kernel's `aquacomputer_d5next` driver, and its out-of-tree repository ([aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon), commit `9ae7fd5`, `re-docs/PROTOCOLS.md`) | coolant offset and range, fan power and curve locations, status length and supply voltages; flow in its commit `264d57c`; alarms in its open [PR 76](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/76) (commit `8522b60`), whose author tested only the limit at `0x324` |
 | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (commit `9e2d677`, `D5Next.cs`), [liquidctl](https://github.com/liquidctl/liquidctl) (commit `292dc56`, `aquacomputer.py`) | status length, voltages, flow |
-| [aquapx](https://github.com/hirparak/aquapx) (commit `5810f1e`, `re/PROTOCOL.md`; read and written on a device) | lighting |
+| [aquapx](https://github.com/hirparak/aquapx) (commit `5810f1e`, `re/PROTOCOL.md` and [the driver](https://github.com/hirparak/aquapx/blob/5810f1e/internal/aqua/d5next.go)) | lighting fields and effect codes |
 
 ## Evidence
 
@@ -23,7 +23,7 @@ All multi-byte numbers are big-endian. Offsets count from the report ID byte.
 ## What Coldplate does with it
 
 Sensors falls back to Linux when USB reports stop.
-Pump, Fan and Alarms share report `0x03`.
+Pump, Fan, RGBpx and Alarms share report `0x03`.
 `coldplatectl d5next` takes `--serial NUMBER` before the command.
 [#60](https://github.com/sknowledge1/Coldplate/issues/60) tracks readings and settings.
 The service writes only the fields below. Pump control stays read-only.
@@ -137,12 +137,16 @@ Each write updates the checksum. Other bytes stay as read.
 | | `0x41..0x43` | mode and preset from 0 to 100% |
 | | `0x46..0x47` | target temperature |
 | | `0x54..0x95` | startup temperature and all 16 curve points |
+| RGBpx, `lighting` | `0xED` and bit 1 of `0xEF` | brightness and the master switch |
+| | `0x297` | effect codes 1–5, 7–12, 14, 15 and 19 |
+| | `0x2C2..0x2C4` | hue 0–1535 and saturation 0–255 |
 
 Save bytes are **reported**.
 
 | Coldplate | Check |
 |---|---|
 | Review fan settings | Check the active mode before and after. An active curve needs increasing temperatures. Use the QUADRO editor's limits of −50 to 150 °C. |
+| Review lighting | An unknown effect or hue locks both the effect and colour. Brightness and the switch remain available. |
 | Send feature `0x03` | Compare all 809 bytes on read-back |
 | Wait 3.8 s as on the OCTO | Discard queued readings. Check a new status report, coolant, alarms and all settings |
 | Save with feature `0x02` | Repeat both checks |

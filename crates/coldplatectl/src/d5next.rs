@@ -7,11 +7,13 @@ use clap::Subcommand;
 use coldplate_device::d5next::{D5Next, Error};
 use coldplate_device::hidraw;
 use coldplate_i18n::trf;
-use coldplate_ipc::d5next::{Calibration, Edit, FanEdit, Snapshot, fan_changes};
+use coldplate_ipc::d5next::{
+    Calibration, Edit, FanEdit, Lighting, LightingEdit, Snapshot, fan_changes,
+};
 use coldplate_ipc::{Event, Request, SettingChange, write_message};
 use coldplate_proto::d5next::{
-    Channel, FIRMWARE_OFFSET, FanField, Mode, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN, Settings,
-    Status,
+    Channel, FIRMWARE_OFFSET, FanField, LIGHT_EFFECTS, Mode, STATUS_REPORT_ID,
+    STATUS_REPORT_MIN_LEN, Settings, Status,
 };
 use coldplate_proto::versions;
 
@@ -53,6 +55,19 @@ pub enum Command {
         #[arg(long, value_name = "CODE", requires = "confirm_fan")]
         apply: Option<String>,
     },
+    /// Preview RGBpx settings. Saving needs --serial and the service
+    Lighting {
+        /// enabled=on|off, brightness=0..255, colour=RRGGBB or effect=NAME.
+        /// Colour sets master brightness unless brightness is given. The switch stays as set.
+        /// Effects include single-colour, breathing, rotating-rainbow, blinking, colour-change,
+        /// sequence, scanner, laser, wave, colour-sequence, colour-shift, flame, rain and
+        /// swiping-rainbow. Use previous or original alone to review a restore
+        #[arg(required = true, value_name = "FIELD=VALUE")]
+        changes: Vec<String>,
+        /// Save the reviewed lighting settings on the D5 NEXT
+        #[arg(long, value_name = "CODE")]
+        apply: Option<String>,
+    },
     /// Print the settings stored on the D5 NEXT. Only reads
     Get {
         /// Only print entries whose name contains this text
@@ -67,7 +82,10 @@ pub enum Command {
 }
 
 pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
-    if matches!(command, Command::Calibrate { .. } | Command::Fan { .. }) {
+    if matches!(
+        command,
+        Command::Calibrate { .. } | Command::Fan { .. } | Command::Lighting { .. }
+    ) {
         return change(serial, command);
     }
     let found = D5Next::selected(serial)?;
@@ -100,8 +118,111 @@ pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
         Command::Status => show_status(&device, &Status::parse(&report.ok_or(Error::NoStatus)?)?),
         Command::Get { filter } => get(&device, filter.as_deref()),
         Command::Dump { dir } => dump(&device, &report.ok_or(Error::NoStatus)?, &dir),
-        Command::Calibrate { .. } | Command::Fan { .. } => unreachable!(),
+        Command::Calibrate { .. } | Command::Fan { .. } | Command::Lighting { .. } => {
+            unreachable!()
+        }
     }
+}
+
+fn lighting_values(
+    state: &Snapshot,
+    current: &Settings,
+    args: &[String],
+) -> Result<Lighting, String> {
+    if let [name] = args {
+        match name.as_str() {
+            "previous" => {
+                return state
+                    .previous_lighting
+                    .ok_or_else(|| "no previous lighting matches these D5 NEXT settings".into());
+            }
+            "original" => {
+                return state.original_lighting.ok_or_else(|| {
+                    "no different original lighting available for this D5 NEXT".into()
+                });
+            }
+            _ => {}
+        }
+    }
+    let mut lights = Lighting::from(current);
+    let mut seen = std::collections::HashSet::new();
+    let mut brightness = None;
+    for arg in args {
+        let (key, value) = arg
+            .split_once('=')
+            .ok_or("expected FIELD=VALUE, previous or original")?;
+        if !seen.insert(key) {
+            return Err(format!("lighting setting {key} appears twice"));
+        }
+        match key {
+            "enabled" => {
+                lights.enabled = match value {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err("choose enabled=on or enabled=off".into()),
+                }
+            }
+            "brightness" => {
+                brightness = Some(
+                    value
+                        .parse::<u8>()
+                        .map_err(|_| "choose brightness from 0 to 255")?,
+                )
+            }
+            "colour" => {
+                let digits = value.strip_prefix('#').unwrap_or(value);
+                let bytes = coldplate_ipc::hex::decode(digits)
+                    .filter(|b| b.len() == 3)
+                    .ok_or("enter a base colour as RRGGBB")?;
+                lights.set_rgb(bytes[0], bytes[1], bytes[2]);
+            }
+            "effect" => {
+                lights.effect = LIGHT_EFFECTS
+                    .iter()
+                    .find(|effect| effect.key() == value)
+                    .ok_or("unknown D5 NEXT effect. See lighting --help")?
+                    .code()
+            }
+            _ => return Err(format!("unknown lighting setting {key}")),
+        }
+    }
+    if let Some(value) = brightness {
+        lights.brightness = value;
+    }
+    Ok(lights)
+}
+
+fn lighting_entries(settings: &Settings) -> [(&'static str, String); 4] {
+    let lights = Lighting::from(settings);
+    let code = lights.effect;
+    let effect = LIGHT_EFFECTS
+        .iter()
+        .find(|effect| effect.code() == code)
+        .map_or_else(
+            || format!("unknown ({code:#04x})"),
+            |effect| effect.key().to_owned(),
+        );
+    let colour = if settings.can_edit_led_effect() {
+        let (r, g, b) = lights.colour().to_rgb();
+        format!("#{r:02X}{g:02X}{b:02X}")
+    } else {
+        "unconfirmed".into()
+    };
+    [
+        (
+            "lighting.enabled",
+            if lights.enabled { "on" } else { "off" }.into(),
+        ),
+        ("lighting.brightness", lights.brightness.to_string()),
+        ("lighting.effect", effect),
+        (
+            "lighting.colour",
+            format!(
+                "{colour} (hue {}, saturation {})",
+                lights.hue, lights.saturation
+            ),
+        ),
+    ]
 }
 
 fn fan_values(state: &Snapshot, args: &[String]) -> Result<Vec<SettingChange>, String> {
@@ -154,6 +275,12 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
     let until = Instant::now() + crate::SERVICE_TIMEOUT;
     loop {
         match service.next(until)? {
+            Event::Hello { protocol, .. }
+                if matches!(command, Command::Lighting { .. })
+                    && protocol < coldplate_ipc::D5_NEXT_LIGHTING_SINCE =>
+            {
+                return Err("update the Coldplate service to edit D5 NEXT lighting".into());
+            }
             Event::Hello { protocol, .. } if fan && protocol < coldplate_ipc::D5_NEXT_FAN_SINCE => {
                 return Err("update the Coldplate service to edit the D5 NEXT fan".into());
             }
@@ -239,6 +366,31 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
                 apply,
                 offset.to_string(),
                 "calibrate previous",
+            )
+        }
+        Command::Lighting { changes, apply } => {
+            let lighting = lighting_values(&state, &current, &changes)?;
+            let next = state.lighting(lighting)?;
+            for ((name, was), (_, proposed)) in lighting_entries(&current)
+                .into_iter()
+                .zip(lighting_entries(&next))
+            {
+                if was != proposed {
+                    writeln!(preview, "{name}  {was} → {proposed}")?;
+                } else {
+                    writeln!(preview, "{name}  {was}")?;
+                }
+            }
+            writeln!(
+                preview,
+                "Untested on hardware. The switch and brightness apply to all LEDs. Only one controller's effect and base colour are known. Some effects ignore the base colour. Check cooling after saving."
+            )?;
+            let fingerprint = format!("lighting:{}", coldplate_ipc::hex::encode(next.as_report()));
+            (
+                Edit::Lighting(LightingEdit { read: 1, lighting }),
+                apply,
+                fingerprint,
+                "lighting previous",
             )
         }
         Command::Fan {
@@ -496,6 +648,7 @@ fn entries(settings: &Settings) -> Vec<(String, String)> {
             ),
         ]);
     }
+    entries.extend(lighting_entries(settings).map(|(name, value)| (name.to_string(), value)));
     entries
 }
 

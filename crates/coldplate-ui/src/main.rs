@@ -88,7 +88,7 @@ struct Cli {
         long,
         value_name = "N",
         value_parser = clap::value_parser!(u8).range(1..),
-        help = "Select device N for --page other-device, overview, pump, fans, sensors, names, rgbpx, display, alarms or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT, 5 high flow NEXT and 6 farbwerk 360"
+        help = "Select device N for --page other-device, overview, pump, fans, sensors, names, rgbpx, display, alarms or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT, 5 high flow NEXT and 6 farbwerk 360. Use --page rgbpx --other 4 for D5 NEXT lighting"
     )]
     other: Option<u8>,
     #[arg(

@@ -596,6 +596,7 @@ fn writes(command: &Command) -> bool {
                 command,
                 d5next::Command::Calibrate { apply: Some(_), .. }
                     | d5next::Command::Fan { apply: Some(_), .. }
+                    | d5next::Command::Lighting { apply: Some(_), .. }
             )
         }
         Command::Leakshield { command, .. } => matches!(

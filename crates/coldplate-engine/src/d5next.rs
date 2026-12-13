@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use coldplate_device::d5next::D5Next;
 use coldplate_device::hidraw::{self, Found};
-use coldplate_ipc::d5next::{Edit, Snapshot, fan_changes};
+use coldplate_ipc::d5next::{Edit, Lighting, Snapshot, fan_changes};
 use coldplate_ipc::i18n::{tr, tr_later, trf};
 use coldplate_ipc::{Event, HostSensorInfo, Unit};
 use coldplate_proto::d5next::{
@@ -312,35 +312,59 @@ fn read(
     Ok((status, settings))
 }
 
-fn only_fan_changed(before: &Settings, after: &Settings) -> bool {
-    let mut copy = before.clone();
-    for field in FanField::all() {
-        let value = field.get(after);
-        if field.get(before) != value && copy.set_fan(field, value).is_err() {
-            return false;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Group {
+    Calibration,
+    Fan,
+    Lighting,
+}
+
+impl Group {
+    fn stem(self) -> &'static str {
+        match self {
+            Self::Calibration => "last",
+            Self::Fan => "fan",
+            Self::Lighting => "lighting",
         }
     }
-    copy == *after
+
+    fn copy(self, from: &Settings, to: &mut Settings) -> Option<()> {
+        match self {
+            Self::Calibration => {
+                let offset = from.coolant_correction_centidegrees();
+                if to.coolant_correction_centidegrees() != offset {
+                    *to = to.with_offset(offset).ok()?;
+                }
+            }
+            Self::Fan => {
+                for field in FanField::all() {
+                    let value = field.get(from);
+                    if field.get(to) != value {
+                        to.set_fan(field, value).ok()?;
+                    }
+                }
+            }
+            Self::Lighting => *to = Lighting::from(from).apply_to(to).ok()?,
+        }
+        Some(())
+    }
 }
 
-fn only_offset_changed(before: &Settings, after: &Settings) -> bool {
-    before == after
-        || before
-            .with_offset(after.coolant_correction_centidegrees())
-            .as_ref()
-            == Ok(after)
-}
-
-fn previous(bytes: &[u8], current: &Settings, fan: bool) -> Option<Settings> {
+fn previous(bytes: &[u8], current: &Settings, group: Group) -> Option<Settings> {
     let (before, after) = bytes.split_at_checked(current.as_report().len())?;
     let before = Settings::from_report(before).ok()?;
     let after = Settings::from_report(after).ok()?;
-    let matches = if fan {
-        only_fan_changed(&before, &after) && only_offset_changed(&after, current)
-    } else {
-        only_offset_changed(&before, &after) && only_fan_changed(&after, current)
-    };
-    (matches && before != after).then_some(before)
+    let mut check = before.clone();
+    group.copy(&after, &mut check)?;
+    if before == after || check != after {
+        return None;
+    }
+    for other in [Group::Calibration, Group::Fan, Group::Lighting] {
+        if other != group {
+            other.copy(current, &mut check)?;
+        }
+    }
+    (check == *current).then_some(before)
 }
 
 fn keep(
@@ -383,9 +407,11 @@ fn run(
     let dir = folder.join(&name);
     let (status, current) = if let Some((review, edit)) = write {
         let stem = match edit {
-            Edit::Calibration(_) => "last",
-            Edit::Fan(_) => "fan",
-        };
+            Edit::Calibration(_) => Group::Calibration,
+            Edit::Fan(_) => Group::Fan,
+            Edit::Lighting(_) => Group::Lighting,
+        }
+        .stem();
         let pending = dir.join(format!("{stem}.pending"));
         let check = |live: &Status, actual: &Settings, expected: &Settings| {
             if live.firmware != review.firmware
@@ -429,18 +455,22 @@ fn run(
         (status, current)
     };
     let mut snapshot = Snapshot::new(&status, &current);
-    let undo = |stem: &str, fan| {
+    let undo = |group: Group| {
+        let stem = group.stem();
         ["bin", "pending"].into_iter().find_map(|ext| {
             previous(
                 &fs::read(dir.join(format!("{stem}.{ext}"))).ok()?,
                 &current,
-                fan,
+                group,
             )
         })
     };
-    snapshot.previous = undo("last", false).map(|old| old.coolant_correction_centidegrees());
-    if let Some(old) = undo("fan", true) {
+    snapshot.previous = undo(Group::Calibration).map(|old| old.coolant_correction_centidegrees());
+    if let Some(old) = undo(Group::Fan) {
         snapshot.previous_fan = fan_changes(&current, &old);
+    }
+    if let Some(old) = undo(Group::Lighting) {
+        snapshot.previous_lighting = Lighting::recovery(&current, &old);
     }
     if let Some(old) = fs::read(dir.join("original.bin"))
         .ok()
@@ -448,6 +478,7 @@ fn run(
     {
         snapshot.original = Some(old.coolant_correction_centidegrees());
         snapshot.original_fan = fan_changes(&current, &old);
+        snapshot.original_lighting = Lighting::recovery(&current, &old);
     }
     Ok(Review { found, snapshot })
 }
@@ -472,21 +503,55 @@ mod tests {
         let mut fan = after.clone();
         fan.set_fan(FanField::Power, 5150).unwrap();
         let fan_pair = [after.as_report(), fan.as_report()].concat();
-        assert_eq!(previous(&fan_pair, &fan, true), Some(after.clone()));
-        assert_eq!(previous(&fan_pair, &after, true), None);
+        assert_eq!(previous(&fan_pair, &fan, Group::Fan), Some(after.clone()));
+        assert_eq!(previous(&fan_pair, &after, Group::Fan), None);
         assert_eq!(
-            previous(&fan_pair, &fan.with_offset(25).unwrap(), true),
+            previous(&fan_pair, &fan.with_offset(25).unwrap(), Group::Fan),
             Some(after.clone())
         );
-        assert_eq!(previous(&fan_pair, &fan, false), None);
-        assert_eq!(previous(&pair, &fan, false), Some(before.clone()));
-        assert_eq!(previous(&pair, &after, false), Some(before.clone()));
-        assert_eq!(previous(&pair, &after, true), None);
-        assert_eq!(previous(&pair, &before, false), None);
-        assert_eq!(previous(&pair[..40], &after, false), None);
+        assert_eq!(previous(&fan_pair, &fan, Group::Calibration), None);
+        assert_eq!(
+            previous(&pair, &fan, Group::Calibration),
+            Some(before.clone())
+        );
+        assert_eq!(
+            previous(&pair, &after, Group::Calibration),
+            Some(before.clone())
+        );
+        assert_eq!(previous(&pair, &after, Group::Fan), None);
+        assert_eq!(previous(&pair, &before, Group::Calibration), None);
+        assert_eq!(previous(&pair[..40], &after, Group::Calibration), None);
+        let mut light = Lighting::from(&fan);
+        light.enabled = false;
+        light.brightness = 157;
+        let dim = light.apply_to(&fan).unwrap();
+        let lights = [fan.as_report(), dim.as_report()].concat();
+        let mut later = dim.with_offset(25).unwrap();
+        later.set_fan(FanField::Power, 5550).unwrap();
+        assert_eq!(previous(&pair, &dim, Group::Calibration), Some(before));
+        assert_eq!(previous(&fan_pair, &dim, Group::Fan), Some(after.clone()));
+        assert_eq!(
+            previous(&lights, &later, Group::Lighting),
+            Some(fan.clone())
+        );
+        assert_eq!(previous(&lights, &fan, Group::Lighting), None);
+        assert_eq!(previous(&lights, &dim, Group::Fan), None);
+        let mixed = [after.as_report(), dim.as_report()].concat();
+        assert_eq!(previous(&mixed, &dim, Group::Lighting), None);
+        let mut unrelated = later.as_report().to_vec();
+        unrelated[239] ^= 4;
+        seal_report(&mut unrelated);
+        assert_eq!(
+            previous(
+                &lights,
+                &Settings::from_report(&unrelated).unwrap(),
+                Group::Lighting
+            ),
+            None
+        );
         pair[300] ^= 8;
-        assert_eq!(previous(&pair, &after, false), None);
+        assert_eq!(previous(&pair, &after, Group::Calibration), None);
         seal_report(&mut pair[..SETTINGS_REPORT_LEN]);
-        assert_eq!(previous(&pair, &after, false), None);
+        assert_eq!(previous(&pair, &after, Group::Calibration), None);
     }
 }

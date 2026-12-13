@@ -48,7 +48,7 @@ What came from these projects counts as untested in
 | [liquidctl](https://github.com/liquidctl/liquidctl) | GPL-3.0-or-later | Report lengths; read errors when control reports come too fast; direct access writes without saving |
 | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) | MPL-2.0 | D5 NEXT voltages and flow; high flow NEXT alarms; high flow USB report |
 | [HighFlowNext](https://github.com/Bergmann89/HighFlowNext) | MIT | high flow NEXT LED data sources, brightness rule, record start, damping and conductivity places |
-| [aquapx](https://github.com/hirparak/aquapx) | GPL-3.0 | D5 NEXT lighting places; overlapping reads on one handle stall a device |
+| [aquapx](https://github.com/hirparak/aquapx) | GPL-3.0 | D5 NEXT lighting fields and 14 effect codes, from [commit 5810f1e](https://github.com/hirparak/aquapx/blob/5810f1e/internal/aqua/d5next.go). Overlapping reads on one handle stall a device |
 | [pyquaero](https://codeberg.org/shred/pyquaero) | LGPL-3.0 | aquaero structure version, status lengths, interface 2, regulation bit; bootloader version, torque and aquabus pump records |
 | [aerotools](https://github.com/lynix/aerotools) and aerotools-ng | GPL-3.0 | aquaero flags and an older descriptor; aquaero 4 USB ID and reports |
 | [pyaquaero](https://github.com/skeggse/pyaquaero) by Eli Skeggs | MIT | aquaero interface 2 and the direct speed report |
