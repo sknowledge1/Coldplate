@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use coldplate_i18n::trn;
+use coldplate_i18n::{tr, trf, trn};
 
 use crate::checksum::report_checksum_is_valid;
 
@@ -19,7 +19,8 @@ pub const SETTINGS_REPORT_LEN: usize = 809;
 pub const SOFTWARE_SENSOR_COUNT: usize = 8;
 pub const CURVE_POINTS: usize = 16;
 
-const FIRMWARE_OFFSET: usize = 0x0D;
+pub const FIRMWARE_OFFSET: usize = 0x0D;
+const POWER_CYCLES_OFFSET: usize = 0x18;
 const SUPPLY_12V_OFFSET: usize = 0x37;
 const SUPPLY_5V_OFFSET: usize = 0x39;
 const SOFTWARE_SENSORS_OFFSET: usize = 0x3F;
@@ -209,6 +210,7 @@ impl ChannelStatus {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Status {
+    pub power_cycles: u32,
     pub firmware: u16,
     pub supply_12v_centivolts: u16,
     pub supply_5v_centivolts: u16,
@@ -220,10 +222,43 @@ pub struct Status {
     pub alarm_word: Option<u32>,
 }
 
+pub fn alarm_flags(word: u32) -> String {
+    let mut remaining = word;
+    let mut flags = Vec::new();
+    for (bit, name) in [
+        (0, tr("12 V supply")),
+        (1, tr("5 V supply")),
+        (2, tr("Fan short circuit")),
+        (3, tr("Fan overcurrent")),
+        (4, tr("Pump speed")),
+        (8, tr("Flow")),
+        (9, tr("Coolant temperature")),
+        (10, tr("Fan speed")),
+    ] {
+        if word & (1 << bit) != 0 {
+            flags.push(name);
+            remaining &= !(1 << bit);
+        }
+    }
+    if remaining != 0 {
+        // i18n: {0} is a hexadecimal mask of unknown alarm bits.
+        flags.push(trf("Other bits {0}", &[&format!("{remaining:#010x}")]));
+    }
+    flags.join(" · ")
+}
+
+pub fn status_serial(report: &[u8]) -> Option<String> {
+    let header = report.first_chunk::<7>()?;
+    (header[0] == STATUS_REPORT_ID)
+        .then(|| format!("{:05}-{:05}", u16_at(header, 3), u16_at(header, 5)))
+}
+
 impl Status {
     pub fn parse(report: &[u8]) -> Result<Self, ReportError> {
         check_status(report)?;
         Ok(Self {
+            power_cycles: (u32::from(u16_at(report, POWER_CYCLES_OFFSET)) << 16)
+                | u32::from(u16_at(report, POWER_CYCLES_OFFSET + 2)),
             firmware: u16_at(report, FIRMWARE_OFFSET),
             supply_12v_centivolts: u16_at(report, SUPPLY_12V_OFFSET),
             supply_5v_centivolts: u16_at(report, SUPPLY_5V_OFFSET),

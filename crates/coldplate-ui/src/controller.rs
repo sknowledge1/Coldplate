@@ -1,6 +1,7 @@
 mod alarms;
 mod audio;
 mod backup;
+mod d5next;
 mod data;
 mod design;
 mod farbwerk;

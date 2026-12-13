@@ -5108,6 +5108,65 @@ mod tests {
     }
 
     #[test]
+    fn a_leakshield_can_receive_d5_pump_speed_and_flow_but_never_the_fan_or_stale_values() {
+        use coldplate_ipc::leakshield::{Sources, Values};
+        use coldplate_proto::d5next::{ChannelStatus, Status, USB_PRODUCT_ID};
+
+        let mut f = fixture();
+        let serial = "00000-00010";
+        f.session.seen.push(SeenDevice {
+            product: USB_PRODUCT_ID,
+            serial: serial.into(),
+            name: "D5 NEXT".into(),
+            kind: "pump".into(),
+            supported: true,
+            kernel_driver: false,
+            hwmon: None,
+            unreachable: false,
+            reading: String::new(),
+            feed_problem: String::new(),
+            quadro_target: None,
+            leak_feed: None,
+        });
+        let mut pump = Status {
+            pump: ChannelStatus {
+                rpm: 2840,
+                ..Default::default()
+            },
+            fan: ChannelStatus {
+                rpm: 1820,
+                ..Default::default()
+            },
+            flow_decilitres_per_hour: Some(1245),
+            ..Default::default()
+        };
+        f.session
+            .set_hardware(crate::d5next::sensors(serial).collect());
+        f.session.reading.1 = crate::d5next::values(Some(&pump)).collect();
+        let id = crate::readings::serial_id(serial);
+        let mut sources = Sources {
+            pump: Some(format!("host/d5next/{id}/pump/speed")),
+            flow: Some(format!("host/d5next/{id}/flow")),
+        };
+        let stale = f.session.leak_inputs(|_| false, |_| false);
+        assert!(f.session.leak_values(&sources, &stale).is_err());
+        let inputs = f.session.leak_inputs(|_| false, |s| s == serial);
+        assert_eq!(
+            f.session.leak_values(&sources, &inputs).unwrap(),
+            Values {
+                rpm: Some(2840),
+                flow: Some(1245)
+            }
+        );
+        pump.flow_decilitres_per_hour = None;
+        f.session.reading.1 = crate::d5next::values(Some(&pump)).collect();
+        assert!(f.session.leak_values(&sources, &inputs).is_err());
+        sources.flow = None;
+        sources.pump = Some(format!("host/d5next/{id}/fan/speed"));
+        assert!(f.session.leak_values(&sources, &inputs).is_err());
+    }
+
+    #[test]
     fn a_leakshield_feed_needs_fresh_readings_and_a_new_start_after_sleep() {
         use coldplate_ipc::leakshield::{Sources, Values};
 

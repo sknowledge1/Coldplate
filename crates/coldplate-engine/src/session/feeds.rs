@@ -103,7 +103,11 @@ impl Session {
         self.monitor().boards && !self.config.service.safe_mode && !self.asleep && !self.standing_by
     }
 
-    pub(crate) fn leak_inputs(&self, fresh_quadro: impl Fn(&str) -> bool) -> Vec<Input> {
+    pub(crate) fn leak_inputs(
+        &self,
+        fresh_quadro: impl Fn(&str) -> bool,
+        fresh_d5: impl Fn(&str) -> bool,
+    ) -> Vec<Input> {
         let mut inputs = Vec::new();
         if let (Some(device), Some(status)) = (&self.device, &self.reading.0)
             && status.serial_text() == device.info.serial
@@ -143,6 +147,17 @@ impl Session {
                     pump: false,
                 });
                 continue;
+            }
+            if device.product == coldplate_proto::d5next::USB_PRODUCT_ID && fresh_d5(&device.serial)
+            {
+                let source = crate::readings::Source::d5next(&device.serial);
+                for (key, pump) in [("pump/speed", true), ("flow", false)] {
+                    inputs.push(Input {
+                        id: format!("host/{}{key}", source.prefix),
+                        serial: device.serial.clone(),
+                        pump,
+                    });
+                }
             }
             let Some(chip) = device
                 .hwmon

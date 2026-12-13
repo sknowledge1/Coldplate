@@ -183,7 +183,13 @@ fn farbwerk360(body: &[u8]) {
 }
 
 fn d5next(body: &[u8]) {
-    let _ = d5next::Status::parse(&with_id(body, d5next::STATUS_REPORT_ID));
+    let status = with_id(body, d5next::STATUS_REPORT_ID);
+    let _ = d5next::status_serial(&status);
+    if let Ok(status) = d5next::Status::parse(&status)
+        && let Some(word) = status.alarm_word
+    {
+        let _ = d5next::alarm_flags(word);
+    }
     let report = framed(
         body,
         d5next::SETTINGS_REPORT_ID,

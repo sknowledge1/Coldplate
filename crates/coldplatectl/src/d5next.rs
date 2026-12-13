@@ -1,16 +1,26 @@
-use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
-use coldplate_device::d5next::D5Next;
+use coldplate_device::d5next::{D5Next, Error};
 use coldplate_device::hidraw;
 use coldplate_i18n::trf;
-use coldplate_proto::d5next::{Channel, Settings, Status};
+use coldplate_proto::d5next::{
+    Channel, FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN, Settings, Status,
+};
 use coldplate_proto::versions;
 
-use crate::{CommandResult, STATUS_TIMEOUT, firmware_note, print, save_file};
+use crate::{CommandResult, STATUS_TIMEOUT, firmware_note, listen, print, save_file};
+
+const HEARD: listen::Heard = listen::Heard {
+    name: "D5 NEXT",
+    find: D5Next::find,
+    report_id: STATUS_REPORT_ID,
+    firmware_offset: FIRMWARE_OFFSET,
+    known_len: STATUS_REPORT_MIN_LEN,
+    firmware_offset_confirmed: true,
+};
 
 #[derive(Subcommand)]
 pub enum Command {
@@ -30,22 +40,38 @@ pub enum Command {
     },
 }
 
-pub fn run(command: Command) -> CommandResult {
-    match command {
-        Command::Status => status(),
-        Command::Get { filter } => get(filter.as_deref()),
-        Command::Dump { dir } => dump(&dir),
-    }
-}
-
-fn open() -> Result<D5Next, Box<dyn Error>> {
-    let nodes = D5Next::find()?;
-    let Some(node) = nodes.first() else {
-        return Err("no D5 NEXT is connected".into());
+pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
+    let found = D5Next::selected(serial)?;
+    let node = found
+        .node
+        .as_deref()
+        .ok_or("the D5 NEXT has no hidraw device file")?;
+    let mut device = D5Next::open_read_only(node)
+        .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
+    let report = match device.read_status_report(STATUS_TIMEOUT) {
+        Ok(bytes) => {
+            D5Next::confirm(&found.serial, &bytes)?;
+            Some(bytes)
+        }
+        Err(Error::NoStatus) if matches!(command, Command::Get { .. }) => None,
+        Err(error) => return Err(error.into()),
     };
-    D5Next::open_read_only(node).map_err(|error| {
-        hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install).into()
-    })
+    let look = report.as_ref().map(|bytes| {
+        versions::look(
+            bytes,
+            HEARD.report_id,
+            HEARD.firmware_offset,
+            HEARD.known_len,
+        )
+    });
+    if let Some(warning) = listen::refuse_firmware_1(&HEARD, look)? {
+        eprintln!("coldplatectl: {warning}");
+    }
+    match command {
+        Command::Status => show_status(&device, &Status::parse(&report.ok_or(Error::NoStatus)?)?),
+        Command::Get { filter } => get(&device, filter.as_deref()),
+        Command::Dump { dir } => dump(&device, &report.ok_or(Error::NoStatus)?, &dir),
+    }
 }
 
 fn centi(raw: impl Into<i32>) -> String {
@@ -55,10 +81,7 @@ fn centi(raw: impl Into<i32>) -> String {
     format!("{sign}{}.{:02}", magnitude / 100, magnitude % 100)
 }
 
-fn status() -> CommandResult {
-    let mut device = open()?;
-    let status: Status = device.read_status(STATUS_TIMEOUT)?;
-
+fn show_status(device: &D5Next, status: &Status) -> CommandResult {
     let mut text = String::new();
     writeln!(
         text,
@@ -67,6 +90,7 @@ fn status() -> CommandResult {
         status.firmware,
         firmware_note(&versions::D5_NEXT, status.firmware)
     )?;
+    writeln!(text, "Power-ups: {}", status.power_cycles)?;
     if let Some(coolant) = status.coolant_centidegrees {
         writeln!(text, "Coolant:           {:>7} °C", centi(coolant))?;
     }
@@ -117,6 +141,13 @@ fn status() -> CommandResult {
             &[&format!("{word:#010x}")],
         );
         writeln!(text, "{line}")?;
+        if word != 0 {
+            writeln!(
+                text,
+                "Possible alarms: {}",
+                coldplate_proto::d5next::alarm_flags(word)
+            )?;
+        }
     }
     print(&text)
 }
@@ -195,8 +226,7 @@ fn entries(settings: &Settings) -> Vec<(String, String)> {
     entries
 }
 
-fn get(filter: Option<&str>) -> CommandResult {
-    let device = open()?;
+fn get(device: &D5Next, filter: Option<&str>) -> CommandResult {
     let settings = device.read_settings()?;
 
     let mut text = String::new();
@@ -208,14 +238,12 @@ fn get(filter: Option<&str>) -> CommandResult {
     print(&text)
 }
 
-fn dump(dir: &Path) -> CommandResult {
-    let mut device = open()?;
+fn dump(device: &D5Next, status: &[u8], dir: &Path) -> CommandResult {
     fs::create_dir_all(dir).map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
 
     let mut summary = String::new();
-    let status = device.read_status_report(STATUS_TIMEOUT)?;
-    save_file(dir, "input-01.bin", &status, &mut summary)?;
-    if let Err(error) = Status::parse(&status) {
+    save_file(dir, "input-01.bin", status, &mut summary)?;
+    if let Err(error) = Status::parse(status) {
         writeln!(summary, "  not as open-aqua describes it: {error}")?;
     }
     let settings = device.read_settings_report()?;

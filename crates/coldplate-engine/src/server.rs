@@ -668,6 +668,7 @@ pub struct Service {
     aquaero_shown: aquaero::Shown,
     quadros: crate::quadro::Watch,
     shields: crate::leakshield::Watch,
+    pumps: crate::d5next::Watch,
     highflow: crate::highflow::Watch,
     farbwerk: crate::farbwerk::Watch,
     work_begun: bool,
@@ -793,6 +794,7 @@ impl Service {
             aquaero_shown: aquaero::Shown::default(),
             quadros: crate::quadro::Watch::default(),
             shields: crate::leakshield::Watch::default(),
+            pumps: crate::d5next::Watch::default(),
             highflow: crate::highflow::Watch::default(),
             farbwerk: crate::farbwerk::Watch::default(),
             work_begun: false,
@@ -1480,9 +1482,13 @@ impl Service {
             Ok(events) => {
                 self.hub.broadcast(&events);
                 let fed = matches!(events.first(), Some(Event::Sample(_)))
-                    && self
-                        .shields
-                        .feed_sample(&self.session, time, &self.quadros, &self.host);
+                    && self.shields.feed_sample(
+                        &self.session,
+                        time,
+                        &self.quadros,
+                        &self.pumps,
+                        &self.host,
+                    );
                 if self.quadros.feed(&mut self.session) || fed {
                     self.tell_seen();
                 }
@@ -1523,6 +1529,7 @@ impl Service {
             .speeds(&self.host, &values, self.aquaero.serial());
         self.quadros.sample(&mut values, &mut speeds);
         self.shields.sample(&mut values);
+        self.pumps.sample(&mut values, &mut speeds);
         self.session.speed_inputs(speeds);
         values
     }
@@ -1531,6 +1538,7 @@ impl Service {
         let mut sensors = host_sensor_infos(&self.host);
         sensors.extend(self.quadros.sensors());
         sensors.extend(self.shields.sensors());
+        sensors.extend(self.pumps.sensors());
         sensors
     }
 
@@ -1583,7 +1591,8 @@ impl Service {
         let nodes = hidraw::nodes(USB_VENDOR_ID).unwrap_or_default();
         let devices = hidraw::devices(nodes.clone());
         let shields_changed = self.shields.look(&nodes, &devices, monitor.boards);
-        if self.quadros.look(&nodes, monitor.quadro) || shields_changed {
+        let pumps_changed = self.pumps.look(&nodes, &devices, monitor.boards);
+        if self.quadros.look(&nodes, monitor.quadro) || shields_changed || pumps_changed {
             self.tell_hardware();
         }
         self.aquaero_shown = self.aquaero.key(monitor.aquaero);
@@ -1592,10 +1601,16 @@ impl Service {
             .map(|found| {
                 let known = devices::lookup(found.product_id);
                 let (kernel_driver, mut hwmon) = linux_sensors(&found, &nodes, &self.host);
-                if found.product_id == coldplate_proto::leakshield::USB_PRODUCT_ID
-                    && let Some(sensors) = &mut hwmon
-                {
-                    sensors.usb_problem = self.shields.problem(&found.serial);
+                if let Some(sensors) = &mut hwmon {
+                    sensors.usb_problem = match found.product_id {
+                        coldplate_proto::leakshield::USB_PRODUCT_ID => {
+                            self.shields.problem(&found.serial)
+                        }
+                        coldplate_proto::d5next::USB_PRODUCT_ID => {
+                            self.pumps.problem(&found.serial)
+                        }
+                        _ => String::new(),
+                    };
                 }
                 let reading = match found.product_id {
                     coldplate_proto::aquaero::USB_PRODUCT_ID => {
@@ -1852,6 +1867,7 @@ impl Service {
                 }
                 self.quadros.invalidate();
                 self.shields.invalidate();
+                self.pumps.invalidate();
                 self.highflow.invalidate();
                 self.farbwerk.invalidate();
                 self.hub.web.sleeping();
@@ -1868,6 +1884,7 @@ impl Service {
                 self.aquaero.woke();
                 self.quadros.invalidate();
                 self.shields.invalidate();
+                self.pumps.invalidate();
                 self.highflow.invalidate();
                 self.farbwerk.invalidate();
                 self.next_look = Instant::now();
@@ -1967,8 +1984,10 @@ impl Service {
             self.list_aquaero();
         }
         let shields_changed = self.shields.check(now);
+        let pumps_changed = self.pumps.poll(now);
         if self.quadros.check(now)
             || shields_changed
+            || pumps_changed
             || self.aquaero.key(self.session.monitor().aquaero) != self.aquaero_shown
         {
             self.tell_seen();

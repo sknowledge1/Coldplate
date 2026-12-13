@@ -1,0 +1,70 @@
+import { App, D5Output, D5Readings } from "state.slint";
+import { Theme } from "theme.slint";
+import { Panel } from "widgets.slint";
+import { Reading, Gauge, Note } from "device-readings.slint";
+
+component OutputPanel inherits Panel {
+    in property <D5Output> channel;
+    horizontal-stretch: 1;
+    preferred-width: 1px;
+    HorizontalLayout {
+        spacing: 12px;
+        Reading { label: @tr("Speed"); value: root.channel.speed; prominent: true; }
+        Reading { label: @tr("Output"); value: root.channel.output; prominent: true; }
+    }
+    if root.channel.fraction >= 0: Gauge { fraction: root.channel.fraction; }
+    HorizontalLayout {
+        spacing: 12px;
+        Reading { label: @tr("Voltage"); value: root.channel.voltage; }
+        Reading { label: @tr("Current"); value: root.channel.current; }
+        Reading { label: @tr("Power"); value: root.channel.power; }
+    }
+}
+
+export component PumpReadingsPage inherits VerticalLayout {
+    property <D5Readings> data: App.d5-readings;
+    spacing: Theme.panel-gap;
+
+    Panel {
+        title: @tr("Coolant");
+        HorizontalLayout {
+            spacing: 16px;
+            Reading { label: @tr("Temperature"); value: root.data.coolant; prominent: true; }
+            Reading { label: @tr("Flow"); value: root.data.flow; prominent: true; }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: Theme.panel-gap;
+        OutputPanel { title: @tr("Pump"); channel: root.data.pump; }
+        OutputPanel { title: @tr("Fan"); channel: root.data.fan; }
+    }
+
+    Panel {
+        title: @tr("Software Sensors");
+        for row in 2: HorizontalLayout {
+            spacing: 12px;
+            for column in 4: Reading {
+                label: @tr("Software sensor {}", row * 4 + column + 1);
+                value: root.data.software[row * 4 + column];
+            }
+        }
+    }
+
+    Panel {
+        title: @tr("Power and Status");
+        HorizontalLayout {
+            spacing: 12px;
+            Reading { label: @tr("12 V supply"); value: root.data.supply12; }
+            Reading { label: @tr("5 V supply"); value: root.data.supply5; }
+            Reading { label: @tr("Firmware version"); value: root.data.firmware; }
+            Reading { label: @tr("Power-ups"); value: root.data.starts; }
+        }
+        Reading { label: @tr("Alarm word"); value: root.data.alarms; }
+        if root.data.possible != "": Note {
+            // i18n: {} lists possible meanings of the bits reported by the pump.
+            text: @tr("Possible alarms (unconfirmed) — {}", root.data.possible);
+        }
+        Note { text: root.data.location; color: Theme.text-dim; }
+    }
+}
