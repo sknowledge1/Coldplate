@@ -158,8 +158,8 @@ KDE wins.
 | Capitalisation | Title case for buttons, headings, navigation, page titles and menu items. Sentence case for sentences, notes, tooltips, check boxes and switches, radio buttons, choices in a list, and labels in front of a field. |
 | Typeface | Noto Sans only, Plasma's own, at the desktop's font size. Sizes in the `.slint` files are for 12 px text; the window is scaled to the desktop's text size and the zoom. |
 | Colours | The theme's tokens in `ui/theme.slint`, never a colour of your own. With "Follow the system", they come from the Plasma colour scheme. |
-| Keys | KDE's standard shortcuts. New ones go into `src/shortcuts.rs`, where Settings can change them. |
-| Every control | Reached with Tab, used with the keyboard. See [screen reader limitations](docs/user-guide.md#accessibility). |
+| Keys | KDE's standard shortcuts. New ones go into `src/shortcuts.rs`, where Settings can change them. A numpad key is matched by what it types. Its key without modifiers ignores NumLock, so 0 would be Insert. |
+| Every control | Reached with Tab, used with the keyboard. See [screen reader limitations](docs/user-guide.md#accessibility). Selectable text is no Tab stop: `SelectableText` enables its read-only `TextInput` only under the pointer or while focused. |
 
 Against KDE's guidelines on purpose:
 

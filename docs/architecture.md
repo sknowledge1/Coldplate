@@ -23,6 +23,9 @@ Every second the service samples the latest valid status and host readings,
 feeds sensors, runs automation and queues logs and exports. Clients receive
 15 minutes of history. Each queued edit finishes its read-back before the
 next starts. Sleep and stop take priority after the current request.
+After a stop's last events, the service waits 150 ms if a client is
+subscribed or a quit was asked for. The clients' writer threads can then
+pass those events on.
 A full queue blocks socket readers and returns busy to the web page.
 A lost reply leaves the change unconfirmed.
 
@@ -180,7 +183,7 @@ Direct CLI selection verifies the chosen controller after each report.
 
 | Feed | Constraints |
 |---|---|
-| OCTO | Scale and offset before conversion. Send `0x7FFF` for missing values or a controller source outside temperature and percentage. Expiry invokes fallback. |
+| OCTO | Scale and offset before conversion. Cut toward zero as [recorded](devices/octo-protocol.md#software-sensors-selector-0x04), after moving the value 1e-6 of a sent unit away from zero, so 0.29 does not lose a unit to binary rounding. Send `0x7FFF` for missing values or a controller source outside temperature and percentage. Expiry invokes fallback. |
 | QUADRO | Require status at most three seconds old. Check firmware and available profile. Truncate to hundredths of °C. Exclude remote sources and QUADRO software feedback. Losing all inputs clears slots. Removing the last assignment lets them expire. |
 | LEAKSHIELD | Require matching source identity. USB sources need firmware ≥1000 and age ≤3 seconds, counted from the request for polled reports. |
 
@@ -212,7 +215,9 @@ See [export rules](automation-behaviour.md#automatic-exports).
 
 ## The desktop is asked, not assumed
 
-The service owns the tray and global shortcuts. The window starts a missing
+The service owns the tray and global shortcuts. Opening the window from
+the tray waits up to 20 ms for the activation token. The desktop may
+hand it over a moment after the click. The window starts a missing
 service once. Closing the window leaves it running. Safe mode persists
 disabled modules until individually restored. See [desktop pages](page-editing.md).
 
@@ -231,8 +236,17 @@ Refusals restore the confirmed value and show the reason.
 On a 240 Hz 4K display, `--bench` measured 240 fps on Fans and 120 fps
 with eight copies of the sample dashboard.
 
+| Part | How |
+|---|---|
+| Zoom | [`apply_zoom`](../crates/coldplate-ui/src/controller/keys.rs) sets Slint's scale factor, then resends the visible window's size as a resize. Slint keeps the logical size on a scale change, so the window would grow or shrink. Zooming in stops where `SMALLEST_WINDOW` no longer fits. It copies the minimum size in `ui/app.slint`: change both together. |
+| First size | When the window opens, [placement](../crates/coldplate-ui/src/placement.rs) fits a window, or a maximised window's restore size, that is larger than the screen to 90% of it, then maximises it 300 ms later. The wait lets KWin see the fitted size drawn: it keeps the size it last saw drawn as the size to go back to. `PREFERRED_IN_APP_SLINT` copies the preferred size in `ui/app.slint`: change both together. |
+| Charts | `PlotPath` in `ui/widgets.slint` moves its view box in by half the stroke width. Slint draws a stroked path inside a box shrunk by the stroke's width; the view box undoes that. |
+| Rings | `RingElement` in `ui/elements.slint` caps the sweep at 359.9°. An arc cannot close on itself, so a full circle stops just short. |
+
 `coldplate --demo` uses the real session with a
 [firmware model](../crates/coldplate-ui/src/firmware.rs).
+The hidden `--demo-config` starts from a settings file without its
+exports, which would write to the paths the file names.
 See [tested coverage](../TESTED.md) for hardware evidence.
 The [standalone collector](../collect_devices/README.md) reads USB
 directly without starting the service.
@@ -242,6 +256,9 @@ directly without starting the service.
 [Web and API routes](../crates/coldplate-engine/src/web.rs) share a port
 and 32 connections. Each switch opens only its own routes.
 The web page accepts loopback, private and link-local IPv4.
+To find its LAN address, the service connects a UDP socket towards
+192.0.2.1 and reads the local address. The connect sends nothing.
+It only asks the kernel which address leaves the machine.
 The [Home Assistant API](home-assistant.md) has separate keys, sessions
 and network checks. Neither encrypts traffic.
 
@@ -263,6 +280,8 @@ updates separate totals in one batch.
 `Coldplate` under the user's Documents folder. An explicit `COLDPLATE_FOLDER`
 overrides it. Missing access to an established folder blocks startup.
 Flatpak without initial Documents access uses private storage.
+The Flatpak looks for autostart files in `~/.config/autostart`, not in
+the sandbox's own XDG folder, which the desktop does not read.
 
 | Location | Contents |
 |---|---|
@@ -276,6 +295,8 @@ Flatpak without initial Documents access uses private storage.
 [Package selection](../crates/coldplate-ipc/src/package.rs) uses
 `~/.var/app/io.github.sknowledge1.Coldplate/config/coldplate/package.toml`.
 The other installation stops its service and refuses writes.
+A service started for that installation sends READY=1 before it exits.
+Under systemd, an earlier exit counts as a failure and would restart it.
 A second service waits for the folder lock. A foreign machine mark
 requires confirmation. A competing Coldplate device lock puts the OCTO
 session on standby and suspends automation and exports.
@@ -286,7 +307,10 @@ lock the directory, sync changed files and originals in `.coldplate-stage`,
 then rename to `.coldplate-pending` before replacement. Pending recovery
 blocks readers. Only the exclusive holder can roll back bytes and permissions.
 Commit renames back to staging and syncs the parent. Refresh the backup
-of newer settings before saving or refuse the change.
+of newer settings before saving or refuse the change. A save replaces
+`automation.json` first, as it holds the settings version. While that
+file still names a newer version, every settings file is still the newer
+build's.
 
 Ordinary state changes sync after five seconds. Boot IDs, alarm recovery
 and shutdown guards wait for synchronous storage.
