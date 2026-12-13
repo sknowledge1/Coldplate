@@ -642,11 +642,13 @@ export struct AquaeroCurve {
 }
 
 export struct AquaeroSetup {
+    read-query: int,
     aquabus: [AquaeroRow],
     mode-choices: [string],
     mode-problems: [string],
     undo-output: int,
     review-output: int,
+    review-fans: [int],
     review-title: string,
     writing: bool,
     change-result: string,
@@ -656,6 +658,7 @@ export struct AquaeroSetup {
     undo-target: int,
     preset-choices: [string],
     preset-numbers: [int],
+    shared-presets: [bool],
     review-preset: int,
     review-curve: int,
     review-point: int,
@@ -868,8 +871,9 @@ export global App {
     in property <bool> can-edit-aquaero-point-temperature;
     in property <bool> can-edit-aquaero-target;
     in property <bool> can-edit-aquaero-preset;
+    in property <bool> can-edit-aquaero-shared-preset;
     callback review-aquaero(output: int);
-    callback review-aquaero-controller(number: int, value: string);
+    callback review-aquaero-controller(number: int, value: string) -> string;
     callback review-aquaero-point(curve: int, point: int, temperature: bool, value: string) -> string;
     callback apply-aquaero(fan-only: bool);
     in property <bool> can-read-d5;

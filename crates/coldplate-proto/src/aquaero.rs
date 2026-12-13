@@ -186,6 +186,7 @@ pub enum SettingsError {
     },
     UnknownAssignment,
     PresetAssignment,
+    SharedPresetAssignment,
     PresetMode,
     PresetLimits,
     PresetValue,
@@ -297,6 +298,9 @@ impl fmt::Display for SettingsError {
             }
             Self::PresetAssignment => tr(
                 "The selected fan must be the only output assigned to this preset, including aquabus slots.",
+            ),
+            Self::SharedPresetAssignment => tr(
+                "Select all local fans assigned to this preset. At least two must be assigned, and no aquabus slot may use it.",
             ),
             Self::PresetMode => tr(
                 "The selected output must use power or PWM control. On an aquaero 5 only output 4 supports PWM.",
@@ -614,24 +618,29 @@ impl Settings {
         OutputMode::from_byte(found).ok_or(SettingsError::UnknownMode { index, found })
     }
 
-    fn single_fan<T>(
+    fn fan_controller<T>(
         &self,
         model: Model,
-        output: usize,
+        outputs: [bool; OUTPUT_COUNT],
         assignment: SettingsError,
         select: impl Fn(Controller, &Controls) -> Option<T>,
     ) -> Result<T, SettingsError> {
         let controls = self.controls().ok_or(SettingsError::Structure {
             found: self.word(SETTINGS_STRUCTURE_OFFSET),
         })?;
-        let fan = controls.outputs.get(output).ok_or(assignment)?;
-        let before = select(fan.controller, &controls).ok_or(assignment)?;
+        let first = outputs
+            .iter()
+            .position(|&selected| selected)
+            .ok_or(assignment)?;
+        let expected = controls.outputs[first].controller;
+        let before = select(expected, &controls).ok_or(assignment)?;
         let assignments = controls.outputs.iter().map(|fan| fan.controller);
         for (index, controller) in assignments.chain(controls.aquabus).enumerate() {
             if matches!(controller, Controller::Unknown(_)) {
                 return Err(SettingsError::UnknownAssignment);
             }
-            if index != output && select(controller, &controls).is_some() {
+            let selected = outputs.get(index).copied().unwrap_or(false);
+            if selected != (controller == expected) {
                 return Err(assignment);
             }
         }
@@ -640,11 +649,17 @@ impl Settings {
                 return Err(SettingsError::PresetMode);
             }
         }
-        if self.regulates_speed(output)? {
-            return Err(SettingsError::PresetMode);
-        }
-        if fan.min_power >= fan.max_power || fan.max_power > 10_000 {
-            return Err(SettingsError::PresetLimits);
+        for (index, selected) in outputs.into_iter().enumerate() {
+            if !selected {
+                continue;
+            }
+            if self.regulates_speed(index)? {
+                return Err(SettingsError::PresetMode);
+            }
+            let fan = controls.outputs[index];
+            if fan.min_power >= fan.max_power || fan.max_power > 10_000 {
+                return Err(SettingsError::PresetLimits);
+            }
         }
         Ok(before)
     }
@@ -656,15 +671,54 @@ impl Settings {
         preset: u16,
         hundredths: u16,
     ) -> Result<Self, SettingsError> {
-        let before = self.single_fan(
+        self.with_preset(
             model,
-            output,
+            std::array::from_fn(|i| i == output),
+            preset,
+            hundredths,
             SettingsError::PresetAssignment,
-            |controller, _| match controller {
-                Controller::Preset { number, hundredths } if number == preset => Some(hundredths),
-                _ => None,
-            },
-        )?;
+        )
+    }
+
+    pub fn with_shared_preset(
+        &self,
+        model: Model,
+        outputs: [bool; OUTPUT_COUNT],
+        preset: u16,
+        hundredths: u16,
+    ) -> Result<Self, SettingsError> {
+        if outputs.into_iter().filter(|&selected| selected).count() < 2 {
+            return Err(SettingsError::SharedPresetAssignment);
+        }
+        self.with_preset(
+            model,
+            outputs,
+            preset,
+            hundredths,
+            SettingsError::SharedPresetAssignment,
+        )
+    }
+
+    fn with_preset(
+        &self,
+        model: Model,
+        outputs: [bool; OUTPUT_COUNT],
+        preset: u16,
+        hundredths: u16,
+        assignment: SettingsError,
+    ) -> Result<Self, SettingsError> {
+        let before =
+            self.fan_controller(
+                model,
+                outputs,
+                assignment,
+                |controller, _| match controller {
+                    Controller::Preset { number, hundredths } if number == preset => {
+                        Some(hundredths)
+                    }
+                    _ => None,
+                },
+            )?;
         if !(1..=10_000).contains(&before) || !(1..=10_000).contains(&hundredths) {
             return Err(SettingsError::PresetValue);
         }
@@ -685,9 +739,9 @@ impl Settings {
         pid: u16,
         hundredths: i16,
     ) -> Result<Self, SettingsError> {
-        let (source, before) = self.single_fan(
+        let (source, before) = self.fan_controller(
             model,
-            output,
+            std::array::from_fn(|i| i == output),
             SettingsError::TargetAssignment,
             |controller, _| match controller {
                 Controller::Pid {
@@ -718,9 +772,9 @@ impl Settings {
     }
 
     fn fan_curve(&self, model: Model, output: usize, curve: u16) -> Result<Curve, SettingsError> {
-        self.single_fan(
+        self.fan_controller(
             model,
-            output,
+            std::array::from_fn(|i| i == output),
             SettingsError::CurveAssignment,
             |controller, controls| match controller {
                 Controller::Curve { number, .. } if number == curve => {
@@ -1293,6 +1347,124 @@ mod tests {
             assert!(
                 settings
                     .with_fan_preset(Model::Aquaero5, output, preset, 6000)
+                    .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn a_shared_preset_and_its_undo_change_one_word_for_all_local_followers() {
+        for (model, outputs, preset, id, offset, value) in [
+            (
+                Model::Aquaero5,
+                [false, true, false, true],
+                1,
+                0x5C,
+                0x55C,
+                1,
+            ),
+            (
+                Model::Aquaero6,
+                [false, true, true, true],
+                32,
+                0x7B,
+                0x59A,
+                6789,
+            ),
+            (Model::Aquaero6, [true; 4], 32, 0x7B, 0x59A, 10_000),
+        ] {
+            let mut bytes = fan_preset_report();
+            for (index, selected) in outputs.into_iter().enumerate() {
+                if selected {
+                    bytes[0x21B + 20 * index] = if model.can_pwm(index) {
+                        MODE_PWM
+                    } else {
+                        MODE_POWER
+                    };
+                    let start = 0x21C + 20 * index;
+                    bytes[start..start + 2].copy_from_slice(&[0, id]);
+                }
+            }
+            let before = Settings::from_report(&bytes).unwrap();
+            assert_eq!(
+                before.with_fan_preset(model, 1, preset, value),
+                Err(SettingsError::PresetAssignment)
+            );
+            let after = before
+                .with_shared_preset(model, outputs, preset, value)
+                .unwrap();
+            bytes[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
+            assert_eq!(after.as_report(), bytes.as_slice());
+            assert_eq!(
+                after.with_shared_preset(model, outputs, preset, 5000),
+                Ok(before)
+            );
+        }
+    }
+
+    #[test]
+    fn a_shared_preset_requires_the_exact_set_of_two_or_more_local_fans() {
+        let model = Model::Aquaero5;
+        let mut bytes = fan_preset_report();
+        let single = Settings::from_report(&bytes).unwrap();
+        assert_eq!(
+            single.with_shared_preset(model, [false, false, false, true], 1, 6000),
+            Err(SettingsError::SharedPresetAssignment)
+        );
+        bytes[0x231] = 0x5C;
+        let pair = Settings::from_report(&bytes).unwrap();
+        let outputs = [false, true, false, true];
+        for (selected, preset) in [
+            ([false; 4], 1),
+            ([false, true, true, false], 1),
+            ([false, true, true, true], 1),
+            (outputs, 0),
+            (outputs, 32),
+            (outputs, 33),
+        ] {
+            assert_eq!(
+                pair.with_shared_preset(model, selected, preset, 6000),
+                Err(SettingsError::SharedPresetAssignment)
+            );
+        }
+        for value in [0, 5000, 10_001] {
+            assert!(pair.with_shared_preset(model, outputs, 1, value).is_err());
+        }
+        for (offset, word) in [
+            (0x001, 1013u16),
+            (0x244, 0x5C),
+            (0x2F8, 0x5C),
+            (0x244, 0x7C),
+            (0x2F8, 0x7C),
+            (0x224, 10_000),
+            (0x24E, 1999),
+            (0x24E, 10_001),
+            (0x55C, 0),
+            (0x55C, 10_001),
+        ] {
+            let mut altered = bytes.clone();
+            altered[offset..offset + 2].copy_from_slice(&word.to_be_bytes());
+            let settings = Settings::from_report(&altered).unwrap();
+            assert!(
+                settings
+                    .with_shared_preset(model, outputs, 1, 6000)
+                    .is_err()
+            );
+        }
+        for (offset, mode) in [
+            (0x22F, MODE_SPEED),
+            (0x257, MODE_SPEED),
+            (0x22F, MODE_PWM),
+            (0x243, MODE_PWM),
+            (0x243, 3),
+            (0x257, 3),
+        ] {
+            let mut altered = bytes.clone();
+            altered[offset] = mode;
+            let settings = Settings::from_report(&altered).unwrap();
+            assert!(
+                settings
+                    .with_shared_preset(model, outputs, 1, 6000)
                     .is_err()
             );
         }

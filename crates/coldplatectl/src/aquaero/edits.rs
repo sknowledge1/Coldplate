@@ -4,13 +4,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::aquaero::{
-    Control, Mode, PointChange, PointEdit, PointField, PresetChange, PresetEdit, Snapshot,
-    TargetChange, TargetEdit, parse_point_temperature, parse_preset, parse_target, source_name,
+    Control, Mode, PointChange, PointEdit, PointField, PresetChange, PresetEdit,
+    SharedPresetChange, SharedPresetEdit, Snapshot, TargetChange, TargetEdit,
+    parse_point_temperature, parse_preset, parse_target, source_name,
 };
 use coldplate_ipc::{
     AQUAERO_POINT_SINCE, AQUAERO_POINT_TEMPERATURE_SINCE, AQUAERO_PRESET_SINCE,
-    AQUAERO_TARGET_SINCE, AquaeroStatus, Event, HostSensorInfo, Request, Sample, short_hash,
-    values, write_message,
+    AQUAERO_SHARED_PRESET_SINCE, AQUAERO_TARGET_SINCE, AquaeroStatus, Event, HostSensorInfo,
+    Request, Sample, short_hash, values, write_message,
 };
 use coldplate_proto::aquaero::{
     FLAG_HOLD_MINIMUM_POWER, Model, SETTINGS_REPORT_LEN, SettingsError, USB_PRODUCT_ID,
@@ -57,6 +58,7 @@ impl Live {
 #[derive(Clone, Copy)]
 enum Edit {
     Preset(PresetEdit),
+    SharedPreset(SharedPresetEdit),
     Target(TargetEdit),
     Point(PointField, PointEdit),
 }
@@ -81,6 +83,11 @@ fn request(
             edit,
         },
         Some(Edit::Target(edit)) => Request::SetAquaeroTarget {
+            serial: serial.clone(),
+            query,
+            edit,
+        },
+        Some(Edit::SharedPreset(edit)) => Request::SetAquaeroSharedPreset {
             serial: serial.clone(),
             query,
             edit,
@@ -159,6 +166,9 @@ impl<'a> Review<'a> {
             match service.next(until)? {
                 Event::Hello { protocol, .. } if protocol < since => {
                     return Err(match since {
+                        AQUAERO_SHARED_PRESET_SINCE => {
+                            tr("update the Coldplate service to change shared aquaero presets")
+                        }
                         AQUAERO_POINT_TEMPERATURE_SINCE => {
                             tr("update the Coldplate service to change aquaero curve point temperatures")
                         }
@@ -211,17 +221,21 @@ impl<'a> Review<'a> {
             "{0} at review: {1}",
             &[&source_name(source), &degrees(reading)],
         );
-        let hold = if fan.flags & FLAG_HOLD_MINIMUM_POWER != 0 {
+        let hold = Self::hold(fan.flags);
+        Ok(format!("{hold}\n{input}"))
+    }
+
+    fn hold(flags: u8) -> String {
+        if flags & FLAG_HOLD_MINIMUM_POWER != 0 {
             tr("Hold minimum power is on.")
         } else {
             tr("Hold minimum power is off.")
-        };
-        Ok(format!("{hold}\n{input}"))
+        }
     }
 
     fn confirm(
         &self,
-        output: u8,
+        outputs: &[u8],
         action: &str,
         risk: &str,
         code: &str,
@@ -233,7 +247,7 @@ impl<'a> Review<'a> {
             live,
             ..
         } = self;
-        let fan = state.outputs[usize::from(output - 1)];
+        let shared = outputs.len() > 1;
         let model = Model::from_hardware(state.status.hardware).ok_or("unknown aquaero model")?;
         let firmware = state.status.firmware;
         let unit = trf(
@@ -241,28 +255,45 @@ impl<'a> Review<'a> {
             &[&model.name(), &serial, &firmware],
         );
         let mut text = format!("{unit}{}\n", firmware_note(&versions::AQUAERO, firmware));
-        let mode = if fan.mode == Mode::Pwm { "PWM" } else { "DC" };
-        let limits = trf(
-            "Fan {0} ({1}), power limits {2} to {3}",
-            &[&output, &mode, &power(fan.min_power), &power(fan.max_power)],
-        );
-        writeln!(text, "{limits}")?;
-        writeln!(text, "{}", live.readings(state.status, output))?;
+        for &output in outputs {
+            let fan = state.outputs[usize::from(output - 1)];
+            let mode = if fan.mode == Mode::Pwm { "PWM" } else { "DC" };
+            let limits = trf(
+                "Fan {0} ({1}), power limits {2} to {3}",
+                &[&output, &mode, &power(fan.min_power), &power(fan.max_power)],
+            );
+            writeln!(text, "{limits}")?;
+            if shared {
+                writeln!(text, "{}", Self::hold(fan.flags))?;
+            }
+            writeln!(text, "{}", live.readings(state.status, output))?;
+        }
         writeln!(text, "{action}")?;
         let check = tr(
             "The service checks every settings byte after writing. It sends no save command. Fan response and persistence after power loss are unknown.",
         );
         writeln!(text, "{risk}\n{check}")?;
         let Some(apply) = apply else {
-            // i18n: {0} is a review code. Keep --apply and --confirm-fan as written.
-            let hint = trf(
-                "Nothing written. To apply, repeat the command with --apply {0} --confirm-fan.",
-                &[&code],
-            );
+            let hint = if shared {
+                // i18n: {0} is a review code. Keep --apply and --confirm-fans as written.
+                trf(
+                    "Nothing written. To apply, repeat the command with --apply {0} --confirm-fans.",
+                    &[&code],
+                )
+            } else {
+                // i18n: {0} is a review code. Keep --apply and --confirm-fan as written.
+                trf(
+                    "Nothing written. To apply, repeat the command with --apply {0} --confirm-fan.",
+                    &[&code],
+                )
+            };
             print(&format!("{text}{hint}\n"))?;
             return Ok(false);
         };
         if apply != code {
+            if shared {
+                return Err("the aquaero preview code does not match. Review the change again without --apply and --confirm-fans".into());
+            }
             return Err("the aquaero preview code does not match. Review the change again without --apply and --confirm-fan".into());
         }
         print(&text)?;
@@ -282,12 +313,20 @@ impl<'a> Review<'a> {
     }
 }
 
-fn done(numbers: impl std::fmt::Display, can_undo: bool) -> CommandResult {
+fn done(numbers: impl std::fmt::Display, can_undo: bool, shared: bool) -> CommandResult {
     let done = trf(
         "All {0} settings bytes matched on read-back. No save sent.",
         &[&SETTINGS_REPORT_LEN],
     );
-    let hint = if can_undo {
+    let hint = if shared && can_undo {
+        // i18n: {0} is the shared preset number. Keep previous as written.
+        trf(
+            "Check every listed fan now. To review undo, repeat the command with {0} previous and no confirmation flags.",
+            &[&numbers],
+        )
+    } else if shared {
+        tr("Check every listed fan now. The service could not verify a previous value to restore.")
+    } else if can_undo {
         // i18n: {0} is the preset, PID or curve and point numbers. Keep previous as written.
         trf(
             "Check the fan now. To review undo, repeat the command with {0} previous and no confirmation flags.",
@@ -297,6 +336,69 @@ fn done(numbers: impl std::fmt::Display, can_undo: bool) -> CommandResult {
         tr("Check the fan now. The service could not verify a previous value to restore.")
     };
     print(&format!("{done}\n{hint}\n"))
+}
+
+fn preset_action(preset: u16, old: u16, hundredths: u16, undo: bool) -> String {
+    let values: &[&dyn std::fmt::Display] = &[&preset, &power(old), &power(hundredths)];
+    if undo {
+        trf("Restore preset {0}: {1} → {2}", values)
+    } else {
+        trf("Preset {0}: {1} → {2}", values)
+    }
+}
+
+pub(super) fn shared_preset(
+    serial: &str,
+    preset: u16,
+    value: &str,
+    apply: Option<&str>,
+    confirm_fans: bool,
+) -> CommandResult {
+    let undo = value == "previous";
+    let wanted = (!undo).then(|| parse_preset(value)).transpose()?;
+    let mut review = Review::read(serial, AQUAERO_SHARED_PRESET_SINCE)?;
+    let state = &review.state;
+    let outputs = state.shared_preset_outputs(preset)?;
+    let hundredths =
+        match wanted {
+            Some(value) => value,
+            None => state
+                .previous_shared_preset
+                .filter(|c| c.preset == preset && c.outputs == outputs)
+                .ok_or(
+                    "no previous value for this shared preset matches the current aquaero settings",
+                )?
+                .hundredths,
+        };
+    let change = SharedPresetChange {
+        outputs,
+        preset,
+        hundredths,
+    };
+    state.check_shared_preset_change(change)?;
+    let old = state.controllers.as_ref().ok_or(UNCONFIRMED)?.presets[usize::from(preset - 1)];
+    let code = review.code("aquaero shared-preset", change, undo)?;
+    let action = preset_action(preset, old, hundredths, undo);
+    let risk = tr(
+        "Untested on hardware. Changing this preset affects all listed fans at once. They can stop even above 0 %. Confirm that only these fans use the preset, no pump or other load, and the new value is safe for every fan.",
+    );
+    let fans: Vec<_> = outputs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &used)| used.then_some((i + 1) as u8))
+        .collect();
+    if !review.confirm(&fans, &action, &risk, &code, apply)? {
+        return Ok(());
+    }
+    let edit = SharedPresetEdit {
+        review: 1,
+        change,
+        fans_only: confirm_fans,
+    };
+    review.state.check_shared_preset(edit)?;
+    let inverse = review.state.apply_shared_preset(change)?;
+    let answer = review.write(Edit::SharedPreset(edit))?;
+    done(preset, answer.previous_shared_preset == Some(inverse), true)
 }
 
 pub(super) fn preset(
@@ -336,16 +438,11 @@ pub(super) fn preset(
         return Err(SettingsError::PresetAssignment.into());
     };
     let code = review.code("aquaero preset", change, undo)?;
-    let values: &[&dyn std::fmt::Display] = &[&preset, &power(old), &power(hundredths)];
-    let action = if undo {
-        trf("Restore preset {0}: {1} → {2}", values)
-    } else {
-        trf("Preset {0}: {1} → {2}", values)
-    };
+    let action = preset_action(preset, old, hundredths, undo);
     let risk = tr(
         "Untested on hardware. The fan can stop even above 0 %. Confirm this preset controls only this fan, no pump, and the new value is safe.",
     );
-    if !review.confirm(output, &action, &risk, &code, apply)? {
+    if !review.confirm(&[output], &action, &risk, &code, apply)? {
         return Ok(());
     }
     let edit = PresetEdit {
@@ -366,7 +463,7 @@ pub(super) fn preset(
         ..change
     };
     let answer = review.write(Edit::Preset(edit))?;
-    done(preset, answer.previous_preset == Some(inverse))
+    done(preset, answer.previous_preset == Some(inverse), false)
 }
 
 pub(super) fn target(
@@ -414,7 +511,13 @@ pub(super) fn target(
         "Untested on hardware. A higher target can slow or stop the fan. Confirm this PID controller drives only this fan, no pump or other load, and the target is safe.",
     );
     let code = review.code("aquaero target", change, undo)?;
-    if !review.confirm(output, &format!("{input}\n{action}"), &risk, &code, apply)? {
+    if !review.confirm(
+        &[output],
+        &format!("{input}\n{action}"),
+        &risk,
+        &code,
+        apply,
+    )? {
         return Ok(());
     }
     let edit = TargetEdit {
@@ -424,7 +527,7 @@ pub(super) fn target(
     };
     let inverse = review.state.apply_target(edit)?;
     let answer = review.write(Edit::Target(edit))?;
-    done(pid, answer.previous_target == Some(inverse))
+    done(pid, answer.previous_target == Some(inverse), false)
 }
 
 pub(super) fn point(
@@ -511,7 +614,7 @@ pub(super) fn point(
         ),
     };
     let code = review.code(operation, change, undo)?;
-    if !review.confirm(output, &action, &risk, &code, apply)? {
+    if !review.confirm(&[output], &action, &risk, &code, apply)? {
         return Ok(());
     }
     let edit = PointEdit {
@@ -527,5 +630,6 @@ pub(super) fn point(
     done(
         format!("{curve} {point}"),
         answer.previous_for(field) == Some(inverse),
+        false,
     )
 }

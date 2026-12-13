@@ -66,6 +66,24 @@ pub enum Command {
         #[arg(long, requires = "apply")]
         confirm_fan: bool,
     },
+    /// Review a shared preset used only by two to four local fans. Requires the Coldplate service
+    SharedPreset {
+        /// USB serial number from Device Details
+        #[arg(long, value_name = "NUMBER")]
+        serial: String,
+        /// Preset number from 1 to 32
+        #[arg(value_parser = clap::value_parser!(u16).range(1..=32))]
+        preset: u16,
+        /// Power from 0.01 to 100 %, or previous to undo the last change
+        #[arg(value_name = "PERCENT|previous")]
+        value: String,
+        /// Apply the reviewed change without sending a save command
+        #[arg(long, value_name = "CODE", requires = "confirm_fans")]
+        apply: Option<String>,
+        /// Confirm only the listed fans use this preset, no pump, and the power is safe for all of them
+        #[arg(long, requires = "apply")]
+        confirm_fans: bool,
+    },
     /// Review the target of a PID controller on one local temperature input
     /// and one local fan. Requires the Coldplate service
     Target {
@@ -176,6 +194,13 @@ pub fn run(command: Command) -> CommandResult {
             apply,
             confirm_fan,
         } => edits::preset(&serial, preset, &value, apply.as_deref(), confirm_fan),
+        Command::SharedPreset {
+            serial,
+            preset,
+            value,
+            apply,
+            confirm_fans,
+        } => edits::shared_preset(&serial, preset, &value, apply.as_deref(), confirm_fans),
         Command::Target {
             serial,
             pid,

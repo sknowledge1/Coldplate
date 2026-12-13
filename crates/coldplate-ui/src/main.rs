@@ -185,7 +185,7 @@ struct Cli {
         value_name = "STATE",
         requires = "demo",
         hide = true,
-        help = "With --demo: show why the aquaero's own readings are missing, for a look at the text"
+        help = "With --demo: show a shared aquaero preset or a problem reading the aquaero"
     )]
     demo_aquaero: Option<DemoAquaero>,
     #[arg(
@@ -239,19 +239,10 @@ impl DemoProblem {
 
 #[derive(Clone, Copy, ValueEnum)]
 enum DemoAquaero {
+    SharedPreset,
     OldFirmware,
     NoInterface,
     Silent,
-}
-
-impl DemoAquaero {
-    fn trouble(self) -> demo::AquaeroTrouble {
-        match self {
-            Self::OldFirmware => demo::AquaeroTrouble::OldFirmware,
-            Self::NoInterface => demo::AquaeroTrouble::NoInterface,
-            Self::Silent => demo::AquaeroTrouble::Silent,
-        }
-    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -283,7 +274,9 @@ enum StartPage {
     Fans,
     #[value(help = "Show the stored controllers on the aquaero selected by --other")]
     Controllers,
-    #[value(help = "Show stored presets on the aquaero selected by --other")]
+    #[value(
+        help = "Show stored presets on the aquaero selected by --other. Try --demo --demo-aquaero shared-preset for two fans"
+    )]
     Presets,
     #[value(help = "Show PID targets on the aquaero selected by --other")]
     Targets,
@@ -913,7 +906,7 @@ fn main() -> Result<(), slint::PlatformError> {
             seed,
             cli.demo_problem.map(DemoProblem::kind),
             demo::Controllers {
-                aquaero: cli.demo_aquaero.map(DemoAquaero::trouble),
+                aquaero: cli.demo_aquaero,
                 quadros: cli.demo_quadros.unwrap_or(1),
             },
         ));

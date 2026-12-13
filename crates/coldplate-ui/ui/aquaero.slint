@@ -163,6 +163,7 @@ component CurveChart inherits Rectangle {
 component ChangeReview inherits VerticalLayout {
     in property <OtherDevice> device;
     property <bool> preset: App.aquaero-setup.review-preset != 0;
+    property <bool> shared: App.aquaero-setup.review-fans.length > 0;
     property <bool> point: App.aquaero-setup.review-point != 0;
     property <bool> target: !root.point && App.aquaero-setup.review-source != "";
     property <bool> confirmed;
@@ -177,12 +178,21 @@ component ChangeReview inherits VerticalLayout {
     }
     if root.point: Label { text: App.aquaero-setup.review-neighbours; }
     if root.target || root.point: Label { text: App.aquaero-setup.review-source; }
-    if root.preset || root.target || root.point: Label {
+    if !root.shared && (root.preset || root.target || root.point): Label {
         property <[string]> settings: App.aquaero-setup.outputs[App.aquaero-setup.review-output - 1].values;
         text: @tr("Power limits · {0}    Hold minimum · {1}", self.settings[1], self.settings[3]);
     }
-    Label {
+    if !root.shared: Label {
         text: App.aquaero-feedback[App.aquaero-setup.review-output - 1];
+    }
+    for number in App.aquaero-setup.review-fans: VerticalLayout {
+        spacing: 3px;
+        Label {
+            property <AquaeroRow> fan: App.aquaero-setup.outputs[number - 1];
+            text: @tr("{0} · {1}    Power limits · {2}    Speed limits · {3}    Hold minimum · {4}", self.fan.name, self.fan.values[0], self.fan.values[1], self.fan.values[2], self.fan.values[3]);
+            font-weight: 600;
+        }
+        Label { text: App.aquaero-feedback[number - 1]; }
     }
     Label {
         text: App.demo ? (root.point ? @tr("Only the simulated curve point will change.") : root.target ? @tr("Only the simulated target will change.") : root.preset ? @tr("Only the simulated preset will change.") : @tr("Only the simulated fan mode will change.")) :
@@ -193,6 +203,7 @@ component ChangeReview inherits VerticalLayout {
         text: App.aquaero-setup.review-temperature ? @tr("Moving a point to a higher temperature can reduce cooling or stall a fan. Never use this for a pump, relay or shared curve.")
             : root.point ? @tr("Even above 0 %, a fan can stall. Check the wiring and every assignment. Never use this for a pump, relay or shared curve.")
             : root.target ? @tr("Raising the target can slow or stop the fan. Check the wiring and every assignment. Never use this for a pump, relay or shared controller.")
+            : root.shared ? @tr("Lowering this preset can slow or stall any of these fans. Check the wiring and every assignment. Never use this for a pump, relay or other load.")
             : root.preset ? @tr("Even above 0 %, a fan can stall. Check the wiring and fan specifications. Never use this for a pump or a shared preset.")
             : @tr("DC can stop a PWM fan or pump. Check the wiring and fan specifications. Avoid changes from other programs.");
     }
@@ -202,6 +213,7 @@ component ChangeReview inherits VerticalLayout {
             text: App.aquaero-setup.review-temperature ? @tr("This curve controls only this fan and the new temperature is safe for it")
                 : root.point ? @tr("This curve controls only this fan and the new output is safe for it")
                 : root.target ? @tr("This PID controls only this fan and the new target is safe for it")
+                : root.shared ? @tr("Only these fans use this preset, with no pump or other load. This power is safe for all of them")
                 : root.preset ? @tr("This preset controls only this fan and the new power is safe for it")
                 : @tr("I have checked that only a compatible fan is connected to this output");
             on: root.confirmed;
@@ -216,7 +228,7 @@ component ChangeReview inherits VerticalLayout {
             clicked => { App.review-aquaero(0); }
         }
         Button {
-            text: App.aquaero-setup.review-temperature ? @tr("Apply Temperature") : root.point ? @tr("Apply Point") : root.target ? @tr("Apply Target") : root.preset ? @tr("Apply Preset") : @tr("Apply Mode");
+            text: App.aquaero-setup.review-temperature ? @tr("Apply Temperature") : root.point ? @tr("Apply Point") : root.target ? @tr("Apply Target") : root.shared ? @tr("Apply Shared Preset") : root.preset ? @tr("Apply Preset") : @tr("Apply Mode");
             enabled: root.confirmed;
             clicked => { App.apply-aquaero(root.confirmed); }
         }
@@ -384,18 +396,23 @@ component StoredCurve inherits VerticalLayout {
 component ControllerEditor inherits VerticalLayout {
     in property <bool> target;
     in-out property <int> selected;
+    property <bool> shared: !root.target && App.aquaero-setup.shared-presets[root.selected];
+    property <int> read-query: App.aquaero-setup.read-query;
+    changed read-query => { root.draft = ""; }
     property <string> name: root.target ? @tr("PID controller") : @tr("Preset");
     property <int> undo: root.target ? App.aquaero-setup.undo-target : App.aquaero-setup.undo-preset;
     property <int> number: root.target ? App.aquaero-setup.target-numbers[root.selected] : App.aquaero-setup.preset-numbers[root.selected];
     property <string> unit: root.target ? (Units.fahrenheit ? "°F" : "°C") : "%";
     property <string> draft;
+    property <string> entry-problem;
+    changed draft => { root.entry-problem = ""; }
     spacing: 8px;
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
         Label { text: root.name; }
         Picker {
-            width: 220px;
+            width: root.target ? 220px : 320px;
             label: root.name;
             choices: root.target ? App.aquaero-setup.target-choices : App.aquaero-setup.preset-choices;
             choice: root.selected;
@@ -406,7 +423,7 @@ component ControllerEditor inherits VerticalLayout {
         }
         if root.undo > 0: Button {
             text: root.target ? @tr("Undo PID {} Target…", root.undo) : @tr("Undo Preset {}…", root.undo);
-            clicked => { App.review-aquaero-controller(0, ""); }
+            clicked => { root.entry-problem = App.review-aquaero-controller(0, ""); }
         }
     }
     HorizontalLayout {
@@ -417,7 +434,7 @@ component ControllerEditor inherits VerticalLayout {
             width: 85px;
             label: root.target ? @tr("New target ({})", root.unit) : @tr("New power (%)");
             value: root.draft;
-            scope: root.selected;
+            scope: root.read-query * 32 + root.selected;
             live: true;
             edited(value) => { root.draft = value; }
         }
@@ -425,14 +442,19 @@ component ControllerEditor inherits VerticalLayout {
         Button {
             text: @tr("Review Change…");
             enabled: root.number > 0 && root.draft != "";
-            clicked => { App.review-aquaero-controller(root.number, root.draft); }
+            clicked => { root.entry-problem = App.review-aquaero-controller(root.number, root.draft); }
         }
+    }
+    if root.entry-problem != "": Label {
+        text: root.entry-problem;
+        color: Theme.warning;
     }
     Label {
         color: Theme.text-dim;
         text: root.target ? (Units.fahrenheit
             ? @tr("Enter 33.8 to 176 °F. Coldplate rounds to the nearest 0.01 °C. Leave pump outputs alone.")
             : @tr("Enter 1 to 80 °C with up to two decimal places. Leave pump outputs alone."))
+            : root.shared ? @tr("Enter 0.01 to 100 %. This changes every fan listed for this preset. Leave pumps and other loads alone.")
             : @tr("Enter 0.01 to 100 %. Change only a preset that controls one local fan. Leave pump outputs alone.");
     }
 }
@@ -462,7 +484,7 @@ export component StoredControllers inherits VerticalLayout {
                 choices: [@tr("Curves"), @tr("PID controllers"), @tr("Two-point controllers"), @tr("Presets"), @tr("Software sensors"), @tr("aquabus fan slots")];
                 choice: root.group;
                 chosen(index) => {
-                    if App.aquaero-setup.review-output != 0 { App.review-aquaero(0); }
+                    if App.aquaero-setup.review-output != 0 || App.aquaero-setup.review-preset != 0 { App.review-aquaero(0); }
                     root.group = index;
                 }
             }
@@ -499,6 +521,8 @@ export component StoredControllers inherits VerticalLayout {
         }
         if root.editing && App.aquaero-setup.preset-choices.length > 0: VerticalLayout {
             property <int> selected;
+            property <int> read-query: App.aquaero-setup.read-query;
+            changed read-query => { self.selected = 0; }
             if App.aquaero-setup.review-preset == 0: ControllerEditor { selected <=> parent.selected; }
             if App.aquaero-setup.review-preset != 0: ChangeReview { device: root.device; }
         }

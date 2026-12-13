@@ -21,6 +21,8 @@ pub struct Snapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_preset: Option<PresetChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_shared_preset: Option<SharedPresetChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_target: Option<TargetChange>,
@@ -61,6 +63,22 @@ pub struct PresetEdit {
     pub review: u32,
     pub change: PresetChange,
     pub fan_only: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct SharedPresetChange {
+    pub outputs: [bool; OUTPUT_COUNT],
+    pub preset: u16,
+    pub hundredths: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct SharedPresetEdit {
+    pub review: u32,
+    pub change: SharedPresetChange,
+    pub fans_only: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -355,6 +373,7 @@ impl Snapshot {
             writable: false,
             previous: None,
             previous_preset: None,
+            previous_shared_preset: None,
             revision: None,
             previous_target: None,
             previous_point: None,
@@ -363,7 +382,7 @@ impl Snapshot {
         })
     }
 
-    fn single_fan(&self, expected: Control) -> Result<u8, String> {
+    fn local_fans(&self, expected: Control, shared: bool) -> Result<[bool; OUTPUT_COUNT], String> {
         check_status(self.status)?;
         if !self.writable {
             return Err(tr("Coldplate can only read these aquaero settings."));
@@ -373,7 +392,7 @@ impl Snapshot {
             .as_ref()
             .and_then(|bank| bank.aquabus)
             .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
-        let mut selected = None;
+        let mut selected = [false; OUTPUT_COUNT];
         for (index, control) in self
             .outputs
             .iter()
@@ -394,35 +413,56 @@ impl Snapshot {
                 (Control::Preset { number: a, .. }, Control::Preset { number: b, .. })
                     if a == b =>
                 {
-                    SettingsError::PresetAssignment
+                    if shared {
+                        SettingsError::SharedPresetAssignment
+                    } else {
+                        SettingsError::PresetAssignment
+                    }
                 }
                 _ => continue,
             };
-            if index >= OUTPUT_COUNT || selected.is_some() || control != expected {
+            if index >= OUTPUT_COUNT || (!shared && selected.contains(&true)) || control != expected
+            {
                 return Err(conflict.to_string());
             }
-            selected = Some(index);
+            selected[index] = true;
         }
-        let index = selected.ok_or_else(|| tr("No fan assigned"))?;
-        let fan = self.outputs[index];
-        if fan.mode == Mode::Speed
-            || self.outputs.iter().enumerate().any(|(i, o)| match o.mode {
-                Mode::Pwm => {
-                    Model::from_hardware(self.status.hardware).is_none_or(|m| !m.can_pwm(i))
-                }
-                Mode::Unknown(_) => true,
-                _ => false,
-            })
-        {
+        if !selected.contains(&true) {
+            return Err(tr("No fan assigned"));
+        }
+        if shared && selected.iter().filter(|&&used| used).count() < 2 {
+            return Err(SettingsError::SharedPresetAssignment.to_string());
+        }
+        if self.outputs.iter().enumerate().any(|(i, o)| match o.mode {
+            Mode::Speed => selected[i],
+            Mode::Pwm => Model::from_hardware(self.status.hardware).is_none_or(|m| !m.can_pwm(i)),
+            Mode::Unknown(_) => true,
+            _ => false,
+        }) {
             return Err(SettingsError::PresetMode.to_string());
         }
-        if fan.min_power >= fan.max_power || fan.max_power > 10_000 {
-            return Err(SettingsError::PresetLimits.to_string());
+        for (fan, used) in self.outputs.iter().zip(selected) {
+            if used && (fan.min_power >= fan.max_power || fan.max_power > 10_000) {
+                return Err(SettingsError::PresetLimits.to_string());
+            }
         }
-        Ok((index + 1) as u8)
+        if let Control::Preset { hundredths, .. } = expected
+            && !(1..=10_000).contains(&hundredths)
+        {
+            return Err(SettingsError::PresetValue.to_string());
+        }
+        Ok(selected)
     }
 
-    pub fn preset_output(&self, preset: u16) -> Result<u8, String> {
+    fn single_fan(&self, expected: Control) -> Result<u8, String> {
+        self.local_fans(expected, false)?
+            .iter()
+            .position(|&used| used)
+            .map(|i| (i + 1) as u8)
+            .ok_or_else(|| tr("No fan assigned"))
+    }
+
+    fn preset_control(&self, preset: u16) -> Result<Control, String> {
         let bank = self
             .controllers
             .as_ref()
@@ -433,14 +473,18 @@ impl Snapshot {
         else {
             return Err(tr("Choose an aquaero preset from 1 to 32."));
         };
-        let output = self.single_fan(Control::Preset {
+        Ok(Control::Preset {
             number: preset,
             hundredths: value,
-        })?;
-        if !(1..=10_000).contains(&value) {
-            return Err(SettingsError::PresetValue.to_string());
-        }
-        Ok(output)
+        })
+    }
+
+    pub fn preset_output(&self, preset: u16) -> Result<u8, String> {
+        self.single_fan(self.preset_control(preset)?)
+    }
+
+    pub fn shared_preset_outputs(&self, preset: u16) -> Result<[bool; OUTPUT_COUNT], String> {
+        self.local_fans(self.preset_control(preset)?, true)
     }
 
     pub fn target_output(&self, pid: u16) -> Result<u8, String> {
@@ -689,6 +733,55 @@ impl Snapshot {
             return Err(SettingsError::PresetUnchanged.to_string());
         }
         Ok(())
+    }
+
+    pub fn check_shared_preset(&self, edit: SharedPresetEdit) -> Result<(), String> {
+        if !edit.fans_only {
+            return Err(tr(
+                "Confirm that only the listed fans use this preset and the power is safe for all of them.",
+            ));
+        }
+        self.check_shared_preset_change(edit.change)
+    }
+
+    pub fn check_shared_preset_change(&self, change: SharedPresetChange) -> Result<(), String> {
+        let expected = self.preset_control(change.preset)?;
+        if self.local_fans(expected, true)? != change.outputs {
+            return Err(SettingsError::SharedPresetAssignment.to_string());
+        }
+        if !(1..=10_000).contains(&change.hundredths) {
+            return Err(SettingsError::PresetValue.to_string());
+        }
+        if matches!(expected, Control::Preset { hundredths, .. } if hundredths == change.hundredths)
+        {
+            return Err(SettingsError::PresetUnchanged.to_string());
+        }
+        Ok(())
+    }
+
+    pub fn apply_shared_preset(
+        &mut self,
+        change: SharedPresetChange,
+    ) -> Result<SharedPresetChange, String> {
+        self.check_shared_preset_change(change)?;
+        let bank = self
+            .controllers
+            .as_mut()
+            .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
+        let value = &mut bank.presets[usize::from(change.preset - 1)];
+        let old = std::mem::replace(value, change.hundredths);
+        for (fan, used) in self.outputs.iter_mut().zip(change.outputs) {
+            if used {
+                fan.control = Control::Preset {
+                    number: change.preset,
+                    hundredths: change.hundredths,
+                };
+            }
+        }
+        Ok(SharedPresetChange {
+            hundredths: old,
+            ..change
+        })
     }
 
     pub fn check_mode(&self, edit: ModeEdit) -> Result<(), String> {
@@ -1034,6 +1127,103 @@ mod tests {
         ] {
             assert!(parse_target(text, unit).is_err());
         }
+    }
+
+    #[test]
+    fn shared_preset_review_binds_all_and_only_the_affected_local_fans() {
+        let mut report = [0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[1..3].copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
+        for i in 0..12 {
+            let start = 0x21C + i * 20;
+            report[start..start + 2].fill(0xff);
+            if i == 1 || i == 3 {
+                report[start..start + 2].copy_from_slice(&0x005eu16.to_be_bytes());
+                report[start - 10..start - 8].copy_from_slice(&10000u16.to_be_bytes());
+            }
+        }
+        report[0x560..0x562].copy_from_slice(&5000u16.to_be_bytes());
+        let settings = Settings::from_report(&report).unwrap();
+        let status = AquaeroStatus {
+            structure: STRUCTURE_VERSION,
+            firmware: 2104,
+            hardware: 5600,
+        };
+        let mut state = Snapshot::read(status, &settings).unwrap();
+        let outputs = [false, true, false, true];
+        let change = SharedPresetChange {
+            outputs,
+            preset: 3,
+            hundredths: 6178,
+        };
+        let edit = SharedPresetEdit {
+            review: 1,
+            change,
+            fans_only: true,
+        };
+        assert!(state.check_shared_preset(edit).is_err());
+        state.writable = true;
+        assert_eq!(state.shared_preset_outputs(3), Ok(outputs));
+        assert!(state.preset_output(3).is_err());
+        assert!(
+            state
+                .check_shared_preset(SharedPresetEdit {
+                    fans_only: false,
+                    ..edit
+                })
+                .is_err()
+        );
+        let original = state.clone();
+        for mask in 0..16 {
+            let outputs = std::array::from_fn(|i| (mask & (1 << i)) != 0);
+            let proposed = SharedPresetChange { outputs, ..change };
+            assert_eq!(
+                state.check_shared_preset_change(proposed).is_ok(),
+                proposed == change
+            );
+        }
+        for (preset, hundredths) in [(0, 1), (33, 1), (3, 0), (3, 5000), (3, 10001)] {
+            assert!(
+                state
+                    .apply_shared_preset(SharedPresetChange {
+                        preset,
+                        hundredths,
+                        ..change
+                    })
+                    .is_err()
+            );
+            assert_eq!(state, original);
+        }
+        let undo = state.apply_shared_preset(change).unwrap();
+        let written = settings
+            .with_shared_preset(Model::Aquaero5, outputs, 3, 6178)
+            .unwrap();
+        let read_back = Snapshot::read(status, &written).unwrap();
+        assert_eq!(state.outputs, read_back.outputs);
+        assert_eq!(state.controllers, read_back.controllers);
+        assert_eq!(state.apply_shared_preset(undo).unwrap(), change);
+        assert_eq!(state, original);
+        for i in [1, 3] {
+            for mode in [Mode::Speed, Mode::Unknown(77)] {
+                let mut invalid = original.clone();
+                invalid.outputs[i].mode = mode;
+                assert!(invalid.check_shared_preset(edit).is_err());
+            }
+            let mut invalid = original.clone();
+            invalid.outputs[i].min_power = 10000;
+            assert!(invalid.check_shared_preset(edit).is_err());
+            let mut invalid = original.clone();
+            invalid.outputs[i].control = Control::Preset {
+                number: 3,
+                hundredths: 50,
+            };
+            assert!(invalid.check_shared_preset(edit).is_err());
+        }
+        let bank = state.controllers.as_mut().unwrap();
+        bank.aquabus.as_mut().unwrap()[7] = state.outputs[1].control;
+        assert!(state.check_shared_preset(edit).is_err());
+        state.controllers.as_mut().unwrap().aquabus = None;
+        assert!(state.check_shared_preset(edit).is_err());
     }
 
     #[test]

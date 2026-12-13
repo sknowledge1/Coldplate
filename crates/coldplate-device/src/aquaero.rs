@@ -310,6 +310,11 @@ pub enum FanChange {
         preset: u16,
         hundredths: u16,
     },
+    SharedPreset {
+        outputs: [bool; OUTPUT_COUNT],
+        preset: u16,
+        hundredths: u16,
+    },
     Target {
         index: usize,
         pid: u16,
@@ -413,6 +418,13 @@ fn change_fan(
             hundredths,
         } => before
             .with_fan_preset(model, index, preset, hundredths)
+            .map_err(|e| e.to_string())?,
+        FanChange::SharedPreset {
+            outputs,
+            preset,
+            hundredths,
+        } => before
+            .with_shared_preset(model, outputs, preset, hundredths)
             .map_err(|e| e.to_string())?,
         FanChange::Target {
             index,
@@ -738,7 +750,7 @@ mod tests {
 
     #[test]
     fn a_preset_sends_only_the_reviewed_word_once_and_checks_the_whole_reply() {
-        let (status, mut bytes, mut port) = reviewed(5600, 1);
+        let (status, bytes, mut port) = reviewed(5600, 1);
         let mut raw = bytes.as_report().to_vec();
         for i in 0..12 {
             raw[0x21C + 20 * i..0x21E + 20 * i].fill(0xff);
@@ -746,7 +758,7 @@ mod tests {
         raw[0x230..0x232].copy_from_slice(&0x005Eu16.to_be_bytes());
         raw[0x224..0x228].copy_from_slice(&[0, 0, 0x27, 0x10]);
         raw[0x560..0x562].copy_from_slice(&4000u16.to_be_bytes());
-        bytes = Settings::from_report(&raw).unwrap();
+        let before = Settings::from_report(&raw).unwrap();
         raw[0x560..0x562].copy_from_slice(&6150u16.to_be_bytes());
         let after = Settings::from_report(&raw).unwrap();
         let change = FanChange::Preset {
@@ -754,20 +766,46 @@ mod tests {
             preset: 3,
             hundredths: 6150,
         };
+        check_preset(status, &mut port, &before, &after, change);
+
+        raw[0x258..0x25A].copy_from_slice(&0x005Eu16.to_be_bytes());
+        raw[0x24C..0x250].copy_from_slice(&[0, 0, 0x27, 0x10]);
+        let after = Settings::from_report(&raw).unwrap();
+        raw[0x560..0x562].copy_from_slice(&4000u16.to_be_bytes());
+        let before = Settings::from_report(&raw).unwrap();
+        let shared = |hundredths| FanChange::SharedPreset {
+            outputs: [false, true, false, true],
+            preset: 3,
+            hundredths,
+        };
+        for hardware in [5600, 6000] {
+            let status = readings(hardware).status;
+            check_preset(status, &mut port, &before, &after, shared(6150));
+            check_preset(status, &mut port, &after, &before, shared(4000));
+        }
+    }
+
+    fn check_preset(
+        status: Status,
+        port: &mut StandIn,
+        before: &Settings,
+        after: &Settings,
+        change: FanChange,
+    ) {
         for fault in [None, Some(0), Some(1), Some(2)] {
             port.statuses = [readings(status.hardware); 2].into();
-            port.reads = [bytes.clone(), bytes.clone(), after.clone()].into();
+            port.reads = [before.clone(), before.clone(), after.clone()].into();
             port.writes.clear();
             if let Some(n) = fault {
                 alter(&mut port.reads[n], 3);
             }
             let result = change_fan(
-                &mut port,
+                port,
                 status,
-                &bytes,
+                before,
                 change,
                 |target| {
-                    assert_eq!(target, &after);
+                    assert_eq!(target, after);
                     Ok(())
                 },
                 |_| Ok(()),

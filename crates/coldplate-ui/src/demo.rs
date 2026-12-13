@@ -21,7 +21,8 @@ use coldplate_engine::server::host_sensor_infos;
 use coldplate_engine::session::{Port, Session};
 use coldplate_engine::web::{Asking, Web};
 use coldplate_ipc::aquaero::{
-    ModeChange, PointChange, PointField, PresetChange, Snapshot as AquaeroSettings, TargetChange,
+    ModeChange, PointChange, PointField, PresetChange, SharedPresetChange, SharedPresetEdit,
+    Snapshot as AquaeroSettings, TargetChange,
 };
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
@@ -40,6 +41,7 @@ use coldplate_proto::octo::{
     SoftwareSensorValue, Status, StripStatus, Temperature, TemperatureSensor, strip_of,
 };
 
+use crate::DemoAquaero;
 use crate::client::{Backend, Deliver, Incoming};
 use crate::firmware::{Firmware, SoftwareSensors};
 
@@ -54,15 +56,8 @@ pub struct Demo {
 }
 
 #[derive(Clone, Copy)]
-pub enum AquaeroTrouble {
-    OldFirmware,
-    NoInterface,
-    Silent,
-}
-
-#[derive(Clone, Copy)]
 pub struct Controllers {
-    pub aquaero: Option<AquaeroTrouble>,
+    pub aquaero: Option<DemoAquaero>,
     pub quadros: u8,
 }
 
@@ -433,6 +428,7 @@ pub struct Device {
     aquaero_setup: AquaeroSettings,
     aquaero_mode: Option<(AquaeroSettings, ModeChange)>,
     aquaero_preset: Option<(AquaeroSettings, PresetChange)>,
+    aquaero_shared_preset: Option<(AquaeroSettings, SharedPresetChange)>,
     aquaero_target: Option<(AquaeroSettings, TargetChange)>,
     aquaero_point: Option<(AquaeroSettings, (PointField, PointChange))>,
     aquaero_temperatures: [Option<i16>; 8],
@@ -503,7 +499,7 @@ fn aquaero_readings(drift: f32, noise: &mut Noise) -> Readings {
     readings
 }
 
-fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
+fn aquaero_settings(shared_preset: bool) -> coldplate_ipc::aquaero::Snapshot {
     use coldplate_ipc::aquaero::{
         Control, Controllers, Curve, Mode, Output, Point, Snapshot, Software, Target,
     };
@@ -578,6 +574,10 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
             timeout: 300,
         }; 8],
     };
+    let preset = Control::Preset {
+        number: 13,
+        hundredths: controllers.presets[12],
+    };
     Snapshot {
         status: AQUAERO_STATUS.into(),
         outputs: [
@@ -585,10 +585,14 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
                 mode: Mode::Power,
                 flags: FLAG_HOLD_MINIMUM_POWER | FLAG_START_BOOST,
                 min_power: 2000,
-                control: Control::Curve {
-                    number: 4,
-                    source: controllers.curves[3].source,
-                    start: controllers.curves[3].start,
+                control: if shared_preset {
+                    preset
+                } else {
+                    Control::Curve {
+                        number: 4,
+                        source: controllers.curves[3].source,
+                        start: controllers.curves[3].start,
+                    }
                 },
                 ..pair
             },
@@ -606,10 +610,7 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
             },
             pair,
             Output {
-                control: Control::Preset {
-                    number: 13,
-                    hundredths: controllers.presets[12],
-                },
+                control: preset,
                 ..pair
             },
         ],
@@ -617,6 +618,7 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
         writable: true,
         previous: None,
         previous_preset: None,
+        previous_shared_preset: None,
         previous_target: None,
         previous_point: None,
         previous_point_temperature: None,
@@ -629,13 +631,13 @@ fn aquaero_layout() -> Vec<Slot> {
     aquaero::present(&aquaero_readings(0.0, &mut Noise(1)))
 }
 
-fn aquaero_state(on: bool, trouble: Option<AquaeroTrouble>) -> State {
+fn aquaero_state(on: bool, demo: Option<DemoAquaero>) -> State {
     if !on {
         return State::Off;
     }
-    match trouble {
-        None => State::Reading,
-        Some(AquaeroTrouble::OldFirmware) => {
+    match demo {
+        None | Some(DemoAquaero::SharedPreset) => State::Reading,
+        Some(DemoAquaero::OldFirmware) => {
             let mut report = aquaero_readings(0.0, &mut Noise(1)).to_report(1036, 6000);
             report.truncate(709);
             report[0x05..0x07].copy_from_slice(&1013u16.to_be_bytes());
@@ -644,8 +646,8 @@ fn aquaero_state(on: bool, trouble: Option<AquaeroTrouble>) -> State {
                 Err(error) => State::Failed(error.to_string()),
             }
         }
-        Some(AquaeroTrouble::NoInterface) => State::NoInterface,
-        Some(AquaeroTrouble::Silent) => State::Silent,
+        Some(DemoAquaero::NoInterface) => State::NoInterface,
+        Some(DemoAquaero::Silent) => State::Silent,
     }
 }
 
@@ -1639,9 +1641,13 @@ impl Device {
             speed_slots,
             aquaero_noise: Noise(0x5A17_C0DE),
             aquaero_drift: 0.0,
-            aquaero_setup: aquaero_settings(),
+            aquaero_setup: aquaero_settings(matches!(
+                controllers.aquaero,
+                Some(DemoAquaero::SharedPreset)
+            )),
             aquaero_mode: None,
             aquaero_preset: None,
+            aquaero_shared_preset: None,
             aquaero_target: None,
             aquaero_point: None,
             aquaero_temperatures: [None; 8],
@@ -1752,6 +1758,10 @@ impl Device {
             .aquaero_preset
             .as_ref()
             .and_then(|(after, undo)| (after == &self.aquaero_setup).then_some(*undo));
+        snapshot.previous_shared_preset = self
+            .aquaero_shared_preset
+            .as_ref()
+            .and_then(|(after, undo)| (after == &self.aquaero_setup).then_some(*undo));
         snapshot.previous_target = self
             .aquaero_target
             .as_ref()
@@ -1845,6 +1855,22 @@ impl Device {
             hundredths: *value,
         };
         self.aquaero_preset = Some((settings.clone(), undo));
+        self.aquaero_shared_preset = None;
+        Ok(self.aquaero_snapshot())
+    }
+
+    fn change_aquaero_shared_preset(
+        &mut self,
+        edit: SharedPresetEdit,
+    ) -> Result<AquaeroSettings, String> {
+        if self.aquaero_read != Some(edit.review) {
+            return Err(tr("Read the aquaero settings again."));
+        }
+        let settings = &mut self.aquaero_setup;
+        settings.check_shared_preset(edit)?;
+        let undo = settings.apply_shared_preset(edit.change)?;
+        self.aquaero_shared_preset = Some((settings.clone(), undo));
+        self.aquaero_preset = None;
         Ok(self.aquaero_snapshot())
     }
 
@@ -1864,6 +1890,9 @@ impl Device {
         }
         | Request::SetAquaeroPreset {
             ref serial, query, ..
+        }
+        | Request::SetAquaeroSharedPreset {
+            ref serial, query, ..
         } = request
         {
             let serial = serial.clone();
@@ -1875,6 +1904,8 @@ impl Device {
                 self.change_aquaero_mode(edit)
             } else if let Request::SetAquaeroPreset { edit, .. } = request {
                 self.change_aquaero_preset(edit)
+            } else if let Request::SetAquaeroSharedPreset { edit, .. } = request {
+                self.change_aquaero_shared_preset(edit)
             } else if let Request::SetAquaeroTarget { edit, .. } = request {
                 self.change_aquaero_target(edit)
             } else if let Request::SetAquaeroPoint { edit, .. } = request {
@@ -2210,8 +2241,12 @@ impl Device {
         for (fan, output) in made_up.fans.iter_mut().zip(self.aquaero_setup.outputs) {
             use coldplate_ipc::aquaero::Control;
             if let Some(fan) = fan {
+                let scaled = |demand: i32| {
+                    let span = i32::from(output.max_power - output.min_power);
+                    output.min_power + (demand * span / 10_000) as u16
+                };
                 let demand = match output.control {
-                    Control::Preset { hundredths, .. } => hundredths,
+                    Control::Preset { hundredths, .. } => scaled(i32::from(hundredths)),
                     Control::Curve { number, source, .. } => {
                         let Some(Some(input)) = made_up.temperatures.get(usize::from(source))
                         else {
@@ -2237,8 +2272,7 @@ impl Device {
                         let Some(demand) = demand else {
                             continue;
                         };
-                        let span = i32::from(output.max_power - output.min_power);
-                        output.min_power + (demand * span / 10_000) as u16
+                        scaled(demand)
                     }
                     Control::Pid {
                         source,
