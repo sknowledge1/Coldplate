@@ -3618,6 +3618,15 @@ msgstr ""
 msgid "Exit Safe Mode"
 msgstr ""
 
+#: crates/coldplate-engine/src/readings.rs
+msgid "Expansion sensor {0}"
+msgstr ""
+
+#. printed by coldplatectl aquaero status; {0} is a sensor number from 9 to 16, {1} a temperature such as 28.81
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Expansion temperature sensor {0}: {1} °C"
+msgstr ""
+
 #. what a file written for other programs is called while it has no name
 #: crates/coldplate-ipc/src/lib.rs
 msgctxt "name"
@@ -3856,6 +3865,10 @@ msgstr ""
 #. a value of the hardware monitor: a fan's speed; {0} is its number
 #: crates/coldplate-engine/src/host.rs
 msgid "Fan #{0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Fan Amplifiers"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -4148,6 +4161,7 @@ msgid "Finish"
 msgstr ""
 
 #. label of the LEAKSHIELD's firmware version
+#: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/system-page.slint
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Firmware"
@@ -4208,6 +4222,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/src/demo.rs
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/leakshield.slint
@@ -4632,6 +4647,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Hardware Monitoring"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Hardware version"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -8277,6 +8296,10 @@ msgstr ""
 msgid "Report 0x06 was refused too"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Report structure"
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Reported"
 msgstr ""
@@ -9303,6 +9326,7 @@ msgstr ""
 msgid "Snowfall"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -9894,6 +9918,10 @@ msgstr ""
 msgid "Temperature 4"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Temperature Inputs"
+msgstr ""
+
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Temperature Offsets"
@@ -10358,6 +10386,10 @@ msgstr ""
 #. coldplatectl quadro restore, before the list of changes; aquabus is the name of a connection between devices; {0} is the device's address, {1} the file's. --file-address stays as it is
 #: crates/coldplatectl/src/quadro.rs
 msgid "The aquabus address stays {0}; the file holds {1}. To write the file's, add --file-address."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "The aquaero can show a fallback temperature when a software sensor stops updating. It calculates virtual sensors from other readings. An aquabus slot does not identify the connected device."
 msgstr ""
 
 #. a line of the event log; {0} says what went wrong
@@ -12717,9 +12749,18 @@ msgstr ""
 msgid "Virtual sensor files of the Windows software"
 msgstr ""
 
+#. a temperature the aquaero calculates from its other sensors
+#: crates/coldplate-engine/src/readings.rs
+msgid "Virtual sensor {0}"
+msgstr ""
+
 #. printed by coldplatectl aquaero status; a virtual sensor is a value the aquaero calculates from other sensors; {0} is its number, {1} a temperature such as 43.80
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Virtual sensor {0}: {1} °C"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Virtual sensors stay in °C because the aquaero does not say whether a value is a temperature or a temperature difference."
 msgstr ""
 
 #. a value of a fan
@@ -13202,6 +13243,10 @@ msgstr ""
 #. a field for any stretch of time, typed with units: d days, h hours, m minutes, s seconds
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "any, such as 2d 4h"
+msgstr ""
+
+#: crates/coldplate-engine/src/readings.rs
+msgid "aquabus sensor {0}"
 msgstr ""
 
 #. printed by coldplatectl; {0} is a device file such as /dev/hidraw3
@@ -13954,6 +13999,10 @@ msgid_plural "the device did not take the settings as sent: {n} bytes read back 
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "the first aquaero needs a unique serial number and a single status interface"
+msgstr ""
+
 #. why a file could not be written, said after a sentence that ends in a colon
 #: crates/coldplate-ui/src/icon.rs
 msgid "the home folder is not known"
@@ -14001,6 +14050,10 @@ msgstr ""
 #. why the screen cannot be captured; {0} and {1} are its width and height in pixels
 #: crates/coldplate-engine/src/capture.rs
 msgid "the screen is too large: {0} × {1} pixels"
+msgstr ""
+
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "the selected aquaero changed while its status interface was opening"
 msgstr ""
 
 #. what went wrong with publishing an MQTT message

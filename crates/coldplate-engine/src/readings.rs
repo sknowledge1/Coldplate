@@ -132,6 +132,8 @@ impl FanPart {
 pub enum Slot {
     Temperature(usize),
     Software(usize),
+    Virtual(usize),
+    Aquabus(usize),
     Amplifier(usize),
     Flow(usize),
     Fan(usize, FanPart),
@@ -149,6 +151,8 @@ impl Slot {
             Self::Profile => "profile".into(),
             Self::Temperature(index) => format!("temp{}", index + 1),
             Self::Software(index) => format!("soft{}", index + 1),
+            Self::Virtual(index) => format!("virtual{}", index + 1),
+            Self::Aquabus(index) => format!("aquabus{}", index + 1),
             Self::Amplifier(index) => format!("amplifier{}", index + 1),
             Self::Flow(index) => format!("flow{}", index + 1),
             Self::Fan(index, part) => format!("fan{}/{}", index + 1, part.key()),
@@ -161,9 +165,13 @@ impl Slot {
             Self::Supply => tr("12 V supply"),
             Self::Firmware => tr("Firmware version"),
             Self::Profile => tr("Active profile"),
+            Self::Temperature(index) if index >= 8 => trf("Expansion sensor {0}", &[&(index + 1)]),
             // i18n: a value a controller measures; {0} is the number of its temperature input
             Self::Temperature(index) => trf("Temperature input {0}", &[&(index + 1)]),
             Self::Software(index) => trf("Software sensor {0}", &[&(index + 1)]),
+            // i18n: a temperature the aquaero calculates from its other sensors
+            Self::Virtual(index) => trf("Virtual sensor {0}", &[&(index + 1)]),
+            Self::Aquabus(index) => trf("aquabus sensor {0}", &[&(index + 1)]),
             // i18n: a value a controller measures; {0} is the number of its fan amplifier
             Self::Amplifier(index) => trf("Fan amplifier temperature {0}", &[&(index + 1)]),
             // i18n: a value a controller measures; {0} is the number of its flow slot
@@ -186,7 +194,11 @@ impl Slot {
         match self {
             Self::Supply => Unit::Volt,
             Self::Firmware | Self::Profile => Unit::Number,
-            Self::Temperature(_) | Self::Software(_) | Self::Amplifier(_) => Unit::Celsius,
+            Self::Temperature(_)
+            | Self::Software(_)
+            | Self::Virtual(_)
+            | Self::Aquabus(_)
+            | Self::Amplifier(_) => Unit::Celsius,
             Self::Flow(_) => Unit::LitrePerHour,
             Self::Fan(_, FanPart::Speed) => Unit::Rpm,
             Self::Fan(_, FanPart::Output) | Self::Controller(_) => Unit::Percent,

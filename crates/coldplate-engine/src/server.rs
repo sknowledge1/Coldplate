@@ -1598,6 +1598,9 @@ impl Service {
         if self.quadros.look(&nodes, monitor.quadro) || shields_changed || pumps_changed {
             self.tell_hardware();
         }
+        if self.aquaero.look(&nodes, monitor.aquaero) {
+            self.list_aquaero();
+        }
         self.aquaero_shown = self.aquaero.key(monitor.aquaero);
         let devices = devices
             .into_iter()
@@ -1617,7 +1620,7 @@ impl Service {
                 }
                 let reading = match found.product_id {
                     coldplate_proto::aquaero::USB_PRODUCT_ID => {
-                        self.aquaero.state(&found.serial, monitor.aquaero).text()
+                        self.aquaero_shown.state(&nodes, &found.serial).text()
                     }
                     coldplate_proto::quadro::USB_PRODUCT_ID => {
                         self.quadros.problem(&found.serial, monitor.quadro)
@@ -1625,6 +1628,11 @@ impl Service {
                     _ => String::new(),
                 };
                 SeenDevice {
+                    aquaero: if found.product_id == coldplate_proto::aquaero::USB_PRODUCT_ID {
+                        self.aquaero_shown.status(&found.serial)
+                    } else {
+                        None
+                    },
                     leak_feed: if found.product_id == coldplate_proto::leakshield::USB_PRODUCT_ID {
                         self.shields.feed(&found.serial)
                     } else {
@@ -1654,12 +1662,6 @@ impl Service {
             .collect();
         let events = self.session.set_seen(devices);
         self.hub.broadcast(&events);
-    }
-
-    fn follow_aquaero(&mut self) -> bool {
-        let wanted = self.session.monitor().aquaero
-            && self.session.sees(coldplate_proto::aquaero::USB_PRODUCT_ID);
-        self.aquaero.look(wanted)
     }
 
     fn handle(&mut self, command: Command) {
@@ -1989,9 +1991,6 @@ impl Service {
             self.next_look = now + LOOK_INTERVAL;
             self.tell_seen();
             self.note_aquaero();
-            if self.follow_aquaero() {
-                self.list_aquaero();
-            }
             let layout = crate::host::hwmon_layout(Path::new(HWMON_ROOT));
             if layout != self.hwmon_layout {
                 self.hwmon_layout = layout;
@@ -2003,7 +2002,6 @@ impl Service {
         let work_begins = !std::mem::replace(&mut self.work_begun, true);
         if changed || work_begins {
             self.follow_audio();
-            self.follow_aquaero();
             self.rediscover_due = false;
             self.rediscover(!work_begins);
         } else if std::mem::take(&mut self.rediscover_due) {

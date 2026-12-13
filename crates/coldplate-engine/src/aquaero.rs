@@ -1,15 +1,14 @@
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use coldplate_device::aquaero::{AquaeroListener, Error};
+use coldplate_device::aquaero::{AquaeroListener, Error, interface_number};
 use coldplate_device::hidraw;
 use coldplate_ipc::HostSensorInfo;
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::aquaero::Readings;
+use coldplate_proto::aquaero::{Readings, Status, USB_INTERFACE, USB_PRODUCT_ID};
 
 use crate::readings::Source;
 pub use crate::readings::{FanPart, Slot};
@@ -31,26 +30,24 @@ pub fn info(slot: Slot) -> HostSensorInfo {
 }
 
 pub fn present(readings: &Readings) -> Vec<Slot> {
-    let filled = |values: &[bool], slot: fn(usize) -> Slot| {
+    fn filled<T>(values: &[Option<T>], slot: fn(usize) -> Slot) -> impl Iterator<Item = Slot> {
         values
             .iter()
             .enumerate()
-            .filter(|(_, filled)| **filled)
-            .map(|(index, _)| slot(index))
-            .collect::<Vec<_>>()
-    };
-    let mut slots = filled(
-        &readings.temperatures.map(|value| value.is_some()),
-        Slot::Temperature,
-    );
-    slots.extend(filled(
-        &readings.amplifiers.map(|value| value.is_some()),
-        Slot::Amplifier,
-    ));
-    slots.extend(filled(
-        &readings.flows.map(|value| value.is_some()),
-        Slot::Flow,
-    ));
+            .filter_map(move |(index, value)| value.as_ref().map(|_| slot(index)))
+    }
+    let mut slots: Vec<_> = readings
+        .temperatures
+        .iter()
+        .chain(&readings.expansion_temperatures)
+        .enumerate()
+        .filter_map(|(index, value)| value.map(|_| Slot::Temperature(index)))
+        .collect();
+    slots.extend(filled(&readings.software_sensors, Slot::Software));
+    slots.extend(filled(&readings.virtual_sensors, Slot::Virtual));
+    slots.extend(filled(&readings.aquabus_sensors, Slot::Aquabus));
+    slots.extend(filled(&readings.amplifiers, Slot::Amplifier));
+    slots.extend(filled(&readings.flows, Slot::Flow));
     for (index, fan) in readings.fans.iter().enumerate() {
         if fan.is_some() {
             slots.extend(FanPart::ALL.map(|part| Slot::Fan(index, part)));
@@ -62,7 +59,15 @@ pub fn present(readings: &Readings) -> Vec<Slot> {
 pub fn hundredths(readings: &Readings, slot: Slot) -> Option<i64> {
     let fan = |index: usize| readings.fans.get(index).copied().flatten();
     match slot {
-        Slot::Temperature(index) => readings.temperatures.get(index)?.map(i64::from),
+        Slot::Temperature(index) => readings
+            .temperatures
+            .iter()
+            .chain(&readings.expansion_temperatures)
+            .nth(index)?
+            .map(i64::from),
+        Slot::Software(index) => readings.software_sensors.get(index)?.map(i64::from),
+        Slot::Virtual(index) => readings.virtual_sensors.get(index)?.map(i64::from),
+        Slot::Aquabus(index) => readings.aquabus_sensors.get(index)?.map(i64::from),
         Slot::Amplifier(index) => readings.amplifiers.get(index)?.map(i64::from),
         Slot::Flow(index) => readings
             .flows
@@ -78,9 +83,7 @@ pub fn hundredths(readings: &Readings, slot: Slot) -> Option<i64> {
                 fan.power_centiwatts,
             ))
         }
-        Slot::Supply | Slot::Firmware | Slot::Profile | Slot::Software(_) | Slot::Controller(_) => {
-            None
-        }
+        Slot::Supply | Slot::Firmware | Slot::Profile | Slot::Controller(_) => None,
     }
 }
 
@@ -110,6 +113,7 @@ pub enum State {
     Reading,
     Waiting,
     NoInterface,
+    Ambiguous,
     Failed(String),
     Silent,
     Elsewhere,
@@ -126,6 +130,9 @@ impl State {
             // i18n: aquaero's own sensors and fans:"
             Self::NoInterface => problem_line(&tr(
                 "the aquaero is connected, but its USB interface 2, which carries its status report, has no hidraw node",
+            )),
+            Self::Ambiguous => problem_line(&tr(
+                "the first aquaero needs a unique serial number and a single status interface",
             )),
             Self::Failed(problem) => problem_line(problem),
             // i18n: why the aquaero's own sensors cannot be read, after "Coldplate cannot read the
@@ -159,14 +166,14 @@ struct Listener {
 }
 
 impl Listener {
-    fn start(node: PathBuf, latest: Latest, problem: Problem) -> Self {
+    fn start(found: hidraw::Found, latest: Latest, problem: Problem) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let thread = {
             let stop = Arc::clone(&stop);
             let problem = Arc::clone(&problem);
             thread::Builder::new()
                 .name("aquaero".to_string())
-                .spawn(move || listen(&node, &stop, &latest, &problem))
+                .spawn(move || listen(&found, &stop, &latest, &problem))
         };
         let thread = match thread {
             Ok(thread) => Some(thread),
@@ -189,8 +196,14 @@ impl Drop for Listener {
     }
 }
 
-fn listen(node: &Path, stop: &AtomicBool, latest: &Latest, problem: &Problem) {
-    let say = |what: String| *lock(problem) = Some(what);
+fn listen(found: &hidraw::Found, stop: &AtomicBool, latest: &Latest, problem: &Problem) {
+    let Some(node) = found.node.as_ref() else {
+        return;
+    };
+    let say = |what: String| {
+        *lock(latest) = None;
+        *lock(problem) = Some(what);
+    };
     let mut device = match AquaeroListener::open(node) {
         Ok(device) => device,
         Err(error) => {
@@ -202,6 +215,14 @@ fn listen(node: &Path, stop: &AtomicBool, latest: &Latest, problem: &Problem) {
             return;
         }
     };
+    if !hidraw::nodes(coldplate_proto::aquaero::USB_VENDOR_ID)
+        .is_ok_and(|nodes| selected(&nodes) == Ok(found))
+    {
+        say(tr(
+            "the selected aquaero changed while its status interface was opening",
+        ));
+        return;
+    }
     while !stop.load(Ordering::Relaxed) {
         match device.read_status_report(READ_WAIT) {
             Ok(report) => match Readings::from_report(&report) {
@@ -223,8 +244,7 @@ fn listen(node: &Path, stop: &AtomicBool, latest: &Latest, problem: &Problem) {
 }
 
 struct Followed {
-    serial: String,
-    node: PathBuf,
+    found: hidraw::Found,
     latest: Latest,
     problem: Problem,
     seen: BTreeSet<Slot>,
@@ -237,10 +257,9 @@ struct Followed {
 }
 
 impl Followed {
-    fn new(node: PathBuf, serial: String) -> Self {
+    fn new(found: hidraw::Found) -> Self {
         Self {
-            serial,
-            node,
+            found,
             latest: Arc::default(),
             problem: Arc::default(),
             seen: BTreeSet::new(),
@@ -258,8 +277,7 @@ impl Followed {
 pub struct Shown {
     serial: Option<String>,
     state: State,
-    reached: BTreeSet<String>,
-    missing: bool,
+    status: Option<Status>,
 }
 
 impl Default for Shown {
@@ -267,8 +285,7 @@ impl Default for Shown {
         Self {
             serial: None,
             state: State::Waiting,
-            reached: BTreeSet::new(),
-            missing: false,
+            status: None,
         }
     }
 }
@@ -276,53 +293,74 @@ impl Default for Shown {
 #[derive(Default)]
 pub struct Watch {
     followed: Option<Followed>,
-    reached: BTreeSet<String>,
     said: Option<String>,
-    missing: bool,
+    missing: Option<State>,
+}
+
+fn reachable(found: &hidraw::Found) -> bool {
+    found.product_id == USB_PRODUCT_ID
+        && interface_number(&found.usb_interface) == Some(USB_INTERFACE)
+        && found.node.is_some()
+}
+
+fn selected(nodes: &[hidraw::Found]) -> Result<&hidraw::Found, State> {
+    let first = nodes
+        .iter()
+        .filter(|f| reachable(f))
+        .min_by_key(|f| &f.serial)
+        .ok_or(State::NoInterface)?;
+    if first.serial.is_empty()
+        || nodes.iter().any(|other| {
+            other.product_id == USB_PRODUCT_ID
+                && other.serial == first.serial
+                && (other.usb_device() != first.usb_device()
+                    || (other.hid != first.hid && reachable(other)))
+        })
+    {
+        return Err(State::Ambiguous);
+    }
+    Ok(first)
+}
+
+impl Shown {
+    pub(crate) fn status(&self, serial: &str) -> Option<coldplate_ipc::AquaeroStatus> {
+        self.status
+            .filter(|_| self.serial.as_deref() == Some(serial))
+            .map(Into::into)
+    }
+
+    pub(crate) fn state(&self, nodes: &[hidraw::Found], serial: &str) -> State {
+        if self.serial.as_deref().is_none_or(|s| s == serial) {
+            self.state.clone()
+        } else if nodes.iter().any(|f| f.serial == serial && reachable(f)) {
+            State::Elsewhere
+        } else {
+            State::NoInterface
+        }
+    }
 }
 
 impl Watch {
-    pub fn look(&mut self, wanted: bool) -> bool {
-        let reached = if wanted {
-            AquaeroListener::find().unwrap_or_default()
-        } else {
-            Vec::new()
-        };
-        let found = reached
-            .iter()
-            .min()
-            .map(|(serial, node)| (node.clone(), serial.clone()));
-        self.reached = reached.into_iter().map(|(serial, _)| serial).collect();
-        self.missing = wanted && found.is_none();
-        let listed = self
-            .followed
-            .as_ref()
-            .is_some_and(|followed| !followed.seen.is_empty());
-        if let (Some((node, serial)), Some(followed)) = (&found, &mut self.followed)
-            && followed.serial == *serial
-        {
-            if followed.node != *node {
-                followed.node.clone_from(node);
-                followed.listener = None;
-                followed.failures = 0;
-                followed.retry = Instant::now();
-            }
+    pub fn look(&mut self, nodes: &[hidraw::Found], on: bool) -> bool {
+        let wanted = on && nodes.iter().any(|f| f.product_id == USB_PRODUCT_ID);
+        let choice = wanted.then(|| selected(nodes)).transpose();
+        self.missing = choice.as_ref().err().cloned();
+        if !wanted {
+            self.said = None;
+        }
+        let first = choice.ok().flatten();
+        if first == self.followed.as_ref().map(|f| &f.found) {
             return false;
         }
-        if found.is_none() && self.followed.is_none() {
-            return false;
-        }
-        self.followed = found.map(|(node, serial)| Followed::new(node, serial));
+        let listed = self.followed.as_ref().is_some_and(|f| !f.seen.is_empty());
+        self.followed = first.cloned().map(Followed::new);
         self.said = None;
         listed
     }
 
     pub fn check(&mut self, now: Instant) -> (bool, Option<String>) {
         let Some(followed) = &mut self.followed else {
-            let problem = news(
-                &mut self.said,
-                self.missing.then(|| State::NoInterface.text()),
-            );
+            let problem = news(&mut self.said, self.missing.as_ref().map(State::text));
             return (false, problem);
         };
         let taken = lock(&followed.problem).take();
@@ -338,7 +376,7 @@ impl Watch {
         }
         if followed.listener.is_none() && now >= followed.retry {
             followed.listener = Some(Listener::start(
-                followed.node.clone(),
+                followed.found.clone(),
                 Arc::clone(&followed.latest),
                 Arc::clone(&followed.problem),
             ));
@@ -358,49 +396,40 @@ impl Watch {
         (grown, problem.map(|problem| State::Failed(problem).text()))
     }
 
-    pub fn state(&self, serial: &str, on: bool) -> State {
+    pub fn key(&self, on: bool) -> Shown {
         if !on {
-            return State::Off;
+            return Shown {
+                state: State::Off,
+                ..Shown::default()
+            };
         }
         let Some(followed) = &self.followed else {
-            return if self.missing {
-                State::NoInterface
-            } else {
-                State::Waiting
+            return Shown {
+                state: self.missing.clone().unwrap_or(State::Waiting),
+                ..Shown::default()
             };
         };
-        if followed.serial != serial {
-            return if self.reached.contains(serial) {
-                State::Elsewhere
-            } else {
-                State::NoInterface
-            };
-        }
-        let heard = lock(&followed.latest).as_ref().map(|(at, _)| at.elapsed());
-        match (heard, &followed.failing) {
-            (Some(age), _) if age <= STALE => State::Reading,
-            (_, Some(problem)) => State::Failed(problem.clone()),
-            (None, None) if followed.since.elapsed() <= STALE => State::Waiting,
-            _ => State::Silent,
-        }
-    }
-
-    pub fn key(&self, on: bool) -> Shown {
-        let serial = self
-            .followed
+        let status = lock(&followed.latest)
             .as_ref()
-            .map(|followed| followed.serial.clone());
-        let state = self.state(serial.as_deref().unwrap_or_default(), on);
+            .filter(|(at, _)| at.elapsed() <= STALE)
+            .map(|(_, readings)| readings.status);
+        let state = match (status, &followed.failing) {
+            (Some(_), _) => State::Reading,
+            (_, Some(problem)) => State::Failed(problem.clone()),
+            _ if followed.checked.is_none() && followed.since.elapsed() <= STALE => State::Waiting,
+            _ => State::Silent,
+        };
         Shown {
-            serial,
+            serial: Some(followed.found.serial.clone()),
             state,
-            reached: self.reached.clone(),
-            missing: self.missing,
+            status,
         }
     }
 
     pub(crate) fn serial(&self) -> Option<&str> {
-        self.followed.as_ref().map(|device| device.serial.as_str())
+        self.followed
+            .as_ref()
+            .map(|device| device.found.serial.as_str())
     }
 
     pub fn listed(&self) -> Option<(Latest, Vec<Slot>)> {
@@ -414,6 +443,7 @@ impl Watch {
     pub fn woke(&mut self) {
         if let Some(followed) = &mut self.followed {
             *lock(&followed.latest) = None;
+            followed.checked = None;
             followed.since = Instant::now();
         }
     }

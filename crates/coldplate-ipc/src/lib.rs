@@ -1422,6 +1422,23 @@ pub struct LinuxSensors {
     pub port: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AquaeroStatus {
+    pub structure: u16,
+    pub firmware: u16,
+    pub hardware: u16,
+}
+
+impl From<coldplate_proto::aquaero::Status> for AquaeroStatus {
+    fn from(status: coldplate_proto::aquaero::Status) -> Self {
+        Self {
+            structure: status.structure,
+            firmware: status.firmware,
+            hardware: status.hardware,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub struct SeenDevice {
@@ -1436,6 +1453,8 @@ pub struct SeenDevice {
     pub kernel_driver: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hwmon: Option<LinuxSensors>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aquaero: Option<AquaeroStatus>,
     #[serde(default)]
     pub unreachable: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]

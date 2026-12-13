@@ -38,6 +38,7 @@ const AMPLIFIER_COUNT: usize = 12;
 const FLOW_COUNT: usize = 14;
 const FAN_COUNT: usize = 12;
 const TEMPERATURE_START: usize = 0x65;
+const EXPANSION_TEMPERATURE_START: usize = 0x75;
 const SOFTWARE_SENSOR_START: usize = 0x85;
 const VIRTUAL_SENSOR_START: usize = 0x95;
 const AQUABUS_SENSOR_START: usize = 0x9D;
@@ -120,7 +121,7 @@ pub enum Model {
 }
 
 impl Model {
-    fn from_hardware(version: u16) -> Option<Self> {
+    pub fn from_hardware(version: u16) -> Option<Self> {
         match version {
             HARDWARE_AQUAERO_5 => Some(Self::Aquaero5),
             HARDWARE_AQUAERO_6 => Some(Self::Aquaero6),
@@ -374,7 +375,9 @@ pub struct FanReading {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Readings {
+    pub status: Status,
     pub temperatures: [Option<i16>; TEMPERATURE_COUNT],
+    pub expansion_temperatures: [Option<i16>; TEMPERATURE_COUNT],
     pub software_sensors: [Option<i16>; SOFTWARE_SENSOR_COUNT],
     pub virtual_sensors: [Option<i16>; VIRTUAL_SENSOR_COUNT],
     pub aquabus_sensors: [Option<i16>; AQUABUS_SENSOR_COUNT],
@@ -400,7 +403,11 @@ impl Readings {
         let sensor = |offset: usize| Some(word(offset)).filter(|&raw| raw != NO_SENSOR);
         let temperature = |offset: usize| sensor(offset).map(|raw| raw as i16);
         Ok(Self {
+            status,
             temperatures: std::array::from_fn(|n| temperature(TEMPERATURE_START + 2 * n)),
+            expansion_temperatures: std::array::from_fn(|n| {
+                temperature(EXPANSION_TEMPERATURE_START + 2 * n)
+            }),
             software_sensors: std::array::from_fn(|n| temperature(SOFTWARE_SENSOR_START + 2 * n)),
             virtual_sensors: std::array::from_fn(|n| temperature(VIRTUAL_SENSOR_START + 2 * n)),
             aquabus_sensors: std::array::from_fn(|n| temperature(AQUABUS_SENSOR_START + 2 * n)),
@@ -434,6 +441,10 @@ impl Readings {
         let sensor = |value: Option<u16>| value.unwrap_or(NO_SENSOR);
         let temperatures = [
             (TEMPERATURE_START, &self.temperatures[..]),
+            (
+                EXPANSION_TEMPERATURE_START,
+                &self.expansion_temperatures[..],
+            ),
             (SOFTWARE_SENSOR_START, &self.software_sensors[..]),
             (VIRTUAL_SENSOR_START, &self.virtual_sensors[..]),
             (AQUABUS_SENSOR_START, &self.aquabus_sensors[..]),
@@ -889,6 +900,13 @@ mod tests {
             0x65,
             &[2584, 0x7FFF, 2609, 0x7FFF, 0x7FFF, 2489, 0x7FFF, 2509],
         );
+        put(
+            0x75,
+            &[0x7FFF, 0x7FFF, 2881, 0, 0x7FFF, 0x7FFF, 0x7FFF, 0x7FFF],
+        );
+        put(0x85, &[5000; 8]);
+        put(0x95, &[(-2881i16) as u16, 0x7FFF, 0x7FFF, 0x7FFF]);
+        put(0x9D, &[0x7FFF; 16]);
         put(0xBD, &[2685, 2685, 2713, 2713]);
         put(0xC5, &[0x7FFF; 8]);
         put(0xF9, &[0, 0]);
@@ -902,15 +920,15 @@ mod tests {
         }
         report[0x380] = 0x01;
 
+        let readings = Readings::from_report(&report).unwrap();
         assert_eq!(
-            Status::from_report(&report),
-            Ok(Status {
+            readings.status,
+            Status {
                 structure: 1200,
                 firmware: 2104,
                 hardware: 5600
-            })
+            }
         );
-        let readings = Readings::from_report(&report).unwrap();
         let none = None;
         assert_eq!(
             readings.temperatures,
@@ -925,6 +943,13 @@ mod tests {
                 Some(2509)
             ]
         );
+        assert_eq!(
+            readings.expansion_temperatures,
+            [none, none, Some(2881), Some(0), none, none, none, none]
+        );
+        assert_eq!(readings.software_sensors, [Some(5000); 8]);
+        assert_eq!(readings.virtual_sensors, [Some(-2881), none, none, none]);
+        assert_eq!(readings.aquabus_sensors, [none; 16]);
         let mut amplifiers = [None; AMPLIFIER_COUNT];
         amplifiers[..4].copy_from_slice(&[Some(2685), Some(2685), Some(2713), Some(2713)]);
         assert_eq!(readings.amplifiers, amplifiers);
@@ -952,7 +977,11 @@ mod tests {
         assert_eq!(written.len(), 903);
         assert_eq!(Readings::from_report(&written), Ok(readings));
         assert_eq!(written[0x65..0x1F7], report[0x65..0x1F7]);
-        assert_eq!(readings.to_report(2099, 5600).len(), 871);
+        let short = readings.to_report(2099, 5600);
+        assert_eq!(short.len(), 871);
+        let mut expected = readings;
+        expected.status.firmware = 2099;
+        assert_eq!(Readings::from_report(&short), Ok(expected));
     }
 
     #[test]
