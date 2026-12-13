@@ -305,6 +305,11 @@ pub enum FanChange {
         index: usize,
         mode: OutputMode,
     },
+    Assignment {
+        index: usize,
+        from: u16,
+        to: u16,
+    },
     Preset {
         index: usize,
         preset: u16,
@@ -428,6 +433,9 @@ fn change_fan(
             }
             after
         }
+        FanChange::Assignment { index, from, to } => before
+            .with_fan_assignment(model, index, from, to)
+            .map_err(|e| e.to_string())?,
         FanChange::Preset {
             index,
             preset,
@@ -499,7 +507,10 @@ fn change_fan(
         | FanChange::SharedPointTemperature { curve, .. } => {
             Some(usize::from(controls.curves[usize::from(curve - 1)].source))
         }
-        FanChange::Mode { .. } | FanChange::Preset { .. } | FanChange::SharedPreset { .. } => None,
+        FanChange::Mode { .. }
+        | FanChange::Assignment { .. }
+        | FanChange::Preset { .. }
+        | FanChange::SharedPreset { .. } => None,
     };
     let mut preflight = || {
         check(None)?;
@@ -835,6 +846,27 @@ mod tests {
                 assert_eq!(result, Ok(after.clone()));
                 assert_eq!(port.writes, [after.as_report()]);
             }
+        }
+    }
+
+    #[test]
+    fn a_fan_assignment_and_its_inverse_send_one_reviewed_report_each() {
+        for hardware in [5600, 6000] {
+            let (status, settings, mut port) = reviewed(hardware, 3);
+            let mut raw = settings.as_report().to_vec();
+            for i in 0..12 {
+                raw[0x21C + 20 * i..0x21E + 20 * i].fill(0xff);
+            }
+            raw[0x24C..0x250].copy_from_slice(&[0, 0, 0x27, 0x10]);
+            raw[0x257..0x25A].copy_from_slice(&[2, 0, 0x68]);
+            raw[0x574..0x576].copy_from_slice(&4000u16.to_be_bytes());
+            raw[0x562..0x564].copy_from_slice(&4000u16.to_be_bytes());
+            let before = Settings::from_report(&raw).unwrap();
+            raw[0x258..0x25A].copy_from_slice(&[0, 0x5F]);
+            let after = Settings::from_report(&raw).unwrap();
+            let change = |from, to| FanChange::Assignment { index: 3, from, to };
+            check_report(status, &mut port, &before, &after, change(13, 4));
+            check_report(status, &mut port, &after, &before, change(4, 13));
         }
     }
 

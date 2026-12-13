@@ -186,6 +186,7 @@ pub enum SettingsError {
     },
     UnknownAssignment,
     PresetAssignment,
+    PresetDestination,
     SharedPresetAssignment,
     PresetMode,
     PresetLimits,
@@ -303,6 +304,9 @@ impl fmt::Display for SettingsError {
             }
             Self::PresetAssignment => tr(
                 "The selected fan must be the only output assigned to this preset, including aquabus slots.",
+            ),
+            Self::PresetDestination => tr(
+                "Choose a different preset from 1 to 32 that no local output or aquabus slot uses.",
             ),
             Self::SharedPresetAssignment => tr(
                 "Select all local fans assigned to this preset. At least two must be assigned, and no aquabus slot may use it.",
@@ -685,6 +689,26 @@ impl Settings {
         Ok(before)
     }
 
+    pub fn with_fan_assignment(
+        &self,
+        model: Model,
+        index: usize,
+        from: u16,
+        to: u16,
+    ) -> Result<Self, SettingsError> {
+        let outputs = std::array::from_fn(|i| i == index);
+        self.fan_preset(model, outputs, from, SettingsError::PresetAssignment)?;
+        if from == to || !(1..=CONTROLLER_END - CONTROLLER_PRESET).contains(&to) {
+            return Err(SettingsError::PresetDestination);
+        }
+        let offset = FAN_BLOCK_START + index * FAN_BLOCK_LEN + CONTROLLER_OFFSET;
+        let id = CONTROLLER_PRESET + to - 1;
+        let mut after = self.clone();
+        after.report[offset..offset + 2].copy_from_slice(&id.to_be_bytes());
+        after.fan_preset(model, outputs, to, SettingsError::PresetDestination)?;
+        Ok(after)
+    }
+
     pub fn with_fan_preset(
         &self,
         model: Model,
@@ -720,15 +744,14 @@ impl Settings {
         )
     }
 
-    fn with_preset(
+    fn fan_preset(
         &self,
         model: Model,
         outputs: [bool; OUTPUT_COUNT],
         preset: u16,
-        hundredths: u16,
         assignment: SettingsError,
-    ) -> Result<Self, SettingsError> {
-        let before =
+    ) -> Result<u16, SettingsError> {
+        let value =
             self.fan_controller(
                 model,
                 outputs,
@@ -740,7 +763,22 @@ impl Settings {
                     _ => None,
                 },
             )?;
-        if !(1..=10_000).contains(&before) || !(1..=10_000).contains(&hundredths) {
+        if !(1..=10_000).contains(&value) {
+            return Err(SettingsError::PresetValue);
+        }
+        Ok(value)
+    }
+
+    fn with_preset(
+        &self,
+        model: Model,
+        outputs: [bool; OUTPUT_COUNT],
+        preset: u16,
+        hundredths: u16,
+        assignment: SettingsError,
+    ) -> Result<Self, SettingsError> {
+        let before = self.fan_preset(model, outputs, preset, assignment)?;
+        if !(1..=10_000).contains(&hundredths) {
             return Err(SettingsError::PresetValue);
         }
         if before == hundredths {
@@ -1385,6 +1423,86 @@ mod tests {
         bytes[0x55C..0x55E].copy_from_slice(&[0x13, 0x88]);
         bytes[0x59A..0x59C].copy_from_slice(&[0x13, 0x88]);
         bytes
+    }
+
+    #[test]
+    fn assigning_a_fan_and_undoing_it_change_only_the_controller_word() {
+        for model in [Model::Aquaero5, Model::Aquaero6] {
+            for (index, offset) in [0x21C, 0x230, 0x244, 0x258].into_iter().enumerate() {
+                let mut bytes = fan_preset_report();
+                bytes[0x230..0x232].fill(0xff);
+                bytes[0x258..0x25A].fill(0xff);
+                bytes[offset - 1] = if model.can_pwm(index) {
+                    MODE_PWM
+                } else {
+                    MODE_POWER
+                };
+                bytes[offset..offset + 2].copy_from_slice(&[0, 0x5C]);
+                if index != 3 {
+                    bytes[0x55C..0x55E].copy_from_slice(&[0, 1]);
+                    bytes[0x59A..0x59C].copy_from_slice(&[0x27, 0x10]);
+                }
+                let before = Settings::from_report(&bytes).unwrap();
+                let after = before.with_fan_assignment(model, index, 1, 32).unwrap();
+                bytes[offset..offset + 2].copy_from_slice(&[0, 0x7B]);
+                assert_eq!(after.as_report(), bytes.as_slice());
+                assert_eq!(after.with_fan_assignment(model, index, 32, 1), Ok(before));
+            }
+        }
+    }
+
+    #[test]
+    fn assigning_a_fan_needs_an_exclusive_source_and_a_free_reversible_destination() {
+        let model = Model::Aquaero5;
+        let mut bytes = fan_preset_report();
+        bytes[0x55E..0x560].copy_from_slice(&4000u16.to_be_bytes());
+        let before = Settings::from_report(&bytes).unwrap();
+        assert!(before.with_fan_assignment(model, 3, 1, 2).is_ok());
+        for (index, from, to) in [
+            (4, 1, 2),
+            (usize::MAX, 1, 2),
+            (3, 0, 2),
+            (3, 33, 2),
+            (3, 32, 2),
+            (3, 1, 0),
+            (3, 1, 1),
+            (3, 1, 32),
+            (3, 1, 33),
+            (3, 1, u16::MAX),
+        ] {
+            assert!(before.with_fan_assignment(model, index, from, to).is_err());
+        }
+        for (offset, word) in [
+            (0x001, 1013u16),
+            (0x258, 0xFFFF),
+            (0x258, 0x40),
+            (0x258, 0x58),
+            (0x21C, 0x5C),
+            (0x2F8, 0x5C),
+            (0x2F8, 0x5D),
+            (0x2F8, 0x7C),
+            (0x24C, 10_000),
+            (0x24E, 10_001),
+            (0x55C, 0),
+            (0x55C, 10_001),
+            (0x55E, 0),
+            (0x55E, 10_001),
+        ] {
+            let mut altered = bytes.clone();
+            altered[offset..offset + 2].copy_from_slice(&word.to_be_bytes());
+            let settings = Settings::from_report(&altered).unwrap();
+            assert!(settings.with_fan_assignment(model, 3, 1, 2).is_err());
+        }
+        for (offset, mode, index, from) in [
+            (0x257, MODE_SPEED, 3, 1),
+            (0x243, 3, 3, 1),
+            (0x22F, MODE_PWM, 1, 32),
+        ] {
+            let mut altered = bytes.clone();
+            altered[offset] = mode;
+            let settings = Settings::from_report(&altered).unwrap();
+            assert!(settings.with_fan_assignment(model, index, from, 2).is_err());
+        }
     }
 
     #[test]

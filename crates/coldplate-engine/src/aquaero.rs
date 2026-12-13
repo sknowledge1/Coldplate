@@ -562,6 +562,11 @@ impl Watch {
     ) -> Result<(), String> {
         let (serial, query, reviewed) = match request {
             Request::ReadAquaeroSettings { serial, query } => (serial, *query, None),
+            Request::SetAquaeroAssignment {
+                serial,
+                query,
+                edit,
+            } => (serial, *query, Some(edit.review)),
             Request::SetAquaeroMode {
                 serial,
                 query,

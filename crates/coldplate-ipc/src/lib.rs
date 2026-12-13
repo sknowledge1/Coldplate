@@ -68,6 +68,11 @@ pub enum Request {
         serial: String,
         query: u32,
     },
+    SetAquaeroAssignment {
+        serial: String,
+        query: u32,
+        edit: aquaero::AssignmentEdit,
+    },
     SetAquaeroMode {
         serial: String,
         query: u32,
@@ -394,7 +399,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 39;
+pub const PROTOCOL: u32 = 40;
+pub const AQUAERO_ASSIGNMENT_SINCE: u32 = 40;
 pub const AQUAERO_LAST_TEMPERATURE_SINCE: u32 = 39;
 pub const AQUAERO_SHARED_POINT_SINCE: u32 = 38;
 pub const AQUAERO_SHARED_TARGET_SINCE: u32 = 37;

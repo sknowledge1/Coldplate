@@ -643,6 +643,7 @@ fn writes(command: &Command) -> bool {
                 command,
                 aquaero::Command::Set { .. }
                     | aquaero::Command::Speed { .. }
+                    | aquaero::Command::AssignPreset { apply: Some(_), .. }
                     | aquaero::Command::Preset { apply: Some(_), .. }
                     | aquaero::Command::SharedPreset { apply: Some(_), .. }
                     | aquaero::Command::Target { apply: Some(_), .. }
@@ -762,7 +763,8 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
             _ => return None,
         },
         Command::Aquaero { command } => match command {
-            aquaero::Command::Preset { .. }
+            aquaero::Command::AssignPreset { .. }
+            | aquaero::Command::Preset { .. }
             | aquaero::Command::SharedPreset { .. }
             | aquaero::Command::Target { .. }
             | aquaero::Command::SharedTarget { .. }
@@ -3790,8 +3792,10 @@ mod tests {
     }
 
     #[test]
-    fn preset_and_target_writes_and_undo_require_fan_confirmation_through_the_service() {
+    fn preset_assignment_power_and_target_writes_require_fan_confirmation_through_the_service() {
         for (command, change) in [
+            ("assign-preset", "4 32"),
+            ("assign-preset", "1 previous"),
             ("preset", "32 61.25"),
             ("preset", "32 previous"),
             ("target", "8 35.25"),

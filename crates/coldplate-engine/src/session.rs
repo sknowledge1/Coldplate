@@ -3631,6 +3631,7 @@ impl Session {
             Request::SetLeakshieldFeed { .. } => Outcome::failed(tr("No LEAKSHIELD is available.")),
             Request::ReadAquaeroSettings { .. }
             | Request::SetAquaeroMode { .. }
+            | Request::SetAquaeroAssignment { .. }
             | Request::SetAquaeroPreset { .. }
             | Request::SetAquaeroSharedPreset { .. }
             | Request::SetAquaeroSharedTarget { .. }

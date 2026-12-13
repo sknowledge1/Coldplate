@@ -1222,7 +1222,10 @@ export component OtherDevicePage inherits Rectangle {
                     name: output.name;
                     values: output.values;
                 }
-                OutputMode { device: root.device; }
+                OutputMode {
+                    device: root.device;
+                    narrow: root.width < 720px + 2 * Theme.page-margin;
+                }
             }
         }
 
