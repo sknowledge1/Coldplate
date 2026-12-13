@@ -667,12 +667,12 @@ const LINUX_DEVICES: [(u16, &str, &str); 10] = [
     (
         coldplate_proto::highflow::USB_PRODUCT_ID,
         "00000-00011",
-        "hwmon/highflownext@demo",
+        "hwmon/highflownext@usb-0C70:F012-snb4d83f28",
     ),
     (
         coldplate_proto::farbwerk360::USB_PRODUCT_ID,
         "00000-00012",
-        "hwmon/farbwerk360@demo",
+        "hwmon/farbwerk360@usb-0C70:F010-snb7d843e1",
     ),
     (
         coldplate_proto::aquastream::USB_PRODUCT_ID,

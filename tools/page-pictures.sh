@@ -42,6 +42,9 @@ if [[ "$pages" == *other-device* ]]; then
     if [[ "$help" == *"7 aquastream ULTIMATE"* ]]; then
         pages+=" aquastream-sensors aquastream-details aquastream-overview"
     fi
+    if [[ "$help" == *"high flow NEXT or farbwerk 360"* ]]; then
+        pages+=" highflow-overview farbwerk360-overview"
+    fi
     if [[ "$help" == *"6 farbwerk 360"* ]]; then
         pages+=" farbwerk360-sensors farbwerk360-rgbpx farbwerk360-backup"
     fi
@@ -127,6 +130,8 @@ for page in $pages; do
         quadro-overview) args=(--page overview --other 3 --demo-quadros 2) ;;
         quadro-curve) args=(--page fans --other 3 --demo-quadros 2 --fan 2 --size 1350x1250) ;;
         quadro-sensors) args=(--page sensors --other 3 --demo-quadros 2 --size 1350x1450) ;;
+        highflow-overview) args=(--page overview --other 5 --size 1350x910) ;;
+        farbwerk360-overview) args=(--page overview --other 6 --size 1350x910) ;;
         farbwerk360-backup) args=(--page system --other 6 --size 1350x1280) ;;
         farbwerk360-sensors) args=(--page sensors --other 6 --size 1350x1280) ;;
         farbwerk360-rgbpx) args=(--page rgbpx --other 6 --size 1350x1280) ;;

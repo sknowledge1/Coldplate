@@ -1582,13 +1582,12 @@ impl Controller {
             .row_data(app.get_other_selected() as usize);
         self.follow_aquaero(&app, selected.as_ref());
         self.follow_quadro(&app, selected.as_ref());
-        app.set_can_add_linux_meter(
+        app.set_can_add_linux_page(
             self.seen
                 .iter()
                 .filter(|d| !d.supported)
                 .nth(app.get_other_selected() as usize)
-                .and_then(|d| self.linux_meter_chip(d))
-                .is_some(),
+                .is_some_and(|d| self.can_add_linux_page(d)),
         );
         app.set_farbwerk_usb_readings(
             selected

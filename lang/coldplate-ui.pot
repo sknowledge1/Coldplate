@@ -927,6 +927,10 @@ msgstr ""
 msgid "An output scale is between 0 and 10."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "An overview needs live Linux readings from this device. Check the Sensors page."
+msgstr ""
+
 #. where a value is used, in a line of the event log
 #: crates/coldplate-engine/src/session.rs
 msgid "An overview page"
@@ -1811,6 +1815,10 @@ msgstr ""
 msgid "Chart Setup"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Chart flow and both temperatures. The page also shows water quality, conductivity and power when Linux supplies them."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -1823,6 +1831,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Chart selection"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Chart the four temperature inputs. Disconnected probes leave gaps."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
@@ -2771,6 +2783,7 @@ msgstr ""
 #: crates/coldplate-engine/src/host.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
+#: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "Conductivity"
 msgstr ""
@@ -2951,6 +2964,7 @@ msgstr ""
 msgid "Coolant Calibration"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "Coolant Temperature"
 msgstr ""
@@ -3568,6 +3582,10 @@ msgstr ""
 msgid "Display time in s"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/pages.rs
+msgid "Dissipated Power"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "Dissipated power"
@@ -4115,6 +4133,7 @@ msgstr ""
 msgid "Export…"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "External Temperature"
 msgstr ""
@@ -4682,6 +4701,7 @@ msgstr ""
 #: crates/coldplate-proto/src/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
+#: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/src/demo.rs
@@ -10906,7 +10926,9 @@ msgstr ""
 msgid "Temperature thresholds from {0} to {1} °C, lowest first."
 msgstr ""
 
+#. the number of a temperature input on a farbwerk 360
 #: crates/coldplate-engine/src/farbwerk_usb.rs
+#: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplatectl/src/farbwerk_usb.rs
 msgid "Temperature {0}"
 msgstr ""
@@ -12917,6 +12939,10 @@ msgstr ""
 msgid "This desktop shows no tray icons. Coldplate keeps controlling the fans in the background; open it from the application menu."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "This device has no serial number. The page follows the USB port, even if you replace the device."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "This display setting has an unknown value. Coldplate will leave it unchanged."
 msgstr ""
@@ -14223,6 +14249,7 @@ msgstr ""
 msgid "Water"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "Water Quality"
 msgstr ""

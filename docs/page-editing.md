@@ -142,6 +142,8 @@ USB port and product ID. Set any previous order again after upgrading.
 | poweradjust 3 | Once per controller when USB readings arrive. The page charts external temperature, flow and fan speed. It shows voltage, current, controller temperature and firmware. | On that controller, choose Device Details → Add Overview Page. |
 | farbwerk USB | Once per controller when USB readings arrive. The page charts four temperatures. A row of red, green and blue bars shows each output. Firmware appears below. | Choose Device Details → Add Overview Page. |
 | high flow USB and mps flow | Once per meter when USB readings arrive. The page charts flow and both temperatures. It shows firmware below. | On that meter, choose Device Details → Add Overview Page. |
+| high flow NEXT | Once per serial number when Linux readings arrive. Charts show flow and both temperatures. Water quality, conductivity and power appear below where available. | Choose Device Details → Add Overview Page. Without a serial number, add the page by hand. |
+| farbwerk 360 | Once per serial number when Linux reports a temperature. The page charts the four inputs. Disconnected probes leave gaps. | Choose Device Details → Add Overview Page. Without a serial number, add the page by hand. |
 | Linux readings for an MPS or a meter without a serial number | Only on request. The page charts the three Linux readings. | If you have a flow meter, choose Device Details → Add Linux Overview Page. |
 | LEAKSHIELD | Once per device when USB readings arrive. The page shows pressure, limits, fill level, volumes, rates of change, both temperatures and the speed and flow received. | On that LEAKSHIELD, choose Device Details → Add Overview Page. |
 
