@@ -102,6 +102,22 @@ Ranges can overlap within [90 LEDs, manual §§5.8 and 11](https://aquacomputer.
 | +22/+26 | Count then signed threshold array (first two reported, rest assumed). Switch requires 1..5 increasing within limits. |
 | +46+4i | Six colours. Hue word 0..1535, saturation and value bytes 0..255. Single uses first, switch uses threshold count plus one. |
 
+[A 1028 report](https://github.com/leoratte/aquacomputer-quadro-control/blob/1bfbe3d4400b329264bd6e1b6ca4ce6ddef4f41f/data/data-fan1-100.bin)
+and [a 1033 report](https://github.com/stefanriegel/aquacontrol/blob/428bcd7388c4c95f73bbfee78aaa73ea74a47eba/tests/fixtures/settings_live.bin)
+show the same two layouts. Adding and removing a single colour is inferred.
+Neither report shows a transition.
+
+| Bytes | Empty slot | Single colour |
+|---|---|---|
+| +1/+2/+3 | 0, 1, 0 | Start, count, 1 |
+| +14/+15/+21 | 1, 100, 100 | 0, 255, 255 |
+| +46…49 | All zero | First colour |
+
+Both have source `0xFFFF`, filter bytes 10 and 15 at +8/+9,
+and words 100 at +12 and +18. All remaining bytes must be zero.
+Some unused slots retain old colours and flags. Leave them alone.
+Ranges include other effects. Slot priority remains unknown.
+
 ### aquabus
 
 The aquaero controls outputs. QUADRO stores USB writes without acting
@@ -129,6 +145,7 @@ See [selection and service use](../user-guide.md#the-command-line).
 | Review | Warn writes untested. [Service](../architecture.md) checks both serials, firmware, power-up count, available profile and unchanged reviewed report. |
 | Window, `set`, `restore --apply` | Reject loops, reversed limits, targets or curves without sources and non-increasing curve temperatures on affected outputs. Edited LED ranges must fit. |
 | Pump risk | Any output could drive a pump. Minimum, maximum, fallback, preset or curve below 20%, or disabling hold minimum, needs `--force`. Check activated settings on mode changes and active users of calibrated inputs. Window asks for every affected output including followers. Apply to changed restore values too. |
+| Add or remove | Service protocol 46. Require one matching slot and no other edits. Check all 70 bytes and retain slot order. Undo requires the exact inverse on the same device, firmware and profile. |
 | JSON restore | Check device, firmware, profile, demo flag and checksum. Only known fields, preserve address. RGBpx requires matching supported effect, source units, limits and threshold count. |
 | Raw restore | Preserve address unless `--file-address`. Same move limits, all other non-checksum bytes identical for moves. List both values for each unknown difference. Apply requires `--unknown-bytes` unless [dump matches](../user-guide.md#the-command-line). |
 | Either restore | Reject out-of-range pulses, corrections and offsets unless already present. |

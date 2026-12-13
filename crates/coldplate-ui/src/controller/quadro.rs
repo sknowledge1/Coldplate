@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use coldplate_engine::readings::Source;
 use coldplate_ipc::i18n::{tr, trf, trn};
-use coldplate_ipc::quadro::{AquabusReview, Target, changes, preview};
+use coldplate_ipc::quadro::{AquabusReview, SlotChange, Target, changes, preview};
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::quadro::{
     Coolant, CurvePoint, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, FlowSensorType, LedField,
@@ -408,16 +408,41 @@ impl Controller {
         if address && !app.get_can_edit_quadro_aquabus() {
             return None;
         }
-        if let Some(previous) = self.quadro.undo.get(target).filter(|e| e.after == *current) {
-            let changed = previous.before.aquabus_address() != current.aquabus_address();
-            return (address == changed).then(|| previous.before.clone());
+        let lighting = self.quadro.view == Some(DeviceView::Rgbpx);
+        let slots = lighting && app.get_can_change_quadro_slot();
+        if (address || slots)
+            && !target.demo
+            && let Some(folder) = &self.data_folder
+            && let Ok(bytes) =
+                coldplate_ipc::quadro::read_file(&target.last_copy(&folder.join("before-write")))
+        {
+            if address {
+                return target.previous_address(&bytes, current);
+            }
+            if let Some(saved) = target.previous_slot(&bytes, current) {
+                return Some(saved);
+            }
         }
-        if !address || target.demo {
+        let previous = self
+            .quadro
+            .undo
+            .get(target)
+            .filter(|e| e.after == *current)?;
+        if lighting::changed_slot(previous).is_some() {
+            return (slots && SlotChange::between(current, &previous.before).is_some())
+                .then(|| previous.before.clone());
+        }
+        if lighting
+            && !previous
+                .before
+                .differences(current)
+                .iter()
+                .all(|d| d.setting.is_lighting())
+        {
             return None;
         }
-        let path = target.last_copy(&self.data_folder.as_ref()?.join("before-write"));
-        let bytes = coldplate_ipc::quadro::read_file(&path).ok()?;
-        target.previous_address(&bytes, current)
+        let changed = previous.before.aquabus_address() != current.aquabus_address();
+        (address == changed).then(|| previous.before.clone())
     }
 
     fn show_setup(&self, app: &App) {
@@ -450,6 +475,25 @@ impl Controller {
             });
             return;
         }
+        if let Some(led) = lighting::changed_slot(edit) {
+            app.set_only_lighting(true);
+            app.set_review_outputs(ModelRc::default());
+            app.set_setup_review(lighting::slot_summary(edit, led).join("\n").into());
+            if !app.get_can_change_quadro_slot() {
+                app.set_setup_error(
+                    tr("Update the Coldplate service to add or remove a single colour.").into(),
+                );
+            } else if SlotChange::between(&edit.before, &edit.after).is_none() {
+                app.set_setup_error(
+                    trf(
+                        "Keep LED controller {0} within LEDs 1 to 90.",
+                        &[&led.number()],
+                    )
+                    .into(),
+                );
+            }
+            return;
+        }
         let mut outputs = Vec::new();
         let list = edit.before.differences(&edit.after);
         app.set_only_lighting(!list.is_empty() && list.iter().all(|d| d.setting.is_lighting()));
@@ -476,6 +520,10 @@ impl Controller {
                 Some(format!("{}   {change}", description(d.setting)))
             })
             .collect();
+        lines.extend(coldplate_ipc::quadro::changed_overlaps(
+            &edit.before,
+            &edit.after,
+        ));
         if !list.is_empty() {
             if !app.get_can_light_quadro() && list.iter().any(|d| d.setting.is_lighting()) {
                 app.set_setup_error(
@@ -669,6 +717,9 @@ impl Controller {
             return;
         };
         edit.after = after;
+        if let Some(led) = lighting::changed_slot(edit) {
+            app.set_light_index(led.index() as i32);
+        }
         self.show_setup(&app);
     }
 
@@ -705,6 +756,14 @@ impl Controller {
                 return;
             }
             (vec![review.change()], Some(review))
+        } else if lighting::changed_slot(edit).is_some() {
+            let Some(slot) = SlotChange::between(&edit.before, &edit.after) else {
+                return;
+            };
+            if view != DeviceView::Rgbpx || !app.get_can_change_quadro_slot() || allow_low {
+                return;
+            }
+            (slot.changes(), None)
         } else {
             if edit.before.aquabus_address() != edit.after.aquabus_address() {
                 return;

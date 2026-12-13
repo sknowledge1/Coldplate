@@ -146,6 +146,7 @@ profile changes and leave device settings alone.
 | Device | Before applying a change |
 |---|---|
 | [QUADRO](devices/quadro-protocol.md) | Any output can drive a pump. Check followers, fallback power and calibration. **Save and Send** replaces all 16 software readings. Stop other senders first. Only slots 1–8 are confirmed for curves. Compare **Received** with the preview. |
+| QUADRO RGBpx | Select an empty slot and **Add Single Colour**. Check the range, overlaps and brightness. **Remove Single Colour** clears one slot. Save either change separately. The controls appear only for [recognised layouts](devices/quadro-protocol.md#rgbpx). |
 | QUADRO feeds | **Turn Off** can put outputs on fallback after about 5–10 s. Sources survive restarts separately from backups. A different firmware or reported profile pauses sending. Switch back or clear the sources. |
 | [aquaero 5 and 6](devices/aquaero-protocol.md) | **Outputs** and **Controllers** share one settings read for the unit you open. Choose **Read Again** after switching profiles. Opening a read-only unit keeps edits on the same controller. If you see **Monitoring Only**, update the service to read settings. Check software sensor timeouts and fallback. Coldplate sends no values there. Fans can stop. |
 | aquaero fan changes | Check wiring and limits for every listed fan. Only change outputs wired to fans. Leave pumps and relays alone. DC can stop a PWM fan. Fan mode is editable on output 4 of a 5 and outputs 1–4 of a 6. |
@@ -178,7 +179,7 @@ the feed. Values can remain for about five minutes. Restart by hand.
 | Device | Limits |
 |---|---|
 | OCTO | Only the OCTO imports backups from the Windows software. The Windows software cannot read Coldplate's exports. |
-| QUADRO | No profile switching, new LED controllers or non-temperature feeds. |
+| QUADRO | No profile switching, adding other effects or non-temperature feeds. |
 | aquaero 5 and 6 | No general restore, aquabus setup, alarm edits, PID tuning or software feeds. Assignment changes only between presets. |
 | D5 NEXT | Pump controls, alarms, fan source, boost and hold minimum stay as set. No software feeds. |
 | high flow NEXT and farbwerk 360 | No device profiles or software feeds. |
@@ -199,7 +200,7 @@ For **Restore Previous**, check that current settings still match the last save.
 |---|---|
 | OCTO | Use **System**. Check settings, names, pump power and alarm warnings. Another serial or firmware only warns. Import writes settings first and keeps the second flow name. A rename saves pending edits too. Settings alone wait 3.8 s. |
 | Interrupted OCTO import | Leave the service running. Check settings and names. **Retry Save** or `coldplatectl retry-save` saves current values without repeating the import. Import again if names still need updating. |
-| QUADRO | Under **System**, save or preview settings for the same profile. Names and address stay. Use **Restore Previous** in the same window or **Preview Last Service Copy** later. Undo an address alone under **Aquabus**. |
+| QUADRO | Under **System**, save or preview settings for the same profile. Names and address stay. Use **Restore Previous** in the same window or **Preview Last Service Copy** later. Undo an address under **Aquabus**. JSON keeps the current lighting effects. Undo adding or removing a single colour under **RGBpx**, even after restart. |
 | D5 NEXT, high flow NEXT, farbwerk 360 | In **Device Details**, read again, **Save Backup** or **Preview Backup**, then review and save one page at a time. JSON needs matching device and firmware. Demo files stay in demo. Unknown settings stay untouched. |
 | D5 NEXT | Restore coolant offset, fan or lighting independently. Choose previous or original settings for this firmware, review and save. Targets and curves need the same fan source. |
 | high flow NEXT | Restore Sensors, Alarms, Standby, Display, RGBpx or Names. JSON leaves USB current, address, protected names and counters alone. Undo remembers names separately from the last settings page. |
@@ -269,10 +270,11 @@ and `farbwerk` for farbwerk USB.
 |---|---|
 | `quadro` | Unless forced, settings and restores refuse power below 20 % for limits, fallback, preset or curve points and refuse turning off hold minimum. Calibration checks affected outputs and followers. Raw `--file-address` requires all other settings to match. Change addresses separately. |
 | QUADRO writes | With USB monitoring on, a compatible service handles `set` and `name`. Otherwise they write directly. Restores, `--no-keep` and `set --no-save` also write directly. All take the device lock. |
+| QUADRO single colour | Preview `quadro --serial NUMBER single-colour 4 on --first 1 --count 15 --colour '#FF8000'` or `quadro --serial NUMBER single-colour 4 off`. This needs the service. Check the controller and range before adding `--apply`. |
 | QUADRO feeds | Preview `quadro --serial NUMBER feed soft1=ID` with a temperature ID from `values`. Use `off` to clear even while unplugged. Add `--apply` to confirm. |
 | `highflow` (NEXT) | Signal changes, standby triggers and monitoring, exceeding 500 mA and accepting immediate alarm risk need `--force` for `set` or raw restore. JSON restore still blocks missing required readings and immediate alarms. Raw restores check USB current and can change the address. `reset-volume` needs `--yes`. |
 | high flow NEXT RGBpx | `rgbpx.led1.source` accepts `none`, `flow`, `internal-temperature`, `external-temperature`, `conductivity`, `water-quality` or `power`. |
-| `farbwerk360` | Like QUADRO and high flow NEXT, LED positions start at 0 here and 1 in the window. Outputs here also start at 0. `copy-effect` takes source then destination controller, 1–20. Preview before applying. |
+| `farbwerk360` | The `first-led` setting starts at 0 here, on QUADRO and on high flow NEXT. The window and `single-colour --first` start at 1. Outputs here also start at 0. `copy-effect` takes source then destination controller, 1–20. Preview before applying. |
 | `d5next` | Preview calibration, lighting, fan changes or a one-page restore with the serial. Repeat with `--apply CODE` from the preview. Fan changes also need `--confirm-fan`. |
 | `aquaero` | Review each controller or assignment change by serial. Use `assign-shared-preset` for group moves and `shared-` commands for shared controllers. Repeat with `--apply CODE` and `--confirm-fan` or `--confirm-fans`. Reconnects or changed settings require fresh review. Use `previous` to preview undo. |
 | Direct aquaero commands | `set` and `speed` require exactly one aquaero and accept no serial. Direct `set` has no window undo. DC needs `--force`. Speed needs `--unrecorded` and below 100 % also `--force`. An output may drive a pump. |
