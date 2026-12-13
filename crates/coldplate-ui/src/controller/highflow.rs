@@ -1,4 +1,5 @@
 mod alarms;
+mod backup;
 mod display;
 mod lighting;
 mod names;
@@ -50,11 +51,13 @@ pub(super) struct State {
     section: Option<Section>,
     query: u32,
     draft: Option<Draft>,
+    backup: Option<backup::Preview>,
     pending: HashMap<u32, (String, Expected)>,
 }
 
 fn section(view: DeviceView) -> Option<Section> {
     match view {
+        DeviceView::Details => Some(Section::Backup),
         DeviceView::Sensors => Some(Section::Calibration),
         DeviceView::Display => Some(Section::Display),
         DeviceView::Rgbpx => Some(Section::Lighting),
@@ -176,6 +179,7 @@ impl Controller {
     pub(super) fn clear_flow(&mut self) {
         if self.highflow.serial.take().is_some() {
             self.highflow.draft = None;
+            self.highflow.backup = None;
             self.highflow.section = None;
             if let Some(window) = self.window.upgrade() {
                 window.global::<App>().set_flow_setup(FlowSetup::default());
@@ -194,7 +198,10 @@ impl Controller {
     pub(super) fn follow_flow(&mut self, app: &App, selected: Option<&OtherDevice>) {
         let (Some(device), Some(area)) = (
             selected.filter(|d| {
-                d.highflow && app.get_can_calibrate_flow() && app.get_service_connected()
+                d.highflow
+                    && app.get_can_calibrate_flow()
+                    && app.get_service_connected()
+                    && (app.get_other_view() != DeviceView::Details || app.get_can_name_flow())
             }),
             section(app.get_other_view()),
         ) else {
@@ -290,6 +297,14 @@ impl Controller {
         if query != self.highflow.query {
             return self.read_flow();
         }
+        if self
+            .highflow
+            .backup
+            .as_ref()
+            .is_some_and(|file| file.data.device.firmware != draft.firmware)
+        {
+            self.highflow.backup = None;
+        }
         self.highflow.draft = Some(draft);
         self.show_flow(saved);
         self.refresh_other_readings();
@@ -354,6 +369,7 @@ impl Controller {
             ..Default::default()
         };
         match area {
+            Section::Backup => backup::show(&mut setup, draft, self.highflow.backup.as_ref()),
             Section::Alarms => alarms::show(&mut setup, draft),
             Section::Names => match &draft.names {
                 Ok(names) => names.show(&mut setup),
@@ -429,6 +445,7 @@ impl Controller {
                 raw.parse().ok().and_then(|value| display::edit(key, value))
             }
             Section::Calibration => key.parse::<Setting>().ok().zip(raw.parse().ok()),
+            Section::Backup => return,
         };
         if let Some((setting, raw)) = change
             && highflow::section(setting) == Some(area)
@@ -476,6 +493,7 @@ impl Controller {
             || !app.get_can_calibrate_flow()
             || window.get_page() != crate::Page::OtherDevice
             || section(app.get_other_view()) != Some(area)
+            || area == Section::Backup
             || (area == Section::Display && !app.get_can_edit_flow_display())
             || (area == Section::Lighting && !app.get_can_edit_flow_rgbpx())
             || (area == Section::Names && !app.get_can_name_flow())

@@ -1,6 +1,7 @@
 #![no_main]
 
 use coldplate_proto::checksum::seal_report;
+use coldplate_proto::highflow;
 use coldplate_proto::octo::{
     Backup, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
 };
@@ -82,8 +83,58 @@ fn check(text: &str) {
     }
 }
 
+fn meter(text: &str, settings_data: &[u8], name_data: &[u8]) {
+    use coldplate_ipc::highflow::{Section, backup::Target};
+
+    let target = Target {
+        serial: "00000-00001".into(),
+        firmware: 1017,
+        demo: true,
+    };
+    let _ = target.open(text.as_bytes());
+    let report = |data: &[u8], id, len| {
+        let mut bytes = framed(data, id, len, &[]);
+        bytes[0] = id;
+        bytes
+    };
+    let settings = |body: &[u8]| {
+        highflow::Settings::from_report(&report(
+            body,
+            highflow::SETTINGS_REPORT_ID,
+            highflow::SETTINGS_REPORT_LEN,
+        ))
+    };
+    let names = |body: &[u8]| {
+        highflow::Names::from_report(&report(
+            body,
+            highflow::NAMES_REPORT_ID,
+            highflow::NAMES_REPORT_LEN,
+        ))
+    };
+    if let (Ok(saved), Ok(labels), Ok(current), Ok(before)) = (
+        settings(settings_data),
+        names(name_data),
+        settings(&[]),
+        names(&[]),
+    ) && let Ok(bytes) = target.backup(&saved, &labels)
+        && let Ok(file) = target.open(&bytes)
+    {
+        let _ = file.keeps_other_values(&current, &before);
+        let _ = file.names(&before);
+        for page in [
+            Section::Calibration,
+            Section::Display,
+            Section::Alarms,
+            Section::Lighting,
+        ] {
+            let _ = file.settings(&current, page);
+        }
+    }
+}
+
 fuzz_target!(|input: (&str, &[u8], &[u8], bool)| {
     let (text, settings, names, named) = input;
     check(text);
     check(&templated(text, settings, named.then_some(names)));
+    meter(text, settings, names);
 });

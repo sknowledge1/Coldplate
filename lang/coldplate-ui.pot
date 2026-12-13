@@ -647,6 +647,7 @@ msgstr ""
 msgid "Alarm word at 0x8B: {0}. What its bits mean is not confirmed."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Alarms"
@@ -720,6 +721,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Allow changes to selected profiles and inputs"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
+msgid "Already matches"
 msgstr ""
 
 #. a key held with another key, as a keyboard names it
@@ -1567,6 +1572,10 @@ msgstr ""
 msgid "Changes stay in effect until the value is changed again."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
+msgid "Changes to review · {0}"
+msgstr ""
+
 #. below the buttons that choose one of the device's four profiles
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/profiles-page.slint
@@ -1689,6 +1698,10 @@ msgstr ""
 msgid "Choose a Coldplate QUADRO settings backup with a valid checksum."
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow/backup.rs
+msgid "Choose a Coldplate high flow NEXT backup with valid settings and names checksums."
+msgstr ""
+
 #. a screen reader's name for the button that opens the colours to choose from; {} is the setting
 #: crates/coldplate-ui/ui/props.slint
 msgid "Choose a Colour for {}"
@@ -1750,6 +1763,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Choose a small QUADRO settings file."
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow/backup.rs
+msgid "Choose a small high flow NEXT backup file."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -1861,6 +1878,10 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Close Backup"
+msgstr ""
+
 #. a keyboard shortcut's action, like the window's close button
 #: crates/coldplate-ui/src/shortcuts.rs
 msgid "Close Window"
@@ -1927,6 +1948,10 @@ msgstr ""
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "Coldplate cannot tell what this signal output does. Alarm changes are unavailable."
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow/backup.rs
+msgid "Coldplate cannot undo this page exactly. Leave it unchanged."
 msgstr ""
 
 #: crates/coldplate-ipc/src/state.rs
@@ -2931,6 +2956,7 @@ msgstr ""
 msgid "Discovery uses UDP port 5353. Open it only on the local network."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 #: crates/coldplate-ui/ui/app.slint
@@ -5735,6 +5761,7 @@ msgstr ""
 msgid "Name in Home Assistant: {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Names"
 msgstr ""
@@ -6939,8 +6966,13 @@ msgstr ""
 msgid "Pressure change"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Preview Backup…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Preview Changes"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -6949,6 +6981,14 @@ msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
 msgid "Preview QUADRO Settings"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Preview high flow NEXT Backup"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Preview one page at a time. Review and save it on that page, then return to Device Details to choose another."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -7763,6 +7803,7 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Save Backup…"
 msgstr ""
@@ -7792,12 +7833,20 @@ msgstr ""
 msgid "Save as Picture"
 msgstr ""
 
+#: crates/coldplate-ui/src/files.rs
+msgid "Save high flow NEXT Backup"
+msgstr ""
+
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Save the Chart Under This Name"
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Save the OCTO profile on this computer first."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Save the last settings and names read from this meter. The file includes its serial number. Use it only with this meter and firmware."
 msgstr ""
 
 #: crates/coldplate-ui/src/pages/model.rs
@@ -7882,6 +7931,10 @@ msgstr ""
 msgid "Select an LED controller. Changes appear on the strip only after saving."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
+msgid "Select the same high flow NEXT and open the backup again."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages.rs
 msgctxt "font weight"
 msgid "Semibold"
@@ -7963,6 +8016,7 @@ msgid "Sensor {0}"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
@@ -8061,6 +8115,14 @@ msgstr ""
 #: crates/coldplate-ui/src/shortcuts.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Settings"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Settings and Names"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
+msgid "Settings and names saved to {0}."
 msgstr ""
 
 #. label; the path of a folder follows in the next column
@@ -8325,6 +8387,10 @@ msgstr ""
 #. printed by coldplatectl aquaero status; a software sensor holds a value the computer sends; {0} is its number, {1} a temperature such as 50.00
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Software sensor {0}: {1} °C"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
+msgid "Some values outside these pages differ. The meter keeps its system settings, protected names and unknown fields."
 msgstr ""
 
 #. {0} is the number of a device profile, {n} how many settings differ from it
@@ -9180,10 +9246,6 @@ msgstr ""
 msgid "The QUADRO read-back differs from the settings you approved. Read the settings again."
 msgstr ""
 
-#: crates/coldplate-ipc/src/quadro.rs
-msgid "The QUADRO settings file is too large."
-msgstr ""
-
 #: crates/coldplate-engine/src/session/feeds.rs
 msgid "The QUADRO software sensors changed. Review them again."
 msgstr ""
@@ -9258,6 +9320,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "The backup is for firmware {0}. This QUADRO reports firmware {1}."
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow/backup.rs
+msgid "The backup is for firmware {0}. This high flow NEXT reports firmware {1}."
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
@@ -10470,6 +10536,10 @@ msgstr ""
 msgid "This backup belongs to another QUADRO. Select that controller and try again."
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow/backup.rs
+msgid "This backup belongs to another high flow NEXT. Select that meter and try again."
+msgstr ""
+
 #. {} is the serial number of the device a backup file was made from
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "This backup was made from another device, serial number {}."
@@ -11140,6 +11210,10 @@ msgid "Update and restart the Coldplate service to use these controls."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
+msgid "Update the Coldplate service to back up this high flow NEXT."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "Update the Coldplate service to calibrate this high flow NEXT."
 msgstr ""
 
@@ -11222,6 +11296,7 @@ msgstr ""
 msgid "Use a Coldplate JSON backup for the same device, firmware and profile. Previewing it changes nothing on the device."
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow/backup.rs
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Use a demo backup in the demo and a device backup on hardware."
 msgstr ""
@@ -12012,6 +12087,10 @@ msgstr ""
 #. error printed by coldplatectl; --rpm and --flow are options and stay as they are
 #: crates/coldplatectl/src/leakshield.rs
 msgid "give --rpm, --flow or both"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "high flow NEXT settings and names"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow.rs
