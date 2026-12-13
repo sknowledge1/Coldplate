@@ -1,5 +1,5 @@
 use std::io;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use coldplate_device::octo::SAVE_DELAY;
 use coldplate_ipc::i18n::{tr, trf};
@@ -8,13 +8,13 @@ use coldplate_ipc::{
 };
 use coldplate_proto::octo::{CurvePoint, Fan, NameSlot, Names, Setting, Settings, Status};
 
-use super::{
-    Device, MOST_NAME_LEN, MOST_OF_A_KIND, Outcome, PUT_BACK_LIMIT, PUT_BACK_SPAN, Port, Session,
-    in_quotes,
-};
+use super::{Device, MOST_NAME_LEN, MOST_OF_A_KIND, Outcome, Port, Session, in_quotes};
 use crate::effects::{Note, Shown};
 use crate::guard;
 use crate::profiles::{self, PROFILE_COUNT, ProfileStore};
+
+const PUT_BACK_LIMIT: usize = 3;
+pub(super) const PUT_BACK_SPAN: Duration = Duration::from_secs(600);
 
 fn fan_settings(fan: Fan) -> impl Iterator<Item = Setting> {
     let each: [fn(Fan) -> Setting; 16] = [
