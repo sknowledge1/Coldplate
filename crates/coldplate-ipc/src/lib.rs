@@ -1542,6 +1542,8 @@ pub struct SeenDevice {
     pub aquaero: Option<AquaeroStatus>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aquaero_monitor: Option<AquaeroStatus>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub aquaero_read_only: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub aquaero_source: String,
     #[serde(default)]
@@ -1577,6 +1579,7 @@ impl SeenDevice {
             kernel_driver: false,
             hwmon: None,
             aquaero_monitor: None,
+            aquaero_read_only: false,
             aquaero_source: String::new(),
             aquaero: None,
             unreachable: false,

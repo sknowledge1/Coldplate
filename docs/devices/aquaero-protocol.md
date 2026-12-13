@@ -196,7 +196,7 @@ Coldplate [never sends them](https://github.com/sknowledge1/Coldplate/issues/192
 | `get` | Model, firmware, structure, modes, raw mode bytes, flags and timestamp. Structure 1200 adds speed and power limits, boost and fuse or off, controller IDs, types, numbers, shared assignments, preset values, sources and available PID targets or curve starts. Unknown IDs stay raw. |
 | `controllers` | All [controllers](#controllers-and-presets) on structure 1200, grouped local and [aquabus slots](#devices-on-aquabus), unassigned slots and unknown IDs separately. Includes software states, fallbacks and timeouts. Hex for unknown sources, unconfirmed states and outputs above 100%. |
 | `dump` | Offset-labelled hex status and [settings](#settings-report-0x0b), serial zeroed |
-| Window | Outputs and Controllers share a settings read. Read Again refreshes both. Requires running firmware, hardware 5600/6000, structure 1200 and 2707-byte settings descriptor. Failure leaves readings available. |
+| Window | Outputs and Controllers share a settings read per serial. Read Again refreshes both. Each read checks the same connection and editing role before and after the report. Requires running firmware, hardware 5600/6000, structure 1200 and 2707-byte settings descriptor. Failure leaves readings available. |
 
 ### Direct writes
 

@@ -5166,6 +5166,7 @@ mod tests {
             reading: String::new(),
             feed_problem: String::new(),
             aquaero_monitor: None,
+            aquaero_read_only: false,
             aquaero_source: String::new(),
             aquaero: None,
             quadro_target: None,

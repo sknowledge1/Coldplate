@@ -19,13 +19,21 @@ use crate::{
     DeviceView, OtherDevice, PlotPoint,
 };
 
+#[derive(Clone, PartialEq, Eq)]
+struct Unit {
+    serial: String,
+    status: AquaeroStatus,
+    read_only: bool,
+}
+
 #[derive(Default)]
 pub(super) struct State {
-    selected: Option<(String, AquaeroStatus)>,
+    pub(super) devices_current: bool,
+    selected: Option<Unit>,
     query: u32,
     snapshot: Option<(Snapshot, String)>,
     review: Option<Edit>,
-    writing: Option<((String, AquaeroStatus), Edit)>,
+    writing: Option<(Unit, Edit)>,
     confirmed: Option<Edit>,
 }
 
@@ -550,6 +558,7 @@ fn assignment_choices(snapshot: &Snapshot, setup: &mut AquaeroSetup, can_share: 
 
 fn stored_controllers(
     snapshot: &Snapshot,
+    read_only: bool,
     fahrenheit: bool,
     app: &App,
     extended: Option<(u16, i16)>,
@@ -591,7 +600,7 @@ fn stored_controllers(
                 axis_end: temperature(curve.source, high).into(),
                 points: plot(curve, high).as_slice().into(),
                 rows: rows.as_slice().into(),
-                output_points: if app.get_can_edit_aquaero_point() {
+                output_points: if !read_only && app.get_can_edit_aquaero_point() {
                     point_controls(
                         snapshot,
                         (i + 1) as u16,
@@ -603,7 +612,7 @@ fn stored_controllers(
                 } else {
                     AquaeroPointOptions::default()
                 },
-                temperature_points: if app.get_can_edit_aquaero_point_temperature() {
+                temperature_points: if !read_only && app.get_can_edit_aquaero_point_temperature() {
                     point_controls(
                         snapshot,
                         (i + 1) as u16,
@@ -652,7 +661,7 @@ fn stored_controllers(
             let name = trf("PID {0}", &[&number]);
             let source = source_name(t.source);
             let value = temperature(t.source, t.target);
-            if !app.get_can_edit_aquaero_target() {
+            if read_only || !app.get_can_edit_aquaero_target() {
                 return row(name, [source, value, outputs]);
             }
             let shared = shared_target(snapshot, number);
@@ -702,7 +711,7 @@ fn stored_controllers(
             let number = (i + 1) as u16;
             let name = trf("Preset {0}", &[&number]);
             let value = percent(power);
-            if !app.get_can_edit_aquaero_preset() {
+            if read_only || !app.get_can_edit_aquaero_preset() {
                 return row(name, [value, outputs]);
             }
             let shared = shared_preset(snapshot, number);
@@ -1184,6 +1193,7 @@ fn preset_change(snapshot: &Snapshot, preset: u16, value: &str) -> Result<Preset
 
 impl Controller {
     pub(super) fn disconnect_aquaero(&mut self) {
+        self.aquaero.devices_current = false;
         if let Some((_, edit)) = self.aquaero.writing.take() {
             let message = if matches!(edit, Edit::SharedPoint { .. }) {
                 edit.failure(tr(
@@ -1227,8 +1237,9 @@ impl Controller {
     pub(super) fn follow_aquaero(&mut self, app: &App, selected: Option<&OtherDevice>) {
         let current = selected
             .filter(|d| {
-                d.aquaero
-                    && !d.aquaero_monitor
+                self.aquaero.devices_current
+                    && d.aquaero
+                    && (!d.aquaero_monitor || d.aquaero_read_only)
                     && d.reading.is_empty()
                     && !d.serial.trim().is_empty()
                     && app.get_service_connected()
@@ -1243,7 +1254,19 @@ impl Controller {
                     .iter()
                     .find(|s| s.product == USB_PRODUCT_ID && s.serial == d.serial.as_str())
             })
-            .and_then(|s| Some((s.serial.clone(), s.aquaero?)));
+            .and_then(|s| {
+                let (status, read_only) = match (s.aquaero, s.aquaero_monitor, s.aquaero_read_only)
+                {
+                    (Some(status), None, false) => (status, false),
+                    (None, Some(status), true) => (status, true),
+                    _ => return None,
+                };
+                Some(Unit {
+                    serial: s.serial.clone(),
+                    status,
+                    read_only,
+                })
+            });
         if current != self.aquaero.selected {
             self.clear_aquaero();
             self.aquaero.selected = current;
@@ -1257,7 +1280,7 @@ impl Controller {
     }
 
     fn live_aquaero_input(&self, source: u16) -> Option<String> {
-        let (serial, _) = self.aquaero.selected.as_ref()?;
+        let serial = &self.aquaero.selected.as_ref()?.serial;
         let device = coldplate_engine::readings::Source::aquaero_usb(serial, "aquaero");
         let value = self.reading_raw(&format!("host/{}temp{}", device.prefix, source + 1))?;
         let raw = i16::try_from((value * 100.0).round() as i64).ok()?;
@@ -1662,14 +1685,18 @@ impl Controller {
         let (Some(window), Some(unit)) = (self.window.upgrade(), &self.aquaero.selected) else {
             return;
         };
-        if self.aquaero.writing.is_some() {
+        if let Some((target, _)) = &self.aquaero.writing {
             window.global::<App>().set_aquaero_setup(AquaeroSetup {
-                writing: true,
+                reading: target != unit,
+                writing: target == unit,
                 ..Default::default()
             });
             return;
         }
-        let serial = unit.0.clone();
+        if unit.read_only && edit.is_some() {
+            return;
+        }
+        let serial = unit.serial.clone();
         self.aquaero.snapshot = None;
         self.aquaero.review = None;
         self.aquaero.writing = edit.map(|e| (unit.clone(), e));
@@ -1791,15 +1818,19 @@ impl Controller {
             .as_ref()
             .map(|(unit, _)| unit)
             .or(self.aquaero.selected.as_ref());
-        let Some((expected, status)) = unit else {
+        let Some(expected) = unit else {
             return;
         };
-        if expected != serial {
+        if expected.serial != serial {
             return;
         }
         self.aquaero.review = None;
         match result {
-            Ok(snapshot) if snapshot.status == *status => {
+            Ok(mut snapshot) if snapshot.status == expected.status => {
+                if expected.read_only {
+                    snapshot.writable = false;
+                    snapshot.revision = None;
+                }
                 if let Some((unit, change)) = &self.aquaero.writing {
                     if !change.matches(&snapshot) {
                         let problem = if matches!(change, Edit::SharedPoint { .. }) {
@@ -1851,9 +1882,11 @@ impl Controller {
     }
 
     pub(super) fn show_aquaero(&self) {
-        let (Some(window), Some((snapshot, time))) =
-            (self.window.upgrade(), &self.aquaero.snapshot)
-        else {
+        let (Some(window), Some(unit), Some((snapshot, time))) = (
+            self.window.upgrade(),
+            &self.aquaero.selected,
+            &self.aquaero.snapshot,
+        ) else {
             return;
         };
         let outputs: Vec<_> = snapshot
@@ -2163,8 +2196,8 @@ impl Controller {
         } else {
             undo_preset(snapshot).map(|c| c.preset)
         };
-        let mut setup = stored_controllers(snapshot, fahrenheit, &app, extended);
-        if app.get_can_edit_aquaero_assignment() {
+        let mut setup = stored_controllers(snapshot, unit.read_only, fahrenheit, &app, extended);
+        if !unit.read_only && app.get_can_edit_aquaero_assignment() {
             assignment_choices(
                 snapshot,
                 &mut setup,

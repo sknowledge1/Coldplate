@@ -316,6 +316,7 @@ struct SettingsRead {
     shown: Snapshot,
     settings: Settings,
     connection: Arc<RandomState>,
+    access: Access,
     wrote: bool,
 }
 
@@ -373,8 +374,22 @@ fn still_connected(found: &hidraw::Found) -> bool {
         .is_ok_and(|nodes| nodes.contains(found) && identifiable(&nodes, found))
 }
 
-fn still_selected(found: &hidraw::Found) -> bool {
-    hidraw::nodes(USB_VENDOR_ID).is_ok_and(|nodes| selected(&nodes) == Ok(found))
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Access {
+    Primary,
+    ReadOnly,
+}
+
+impl Access {
+    fn matches(self, found: &hidraw::Found) -> bool {
+        hidraw::nodes(USB_VENDOR_ID).is_ok_and(|nodes| {
+            let primary = selected(&nodes) == Ok(found);
+            match self {
+                Self::Primary => primary,
+                Self::ReadOnly => !primary && nodes.contains(found) && identifiable(&nodes, found),
+            }
+        })
+    }
 }
 
 fn changed() -> String {
@@ -382,11 +397,12 @@ fn changed() -> String {
 }
 
 fn check_connection(
+    access: Access,
     found: &hidraw::Found,
     latest: &Latest,
     connection: &Arc<RandomState>,
 ) -> Result<[Option<i16>; 8], String> {
-    if !still_selected(found) {
+    if !access.matches(found) {
         return Err(changed());
     }
     lock(latest)
@@ -561,10 +577,11 @@ impl Watch {
         if changed {
             self.writer = None;
             self.settings.reviews.clear();
-            if let Some(old) = current
-                && let Some(report) = lock(&old.latest).as_mut()
-            {
-                report.connection = Arc::new(RandomState::new());
+            let next = primary.and_then(|f| self.followed.get(&f.serial));
+            for reader in [current, next].into_iter().flatten() {
+                if let Some(report) = lock(&reader.latest).as_mut() {
+                    report.connection = Arc::new(RandomState::new());
+                }
             }
             self.primary = primary.map(|f| f.serial.clone());
         }
@@ -722,12 +739,15 @@ impl Watch {
             } => (serial, *query, Some(edit.review)),
             _ => return Err(changed()),
         };
-        if shown.monitor(serial).is_some() {
-            return Err(tr(
-                "Coldplate can monitor this aquaero. Settings are available only on the aquaero with the lowest USB serial number on interface 2.",
-            ));
-        }
-        let status = shown.status(serial).ok_or_else(changed)?;
+        let (access, status) = if let Some(status) = shown.status(serial) {
+            (Access::Primary, status)
+        } else {
+            let status = shown.monitor(serial).ok_or_else(changed)?;
+            if reviewed.is_some() {
+                return Err(tr("Coldplate can only read these aquaero settings."));
+            }
+            (Access::ReadOnly, status)
+        };
         check_status(status)?;
         if self.settings.busy(serial) {
             return Err(tr(
@@ -737,7 +757,7 @@ impl Watch {
         let followed = self
             .followed
             .get(serial)
-            .filter(|_| self.primary.as_ref() == Some(serial))
+            .filter(|_| (self.primary.as_ref() == Some(serial)) == (access == Access::Primary))
             .ok_or_else(changed)?;
         let (status, connection) = lock(&followed.latest)
             .as_ref()
@@ -754,6 +774,7 @@ impl Watch {
             let (_, old) = review
                 .filter(|(query, old)| {
                     *query == reviewed
+                        && old.snapshot.access == Access::Primary
                         && old.found == found
                         && old.snapshot.shown.status == status.into()
                         && Arc::ptr_eq(&old.snapshot.connection, &connection)
@@ -773,7 +794,7 @@ impl Watch {
         let wrote = write.is_some();
         self.settings
             .start(client, serial.clone(), query, wrote, move || {
-                let check = || check_connection(&found, &latest, &connection);
+                let check = || check_connection(access, &found, &latest, &connection);
                 check()?;
                 let node = found.node.as_ref().ok_or_else(changed)?;
                 let mut device = if wrote {
@@ -808,11 +829,13 @@ impl Watch {
                     read_settings(&mut device, status, || check().map(|_| ()))?
                 };
                 let mut snapshot = Snapshot::read(status.into(), &settings)?;
-                snapshot.writable = writable;
                 snapshot.temperatures = Some(temperatures);
-                snapshot.revision = Some(connection.hash_one(settings.as_report()));
-                if writable {
-                    edits::previous(&folder, &settings, status, &mut snapshot);
+                if access == Access::Primary {
+                    snapshot.writable = writable;
+                    snapshot.revision = Some(connection.hash_one(settings.as_report()));
+                    if writable {
+                        edits::previous(&folder, &settings, status, &mut snapshot);
+                    }
                 }
                 Ok(Review {
                     found,
@@ -820,6 +843,7 @@ impl Watch {
                         shown: snapshot,
                         settings,
                         connection,
+                        access,
                         wrote,
                     },
                 })
@@ -828,15 +852,21 @@ impl Watch {
 
     pub(crate) fn answers(&mut self, on: bool) -> Vec<(u64, Event)> {
         let mut answers = Vec::new();
-        self.settings.answers(
+        self.settings.answers_if(
             &mut answers,
             |serial, query, result| {
                 let result = result.and_then(|read| {
                     if let Some(followed) = self.followed.get(&serial)
                         && on
-                        && self.primary.as_ref() == Some(&serial)
-                        && check_connection(&followed.found, &followed.latest, &read.connection)
-                            .is_ok()
+                        && (self.primary.as_ref() == Some(&serial))
+                            == (read.access == Access::Primary)
+                        && check_connection(
+                            read.access,
+                            &followed.found,
+                            &followed.latest,
+                            &read.connection,
+                        )
+                        .is_ok()
                     {
                         Ok(Box::new(read.shown))
                     } else if read.wrote {
@@ -853,6 +883,7 @@ impl Watch {
             },
             changed,
             edits::uncertain,
+            |read| read.access == Access::Primary,
         );
         for (client, event) in &answers {
             if let Event::AquaeroSettings {

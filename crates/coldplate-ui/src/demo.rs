@@ -439,6 +439,7 @@ pub struct Device {
     aquaero_noise: Noise,
     aquaero_drift: f32,
     aquaero_setup: AquaeroSettings,
+    aquaero_5_setup: Option<AquaeroSettings>,
     aquaero_mode: Option<(AquaeroSettings, ModeChange)>,
     aquaero_assignment: Option<(AquaeroSettings, Assignment)>,
     aquaero_preset: Option<(AquaeroSettings, PresetChange)>,
@@ -472,6 +473,7 @@ const AQUAERO_STATUS: ReportStatus = ReportStatus {
     hardware: 6000,
 };
 
+const AQUAERO_5_FALLBACK: i16 = 4700;
 const AQUAERO_5_STATUS: ReportStatus = ReportStatus {
     hardware: 5600,
     ..AQUAERO_STATUS
@@ -502,6 +504,7 @@ fn aquaero_readings(status: ReportStatus, drift: f32, noise: &mut Noise) -> Read
     if status == AQUAERO_5_STATUS {
         readings.temperatures[0] = Some(wobble(2610.0, 35.0) as i16);
         readings.temperatures[1] = Some(wobble(2840.0, 30.0) as i16);
+        readings.software_sensors[0] = Some(AQUAERO_5_FALLBACK);
         readings.amplifiers[0] = Some(wobble(4100.0, 40.0) as i16);
         readings.flows[0] = Some(wobble(815.0, 12.0) as u16);
         readings.fans[0] = fan(wobble(730.0, 20.0), 4000, 480, 210.0, 101.0);
@@ -532,9 +535,9 @@ fn aquaero_readings(status: ReportStatus, drift: f32, noise: &mut Noise) -> Read
     readings
 }
 
-fn aquaero_settings(demo: Option<DemoAquaero>) -> coldplate_ipc::aquaero::Snapshot {
+fn aquaero_settings(demo: Option<DemoAquaero>) -> AquaeroSettings {
     use coldplate_ipc::aquaero::{
-        Control, Controllers, Curve, Mode, Output, Point, Snapshot, Software, Target,
+        Control, Controllers, Curve, Mode, Output, Point, Software, Target,
     };
     use coldplate_proto::aquaero::{FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST};
 
@@ -621,9 +624,9 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> coldplate_ipc::aquaero::Snapsh
         source: controllers.curves[3].source,
         start: controllers.curves[3].start,
     };
-    Snapshot {
-        status: AQUAERO_STATUS.into(),
-        outputs: [
+    aquaero_setup(
+        AQUAERO_STATUS,
+        [
             Output {
                 mode: Mode::Power,
                 flags: FLAG_HOLD_MINIMUM_POWER | FLAG_START_BOOST,
@@ -653,8 +656,113 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> coldplate_ipc::aquaero::Snapsh
                 ..pair
             },
         ],
+        controllers,
+        true,
+    )
+}
+
+fn aquaero_5_settings() -> AquaeroSettings {
+    use coldplate_ipc::aquaero::{
+        Control, Controllers, Curve, Mode, Output, Point, Software, Target,
+    };
+    use coldplate_proto::aquaero::FLAG_START_BOOST;
+
+    let mut targets = [Target {
+        source: 0xffff,
+        target: Some(3500),
+    }; 8];
+    targets[0] = Target {
+        source: 1,
+        target: Some(3200),
+    };
+    let mut two_point = [0xffff; 16];
+    two_point[0] = 0;
+    let levels = [
+        2500, 3200, 4000, 4000, 4000, 4600, 5200, 5800, 6400, 7000, 7600, 8200, 8800, 9400, 9800,
+        10000,
+    ];
+    let controllers = Controllers {
+        aquabus: Some([Control::None; 8]),
+        curves: std::array::from_fn(|index| {
+            let low = 2000 + index as i16 * 200;
+            Curve {
+                source: [0, 1, 0xffff, 0xffff][index],
+                start: Some(low + 100),
+                points: std::array::from_fn(|i| Point {
+                    temperature: Some(low + i as i16 * 200),
+                    power: levels[i],
+                }),
+            }
+        }),
+        targets,
+        two_point,
+        presets: std::array::from_fn(|i| 8000 - (i % 8) as u16 * 1000),
+        software: std::array::from_fn(|i| Software {
+            state: 1,
+            fallback: (i == 0).then_some(AQUAERO_5_FALLBACK),
+            timeout: 90,
+        }),
+    };
+    let fan = Output {
+        mode: Mode::Power,
+        flags: FLAG_START_BOOST,
+        min_rpm: 450,
+        max_rpm: 1800,
+        min_power: 0,
+        max_power: 10000,
+        boost_power: 10000,
+        boost_seconds: 3,
+        fuse_ma: 1000,
+        control: Control::Curve {
+            number: 1,
+            source: controllers.curves[0].source,
+            start: controllers.curves[0].start,
+        },
+    };
+    aquaero_setup(
+        AQUAERO_5_STATUS,
+        [
+            fan,
+            Output {
+                control: Control::Preset {
+                    number: 1,
+                    hundredths: controllers.presets[0],
+                },
+                ..fan
+            },
+            Output {
+                control: Control::Pid {
+                    number: 1,
+                    source: targets[0].source,
+                    target: targets[0].target,
+                },
+                ..fan
+            },
+            Output {
+                mode: Mode::Pwm,
+                control: Control::TwoPoint {
+                    number: 1,
+                    source: two_point[0],
+                },
+                ..fan
+            },
+        ],
+        controllers,
+        false,
+    )
+}
+
+fn aquaero_setup(
+    status: ReportStatus,
+    outputs: [coldplate_ipc::aquaero::Output; 4],
+    controllers: coldplate_ipc::aquaero::Controllers,
+    writable: bool,
+) -> AquaeroSettings {
+    AquaeroSettings {
+        status: status.into(),
+        outputs,
         controllers: Some(Box::new(controllers)),
-        writable: true,
+        writable,
         previous: None,
         previous_assignment: None,
         previous_shared_assignment: None,
@@ -1344,6 +1452,7 @@ fn other_devices(
         feed_problem: String::new(),
         aquaero: None,
         aquaero_monitor: None,
+        aquaero_read_only: false,
         aquaero_source: String::new(),
         quadro_target: None,
         leak_feed: None,
@@ -1408,6 +1517,7 @@ fn other_devices(
         };
         let mut second = seen(product, AQUAERO_5_SERIAL, state.text());
         second.aquaero_monitor = monitor.aquaero.then(|| AQUAERO_5_STATUS.into());
+        second.aquaero_read_only = monitor.aquaero;
         devices.push(second);
     }
     for index in 0..controllers.quadros {
@@ -1736,6 +1846,7 @@ impl Device {
             aquaero_noise: Noise(0x5A17_C0DE),
             aquaero_drift: 0.0,
             aquaero_setup: aquaero_settings(controllers.aquaero),
+            aquaero_5_setup: controllers.pair().then(aquaero_5_settings),
             aquaero_mode: None,
             aquaero_assignment: None,
             aquaero_preset: None,
@@ -2084,7 +2195,16 @@ impl Device {
         } = request
         {
             let serial = serial.clone();
-            let result = if serial != AQUAERO_SERIAL || self.aquaero_state() != State::Reading {
+            let result = if serial == AQUAERO_5_SERIAL
+                && self.session.monitor().aquaero
+                && let Some(settings) = &self.aquaero_5_setup
+            {
+                if matches!(request, Request::ReadAquaeroSettings { .. }) {
+                    Ok(settings.clone())
+                } else {
+                    Err(tr("Coldplate can only read these aquaero settings."))
+                }
+            } else if serial != AQUAERO_SERIAL || self.aquaero_state() != State::Reading {
                 Err(tr(
                     "Coldplate has no current status report from this aquaero.",
                 ))
@@ -2113,7 +2233,9 @@ impl Device {
             } else {
                 Ok(self.aquaero_snapshot())
             };
-            self.aquaero_read = result.is_ok().then_some(query);
+            if serial == AQUAERO_SERIAL {
+                self.aquaero_read = result.is_ok().then_some(query);
+            }
             return vec![
                 Event::Done,
                 Event::AquaeroSettings {
@@ -2507,8 +2629,9 @@ impl Device {
         }
         let mut values = aquaero_values(&made_up);
         values.extend_from_within(..);
-        if self.controllers.pair() {
+        if let Some(settings) = &mut self.aquaero_5_setup {
             let second = aquaero_readings(AQUAERO_5_STATUS, -self.aquaero_drift, noise);
+            settings.temperatures = Some(second.temperatures);
             values.extend(aquaero_values(&second));
         }
         values
