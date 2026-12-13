@@ -80,304 +80,379 @@ enum StateChoice {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Show the weekly telemetry setting or change it without starting the service
+    #[command(
+        about = "Show the weekly telemetry setting or change it without starting the service"
+    )]
     Telemetry {
         #[arg(value_parser = ["on", "off", "status"], default_value = "status")]
         choice: String,
     },
-    /// Review unreadable service state or the OCTO alarms after a reset
+    #[command(about = "Review unreadable service state or the OCTO alarms after a reset")]
     StateRecovery {
         #[arg(value_enum)]
         choice: Option<StateChoice>,
-        /// Confirm a state reset or accept the current alarm switches
-        #[arg(long, requires = "choice")]
+        #[arg(
+            long,
+            requires = "choice",
+            help = "Confirm a state reset or accept the current alarm switches"
+        )]
         confirm: bool,
     },
-    /// Review an alarm the service could not switch back on
+    #[command(about = "Review an alarm the service could not switch back on")]
     AlarmRecovery {
         #[arg(value_enum)]
         choice: Option<AlarmChoice>,
-        /// Confirm the choice, including any immediate signal output
-        #[arg(long, requires = "choice")]
+        #[arg(
+            long,
+            requires = "choice",
+            help = "Confirm the choice, including any immediate signal output"
+        )]
         confirm: bool,
     },
-    /// Ask the service to save the current OCTO settings and names after a failed transfer
+    #[command(
+        about = "Ask the service to save the current OCTO settings and names after a failed transfer"
+    )]
     RetrySave,
-    /// Print the current readings of the connected OCTO
+    #[command(about = "Print the current readings of the connected OCTO")]
     Status,
-    /// Print the settings and names stored on the OCTO
+    #[command(about = "Print the settings and names stored on the OCTO")]
     Get {
-        /// Only print entries whose name contains this text
+        #[arg(help = "Only print entries whose name contains this text")]
         filter: Option<String>,
     },
-    /// Change settings, for example: fan8.mode=power-preset fan8.power=25
-    ///
-    /// Setting profile=N changes only the number. Use the Profiles page to load the stored settings.
+    #[command(
+        about = "Change settings, for example: fan8.mode=power-preset fan8.power=25",
+        long_about = "Change settings, for example: fan8.mode=power-preset fan8.power=25\n\nSetting profile=N changes only the number. Use the Profiles page to load the stored settings."
+    )]
     Set {
         #[arg(required = true, value_name = "NAME=VALUE")]
         changes: Vec<String>,
-        /// Do not make the device keep the change across a power loss;
-        /// refused while the Coldplate service runs
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Do not make the device keep the change across a power loss; refused while the Coldplate service runs"
+        )]
         no_save: bool,
-        /// Change fans that Coldplate takes for pumps too
-        #[arg(long)]
+        #[arg(long, help = "Change fans that Coldplate takes for pumps too")]
         force: bool,
-        /// Write alarm settings that would act on the signal output at once
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write alarm settings that would act on the signal output at once"
+        )]
         alarm_now: bool,
-        /// Write without first keeping a copy of the settings read from
-        /// the device in Coldplate's folder
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
+        )]
         no_keep: bool,
     },
-    /// Change stored names, for example: fan8="Rear fan"
+    #[command(about = "Change stored names, for example: fan8=\"Rear fan\"")]
     Name {
         #[arg(required = true, value_name = "SLOT=TEXT")]
         names: Vec<String>,
-        /// Do not make the device keep the names across a power loss;
-        /// refused while the Coldplate service runs
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Do not make the device keep the names across a power loss; refused while the Coldplate service runs"
+        )]
         no_save: bool,
-        /// With the service stopped, let a new name take a fan out of what
-        /// Coldplate takes for pumps
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "With the service stopped, let a new name take a fan out of what Coldplate takes for pumps"
+        )]
         force: bool,
-        /// Write without first keeping a copy of the names read from the
-        /// device in Coldplate's folder
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write without first keeping a copy of the names read from the device in Coldplate's folder"
+        )]
         no_keep: bool,
     },
-    /// Show how a saved settings report differs from the OCTO, or from
-    /// another saved report
+    #[command(
+        about = "Show how a saved settings report differs from the OCTO, or from another saved report"
+    )]
     Diff {
-        /// Settings report as saved by `dump` (feature-03.bin)
+        #[arg(help = "Settings report as saved by `dump` (feature-03.bin)")]
         file: PathBuf,
-        /// Compare with this saved report instead of the device
+        #[arg(help = "Compare with this saved report instead of the device")]
         other: Option<PathBuf>,
     },
-    /// Write a saved settings report back to the OCTO
+    #[command(about = "Write a saved settings report back to the OCTO")]
     Restore {
-        /// Settings report as saved by `dump` (feature-03.bin)
+        #[arg(help = "Settings report as saved by `dump` (feature-03.bin)")]
         file: PathBuf,
-        /// Actually write; without this the changes are only listed
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Actually write; without this the changes are only listed"
+        )]
         apply: bool,
-        /// Do not make the device keep the change across a power loss;
-        /// refused while the Coldplate service runs
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Do not make the device keep the change across a power loss; refused while the Coldplate service runs"
+        )]
         no_save: bool,
-        /// Change fans that Coldplate takes for pumps too
-        #[arg(long)]
+        #[arg(long, help = "Change fans that Coldplate takes for pumps too")]
         force: bool,
-        /// Write alarm settings that would act on the signal output at once
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write alarm settings that would act on the signal output at once"
+        )]
         alarm_now: bool,
-        /// Write bytes Coldplate does not know from a file that is not this
-        /// OCTO's own dump
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write bytes Coldplate does not know from a file that is not this OCTO's own dump"
+        )]
         unknown_bytes: bool,
-        /// Write without first keeping a copy of the settings read from
-        /// the device in Coldplate's folder
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
+        )]
         no_keep: bool,
     },
-    /// Print the serial number, versions and active profile of the OCTO
+    #[command(about = "Print the serial number, versions and active profile of the OCTO")]
     Info,
-    /// Supply software sensor values for a while, for example: soft1=45.5
-    /// soft2=60%
+    #[command(
+        about = "Supply software sensor values for a while, for example: soft1=45.5 soft2=60%"
+    )]
     Feed {
-        /// A temperature in °C, or a percentage when followed by %
-        #[arg(required = true, value_name = "SOFTn=VALUE")]
+        #[arg(
+            required = true,
+            value_name = "SOFTn=VALUE",
+            help = "A temperature in °C, or a percentage when followed by %"
+        )]
         values: Vec<String>,
-        /// How long to keep supplying the values
-        #[arg(long, default_value_t = 10)]
+        #[arg(
+            long,
+            default_value_t = 10,
+            help = "How long to keep supplying the values"
+        )]
         seconds: u32,
-        /// How long to keep watching the device after the last value was sent
-        #[arg(long, default_value_t = 0)]
+        #[arg(
+            long,
+            default_value_t = 0,
+            help = "How long to keep watching the device after the last value was sent"
+        )]
         watch_after: u32,
     },
-    /// Lay offsets and a scale over fan controllers for a while, for
-    /// example: fan8.input=1.5 fan8.output=10 fan8.scale=1.2
+    #[command(
+        about = "Lay offsets and a scale over fan controllers for a while, for example: fan8.input=1.5 fan8.output=10 fan8.scale=1.2"
+    )]
     Override(overrides::Options),
-    /// Read local diagnostics for connected Aqua Computer devices.
-    /// Keep the output private. For a public report, use the collector at
-    /// https://github.com/sknowledge1/Coldplate/issues/68
+    #[command(
+        about = "Read local diagnostics for connected Aqua Computer devices. Keep the output private. For a public report, use the collector at https://github.com/sknowledge1/Coldplate/issues/68"
+    )]
     Probe {
-        /// How long to listen to each device, in seconds
-        #[arg(long, default_value_t = 3)]
+        #[arg(
+            long,
+            default_value_t = 3,
+            help = "How long to listen to each device, in seconds"
+        )]
         seconds: u64,
-        /// Leave the serial numbers, and the older devices' device key, in
-        /// the report
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Leave the serial numbers, and the older devices' device key, in the report"
+        )]
         with_serial: bool,
     },
-    /// Save the raw status, settings and names reports to a folder
+    #[command(about = "Save the raw status, settings and names reports to a folder")]
     Dump {
-        /// Folder to write the reports into; created if missing
+        #[arg(help = "Folder to write the reports into; created if missing")]
         dir: PathBuf,
     },
-    /// Record every report a device sends by itself: one line each, the
-    /// time in UTC and the bytes in hex. Nothing is written to the device,
-    /// so it can run beside the service. Keep recordings private
+    #[command(
+        about = "Record every report a device sends by itself: one line each, the time in UTC and the bytes in hex. Nothing is written to the device, so it can run beside the service. Keep recordings private"
+    )]
     Record {
-        /// A new file to write the lines into; an existing one is refused
-        #[arg(required_unless_present = "changes")]
+        #[arg(
+            required_unless_present = "changes",
+            help = "A new file to write the lines into; an existing one is refused"
+        )]
         file: Option<PathBuf>,
-        /// The device's node, as `probe` names it; without it, the OCTO
-        #[arg(long, value_name = "NODE")]
+        #[arg(
+            long,
+            value_name = "NODE",
+            help = "The device's node, as `probe` names it; without it, the OCTO"
+        )]
         node: Option<PathBuf>,
-        /// How long to record, in seconds
-        #[arg(long, default_value_t = 60)]
+        #[arg(long, default_value_t = 60, help = "How long to record, in seconds")]
         seconds: u64,
-        /// Print which bytes change from one report to the next
-        #[arg(long)]
+        #[arg(long, help = "Print which bytes change from one report to the next")]
         changes: bool,
-        /// Leave the serial numbers in
-        #[arg(long)]
+        #[arg(long, help = "Leave the serial numbers in")]
         with_serial: bool,
     },
-    /// Print the active global profile, or make the global profile of
-    /// this number the active one, as the window does. Pump marks do not
-    /// apply: the profile's actions run as set up
+    #[command(
+        about = "Print the active global profile, or make the global profile of this number the active one, as the window does. Pump marks do not apply: the profile's actions run as set up"
+    )]
     Profile { number: Option<u8> },
-    /// Print an input value, or set it, for example: fan-boost=30. The
-    /// service keeps it inside the input value's range. Pump marks do not
-    /// apply
+    #[command(
+        about = "Print an input value, or set it, for example: fan-boost=30. The service keeps it inside the input value's range. Pump marks do not apply"
+    )]
     Input {
         #[arg(value_name = "ID[=VALUE]")]
         input: String,
     },
-    /// Do what the hotkey of this name does, as pressing it would. Pump
-    /// marks do not apply
+    #[command(
+        about = "Do what the hotkey of this name does, as pressing it would. Pump marks do not apply"
+    )]
     Hotkey { name: String },
-    /// List fan and pump speed scales or change one in the service.
-    /// Reset forgets the highest sustained speed. No device setting changes.
+    #[command(
+        about = "List fan and pump speed scales or change one in the service. Reset forgets the highest sustained speed. No device setting changes"
+    )]
     SpeedScale {
-        /// A speed ID from the list, for example octo/fan1/speed
+        #[arg(help = "A speed ID from the list, for example octo/fan1/speed")]
         id: Option<String>,
         #[arg(value_enum, requires = "id")]
         action: Option<through::ScaleAction>,
     },
-    /// Show OCTO screen lighting, set an area, or start or stop screen sharing through the service
+    #[command(
+        about = "Show OCTO screen lighting, set an area, or start or stop screen sharing through the service"
+    )]
     Screen {
         #[command(subcommand)]
         action: Option<through::ScreenAction>,
     },
-    /// Print the sound inputs of each OCTO LED controller or choose them.
-    /// For example, led1=left led1.2=right sets the first two inputs. A source
-    /// is none, both, left, right or filterN, N being the ID of a filter of
-    /// the audio analysis. Goes through the Coldplate service
+    #[command(
+        about = "Print the sound inputs of each OCTO LED controller or choose them. For example, led1=left led1.2=right sets the first two inputs. A source is none, both, left, right or filterN, N being the ID of a filter of the audio analysis. Goes through the Coldplate service"
+    )]
     Sound {
         #[arg(value_name = "ledN[.M]=SOURCE")]
         sources: Vec<String>,
     },
-    /// Print the values the Coldplate service has: one line each with ID,
-    /// value and unit, "-" for a value it cannot read
+    #[command(
+        about = "Print the values the Coldplate service has: one line each with ID, value and unit, \"-\" for a value it cannot read"
+    )]
     Values {
-        /// Only print values whose ID or name contains this text
+        #[arg(help = "Only print values whose ID or name contains this text")]
         filter: Option<String>,
-        /// Print one JSON object per reading instead
-        #[arg(long)]
+        #[arg(long, help = "Print one JSON object per reading instead")]
         json: bool,
-        /// Go on printing every new reading, once a second
-        #[arg(long)]
+        #[arg(long, help = "Go on printing every new reading, once a second")]
         watch: bool,
     },
-    /// Say whether the Coldplate service runs and has the OCTO open. Exit
-    /// status 0: it runs with the OCTO; 1: it runs without; 2: it does not
-    /// run or does not answer
+    #[command(
+        about = "Say whether the Coldplate service runs and has the OCTO open. Exit status 0: it runs with the OCTO; 1: it runs without; 2: it does not run or does not answer"
+    )]
     Service,
-    /// Commands for the QUADRO (reading tried on real hardware, writing not yet)
+    #[command(about = "Commands for the QUADRO (reading tried on real hardware, writing not yet)")]
     Quadro {
-        /// USB serial number from the QUADRO System page. Required with several QUADROs
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "USB serial number from the QUADRO System page. Required with several QUADROs"
+        )]
         serial: Option<String>,
         #[command(subcommand)]
         command: quadro::Command,
     },
-    /// Read the aquastream ULTIMATE (not yet tested on real hardware)
+    #[command(about = "Read the aquastream ULTIMATE (not yet tested on real hardware)")]
     AquastreamUltimate {
-        /// USB serial number from Device Details. Required with several aquastream ULTIMATE pumps
-        #[arg(long, value_name = "NUMBER")]
+        #[arg(
+            long,
+            value_name = "NUMBER",
+            help = "USB serial number from Device Details. Required with several aquastream ULTIMATE pumps"
+        )]
         serial: Option<String>,
         #[command(subcommand)]
         command: aquastream::Command,
     },
-    /// Read the aquastream XT (not yet tested on real hardware)
+    #[command(about = "Read the aquastream XT (not yet tested on real hardware)")]
     AquastreamXt {
-        /// USB serial number from Device Details. Required with several aquastream XT pumps
-        #[arg(long, value_name = "NUMBER")]
+        #[arg(
+            long,
+            value_name = "NUMBER",
+            help = "USB serial number from Device Details. Required with several aquastream XT pumps"
+        )]
         serial: Option<String>,
         #[command(subcommand)]
         command: aquastream_xt::Command,
     },
-    /// Read a high flow USB or mps flow meter (not yet tested on real hardware)
+    #[command(about = "Read a high flow USB or mps flow meter (not yet tested on real hardware)")]
     HighflowUsb {
-        /// USB serial number from Device Details. Required with several meters
-        #[arg(long, value_name = "NUMBER")]
+        #[arg(
+            long,
+            value_name = "NUMBER",
+            help = "USB serial number from Device Details. Required with several meters"
+        )]
         serial: Option<String>,
         #[command(subcommand)]
         command: highflow_usb::Command,
     },
-    /// Read the poweradjust 3 (not yet tested on real hardware)
+    #[command(about = "Read the poweradjust 3 (not yet tested on real hardware)")]
     Poweradjust3 {
-        /// USB serial number from Device Details. Required with several poweradjust 3 controllers
-        #[arg(long, value_name = "NUMBER")]
+        #[arg(
+            long,
+            value_name = "NUMBER",
+            help = "USB serial number from Device Details. Required with several poweradjust 3 controllers"
+        )]
         serial: Option<String>,
         #[command(subcommand)]
         command: poweradjust3::Command,
     },
-    /// Commands for the D5 NEXT (not yet tested on real hardware)
-    #[command(name = "d5next")]
+    #[command(
+        name = "d5next",
+        about = "Commands for the D5 NEXT (not yet tested on real hardware)"
+    )]
     D5Next {
-        /// USB serial number from Device Details. Required to change settings or select one of several D5 NEXT pumps
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "USB serial number from Device Details. Required to change settings or select one of several D5 NEXT pumps"
+        )]
         serial: Option<String>,
         #[command(subcommand)]
         command: d5next::Command,
     },
-    /// Commands for the high flow NEXT (not yet tested on real hardware)
+    #[command(about = "Commands for the high flow NEXT (not yet tested on real hardware)")]
     Highflow {
-        /// USB serial number from Device Details. Required with several high flow NEXT meters
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "USB serial number from Device Details. Required with several high flow NEXT meters"
+        )]
         serial: Option<String>,
         #[command(subcommand)]
         command: highflow::Command,
     },
-    /// Read the original farbwerk over USB (not yet tested on real hardware)
+    #[command(about = "Read the original farbwerk over USB (not yet tested on real hardware)")]
     Farbwerk {
-        /// USB serial number from Device Details. Required with several farbwerk controllers
-        #[arg(long, value_name = "NUMBER")]
+        #[arg(
+            long,
+            value_name = "NUMBER",
+            help = "USB serial number from Device Details. Required with several farbwerk controllers"
+        )]
         serial: Option<String>,
         #[command(subcommand)]
         command: farbwerk_usb::Command,
     },
-    /// Commands for the farbwerk 360 (not yet tested on real hardware)
-    #[command(name = "farbwerk360")]
+    #[command(
+        name = "farbwerk360",
+        about = "Commands for the farbwerk 360 (not yet tested on real hardware)"
+    )]
     Farbwerk360 {
-        /// USB serial number from Device Details. Required with several farbwerk 360 controllers
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "USB serial number from Device Details. Required with several farbwerk 360 controllers"
+        )]
         serial: Option<String>,
         #[command(subcommand)]
         command: farbwerk360::Command,
     },
-    /// Commands for the aquaero (reading tried on real hardware, writing not shown to work yet)
+    #[command(
+        about = "Commands for the aquaero (reading tried on real hardware, writing not shown to work yet)"
+    )]
     Aquaero {
         #[command(subcommand)]
         command: aquaero::Command,
     },
-    /// Commands for the LEAKSHIELD (not yet tested on real hardware)
+    #[command(about = "Commands for the LEAKSHIELD (not yet tested on real hardware)")]
     Leakshield {
-        /// USB serial number from Device Details. Required with several LEAKSHIELD devices
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "USB serial number from Device Details. Required with several LEAKSHIELD devices"
+        )]
         serial: Option<String>,
         #[command(subcommand)]
         command: leakshield::Command,
     },
-    /// Switch the read-only Home Assistant API on or off and print what
-    /// pairing needs. Goes through the Coldplate service
-    #[command(name = "homeassistant")]
+    #[command(
+        name = "homeassistant",
+        about = "Switch the read-only Home Assistant API on or off and print what pairing needs. Goes through the Coldplate service"
+    )]
     HomeAssistant {
         #[command(subcommand)]
         command: homeassistant::Command,

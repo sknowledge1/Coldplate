@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Merges the CycloneDX SBOMs of the programs in the AppImage into one, with the Ubuntu packages
-whose libraries it carries. tools/build-appimage.sh runs it in the build container.
-
-    python3 tools/appimage-sbom.py OUTPUT SBOM... [--deb PACKAGE=VERSION ...]
-"""
-
 import argparse
 import json
 from pathlib import Path

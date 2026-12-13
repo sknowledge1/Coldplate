@@ -1,6 +1,3 @@
-// Parts of this file are derived from aquacontrol (https://github.com/raffaele-90/aquacontrol,
-// commit 2299824), Copyright Raffaele Schiavone, licensed GPL-3.0.
-
 use std::cmp::Reverse;
 use std::fmt;
 use std::str::FromStr;

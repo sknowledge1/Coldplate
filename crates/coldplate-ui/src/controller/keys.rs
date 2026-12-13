@@ -11,7 +11,6 @@ pub(super) const NOTICE_ZOOM: i32 = 2;
 const ZOOM_STEP: u32 = 10;
 const LEAST_ZOOM: u32 = 50;
 const MOST_ZOOM: u32 = 300;
-// The window's minimum size in app.slint.
 const SMALLEST_WINDOW: (f64, f64) = (1024.0, 600.0);
 
 impl Controller {
@@ -20,7 +19,6 @@ impl Controller {
         self.apply_zoom();
     }
 
-    // Coldplate's sizes were drawn for 12 px text; a point is 4/3 px.
     pub fn text_points(&mut self, points: f32) {
         self.text_scale = (points * 4.0 / 3.0 / 12.0).clamp(0.5, 3.0);
         self.apply_zoom();
@@ -67,7 +65,6 @@ impl Controller {
                     .dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged {
                         scale_factor: system * scale,
                     });
-                // Without this, Slint keeps the logical size and the window grows or shrinks.
                 if window.window().is_visible() && size.width > 0 && size.height > 0 {
                     window
                         .window()

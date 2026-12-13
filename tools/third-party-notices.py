@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Writes the third-party notices from cargo-about's JSON, each licence text once.
+import json
+import re
+import sys
+from pathlib import Path
+
+USAGE = """Writes the third-party notices from cargo-about's JSON, each licence text once.
 
     python3 tools/third-party-notices.py about.json > THIRD-PARTY-NOTICES.md
 
@@ -8,11 +13,6 @@ punctuation are one text: it is printed once, with every crate's copyright lines
 above it. A text read from a source file is the comment at its top, without the comment
 signs. Any other text stays whole. tools/third-party-notices.sh runs this.
 """
-
-import json
-import re
-import sys
-from pathlib import Path
 
 INTRO = """\
 # Third-party notices
@@ -175,7 +175,7 @@ def render(about):
 
 def main():
     if len(sys.argv) != 2:
-        sys.exit(__doc__)
+        sys.exit(USAGE)
     about = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     sys.stdout.write(render(about))
 

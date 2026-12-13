@@ -840,7 +840,6 @@ impl Config {
 
         let mut locked = Locked::open(settings::parent(path))?;
         Self::keep_newer_locked(path, &mut locked)?;
-        // The version is written first, so files still marked newer were all written by a newer build.
         locked.publish(
             false,
             &[

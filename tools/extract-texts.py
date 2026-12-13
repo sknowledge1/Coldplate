@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-"""Collects the texts Coldplate shows and keeps the catalogues in step.
-
-    tools/extract-texts.py [--check] [--sync] [--lint] [--complete|--long CODE] [--new CODE NAME]
-
-Reads every @tr(...) in crates/coldplate-ui/ui/*.slint and every call of
-tr, trf, trn, trc, tr_static, trc_static and tr_later with the text
-written out as its first argument in crates/*/src/**/*.rs. Tests are left out.
-The web page's script is read for tr, trf and trc with a text in double quotes.
-Writes the template; with --sync also the catalogues, where a reworded text keeps
-its old translation as a guess. docs/translating.md has the rest. Needs Python 3.
-"""
-
 import argparse
 import difflib
 import json
@@ -159,7 +147,7 @@ def without_tests(tokens):
     kept = []
     modules = []
     marker = [("sign", "#"), ("sign", "["), ("word", "cfg"), ("sign", "("),
-              ("word", "test"), ("sign", ")"), ("sign", "]"), ("word", "mod")]  # fmt: skip
+              ("word", "test"), ("sign", ")"), ("sign", "]"), ("word", "mod")]
     at = 0
     while at < len(tokens):
         after = at + len(marker)
@@ -233,7 +221,6 @@ def read_rust(where, tokens, texts):
             continue
         first = text_at(index + 2)
         if first is None:
-            # Not an error: the wordings of a text worked out at run time are marked with tr_later.
             continue
         place = f"{where}:{line}"
         above = notes_above(notes, line)

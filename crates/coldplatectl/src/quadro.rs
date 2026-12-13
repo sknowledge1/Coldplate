@@ -28,81 +28,107 @@ const FOLLOW_CHECK_TIME: Duration = Duration::from_secs(4);
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Show saved software sensors or preview soft1=ID from coldplatectl values, or soft1=off
+    #[command(
+        about = "Show saved software sensors or preview soft1=ID from coldplatectl values, or soft1=off"
+    )]
     Feed {
-        /// soft1 to soft16, an equals sign, then a local temperature ID or off
+        #[arg(help = "soft1 to soft16, an equals sign, then a local temperature ID or off")]
         assignment: Option<String>,
-        /// Multiply the input by this factor (0.001 to 10)
-        #[arg(long, default_value_t = 1.0)]
+        #[arg(
+            long,
+            default_value_t = 1.0,
+            help = "Multiply the input by this factor (0.001 to 10)"
+        )]
         scale: f64,
-        /// Add this many degrees after multiplying (-327.66 to 327.66)
-        #[arg(long, default_value_t = 0.0, allow_negative_numbers = true)]
+        #[arg(
+            long,
+            default_value_t = 0.0,
+            allow_negative_numbers = true,
+            help = "Add this many degrees after multiplying (-327.66 to 327.66)"
+        )]
         offset: f64,
-        /// Save the change and let the service replace all 16 readings. Check pump and fallback power first
-        #[arg(long, requires = "assignment")]
+        #[arg(
+            long,
+            requires = "assignment",
+            help = "Save the change and let the service replace all 16 readings. Check pump and fallback power first"
+        )]
         apply: bool,
     },
-    /// Print the current readings of the connected QUADRO
+    #[command(about = "Print the current readings of the connected QUADRO")]
     Status,
-    /// Print the settings and names stored on the QUADRO
+    #[command(about = "Print the settings and names stored on the QUADRO")]
     Get {
-        /// Only print entries whose name contains this text
+        #[arg(help = "Only print entries whose name contains this text")]
         filter: Option<String>,
     },
-    /// Change settings, for example: fan4.mode=power-preset fan4.power=25
-    /// Change aquabus.address to 28 or 29 separately, after checking the bus and dependent outputs
+    #[command(
+        about = "Change settings, for example: fan4.mode=power-preset fan4.power=25 Change aquabus.address to 28 or 29 separately, after checking the bus and dependent outputs"
+    )]
     Set {
         #[arg(required = true, value_name = "NAME=VALUE")]
         changes: Vec<String>,
-        /// Do not make the device keep the change across a power loss
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Do not make the device keep the change across a power loss"
+        )]
         no_save: bool,
-        /// Allow values that could run a pump below 20 %
-        #[arg(long)]
+        #[arg(long, help = "Allow values that could run a pump below 20 %")]
         force: bool,
-        /// Write without first keeping a copy of the settings read from
-        /// the device in Coldplate's folder
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
+        )]
         no_keep: bool,
     },
-    /// Change stored names, for example: fan1="Rear fan". Names are always
-    /// saved
+    #[command(
+        about = "Change stored names, for example: fan1=\"Rear fan\". Names are always saved"
+    )]
     Name {
         #[arg(required = true, value_name = "SLOT=TEXT")]
         names: Vec<String>,
-        /// Write without first keeping a copy of the names read from the
-        /// device in Coldplate's folder
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write without first keeping a copy of the names read from the device in Coldplate's folder"
+        )]
         no_keep: bool,
     },
-    /// Save the raw reports and a Coldplate settings backup to a folder
+    #[command(about = "Save the raw reports and a Coldplate settings backup to a folder")]
     Dump {
-        /// Folder to write the reports into; created if missing
+        #[arg(help = "Folder to write the reports into; created if missing")]
         dir: PathBuf,
     },
-    /// Write a saved settings report back to the QUADRO
+    #[command(about = "Write a saved settings report back to the QUADRO")]
     Restore {
-        /// Coldplate backup (quadro-settings.json) or raw settings report (feature-03.bin)
+        #[arg(
+            help = "Coldplate backup (quadro-settings.json) or raw settings report (feature-03.bin)"
+        )]
         file: PathBuf,
-        /// Actually write; without this the changes are only listed
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Actually write; without this the changes are only listed"
+        )]
         apply: bool,
-        /// Do not make the device keep the change across a power loss
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Do not make the device keep the change across a power loss"
+        )]
         no_save: bool,
-        /// Allow values that could run a pump below 20 %
-        #[arg(long)]
+        #[arg(long, help = "Allow values that could run a pump below 20 %")]
         force: bool,
-        /// Use the file’s aquabus address if nothing else differs (raw report only)
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Use the file’s aquabus address if nothing else differs (raw report only)"
+        )]
         file_address: bool,
-        /// Write bytes Coldplate does not know from a file that is not this
-        /// QUADRO's own dump (raw report only)
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write bytes Coldplate does not know from a file that is not this QUADRO's own dump (raw report only)"
+        )]
         unknown_bytes: bool,
-        /// Write without first keeping a copy of the settings read from
-        /// the device in Coldplate's folder
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
+        )]
         no_keep: bool,
     },
 }

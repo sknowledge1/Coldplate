@@ -3269,7 +3269,6 @@ impl Controller {
         if !self.changes_desktop {
             return;
         }
-        // In the Flatpak, xdg-open is the runtime's, which asks the OpenURI portal.
         std::thread::spawn(move || {
             let opened = std::process::Command::new("xdg-open")
                 .arg(&file)

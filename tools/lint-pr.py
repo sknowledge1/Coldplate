@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Check a pull request description against the template.
-
-    python3 tools/lint-pr.py < description.md
-
-GitHub Actions gets warnings. Locally, any warning gives exit status 1.
-"""
-
 import argparse
 import os
 import re

@@ -255,7 +255,6 @@ fn run(
         && !look.standing().may_drive()
     {
         eprintln!("coldplated: {}", package::not_chosen(&look));
-        // systemd takes an exit before READY=1 for a failure and would restart the service.
         notify.ready();
         notify.stopping();
         return Ok(());

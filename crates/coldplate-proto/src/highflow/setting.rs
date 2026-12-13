@@ -1,6 +1,3 @@
-// Parts of this file are derived from aqdctl (https://github.com/detrophy/aqdctl,
-// commit 7283d18), Copyright (C) 2026 detrophy, licensed GPL-3.0-or-later.
-
 use std::fmt;
 use std::str::FromStr;
 
@@ -256,7 +253,6 @@ pub const LED_SOURCES: &[(i32, &str)] = &[
     (4, "water-quality"),
     (5, "power"),
 ];
-// 0.5 s is stored as 1, not 5; the device's rule for other values is unknown.
 const CHART_INTERVALS: &[(i32, &str)] = &[
     (1, "0.5"),
     (10, "1"),

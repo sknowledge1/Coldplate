@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# Starts a built package and fails if it cannot: the three programs answer
-# --version, and the window draws a demo page, once as it comes and once
-# from settings in an older form (tools/smoke/old-settings), which it must
-# bring up to date. Everything runs with --demo, so no device is opened.
-#
-#   tools/smoke-test-package.sh appimage   dist/Coldplate-x86_64.AppImage
-#   tools/smoke-test-package.sh flatpak    the build folder of tools/build-flatpak.sh
-#
-# Run on the host, in a desktop session: the window needs a display.
-# shellcheck disable=SC2317,SC2329 # the functions are called through check
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -40,7 +30,6 @@ case "${1:-}" in
         ;;
     flatpak)
         package="$flatpak_dir/build"
-        # flatpak build drops WAYLAND_DISPLAY; for X11 it sets DISPLAY and XAUTHORITY itself.
         if [ -n "${WAYLAND_DISPLAY:-}" ]; then
             socket=--socket=wayland
             shown=("WAYLAND_DISPLAY=$WAYLAND_DISPLAY")
@@ -69,9 +58,8 @@ esac
 
 [ -e "$package" ] || { echo "smoke test: $package is not there; build it first" >&2; exit 1; }
 
-check() {
-    if "$@"; then echo "ok: $label"; else echo "FAILED: $label" >&2; failed=1; fi
-}
+pass() { echo "ok: $label"; }
+fail() { echo "FAILED: $label" >&2; failed=1; }
 
 answers() {
     local name="$1" said
@@ -90,12 +78,12 @@ picture() {
 failed=0
 for program in coldplate coldplated coldplatectl; do
     label="$program --version says $version"
-    check answers "$program"
+    if answers "$program"; then pass; else fail; fi
 done
 label="the window draws the Fans page"
-check picture "$work/fans.png" --page fans
+if picture "$work/fans.png" --page fans; then pass; else fail; fi
 label="the window takes settings in the older form"
-check picture "$work/profiles.png" --page global-profiles \
-    --demo-config "$work/old-settings/engine.toml"
+if picture "$work/profiles.png" --page global-profiles \
+    --demo-config "$work/old-settings/engine.toml"; then pass; else fail; fi
 
 exit "$failed"

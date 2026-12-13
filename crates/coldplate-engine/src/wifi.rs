@@ -111,7 +111,6 @@ struct Socket(libc::c_int);
 impl Socket {
     fn open() -> io::Result<Self> {
         // SAFETY: plain system calls on a socket this value owns; the
-        // address handed to `bind` is a valid `sockaddr_nl` for its size.
         unsafe {
             let fd = libc::socket(
                 libc::AF_NETLINK,

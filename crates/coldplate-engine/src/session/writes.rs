@@ -102,7 +102,6 @@ impl Session {
     }
 
     pub(super) fn look_before_switching(port: &mut dyn Port, names: bool) {
-        // Recorded: the Windows software asks these before a switch; the answers are not used.
         if let Err(error) = port.query() {
             eprintln!("the device query before a profile switch failed: {error}");
         }

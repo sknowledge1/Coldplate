@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# Builds the Coldplate Flatpak and writes dist/Coldplate.flatpak. Last,
-# tools/smoke-test-package.sh starts the result in demo mode.
-#
-# Run on the host. Needs flatpak-builder, the coldplate-dev container (for the
-# crate list generator) and, once, the runtime, the SDK and its Rust extension:
-#   flatpak install --user flathub org.freedesktop.Platform//26.08 \
-#       org.freedesktop.Sdk//26.08 org.freedesktop.Sdk.Extension.rust-stable//26.08
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -26,14 +26,19 @@ const LIMIT: usize = 60_000;
 
 #[derive(clap::Args, Default)]
 pub struct Options {
-    /// Use made-up devices without opening hardware
-    #[arg(long)]
+    #[arg(long, help = "Use made-up devices without opening hardware")]
     pub demo: bool,
-    /// Listen together for 10 seconds by default (1 to 600)
-    #[arg(long, value_parser = clap::value_parser!(u64).range(1..=600))]
+    #[arg(
+        long,
+        help = "Listen together for 10 seconds by default (1 to 600)",
+        value_parser = clap::value_parser!(u64).range(1..=600)
+    )]
     seconds: Option<u64>,
-    /// Include only the structure of an existing device backup
-    #[arg(long, conflicts_with = "demo")]
+    #[arg(
+        long,
+        help = "Include only the structure of an existing device backup",
+        conflicts_with = "demo"
+    )]
     backup: Option<PathBuf>,
 }
 

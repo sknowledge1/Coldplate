@@ -51,9 +51,9 @@ calling one done, say which of these it touched.
 
 ## Code
 
-- Comments only for translators (`// i18n:`), `// SAFETY:` notes, and one
-  line where the code would mislead. No doc comments but a command's help.
-  `tools/lint-comments.py` checks them.
+- No comments, except `// i18n:` notes for translators and `// SAFETY:`
+  notes. Command help is written as clap attributes.
+  `tools/lint-comments.py` refuses the rest.
 - Tests only for what is written to the device, recorded protocol bytes,
   and the pump and restart safety rules. Fuzz targets in `fuzz/` may check
   that a parser, and what runs unasked on what it read, never panics. They

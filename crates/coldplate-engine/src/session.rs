@@ -340,7 +340,6 @@ fn software_sensor_value(
         return None;
     }
     let shifted = value * 10f64.powi(i32::from(values::places_sent(unit)));
-    // Recorded: cut toward zero, not rounded; the 1e-6 stops 0.29 losing a unit to binary.
     let cut = (shifted + shifted.signum() * 1e-6).trunc();
     let limit = f64::from(SOFTWARE_SENSOR_LIMIT);
     let raw = cut.clamp(-limit, limit) as i16;

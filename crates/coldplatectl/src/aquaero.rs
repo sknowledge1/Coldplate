@@ -25,11 +25,13 @@ const SHOWN_OFFSETS: usize = 16;
 
 #[derive(clap::Args)]
 pub struct CurvePoint<const LAST: i64> {
-    /// USB serial number from Device Details
-    #[arg(long, value_name = "NUMBER")]
+    #[arg(
+        long,
+        value_name = "NUMBER",
+        help = "USB serial number from Device Details"
+    )]
     serial: String,
-    /// Curve number from 1 to 4
-    #[arg(value_parser = clap::value_parser!(u16).range(1..=4))]
+    #[arg(value_parser = clap::value_parser!(u16).range(1..=4), help = "Curve number from 1 to 4")]
     curve: u16,
     #[arg(value_parser = clap::value_parser!(u16).range(2..=LAST), help = if LAST == 16 {
         "Point number from 2 to 16. Point 16 requires 100 % output and service protocol 39"
@@ -41,243 +43,345 @@ pub struct CurvePoint<const LAST: i64> {
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Print the temperatures, flows and fans the connected aquaero reports,
-    /// each slot by its number and only when something is in it. Only reads
+    #[command(
+        about = "Print the temperatures, flows and fans the connected aquaero reports, each slot by its number and only when something is in it. Only reads"
+    )]
     Status,
-    /// Print the model, firmware and each output's PWM or DC mode, mode byte,
-    /// flags, limits, boost, fuse, controller and sensor source. Only
-    /// reads
+    #[command(
+        about = "Print the model, firmware and each output's PWM or DC mode, mode byte, flags, limits, boost, fuse, controller and sensor source. Only reads"
+    )]
     Get,
-    /// Print stored curves, PID targets, two-point sources, presets,
-    /// local and aquabus fan assignments and software sensor settings. Only reads
+    #[command(
+        about = "Print stored curves, PID targets, two-point sources, presets, local and aquabus fan assignments and software sensor settings. Only reads"
+    )]
     Controllers,
-    /// Move one local fan from a preset it uses alone to an unused preset.
-    /// Requires Coldplate service protocol 40
+    #[command(
+        about = "Move one local fan from a preset it uses alone to an unused preset. Requires Coldplate service protocol 40"
+    )]
     AssignPreset {
-        /// USB serial number from Device Details
-        #[arg(long, value_name = "NUMBER")]
+        #[arg(
+            long,
+            value_name = "NUMBER",
+            help = "USB serial number from Device Details"
+        )]
         serial: String,
-        /// Local fan output from 1 to 4
-        #[arg(value_parser = clap::value_parser!(u8).range(1..=4))]
+        #[arg(value_parser = clap::value_parser!(u8).range(1..=4), help = "Local fan output from 1 to 4")]
         output: u8,
-        /// Destination preset from 1 to 32, or previous to undo the last assignment
-        #[arg(value_name = "PRESET|previous")]
+        #[arg(
+            value_name = "PRESET|previous",
+            help = "Destination preset from 1 to 32, or previous to undo the last assignment"
+        )]
         preset: String,
-        /// Apply the reviewed change without sending a save command
-        #[arg(long, value_name = "CODE", requires = "confirm_fan")]
+        #[arg(
+            long,
+            value_name = "CODE",
+            requires = "confirm_fan",
+            help = "Apply the reviewed change without sending a save command"
+        )]
         apply: Option<String>,
-        /// Confirm only this fan uses either preset, no pump, and the new power is safe
-        #[arg(long, requires = "apply")]
+        #[arg(
+            long,
+            requires = "apply",
+            help = "Confirm only this fan uses either preset, no pump, and the new power is safe"
+        )]
         confirm_fan: bool,
     },
-    /// Move one local fan between presets when another local fan uses either.
-    /// Requires Coldplate service protocol 41
+    #[command(
+        about = "Move one local fan between presets when another local fan uses either. Requires Coldplate service protocol 41"
+    )]
     AssignSharedPreset {
-        /// USB serial number from Device Details
-        #[arg(long, value_name = "NUMBER")]
+        #[arg(
+            long,
+            value_name = "NUMBER",
+            help = "USB serial number from Device Details"
+        )]
         serial: String,
-        /// Local fan output from 1 to 4
-        #[arg(value_parser = clap::value_parser!(u8).range(1..=4))]
+        #[arg(value_parser = clap::value_parser!(u8).range(1..=4), help = "Local fan output from 1 to 4")]
         output: u8,
-        /// Destination preset from 1 to 32, or previous to undo the last assignment
-        #[arg(value_name = "PRESET|previous")]
+        #[arg(
+            value_name = "PRESET|previous",
+            help = "Destination preset from 1 to 32, or previous to undo the last assignment"
+        )]
         preset: String,
-        /// Apply the reviewed change without sending a save command
-        #[arg(long, value_name = "CODE", requires = "confirm_fans")]
+        #[arg(
+            long,
+            value_name = "CODE",
+            requires = "confirm_fans",
+            help = "Apply the reviewed change without sending a save command"
+        )]
         apply: Option<String>,
-        /// Confirm only the listed fans use these presets, no pump, and both powers are safe
-        #[arg(long, requires = "apply")]
+        #[arg(
+            long,
+            requires = "apply",
+            help = "Confirm only the listed fans use these presets, no pump, and both powers are safe"
+        )]
         confirm_fans: bool,
     },
-    /// Review a preset used by one local fan. Requires the Coldplate service
+    #[command(about = "Review a preset used by one local fan. Requires the Coldplate service")]
     Preset {
-        /// USB serial number from Device Details
-        #[arg(long, value_name = "NUMBER")]
+        #[arg(
+            long,
+            value_name = "NUMBER",
+            help = "USB serial number from Device Details"
+        )]
         serial: String,
-        /// Preset number from 1 to 32
-        #[arg(value_parser = clap::value_parser!(u16).range(1..=32))]
+        #[arg(value_parser = clap::value_parser!(u16).range(1..=32), help = "Preset number from 1 to 32")]
         preset: u16,
-        /// Power from 0.01 to 100 %, or previous to undo the last change
-        #[arg(value_name = "PERCENT|previous")]
+        #[arg(
+            value_name = "PERCENT|previous",
+            help = "Power from 0.01 to 100 %, or previous to undo the last change"
+        )]
         value: String,
-        /// Apply the reviewed change without sending a save command
-        #[arg(long, value_name = "CODE", requires = "confirm_fan")]
+        #[arg(
+            long,
+            value_name = "CODE",
+            requires = "confirm_fan",
+            help = "Apply the reviewed change without sending a save command"
+        )]
         apply: Option<String>,
-        /// Confirm this preset controls only this fan, no pump, and the value is safe
-        #[arg(long, requires = "apply")]
+        #[arg(
+            long,
+            requires = "apply",
+            help = "Confirm this preset controls only this fan, no pump, and the value is safe"
+        )]
         confirm_fan: bool,
     },
-    /// Review a shared preset used only by two to four local fans. Requires the Coldplate service
+    #[command(
+        about = "Review a shared preset used only by two to four local fans. Requires the Coldplate service"
+    )]
     SharedPreset {
-        /// USB serial number from Device Details
-        #[arg(long, value_name = "NUMBER")]
+        #[arg(
+            long,
+            value_name = "NUMBER",
+            help = "USB serial number from Device Details"
+        )]
         serial: String,
-        /// Preset number from 1 to 32
-        #[arg(value_parser = clap::value_parser!(u16).range(1..=32))]
+        #[arg(value_parser = clap::value_parser!(u16).range(1..=32), help = "Preset number from 1 to 32")]
         preset: u16,
-        /// Power from 0.01 to 100 %, or previous to undo the last change
-        #[arg(value_name = "PERCENT|previous")]
+        #[arg(
+            value_name = "PERCENT|previous",
+            help = "Power from 0.01 to 100 %, or previous to undo the last change"
+        )]
         value: String,
-        /// Apply the reviewed change without sending a save command
-        #[arg(long, value_name = "CODE", requires = "confirm_fans")]
+        #[arg(
+            long,
+            value_name = "CODE",
+            requires = "confirm_fans",
+            help = "Apply the reviewed change without sending a save command"
+        )]
         apply: Option<String>,
-        /// Confirm only the listed fans use this preset, no pump, and the power is safe for all of them
-        #[arg(long, requires = "apply")]
+        #[arg(
+            long,
+            requires = "apply",
+            help = "Confirm only the listed fans use this preset, no pump, and the power is safe for all of them"
+        )]
         confirm_fans: bool,
     },
-    /// Review the target of a PID controller on one local temperature input
-    /// and one local fan. Requires the Coldplate service
+    #[command(
+        about = "Review the target of a PID controller on one local temperature input and one local fan. Requires the Coldplate service"
+    )]
     Target {
-        /// USB serial number from Device Details
-        #[arg(long, value_name = "NUMBER")]
+        #[arg(
+            long,
+            value_name = "NUMBER",
+            help = "USB serial number from Device Details"
+        )]
         serial: String,
-        /// PID controller number from 1 to 8
-        #[arg(value_parser = clap::value_parser!(u16).range(1..=8))]
+        #[arg(value_parser = clap::value_parser!(u16).range(1..=8), help = "PID controller number from 1 to 8")]
         pid: u16,
-        /// Coldplate accepts 1 to 80 °C with up to two decimal places
-        /// (point or comma), or previous to undo the last change
-        #[arg(value_name = "CELSIUS|previous")]
+        #[arg(
+            value_name = "CELSIUS|previous",
+            help = "Coldplate accepts 1 to 80 °C with up to two decimal places (point or comma), or previous to undo the last change"
+        )]
         value: String,
-        /// Apply the reviewed change without sending a save command
-        #[arg(long, value_name = "CODE", requires = "confirm_fan")]
+        #[arg(
+            long,
+            value_name = "CODE",
+            requires = "confirm_fan",
+            help = "Apply the reviewed change without sending a save command"
+        )]
         apply: Option<String>,
-        /// Confirm this PID controls only this fan, no pump or other load,
-        /// and the target is safe
-        #[arg(long, requires = "apply")]
+        #[arg(
+            long,
+            requires = "apply",
+            help = "Confirm this PID controls only this fan, no pump or other load, and the target is safe"
+        )]
         confirm_fan: bool,
     },
-    /// Review the target of a PID controller on one local temperature input
-    /// and two to four local fans. Requires the Coldplate service
+    #[command(
+        about = "Review the target of a PID controller on one local temperature input and two to four local fans. Requires the Coldplate service"
+    )]
     SharedTarget {
-        /// USB serial number from Device Details
-        #[arg(long, value_name = "NUMBER")]
+        #[arg(
+            long,
+            value_name = "NUMBER",
+            help = "USB serial number from Device Details"
+        )]
         serial: String,
-        /// PID controller number from 1 to 8
-        #[arg(value_parser = clap::value_parser!(u16).range(1..=8))]
+        #[arg(value_parser = clap::value_parser!(u16).range(1..=8), help = "PID controller number from 1 to 8")]
         pid: u16,
-        /// Coldplate accepts 1 to 80 °C with up to two decimal places
-        /// (point or comma), or previous to undo the last change
-        #[arg(value_name = "CELSIUS|previous")]
+        #[arg(
+            value_name = "CELSIUS|previous",
+            help = "Coldplate accepts 1 to 80 °C with up to two decimal places (point or comma), or previous to undo the last change"
+        )]
         value: String,
-        /// Apply the reviewed change without sending a save command
-        #[arg(long, value_name = "CODE", requires = "confirm_fans")]
+        #[arg(
+            long,
+            value_name = "CODE",
+            requires = "confirm_fans",
+            help = "Apply the reviewed change without sending a save command"
+        )]
         apply: Option<String>,
-        /// Confirm this PID controls only the listed fans, no pump or other load,
-        /// and the target is safe for every fan
-        #[arg(long, requires = "apply")]
+        #[arg(
+            long,
+            requires = "apply",
+            help = "Confirm this PID controls only the listed fans, no pump or other load, and the target is safe for every fan"
+        )]
         confirm_fans: bool,
     },
-    /// Review one curve point's power for one local temperature input
-    /// and one local fan. Requires the Coldplate service
+    #[command(
+        about = "Review one curve point's power for one local temperature input and one local fan. Requires the Coldplate service"
+    )]
     Point {
         #[command(flatten)]
         selection: CurvePoint<15>,
-        /// Controller output from 0.01 to 100 % with up to two decimal places,
-        /// or previous if the last point change was this power.
-        /// Stay within the neighbouring values
-        #[arg(value_name = "PERCENT|previous")]
+        #[arg(
+            value_name = "PERCENT|previous",
+            help = "Controller output from 0.01 to 100 % with up to two decimal places, or previous if the last point change was this power. Stay within the neighbouring values"
+        )]
         value: String,
-        /// Apply the reviewed change without sending a save command
-        #[arg(long, value_name = "CODE", requires = "confirm_fan")]
+        #[arg(
+            long,
+            value_name = "CODE",
+            requires = "confirm_fan",
+            help = "Apply the reviewed change without sending a save command"
+        )]
         apply: Option<String>,
-        /// Confirm this curve controls only this fan, no pump or other load,
-        /// and the power is safe
-        #[arg(long, requires = "apply")]
+        #[arg(
+            long,
+            requires = "apply",
+            help = "Confirm this curve controls only this fan, no pump or other load, and the power is safe"
+        )]
         confirm_fan: bool,
     },
-    /// Review one curve point's temperature for one local temperature input
-    /// and one local fan. Requires the Coldplate service
+    #[command(
+        about = "Review one curve point's temperature for one local temperature input and one local fan. Requires the Coldplate service"
+    )]
     PointTemperature {
         #[command(flatten)]
         selection: CurvePoint<16>,
-        /// Temperature from 20 to 100 °C with up to two decimal places (point or comma),
-        /// or previous if the last point change was this temperature.
-        /// Stay at least 0.40 °C from each neighbour and on the same side of Start.
-        /// Point 16 must stay above Start and at or above 28 °C
-        #[arg(value_name = "CELSIUS|previous")]
+        #[arg(
+            value_name = "CELSIUS|previous",
+            help = "Temperature from 20 to 100 °C with up to two decimal places (point or comma), or previous if the last point change was this temperature. Stay at least 0.40 °C from each neighbour and on the same side of Start. Point 16 must stay above Start and at or above 28 °C"
+        )]
         value: String,
-        /// Apply the reviewed change without sending a save command
-        #[arg(long, value_name = "CODE", requires = "confirm_fan")]
+        #[arg(
+            long,
+            value_name = "CODE",
+            requires = "confirm_fan",
+            help = "Apply the reviewed change without sending a save command"
+        )]
         apply: Option<String>,
-        /// Confirm this curve controls only this fan, no pump or other load,
-        /// and the temperature is safe
-        #[arg(long, requires = "apply")]
+        #[arg(
+            long,
+            requires = "apply",
+            help = "Confirm this curve controls only this fan, no pump or other load, and the temperature is safe"
+        )]
         confirm_fan: bool,
     },
-    /// Review one curve point's power for one local temperature input
-    /// and two to four local fans. Requires the Coldplate service
+    #[command(
+        about = "Review one curve point's power for one local temperature input and two to four local fans. Requires the Coldplate service"
+    )]
     SharedPoint {
         #[command(flatten)]
         selection: CurvePoint<15>,
-        /// Controller output from 0.01 to 100 % with up to two decimal places,
-        /// or previous if the last point change was this power.
-        /// Stay within the neighbouring values
-        #[arg(value_name = "PERCENT|previous")]
+        #[arg(
+            value_name = "PERCENT|previous",
+            help = "Controller output from 0.01 to 100 % with up to two decimal places, or previous if the last point change was this power. Stay within the neighbouring values"
+        )]
         value: String,
-        /// Apply the reviewed change without sending a save command
-        #[arg(long, value_name = "CODE", requires = "confirm_fans")]
+        #[arg(
+            long,
+            value_name = "CODE",
+            requires = "confirm_fans",
+            help = "Apply the reviewed change without sending a save command"
+        )]
         apply: Option<String>,
-        /// Confirm this curve controls only the listed fans, no pump or other load,
-        /// and the power is safe for every fan
-        #[arg(long, requires = "apply")]
+        #[arg(
+            long,
+            requires = "apply",
+            help = "Confirm this curve controls only the listed fans, no pump or other load, and the power is safe for every fan"
+        )]
         confirm_fans: bool,
     },
-    /// Review one curve point's temperature for one local temperature input
-    /// and two to four local fans. Requires the Coldplate service
+    #[command(
+        about = "Review one curve point's temperature for one local temperature input and two to four local fans. Requires the Coldplate service"
+    )]
     SharedPointTemperature {
         #[command(flatten)]
         selection: CurvePoint<16>,
-        /// Temperature from 20 to 100 °C with up to two decimal places (point or comma),
-        /// or previous if the last point change was this temperature.
-        /// Stay at least 0.40 °C from each neighbour and on the same side of Start.
-        /// Point 16 must stay above Start and at or above 28 °C
-        #[arg(value_name = "CELSIUS|previous")]
+        #[arg(
+            value_name = "CELSIUS|previous",
+            help = "Temperature from 20 to 100 °C with up to two decimal places (point or comma), or previous if the last point change was this temperature. Stay at least 0.40 °C from each neighbour and on the same side of Start. Point 16 must stay above Start and at or above 28 °C"
+        )]
         value: String,
-        /// Apply the reviewed change without sending a save command
-        #[arg(long, value_name = "CODE", requires = "confirm_fans")]
+        #[arg(
+            long,
+            value_name = "CODE",
+            requires = "confirm_fans",
+            help = "Apply the reviewed change without sending a save command"
+        )]
         apply: Option<String>,
-        /// Confirm this curve controls only the listed fans, no pump or other load,
-        /// and the temperature is safe for every fan
-        #[arg(long, requires = "apply")]
+        #[arg(
+            long,
+            requires = "apply",
+            help = "Confirm this curve controls only the listed fans, no pump or other load, and the temperature is safe for every fan"
+        )]
         confirm_fans: bool,
     },
-    /// Print the status and settings reports of the connected aquaero as
-    /// hex, each line with its offset, and the serial number set to zero.
-    /// Only reads
+    #[command(
+        about = "Print the status and settings reports of the connected aquaero as hex, each line with its offset, and the serial number set to zero. Only reads"
+    )]
     Dump,
-    /// Switch outputs between PWM and DC, for example: output1=pwm
-    /// output2=dc. The aquaero 5 can drive only output4 with PWM
+    #[command(
+        about = "Switch outputs between PWM and DC, for example: output1=pwm output2=dc. The aquaero 5 can drive only output4 with PWM"
+    )]
     Set {
         #[arg(required = true, value_name = "OUTPUTn=pwm|dc")]
         changes: Vec<String>,
-        /// Allow switching an output to DC. A pump or fan that needs a PWM
-        /// signal can stop in DC mode
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Allow switching an output to DC. A pump or fan that needs a PWM signal can stop in DC mode"
+        )]
         force: bool,
-        /// Do not send report 0x06 after the write. Whether the aquaero
-        /// keeps the change through a power-off is then not known
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Do not send report 0x06 after the write. Whether the aquaero keeps the change through a power-off is then not known"
+        )]
         no_save: bool,
-        /// Write without first keeping a copy of the settings read from
-        /// the device in Coldplate's folder
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
+        )]
         no_keep: bool,
     },
-    /// Ask the aquaero to hold an output at a speed, or give it back to its
-    /// own control with "auto". On firmware 2104 it changed no output in a
-    /// test. Whether a hold lasts after a restart or power loss is not known
+    #[command(
+        about = "Ask the aquaero to hold an output at a speed, or give it back to its own control with \"auto\". On firmware 2104 it changed no output in a test. Whether a hold lasts after a restart or power loss is not known"
+    )]
     Speed {
         #[arg(value_parser = clap::value_parser!(u8).range(1..=4))]
         output: u8,
         #[arg(value_name = "PERCENT|auto")]
         value: String,
-        /// Allow values below 100 %. An output may drive a pump, which a
-        /// low value can slow or stop
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Allow values below 100 %. An output may drive a pump, which a low value can slow or stop"
+        )]
         force: bool,
-        /// Send the command, which Coldplate knows only from pyaquaero and
-        /// has no recording of. Needed for every value, auto included
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Send the command, which Coldplate knows only from pyaquaero and has no recording of. Needed for every value, auto included"
+        )]
         unrecorded: bool,
     },
 }

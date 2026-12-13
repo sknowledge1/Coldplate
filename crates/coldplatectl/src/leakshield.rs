@@ -31,37 +31,39 @@ const SETTLE: Duration = Duration::from_millis(1500);
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Print the current readings of the connected LEAKSHIELD. Only reads
+    #[command(about = "Print the current readings of the connected LEAKSHIELD. Only reads")]
     Status,
-    /// List live sources, preview sending them through the service or stop the feed
+    #[command(
+        about = "List live sources, preview sending them through the service or stop the feed"
+    )]
     Live {
-        /// Pump speed ID listed by live
-        #[arg(long)]
+        #[arg(long, help = "Pump speed ID listed by live")]
         pump: Option<String>,
-        /// Flow ID listed by live
-        #[arg(long)]
+        #[arg(long, help = "Flow ID listed by live")]
         flow: Option<String>,
-        /// Stop the service feed
-        #[arg(long, conflicts_with_all = ["pump", "flow"])]
+        #[arg(long, conflicts_with_all = ["pump", "flow"], help = "Stop the service feed")]
         stop: bool,
-        /// Carry out the previewed change
-        #[arg(long)]
+        #[arg(long, help = "Carry out the previewed change")]
         apply: bool,
     },
-    /// Tell the LEAKSHIELD the pump's real speed and flow, which it uses to
-    /// judge the pressure. It keeps a value for about 5 minutes
+    #[command(
+        about = "Tell the LEAKSHIELD the pump's real speed and flow, which it uses to judge the pressure. It keeps a value for about 5 minutes"
+    )]
     Feed {
-        /// The pump's real speed in rpm. Below 1000 needs --force
-        #[arg(long)]
+        #[arg(long, help = "The pump's real speed in rpm. Below 1000 needs --force")]
         rpm: Option<u16>,
-        /// Flow in l/h, for example 150.5
-        #[arg(long)]
+        #[arg(long, help = "Flow in l/h, for example 150.5")]
         flow: Option<f64>,
-        /// Keep sending every 10 s for this long, instead of once
-        #[arg(long, default_value_t = 0)]
+        #[arg(
+            long,
+            default_value_t = 0,
+            help = "Keep sending every 10 s for this long, instead of once"
+        )]
         seconds: u32,
-        /// Allow --rpm below 1000, for a pump that really runs this slowly
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Allow --rpm below 1000, for a pump that really runs this slowly"
+        )]
         force: bool,
     },
 }

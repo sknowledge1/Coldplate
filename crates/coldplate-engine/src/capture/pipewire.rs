@@ -114,10 +114,8 @@ impl Api {
 
     fn open() -> Result<Self, libloading::Error> {
         // SAFETY: loading PipeWire's client library runs its initialisers,
-        // which have no requirements of their own.
         let library = unsafe { Library::new(LIBRARY) }?;
         // SAFETY: the types are those of the library's C declarations, and
-        // the library stays loaded for as long as the process runs.
         let api = unsafe {
             let init: Init = *library.get(b"pw_init\0")?;
             init(std::ptr::null_mut(), std::ptr::null_mut());
@@ -288,7 +286,6 @@ impl Stream {
         };
         let params = enum_format();
         // SAFETY: each handle comes from the call before it and is checked
-        // for null; PipeWire's thread starts only once all are made.
         unsafe {
             opened.looper = (api.loop_new)(c"coldplate-screen".as_ptr(), std::ptr::null());
             if opened.looper.is_null() {
@@ -383,7 +380,6 @@ impl Drop for Stream {
     fn drop(&mut self) {
         let api = self.api;
         // SAFETY: PipeWire's thread is stopped first, so nothing else uses
-        // the handles; each is freed once, the newest first, the boxes last.
         unsafe {
             if self.started {
                 (api.loop_stop)(self.looper);
@@ -489,7 +485,6 @@ unsafe extern "C" fn process(data: Pointer) {
         return;
     };
     // SAFETY: the buffer was dequeued from the stream and is ours until it
-    // is queued again just after.
     let copied = unsafe { copy(buffer, format, &mut rgb) };
     // SAFETY: the buffer goes back to the stream it came from, once.
     unsafe { (api.queue)(shared.stream, buffer) };
@@ -528,7 +523,6 @@ unsafe fn copy(buffer: *mut Buffer, format: Format, rgb: &mut Vec<u8>) -> Copied
         return Copied::Unreadable;
     };
     // SAFETY: a dequeued buffer points to its SPA buffer, whose first data
-    // block and chunk stay valid until the buffer is queued again.
     let blocks = unsafe {
         (*buffer).buffer.as_ref().and_then(|spa| {
             if spa.n_datas == 0 {
@@ -565,7 +559,6 @@ unsafe fn copy(buffer: *mut Buffer, format: Format, rgb: &mut Vec<u8>) -> Copied
         return Copied::Nothing;
     };
     // SAFETY: the mapped block holds `maxsize` bytes, and the picture lies
-    // within them, as checked above.
     let source = unsafe { std::slice::from_raw_parts(data.data.cast::<u8>().add(offset), needed) };
     super::pack(source, (width, height), stride, layout, rgb);
     Copied::Picture

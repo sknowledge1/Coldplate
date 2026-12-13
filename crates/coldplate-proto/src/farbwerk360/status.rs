@@ -1,6 +1,3 @@
-// Parts of this file are derived from open-aqua (https://github.com/lamba92/open-aqua,
-// commit ac7ca99), Copyright Lamberto Basti, licensed under the Apache License 2.0.
-
 use super::{STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN};
 use crate::octo::{ParseError, Temperature};
 

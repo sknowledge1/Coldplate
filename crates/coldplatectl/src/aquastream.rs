@@ -10,7 +10,7 @@ use crate::{CommandResult, STATUS_TIMEOUT, firmware_note, print};
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Read current temperatures, flow, pressure, pump and fan readings over USB
+    #[command(about = "Read current temperatures, flow, pressure, pump and fan readings over USB")]
     Status,
 }
 

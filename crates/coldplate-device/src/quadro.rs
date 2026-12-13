@@ -197,7 +197,6 @@ impl Quadro {
         check_stored(settings.as_report(), stored.as_report())
     }
 
-    // A feature report, as open-aqua and stefanriegel/aquacontrol send it; an output report works too.
     pub fn save(&self) -> Result<(), Error> {
         Ok(self.hid.set_feature_report(&SAVE_REPORT)?)
     }

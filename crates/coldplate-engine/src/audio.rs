@@ -314,7 +314,6 @@ struct Stream {
 impl Stream {
     fn open(source: &str) -> Result<Self, String> {
         // SAFETY: loading the sound server's client library runs its
-        // initialisers, which have no requirements of their own.
         let library = unsafe { Library::new("libpulse-simple.so.0") }
             .map_err(|error| format!("libpulse-simple: {error}"))?;
         // SAFETY: the types are those of the library's C declarations.
@@ -349,7 +348,6 @@ impl Stream {
         };
         let mut error: c_int = 0;
         // SAFETY: every pointer is valid for the call, and the server name
-        // may be null for the default one.
         let handle = unsafe {
             new(
                 std::ptr::null(),
@@ -379,7 +377,6 @@ impl Stream {
     fn read(&mut self, samples: &mut [i16]) -> Result<(), String> {
         let mut error: c_int = 0;
         // SAFETY: the buffer is valid for its length in bytes, and the
-        // handle is open until `drop`.
         let result = unsafe {
             (self.read)(
                 self.handle,
@@ -644,8 +641,6 @@ struct Answer {
 
 unsafe extern "C" fn server_info(_context: Pointer, info: *const ServerInfo, answer: Pointer) {
     // SAFETY: `answer` is the `Answer` handed over with the request, alive
-    // until the request is done or cancelled; `info` is valid during the
-    // call, and its name a C string when it is not null.
     unsafe {
         let answer = &mut *answer.cast::<Answer>();
         let name = info.as_ref().map(|info| info.default_sink_name);
@@ -663,7 +658,6 @@ unsafe extern "C" fn source_info(
     answer: Pointer,
 ) {
     // SAFETY: as in `server_info`; the errno function is that of the
-    // library that is loaded while the request runs.
     unsafe {
         let answer = &mut *answer.cast::<Answer>();
         if !info.is_null() {
@@ -684,8 +678,6 @@ unsafe extern "C" fn source_info(
 impl Introspect {
     fn connect() -> Result<Self, String> {
         // SAFETY: loading the sound server's client library runs its
-        // initialisers; the types are those of its C declarations, and
-        // every pointer passed is valid for the call.
         unsafe {
             let library =
                 Library::new("libpulse.so.0").map_err(|error| format!("libpulse: {error}"))?;
@@ -775,7 +767,6 @@ impl Introspect {
         }
         let began = Instant::now();
         // SAFETY: the operation was returned by this context and is let
-        // go once, here.
         unsafe {
             while (self.functions.operation_get_state)(operation) == RUNNING {
                 if began.elapsed() > ASK_TIMEOUT || !self.ready() {
@@ -795,7 +786,6 @@ impl Server for Introspect {
     fn default_sink(&mut self) -> Result<String, String> {
         let mut answer = Answer::default();
         // SAFETY: `answer` outlives the request: `finish` waits for it or
-        // cancels it.
         let operation = unsafe {
             (self.functions.get_server_info)(self.context, server_info, (&raw mut answer).cast())
         };
@@ -830,7 +820,6 @@ impl Server for Introspect {
 impl Drop for Introspect {
     fn drop(&mut self) {
         // SAFETY: the context and the main loop are this value's and let go
-        // once, the context first.
         unsafe {
             (self.functions.context_disconnect)(self.context);
             (self.functions.context_unref)(self.context);

@@ -417,7 +417,6 @@ fn value_look(item: Xml) -> ValueLook {
             number(item, "rangeMax").unwrap_or(100.0),
         ),
     };
-    // In page files a bar and a chart's area are filled with the first colour only, blue without one.
     let first = bands
         .first()
         .map_or(Colour::rgb(0x00_00FF), |band| band.colour);
@@ -485,7 +484,6 @@ fn value_look(item: Xml) -> ValueLook {
         axis_size: axis_font
             .as_ref()
             .map_or(defaults.axis_size, |font| font.size),
-        // Page files give the axis numbers the axis colour, not the font colour.
         axis_text: Some(axis),
         grid: colour(item, "ChartValueGridColor").unwrap_or(defaults.grid),
         upright: text(item, "BarOrientation") == Some("Vertical"),

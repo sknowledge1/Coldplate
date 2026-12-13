@@ -1,6 +1,3 @@
-// Parts of this file are derived from open-aqua (https://github.com/lamba92/open-aqua,
-// commit ac7ca99), Copyright Lamberto Basti, licensed under the Apache License 2.0.
-
 use super::{Fan, ParseError, STATUS_REPORT_ID, SoftwareSensor, Temperature, TemperatureSensor};
 
 const SERIAL_OFFSET: usize = 0x03;

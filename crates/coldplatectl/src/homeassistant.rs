@@ -12,36 +12,36 @@ use coldplate_ipc::assistant::RemoteValue;
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Let Home Assistant choose the marked profiles and input values
+    #[command(about = "Let Home Assistant choose the marked profiles and input values")]
     Control {
         #[arg(value_enum)]
         switch: Switch,
     },
-    /// Accept readings for the declared values
+    #[command(about = "Accept readings for the declared values")]
     Values {
         #[arg(value_enum)]
         switch: Switch,
     },
-    /// Announce the service on the local network
+    #[command(about = "Announce the service on the local network")]
     Announce {
         #[arg(value_enum)]
         switch: Switch,
     },
-    /// Allow or withdraw one global profile
+    #[command(about = "Allow or withdraw one global profile")]
     Profile {
         number: u8,
         #[arg(value_enum)]
         switch: Switch,
     },
-    /// Allow or withdraw one input value by its ID
+    #[command(about = "Allow or withdraw one input value by its ID")]
     Input {
         id: String,
         #[arg(value_enum)]
         switch: Switch,
     },
-    /// Put an input back at its startup value
+    #[command(about = "Put an input back at its startup value")]
     ResetInput { id: String },
-    /// Add or replace a reading from Home Assistant
+    #[command(about = "Add or replace a reading from Home Assistant")]
     Source {
         id: String,
         name: String,
@@ -54,7 +54,7 @@ pub enum Command {
         #[arg(long, default_value = "90")]
         age: u16,
     },
-    /// Supply one reading locally with the same limits and expiry
+    #[command(about = "Supply one reading locally with the same limits and expiry")]
     Feed {
         id: String,
         #[arg(allow_hyphen_values = true)]
@@ -62,30 +62,31 @@ pub enum Command {
         #[arg(long, default_value = "celsius")]
         unit: String,
     },
-    /// Remove a reading and forget its last value
+    #[command(about = "Remove a reading and forget its last value")]
     RemoveSource { id: String },
-    /// Make the Water minus room virtual sensor from a declared room value
+    #[command(about = "Make the Water minus room virtual sensor from a declared room value")]
     WaterMinusRoom {
         room: String,
         #[arg(long, default_value = "1")]
         water: u8,
     },
-    /// Switch the Home Assistant API on. The first time, the service
-    /// makes the key Home Assistant pairs with
+    #[command(
+        about = "Switch the Home Assistant API on. The first time, the service makes the key Home Assistant pairs with"
+    )]
     On,
-    /// Switch the Home Assistant API off. The key is kept
+    #[command(about = "Switch the Home Assistant API off. The key is kept")]
     Off,
-    /// Make a new key. Home Assistant has to be paired again
+    #[command(about = "Make a new key. Home Assistant has to be paired again")]
     NewKey,
-    /// Print the pairing string to paste into Home Assistant. It holds
-    /// the key
+    #[command(about = "Print the pairing string to paste into Home Assistant. It holds the key")]
     Pairing,
-    /// Print the switches, the port, the addresses, when the key was made
-    /// and when Home Assistant was last heard. Prints no key. Exit status
-    /// 2: the service does not run
+    #[command(
+        about = "Print the switches, the port, the addresses, when the key was made and when Home Assistant was last heard. Prints no key. Exit status 2: the service does not run"
+    )]
     Status,
-    /// Let Home Assistant in from other private networks too, not only
-    /// from this computer's own
+    #[command(
+        about = "Let Home Assistant in from other private networks too, not only from this computer's own"
+    )]
     OtherNetworks {
         #[arg(value_enum)]
         switch: Switch,

@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Lints the GitHub workflows with a pinned zizmor, as the Workflows check does.
-# Run it as tools/dev tools/zizmor.sh. It uses pipx if there is one, otherwise
-# a virtual environment in ~/.cache. With GH_TOKEN set, zizmor also asks GitHub
-# about the pinned actions.
 set -euo pipefail
 
 version=1.32.0

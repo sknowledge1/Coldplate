@@ -21,11 +21,11 @@ A feature brings English texts only. Every other language follows in
 
 The code is the crate `coldplate-i18n`:
 
-```rust
-use coldplate_ipc::i18n::{tr, trf};      // in coldplate-engine and coldplate-ui
-use crate::i18n::{tr, trf};              // in coldplate-ipc itself
-use coldplate_i18n::{tr, trf};           // in coldplate-proto, coldplate-device, coldplatectl
-```
+| Crate | Import |
+|---|---|
+| coldplate-engine, coldplate-ui | `use coldplate_ipc::i18n::{tr, trf};` |
+| coldplate-ipc | `use crate::i18n::{tr, trf};` |
+| coldplate-proto, coldplate-device, coldplatectl | `use coldplate_i18n::{tr, trf};` |
 
 ## Marking texts in the window's files
 
@@ -197,8 +197,8 @@ before writing anything: `i18n::set_language(i18n::system_language())`.
 ## Notes for the translators
 
 A comment starting `i18n:` on the line right above the mark (`tr(`, `@tr(`)
-is passed on with the text, in both kinds of file. Say what a place stands
-for, or what a short word refers to.
+is passed on with the text. This holds in Rust, Slint and the web page's
+script. Say what a place stands for, or what a short word refers to.
 
 ```rust
 // i18n: {0} is the name of a log, {1} how many values it holds
@@ -311,7 +311,7 @@ Tests run in English. The language is process-wide and tests run in
 parallel, so a test that needs another language confines it to its thread:
 
 ```rust
-let _own = i18n::confine_to_thread();   // until it is dropped
+let _own = i18n::confine_to_thread();
 i18n::set_language("de");
 ```
 

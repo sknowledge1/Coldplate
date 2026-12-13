@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Checks CHANGELOG.md against Common Changelog (common-changelog.org) and keeps it short.
-
-    python3 tools/lint-changelog.py [CHANGELOG.md]
-
-Prints each problem with its line number and exits with 1 if there is one.
-"""
-
 import re
 import sys
 from pathlib import Path

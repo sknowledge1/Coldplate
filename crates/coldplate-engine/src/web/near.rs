@@ -21,7 +21,6 @@ fn listed() -> Vec<Listed> {
     let mut found = Vec::new();
     let mut first: *mut libc::ifaddrs = std::ptr::null_mut();
     // SAFETY: getifaddrs fills `first` with a list that stays valid until freeifaddrs; each node,
-    // name and address is read only while it does, and a sockaddr of family AF_INET is a sockaddr_in.
     unsafe {
         if libc::getifaddrs(&raw mut first) != 0 {
             return found;

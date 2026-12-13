@@ -248,7 +248,6 @@ pub fn system_scale_before_hiding(window: &slint::Window) {
 }
 
 fn pressed(event: &KeyEvent, modifiers: ModifiersState) -> Option<Binding> {
-    // The numpad's first level ignores NumLock: 0 would be Insert.
     let key = if event.location == KeyLocation::Numpad {
         event.logical_key.clone()
     } else {

@@ -190,7 +190,6 @@ export component RingElement inherits Rectangle {
     }
     property <length> radius: Math.max(1px, Math.min(root.width, root.height) / 2 - data.thickness / 2);
     property <length> cy: root.height / 2;
-    // An arc cannot close on itself, so a full circle stops just short.
     property <angle> whole: Math.min(data.sweep, 359.9deg);
 
     for part[index] in data.ring.track: RingArc {
