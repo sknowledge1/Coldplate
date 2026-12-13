@@ -319,7 +319,7 @@ pub fn unlisted_software_sensors(
 }
 
 pub fn measured_decimals(id: &str, unit: Unit) -> usize {
-    if id.starts_with("quadro/") || id.starts_with("aquaero/") {
+    if id.starts_with("quadro/") || id.starts_with("aquaero/") || id.starts_with("leakshield/") {
         return match unit {
             Unit::Rpm | Unit::Number => 0,
             Unit::Volt | Unit::Ampere | Unit::Watt => 2,
@@ -346,6 +346,20 @@ pub fn host_text(hundredths: Option<i64>, unit: Unit) -> String {
 }
 
 fn measured_symbol(id: &str, unit: Unit) -> &'static str {
+    if id.starts_with("leakshield/") {
+        match id.rsplit('/').next() {
+            Some("filled" | "capacity") => return "ml",
+            Some("volume-change") => return "ml/h",
+            Some("pressure-change") => return "mbar/min",
+            _ => {}
+        }
+    }
+    if unit == Unit::Number
+        && id.starts_with("hwmon/leakshield")
+        && (id.contains("/volume") || id.contains("/filled"))
+    {
+        return "ml";
+    }
     if unit == Unit::Rational && id.starts_with("hwmon/") && id.contains("/conductivity") {
         "µS/cm"
     } else {

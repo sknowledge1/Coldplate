@@ -17,6 +17,7 @@ mod highflow;
 pub mod host;
 pub mod hotkeys;
 pub mod icons;
+pub mod leakshield;
 mod logread;
 mod logwrite;
 mod mail;

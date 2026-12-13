@@ -18,14 +18,17 @@ byte.
 
 | Command | What it does |
 |---|---|
-| `coldplatectl leakshield status` | reads the status report |
+| `coldplatectl leakshield status` | reads the status report and calculates the fill percentage |
 | `coldplatectl record --node N --changes` | prints which bytes of the status reports change, serial number set to zero; `N` is the node `probe` names |
-| `coldplatectl leakshield feed --rpm N --flow L` | listens for one status report, then sends the feed packet, once or every 10 s |
-| `feed` refuses when | `--rpm` is below 1000 without `--force`, no status report comes, it is too short, or it shows firmware version 1 |
+| `coldplatectl leakshield feed --rpm N --flow L` | checks the device before each feed packet, once or every 10 s |
+| `feed` refuses when | the USB serial is missing or ambiguous, the report names another device, `--rpm` is below 1000 without `--force`, or a report is missing, short or shows firmware version 1 |
 | `feed` only warns when | the firmware version is another number below 1000: offset 13 is not confirmed on a LEAKSHIELD |
 | `feed` warns after a packet when | the status report 1.5 s later does not show the pump speed or flow sent. It keeps sending |
 
-The window shows Linux sensor readings. Only the command line sends a feed.
+With several devices, put `--serial NUMBER` before `status` or `feed`.
+Only the command line sends a feed. The service reads status over USB.
+It keeps the Linux readings separate. A volume above capacity or a
+capacity of zero leaves the fill percentage blank.
 [#67](https://github.com/sknowledge1/Coldplate/issues/67) tracks status fields and Windows communication.
 
 ## Interfaces

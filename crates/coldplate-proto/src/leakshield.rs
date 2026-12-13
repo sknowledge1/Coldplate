@@ -67,6 +67,7 @@ impl std::error::Error for ParseError {}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Status {
+    pub serial: (u16, u16),
     pub firmware: u16,
     pub pressure_decimillibar: i16,
     pub pressure_min_decimillibar: i16,
@@ -82,6 +83,17 @@ pub struct Status {
 }
 
 impl Status {
+    pub fn serial_number(&self) -> String {
+        format!("{:05}-{:05}", self.serial.0, self.serial.1)
+    }
+
+    pub fn fill_centipercent(&self) -> Option<u16> {
+        let filled = u32::from(self.reservoir_filled_millilitres);
+        let capacity = u32::from(self.reservoir_volume_millilitres);
+        (capacity > 0 && filled <= capacity)
+            .then(|| ((filled * 10_000 + capacity / 2) / capacity) as u16)
+    }
+
     pub fn parse(report: &[u8]) -> Result<Self, ParseError> {
         if report.len() < STATUS_REPORT_MIN_LEN {
             return Err(ParseError::TooShort {
@@ -99,6 +111,7 @@ impl Status {
         let i16_at = |offset: usize| u16_at(offset) as i16;
         let given = |offset: usize| Some(u16_at(offset)).filter(|&raw| raw != NO_VALUE);
         Ok(Self {
+            serial: (u16_at(3), u16_at(5)),
             firmware: u16_at(FIRMWARE_OFFSET),
             pressure_decimillibar: i16_at(PRESSURE_OFFSET),
             pressure_min_decimillibar: i16_at(PRESSURE_MIN_OFFSET),

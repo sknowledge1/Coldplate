@@ -320,6 +320,9 @@ enum Command {
     },
     /// Commands for the LEAKSHIELD (not yet tested on real hardware)
     Leakshield {
+        /// USB serial number from Device Details. Required with several LEAKSHIELD devices
+        #[arg(long)]
+        serial: Option<String>,
         #[command(subcommand)]
         command: leakshield::Command,
     },
@@ -386,6 +389,19 @@ fn main() -> ExitCode {
                 coldplate_device::farbwerk360::Farbwerk360::selected(serial.as_deref())
                     .map_err(Box::<dyn Error>::from)
                     .and_then(|found| selected(serial, found))
+            }
+            Command::Leakshield { serial, .. } => {
+                coldplate_device::leakshield::LeakShield::selected(serial.as_deref())
+                    .map_err(Box::<dyn Error>::from)
+                    .and_then(|found| {
+                        if found.serial.is_empty() {
+                            return Err(tr(
+                                "The LEAKSHIELD needs a USB serial number to receive a feed.",
+                            )
+                            .into());
+                        }
+                        selected(serial, found)
+                    })
             }
             Command::Quadro { serial, .. } => {
                 quadro::selected(serial.as_deref()).and_then(|selected| {
@@ -499,7 +515,7 @@ fn main() -> ExitCode {
         Command::Highflow { command, serial } => highflow::run(command, serial.as_deref()),
         Command::Farbwerk360 { serial, command } => farbwerk360::run(serial.as_deref(), command),
         Command::Aquaero { command } => aquaero::run(command),
-        Command::Leakshield { command } => leakshield::run(command),
+        Command::Leakshield { command, serial } => leakshield::run(serial.as_deref(), command),
         Command::HomeAssistant { command } => homeassistant::run(command),
     };
     match result {
@@ -572,7 +588,7 @@ fn writes(command: &Command) -> bool {
                 aquaero::Command::Set { .. } | aquaero::Command::Speed { .. }
             )
         }
-        Command::Leakshield { command } => matches!(command, leakshield::Command::Feed { .. }),
+        Command::Leakshield { command, .. } => matches!(command, leakshield::Command::Feed { .. }),
         Command::HomeAssistant { command } => !matches!(
             command,
             homeassistant::Command::Status | homeassistant::Command::Pairing
@@ -687,6 +703,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         },
         Command::Leakshield {
             command: leakshield::Command::Feed { .. },
+            ..
         } => leakshield::HEARD,
         _ => return None,
     };

@@ -50,27 +50,27 @@ pub enum Command {
     },
 }
 
-pub fn run(command: Command) -> CommandResult {
+pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
     match command {
-        Command::Status => status(),
+        Command::Status => status(serial),
         Command::Feed {
             rpm,
             flow,
             seconds,
             force,
-        } => feed(rpm, flow, seconds, force),
+        } => feed(serial, rpm, flow, seconds, force),
     }
 }
 
-fn open() -> Result<LeakShield, Box<dyn Error>> {
-    let nodes = LeakShield::find()?;
-    let Some(node) = nodes.first() else {
-        // i18n: error printed by coldplatectl
-        return Err(tr("no LEAKSHIELD is connected").into());
-    };
-    LeakShield::open_read_only(node).map_err(|error| {
-        hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install).into()
-    })
+fn open(serial: Option<&str>) -> Result<(LeakShield, hidraw::Found), Box<dyn Error>> {
+    let found = LeakShield::selected(serial)?;
+    let node = found
+        .node
+        .as_ref()
+        .ok_or_else(|| tr("The LEAKSHIELD has no hidraw device file."))?;
+    let device = LeakShield::open_read_only(node)
+        .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
+    Ok((device, found))
 }
 
 fn decimal(raw: i32, places: u32) -> String {
@@ -102,9 +102,13 @@ fn flow_text(status: &Status) -> String {
     )
 }
 
-fn status() -> CommandResult {
-    let mut device = open()?;
+fn status(serial: Option<&str>) -> CommandResult {
+    let (mut device, found) = open(serial)?;
     let status = device.read_status(STATUS_TIMEOUT)?;
+    LeakShield::confirm(
+        (!found.serial.is_empty()).then_some(found.serial.as_str()),
+        &status,
+    )?;
     let mbar = |raw: i16| format!("{} mbar", decimal(i32::from(raw), 1));
     let mut rows = vec![
         (
@@ -157,6 +161,14 @@ fn status() -> CommandResult {
             format!("{} ml", status.reservoir_filled_millilitres),
         ),
         (
+            tr("Fill level"),
+            given(
+                status
+                    .fill_centipercent()
+                    .map(|n| format!("{} %", decimal(i32::from(n), 2))),
+            ),
+        ),
+        (
             tr("Volume change"),
             format!("{} ml/h", status.volume_change_millilitres_per_hour),
         ),
@@ -191,7 +203,13 @@ fn rpm_allowed(rpm: Option<u16>, force: bool) -> CommandResult {
     }
 }
 
-fn feed(rpm: Option<u16>, flow_lph: Option<f64>, seconds: u32, force: bool) -> CommandResult {
+fn feed(
+    serial: Option<&str>,
+    rpm: Option<u16>,
+    flow_lph: Option<f64>,
+    seconds: u32,
+    force: bool,
+) -> CommandResult {
     if rpm.is_none() && flow_lph.is_none() {
         // i18n: error printed by coldplatectl; --rpm and --flow are options and stay as they are
         return Err(tr("give --rpm, --flow or both").into());
@@ -218,7 +236,7 @@ fn feed(rpm: Option<u16>, flow_lph: Option<f64>, seconds: u32, force: bool) -> C
         "Not yet tested on real hardware: this sends the feed packet of the out-of-tree aquacomputer_d5next driver.\n",
     ))?;
 
-    let mut device = open()?;
+    let (mut device, found) = open(serial)?;
     before_write_notice(device.path(), DriverPwm::Apart)?;
     let sender = LeakShieldFeed::open(device.path()).map_err(|error| match error.kind() {
         // i18n: error printed by coldplatectl; {0} is the reason
@@ -231,12 +249,18 @@ fn feed(rpm: Option<u16>, flow_lph: Option<f64>, seconds: u32, force: bool) -> C
     })?;
     let until = Instant::now() + Duration::from_secs(u64::from(seconds));
     loop {
+        let current = device.read_status(STATUS_TIMEOUT)?;
+        LeakShield::confirm(Some(&found.serial), &current)?;
+        if LeakShield::selected(Some(&found.serial))? != found {
+            return Err(tr("The LEAKSHIELD changed or stopped. The feed has stopped.").into());
+        }
         sender.send(&packet)?;
         let settled = Instant::now() + SETTLE;
         let mut status = device.read_status(STATUS_TIMEOUT)?;
         while Instant::now() < settled {
             status = device.read_status(STATUS_TIMEOUT)?;
         }
+        LeakShield::confirm(Some(&found.serial), &status)?;
         print(&format!(
             "{}\n",
             // i18n: printed by coldplatectl after sending values; {0} is a pump speed such as "2400 rpm", {1} a flow such as "150.5 l/h", each or both "no value"
@@ -257,13 +281,30 @@ fn feed(rpm: Option<u16>, flow_lph: Option<f64>, seconds: u32, force: bool) -> C
             // i18n: printed by coldplatectl after the last packet of a feed
             return print(&tr("The LEAKSHIELD keeps a value for about 5 minutes.\n"));
         }
+        let node = device.path().to_owned();
+        drop(device);
         thread::sleep(FEED_INTERVAL);
+        device = LeakShield::open_read_only(node)?;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_feed_needs_a_running_device_with_the_selected_serial() {
+        let mut status = Status {
+            serial: (0, 4),
+            firmware: 1018,
+            ..Status::default()
+        };
+        assert!(LeakShield::confirm(Some("00000-00004"), &status).is_ok());
+        assert!(LeakShield::confirm(Some("00000-00005"), &status).is_err());
+        assert!(LeakShield::confirm(Some(""), &status).is_err());
+        status.firmware = 1;
+        assert!(LeakShield::confirm(Some("00000-00004"), &status).is_err());
+    }
 
     #[test]
     fn a_pump_speed_below_the_floor_needs_force() {

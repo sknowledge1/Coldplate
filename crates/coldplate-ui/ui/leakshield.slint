@@ -1,0 +1,117 @@
+import { App, LeakReadings } from "state.slint";
+import { Theme } from "theme.slint";
+import { Panel, SelectableText } from "widgets.slint";
+
+component Reading inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> prominent;
+    horizontal-stretch: 1;
+    preferred-width: 1px;
+    spacing: 3px;
+    SelectableText {
+        text: root.label;
+        font-size: 12px;
+        color: Theme.text-dim;
+        wrap: word-wrap;
+    }
+    SelectableText {
+        text: root.value;
+        font-size: root.prominent ? 24px : 16px;
+        font-weight: 600;
+        wrap: word-wrap;
+    }
+}
+
+component Gauge inherits Rectangle {
+    in property <float> fraction;
+    in property <float> marker: -1;
+    height: 18px;
+
+    Rectangle {
+        y: 5px;
+        height: 8px;
+        background: Theme.tile;
+        border-radius: 4px;
+        Rectangle {
+            x: 0px;
+            width: root.fraction * parent.width;
+            background: Theme.accent;
+            border-radius: min(4px, self.width / 2);
+        }
+    }
+
+    if root.marker >= 0: Rectangle {
+        x: (parent.width - self.width) * root.marker;
+        width: 3px;
+        border-radius: 1px;
+        background: Theme.text;
+    }
+}
+
+export component LeakReadingsPage inherits VerticalLayout {
+    property <LeakReadings> data: App.leak-readings;
+    spacing: Theme.panel-gap;
+
+    Panel {
+        title: @tr("Pressure");
+        HorizontalLayout {
+            spacing: 16px;
+            Reading { label: @tr("Current pressure"); value: root.data.pressure; prominent: true; }
+            Reading { label: @tr("Pressure change"); value: root.data.pressure-change; }
+        }
+        if root.data.position >= 0 && root.data.target-position >= 0: Gauge {
+            fraction: root.data.position;
+            marker: root.data.target-position;
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            Reading { label: @tr("Minimum"); value: root.data.minimum; }
+            Reading { label: @tr("Target"); value: root.data.target; }
+            Reading { label: @tr("Maximum"); value: root.data.maximum; }
+        }
+    }
+
+    Panel {
+        title: @tr("Reservoir");
+        HorizontalLayout {
+            spacing: 16px;
+            Reading { label: @tr("Fill level"); value: root.data.level; prominent: true; }
+            Reading { label: @tr("Volume change"); value: root.data.volume-change; }
+        }
+        if root.data.fraction >= 0: Gauge {
+            fraction: root.data.fraction;
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            Reading { label: @tr("Filled"); value: root.data.filled; }
+            Reading { label: @tr("Capacity"); value: root.data.capacity; }
+        }
+    }
+
+    Panel {
+        title: @tr("Other Readings");
+        HorizontalLayout {
+            spacing: 16px;
+            Reading { label: @tr("Pump speed received"); value: root.data.pump; }
+            Reading { label: @tr("Flow received"); value: root.data.flow; }
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            Reading { label: @tr("Electronics temperature 1"); value: root.data.temp1; }
+            Reading { label: @tr("Electronics temperature 2"); value: root.data.temp2; }
+        }
+        SelectableText {
+            text: @tr("Pump speed and flow show the last values sent to the LEAKSHIELD. It can keep them for about five minutes.");
+            color: Theme.text-dim;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+        SelectableText {
+            text: root.data.location;
+            color: Theme.text-dim;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+    }
+}

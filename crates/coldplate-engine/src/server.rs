@@ -667,6 +667,7 @@ pub struct Service {
     aquaero: Watch,
     aquaero_shown: aquaero::Shown,
     quadros: crate::quadro::Watch,
+    shields: crate::leakshield::Watch,
     highflow: crate::highflow::Watch,
     farbwerk: crate::farbwerk::Watch,
     work_begun: bool,
@@ -740,7 +741,11 @@ fn linux_sensors(
         } else {
             String::new()
         };
-        coldplate_ipc::LinuxSensors { chip, port }
+        coldplate_ipc::LinuxSensors {
+            chip,
+            port,
+            usb_problem: String::new(),
+        }
     });
     (kernel_driver, sensors)
 }
@@ -787,6 +792,7 @@ impl Service {
             aquaero: Watch::default(),
             aquaero_shown: aquaero::Shown::default(),
             quadros: crate::quadro::Watch::default(),
+            shields: crate::leakshield::Watch::default(),
             highflow: crate::highflow::Watch::default(),
             farbwerk: crate::farbwerk::Watch::default(),
             work_begun: false,
@@ -1512,6 +1518,7 @@ impl Service {
             .reader
             .speeds(&self.host, &values, self.aquaero.serial());
         self.quadros.sample(&mut values, &mut speeds);
+        self.shields.sample(&mut values);
         self.session.speed_inputs(speeds);
         values
     }
@@ -1519,6 +1526,7 @@ impl Service {
     fn hardware(&self) -> Vec<HostSensorInfo> {
         let mut sensors = host_sensor_infos(&self.host);
         sensors.extend(self.quadros.sensors());
+        sensors.extend(self.shields.sensors());
         sensors
     }
 
@@ -1569,15 +1577,22 @@ impl Service {
     fn tell_seen(&mut self) {
         let monitor = self.session.monitor();
         let nodes = hidraw::nodes(USB_VENDOR_ID).unwrap_or_default();
-        if self.quadros.look(&nodes, monitor.quadro) {
+        let devices = hidraw::devices(nodes.clone());
+        let shields_changed = self.shields.look(&nodes, &devices, monitor.boards);
+        if self.quadros.look(&nodes, monitor.quadro) || shields_changed {
             self.tell_hardware();
         }
         self.aquaero_shown = self.aquaero.key(monitor.aquaero);
-        let devices = hidraw::devices(nodes.clone())
+        let devices = devices
             .into_iter()
             .map(|found| {
                 let known = devices::lookup(found.product_id);
-                let (kernel_driver, hwmon) = linux_sensors(&found, &nodes, &self.host);
+                let (kernel_driver, mut hwmon) = linux_sensors(&found, &nodes, &self.host);
+                if found.product_id == coldplate_proto::leakshield::USB_PRODUCT_ID
+                    && let Some(sensors) = &mut hwmon
+                {
+                    sensors.usb_problem = self.shields.problem(&found.serial);
+                }
                 let reading = match found.product_id {
                     coldplate_proto::aquaero::USB_PRODUCT_ID => {
                         self.aquaero.state(&found.serial, monitor.aquaero).text()
@@ -1803,6 +1818,7 @@ impl Service {
                     Err(error) => self.lose_device(&error),
                 }
                 self.quadros.invalidate();
+                self.shields.invalidate();
                 self.highflow.invalidate();
                 self.farbwerk.invalidate();
                 self.hub.web.sleeping();
@@ -1818,6 +1834,7 @@ impl Service {
                 crate::nvidia::forget();
                 self.aquaero.woke();
                 self.quadros.invalidate();
+                self.shields.invalidate();
                 self.highflow.invalidate();
                 self.farbwerk.invalidate();
                 self.next_look = Instant::now();
@@ -1916,7 +1933,9 @@ impl Service {
         if grown {
             self.list_aquaero();
         }
+        let shields_changed = self.shields.check(now);
         if self.quadros.check(now)
+            || shields_changed
             || self.aquaero.key(self.session.monitor().aquaero) != self.aquaero_shown
         {
             self.tell_seen();

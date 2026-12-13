@@ -76,13 +76,12 @@ or in **Settings → Privacy**.
 | farbwerk 360 | Read sensors, adjust four temperature offsets, edit existing RGBpx controllers and back up settings in the window. Based on [other projects' work](CREDITS.md) |
 | D5 NEXT | Live sensors in the window. Readings and settings from the command line, only read |
 | aquaero 5 and 6 | PWM or DC per output from the command line; its direct speed command changed no output on firmware 2104. Its own temperatures, flows and fans show in the window. |
-| LEAKSHIELD | Live sensors in the window. Readings, and a pump speed and flow fed to it, from the command line |
+| LEAKSHIELD | Pressure, target, limits, reservoir fill and rates of change over USB. Send pump speed and flow from the command line |
 | aquastream ULTIMATE and XT, farbwerk, high flow USB and mps, poweradjust 3 | Live sensors in the window when the Linux driver supplies them |
 | aquaero 4.00, VISION | Recognised |
 
-Expand a device and choose **Sensors**. Outside OCTO, QUADRO and aquaero,
-these readings come from the Linux driver. They can also be shown on
-overview pages and logged.
+Choose **Sensors**. OCTO, QUADRO, aquaero and LEAKSHIELD report directly.
+Other devices use the Linux driver. Add readings to pages or logs.
 Feature parity with the Windows software, and testing on real hardware,
 for each device: [TESTED.md](TESTED.md). Not built yet:
 [the user guide](docs/user-guide.md#not-there-yet).

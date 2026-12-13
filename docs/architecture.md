@@ -484,8 +484,8 @@ survive a change of the correction factor.
 
 Messages (`crates/coldplate-ipc`) carry device reports as hexadecimal text,
 decoded on each side by `coldplate-proto`, so every layout has one
-definition. The service turns aquaero and QUADRO status reports into
-computer values such as `host/aquaero/flow5`. A setting
+definition. The service turns aquaero, QUADRO and LEAKSHIELD status reports
+into computer values such as `host/aquaero/flow5`. A setting
 change names the setting as `coldplatectl get` prints it and gives the
 device's integer, so nothing is rounded. Every request
 except `subscribe` gets exactly one `done` or `failed`, after the events it
@@ -514,7 +514,7 @@ Service page, taking effect at once:
 | Processor | load (total, per core, busiest core); clocks; power from the kernel's energy counter, else `zenergy` or `amd_energy`; its sensor chips, with per-core power |
 | Graphics cards | their sensors; for NVIDIA also clocks and memory in use |
 | Memory | RAM alone and with swap: share used, GiB used and available; each module's temperature |
-| Mainboard | its sensor chips; also the chips of Aqua Computer devices the kernel driver reads |
+| Mainboard | sensor chips, including Aqua Computer devices the kernel driver reads, and LEAKSHIELD status over USB |
 | Drives (off by default) | file system fill; temperatures, read every second like every chip. Such a read can keep some hard disks from going to sleep (the kernel's `Documentation/hwmon/drivetemp.rst`) |
 | Network (off by default) | per interface: speed and data each way since up, link utilization, card chip temperature |
 | Power supplies (off by default) | chips such as `corsairpsu`, batteries |
@@ -535,6 +535,7 @@ Service page, taking effect at once:
 | OCTOs | the readings of the OCTO Coldplate has open are left out, matched by its `hidraw` node; another OCTO's show |
 | Device pages for Linux sensors | The service matches the HID directory under each chip’s `device` link against the interfaces of one USB device. A unique chip gives `SeenDevice.hwmon.chip`, the sensor ID up to the last slash. Two chips or a serial number on two ports give no match. Two chips of one model use the same codes in the sidebar and under Mainboard. Without a serial number, the sidebar follows the port even while Mainboard is off. The window reads the matching values from its existing samples. Older services omit `hwmon`. OCTO, QUADRO and aquaero keep their own pages. |
 | An aquaero's own readings | its status report `0x01`, read on a thread of its own (`aquaero.rs`) from USB interface 2. It opens the node read-only, takes no lock and sends nothing. Of several aquaeros with a node on interface 2, the one with the lowest serial number is read. Only a report of 871 or 903 bytes with structure 1200 is decoded. Another report, an open error, a lost node or no node on interface 2 gives one event log line per problem. The aquaero's page shows its slots, one row per fan, or the same sentence: `State::text`, sent as `SeenDevice.reading`. The page also says when the service waits for the first report, heard none for 10 s, reads another aquaero or is switched off. That sentence holds no changing number, since the device list is sent again on each change. A failed listener starts again after 5 s, doubling up to 5 minutes. A slot is listed once it has held a value, until the aquaero goes. An empty slot or a reading older than 10 s counts as missing. Waking from sleep drops the reading. Its folder is "aquaero, read by Coldplate"; the kernel driver's readings of it are not affected |
+| Each LEAKSHIELD | `leakshield.rs` polls the status interface without waiting. The first report that matches a unique USB serial adds 13 readings under `host/leakshield/<id>/`. The ID follows the same rule as QUADRO. On invalid reports, wake or over 10 s of silence, the readings go blank. The optional `hwmon.usb-problem` names the cause. Sensors can still show Linux readings. Unplugging removes the values. |
 | Each QUADRO | `quadro.rs` opens its hidraw file read-only. It polls for status without waiting. Report `0x01` must match a unique USB serial number. The first match adds the values under `host/quadro/<id>/`. The ID is the first eight bytes of the serial number's SHA-256 hash in hex. Invalid reports, wake and silence over 10 s clear the readings. Unplugging removes the values. The kernel driver's values stay separate |
 | QUADRO fans | `fanN/controller` gives the requested power in percent when the status report includes the controller block. A missing block leaves the value empty. `fanN/output` gives the fan output. The window follows the selected controller through at most four fans to find its live input. |
 | QUADRO software sensors | From protocol 11, `software-sensors` includes the saved sources. `set-quadro-feeds` checks the previous list. A new source needs a live controller. The service matches the serial number, firmware and profile when reported. A sample needs status at most 3 s old. The service releases the interface on silence, sleep or a failed send. |

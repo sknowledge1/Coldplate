@@ -1429,6 +1429,10 @@ msgstr ""
 msgid "Cannot put the page on the desktop: {0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/leakshield.rs
+msgid "Cannot read the LEAKSHIELD. {0}"
+msgstr ""
+
 #. {0} is the system or report error
 #: crates/coldplate-engine/src/quadro.rs
 msgid "Cannot read the QUADRO names: {0}"
@@ -1548,6 +1552,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/files.rs
 msgid "Cannot write {0}: {1}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Capacity"
 msgstr ""
 
 #: crates/coldplate-ui/src/demo/highflow.rs
@@ -2169,6 +2177,10 @@ msgstr ""
 msgid "Coldplate looks for new versions only as an AppImage or a Flatpak. Update this installation the way it was installed."
 msgstr ""
 
+#: crates/coldplate-device/src/leakshield.rs
+msgid "Coldplate needs a unique USB serial number to tell this LEAKSHIELD apart."
+msgstr ""
+
 #: crates/coldplate-engine/src/quadro.rs
 msgid "Coldplate needs a unique USB serial number to tell this QUADRO apart."
 msgstr ""
@@ -2736,6 +2748,10 @@ msgstr ""
 msgid "Current Value"
 msgstr ""
 
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Current pressure"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Curve"
@@ -3271,6 +3287,16 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Effect {0}"
+msgstr ""
+
+#: crates/coldplate-engine/src/leakshield.rs
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Electronics temperature 1"
+msgstr ""
+
+#: crates/coldplate-engine/src/leakshield.rs
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Electronics temperature 2"
 msgstr ""
 
 #. {0} is the number of one of the LEAKSHIELD's two temperature sensors, both on its electronics
@@ -3812,6 +3838,16 @@ msgstr ""
 msgid "Fill colour"
 msgstr ""
 
+#: crates/coldplate-engine/src/leakshield.rs
+#: crates/coldplate-ui/ui/leakshield.slint
+#: crates/coldplatectl/src/leakshield.rs
+msgid "Fill level"
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Filled"
+msgstr ""
+
 #. the name a new filter of the audio analysis is given
 #: crates/coldplate-ui/src/controller/audio.rs
 msgid "Filter"
@@ -3825,6 +3861,11 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Filters"
+msgstr ""
+
+#. {0} is a folder of readings in the list of values.
+#: crates/coldplate-ui/src/controller/leakshield.rs
+msgid "Find these USB readings under “{0}” to add them to a page, a log or an automation."
 msgstr ""
 
 #. what the icon is made to look like: copper, black or white
@@ -3930,6 +3971,8 @@ msgid "Flow rate at point {} (l/h)"
 msgstr ""
 
 #. the flow the computer last sent to the LEAKSHIELD
+#: crates/coldplate-engine/src/leakshield.rs
+#: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Flow received"
 msgstr ""
@@ -5604,6 +5647,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/graph.rs
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/play.rs
+#: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Maximum"
 msgstr ""
@@ -5618,6 +5662,7 @@ msgstr ""
 msgid "Maximum power in %"
 msgstr ""
 
+#: crates/coldplate-engine/src/leakshield.rs
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Maximum pressure"
 msgstr ""
@@ -5733,6 +5778,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/graph.rs
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/play.rs
+#: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Minimum"
 msgstr ""
@@ -5746,6 +5792,7 @@ msgstr ""
 msgid "Minimum power in %"
 msgstr ""
 
+#: crates/coldplate-engine/src/leakshield.rs
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Minimum pressure"
 msgstr ""
@@ -6054,6 +6101,10 @@ msgstr ""
 msgid "No key was made yet."
 msgstr ""
 
+#: crates/coldplate-device/src/leakshield.rs
+msgid "No matching LEAKSHIELD status interface was found."
+msgstr ""
+
 #: crates/coldplate-device/src/farbwerk360.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "No matching farbwerk 360 is connected."
@@ -6079,6 +6130,7 @@ msgid "No peak recorded"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
+#: crates/coldplate-ui/src/controller/leakshield.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "No reading"
@@ -6612,6 +6664,10 @@ msgctxt "flow sensor"
 msgid "Other"
 msgstr ""
 
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Other Readings"
+msgstr ""
+
 #. {0} is the file with its folder
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Other programs find the file at {0}."
@@ -7119,11 +7175,15 @@ msgid "Press to type another value."
 msgstr ""
 
 #. the coolant pressure the LEAKSHIELD measures, corrected for the air pressure
+#: crates/coldplate-engine/src/leakshield.rs
 #: crates/coldplate-ui/src/demo.rs
+#: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Pressure"
 msgstr ""
 
+#: crates/coldplate-engine/src/leakshield.rs
+#: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Pressure change"
 msgstr ""
@@ -7333,7 +7393,13 @@ msgstr ""
 msgid "Pump Voltage"
 msgstr ""
 
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Pump speed and flow show the last values sent to the LEAKSHIELD. It can keep them for about five minutes."
+msgstr ""
+
 #. the pump speed the computer last sent to the LEAKSHIELD
+#: crates/coldplate-engine/src/leakshield.rs
+#: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Pump speed received"
 msgstr ""
@@ -7725,6 +7791,7 @@ msgid "Reported"
 msgstr ""
 
 #: crates/coldplate-ui/src/demo/highflow.rs
+#: crates/coldplate-ui/ui/leakshield.slint
 msgid "Reservoir"
 msgstr ""
 
@@ -7737,10 +7804,12 @@ msgid "Reservoir Volume"
 msgstr ""
 
 #. how much coolant is in the LEAKSHIELD's reservoir now
+#: crates/coldplate-engine/src/leakshield.rs
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Reservoir filled"
 msgstr ""
 
+#: crates/coldplate-engine/src/leakshield.rs
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Reservoir volume"
 msgstr ""
@@ -8432,6 +8501,10 @@ msgstr[1] ""
 #: crates/coldplate-ui/src/controller/farbwerk/backup.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Settings saved to {0}."
+msgstr ""
+
+#: crates/coldplate-device/src/leakshield.rs
+msgid "Several LEAKSHIELD devices are connected. Choose one with coldplatectl leakshield --serial NUMBER."
 msgstr ""
 
 #: crates/coldplate-device/src/farbwerk360.rs
@@ -9157,10 +9230,12 @@ msgstr ""
 msgid "Tangent"
 msgstr ""
 
+#: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Target"
 msgstr ""
 
+#: crates/coldplate-engine/src/leakshield.rs
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Target pressure"
 msgstr ""
@@ -9378,9 +9453,34 @@ msgstr ""
 msgid "The Home Assistant key in the settings cannot be read. Make a new key."
 msgstr ""
 
+#: crates/coldplatectl/src/leakshield.rs
+msgid "The LEAKSHIELD changed or stopped. The feed has stopped."
+msgstr ""
+
+#: crates/coldplate-engine/src/leakshield.rs
+msgid "The LEAKSHIELD disconnected."
+msgstr ""
+
+#: crates/coldplate-engine/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield.rs
+msgid "The LEAKSHIELD has no hidraw device file."
+msgstr ""
+
+#: crates/coldplate-engine/src/leakshield.rs
+msgid "The LEAKSHIELD has stopped sending status reports."
+msgstr ""
+
 #. printed by coldplatectl after the last packet of a feed
 #: crates/coldplatectl/src/leakshield.rs
 msgid "The LEAKSHIELD keeps a value for about 5 minutes.\n"
+msgstr ""
+
+#: crates/coldplatectl/src/main.rs
+msgid "The LEAKSHIELD needs a USB serial number to receive a feed."
+msgstr ""
+
+#: crates/coldplate-device/src/leakshield.rs
+msgid "The LEAKSHIELD reports firmware version 1. Wait for it to start."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-lighting.slint
@@ -10356,6 +10456,10 @@ msgstr ""
 msgid "The sensor chip {0} took longer than half a second to answer; its values are left out for {1} s."
 msgstr ""
 
+#: crates/coldplate-device/src/leakshield.rs
+msgid "The serial numbers in the LEAKSHIELD status report and on USB differ."
+msgstr ""
+
 #: crates/coldplate-engine/src/quadro.rs
 msgid "The serial numbers in the QUADRO status report and on USB differ."
 msgstr ""
@@ -10392,11 +10496,6 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "The service sends local temperatures to this QUADRO. Use sensors 1–8 for fan curves. Sensors 9–16 have not been confirmed to work with curves."
-msgstr ""
-
-#. on the LEAKSHIELD's page; "coldplatectl leakshield feed" is a command and stays as it is
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "The service sends this device neither the pump speed nor the flow. Only \"coldplatectl leakshield feed\" sends them, while it runs. Its two temperatures are measured on its electronics."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/names.rs
@@ -10577,6 +10676,11 @@ msgstr ""
 #. {0} is what the system said went wrong
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "The tray has the white icon now, but the copy for the task bar could not be written: {0}"
+msgstr ""
+
+#. coldplatectl leakshield --serial NUMBER is a command.
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "The two temperatures are measured on the electronics. Use coldplatectl leakshield --serial NUMBER with status to read the device or feed to send pump speed and flow."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -10919,7 +11023,9 @@ msgid "This chart is no longer saved"
 msgstr ""
 
 #. the folder of the values that are measured in the computer itself
+#. {0} is a folder of readings in the list of values.
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/src/controller/leakshield.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "This computer"
 msgstr ""
@@ -11851,6 +11957,8 @@ msgstr ""
 msgid "Volume Counter"
 msgstr ""
 
+#: crates/coldplate-engine/src/leakshield.rs
+#: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplatectl/src/leakshield.rs
 msgid "Volume change"
 msgstr ""
@@ -11908,6 +12016,10 @@ msgstr ""
 #. the status line under Coldplate in the desktop's list of background apps; at most 96 characters
 #: crates/coldplate-engine/src/server.rs
 msgid "Waiting for the device"
+msgstr ""
+
+#: crates/coldplate-engine/src/leakshield.rs
+msgid "Waiting for the first LEAKSHIELD status report."
 msgstr ""
 
 #: crates/coldplate-engine/src/quadro.rs
@@ -12605,11 +12717,6 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller.rs
 msgid "never"
-msgstr ""
-
-#. error printed by coldplatectl
-#: crates/coldplatectl/src/leakshield.rs
-msgid "no LEAKSHIELD is connected"
 msgstr ""
 
 #. error printed by coldplatectl record; --node stays as it is

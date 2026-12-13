@@ -1377,8 +1377,11 @@ impl Default for SensorScaling {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub struct LinuxSensors {
     pub chip: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub usb_problem: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub port: String,
 }

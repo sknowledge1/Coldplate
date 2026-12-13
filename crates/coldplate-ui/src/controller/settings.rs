@@ -306,9 +306,9 @@ pub const OWN_DEVICE: &str = "device";
 fn other_note(product: u16) -> String {
     match product {
         coldplate_proto::leakshield::USB_PRODUCT_ID => {
-            // i18n: on the LEAKSHIELD's page; "coldplatectl leakshield feed" is a command and stays as it is
+            // i18n: coldplatectl leakshield --serial NUMBER is a command.
             tr(
-                "The service sends this device neither the pump speed nor the flow. Only \"coldplatectl leakshield feed\" sends them, while it runs. Its two temperatures are measured on its electronics.",
+                "The two temperatures are measured on the electronics. Use coldplatectl leakshield --serial NUMBER with status to read the device or feed to send pump speed and flow.",
             )
         }
         coldplate_proto::aquaero::USB_PRODUCT_ID => {
@@ -1346,6 +1346,8 @@ impl Controller {
                 let usb_id = format!("0c70:{:04x}", seen.product);
                 crate::OtherDevice {
                     expanded: previous.iter().any(|d| d.expanded && d.usb_id == usb_id && d.identity == identity),
+                    leakshield: seen.product == coldplate_proto::leakshield::USB_PRODUCT_ID,
+                    usb_problem: seen.hwmon.as_ref().map(|linux| linux.usb_problem.as_str()).unwrap_or_default().into(),
                     quadro: seen.product == coldplate_proto::quadro::USB_PRODUCT_ID,
                     farbwerk: seen.product == coldplate_proto::farbwerk360::USB_PRODUCT_ID,
                     highflow: seen.product == coldplate_proto::highflow::USB_PRODUCT_ID,
@@ -1451,6 +1453,15 @@ impl Controller {
             .get_other_devices()
             .row_data(app.get_other_selected() as usize);
         self.follow_quadro(&app, selected.as_ref());
+        app.set_leak_readings(
+            selected
+                .as_ref()
+                .filter(|d| {
+                    d.leakshield && d.usb_problem.is_empty() && self.play.service.monitor.boards
+                })
+                .and_then(|d| self.leak_readings(&d.serial))
+                .unwrap_or_default(),
+        );
         self.follow_farbwerk(&app, selected.as_ref());
         self.follow_flow(&app, selected.as_ref());
         self.follow_volume(&app, selected.as_ref());
@@ -1542,10 +1553,7 @@ impl Controller {
                 "quality" | "power" | "in" | "curr" => 2,
                 _ => info.decimals,
             };
-            let mut value = self.value_text(&format, reading);
-            if matches!(kind, "volume" | "filled") {
-                value.push_str(" ml");
-            }
+            let value = self.value_text(&format, reading);
             groups[group].push(crate::DeviceReading {
                 name: self.flow_reading_label(key, &info.name).into(),
                 value: value.into(),
