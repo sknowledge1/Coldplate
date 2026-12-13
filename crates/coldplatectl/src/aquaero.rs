@@ -162,6 +162,42 @@ pub enum Command {
         #[arg(long, requires = "apply")]
         confirm_fan: bool,
     },
+    /// Review one curve point's power for one local temperature input
+    /// and two to four local fans. Requires the Coldplate service
+    SharedPoint {
+        #[command(flatten)]
+        selection: CurvePoint,
+        /// Controller output from 0.01 to 100 % with up to two decimal places,
+        /// or previous if the last point change was this power.
+        /// Stay within the neighbouring values
+        #[arg(value_name = "PERCENT|previous")]
+        value: String,
+        /// Apply the reviewed change without sending a save command
+        #[arg(long, value_name = "CODE", requires = "confirm_fans")]
+        apply: Option<String>,
+        /// Confirm this curve controls only the listed fans, no pump or other load,
+        /// and the power is safe for every fan
+        #[arg(long, requires = "apply")]
+        confirm_fans: bool,
+    },
+    /// Review one curve point's temperature for one local temperature input
+    /// and two to four local fans. Requires the Coldplate service
+    SharedPointTemperature {
+        #[command(flatten)]
+        selection: CurvePoint,
+        /// Temperature from 20 to 100 °C with up to two decimal places (point or comma),
+        /// or previous if the last point change was this temperature.
+        /// Keep at least 0.40 °C from both neighbours and stay on the same side of Start
+        #[arg(value_name = "CELSIUS|previous")]
+        value: String,
+        /// Apply the reviewed change without sending a save command
+        #[arg(long, value_name = "CODE", requires = "confirm_fans")]
+        apply: Option<String>,
+        /// Confirm this curve controls only the listed fans, no pump or other load,
+        /// and the temperature is safe for every fan
+        #[arg(long, requires = "apply")]
+        confirm_fans: bool,
+    },
     /// Print the status and settings reports of the connected aquaero as
     /// hex, each line with its offset, and the serial number set to zero.
     /// Only reads
@@ -259,6 +295,30 @@ pub fn run(command: Command) -> CommandResult {
             &value,
             apply.as_deref(),
             confirm_fan,
+        ),
+        Command::SharedPoint {
+            selection,
+            value,
+            apply,
+            confirm_fans,
+        } => edits::shared_point(
+            selection,
+            PointField::Output,
+            &value,
+            apply.as_deref(),
+            confirm_fans,
+        ),
+        Command::SharedPointTemperature {
+            selection,
+            value,
+            apply,
+            confirm_fans,
+        } => edits::shared_point(
+            selection,
+            PointField::Temperature,
+            &value,
+            apply.as_deref(),
+            confirm_fans,
         ),
         Command::Dump => dump(),
         Command::Set {
@@ -864,7 +924,7 @@ fn parse_changes(changes: &[String]) -> Result<Vec<(usize, OutputMode)>, Box<dyn
         {
             // i18n: {0} is a key such as preset3. Keep commands in backticks as written.
             return Err(trf(
-                "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset`, `aquaero target`, `aquaero point` or `aquaero point-temperature` to review a change for one local fan through the service. For several local fans, use `aquaero shared-preset` or `aquaero shared-target`. Power limits, calibration and offsets are read-only. Nothing was written",
+                "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset`, `aquaero target`, `aquaero point` or `aquaero point-temperature` to review a change for one local fan through the service. For several local fans, use `aquaero shared-preset`, `aquaero shared-target`, `aquaero shared-point` or `aquaero shared-point-temperature`. Power limits, calibration and offsets are read-only. Nothing was written",
                 &[&key],
             )
             .into());

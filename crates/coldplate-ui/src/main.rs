@@ -184,7 +184,7 @@ struct Cli {
         long,
         value_name = "STATE",
         requires = "demo",
-        help = "With --demo, try --demo-aquaero shared-target --page targets --other 2 for two fans on one PID controller"
+        help = "With --demo, try --demo-aquaero shared-curve --page controllers --other 2 for two fans on one curve, or --demo-aquaero shared-target --page targets --other 2 for a shared PID controller"
     )]
     demo_aquaero: Option<DemoAquaero>,
     #[arg(
@@ -240,6 +240,7 @@ impl DemoProblem {
 enum DemoAquaero {
     SharedPreset,
     SharedTarget,
+    SharedCurve,
     OldFirmware,
     NoInterface,
     Silent,

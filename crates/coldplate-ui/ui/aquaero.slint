@@ -167,7 +167,8 @@ component ChangeReview inherits VerticalLayout {
     property <bool> point: App.aquaero-setup.review-point != 0;
     property <bool> target: !root.point && App.aquaero-setup.review-source != "";
     property <bool> shared-target: root.shared && root.target;
-    property <bool> missing-input: root.shared-target && App.aquaero-live-input == "";
+    property <bool> shared-point: root.shared && root.point;
+    property <bool> missing-input: (root.shared-target || root.shared-point) && App.aquaero-live-input == "";
     property <bool> confirmed;
     changed missing-input => { root.confirmed = false; }
     spacing: 8px;
@@ -181,7 +182,7 @@ component ChangeReview inherits VerticalLayout {
     }
     if root.point: Label { text: App.aquaero-setup.review-neighbours; }
     if root.target || root.point: Label {
-        text: root.shared-target && !root.missing-input
+        text: root.shared && !root.missing-input
             ? @tr("{0}    Live reading · {1}", App.aquaero-setup.review-source, App.aquaero-live-input)
             : App.aquaero-setup.review-source;
     }
@@ -211,7 +212,9 @@ component ChangeReview inherits VerticalLayout {
     }
     Label {
         color: Theme.warning;
-        text: App.aquaero-setup.review-temperature ? @tr("Moving a point to a higher temperature can reduce cooling or stall a fan. Never use this for a pump, relay or shared curve.")
+        text: root.shared-point && App.aquaero-setup.review-temperature ? @tr("Raising the temperature can reduce cooling or stall any of these fans. Check the wiring and every assignment. Never use this for a pump, relay or other load.")
+            : root.shared-point ? @tr("Even above 0 %, any of these fans can stall. Check the wiring and every assignment. Never use this for a pump, relay or other load.")
+            : App.aquaero-setup.review-temperature ? @tr("Moving a point to a higher temperature can reduce cooling or stall a fan. Never use this for a pump, relay or shared curve.")
             : root.point ? @tr("Even above 0 %, a fan can stall. Check the wiring and every assignment. Never use this for a pump, relay or shared curve.")
             : root.shared-target ? @tr("Raising the target can slow or stop any of these fans. Check the wiring and every assignment. Never use this for a pump, relay or other load.")
             : root.target ? @tr("Raising the target can slow or stop the fan. Check the wiring and every assignment. Never use this for a pump, relay or shared controller.")
@@ -222,7 +225,9 @@ component ChangeReview inherits VerticalLayout {
     HorizontalLayout {
         alignment: start;
         Toggle {
-            text: App.aquaero-setup.review-temperature ? @tr("This curve controls only this fan and the new temperature is safe for it")
+            text: root.shared-point && App.aquaero-setup.review-temperature ? @tr("Only these fans use the curve. The temperature is safe for all")
+                : root.shared-point ? @tr("Only these fans use the curve. The output is safe for all")
+                : App.aquaero-setup.review-temperature ? @tr("This curve controls only this fan and the new temperature is safe for it")
                 : root.point ? @tr("This curve controls only this fan and the new output is safe for it")
                 : root.shared-target ? @tr("Only these fans use this PID controller. The target is safe for all of them")
                 : root.target ? @tr("This PID controls only this fan and the new target is safe for it")
@@ -242,7 +247,9 @@ component ChangeReview inherits VerticalLayout {
             clicked => { root.confirmed = false; App.review-aquaero(0); }
         }
         Button {
-            text: App.aquaero-setup.review-temperature ? @tr("Apply Temperature") : root.point ? @tr("Apply Point")
+            text: root.shared-point && App.aquaero-setup.review-temperature ? @tr("Apply Shared Temperature")
+                : root.shared-point ? @tr("Apply Shared Output")
+                : App.aquaero-setup.review-temperature ? @tr("Apply Temperature") : root.point ? @tr("Apply Point")
                 : root.shared-target ? @tr("Apply Shared Target") : root.target ? @tr("Apply Target")
                 : root.shared ? @tr("Apply Shared Preset") : root.preset ? @tr("Apply Preset") : @tr("Apply Mode");
             enabled: root.confirmed && !root.missing-input;
@@ -515,7 +522,7 @@ export component StoredControllers inherits VerticalLayout {
                 curve: curve;
                 selected: root.current == i;
                 choose => {
-                    if root.current != i && App.aquaero-setup.review-output != 0 { App.review-aquaero(0); }
+                    if root.current != i && App.aquaero-setup.review-curve != 0 { App.review-aquaero(0); }
                     root.chosen = i;
                 }
             }

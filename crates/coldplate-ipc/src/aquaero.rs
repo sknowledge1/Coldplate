@@ -34,6 +34,10 @@ pub struct Snapshot {
     pub previous_point: Option<PointChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_point_temperature: Option<PointChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_shared_point: Option<SharedPointChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_shared_point_temperature: Option<SharedPointChange>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -130,6 +134,23 @@ pub struct PointEdit {
     pub review: u32,
     pub change: PointChange,
     pub fan_only: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct SharedPointChange {
+    pub outputs: [bool; OUTPUT_COUNT],
+    pub curve: u16,
+    pub point: u16,
+    pub hundredths: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct SharedPointEdit {
+    pub review: u32,
+    pub change: SharedPointChange,
+    pub fans_only: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -397,6 +418,8 @@ impl Snapshot {
             previous_shared_target: None,
             previous_point: None,
             previous_point_temperature: None,
+            previous_shared_point: None,
+            previous_shared_point_temperature: None,
             temperatures: None,
         })
     }
@@ -424,7 +447,11 @@ impl Snapshot {
                     return Err(SettingsError::UnknownAssignment.to_string());
                 }
                 (Control::Curve { number: a, .. }, Control::Curve { number: b, .. }) if a == b => {
-                    SettingsError::CurveAssignment
+                    if shared {
+                        SettingsError::SharedCurveAssignment
+                    } else {
+                        SettingsError::CurveAssignment
+                    }
                 }
                 (Control::Pid { number: a, .. }, Control::Pid { number: b, .. }) if a == b => {
                     if shared {
@@ -456,6 +483,7 @@ impl Snapshot {
         if shared && selected.iter().filter(|&&used| used).count() < 2 {
             return Err(match expected {
                 Control::Pid { .. } => SettingsError::SharedTargetAssignment,
+                Control::Curve { .. } => SettingsError::SharedCurveAssignment,
                 _ => SettingsError::SharedPresetAssignment,
             }
             .to_string());
@@ -590,7 +618,11 @@ impl Snapshot {
         Ok(())
     }
 
-    fn fan_curve(&self, number: u16) -> Result<(u8, coldplate_proto::aquaero::Curve), String> {
+    fn fan_curve(
+        &self,
+        number: u16,
+        shared: bool,
+    ) -> Result<([bool; OUTPUT_COUNT], coldplate_proto::aquaero::Curve), String> {
         let bank = self
             .controllers
             .as_ref()
@@ -599,11 +631,14 @@ impl Snapshot {
             .checked_sub(1)
             .and_then(|i| bank.curves.get(i))
             .ok_or_else(|| tr("Choose an aquaero curve from 1 to 4."))?;
-        let output = self.single_fan(Control::Curve {
-            number,
-            source: curve.source,
-            start: curve.start,
-        })?;
+        let outputs = self.local_fans(
+            Control::Curve {
+                number,
+                source: curve.source,
+                start: curve.start,
+            },
+            shared,
+        )?;
         let profile = coldplate_proto::aquaero::Curve {
             source: curve.source,
             start: curve.start,
@@ -612,14 +647,22 @@ impl Snapshot {
                 power: p.power,
             }),
         };
-        Ok((output, profile))
+        Ok((outputs, profile))
+    }
+
+    fn curve_fans(&self, curve: u16, shared: bool) -> Result<[bool; OUTPUT_COUNT], String> {
+        let (outputs, profile) = self.fan_curve(curve, shared)?;
+        profile.check_fan_curve().map_err(|e| e.to_string())?;
+        self.check_input(profile.source)?;
+        Ok(outputs)
     }
 
     pub fn curve_output(&self, curve: u16) -> Result<u8, String> {
-        let (output, profile) = self.fan_curve(curve)?;
-        profile.check_fan_curve().map_err(|e| e.to_string())?;
-        self.check_input(profile.source)?;
-        Ok(output)
+        Self::fan_number(self.curve_fans(curve, false)?)
+    }
+
+    pub fn shared_curve_outputs(&self, curve: u16) -> Result<[bool; OUTPUT_COUNT], String> {
+        self.curve_fans(curve, true)
     }
 
     pub fn previous_for(&self, field: PointField) -> Option<PointChange> {
@@ -637,8 +680,43 @@ impl Snapshot {
         };
     }
 
+    pub fn shared_previous_for(&self, field: PointField) -> Option<SharedPointChange> {
+        match field {
+            PointField::Output => self.previous_shared_point,
+            PointField::Temperature => self.previous_shared_point_temperature,
+        }
+    }
+
+    pub fn set_previous_shared_point(&mut self, undo: Option<(PointField, SharedPointChange)>) {
+        (
+            self.previous_shared_point,
+            self.previous_shared_point_temperature,
+        ) = match undo {
+            Some((PointField::Output, change)) => (Some(change), None),
+            Some((PointField::Temperature, change)) => (None, Some(change)),
+            None => (None, None),
+        };
+    }
+
     pub fn point_temperature_range(&self, curve: u16, point: u16) -> Result<(u16, u16), String> {
-        let (_, profile) = self.fan_curve(curve)?;
+        self.temperature_range(curve, point, false)
+    }
+
+    pub fn shared_point_temperature_range(
+        &self,
+        curve: u16,
+        point: u16,
+    ) -> Result<(u16, u16), String> {
+        self.temperature_range(curve, point, true)
+    }
+
+    fn temperature_range(
+        &self,
+        curve: u16,
+        point: u16,
+        shared: bool,
+    ) -> Result<(u16, u16), String> {
+        let (_, profile) = self.fan_curve(curve, shared)?;
         self.check_input(profile.source)?;
         profile
             .point_temperature_range(point)
@@ -646,18 +724,78 @@ impl Snapshot {
     }
 
     fn check_coordinate(&self, field: PointField, change: PointChange) -> Result<(), String> {
-        let (output, profile) = self.fan_curve(change.curve)?;
-        if change.output != output {
+        let (outputs, profile) = self.fan_curve(change.curve, false)?;
+        if change.output != Self::fan_number(outputs)? {
             return Err(SettingsError::CurveAssignment.to_string());
         }
+        self.check_curve_value(&profile, field, change.point, change.hundredths)
+    }
+
+    pub fn check_shared_point_change(
+        &self,
+        field: PointField,
+        change: SharedPointChange,
+    ) -> Result<(), String> {
+        let (outputs, profile) = self.fan_curve(change.curve, true)?;
+        if change.outputs != outputs {
+            return Err(SettingsError::SharedCurveAssignment.to_string());
+        }
+        self.check_curve_value(&profile, field, change.point, change.hundredths)
+    }
+
+    fn check_curve_value(
+        &self,
+        profile: &coldplate_proto::aquaero::Curve,
+        field: PointField,
+        point: u16,
+        hundredths: u16,
+    ) -> Result<(), String> {
         match field {
-            PointField::Output => profile.check_fan_point(change.point, change.hundredths),
-            PointField::Temperature => {
-                profile.check_fan_point_temperature(change.point, change.hundredths)
-            }
+            PointField::Output => profile.check_fan_point(point, hundredths),
+            PointField::Temperature => profile.check_fan_point_temperature(point, hundredths),
         }
         .map_err(|e| e.to_string())?;
         self.check_input(profile.source)
+    }
+
+    pub fn check_shared_point(
+        &self,
+        field: PointField,
+        edit: SharedPointEdit,
+    ) -> Result<(), String> {
+        if !edit.fans_only {
+            return Err(tr(
+                "Confirm that only the listed fans use this curve and that the change is safe for every fan.",
+            ));
+        }
+        self.check_shared_point_change(field, edit.change)
+    }
+
+    pub fn matches_shared_point(
+        &self,
+        field: PointField,
+        change: SharedPointChange,
+        source: u16,
+        start: Option<i16>,
+    ) -> bool {
+        let Ok((outputs, profile)) = self.fan_curve(change.curve, true) else {
+            return false;
+        };
+        let Some(point) = usize::from(change.point)
+            .checked_sub(1)
+            .and_then(|i| profile.points.get(i))
+        else {
+            return false;
+        };
+        outputs == change.outputs
+            && profile.source == source
+            && profile.start == start
+            && match field {
+                PointField::Output => point.power == change.hundredths,
+                PointField::Temperature => {
+                    point.temperature.and_then(|t| u16::try_from(t).ok()) == Some(change.hundredths)
+                }
+            }
     }
 
     pub fn check_point_change(&self, change: PointChange) -> Result<(), String> {
@@ -701,26 +839,57 @@ impl Snapshot {
         field: PointField,
         change: PointChange,
     ) -> Result<PointChange, String> {
+        Ok(PointChange {
+            hundredths: self.replace_coordinate(
+                field,
+                change.curve,
+                change.point,
+                change.hundredths,
+            )?,
+            ..change
+        })
+    }
+
+    pub fn apply_shared_point(
+        &mut self,
+        field: PointField,
+        edit: SharedPointEdit,
+    ) -> Result<SharedPointChange, String> {
+        self.check_shared_point(field, edit)?;
+        let change = edit.change;
+        Ok(SharedPointChange {
+            hundredths: self.replace_coordinate(
+                field,
+                change.curve,
+                change.point,
+                change.hundredths,
+            )?,
+            ..change
+        })
+    }
+
+    fn replace_coordinate(
+        &mut self,
+        field: PointField,
+        curve: u16,
+        number: u16,
+        hundredths: u16,
+    ) -> Result<u16, String> {
         let bank = self
             .controllers
             .as_mut()
             .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
-        let point =
-            &mut bank.curves[usize::from(change.curve - 1)].points[usize::from(change.point - 1)];
-        let hundredths = match field {
-            PointField::Output => std::mem::replace(&mut point.power, change.hundredths),
+        let point = &mut bank.curves[usize::from(curve - 1)].points[usize::from(number - 1)];
+        match field {
+            PointField::Output => Ok(std::mem::replace(&mut point.power, hundredths)),
             PointField::Temperature => {
                 let old = point
                     .temperature
                     .ok_or_else(|| SettingsError::CurveTemperatures.to_string())?;
-                point.temperature = Some(change.hundredths as i16);
-                old as u16
+                point.temperature = Some(hundredths as i16);
+                Ok(old as u16)
             }
-        };
-        Ok(PointChange {
-            hundredths,
-            ..change
-        })
+        }
     }
 
     pub fn check_target(&self, edit: TargetEdit) -> Result<(), String> {
@@ -962,8 +1131,7 @@ mod tests {
     use super::*;
     use coldplate_proto::aquaero::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
 
-    #[test]
-    fn curve_edits_bind_one_point_and_a_fresh_local_input_to_one_fan() {
+    fn curve_report() -> [u8; SETTINGS_REPORT_LEN] {
         let mut report = [0; SETTINGS_REPORT_LEN];
         report[0] = SETTINGS_REPORT_ID;
         report[1..3].copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
@@ -979,6 +1147,141 @@ mod tests {
             report[t..t + 2].copy_from_slice(&(2000 + 200 * i as u16).to_be_bytes());
             report[t + 32..t + 34].copy_from_slice(&(600 * i as u16).to_be_bytes());
         }
+        report
+    }
+
+    #[test]
+    fn both_shared_curve_edits_require_the_reviewed_fans_and_recover_one_word() {
+        let mut report = curve_report();
+        report[0x258..0x25a].copy_from_slice(&0x0058u16.to_be_bytes());
+        report[0x24e..0x250].copy_from_slice(&10_000u16.to_be_bytes());
+        let outputs = [true, false, false, true];
+        let settings = Settings::from_report(&report).unwrap();
+        let status = AquaeroStatus {
+            hardware: 5600,
+            firmware: 2104,
+            structure: STRUCTURE_VERSION,
+        };
+        let mut snapshot = Snapshot::read(status, &settings).unwrap();
+        snapshot.temperatures = Some([Some(3100); 8]);
+        assert!(snapshot.shared_curve_outputs(1).is_err());
+        snapshot.writable = true;
+        assert_eq!(snapshot.shared_curve_outputs(1), Ok(outputs));
+        assert!(snapshot.curve_output(1).is_err());
+        assert!(snapshot.point_temperature_range(1, 2).is_err());
+        assert_eq!(
+            snapshot.shared_point_temperature_range(1, 2),
+            Ok((2040, 2360))
+        );
+        let original = snapshot.clone();
+        for (field, hundredths, old) in [
+            (PointField::Output, 615, 600),
+            (PointField::Temperature, 2360, 2200),
+        ] {
+            let change = SharedPointChange {
+                outputs,
+                curve: 1,
+                point: 2,
+                hundredths,
+            };
+            let edit = SharedPointEdit {
+                review: 1,
+                change,
+                fans_only: true,
+            };
+            assert!(
+                snapshot
+                    .apply_shared_point(
+                        field,
+                        SharedPointEdit {
+                            fans_only: false,
+                            ..edit
+                        }
+                    )
+                    .is_err()
+            );
+            for mask in 0..16 {
+                let proposed = std::array::from_fn(|i| (mask & (1 << i)) != 0);
+                assert_eq!(
+                    snapshot
+                        .check_shared_point_change(
+                            field,
+                            SharedPointChange {
+                                outputs: proposed,
+                                ..change
+                            }
+                        )
+                        .is_ok(),
+                    proposed == outputs
+                );
+            }
+            for (curve, point, value) in [
+                (0, 2, hundredths),
+                (5, 2, hundredths),
+                (1, 0, hundredths),
+                (1, 16, hundredths),
+                (1, 2, old),
+                (1, 2, 2361),
+            ] {
+                let change = SharedPointChange {
+                    curve,
+                    point,
+                    hundredths: value,
+                    ..change
+                };
+                assert!(
+                    snapshot
+                        .apply_shared_point(field, SharedPointEdit { change, ..edit })
+                        .is_err()
+                );
+                assert_eq!(snapshot, original);
+            }
+            let undo = snapshot.apply_shared_point(field, edit).unwrap();
+            assert_eq!(undo.hundredths, old);
+            let written = match field {
+                PointField::Output => {
+                    settings.with_shared_point(Model::Aquaero5, outputs, 1, 2, hundredths)
+                }
+                PointField::Temperature => settings.with_shared_point_temperature(
+                    Model::Aquaero5,
+                    outputs,
+                    1,
+                    2,
+                    hundredths,
+                ),
+            }
+            .unwrap();
+            let read = Snapshot::read(status, &written).unwrap();
+            assert_eq!(snapshot.controllers, read.controllers);
+            assert_eq!(snapshot.outputs, read.outputs);
+            let inverse = SharedPointEdit {
+                change: undo,
+                ..edit
+            };
+            snapshot.temperatures = None;
+            assert!(snapshot.matches_shared_point(field, change, 7, Some(2000)));
+            assert!(!snapshot.matches_shared_point(field, change, 6, Some(2000)));
+            assert!(!snapshot.matches_shared_point(field, change, 7, Some(2001)));
+            assert!(!snapshot.matches_shared_point(field, undo, 7, Some(2000)));
+            assert!(snapshot.apply_shared_point(field, inverse).is_err());
+            snapshot.temperatures = original.temperatures;
+            assert_eq!(snapshot.apply_shared_point(field, inverse).unwrap(), change);
+            assert_eq!(snapshot, original);
+            let mut other = snapshot.clone();
+            other
+                .controllers
+                .as_mut()
+                .unwrap()
+                .aquabus
+                .as_mut()
+                .unwrap()[7] = other.outputs[0].control;
+            assert!(other.check_shared_point(field, edit).is_err());
+        }
+    }
+
+    #[test]
+    fn curve_edits_bind_one_point_and_a_fresh_local_input_to_one_fan() {
+        let report = curve_report();
         let settings = Settings::from_report(&report).unwrap();
         let mut snapshot = Snapshot::read(
             AquaeroStatus {
