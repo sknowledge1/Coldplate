@@ -1179,7 +1179,7 @@ fn host_sensors(
         folder: vec![tr("Drives"), "NVMe SSD".into()],
     }])
     .chain(aquaero.iter().map(|&slot| aquaero::info(slot)))
-    .chain(aquaero::local_sensors(
+    .chain(aquaero::usb_sensors(
         AQUAERO_SERIAL,
         aquaero.iter().copied(),
     ))
@@ -2456,12 +2456,12 @@ impl Device {
         )
         .expect("the made-up aquaero report reads back");
         let slots = aquaero_layout();
-        slots
+        let mut values: Vec<_> = slots
             .iter()
-            .copied()
-            .chain(slots.iter().copied().filter(|&slot| aquaero::local(slot)))
-            .map(|slot| aquaero::hundredths(&readings, slot))
-            .collect()
+            .map(|&slot| aquaero::hundredths(&readings, slot))
+            .collect();
+        values.extend_from_within(..);
+        values
     }
 
     fn step(&mut self, time: u64, clock: Vec<Option<i64>>) -> Vec<Event> {
@@ -2559,7 +2559,10 @@ impl Device {
                         .copied()
                         .flatten()
                         .and_then(|v| u32::try_from(v / 100).ok());
-                    SpeedInput::new(id.clone(), rpm)
+                    match id.strip_prefix("host/aquaero/") {
+                        Some(slot) => SpeedInput::aquaero(AQUAERO_SERIAL, slot, rpm),
+                        None => SpeedInput::new(id.clone(), rpm),
+                    }
                 })
                 .collect(),
         );

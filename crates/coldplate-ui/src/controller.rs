@@ -1460,6 +1460,13 @@ impl Controller {
                 self.overview_inventory_changed();
                 self.follow_renamed_sensors();
                 self.refresh_static();
+                if self
+                    .seen
+                    .iter()
+                    .any(|d| d.product == coldplate_proto::aquaero::USB_PRODUCT_ID)
+                {
+                    self.refresh_device_names();
+                }
             }
             Event::SoftwareSensors {
                 quadros,
@@ -2555,8 +2562,17 @@ impl Controller {
         }
     }
 
+    fn speed_scale(&self, id: &str) -> Option<&SpeedScale> {
+        self.speed_scales.get(id).or_else(|| {
+            let (serial, slot) = id.strip_prefix("host/aquaero-usb/")?.split_once('/')?;
+            self.speed_scales
+                .get(&format!("host/aquaero/{slot}"))
+                .filter(|scale| scale.key == format!("host/aquaero/{serial}/{slot}"))
+        })
+    }
+
     fn speed_display(&self, id: &str, fallback: i32) -> crate::SpeedDisplay {
-        let Some(scale) = self.speed_scales.get(id) else {
+        let Some(scale) = self.speed_scale(id) else {
             return crate::SpeedDisplay {
                 top: fallback,
                 ..Default::default()

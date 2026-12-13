@@ -825,8 +825,8 @@ impl Controller {
         self.conversions.clear();
         for index in 0..self.catalogue.len() {
             let info = &self.catalogue[index];
-            let may_be_temperature_difference = info.id.starts_with("host/aquaero/virtual")
-                || info.id.starts_with("host/aquaero/soft");
+            let may_be_temperature_difference = super::aquaero::slot(&info.id)
+                .is_some_and(|slot| slot.starts_with("virtual") || slot.starts_with("soft"));
             if may_be_temperature_difference {
                 continue;
             }
@@ -1401,11 +1401,15 @@ impl Controller {
                 }
                 let mut prefix = String::new();
                 let mut location = String::new();
-                if let Some(source) = &source {
+                if let Some(mut source) = source {
                     if seen.product == coldplate_proto::quadro::USB_PRODUCT_ID && copies > 1 {
                         name.clone_from(&source.name);
                     }
                     prefix = format!("host/{}", source.prefix);
+                    if aquaero && self.aquaero_readings(&seen.serial, &prefix).iter()
+                        .any(|(_, info)| info.id.starts_with("host/aquaero/")) {
+                        source.folder = coldplate_engine::aquaero::folder_name();
+                    }
                     let place = |folder: &str| format!("{} › {folder}", tr("This computer"));
                     // i18n: below a device's readings; {0} and {1} are places in the list of values
                     location = trf(
@@ -1689,10 +1693,15 @@ impl Controller {
             .filter(|device| !device.prefix.is_empty() && device.reading.is_empty())
         {
             let mut last_group = "";
-            for info in &self.catalogue {
-                let Some(slot) = info.id.strip_prefix(device.prefix.as_str()) else {
-                    continue;
-                };
+            let readings = if device.aquaero {
+                self.aquaero_readings(&device.serial, &device.prefix)
+            } else {
+                self.catalogue
+                    .iter()
+                    .filter_map(|info| Some((info.id.strip_prefix(device.prefix.as_str())?, info)))
+                    .collect()
+            };
+            for (slot, info) in readings {
                 if device.quadro && slot.starts_with("soft") && self.reading_raw(&info.id).is_none()
                 {
                     continue;

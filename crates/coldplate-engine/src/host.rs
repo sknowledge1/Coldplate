@@ -14,7 +14,7 @@ use coldplate_ipc::{AUDIO_BANDS, Audio, Monitor, Unit};
 use crate::aquaero::{Latest, Slot};
 use crate::audio::{Levels, Part};
 use crate::nvidia;
-use crate::readings::{SpeedInput, serial_id};
+use crate::readings::SpeedInput;
 
 pub const HWMON_ROOT: &str = "/sys/class/hwmon";
 const GIGABYTE: f64 = 1024.0 * 1024.0 * 1024.0;
@@ -2433,25 +2433,19 @@ impl Reader {
     ) -> Vec<SpeedInput> {
         let mut speeds = Vec::new();
         let mut times = HashMap::new();
-        let aquaero = aquaero.filter(|s| !s.is_empty()).map(serial_id);
+        let aquaero = aquaero.filter(|s| !s.is_empty());
         for ((sensor, value), (at, _)) in sensors.iter().zip(values).zip(&self.last) {
-            let id = match &sensor.source {
+            let rpm = || value.and_then(|v| u32::try_from(v / 100).ok());
+            let mut speed = match &sensor.source {
                 Source::Hwmon {
                     tachometer: true, ..
-                } => None,
+                } => SpeedInput::new(format!("host/{}", sensor.id), rpm()),
                 Source::Aquaero(_, slot) if sensor.unit == Unit::Rpm => {
-                    let Some(serial) = &aquaero else { continue };
-                    Some(format!("host/aquaero/{serial}/{}", slot.key()))
+                    let Some(serial) = aquaero else { continue };
+                    SpeedInput::aquaero(serial, &slot.key(), rpm())
                 }
                 _ => continue,
             };
-            let mut speed = SpeedInput::new(
-                format!("host/{}", sensor.id),
-                value.and_then(|v| u32::try_from(v / 100).ok()),
-            );
-            if let Some(id) = id {
-                speed.key = id;
-            }
             if let Some(at) = at {
                 if self.speed_times.get(&speed.key) == Some(at) {
                     speed.rpm = None;

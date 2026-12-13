@@ -1052,11 +1052,17 @@ impl Session {
                 .iter()
                 .map(|sensor| self.host_sensors.iter().position(|old| old.id == sensor.id))
                 .collect();
-            for sample in &mut self.history {
-                sample.host = places
+            let remap = |values: &[Option<i64>]| {
+                places
                     .iter()
-                    .map(|place| place.and_then(|place| sample.host.get(place).copied().flatten()))
-                    .collect();
+                    .map(|place| place.and_then(|i| values.get(i).copied().flatten()))
+                    .collect()
+            };
+            for sample in &mut self.history {
+                sample.host = remap(&sample.host);
+            }
+            if !self.reading.1.is_empty() {
+                self.reading.1 = remap(&self.reading.1);
             }
         }
         self.host_sensors = new;
@@ -5189,6 +5195,21 @@ mod tests {
                 flow: Some(1245)
             }
         );
+        let expansion = crate::aquaero::usb_sensors(
+            "00000-00003",
+            std::iter::once(crate::aquaero::Slot::Temperature(8)),
+        );
+        f.session
+            .set_hardware(expansion.chain(crate::d5next::sensors(serial)).collect());
+        assert_eq!(
+            f.session.leak_values(&sources, &inputs).unwrap(),
+            Values {
+                rpm: Some(2840),
+                flow: Some(1245)
+            }
+        );
+        f.session
+            .set_hardware(crate::d5next::sensors(serial).collect());
         pump.flow_decilitres_per_hour = None;
         f.session.reading.1 = crate::d5next::values(Some(&pump)).collect();
         assert!(f.session.leak_values(&sources, &inputs).is_err());

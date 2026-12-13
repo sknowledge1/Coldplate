@@ -112,15 +112,16 @@ impl Session {
             }
             let history = self.state.stored.speed_scales.get(&key);
             let peak = history.map_or(0, |h| h.current.max(h.previous));
-            shown.insert(
-                input.id,
-                SpeedScale {
-                    key,
-                    automatic: !history.is_some_and(|h| h.manual),
-                    peak,
-                    top: top(peak),
-                },
-            );
+            let scale = SpeedScale {
+                key,
+                automatic: !history.is_some_and(|h| h.manual),
+                peak,
+                top: top(peak),
+            };
+            if let Some(shared) = input.shared {
+                shown.insert(shared, scale.clone());
+            }
+            shown.insert(input.id, scale);
         }
         if now.is_some() {
             self.scales.runs = runs;
