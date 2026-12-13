@@ -778,17 +778,17 @@ pub struct PagesFile {
         rename = "quadro-starters",
         skip_serializing_if = "BTreeSet::is_empty"
     )]
-    pub quadro_starters: BTreeSet<String>,
+    pub device_starters: BTreeSet<String>,
 }
 
 impl PagesFile {
     pub const VERSION: u32 = 1;
 
-    pub fn new(pages: Vec<PageDef>, quadro_starters: BTreeSet<String>) -> Self {
+    pub fn new(pages: Vec<PageDef>, device_starters: BTreeSet<String>) -> Self {
         Self {
             version: Self::VERSION,
             pages,
-            quadro_starters,
+            device_starters,
         }
     }
 
@@ -936,6 +936,85 @@ pub fn alarm_tile() -> Node {
         ],
         ..Node::default()
     }
+}
+
+fn history_tile(x: f32, value: &str, colour: Colour) -> Element {
+    Element::new(
+        (x, 10.0, 390.0, 185.0),
+        value,
+        Look::Value(ValueLook {
+            style: Style::Chart,
+            size: 18.0,
+            range: ChartRange::Auto,
+            line: colour,
+            area: [colour.faded(0.08), colour.faded(0.45)],
+            x_labels: true,
+            ..ValueLook::default()
+        }),
+    )
+}
+
+pub fn starter_d5next(prefix: &str) -> Vec<Element> {
+    let mut elements = vec![
+        history_tile(10.0, &format!("{prefix}coolant"), SERIES[5]),
+        history_tile(410.0, &format!("{prefix}flow"), SERIES[0]),
+    ];
+    for (x, channel, colour) in [(10.0, "pump", SERIES[5]), (410.0, "fan", SERIES[0])] {
+        elements.push(Element::new(
+            (x, 205.0, 390.0, 185.0),
+            &format!("{prefix}{channel}/speed"),
+            Look::Fan { colour },
+        ));
+    }
+    for (i, key) in ["supply12", "supply5", "starts", "alarms"]
+        .into_iter()
+        .enumerate()
+    {
+        elements.push(Element::new(
+            (10.0 + i as f32 * 200.0, 400.0, 190.0, 95.0),
+            &format!("{prefix}{key}"),
+            Look::Value(ValueLook {
+                size: 26.0,
+                ..ValueLook::default()
+            }),
+        ));
+    }
+    elements
+}
+
+pub fn starter_leakshield(prefix: &str) -> Vec<Element> {
+    let mut elements = vec![
+        history_tile(10.0, &format!("{prefix}pressure"), SERIES[5]),
+        history_tile(410.0, &format!("{prefix}level"), SERIES[0]),
+    ];
+    for (row, keys) in [
+        &["minimum", "target", "maximum"][..],
+        &["filled", "capacity", "volume-change"],
+        &["pressure-change", "rpm", "flow"],
+        &["temp1", "temp2"],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let step = if keys.len() == 2 { 400.0 } else { 265.0 };
+        for (i, key) in keys.iter().enumerate() {
+            let left = 10.0 + i as f32 * step;
+            let width = if i + 1 == keys.len() {
+                800.0 - left
+            } else {
+                step - 10.0
+            };
+            elements.push(Element::new(
+                (left, 205.0 + row as f32 * 95.0, width, 85.0),
+                &format!("{prefix}{key}"),
+                Look::Value(ValueLook {
+                    size: 24.0,
+                    ..ValueLook::default()
+                }),
+            ));
+        }
+    }
+    elements
 }
 
 pub fn starter_quadro(prefix: &str) -> Vec<Element> {

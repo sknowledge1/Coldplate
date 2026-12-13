@@ -558,6 +558,14 @@ msgid "Add a control"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
+msgid "Add a page with this D5 NEXT’s pump, fan, coolant temperature and flow."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Add a page with this LEAKSHIELD’s pressure, fill level and rates of change."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
 msgid "Add a page with this QUADRO’s temperatures, flow and fans. Your other pages stay as they are."
 msgstr ""
 
@@ -1868,10 +1876,6 @@ msgstr ""
 msgid "Choose a coolant offset from −15.00 to 15.00 °C."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/pages.rs
-msgid "Choose a fan speed from an OCTO or QUADRO for the fan element."
-msgstr ""
-
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Choose a global profile with at most one OCTO profile and no button or profile actions."
 msgstr ""
@@ -1945,6 +1949,10 @@ msgstr ""
 #. a screen reader's name for the button that opens the icons to choose from; {} is the setting
 #: crates/coldplate-ui/ui/props.slint
 msgid "Choose an Icon for {}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/pages.rs
+msgid "Choose an OCTO or QUADRO fan speed, or a D5 NEXT pump or fan speed."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -2585,7 +2593,7 @@ msgid "Confirmed by the LEAKSHIELD · {0} · sent {1} s ago"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
-msgid "Connect an OCTO first. For a QUADRO, add an overview page from its System page."
+msgid "Connect an OCTO first. For a QUADRO, choose Add Overview Page under System. For a D5 NEXT or LEAKSHIELD, look under Device Details."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -3831,6 +3839,7 @@ msgstr ""
 #. the heading of the page that sets up one fan
 #. a kind of element to put on an overview page
 #: crates/coldplate-ui/src/controller/d5next/backup.rs
+#: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/d5next.slint
@@ -7811,6 +7820,7 @@ msgstr ""
 msgid "Pulses per litre"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Pump"
@@ -12779,7 +12789,7 @@ msgid "Wait for live readings from this QUADRO and try again."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
-msgid "Wait for readings from this QUADRO before adding an overview page."
+msgid "Wait for readings from this device before adding an overview page."
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
