@@ -1,0 +1,199 @@
+use super::*;
+
+#[test]
+fn an_import_writes_one_names_report_preserving_the_second_flow_and_unknown_bytes() {
+    let mut f = fixture();
+    let (settings, mut names) = backup(&f);
+    let mut raw = names.as_report().to_vec();
+    raw[1] = 119;
+    seal_report(&mut raw);
+    let incoming = Names::from_report(&raw).unwrap();
+    assert_eq!(NameSlot::all().len(), 42);
+    let request = import(&f, &settings, Some(&incoming));
+    let outcome = handle(&mut f, request);
+    assert_eq!(outcome.reply, [Event::Done]);
+    names.set(NameSlot::SecondFlow, "").unwrap();
+    assert_eq!(f.port.names, names);
+    assert_eq!(f.port.settings, settings);
+    assert_eq!(f.port.log, ["write settings", "write names", "save"]);
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+        .unwrap();
+    f.session.save_now(&mut f.port).unwrap();
+    let again = import(&f, &settings, Some(&incoming));
+    assert_eq!(handle(&mut f, again).reply, [Event::Done]);
+    assert_eq!(f.port.log.len(), 3);
+}
+
+#[test]
+fn neither_report_is_written_for_a_stale_import_or_a_bad_last_name() {
+    let mut f = fixture();
+    let (settings, names) = backup(&f);
+    let mut changes = vec![("fan8".into(), "Rear".into())];
+    changes.push(("flow".into(), "x".repeat(MAX_NAME_LEN + 1)));
+    let mut invalid = names.as_report().to_vec();
+    invalid[3 + 41 * 24] = 1;
+    seal_report(&mut invalid);
+    let bad = Names::from_report(&invalid).unwrap();
+    for request in [
+        import(&f, &settings, Some(&bad)),
+        reviewed(&f, Change::Rename { changes }),
+    ] {
+        assert!(matches!(
+            handle(&mut f, request).reply.as_slice(),
+            [Event::Failed { .. }]
+        ));
+    }
+    let stale = import(&f, &settings, Some(&names));
+    f.port.names.set(NameSlot::Flow, "Changed").unwrap();
+    let outcome = handle(&mut f, stale);
+    assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+    assert!(outcome.broadcast.iter().any(
+        |e| matches!(e, Event::Names { report } if report == &hex::encode(f.port.names.as_report()))
+    ));
+    let mut wrong = import(&f, &settings, Some(&names));
+    if let Request::ApplyOcto { review, .. } = &mut wrong {
+        review.device.serial.push('1');
+    }
+    assert!(matches!(
+        handle(&mut f, wrong).reply.as_slice(),
+        [Event::Failed { .. }]
+    ));
+    assert!(f.port.log.is_empty());
+}
+
+#[test]
+fn a_bad_setting_or_an_unreviewed_alarm_keeps_both_reports_unchanged() {
+    let mut f = fixture();
+    let (mut settings, names) = backup(&f);
+    let mut bad = settings.as_report().to_vec();
+    bad[6..8].copy_from_slice(&1001u16.to_be_bytes());
+    seal_report(&mut bad);
+    let bad = Settings::from_report(&bad).unwrap();
+    settings.set(Setting::SignalOutput, 3).unwrap();
+    for candidate in [bad, settings] {
+        let request = import(&f, &candidate, Some(&names));
+        assert!(matches!(
+            handle(&mut f, request).reply.as_slice(),
+            [Event::Failed { .. }]
+        ));
+    }
+    assert!(f.port.log.is_empty());
+}
+
+#[test]
+fn a_restore_rechecks_the_pump_and_its_leader_in_the_service() {
+    let mut f = fixture();
+    f.port
+        .settings
+        .set_mode(
+            Fan::from_number(7).unwrap(),
+            FanMode::Follows(Fan::from_number(8).unwrap()),
+        )
+        .unwrap();
+    f.port
+        .names
+        .set(NameSlot::Fan(Fan::from_number(7).unwrap()), "Pump")
+        .unwrap();
+    connect_again(&mut f);
+    let (settings, _) = backup(&f);
+    let request = reviewed(
+        &f,
+        Change::Restore {
+            settings: hex::encode(settings.as_report()),
+            force: false,
+            alarm_now: false,
+        },
+    );
+    assert!(matches!(
+        handle(&mut f, request).reply.as_slice(),
+        [Event::Failed { .. }]
+    ));
+    assert!(f.port.log.is_empty());
+}
+
+#[test]
+fn an_import_stops_at_a_refused_or_unconfirmed_settings_write() {
+    for refused in [true, false] {
+        let mut f = fixture();
+        let (settings, names) = backup(&f);
+        f.port.fail_writes = refused;
+        f.port.lose_answers = !refused;
+        let request = import(&f, &settings, Some(&names));
+        let outcome = handle(&mut f, request);
+        assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+        assert_eq!(f.port.names, FakePort::new().names);
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+            .unwrap();
+        f.session.save_now(&mut f.port).unwrap();
+        assert_eq!(f.port.log.len(), 1);
+        assert_eq!(f.session.device.as_ref().unwrap().save_held, !refused);
+    }
+}
+
+#[test]
+fn after_a_partial_import_only_an_explicit_reviewed_save_goes_out() {
+    for failure in 0..4 {
+        let mut f = fixture();
+        let (settings, names) = backup(&f);
+        f.port.unplug_after_settings = failure == 0;
+        f.port.fail_names = failure == 1;
+        f.port.lose_names_reply = failure == 2;
+        f.port.fail_saves = failure == 3;
+        let request = import(&f, &settings, Some(&names));
+        let outcome = handle(&mut f, request);
+        assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+        assert!(
+            outcome
+                .broadcast
+                .contains(&Event::OctoSaveHeld { held: true })
+        );
+        f.port.fail_reads = false;
+        f.port.fail_names = false;
+        f.port.fail_saves = false;
+        f.port.unplug_after_settings = false;
+        let count = f.port.log.len();
+        connect_again(&mut f);
+        assert!(matches!(
+            handle(&mut f, set("fan8.power", 600)).reply.as_slice(),
+            [Event::Failed { .. }]
+        ));
+        f.session
+            .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+            .unwrap();
+        f.session.save_now(&mut f.port).unwrap();
+        assert_eq!(f.port.log.len(), count);
+        let retry = reviewed(&f, Change::RetrySave);
+        assert_eq!(handle(&mut f, retry.clone()).reply, [Event::Done]);
+        assert!(matches!(
+            handle(&mut f, retry).reply.as_slice(),
+            [Event::Failed { .. }]
+        ));
+        assert_eq!(&f.port.log[count..], ["save"]);
+    }
+}
+
+#[test]
+fn a_names_only_change_saves_the_earlier_settings_once() {
+    let mut f = fixture();
+    let (settings, names) = backup(&f);
+    let just_settings = import(&f, &settings, None);
+    assert_eq!(handle(&mut f, just_settings).reply, [Event::Done]);
+    assert_eq!(f.port.log, ["write settings"]);
+    let just_names = import(&f, &settings, Some(&names));
+    assert_eq!(handle(&mut f, just_names).reply, [Event::Done]);
+    assert_eq!(f.port.log, ["write settings", "write names", "save"]);
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+        .unwrap();
+    assert_eq!(f.port.log.len(), 3);
+    handle(
+        &mut f,
+        Request::SetSoftwareSensor {
+            sensor: 1,
+            source: Some("cpu/load".into()),
+        },
+    );
+    assert_eq!(&f.port.log[3..], ["write names", "save"]);
+}

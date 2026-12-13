@@ -1,0 +1,92 @@
+use super::*;
+
+fn with_firmware(firmware: u16) -> Vec<u8> {
+    let mut report = before_restart();
+    report[FIRMWARE_OFFSET..FIRMWARE_OFFSET + 2].copy_from_slice(&firmware.to_be_bytes());
+    report
+}
+
+fn fed_and_overridden(f: &mut Fixture) {
+    feed(f, 1, "hwmon/cpu/temp1");
+    let settings = FanOverride {
+        input_offset: 1.5,
+        ..FanOverride::default()
+    };
+    handle(f, Request::SetOverride { fan: 8, settings });
+    f.port.log.clear();
+    f.port.sent.clear();
+    f.port.overrides.clear();
+}
+
+#[test]
+fn buffered_reports_feed_once_and_still_check_each_firmware() {
+    let mut f = fixture();
+    fed_and_overridden(&mut f);
+    let mut latest = None;
+    let fresh = later(&before_restart(), 2, None);
+    for report in [before_restart(), with_firmware(1), fresh.clone()] {
+        f.session.keep_latest_status(&mut latest, report).unwrap();
+    }
+    assert_eq!(latest.as_ref(), Some(&fresh));
+    sample_report(&mut f, 1, &latest.take().unwrap());
+    assert_eq!(f.port.sent.len(), 1);
+    for _ in 0..3 {
+        f.session
+            .keep_latest_status(&mut latest, with_firmware(1))
+            .unwrap();
+    }
+    let result = f.session.keep_latest_status(&mut latest, fresh);
+    assert!(matches!(result, Err(DeviceError::NotRunning(_))));
+    assert_eq!(f.port.sent.len(), 1);
+}
+
+#[test]
+fn two_status_reports_without_a_running_firmware_send_nothing_and_a_third_lets_go() {
+    let mut f = fixture();
+    fed_and_overridden(&mut f);
+    let odd = with_firmware(1);
+    sample_report(&mut f, 1, &odd);
+    sample_report(&mut f, 2, &with_firmware(0));
+    assert!(f.port.log.is_empty());
+    assert!(f.port.sent.is_empty());
+    assert!(f.port.overrides.is_empty());
+    let third = f
+        .session
+        .sample(3, Some(&odd), Vec::new(), Some(&mut f.port));
+    assert!(matches!(third, Err(DeviceError::NotRunning(_))));
+    assert!(f.port.sent.is_empty() && f.port.overrides.is_empty());
+    sample_report(&mut f, 4, &before_restart());
+    assert!(!f.port.sent.is_empty());
+}
+
+#[test]
+fn after_one_odd_status_report_no_save_or_setting_goes_out_until_a_running_one() {
+    let mut f = fixture();
+    handle(&mut f, set("fan8.power", 500));
+    f.port.log.clear();
+    sample_report(&mut f, 1, &with_firmware(1));
+    let due = f.start + SAVE_DELAY;
+    f.session.tick(Some(&mut f.port), due).unwrap();
+    f.session
+        .handle(set("fan8.power", 600), Some(&mut f.port), due);
+    f.session.save_now(&mut f.port).unwrap();
+    f.session.going_to_sleep(Some(&mut f.port)).unwrap();
+    assert!(f.port.log.is_empty());
+    assert_eq!(fan8_power(&f.port), 500);
+    sample_report(&mut f, 2, &before_restart());
+    f.session.tick(Some(&mut f.port), due).unwrap();
+    assert_eq!(f.port.log, ["save"]);
+}
+
+#[test]
+fn a_device_whose_query_shows_no_running_firmware_is_not_touched() {
+    let mut f = fixture();
+    for firmware in [1, 999] {
+        let mut port = FakePort::new();
+        let info = DeviceInfo { firmware, ..octo() };
+        let connected = f.session.connected(&mut port, info);
+        assert!(matches!(connected, Err(DeviceError::NotRunning(_))));
+        assert!(port.log.is_empty() && port.looked.is_empty());
+        assert!(port.sent.is_empty() && port.overrides.is_empty());
+    }
+}

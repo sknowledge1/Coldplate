@@ -1,0 +1,122 @@
+use super::*;
+
+fn ask(f: &mut Fixture, ask: Ask) -> Asked {
+    f.session.asked(ask, Some(&mut f.port), f.start)
+}
+
+fn web_set(name: &str, value: i32, alarm_now: bool) -> Ask {
+    Ask::Set {
+        name: name.into(),
+        value,
+        alarm_now,
+    }
+}
+
+#[test]
+fn the_web_page_writes_a_fan_setting_and_a_curve_point_as_the_window_does() {
+    let mut f = fixture();
+    let fan = Fan::from_number(8).unwrap();
+    let power = Ask::Fan {
+        fan: 8,
+        key: "power".into(),
+        value: 500,
+    };
+    ask(&mut f, power);
+    assert_eq!(fan8_power(&f.port), 500);
+
+    let before = fans::curve_of(&f.port.settings, fan);
+    let point = Ask::CurvePoint {
+        fan: 8,
+        point: 0,
+        temperature: 99_999,
+        power: 99_999,
+    };
+    let asked = ask(&mut f, point);
+    let after = fans::curve_of(&f.port.settings, fan);
+    let at = asked.point.unwrap();
+    assert_eq!(after[at], (curve::HIGHEST, 10_000));
+    assert!(after.windows(2).all(|pair| pair[0].0 <= pair[1].0));
+    assert_eq!(after.len(), before.len());
+}
+
+#[test]
+fn the_web_page_is_refused_what_is_not_on_its_pages_and_nothing_reaches_the_device() {
+    let mut f = fixture();
+    for asking in [
+        web_set("alarm.signal-output", 1, true),
+        web_set("alarm.sensor1.limit", 100, true),
+        web_set("fan8.power", 500, true),
+        web_set("profile", 2, true),
+        Ask::CurvePoint {
+            fan: 8,
+            point: 16,
+            temperature: 3000,
+            power: 5000,
+        },
+        Ask::PutBack,
+    ] {
+        let asked = ask(&mut f, asking.clone());
+        assert!(
+            matches!(asked.outcome.reply.as_slice(), [Event::Failed { .. }]),
+            "{asking:?} was not refused"
+        );
+    }
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    f.session
+        .tick(Some(&mut f.port), f.start + SAVE_DELAY * 2)
+        .unwrap();
+    assert!(
+        f.port.log.is_empty(),
+        "a refused ask must not lead to a save"
+    );
+}
+
+#[test]
+fn a_web_change_that_would_raise_an_alarm_at_once_waits_for_the_answer() {
+    let mut f = fixture();
+    let sensor = TemperatureSensor::from_number(2).unwrap();
+    let offset = Setting::TemperatureOffset(sensor);
+    handle(&mut f, set("alarm.signal-output", 1));
+    handle(&mut f, set("alarm.sensor2.limit", 3500));
+    handle(&mut f, set("alarm.sensor2", 1));
+    let mut report = status_report();
+    report[0x3F..0x41].copy_from_slice(&3000_i16.to_be_bytes());
+    sample_report(&mut f, 1, &report);
+    let writes = f.port.log.len();
+
+    ask(&mut f, web_set("sensor2.offset", 1000, false));
+    assert_eq!(f.port.log.len(), writes, "{:?}", f.port.log);
+    assert_eq!(f.port.settings.get(offset), 0);
+
+    ask(&mut f, web_set("sensor2.offset", 1000, true));
+    assert_eq!(f.port.settings.get(offset), 1000);
+}
+
+#[test]
+fn a_web_profile_switch_that_would_act_on_the_signal_output_waits_for_the_answer() {
+    let mut f = fixture();
+    let active = f.port.settings.get(Setting::ActiveProfile);
+    let other: u8 = if active == 2 { 3 } else { 2 };
+    handle(&mut f, set("alarm.signal-output", 1));
+    handle(&mut f, set("alarm.sensor2", 1));
+    handle(&mut f, Request::SaveProfile { profile: other });
+    handle(&mut f, set("alarm.sensor2", 0));
+    let mut report = status_report();
+    report[0x3F..0x41].copy_from_slice(&0x7FFFu16.to_be_bytes());
+    sample_report(&mut f, 1, &report);
+    let writes = f.port.log.len();
+
+    let switch = |alarm_now| Ask::SwitchProfile {
+        profile: other,
+        alarm_now,
+    };
+    ask(&mut f, switch(false));
+    assert_eq!(f.port.log.len(), writes, "{:?}", f.port.log);
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), active);
+
+    ask(&mut f, switch(true));
+    assert_eq!(
+        f.port.settings.get(Setting::ActiveProfile),
+        i32::from(other)
+    );
+}
