@@ -76,6 +76,13 @@ impl Source {
         )
     }
 
+    pub fn farbwerk360(serial: &str) -> Self {
+        Self::new(
+            format!("farbwerk360/{}/", serial_id(serial)),
+            &format!("farbwerk 360 {:08x}", coldplate_ipc::short_hash(serial)),
+        )
+    }
+
     pub fn farbwerk_usb(serial: &str) -> Self {
         Self::new(
             format!("farbwerk-usb/{}/", serial_id(serial)),
@@ -217,7 +224,7 @@ impl Slot {
         }
     }
 
-    fn name(self) -> String {
+    pub(crate) fn name(self) -> String {
         match self {
             Self::Supply => tr("12 V supply"),
             Self::Firmware => tr("Firmware version"),

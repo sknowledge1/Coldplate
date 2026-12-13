@@ -74,6 +74,26 @@ impl Device {
         Some(value? + i64::from(self.settings.get(Setting::TemperatureOffset(sensor))?))
     }
 
+    pub fn status(&self) -> coldplate_proto::farbwerk360::Status {
+        use coldplate_proto::octo::Temperature;
+
+        let mut status = coldplate_proto::farbwerk360::Status {
+            serial: (0, 12),
+            firmware: 1025,
+            ..Default::default()
+        };
+        for (sensor, (_, slot, _, _, value)) in status
+            .temperatures
+            .iter_mut()
+            .zip(super::linux_readings().filter(|(index, ..)| *index == 3))
+        {
+            *sensor = self.reading(slot, value).map(|v| Temperature(v as i16));
+        }
+        status.software_sensors[0] = Some(Temperature(4350));
+        status.software_sensors[1] = Some(Temperature(3760));
+        status
+    }
+
     pub fn answer(&mut self, query: u32, edit: Option<Edit>) -> Result<Snapshot, String> {
         if let Some(edit) = edit {
             if self.read.take() != Some(edit.read) {

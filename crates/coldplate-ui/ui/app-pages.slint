@@ -3,7 +3,7 @@ import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText, 
 import { PropList } from "props.slint";
 import { DeviceView } from "state.slint";
 import { FarbwerkUsbSensors, InputModeNote, RgbOutputs } from "farbwerk-usb.slint";
-import { FarbwerkBackups, FarbwerkSettings } from "farbwerk.slint";
+import { FarbwerkBackups, FarbwerkLive, FarbwerkSettings } from "farbwerk.slint";
 import { CoolantCalibration, PumpBackups, PumpReadingsPage, PumpSettingsPage } from "d5next.slint";
 import { AquastreamReadingsPage } from "aquastream.slint";
 import { FlowMeterReadingsPage } from "highflow-usb.slint";
@@ -1127,11 +1127,14 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> pump-settings: root.device.d5next && App.service-connected && (App.other-view == DeviceView.pump || App.other-view == DeviceView.fans || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx);
     property <bool> pump: root.device.d5next && App.other-view == DeviceView.sensors && App.service-connected && App.d5-readings.ready;
     property <bool> meter-ready: root.device.highflow && App.service-connected && App.high-flow-readings.ready;
+    property <bool> controller-ready: root.device.farbwerk && App.service-connected && App.farbwerk360-readings.ready;
+    property <bool> usb-overview: root.meter-ready || root.controller-ready;
+    property <bool> controller-sensors: root.controller-ready && App.other-view == DeviceView.sensors;
     property <bool> meter-sensors: root.meter-ready && App.other-view == DeviceView.sensors;
     property <bool> flow-meter: root.device.flow-meter && App.other-view == DeviceView.sensors && App.service-connected && App.flow-meter-readings.ready;
     property <bool> farbwerk-sensors: root.device.farbwerk-usb && App.other-view == DeviceView.sensors && App.service-connected && App.farbwerk-usb-readings.ready;
     property <bool> rgb: root.device.farbwerk-usb && App.other-view == DeviceView.rgb;
-    property <bool> usb-readings: root.meter-sensors || root.farbwerk-sensors || root.rgb || root.pump || root.aquastream || root.poweradjust || root.flow-meter || root.shield;
+    property <bool> usb-readings: root.controller-sensors || root.meter-sensors || root.farbwerk-sensors || root.rgb || root.pump || root.aquastream || root.poweradjust || root.flow-meter || root.shield;
     property <bool> poweradjust: root.device.poweradjust && App.other-view == DeviceView.sensors && App.service-connected && App.poweradjust-readings.ready;
     property <bool> aquastream: root.device.aquastream && App.other-view == DeviceView.sensors && App.service-connected && App.aquastream-readings.ready;
     property <bool> shield: root.device.leakshield && App.other-view == DeviceView.sensors && App.service-connected && App.leak-readings.ready;
@@ -1259,6 +1262,7 @@ export component OtherDevicePage inherits Rectangle {
         if root.poweradjust: PoweradjustReadingsPage { }
 
         if root.meter-sensors: HighFlowLive { }
+        if root.controller-sensors: FarbwerkLive { }
         if root.flow-meter: FlowMeterReadingsPage { }
         if root.farbwerk-sensors: FarbwerkUsbSensors { }
         if root.rgb: RgbOutputs { problem: root.device.usb-problem; }
@@ -1421,7 +1425,8 @@ export component OtherDevicePage inherits Rectangle {
             Label {
                 text: !App.monitor-boards ? @tr("To see these readings, turn on “Mainboard and other sensor chips” on the Service page.")
                     : root.meter-ready ? @tr("The USB page charts both flow readings and both temperatures. It also shows water quality, conductivity, power, voltages and firmware.")
-                    : root.device.highflow && !App.can-add-linux-page ? @tr("Wait for USB or Linux readings from this meter. Check the Sensors page.")
+                    : root.controller-ready ? @tr("The USB page charts the four temperature inputs and shows the firmware version. Add software sensors from the list of values.")
+                    : (root.device.highflow || root.device.farbwerk) && !App.can-add-linux-page ? @tr("Wait for USB or Linux readings from this device. Check the Sensors page.")
                     : !App.can-add-linux-page ? @tr("An overview needs live Linux readings from this device. Check the Sensors page.")
                     : root.device.highflow ? @tr("Chart flow and both temperatures. The page also shows water quality, conductivity and power when Linux supplies them.")
                     : root.device.farbwerk ? @tr("Chart the four temperature inputs. Disconnected probes leave gaps.")
@@ -1436,13 +1441,13 @@ export component OtherDevicePage inherits Rectangle {
             HorizontalLayout {
                 alignment: end;
                 spacing: 12px;
-                if root.meter-ready: Button {
+                if root.usb-overview: Button {
                     text: @tr("Add USB Overview Page");
                     enabled: !App.saving-setup && App.setup-review == "";
                     clicked => { App.add-device-page(root.device.identity, root.device.serial, root.device.usb-id); }
                 }
-                if !root.meter-ready || App.can-add-linux-page: Button {
-                    text: root.device.farbwerk ? @tr("Add Overview Page") : @tr("Add Linux Overview Page");
+                if !root.usb-overview || App.can-add-linux-page: Button {
+                    text: @tr("Add Linux Overview Page");
                     enabled: App.can-add-linux-page && !App.saving-setup && App.setup-review == "";
                     clicked => { App.add-linux-page(root.device.identity, root.device.prefix); }
                 }

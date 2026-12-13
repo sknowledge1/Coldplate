@@ -96,6 +96,29 @@ impl Controller {
         })
     }
 
+    pub(super) fn farbwerk360_readings(&self, serial: &str) -> Option<crate::Farbwerk360Readings> {
+        use coldplate_proto::farbwerk360::{SOFTWARE_SENSOR_COUNT, TEMP_SENSOR_COUNT};
+
+        let data = Readings {
+            controller: self,
+            source: Source::farbwerk360(serial),
+        };
+        data.raw("firmware")?;
+        let temperatures: Vec<_> = (1..=TEMP_SENSOR_COUNT)
+            .map(|n| data.value(&format!("temp{n}")))
+            .collect();
+        let software: Vec<_> = (1..=SOFTWARE_SENSOR_COUNT)
+            .map(|n| data.value(&format!("soft{n}")))
+            .collect();
+        Some(crate::Farbwerk360Readings {
+            ready: true,
+            temperatures: temperatures.as_slice().into(),
+            software: software.as_slice().into(),
+            firmware: data.value("firmware"),
+            location: data.location(),
+        })
+    }
+
     pub(super) fn high_flow_readings(&self, serial: &str) -> Option<crate::HighFlowReadings> {
         let data = Readings {
             controller: self,

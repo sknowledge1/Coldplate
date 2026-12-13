@@ -1251,6 +1251,12 @@ fn host_sensors(
             .into_iter()
             .flatten(),
     )
+    .chain(
+        boards
+            .then(|| coldplate_engine::farbwerk360::sensors(LINUX_DEVICES[3].1))
+            .into_iter()
+            .flatten(),
+    )
     .chain(host_sensor_infos(clock))
     .collect()
 }
@@ -2536,6 +2542,9 @@ impl Device {
             )));
             host.extend(coldplate_engine::highflow_next::values(Some(
                 &self.highflow.status(),
+            )));
+            host.extend(coldplate_engine::farbwerk360::values(Some(
+                &self.farbwerk.status(),
             )));
         }
         host.extend(clock);

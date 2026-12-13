@@ -1013,8 +1013,19 @@ fn farbwerk_temperatures(prefix: &str, height: f32) -> impl Iterator<Item = Elem
         })
 }
 
-pub fn starter_farbwerk360(prefix: &str) -> Vec<Element> {
-    farbwerk_temperatures(prefix, 185.0).collect()
+pub fn starter_farbwerk360(prefix: &str, linux: bool) -> Vec<Element> {
+    let mut elements: Vec<_> = farbwerk_temperatures(prefix, 185.0).collect();
+    if !linux {
+        elements.extend(starter_values(
+            prefix,
+            &["firmware"],
+            620.0,
+            400.0,
+            85.0,
+            24.0,
+        ));
+    }
+    elements
 }
 
 pub fn starter_farbwerk_usb(prefix: &str) -> Vec<Element> {

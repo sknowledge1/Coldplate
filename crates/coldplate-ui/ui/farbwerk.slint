@@ -1,6 +1,7 @@
 import { DeviceBackups } from "device-backups.slint";
 import { Theme } from "theme.slint";
-import { App, FarbwerkSetup } from "state.slint";
+import { App, Farbwerk360Readings, FarbwerkSetup } from "state.slint";
+import { Note, Reading } from "device-readings.slint";
 import { Button, Panel, SelectableText, Slider } from "widgets.slint";
 import { Picker, PropList } from "props.slint";
 import { Slot } from "quadro-lighting.slint";
@@ -9,6 +10,21 @@ component Label inherits SelectableText {
     font-size: 12px;
     wrap: word-wrap;
     vertical-alignment: center;
+}
+
+export component FarbwerkLive inherits Panel {
+    property <Farbwerk360Readings> data: App.farbwerk360-readings;
+    title: @tr("USB Readings");
+    HorizontalLayout {
+        spacing: 12px;
+        for temperature[i] in root.data.temperatures: Reading {
+            label: @tr("Temperature input {}", i + 1);
+            value: temperature;
+            prominent: true;
+        }
+    }
+    Reading { label: @tr("Firmware version"); value: root.data.firmware; }
+    Note { text: root.data.location; color: Theme.text-dim; }
 }
 
 export component FarbwerkBackups inherits DeviceBackups {
@@ -169,6 +185,20 @@ export component FarbwerkSettings inherits VerticalLayout {
                 edited(value) => { App.edit-farbwerk("brightness", "\{value}"); }
             }
             Label { text: root.level; width: 68px; horizontal-alignment: right; }
+        }
+    }
+
+    if root.sensors && App.farbwerk360-readings.ready: Panel {
+        title: @tr("Software Sensors");
+        for row in 4: HorizontalLayout {
+            spacing: 12px;
+            for column in 4: Reading {
+                label: @tr("Software sensor {}", row * 4 + column + 1);
+                value: App.farbwerk360-readings.software[row * 4 + column];
+            }
+        }
+        Note {
+            text: @tr("These USB readings are unconfirmed. Check them against the source before using them in automation. Coldplate does not send values to these slots.");
         }
     }
 

@@ -52,7 +52,13 @@ kernel's `aquacomputer_d5next` driver asks for the same.
 | `0x3A` + 2n | 2 | software sensor n (0..15), same encoding. The OCTO's are at `0x45` |
 
 All **reported** by open-aqua. Signed is **assumed**, as on the OCTO;
-open-aqua reads them signed too.
+open-aqua reads them signed too. Coldplate treats `0x8000` as missing
+as well, as it does for [Linux readings](../architecture.md#what-the-computer-measures).
+
+LibreHardwareMonitor (`Farbwerk360.cs` above) reads colour levels from
+byte 73. Those bytes overlap software sensors 8 to 16. Coldplate follows
+the kernel driver and open-aqua here. The meaning of the overlapping
+bytes needs a hardware check.
 
 ## Settings report `0x03`
 

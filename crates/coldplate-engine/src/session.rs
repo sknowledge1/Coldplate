@@ -4145,13 +4145,11 @@ impl Session {
         let Some(sensor) = SoftwareSensor::from_number(usize::from(sensor)) else {
             return Outcome::failed(trf("There is no software sensor {0}.", &[&sensor]));
         };
+        if let Some(problem) = source.as_deref().and_then(values::feed_problem) {
+            return Outcome::failed(problem);
+        }
         let host = match &source {
             None => None,
-            Some(id) if !values::can_feed_device(id) => {
-                return Outcome::failed(tr(
-                    "A farbwerk USB reading cannot feed a software sensor.",
-                ));
-            }
             Some(id) => match self.host_sensors.iter().find(|host| &host.id == id) {
                 Some(host) => Some(host.clone()),
                 None => {

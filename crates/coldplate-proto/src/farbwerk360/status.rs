@@ -11,7 +11,7 @@ const SERIAL_OFFSET: usize = 0x03;
 const FIRMWARE_OFFSET: usize = 0x0D;
 const TEMP_SENSORS_OFFSET: usize = 0x32;
 const SOFTWARE_SENSORS_OFFSET: usize = 0x3A;
-const SENSOR_ABSENT: i16 = 0x7FFF;
+const SENSOR_ABSENT: [i16; 2] = [0x7FFF, i16::MIN];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Status {
@@ -38,7 +38,7 @@ impl Status {
         let word = |offset: usize| u16::from_be_bytes([report[offset], report[offset + 1]]);
         let sensor = |offset: usize| {
             let raw = word(offset) as i16;
-            (raw != SENSOR_ABSENT).then_some(Temperature(raw))
+            (!SENSOR_ABSENT.contains(&raw)).then_some(Temperature(raw))
         };
         Ok(Self {
             serial: (word(SERIAL_OFFSET), word(SERIAL_OFFSET + 2)),
