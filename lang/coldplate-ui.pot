@@ -947,7 +947,7 @@ msgstr ""
 msgid "An input of {0} is wired to a block that is not there."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/overrides.rs
 msgid "An input offset is up to 100 K either way, an output offset up to 100 % either way, and an output scale between 0 and 10."
 msgstr ""
 
@@ -973,7 +973,7 @@ msgstr[1] ""
 msgid "An output may stop or run below 20 %. A pump could stop. Check every affected output, including fans that follow another."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/overrides.rs
 msgid "An output scale is between 0 and 10."
 msgstr ""
 
@@ -1671,7 +1671,7 @@ msgid "Cannot keep a copy of the OCTO's settings: {0}"
 msgstr ""
 
 #. {0} is what went wrong when saving the service state
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Cannot keep the state: {0}"
 msgstr ""
 
@@ -1798,7 +1798,7 @@ msgid "Cannot start Coldplate again: {0}. Quit and start it yourself, so it move
 msgstr ""
 
 #. a line of the event log; the profile is a global profile, {0} says what went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 #: crates/coldplate-engine/src/session/sampling.rs
 msgid "Cannot switch profile: {0}"
 msgstr ""
@@ -2538,7 +2538,7 @@ msgstr ""
 msgid "Coldplate could not reset the service state. Check access and read it again. {0}"
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Coldplate could not save the shutdown count. The computer will stay on."
 msgstr ""
 
@@ -2737,7 +2737,7 @@ msgid "Coldplate notification, {name}"
 msgstr ""
 
 #. a line of the event log; {0} is a device node such as /dev/hidraw3, {1} says why Coldplate sends the device nothing
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/connection.rs
 msgid "Coldplate only listens to the OCTO at {0}: {1}."
 msgstr ""
 
@@ -2793,7 +2793,7 @@ msgid "Coldplate was tested on firmware {0}."
 msgstr ""
 
 #. a line of the event log; {0} lists firmware version numbers such as "1021", {1} is a firmware version number
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/connection.rs
 msgid "Coldplate was tested on firmware {0}; this OCTO runs {1}. Its settings layout was checked and fits."
 msgstr ""
 
@@ -4698,7 +4698,7 @@ msgstr ""
 
 #. what a fan output is called while it has no name
 #. a row on a controller's page; {0} is the number of the fan
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
@@ -5978,7 +5978,7 @@ msgstr ""
 msgid "Input Values"
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -8279,22 +8279,22 @@ msgid "Output action files"
 msgstr ""
 
 #. a line of the event log; {0} is the name of the action
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} asks the computer to hibernate"
 msgstr ""
 
 #. a line of the event log; {0} is the name of the action
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} asks the computer to restart"
 msgstr ""
 
 #. a line of the event log; {0} is the name of the action
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} asks the computer to shut down"
 msgstr ""
 
 #. a line of the event log; {0} is the name of the action
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} asks the computer to suspend"
 msgstr ""
 
@@ -8330,33 +8330,33 @@ msgstr ""
 
 #. a line of the event log; {0} is the name of the action, {1} the
 #. number that set it off
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} runs ({1})"
 msgstr ""
 
 #. a line of the event log; {0} is the name of the action, {1} the
 #. number that set it off, {2} the message the action carries
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} runs ({1}): {2}"
 msgstr ""
 
 #. a line of the event log; {0} is the name of the action, {1} the name of the value it reads
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} would hibernate the computer, but {1} has not been read since the service started."
 msgstr ""
 
 #. a line of the event log; {0} is the name of the action, {1} the name of the value it reads
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} would restart the computer, but {1} has not been read since the service started."
 msgstr ""
 
 #. a line of the event log; {0} is the name of the action, {1} the name of the value it reads
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} would shut the computer down, but {1} has not been read since the service started."
 msgstr ""
 
 #. a line of the event log; {0} is the name of the action, {1} the name of the value it reads
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Output action {0} would suspend the computer, but {1} has not been read since the service started."
 msgstr ""
 
@@ -8373,7 +8373,7 @@ msgstr ""
 msgid "Output actions that alert wait {0} s after the service started."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -8391,7 +8391,7 @@ msgstr ""
 msgid "Output power"
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-ui/src/controller/overrides.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Output scale"
@@ -9460,7 +9460,7 @@ msgid "Reading the D5 NEXT settings…"
 msgstr ""
 
 #. a line of the event log; {0} says what went wrong
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/connection.rs
 msgid "Reading the OCTO's settings and names failed: {0}. Coldplate tries again; the third failure in a row loses the device."
 msgstr ""
 
@@ -10412,7 +10412,7 @@ msgid "Sensors"
 msgstr ""
 
 #. the line in an e-mail of an output action above the values that go with it
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "Sensors:"
 msgstr ""
 
@@ -11232,7 +11232,7 @@ msgid "Strip colour"
 msgstr ""
 
 #. one of the two LED strips of a device; {0} is 1 or 2
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/overrides.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Strip {0}"
 msgstr ""
@@ -11783,7 +11783,7 @@ msgid "The OCTO can start again with other settings than its active profile, for
 msgstr ""
 
 #. the title of a notification
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/connection.rs
 msgid "The OCTO does not take software sensor values"
 msgstr ""
 
@@ -11806,7 +11806,7 @@ msgid "The OCTO has the settings of its profile."
 msgstr ""
 
 #. a line of the event log; {n} is a number of settings
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/connection.rs
 msgid "The OCTO holds {n} setting Coldplate did not write; the window shows it now."
 msgid_plural "The OCTO holds {n} settings Coldplate did not write; the window shows them now."
 msgstr[0] ""
@@ -11841,12 +11841,12 @@ msgid "The OCTO may lose changes at power off. Check the current settings and na
 msgstr ""
 
 #. the title of a notification
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/connection.rs
 msgid "The OCTO reports firmware version 1"
 msgstr ""
 
 #. the title of a notification; {0} is the number the device reports as its firmware version
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/connection.rs
 msgid "The OCTO reports firmware version {0}"
 msgstr ""
 
@@ -11863,7 +11863,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. the title of a notification
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/connection.rs
 msgid "The OCTO sends no status reports"
 msgstr ""
 
@@ -11873,7 +11873,7 @@ msgid "The OCTO sent a status report with another serial number or firmware than
 msgstr ""
 
 #. a line of the event log; {0} is how many times the device has started in its life
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/connection.rs
 msgid "The OCTO started again (start {0})"
 msgstr ""
 
@@ -11893,12 +11893,12 @@ msgid "The OCTO was given other settings again and again; Coldplate asks instead
 msgstr ""
 
 #. a line of the event log; {0} and {1} are firmware version numbers
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/connection.rs
 msgid "The OCTO's firmware changed from {0} to {1}."
 msgstr ""
 
 #. the title of a notification
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/connection.rs
 msgid "The OCTO's status report cannot be read"
 msgstr ""
 
@@ -12577,7 +12577,7 @@ msgid "The language applies at once, here and in what the service writes. A text
 msgstr ""
 
 #. a line of the event log; {0} is a number of status reports, about one a second; {1} lists software sensor numbers such as "1, 4"
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/connection.rs
 msgid "The last {0} status reports of the OCTO show no value for software sensors Coldplate sends values to ({1}). Fans that follow them run at fallback power."
 msgstr ""
 
@@ -13368,6 +13368,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/asks.rs
+#: crates/coldplate-engine/src/session/overrides.rs
 msgid "There is no fan {0}."
 msgstr ""
 
@@ -13408,7 +13409,7 @@ msgstr ""
 msgid "There is no speed scale for {0}."
 msgstr ""
 
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/overrides.rs
 msgid "There is no strip {0}."
 msgstr ""
 
@@ -13529,7 +13530,7 @@ msgid ""
 msgstr ""
 
 #. {0} is the firmware version the OCTO reports, {1} a version number such as 1017
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/overrides.rs
 msgid "This OCTO reports firmware {0}. Coldplate sends override packets only from firmware {1} on."
 msgstr ""
 
@@ -17176,7 +17177,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. a notification; {0} says why Coldplate sends the device nothing, as a sentence
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/connection.rs
 msgid "{0}. Coldplate does not control the OCTO's fans or pump: check that they run."
 msgstr ""
 
@@ -17216,12 +17217,12 @@ msgid "{0}: the setup byte also holds bits {1}, which Coldplate does not know. I
 msgstr ""
 
 #. {0} is the name of an output action, {1} that of an account
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "{0}: there is no MQTT account {1}"
 msgstr ""
 
 #. {0} is the name of an output action, {1} that of an account
-#: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 msgid "{0}: there is no e-mail account {1}"
 msgstr ""
 
@@ -17231,6 +17232,7 @@ msgstr ""
 #. drive, "Time"), {1} the value's name
 #. a heading: {0} is a kind of control, such as "Slider", {1} the name the user gave the control
 #: crates/coldplate-engine/src/session.rs
+#: crates/coldplate-engine/src/session/actions.rs
 #: crates/coldplate-engine/src/session/requests.rs
 #: crates/coldplate-engine/src/session/scheduling.rs
 #: crates/coldplate-engine/src/tray.rs

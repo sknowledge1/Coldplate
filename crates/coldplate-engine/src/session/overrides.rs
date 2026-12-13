@@ -1,0 +1,306 @@
+use coldplate_ipc::i18n::{tr, tr_static, trf};
+use coldplate_ipc::values::Source;
+use coldplate_ipc::{Event, FanOverride, InputControl, InputValue, Unit};
+use coldplate_proto::octo::{
+    FIRST_STRIP_CHANNEL, Fan, NameSlot, OVERRIDE_CHANNELS, Override, STRIP_COUNT,
+};
+use coldplate_proto::versions::OCTO_OVERRIDE_FROM;
+
+use super::{Outcome, Session};
+
+impl Session {
+    pub(super) fn overrides_now(
+        &self,
+        read: &dyn Fn(&str) -> Option<f64>,
+    ) -> [Override; OVERRIDE_CHANNELS] {
+        let unit = |id: &str| {
+            Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                .and_then(|source| source.unit(&self.host_sensors, &self.config.software_sensors))
+        };
+        let mut overrides = [Override::NONE; OVERRIDE_CHANNELS];
+        for (fan, wanted) in overrides.iter_mut().zip(&self.config.play.overrides) {
+            let (input, output, scale) = wanted.now(read, &unit);
+            let fitted = |value: f64, low: f64, high: f64| {
+                if value.is_finite() {
+                    value.round().clamp(low, high) as i16
+                } else {
+                    0
+                }
+            };
+            let offset = |value: f64| {
+                fitted(
+                    value * 100.0,
+                    -Override::OFFSET_LIMIT * 100.0,
+                    Override::OFFSET_LIMIT * 100.0,
+                )
+            };
+            *fan = Override {
+                input_offset: offset(input),
+                output_offset: offset(output),
+                output_scale: if scale.is_finite() {
+                    fitted(scale * 1000.0, 0.0, Override::SCALE_LIMIT * 1000.0)
+                } else {
+                    Override::NONE.output_scale
+                },
+            };
+        }
+        for strip in &mut overrides[FIRST_STRIP_CHANNEL..] {
+            *strip = Override {
+                output_scale: strip.output_scale,
+                ..Override::NONE
+            };
+        }
+        overrides
+    }
+
+    pub(super) fn overrides_event(&self) -> Event {
+        let mut overrides = self.config.play.overrides.clone();
+        overrides.resize(OVERRIDE_CHANNELS, FanOverride::default());
+        Event::Overrides { overrides }
+    }
+
+    fn overrides_refused(&self) -> Option<Outcome> {
+        let firmware = self.device.as_ref()?.info.firmware;
+        (firmware < OCTO_OVERRIDE_FROM).then(|| {
+            // i18n: {0} is the firmware version the OCTO reports, {1} a version number such as 1017
+            Outcome::failed(trf(
+                "This OCTO reports firmware {0}. Coldplate sends override packets only from firmware {1} on.",
+                &[&firmware, &OCTO_OVERRIDE_FROM],
+            ))
+        })
+    }
+
+    pub(super) fn set_override(&mut self, fan: u8, settings: FanOverride) -> Outcome {
+        let Some(fan) = Fan::from_number(usize::from(fan)) else {
+            return Outcome::failed(trf("There is no fan {0}.", &[&fan]));
+        };
+        if !settings.is_none()
+            && let Some(refused) = self.overrides_refused()
+        {
+            return refused;
+        }
+        let numbers_ok = Override::typed_offset(settings.input_offset).is_some()
+            && Override::typed_offset(settings.output_offset).is_some()
+            && Override::typed_scale(settings.output_scale).is_some();
+        if !numbers_ok || !Self::override_ids_ok(&settings) {
+            return Outcome::failed(tr(
+                "An input offset is up to 100 K either way, an output offset up to 100 % either \
+                 way, and an output scale between 0 and 10.",
+            ));
+        }
+        self.put_override(fan.index(), settings)
+    }
+
+    fn override_ids_ok(settings: &FanOverride) -> bool {
+        [
+            &settings.input_source,
+            &settings.output_source,
+            &settings.scale_source,
+        ]
+        .iter()
+        .all(|id| id.len() <= 200)
+    }
+
+    pub(super) fn set_strip_override(&mut self, strip: u8, settings: FanOverride) -> Outcome {
+        let number = usize::from(strip);
+        if !(1..=STRIP_COUNT).contains(&number) {
+            return Outcome::failed(trf("There is no strip {0}.", &[&strip]));
+        }
+        if Override::typed_scale(settings.output_scale).is_none()
+            || !Self::override_ids_ok(&settings)
+        {
+            return Outcome::failed(tr("An output scale is between 0 and 10."));
+        }
+        if !settings.is_none()
+            && let Some(refused) = self.overrides_refused()
+        {
+            return refused;
+        }
+        let settings = FanOverride {
+            input_offset: 0.0,
+            output_offset: 0.0,
+            input_source: String::new(),
+            output_source: String::new(),
+            ..settings
+        };
+        self.put_override(FIRST_STRIP_CHANNEL + number - 1, settings)
+    }
+
+    fn put_override(&mut self, channel: usize, settings: FanOverride) -> Outcome {
+        let mut changed = self.config.clone();
+        let length = changed
+            .play
+            .overrides
+            .len()
+            .max(channel + 1)
+            .max(Fan::COUNT);
+        changed
+            .play
+            .overrides
+            .resize(length, FanOverride::default());
+        changed.play.overrides[channel] = settings;
+        if changed.play.overrides.iter().all(FanOverride::is_none)
+            && changed.play.overrides.iter().all(|one| !one.linked)
+        {
+            changed.play.overrides.clear();
+        }
+        match self.commit(changed) {
+            Ok(_) => Outcome::done(vec![self.overrides_event()]),
+            Err(message) => Outcome::failed(message),
+        }
+    }
+
+    pub(super) fn link_override(&mut self, fan: u8, parts: [bool; 3]) -> Outcome {
+        let Some(fan) = Fan::from_number(usize::from(fan)) else {
+            return Outcome::failed(trf("There is no fan {0}.", &[&fan]));
+        };
+        if parts.contains(&true)
+            && let Some(refused) = self.overrides_refused()
+        {
+            return refused;
+        }
+        let fan_name = self
+            .device
+            .as_ref()
+            .map(|device| device.names.get(NameSlot::Fan(fan)))
+            .filter(|name| !name.trim().is_empty())
+            // i18n: what a fan output is called while it has no name
+            .unwrap_or_else(|| trf("Fan {0}", &[&fan.number()]));
+        let kinds = [
+            (
+                "input-offset",
+                tr_static("Input offset"),
+                Unit::Number,
+                0,
+                100.0,
+                0.0,
+            ),
+            (
+                "output-offset",
+                tr_static("Output offset"),
+                Unit::Percent,
+                0,
+                100.0,
+                0.0,
+            ),
+            (
+                "output-scale",
+                tr_static("Output scale"),
+                Unit::Number,
+                2,
+                2.0,
+                1.0,
+            ),
+        ];
+        let mut inputs = self.config.play.inputs.clone();
+        let mut sources = [String::new(), String::new(), String::new()];
+        for (((id, title, unit, decimals, maximum, startup), wanted), source) in
+            kinds.into_iter().zip(parts).zip(&mut sources)
+        {
+            if !wanted {
+                continue;
+            }
+            let id = format!("fan{}-{id}", fan.number());
+            if !inputs.iter().any(|input| input.id == id) {
+                inputs.push(InputValue {
+                    id: id.clone(),
+                    name: format!("OCTO.{fan_name}.{title}"),
+                    active: true,
+                    unit,
+                    decimals,
+                    minimum: 0.0,
+                    maximum,
+                    startup,
+                    restore: false,
+                    controls: vec![InputControl {
+                        tray: true,
+                        ..InputControl::slider()
+                    }],
+                    icon: String::new(),
+                });
+            }
+            *source = format!("host/input/{id}");
+        }
+        let made = self.set_inputs(inputs);
+        if made.reply != [Event::Done] {
+            return made;
+        }
+        let mut current = self
+            .config
+            .play
+            .overrides
+            .get(fan.index())
+            .cloned()
+            .unwrap_or_default();
+        let was_linked = current.linked;
+        current.linked = true;
+        let [input, output, scale] = sources;
+        for (target, new) in [
+            (&mut current.input_source, input),
+            (&mut current.output_source, output),
+            (&mut current.scale_source, scale),
+        ] {
+            if !new.is_empty() {
+                *target = new;
+            } else if !was_linked {
+                target.clear();
+            }
+        }
+        let mut outcome = self.set_override(fan.number() as u8, current);
+        let mut broadcast = made.broadcast;
+        broadcast.append(&mut outcome.broadcast);
+        outcome.broadcast = broadcast;
+        outcome
+    }
+
+    pub(super) fn link_strip_override(&mut self, strip: u8) -> Outcome {
+        let number = usize::from(strip);
+        if !(1..=STRIP_COUNT).contains(&number) {
+            return Outcome::failed(trf("There is no strip {0}.", &[&strip]));
+        }
+        if let Some(refused) = self.overrides_refused() {
+            return refused;
+        }
+        let id = format!("strip{number}-output-scale");
+        let mut inputs = self.config.play.inputs.clone();
+        if !inputs.iter().any(|input| input.id == id) {
+            // i18n: one of the two LED strips of a device; {0} is 1 or 2
+            let strip_name = trf("Strip {0}", &[&number]);
+            inputs.push(InputValue {
+                id: id.clone(),
+                name: format!("OCTO.{strip_name}.{}", tr("Output scale")),
+                active: true,
+                unit: Unit::Number,
+                decimals: 2,
+                minimum: 0.0,
+                maximum: 2.0,
+                startup: 1.0,
+                restore: false,
+                controls: vec![InputControl {
+                    tray: true,
+                    ..InputControl::slider()
+                }],
+                icon: "sun".to_string(),
+            });
+        }
+        let made = self.set_inputs(inputs);
+        if made.reply != [Event::Done] {
+            return made;
+        }
+        let channel = FIRST_STRIP_CHANNEL + number - 1;
+        let mut current = self
+            .config
+            .play
+            .overrides
+            .get(channel)
+            .cloned()
+            .unwrap_or_default();
+        current.linked = true;
+        current.scale_source = format!("host/input/{id}");
+        let mut outcome = self.set_strip_override(strip, current);
+        let mut broadcast = made.broadcast;
+        broadcast.append(&mut outcome.broadcast);
+        outcome.broadcast = broadcast;
+        outcome
+    }
+}

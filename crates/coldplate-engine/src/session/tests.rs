@@ -6,8 +6,8 @@ use coldplate_ipc::SettingChange;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind, Missing};
 use coldplate_ipc::octo::{Change, Review};
 use coldplate_ipc::{
-    Category, ChangedNotice, MailAccount, MqttAccount, OutputAction, Request, RestartChoice,
-    SensorScaling, SoundSource,
+    Category, ChangedNotice, FanOverride, InputControl, MailAccount, MqttAccount, OutputAction,
+    Request, RestartChoice, SensorScaling, SoundSource,
 };
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::octo::{
@@ -20,6 +20,7 @@ use super::alarms::FORGET_WITHIN;
 use super::profiles::PUT_BACK_SPAN;
 use super::sampling::{MAINTENANCE_HOLD, software_sensor_value};
 use super::*;
+use crate::effects::{Mail, Message};
 use crate::play::Clock;
 use crate::{curve, fans};
 
