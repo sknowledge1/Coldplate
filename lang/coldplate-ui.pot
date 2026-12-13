@@ -2448,6 +2448,10 @@ msgstr ""
 msgid "Coldplate cannot edit this effect, source or range yet. Its settings will stay as they are."
 msgstr ""
 
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Coldplate cannot identify a unique status interface for this aquaero."
+msgstr ""
+
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "Coldplate cannot identify all 12 aquaero fan controller assignments."
 msgstr ""
@@ -7447,6 +7451,10 @@ msgstr ""
 msgid "No aquaero is available."
 msgstr ""
 
+#: crates/coldplatectl/src/aquaero.rs
+msgid "No aquaero matches that USB serial number."
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "No connection to the Coldplate service."
@@ -10631,6 +10639,15 @@ msgstr ""
 msgid "Several LEAKSHIELD devices are connected. Choose one with coldplatectl leakshield --serial NUMBER."
 msgstr ""
 
+#. --serial NUMBER is a command option.
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Several aquaeros are connected. Add --serial NUMBER after the command. Device Details shows the USB serial number."
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Several aquaeros have that USB serial number."
+msgstr ""
+
 #: crates/coldplate-device/src/aquastream.rs
 msgid "Several aquastream ULTIMATE pumps are connected. Choose one with coldplatectl aquastream-ultimate --serial NUMBER."
 msgstr ""
@@ -12088,6 +12105,11 @@ msgstr ""
 msgid "The aquaero did not confirm the shared preset change. Read the settings again."
 msgstr ""
 
+#. `coldplatectl probe` is a command.
+#: crates/coldplatectl/src/aquaero.rs
+msgid "The aquaero has no USB interface 2. `coldplatectl probe` lists its interfaces."
+msgstr ""
+
 #: crates/coldplate-device/src/aquaero.rs
 msgid "The aquaero or its settings changed. Read the settings again."
 msgstr ""
@@ -12946,6 +12968,10 @@ msgstr ""
 msgid "The selected QUADRO or its settings changed. Open the backup again."
 msgstr ""
 
+#: crates/coldplatectl/src/aquaero.rs
+msgid "The selected aquaero changed. Check Device Details and try again."
+msgstr ""
+
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "The selected fan must be the only output assigned to this PID controller, including aquabus slots."
 msgstr ""
@@ -13730,6 +13756,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "This device has no serial number. The page follows the USB port, even if you replace the device."
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero.rs
+msgid "This direct change needs exactly one connected aquaero. Nothing was written."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow.rs
