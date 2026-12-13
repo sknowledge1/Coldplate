@@ -57,11 +57,10 @@ CRC in those last two bytes, high byte first.
 
 Interrupt IN, 327 bytes. Mean interval 1.010 s over 300 reports.
 Coldplate requires ID `0x01` and at least 327 bytes. The service
-waits for firmware ≥1000 and checks the query too. A short report or
-lower firmware suspends writes. Three consecutive failures release the
-device. While open, a changed serial or firmware normally excludes a
-sample. After two device losses to this filter it stays off until service
-restart.
+requires firmware ≥1000. The serial must match USB. Both serial and
+firmware must match the bulk reply. A conflicting running status closes
+the connection. A short report or lower firmware suspends writes.
+Three consecutive failures release the device.
 
 | Offset | Bytes | Field and evidence |
 |---|---|---|

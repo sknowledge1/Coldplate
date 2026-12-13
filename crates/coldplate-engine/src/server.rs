@@ -10,7 +10,7 @@ use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender, TryS
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use coldplate_device::octo::{Error as DeviceError, Octo, OctoBulk};
+use coldplate_device::octo::{Error as DeviceError, Octo, OctoBulk, Target};
 use coldplate_device::{hidraw, usbfs};
 use coldplate_ipc::i18n::{tr, trf, trn};
 use coldplate_ipc::{
@@ -42,7 +42,6 @@ const COMMAND_QUEUE: usize = 128;
 const POLL: Duration = Duration::from_millis(20);
 const RECONNECT_INTERVAL: Duration = Duration::from_secs(3);
 const STATUS_TIMEOUT: Duration = Duration::from_secs(5);
-const IDENTITY_LOSSES: u8 = 2;
 const SILENT_AFTER: Duration = Duration::from_millis(2500);
 const SILENT_NOTED_AFTER: u8 = 3;
 const REFUSED_RETRY_FIRST: Duration = Duration::from_secs(60);
@@ -486,12 +485,14 @@ impl Hub {
 struct OctoPort {
     octo: Octo,
     bulk: OctoBulk,
-    node: PathBuf,
+    target: Target,
+    status: Status,
+    invalid: bool,
 }
 
 struct Listen {
     octo: Octo,
-    node: PathBuf,
+    target: Target,
     hearing: Listening,
     heard: Instant,
     silent: u8,
@@ -574,29 +575,46 @@ struct Refused {
 }
 
 impl OctoPort {
-    fn open(node: &Path) -> Result<Option<(Self, DeviceInfo)>, DeviceError> {
-        if !Octo::find()?.iter().any(|found| found == node) {
-            return Ok(None);
+    fn open(mut target: Target, firmware: u16) -> Result<(Self, DeviceInfo), DeviceError> {
+        target.recheck()?;
+        let mut octo = Octo::open_read_write(target.node())?;
+        let status = octo.read_status(SILENT_AFTER)?;
+        target.check_status(&status)?;
+        if status.firmware != firmware {
+            return Err(io::Error::other(tr(
+                "The OCTO firmware changed while opening the device.",
+            ))
+            .into());
         }
-        let octo = Octo::open_read_write(node)?;
-        let bulk = OctoBulk::open(node).map_err(bulk_silent)?;
+        target.recheck()?;
+        let bulk = OctoBulk::open(target.node()).map_err(bulk_silent)?;
+        target.recheck()?;
         let info = bulk.query().map_err(bulk_silent)?;
-        let carried = hidraw::list(USB_VENDOR_ID)
-            .ok()
-            .and_then(|found| {
-                found
-                    .into_iter()
-                    .find(|device| device.node.as_deref() == Some(node))
-            })
-            .map_or_else(String::new, |device| device.name);
+        target.check_query(&status, &info)?;
+        target.pin();
         let info = DeviceInfo {
-            name: devices::shown_name(USB_PRODUCT_ID, &carried),
+            name: devices::shown_name(USB_PRODUCT_ID, target.name()),
             serial: info.serial_text(),
             firmware: info.firmware,
             hardware: info.hardware,
         };
-        let node = node.to_path_buf();
-        Ok(Some((Self { octo, bulk, node }, info)))
+        Ok((
+            Self {
+                octo,
+                bulk,
+                target,
+                status,
+                invalid: false,
+            },
+            info,
+        ))
+    }
+
+    fn check(&self) -> Result<(), DeviceError> {
+        if self.invalid {
+            return Err(io::Error::other(tr("The OCTO identity could not be verified.")).into());
+        }
+        Ok(())
     }
 }
 
@@ -606,6 +624,7 @@ impl Port for OctoPort {
     }
 
     fn write_settings(&mut self, settings: &Settings) -> Result<(), DeviceError> {
+        self.check()?;
         self.octo.write_settings(settings)
     }
 
@@ -614,14 +633,21 @@ impl Port for OctoPort {
     }
 
     fn query(&mut self) -> Result<u8, DeviceError> {
-        Ok(self.bulk.query()?.active_profile)
+        self.check()?;
+        self.invalid = true;
+        let info = self.bulk.query()?;
+        self.target.check_query(&self.status, &info)?;
+        self.invalid = false;
+        Ok(info.active_profile)
     }
 
     fn write_names(&mut self, names: &Names) -> Result<(), DeviceError> {
+        self.check()?;
         self.octo.write_names(names)
     }
 
     fn save(&mut self) -> Result<(), DeviceError> {
+        self.check()?;
         self.octo.save()
     }
 
@@ -629,6 +655,7 @@ impl Port for OctoPort {
         &mut self,
         values: &[Option<SoftwareSensorValue>; SoftwareSensor::COUNT],
     ) -> Result<(), DeviceError> {
+        self.check()?;
         Ok(self.bulk.send_software_sensors(values)?)
     }
 
@@ -636,6 +663,7 @@ impl Port for OctoPort {
         &mut self,
         overrides: &[Override; OVERRIDE_CHANNELS],
     ) -> Result<(), DeviceError> {
+        self.check()?;
         Ok(self.bulk.send_overrides(overrides)?)
     }
 
@@ -644,15 +672,17 @@ impl Port for OctoPort {
         packet: &[u8; coldplate_proto::octo::SCREEN_PACKET_LEN],
         timeout: std::time::Duration,
     ) -> Result<(), DeviceError> {
+        self.check()?;
         Ok(self.bulk.send_screen(packet, timeout)?)
     }
 
     fn send_sound(&mut self, levels: &[[u8; 4]; LedController::COUNT]) -> Result<(), DeviceError> {
+        self.check()?;
         Ok(self.bulk.send_sound(levels)?)
     }
 
     fn holders(&mut self) -> Vec<String> {
-        crate::host::holders_of(&self.node)
+        crate::host::holders_of(self.target.node())
     }
 }
 
@@ -675,10 +705,7 @@ pub struct Service {
     next_host_sample: Instant,
     next_look: Instant,
     last_status: Instant,
-    status_identity: Option<((u16, u16), u16)>,
-    other_identity_noted: bool,
-    identity_dropping: bool,
-    identity_losses: u8,
+    octo_serial: Option<String>,
     dropouts: Dropouts,
     aquaero_noted: bool,
     usb_fix_noted: bool,
@@ -850,10 +877,7 @@ impl Service {
             next_host_sample: now,
             next_look: now,
             last_status: now,
-            status_identity: None,
-            other_identity_noted: false,
-            identity_dropping: false,
-            identity_losses: 0,
+            octo_serial: None,
             dropouts: Dropouts::default(),
             aquaero_noted: false,
             usb_fix_noted: false,
@@ -899,6 +923,12 @@ impl Service {
     #[must_use]
     pub fn with_release(mut self, released: impl FnMut() -> Option<String> + 'static) -> Self {
         self.released = Box::new(released);
+        self
+    }
+
+    #[must_use]
+    pub fn with_octo(mut self, serial: Option<String>) -> Self {
+        self.octo_serial = serial;
         self
     }
 
@@ -1136,21 +1166,21 @@ impl Service {
         if self.listening.is_some() {
             return;
         }
-        let found = Octo::find().map_err(DeviceError::Io).and_then(|nodes| {
-            let Some(node) = nodes.into_iter().next() else {
+        let found = Target::find(self.octo_serial.as_deref()).and_then(|target| {
+            let Some(target) = target else {
                 return Ok(None);
             };
-            let octo = Octo::open_read_only(&node)?;
+            let octo = Octo::open_read_only(target.node())?;
             Ok(Some(Listen {
                 octo,
-                node,
+                target,
                 hearing: Listening::default(),
                 heard: now,
                 silent: 0,
             }))
         });
         if self.query_refused.as_ref().is_some_and(
-            |refused| !matches!(&found, Ok(Some(listen)) if listen.node == refused.node),
+            |refused| !matches!(&found, Ok(Some(listen)) if listen.target.node() == refused.node),
         ) {
             self.query_refused = None;
         }
@@ -1158,11 +1188,14 @@ impl Service {
             Ok(Some(listen)) => self.listening = Some(listen),
             Ok(None) => {
                 self.session.stand_by(false);
-                let (reason, kind) = without_node();
+                let (reason, kind) = if self.octo_serial.is_some() {
+                    (tr("the selected OCTO is not connected"), ProblemKind::Other)
+                } else {
+                    without_node()
+                };
                 self.tell_waiting(reason, kind);
             }
             Err(error) => {
-                self.session.stand_by(false);
                 self.tell_waiting(error.to_string(), ProblemKind::Other);
             }
         }
@@ -1185,6 +1218,19 @@ impl Service {
                     listen.heard = now;
                     listen.silent = 0;
                 }
+                if matches!(look, versions::Look::Running(_)) {
+                    let checked = Status::parse(&report)
+                        .map_err(DeviceError::Status)
+                        .and_then(|status| listen.target.check_status(&status));
+                    if let Err(error) = checked {
+                        self.listening = None;
+                        self.query_refused = None;
+                        self.next_connect = now + RECONNECT_INTERVAL;
+                        self.session.stand_by(false);
+                        self.tell_waiting(error.to_string(), ProblemKind::Other);
+                        return;
+                    }
+                }
                 listen.hearing.hear(look)
             }
             Err(DeviceError::NoStatus) if listen.heard.elapsed() > SILENT_AFTER => {
@@ -1204,10 +1250,10 @@ impl Service {
         };
         match verdict {
             Some(Ok(firmware)) => {
-                let node = listen.node.clone();
+                let target = listen.target.clone();
                 let mut backoff = None;
                 if let Some(refused) = &mut self.query_refused
-                    && refused.node == node
+                    && refused.node == target.node()
                     && refused.heard.is_none_or(|heard| heard == firmware)
                 {
                     refused.heard = Some(firmware);
@@ -1221,7 +1267,7 @@ impl Service {
                 }
                 self.query_refused = None;
                 let kept = self.listening.take();
-                self.open(&node, now, backoff);
+                self.open(target, firmware, now, backoff);
                 if self.port.is_none() {
                     if self.query_refused.is_some() {
                         self.listening = kept;
@@ -1232,8 +1278,7 @@ impl Service {
             }
             Some(Err(not)) => {
                 if not != NotRunning::Silent || listen.silent >= SILENT_NOTED_AFTER {
-                    let node = listen.node.clone();
-                    self.session.note_device_problem(not, &node);
+                    self.session.note_device_problem(not, listen.target.node());
                 }
                 let reason = coldplate_device::octo::not_running(not);
                 self.tell_waiting(reason, problem_kind(not));
@@ -1252,19 +1297,22 @@ impl Service {
         }
     }
 
-    fn open(&mut self, node: &Path, now: Instant, refused_before: Option<Duration>) {
+    fn open(
+        &mut self,
+        target: Target,
+        firmware: u16,
+        now: Instant,
+        refused_before: Option<Duration>,
+    ) {
         self.note_long_loss(Instant::now());
-        let mut queried = None;
-        let opened = OctoPort::open(node).and_then(|found| match found {
-            Some((mut port, info)) => {
-                queried = Some((port.node.clone(), info.firmware));
-                let events = self.session.connected(&mut port, info.clone())?;
-                Ok(Some((port, info, events)))
-            }
-            None => Ok(None),
+        let node = target.node().to_path_buf();
+        let opened = OctoPort::open(target, firmware).and_then(|(mut port, info)| {
+            self.octo_serial = Some(info.serial.clone());
+            let events = self.session.connected(&mut port, info.clone())?;
+            Ok((port, info, events))
         });
         let reason = match opened {
-            Ok(Some((port, info, events))) => {
+            Ok((port, info, events)) => {
                 self.note_long_loss(Instant::now());
                 if self.session.stand_by(false) {
                     // i18n: a line of the event log
@@ -1289,24 +1337,17 @@ impl Service {
                         &[&info.firmware, &(versions::OCTO_USB_FIX - 1), &versions::OCTO_USB_FIX],
                     ));
                 }
-                if self.octo_node.as_ref() != Some(&port.node) {
-                    self.octo_node = Some(port.node.clone());
+                if self.octo_node.as_ref() != Some(&node) {
+                    self.octo_node = Some(node);
                     self.rediscover_due = true;
                 }
                 self.port = Some(port);
                 self.waiting_for = None;
-                self.last_status = now;
-                self.status_identity = None;
-                self.other_identity_noted = false;
-                self.identity_dropping = false;
+                self.last_status = Instant::now();
                 self.next_refresh = now + REFRESH_INTERVAL;
                 self.hub.broadcast(&events);
                 self.note_aquaero();
                 return;
-            }
-            Ok(None) => {
-                self.session.stand_by(false);
-                "none is connected".to_string()
             }
             Err(DeviceError::Io(error)) if error.kind() == io::ErrorKind::ResourceBusy => {
                 let by_coldplate = coldplate_device::hidraw::held_by_coldplate(&error);
@@ -1324,27 +1365,21 @@ impl Service {
             }
             Err(error @ (DeviceError::Settings(_) | DeviceError::Names(_))) => {
                 self.session.stand_by(false);
-                match queried {
-                    // i18n: why the device cannot be used; {0} says what is wrong with a report it sent, {1} the firmware version it reports
-                    Some((_, firmware)) => trf("{0} (firmware {1})", &[&error, &firmware]),
-                    None => error.to_string(),
-                }
+                // i18n: why the device cannot be used; {0} is what is wrong with a report, {1} the firmware version
+                trf("{0} (firmware {1})", &[&error, &firmware])
             }
             Err(DeviceError::NotRunning(not)) => {
                 self.session.stand_by(false);
-                if let Some((node, _)) = queried {
-                    self.session.note_device_problem(not, &node);
-                    let backoff = refused_before.map_or(REFUSED_RETRY_FIRST, |before| {
-                        (before * 2).min(REFUSED_RETRY_MOST)
-                    });
-                    self.query_refused = Some(Refused {
-                        node,
-                        heard: None,
-                        not,
-                        retry_at: now + backoff,
-                        backoff,
-                    });
-                }
+                let backoff = refused_before.map_or(REFUSED_RETRY_FIRST, |before| {
+                    (before * 2).min(REFUSED_RETRY_MOST)
+                });
+                self.query_refused = Some(Refused {
+                    node,
+                    heard: None,
+                    not,
+                    retry_at: now + backoff,
+                    backoff,
+                });
                 self.tell_waiting(coldplate_device::octo::not_running(not), problem_kind(not));
                 return;
             }
@@ -1414,14 +1449,25 @@ impl Service {
             });
         for _ in 0..64 {
             let Some(port) = &mut self.port else { break };
+            port.check()?;
             let report = match port.octo.read_status_report(wait) {
                 Ok(report) => report,
                 Err(DeviceError::NoStatus) => break,
                 Err(error) => return Err(error),
             };
             wait = Duration::ZERO;
-            if report.first() != Some(&STATUS_REPORT_ID) || !self.same_device(&report) {
+            if report.first() != Some(&STATUS_REPORT_ID) {
                 continue;
+            }
+            if report.len() >= STATUS_REPORT_LEN
+                && let Some((serial, firmware)) = Status::identity(&report)
+                && firmware >= versions::FIRST_RUNNING
+                && (serial != port.status.serial || firmware != port.status.firmware)
+            {
+                return Err(io::Error::other(tr(
+                    "The OCTO reported a different serial number or firmware.",
+                ))
+                .into());
             }
             self.last_status = Instant::now();
             self.session.keep_latest_status(&mut latest, report)?;
@@ -1451,56 +1497,11 @@ impl Service {
             }
             Ok(None) => {
                 if self.last_status.elapsed() > STATUS_TIMEOUT {
-                    if self.identity_dropping {
-                        self.identity_losses = self.identity_losses.saturating_add(1);
-                        if self.identity_losses == IDENTITY_LOSSES {
-                            // i18n: a line of the event log
-                            self.session.note(&tr(
-                                "The OCTO keeps sending status reports with another serial number or firmware; until the service restarts, Coldplate no longer leaves them out.",
-                            ));
-                        }
-                    }
                     // i18n: why the device is gone, after "Lost the OCTO:"
                     self.lose_device(&tr("it stopped sending status reports"));
                 }
             }
             Err(error) => self.lose_device(&error),
-        }
-    }
-
-    fn same_device(&mut self, report: &[u8]) -> bool {
-        if self.identity_losses >= IDENTITY_LOSSES {
-            return true;
-        }
-        let Some(identity) = Status::identity(report) else {
-            return true;
-        };
-        if !matches!(
-            versions::of_firmware(identity.1),
-            versions::Look::Running(_)
-        ) {
-            return true;
-        }
-        match self.status_identity {
-            None => {
-                self.status_identity = Some(identity);
-                self.identity_dropping = false;
-                true
-            }
-            Some(known) if known == identity => {
-                self.identity_dropping = false;
-                true
-            }
-            Some(_) => {
-                self.identity_dropping = true;
-                if !std::mem::replace(&mut self.other_identity_noted, true) {
-                    // i18n: a line of the event log
-                    self.session.note(&tr(
-                        "The OCTO sent a status report with another serial number or firmware than the first since it was opened; such reports are left out.",
-                    ));
-                }
-                false
-            }
         }
     }
 
@@ -1529,11 +1530,15 @@ impl Service {
         self.session.note(&tr(
             "The OCTO started again while it was open; it is opened afresh.",
         ));
-        let Some(node) = self.port.take().map(|port| port.node) else {
+        let Some((target, firmware)) = self
+            .port
+            .take()
+            .map(|port| (port.target, port.status.firmware))
+        else {
             return;
         };
         self.listening = None;
-        self.open(&node, Instant::now(), None);
+        self.open(target, firmware, Instant::now(), None);
         if self.port.is_none() {
             // i18n: why the device is gone, after "Lost the OCTO:"
             self.lose_device(&tr("it could not be opened again after it started again"));
@@ -1680,8 +1685,15 @@ impl Service {
         let own = self
             .port
             .as_ref()
-            .map(|port| port.node.clone())
-            .or_else(|| Octo::find().ok()?.into_iter().next());
+            .map(|port| port.target.node().to_path_buf())
+            .or_else(|| {
+                Some(
+                    Target::find(self.octo_serial.as_deref())
+                        .ok()??
+                        .node()
+                        .to_path_buf(),
+                )
+            });
         if let Some(node) = own {
             self.host.retain(|sensor| !sensor.on_hidraw(&node));
         }
