@@ -40,17 +40,21 @@ impl Controller {
     pub(super) fn aquaero_readings(&self, serial: &str, prefix: &str) -> Vec<(&str, &ValueInfo)> {
         let devices = || self.seen.iter().filter(|d| d.product == USB_PRODUCT_ID);
         let mut matching = devices().filter(|d| d.serial == serial);
+        let Some(device) = matching.next() else {
+            return Vec::new();
+        };
         if serial.trim().is_empty()
-            || matching
-                .next()
-                .is_none_or(|d| d.unreachable || !d.reading.is_empty())
+            || device.unreachable
+            || !device.reading_problem().is_empty()
             || matching.next().is_some()
         {
             return Vec::new();
         }
         let mut readings = Vec::new();
         let mut aliases = Vec::new();
-        let mut shared = devices().all(|d| d.serial == serial || !d.reading.is_empty());
+        let mut shared = device.aquaero_monitor.is_none()
+            && device.aquaero_source.is_empty()
+            && devices().all(|d| d.serial == serial || !d.reading_problem().is_empty());
         for info in &self.catalogue {
             if let Some(slot) = info.id.strip_prefix(prefix) {
                 readings.push((slot, info));
@@ -1224,6 +1228,7 @@ impl Controller {
         let current = selected
             .filter(|d| {
                 d.aquaero
+                    && !d.aquaero_monitor
                     && d.reading.is_empty()
                     && !d.serial.trim().is_empty()
                     && app.get_service_connected()

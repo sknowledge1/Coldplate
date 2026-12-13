@@ -1861,6 +1861,7 @@ impl Controller {
             aquaero::USB_PRODUCT_ID => {
                 let model = device
                     .aquaero
+                    .or(device.aquaero_monitor)
                     .and_then(|status| aquaero::Model::from_hardware(status.hardware));
                 (
                     DeviceSource::aquaero_usb(serial, model.map_or("aquaero", |m| m.name())),
@@ -1924,11 +1925,11 @@ impl Controller {
 
     fn available_starter(&self, device: &SeenDevice) -> Option<Starter> {
         let starter = self.starter_source(device)?;
-        if device.unreachable || !device.reading.is_empty() {
+        if device.unreachable || !device.reading_problem().is_empty() {
             return None;
         }
         if matches!(starter.kind, DeviceKind::Aquaero) {
-            let status = device.aquaero?;
+            let status = device.aquaero.or(device.aquaero_monitor)?;
             return (self.play.service.monitor.aquaero
                 && status.structure == aquaero::STRUCTURE_VERSION
                 && aquaero::Model::from_hardware(status.hardware).is_some()

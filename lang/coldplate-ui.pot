@@ -587,7 +587,7 @@ msgid "Add a control"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Add a page for this aquaero’s four fans, two flows and eight temperature inputs. Its values stay blank while Coldplate reads another controller."
+msgid "Add a page for this aquaero’s four fans, two flows and eight temperature inputs. Its values go blank when this aquaero stops reporting."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -2423,6 +2423,10 @@ msgstr ""
 msgid "Coldplate can draw a curve only when all 16 temperatures rise in order and every output is between 0 and 100 %."
 msgstr ""
 
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Coldplate can monitor this aquaero. Settings are available only on the aquaero with the lowest USB serial number on interface 2."
+msgstr ""
+
 #: crates/coldplate-ipc/src/aquaero.rs
 msgid "Coldplate can only read these aquaero settings."
 msgstr ""
@@ -2765,11 +2769,6 @@ msgstr ""
 msgid "Coldplate only listens to the OCTO at {0}: {1}."
 msgstr ""
 
-#. on an aquaero's page, where its readings would be
-#: crates/coldplate-engine/src/aquaero.rs
-msgid "Coldplate reads only one aquaero's own sensors and fans: those of the aquaero with the lowest serial number, which is another one."
-msgstr ""
-
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate recognises this device. Its pages are still to be built."
 msgstr ""
@@ -2786,6 +2785,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate service"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Coldplate shows live readings for this aquaero. Settings are available only for the aquaero with the lowest USB serial number among those with a status interface."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -7130,6 +7133,10 @@ msgstr ""
 #. a day of the week, as a date names it
 #: crates/coldplate-ui/src/controller.rs
 msgid "Monday"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Monitoring Only"
 msgstr ""
 
 #. a sensor of the computer: 1 for January to 12 for December
@@ -14760,6 +14767,11 @@ msgstr ""
 msgid "Update the Coldplate service to see the volume counter."
 msgstr ""
 
+#. on an aquaero's page, where its readings would be
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "Update the Coldplate window to see readings from this aquaero."
+msgstr ""
+
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Update the service to send live readings."
 msgstr ""
@@ -16384,10 +16396,6 @@ msgid_plural "the device did not take the settings as sent: {n} bytes read back 
 msgstr[0] ""
 msgstr[1] ""
 
-#: crates/coldplate-engine/src/aquaero.rs
-msgid "the first aquaero needs a unique serial number and a single status interface"
-msgstr ""
-
 #. why a file could not be written, said after a sentence that ends in a colon
 #: crates/coldplate-ui/src/icon.rs
 msgid "the home folder is not known"
@@ -16610,6 +16618,10 @@ msgstr[1] ""
 #. error reason; {0} is a number such as 5600
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "this aquaero gives hardware version {0}; Coldplate writes only to an aquaero 5 (5600) or aquaero 6 (6000)"
+msgstr ""
+
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "this aquaero needs a unique serial number and a single status interface"
 msgstr ""
 
 #. error reason; {0} is a version number such as 1013

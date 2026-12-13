@@ -135,14 +135,30 @@ pub struct Aquaero {
     hid: Hidraw,
 }
 
+pub fn status_interface(found: &hidraw::Found) -> bool {
+    found.product_id == USB_PRODUCT_ID
+        && interface_number(&found.usb_interface) == Some(USB_INTERFACE)
+}
+
+pub fn unique_status(nodes: &[hidraw::Found], found: &hidraw::Found) -> bool {
+    !found.serial.trim().is_empty()
+        && !found.usb_device().is_empty()
+        && status_interface(found)
+        && !nodes.iter().any(|other| {
+            other.product_id == USB_PRODUCT_ID
+                && if other.usb_device() == found.usb_device() {
+                    (!other.serial.is_empty() && other.serial != found.serial)
+                        || (other.hid != found.hid && status_interface(other))
+                } else {
+                    other.serial == found.serial
+                }
+        })
+}
+
 fn reachable() -> io::Result<Vec<hidraw::Found>> {
     Ok(hidraw::nodes(USB_VENDOR_ID)?
         .into_iter()
-        .filter(|found| {
-            found.product_id == USB_PRODUCT_ID
-                && interface_number(&found.usb_interface) == Some(USB_INTERFACE)
-                && found.node.is_some()
-        })
+        .filter(|found| status_interface(found) && found.node.is_some())
         .collect())
 }
 
