@@ -94,9 +94,13 @@ impl Report {
             (
                 Self::Settings(s),
                 Request::ApplyQuadroSettings {
-                    changes, allow_low, ..
+                    changes,
+                    allow_low,
+                    aquabus_review,
+                    ..
                 },
-            ) => coldplate_ipc::quadro::checked(s, changes, *allow_low).map(Self::Settings),
+            ) => coldplate_ipc::quadro::checked_review(s, changes, *allow_low, *aquabus_review)
+                .map(Self::Settings),
             (Self::Names(n), Request::ApplyQuadroNames { changes, .. }) => {
                 coldplate_ipc::quadro::renamed(n, changes).map(Self::Names)
             }

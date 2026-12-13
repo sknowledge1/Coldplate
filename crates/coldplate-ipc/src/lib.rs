@@ -164,6 +164,8 @@ pub enum Request {
         query: u32,
         changes: Vec<SettingChange>,
         allow_low: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        aquabus_review: Option<quadro::AquabusReview>,
     },
     SetSettings {
         changes: Vec<SettingChange>,
@@ -404,7 +406,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 44;
+pub const PROTOCOL: u32 = 45;
+pub const QUADRO_AQUABUS_SINCE: u32 = 45;
 pub const HIGH_FLOW_USB_CURRENT_SINCE: u32 = 44;
 pub const HIGH_FLOW_AQUABUS_SINCE: u32 = 43;
 pub const HIGH_FLOW_STANDBY_SINCE: u32 = 42;

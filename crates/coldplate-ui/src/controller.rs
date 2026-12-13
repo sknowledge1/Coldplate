@@ -821,11 +821,15 @@ impl Controller {
             .edit_setup(fan, &field, value));
         connect!(c, app, on_calibrate_setup, |this, input, value| this
             .calibrate_setup(input, value));
+        connect!(c, app, on_edit_quadro_address, |this, address| this
+            .edit_quadro_address(address));
+        connect!(c, app, on_apply_quadro_address, |this, review| this
+            .apply_setup(false, Some(review)));
         connect!(c, app, on_open_setup_copy, |this| this.open_setup_copy());
         connect!(c, app, on_restore_setup, |this, undo| this
             .restore_setup(undo));
         connect!(c, app, on_apply_setup, |this, allow_low| this
-            .apply_setup(allow_low));
+            .apply_setup(allow_low, None));
         app.on_setup_chart(quadro::plot);
         app.on_nearest_setup_point(quadro::nearest);
         connect!(c, app, on_open_screenshots, |this| this
@@ -1029,6 +1033,7 @@ impl Controller {
             window.global::<App>().set_can_feed_leak(false);
             window.global::<App>().set_can_feed_quadro(false);
             window.global::<App>().set_can_light_quadro(false);
+            window.global::<App>().set_can_edit_quadro_aquabus(false);
             window.global::<App>().set_can_edit_farbwerk(false);
             window.global::<App>().set_can_edit_farbwerk_offsets(false);
             window.global::<App>().set_can_calibrate_flow(false);
@@ -1298,6 +1303,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_light_quadro(protocol >= coldplate_ipc::QUADRO_RGBPX_SINCE);
+                    window.global::<App>().set_can_edit_quadro_aquabus(
+                        protocol >= coldplate_ipc::QUADRO_AQUABUS_SINCE,
+                    );
                     window
                         .global::<App>()
                         .set_can_calibrate_flow(protocol >= coldplate_ipc::HIGH_FLOW_SINCE);

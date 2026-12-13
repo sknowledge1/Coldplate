@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 
 use coldplate_engine::readings::Source;
 use coldplate_ipc::i18n::{tr, trf, trn};
-use coldplate_ipc::quadro::{Target, changes, preview};
+use coldplate_ipc::quadro::{AquabusReview, Target, changes, preview};
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::quadro::{
     Coolant, CurvePoint, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, FlowSensorType, LedField,
@@ -16,7 +16,8 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
 use super::{Awaiting, Controller};
 use crate::{
-    App, ChartData, DeviceView, FanConfig, FanSetup, OtherDevice, PlotPoint, SensorSetup, chart,
+    App, ChartData, DeviceView, FanConfig, FanSetup, FlowAddress, OtherDevice, PlotPoint,
+    SensorSetup, chart,
 };
 
 struct Edit<T = Settings> {
@@ -25,7 +26,7 @@ struct Edit<T = Settings> {
 }
 
 enum Pending {
-    Settings(Edit),
+    Settings(Edit, DeviceView),
     Names(Edit<Names>),
 }
 
@@ -179,6 +180,7 @@ impl Controller {
             app.set_channel_error("".into());
             app.set_fan_setups(ModelRc::default());
             app.set_sensor_setup(SensorSetup::default());
+            app.set_quadro_address(FlowAddress::default());
             app.set_setup_file("".into());
             app.set_has_setup_copy(false);
             app.set_setup_review("".into());
@@ -250,7 +252,9 @@ impl Controller {
         let query = self.quadro.query;
         app.set_setup_session(query as i32);
         app.set_reading_setup(true);
-        if app.get_can_name_quadro() && view != Some(DeviceView::Details) {
+        if app.get_can_name_quadro()
+            && !matches!(view, Some(DeviceView::Details | DeviceView::Aquabus))
+        {
             self.send(
                 Request::ReadQuadroNames {
                     serial: device.serial.to_string(),
@@ -320,7 +324,7 @@ impl Controller {
     ) {
         let pending = self.quadro.pending.get(&query);
         let target = match pending {
-            Some((target, Pending::Settings(_))) => Some(target),
+            Some((target, Pending::Settings(..))) => Some(target),
             None if self.quadro.view != Some(DeviceView::Names)
                 && query == self.quadro.query
                 && self.quadro.edit.is_none() =>
@@ -341,7 +345,7 @@ impl Controller {
             Err(problem) => return self.quadro_failed(query, problem),
             Ok(settings) => settings,
         };
-        if matches!(pending, Some((_, Pending::Settings(e))) if e.after != settings) {
+        if matches!(pending, Some((_, Pending::Settings(e, _))) if e.after != settings) {
             return self.quadro_failed(
                 query,
                 tr("The QUADRO read-back differs from the settings you approved. Read the settings again."),
@@ -359,12 +363,15 @@ impl Controller {
         self.refresh_quick_view();
         self.refresh_elements();
         let saved = self.quadro.pending.remove(&query);
-        let written = saved.is_some();
-        if let Some((device, Pending::Settings(edit))) = saved {
+        let written_on = if let Some((device, Pending::Settings(edit, view))) = saved {
             self.quadro.undo.insert(device, edit);
-        }
+            Some(view)
+        } else {
+            None
+        };
         if self.quadro.target.as_ref() != Some(&target)
             || self.quadro.view == Some(DeviceView::Names)
+            || (written_on.is_some() && self.quadro.view != written_on)
         {
             if self
                 .quadro
@@ -388,13 +395,33 @@ impl Controller {
             let app = window.global::<App>();
             app.set_reading_setup(false);
             app.set_saving_setup(false);
+            app.set_setup_session(query as i32);
             self.show_setup(&app);
-            app.set_saved_setup(written);
+            app.set_saved_setup(written_on.is_some());
         }
     }
 
+    fn previous_setup(&self, app: &App) -> Option<Settings> {
+        let target = self.quadro.target.as_ref()?;
+        let current = &self.quadro.edit.as_ref()?.before;
+        let address = self.quadro.view == Some(DeviceView::Aquabus);
+        if address && !app.get_can_edit_quadro_aquabus() {
+            return None;
+        }
+        if let Some(previous) = self.quadro.undo.get(target).filter(|e| e.after == *current) {
+            let changed = previous.before.aquabus_address() != current.aquabus_address();
+            return (address == changed).then(|| previous.before.clone());
+        }
+        if !address || target.demo {
+            return None;
+        }
+        let path = target.last_copy(&self.data_folder.as_ref()?.join("before-write"));
+        let bytes = coldplate_ipc::quadro::read_file(&path).ok()?;
+        target.previous_address(&bytes, current)
+    }
+
     fn show_setup(&self, app: &App) {
-        let (Some(edit), Some(target)) = (&self.quadro.edit, &self.quadro.target) else {
+        let Some(edit) = &self.quadro.edit else {
             return;
         };
         let fans: Vec<_> = Fan::all().map(|fan| setup(&edit.after, fan)).collect();
@@ -404,15 +431,25 @@ impl Controller {
         self.show_quadro_feed(app);
         app.set_setup_file("".into());
         app.set_has_setup_copy(self.setup_copy().is_some_and(|path| path.is_file()));
-        app.set_can_restore_setup(
-            self.quadro
-                .undo
-                .get(target)
-                .is_some_and(|e| e.after == edit.before),
-        );
+        app.set_can_restore_setup(edit.before == edit.after && self.previous_setup(app).is_some());
         app.set_saved_setup(false);
         app.set_setup_error("".into());
         app.set_low_setup(false);
+        if self.quadro.view == Some(DeviceView::Aquabus) {
+            let from = edit.before.aquabus_address();
+            let to = edit.after.aquabus_address();
+            app.set_quadro_address(FlowAddress {
+                session: self.quadro.query as i32,
+                from: i32::from(from),
+                to: i32::from(to),
+            });
+            app.set_setup_review(if from == to {
+                SharedString::default()
+            } else {
+                trf("Aquabus address: {0} → {1}", &[&from, &to]).into()
+            });
+            return;
+        }
         let mut outputs = Vec::new();
         let list = edit.before.differences(&edit.after);
         app.set_only_lighting(!list.is_empty() && list.iter().all(|d| d.setting.is_lighting()));
@@ -594,35 +631,53 @@ impl Controller {
         Ok(())
     }
 
+    pub(super) fn edit_quadro_address(&mut self, value: i32) {
+        let (Some(window), Some(edit), Ok(to)) = (
+            self.window.upgrade(),
+            &mut self.quadro.edit,
+            u8::try_from(value),
+        ) else {
+            return;
+        };
+        let app = window.global::<App>();
+        if !app.get_can_edit_quadro_aquabus() || self.quadro.view != Some(DeviceView::Aquabus) {
+            return;
+        }
+        let from = edit.before.aquabus_address();
+        if from == to {
+            edit.after = edit.before.clone();
+        } else if let Ok(after) = (AquabusReview { from, to }).apply(&edit.before) {
+            edit.after = after;
+        }
+        self.show_setup(&app);
+    }
+
     pub(super) fn restore_setup(&mut self, undo: bool) {
         if self.quadro.view == Some(DeviceView::Names) {
             return self.restore_names(undo);
         }
-        let (Some(window), Some(edit), Some(target)) = (
-            self.window.upgrade(),
-            &mut self.quadro.edit,
-            &self.quadro.target,
-        ) else {
+        let Some(window) = self.window.upgrade() else {
             return;
         };
-        edit.after = if undo {
-            let Some(previous) = self
-                .quadro
-                .undo
-                .get(target)
-                .filter(|e| e.after == edit.before)
-            else {
-                return;
-            };
-            previous.before.clone()
+        let app = window.global::<App>();
+        let after = if undo {
+            self.previous_setup(&app)
         } else {
-            edit.before.clone()
+            self.quadro.edit.as_ref().map(|edit| edit.before.clone())
         };
-        self.show_setup(&window.global::<App>());
+        let (Some(edit), Some(after)) = (&mut self.quadro.edit, after) else {
+            return;
+        };
+        edit.after = after;
+        self.show_setup(&app);
     }
 
-    pub(super) fn apply_setup(&mut self, allow_low: bool) {
-        if self.quadro.view == Some(DeviceView::Names) {
+    pub(super) fn apply_setup(&mut self, allow_low: bool, address: Option<FlowAddress>) {
+        let Some(view) = self.quadro.view else { return };
+        if (view == DeviceView::Aquabus) != address.is_some() {
+            return;
+        }
+        if view == DeviceView::Names {
             return self.apply_names();
         }
         let (Some(window), Some(target), Some(edit)) = (
@@ -633,8 +688,32 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
-        let changes = changes(&edit.before, &edit.after);
-        if !app.get_can_edit_setup()
+        let (changes, aquabus_review) = if let Some(address) = address {
+            let review = AquabusReview {
+                from: edit.before.aquabus_address(),
+                to: edit.after.aquabus_address(),
+            };
+            if !app.get_can_edit_quadro_aquabus()
+                || allow_low
+                || address.session != self.quadro.query as i32
+                || address.from != i32::from(review.from)
+                || address.to != i32::from(review.to)
+                || !review
+                    .apply(&edit.before)
+                    .is_ok_and(|settings| settings == edit.after)
+            {
+                return;
+            }
+            (vec![review.change()], Some(review))
+        } else {
+            if edit.before.aquabus_address() != edit.after.aquabus_address() {
+                return;
+            }
+            (changes(&edit.before, &edit.after), None)
+        };
+        if window.get_page() != crate::Page::OtherDevice
+            || app.get_other_view() != view
+            || !app.get_can_edit_setup()
             || !app.get_service_connected()
             || changes.is_empty()
             || !app.get_setup_error().is_empty()
@@ -654,6 +733,7 @@ impl Controller {
             query,
             changes,
             allow_low,
+            aquabus_review,
         };
         let Some(edit) = self.quadro.edit.take() else {
             return;
@@ -661,7 +741,7 @@ impl Controller {
         self.queue_setup(
             query,
             target.clone(),
-            Pending::Settings(edit),
+            Pending::Settings(edit, view),
             request,
             &app,
         );

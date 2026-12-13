@@ -172,7 +172,7 @@ impl Target {
         .map_err(|e| e.to_string())
     }
 
-    pub fn restore(&self, bytes: &[u8], current: &Settings) -> Result<Restore, String> {
+    fn saved_settings(&self, bytes: &[u8]) -> Result<Settings, String> {
         let invalid = || tr("Choose a Coldplate QUADRO settings backup with a valid checksum.");
         let backup: Backup = serde_json::from_slice(bytes).map_err(|_| invalid())?;
         if backup.format != FORMAT {
@@ -200,7 +200,17 @@ impl Target {
             ));
         }
         let report = crate::hex::decode(&backup.settings).ok_or_else(invalid)?;
-        let saved = Settings::from_report(&report).map_err(|_| invalid())?;
+        Settings::from_report(&report).map_err(|_| invalid())
+    }
+
+    pub fn previous_address(&self, bytes: &[u8], current: &Settings) -> Option<Settings> {
+        let saved = self.saved_settings(bytes).ok()?;
+        let previous = current.with_aquabus_address(saved.aquabus_address())?;
+        (previous == saved).then_some(previous)
+    }
+
+    pub fn restore(&self, bytes: &[u8], current: &Settings) -> Result<Restore, String> {
+        let saved = self.saved_settings(bytes)?;
         let known = changes(current, &saved);
         Ok(Restore {
             settings: preview(current, &known)?.settings,
@@ -395,6 +405,82 @@ pub fn preview(before: &Settings, changes: &[SettingChange]) -> Result<Preview, 
         low,
         outputs,
     })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct AquabusReview {
+    pub from: u8,
+    pub to: u8,
+}
+
+impl<'de> Deserialize<'de> for AquabusReview {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Review;
+
+        impl<'de> serde::de::Visitor<'de> for Review {
+            type Value = AquabusReview;
+
+            fn expecting(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result {
+                out.write_str("an aquabus review with from and to addresses")
+            }
+
+            fn visit_map<M: serde::de::MapAccess<'de>>(
+                self,
+                map: M,
+            ) -> Result<Self::Value, M::Error> {
+                #[derive(Deserialize)]
+                #[serde(deny_unknown_fields)]
+                struct Addresses {
+                    from: u8,
+                    to: u8,
+                }
+                let Addresses { from, to } =
+                    Addresses::deserialize(serde::de::value::MapAccessDeserializer::new(map))?;
+                Ok(AquabusReview { from, to })
+            }
+        }
+        deserializer.deserialize_map(Review)
+    }
+}
+
+impl AquabusReview {
+    pub fn change(&self) -> SettingChange {
+        SettingChange {
+            name: "aquabus.address".into(),
+            value: i32::from(self.to),
+        }
+    }
+
+    pub fn apply(&self, before: &Settings) -> Result<Settings, String> {
+        if before.aquabus_address() != self.from {
+            return Err(tr(
+                "The QUADRO aquabus address changed. Read the settings again.",
+            ));
+        }
+        if self.from == self.to {
+            return Err(tr("The device already holds these values."));
+        }
+        before.with_aquabus_address(self.to).ok_or_else(|| {
+            tr("The current and new QUADRO aquabus addresses must both be 28 or 29.")
+        })
+    }
+}
+
+pub fn checked_review(
+    before: &Settings,
+    changes: &[SettingChange],
+    allow_low: bool,
+    aquabus_review: Option<AquabusReview>,
+) -> Result<Settings, String> {
+    let Some(review) = aquabus_review else {
+        return checked(before, changes, allow_low);
+    };
+    if allow_low || changes != [review.change()] {
+        return Err(tr(
+            "Review the QUADRO aquabus address separately from other settings.",
+        ));
+    }
+    review.apply(before)
 }
 
 pub fn checked(
@@ -648,6 +734,77 @@ mod tests {
         ] {
             assert!(checked(&before, &[change(field, value)], true).is_err());
         }
+    }
+
+    #[test]
+    fn only_a_review_matching_one_address_change_can_move_the_quadro() {
+        let before = settings();
+        let review = AquabusReview { from: 29, to: 28 };
+        let json = serde_json::to_string(&review).unwrap();
+        assert_eq!(
+            serde_json::from_str::<AquabusReview>(&json).unwrap(),
+            review
+        );
+        for invalid in [
+            r#"[29,28]"#,
+            r#"{"from":29,"from":28,"to":28}"#,
+            r#"{"from":29,"to":28,"extra":0}"#,
+        ] {
+            assert!(serde_json::from_str::<AquabusReview>(invalid).is_err());
+        }
+        let edit = review.change();
+        let fan = change("fan1.power", 5600);
+        let address = std::slice::from_ref(&edit);
+        let after = checked_review(&before, address, false, Some(review)).unwrap();
+        assert_eq!(after.aquabus_address(), 28);
+        assert!(changes(&before, &after).is_empty());
+        assert!(preview(&before, address).is_err());
+        assert!(checked_review(&before, address, false, None).is_err());
+        assert!(checked_review(&before, address, true, Some(review)).is_err());
+        assert!(checked_review(&after, address, false, Some(review)).is_err());
+        for edits in [
+            vec![],
+            vec![edit.clone(), edit.clone()],
+            vec![edit, fan.clone()],
+            vec![fan],
+            vec![change("aquabus.address", 29)],
+            vec![change("aquabus.address", 284)],
+        ] {
+            assert!(checked_review(&before, &edits, false, Some(review)).is_err());
+        }
+    }
+
+    #[test]
+    fn only_an_exact_address_undo_can_use_the_previous_copy() {
+        let device = Target {
+            serial: "demo".into(),
+            firmware: 1034,
+            profile: Some(1),
+            demo: true,
+        };
+        let before = settings();
+        let after = before.with_aquabus_address(28).unwrap();
+        let bytes = device.backup(&before).unwrap();
+        assert_eq!(device.restore(&bytes, &after).unwrap().settings, after);
+        assert_eq!(
+            device.previous_address(&bytes, &after),
+            Some(before.clone())
+        );
+        assert!(device.previous_address(&bytes, &before).is_none());
+        let mut other = device.clone();
+        other.profile = Some(2);
+        assert!(other.previous_address(&bytes, &after).is_none());
+        let mut different = after.as_report().to_vec();
+        different[512] ^= 1;
+        seal_report(&mut different);
+        let different = Settings::from_report(&different).unwrap();
+        assert!(device.previous_address(&bytes, &different).is_none());
+        let edited = checked(&after, &[change("fan1.power", 5600)], false).unwrap();
+        assert!(device.previous_address(&bytes, &edited).is_none());
+        let mut damaged: Backup = serde_json::from_slice(&bytes).unwrap();
+        damaged.settings.replace_range(8..10, "ff");
+        let damaged = serde_json::to_vec(&damaged).unwrap();
+        assert!(device.previous_address(&damaged, &after).is_none());
     }
 
     #[test]

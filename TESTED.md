@@ -91,6 +91,7 @@ count as part of their device.
 | QUADRO software sensors | The demo scaled a CPU temperature and let it expire. Two USB stand-ins checked packets, a busy interface, missing inputs, a profile change and a service restart without an OCTO. No hardware write yet. |
 | QUADRO lighting | The demo changed a threshold and a colour on one of two controllers, then restored both. USB stand-ins checked the saved bytes, a failed read-back, a restart and an exact restore. No hardware write yet. |
 | QUADRO channel names | In the demo, renaming a fan and input changed the labels on one controller. Restore Previous brought both back. A stand-in checked the saved bytes, backup and refusal on a failed read-back. No hardware write yet. |
+| QUADRO aquabus | The demo moved one controller from 28 to 29 and back. Two USB stand-ins checked both directions, failed read-back, a profile switch and exact undo after restart. No hardware write or check of a connected aquaero yet. |
 | QUADRO calibration and backups | In the demo, a backup restored the offset and flow on one controller. The second refused it. A stand-in kept the current aquabus address and unknown bytes. No hardware test yet. |
 | Home Assistant | Home Assistant 2026.12.2 paired with `coldplate --demo`. It read values, chose a profile, set an input and sent room temperature. The room reading and the difference expired together |
 | Local discovery | In an isolated network the demo answered mDNS beside a second listener. It stopped announcing when a public address appeared |

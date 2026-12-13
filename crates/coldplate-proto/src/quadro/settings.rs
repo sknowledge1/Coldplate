@@ -154,6 +154,16 @@ impl Settings {
         self.report[AQUABUS_ADDRESS_OFFSET]
     }
 
+    pub fn with_aquabus_address(&self, address: u8) -> Option<Self> {
+        if !matches!((self.aquabus_address(), address), (28, 29) | (29, 28)) {
+            return None;
+        }
+        let mut after = self.clone();
+        after.report[AQUABUS_ADDRESS_OFFSET] = address;
+        seal_report(&mut after.report);
+        Some(after)
+    }
+
     pub fn keep_aquabus_address(&mut self, device: &Self) {
         self.report[AQUABUS_ADDRESS_OFFSET] = device.aquabus_address();
         seal_report(&mut self.report);
@@ -332,6 +342,21 @@ mod tests {
         report[offset..offset + bytes.len()].copy_from_slice(bytes);
         seal_report(&mut report);
         Settings::from_report(&report).unwrap()
+    }
+
+    #[test]
+    fn only_a_move_between_quadro_addresses_changes_the_address_and_checksum() {
+        for (from, to) in [(28, 29), (29, 28)] {
+            let before = with_bytes(3, &[from, 0x7f, 0xa5]);
+            let after = before.with_aquabus_address(to).unwrap();
+            assert_eq!(after, with_bytes(3, &[to, 0x7f, 0xa5]));
+            assert_eq!(after.with_aquabus_address(from).unwrap(), before);
+            assert!(before.with_aquabus_address(from).is_none());
+            for other in [0, 27, 30, 255] {
+                assert!(before.with_aquabus_address(other).is_none());
+                assert!(with_bytes(3, &[other]).with_aquabus_address(to).is_none());
+            }
+        }
     }
 
     #[test]
