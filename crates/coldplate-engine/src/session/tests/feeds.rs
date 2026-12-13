@@ -13,6 +13,9 @@ fn leak_source(product: u16, serial: &str, name: &str) -> SeenDevice {
         unreachable: false,
         reading: String::new(),
         feed_problem: String::new(),
+        aquaero_monitor: None,
+        aquaero_read_only: false,
+        aquaero_source: String::new(),
         aquaero: None,
         quadro_target: None,
         leak_feed: None,
@@ -61,6 +64,21 @@ fn a_leakshield_can_receive_d5_pump_speed_and_flow_but_never_the_fan_or_stale_va
             flow: Some(1245)
         }
     );
+    let expansion = crate::aquaero::usb_sensors(
+        "00000-00003",
+        std::iter::once(crate::aquaero::Slot::Temperature(8)),
+    );
+    f.session
+        .set_hardware(expansion.chain(crate::d5next::sensors(serial)).collect());
+    assert_eq!(
+        f.session.leak_values(&sources, &inputs).unwrap(),
+        Values {
+            rpm: Some(2840),
+            flow: Some(1245)
+        }
+    );
+    f.session
+        .set_hardware(crate::d5next::sensors(serial).collect());
     pump.flow_decilitres_per_hour = None;
     f.session.reading.1 = crate::d5next::values(Some(&pump)).collect();
     assert!(f.session.leak_values(&sources, &inputs).is_err());

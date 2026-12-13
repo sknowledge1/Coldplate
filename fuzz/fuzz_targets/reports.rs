@@ -94,6 +94,18 @@ fn quadro(body: &[u8]) {
         quadro::SETTINGS_REPORT_LEN,
     );
     if let Ok(settings) = quadro::Settings::from_report(&report) {
+        for led in quadro::LedController::all() {
+            let record = settings.led(led);
+            let _ = settings.with_single_colour(led, None);
+            let _ = settings.with_single_colour(
+                led,
+                Some(quadro::SingleColour {
+                    first_led: record.first_led,
+                    led_count: record.led_count,
+                    colour: record.colours[0],
+                }),
+            );
+        }
         let all = quadro::Setting::all();
         for &setting in &all {
             let value = settings.get(setting);

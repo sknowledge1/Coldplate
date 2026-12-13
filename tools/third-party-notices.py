@@ -176,6 +176,9 @@ def render(about):
 def main():
     if len(sys.argv) != 2:
         sys.exit(USAGE)
+    if sys.argv[1] in ("-h", "--help"):
+        sys.stdout.write(USAGE)
+        return
     about = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     sys.stdout.write(render(about))
 
