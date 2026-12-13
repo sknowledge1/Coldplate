@@ -308,7 +308,7 @@ fn other_note(product: u16) -> String {
         coldplate_proto::d5next::USB_PRODUCT_ID => {
             // i18n: coldplatectl d5next --serial NUMBER is a command.
             tr(
-                "Calibrate the coolant temperature on Sensors. Use coldplatectl d5next --serial NUMBER with status for readings, get for settings or dump to save the reports.",
+                "Use coldplatectl d5next --serial NUMBER with status for readings, get for settings or dump to save the reports and a backup.",
             )
         }
         coldplate_proto::leakshield::USB_PRODUCT_ID => {

@@ -734,6 +734,9 @@ impl Controller {
         connect!(c, app, on_edit_d5_light, |this, field, value| this
             .edit_d5_light(&field, &value));
         connect!(c, app, on_save_d5_light, |this| this.save_d5_control(None));
+        connect!(c, app, on_close_d5_backup, |this| this.close_d5_backup());
+        connect!(c, app, on_preview_d5_page, |this, view| this
+            .preview_d5_page(view));
         connect!(c, app, on_close_d5, |this| this.close_d5());
         connect!(c, app, on_read_farbwerk, |this| this.read_farbwerk());
         connect!(c, app, on_edit_farbwerk, |this, key, value| this

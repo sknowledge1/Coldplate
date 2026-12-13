@@ -50,6 +50,8 @@ Interrupt IN, about once a second. **reported**
 
 The service needs a unique matching USB serial and at least 118 bytes.
 `dump` can save a shorter report with a matching serial number.
+For a backup it needs the full settings report and a second status reading.
+The serial, firmware and power-up count must still match.
 Keep these files private.
 
 | Offset | Size | Meaning | Source |
@@ -145,6 +147,7 @@ Save bytes are **reported**.
 
 | Coldplate | Check |
 |---|---|
+| Restore a page | Take only the fields above from a Coldplate backup. Keep the rest from the pump. A target or curve needs the same fan source. |
 | Review fan settings | Check the active mode before and after. An active curve needs increasing temperatures. Use the QUADRO editor's limits of −50 to 150 °C. |
 | Review lighting | An unknown effect or hue locks both the effect and colour. Brightness and the switch remain available. |
 | Send feature `0x03` | Compare all 809 bytes on read-back |

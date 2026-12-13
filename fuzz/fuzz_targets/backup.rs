@@ -157,10 +157,42 @@ fn farbwerk(text: &str, data: &[u8], before: &[u8]) {
     }
 }
 
+fn pump(text: &str, data: &[u8], before: &[u8]) {
+    use coldplate_ipc::d5next::Snapshot;
+    use coldplate_ipc::d5next::backup::{Page, Target};
+    use coldplate_proto::d5next::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Settings, Status};
+    let target = Target {
+        serial: "00000-00006".into(),
+        firmware: 1019,
+        demo: true,
+    };
+    let _ = target.open(text.as_bytes());
+    let settings = |data: &[u8]| {
+        let mut bytes = framed(data, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, &[0, 1]);
+        bytes[0] = SETTINGS_REPORT_ID;
+        Settings::from_report(&bytes)
+    };
+    if let (Ok(saved), Ok(current)) = (settings(data), settings(before))
+        && let Ok(bytes) = target.backup(&saved)
+        && let Ok(file) = target.open(&bytes)
+    {
+        let status = Status {
+            firmware: target.firmware,
+            coolant_centidegrees: Some(2800),
+            ..Default::default()
+        };
+        let state = Snapshot::new(&status, &current);
+        for page in [Page::Sensors, Page::Fan, Page::Rgbpx] {
+            let _ = file.preview(&state, page);
+        }
+    }
+}
+
 fuzz_target!(|input: (&str, &[u8], &[u8], bool)| {
     let (text, settings, names, named) = input;
     check(text);
     check(&templated(text, settings, named.then_some(names)));
     meter(text, settings, names);
     farbwerk(text, settings, names);
+    pump(text, settings, names);
 });

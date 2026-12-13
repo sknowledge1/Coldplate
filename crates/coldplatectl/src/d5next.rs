@@ -7,6 +7,7 @@ use clap::Subcommand;
 use coldplate_device::d5next::{D5Next, Error};
 use coldplate_device::hidraw;
 use coldplate_i18n::trf;
+use coldplate_ipc::d5next::backup::{self, Page, Target};
 use coldplate_ipc::d5next::{
     Calibration, Edit, FanEdit, Lighting, LightingEdit, Snapshot, fan_changes,
 };
@@ -73,8 +74,21 @@ pub enum Command {
         /// Only print entries whose name contains this text
         filter: Option<String>,
     },
-    /// Save the raw status and settings reports to a folder. Only reads
-    /// from the device
+    /// Preview one page of a Coldplate D5 NEXT backup. Saving needs --serial and the service
+    Restore {
+        /// Coldplate backup (d5next-settings.json)
+        file: PathBuf,
+        /// Page to review and restore
+        #[arg(long, value_parser = ["sensors", "fan", "rgbpx"])]
+        page: String,
+        /// Confirm the connector drives only a fan. Required when saving the fan page
+        #[arg(long, requires = "apply")]
+        confirm_fan: bool,
+        /// Save the reviewed page on the pump
+        #[arg(long, value_name = "CODE")]
+        apply: Option<String>,
+    },
+    /// Save raw reports and a Coldplate settings backup to a folder. Only reads from the device
     Dump {
         /// Folder to write the reports into; created if missing
         dir: PathBuf,
@@ -84,7 +98,10 @@ pub enum Command {
 pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
     if matches!(
         command,
-        Command::Calibrate { .. } | Command::Fan { .. } | Command::Lighting { .. }
+        Command::Calibrate { .. }
+            | Command::Fan { .. }
+            | Command::Lighting { .. }
+            | Command::Restore { .. }
     ) {
         return change(serial, command);
     }
@@ -117,8 +134,16 @@ pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
     match command {
         Command::Status => show_status(&device, &Status::parse(&report.ok_or(Error::NoStatus)?)?),
         Command::Get { filter } => get(&device, filter.as_deref()),
-        Command::Dump { dir } => dump(&device, &report.ok_or(Error::NoStatus)?, &dir),
-        Command::Calibrate { .. } | Command::Fan { .. } | Command::Lighting { .. } => {
+        Command::Dump { dir } => dump(
+            &mut device,
+            &found.serial,
+            &report.ok_or(Error::NoStatus)?,
+            &dir,
+        ),
+        Command::Calibrate { .. }
+        | Command::Fan { .. }
+        | Command::Lighting { .. }
+        | Command::Restore { .. } => {
             unreachable!()
         }
     }
@@ -269,7 +294,7 @@ fn fan_value(field: FanField, settings: &Settings) -> String {
 fn change(serial: Option<&str>, command: Command) -> CommandResult {
     let serial =
         serial.ok_or("select the D5 NEXT with --serial NUMBER before changing settings")?;
-    let fan = matches!(command, Command::Fan { .. });
+    let restoring = matches!(command, Command::Restore { .. });
     let mut service = crate::service()?.ok_or("start the Coldplate service first")?;
     write_message(&mut service.writer, &Request::Subscribe)?;
     let until = Instant::now() + crate::SERVICE_TIMEOUT;
@@ -281,7 +306,15 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
             {
                 return Err("update the Coldplate service to edit D5 NEXT lighting".into());
             }
-            Event::Hello { protocol, .. } if fan && protocol < coldplate_ipc::D5_NEXT_FAN_SINCE => {
+            Event::Hello { protocol, .. }
+                if restoring && protocol < coldplate_ipc::D5_NEXT_LIGHTING_SINCE =>
+            {
+                return Err("update the Coldplate service to restore a D5 NEXT backup".into());
+            }
+            Event::Hello { protocol, .. }
+                if matches!(command, Command::Fan { .. })
+                    && protocol < coldplate_ipc::D5_NEXT_FAN_SINCE =>
+            {
                 return Err("update the Coldplate service to edit the D5 NEXT fan".into());
             }
             Event::Hello { protocol, .. }
@@ -334,7 +367,7 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
         state.firmware,
         firmware_note(&versions::D5_NEXT, state.firmware)
     );
-    let (edit, apply, fingerprint, undo) = match command {
+    let (edit, apply) = match command {
         Command::Calibrate { offset, apply } => {
             let offset = match offset.as_str() {
                 "previous" => state
@@ -345,6 +378,82 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
                     .ok_or("no original offset saved for this pump and firmware")?,
                 text => coldplate_proto::d5next::parse_offset(text)?,
             };
+            (Edit::Calibration(Calibration { read: 1, offset }), apply)
+        }
+        Command::Lighting { changes, apply } => {
+            let lighting = lighting_values(&state, &current, &changes)?;
+            (Edit::Lighting(LightingEdit { read: 1, lighting }), apply)
+        }
+        Command::Fan {
+            changes,
+            confirm_fan,
+            apply,
+        } => {
+            let changes = fan_values(&state, &changes)?;
+            (
+                Edit::Fan(FanEdit {
+                    read: 1,
+                    changes,
+                    confirm_fan,
+                }),
+                apply,
+            )
+        }
+        Command::Restore {
+            file,
+            page,
+            confirm_fan,
+            apply,
+        } => {
+            let area = match page.as_str() {
+                "sensors" => Page::Sensors,
+                "fan" => Page::Fan,
+                "rgbpx" => Page::Rgbpx,
+                _ => unreachable!(),
+            };
+            if area != Page::Fan && confirm_fan {
+                return Err("--confirm-fan only applies to the fan page".into());
+            }
+            if area == Page::Fan && apply.is_some() && !confirm_fan {
+                return Err("saving this page requires --confirm-fan. Only proceed if the connector drives a fan alone".into());
+            }
+            let target = Target {
+                serial: serial.to_owned(),
+                firmware: state.firmware,
+                demo: false,
+            };
+            let backup = target.read(&file)?;
+            let Some(change) = backup.preview(&state, area)? else {
+                return print(
+                    "The editable settings on this page already match. Nothing written.\n",
+                );
+            };
+            writeln!(
+                preview,
+                "Restore {page} only. Pump control, alarms, fan source, timing and flags stay as read."
+            )?;
+            let edit = match area {
+                Page::Sensors => Edit::Calibration(Calibration {
+                    read: 1,
+                    offset: change.settings.coolant_correction_centidegrees(),
+                }),
+                Page::Fan => Edit::Fan(FanEdit {
+                    read: 1,
+                    changes: fan_changes(&current, &change.settings),
+                    confirm_fan,
+                }),
+                Page::Rgbpx => Edit::Lighting(LightingEdit {
+                    read: 1,
+                    lighting: Lighting::from(&change.settings),
+                }),
+            };
+            (edit, apply)
+        }
+        _ => unreachable!(),
+    };
+    let (fingerprint, undo) = match &edit {
+        Edit::Calibration(calibration) => {
+            let offset = calibration.offset;
             state.calibrated(offset)?;
             let old = current.coolant_correction_centidegrees();
             let coolant = state.coolant.ok_or("no coolant reading")?;
@@ -361,15 +470,10 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
                 preview,
                 "Untested on hardware. This can slow the pump or fan and change when alarms sound. Check cooling and any controller using this sensor."
             )?;
-            (
-                Edit::Calibration(Calibration { read: 1, offset }),
-                apply,
-                offset.to_string(),
-                "calibrate previous",
-            )
+            (offset.to_string(), "calibrate previous")
         }
-        Command::Lighting { changes, apply } => {
-            let lighting = lighting_values(&state, &current, &changes)?;
+        Edit::Lighting(led) => {
+            let lighting = led.lighting;
             let next = state.lighting(lighting)?;
             for ((name, was), (_, proposed)) in lighting_entries(&current)
                 .into_iter()
@@ -386,20 +490,10 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
                 "Untested on hardware. The switch and brightness apply to all LEDs. Only one controller's effect and base colour are known. Some effects ignore the base colour. Check cooling after saving."
             )?;
             let fingerprint = format!("lighting:{}", coldplate_ipc::hex::encode(next.as_report()));
-            (
-                Edit::Lighting(LightingEdit { read: 1, lighting }),
-                apply,
-                fingerprint,
-                "lighting previous",
-            )
+            (fingerprint, "lighting previous")
         }
-        Command::Fan {
-            changes,
-            confirm_fan,
-            apply,
-        } => {
-            let changes = fan_values(&state, &changes)?;
-            let next = state.fan(&changes)?;
+        Edit::Fan(fan) => {
+            let next = state.fan(&fan.changes)?;
             let control = next.control(Channel::Fan);
             writeln!(preview, "Fan controller after saving: {}", control.mode)?;
             let active = match control.mode {
@@ -450,18 +544,13 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
                 "Untested on hardware. The fan can slow down or stop. Check cooling and any aquabus controls. Only proceed if this connector drives a fan alone."
             )?;
             let fingerprint = format!("fan:{}", coldplate_ipc::hex::encode(next.as_report()));
-            (
-                Edit::Fan(FanEdit {
-                    read: 1,
-                    changes,
-                    confirm_fan,
-                }),
-                apply,
-                fingerprint,
-                "fan previous",
-            )
+            (fingerprint, "fan previous")
         }
-        _ => unreachable!(),
+    };
+    let fingerprint = if restoring {
+        format!("restore:{fingerprint}")
+    } else {
+        fingerprint
     };
     let fingerprint = format!(
         "{serial}:{}:{}:{}:{fingerprint}",
@@ -472,7 +561,11 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
         preview.push_str("The pump did not report its alarm state.\n");
     }
     if apply.is_none() {
-        let confirm = if fan { " --confirm-fan" } else { "" };
+        let confirm = if matches!(edit, Edit::Fan(_)) {
+            " --confirm-fan"
+        } else {
+            ""
+        };
         writeln!(
             preview,
             "Nothing written. To back up and save these settings, repeat the command with --apply {code}{confirm}."
@@ -664,18 +757,38 @@ fn get(device: &D5Next, filter: Option<&str>) -> CommandResult {
     print(&text)
 }
 
-fn dump(device: &D5Next, status: &[u8], dir: &Path) -> CommandResult {
+fn dump(device: &mut D5Next, serial: &str, status: &[u8], dir: &Path) -> CommandResult {
     fs::create_dir_all(dir).map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
 
     let mut summary = String::new();
     save_file(dir, "input-01.bin", status, &mut summary)?;
-    if let Err(error) = Status::parse(status) {
-        writeln!(summary, "  not as open-aqua describes it: {error}")?;
-    }
     let settings = device.read_settings_report()?;
     save_file(dir, "feature-03.bin", &settings, &mut summary)?;
-    if let Err(error) = Settings::from_report(&settings) {
-        writeln!(summary, "  not as open-aqua describes it: {error}")?;
+    match backup_bytes(device, serial, status, &settings) {
+        Ok(bytes) => save_file(dir, backup::FILE_NAME, &bytes, &mut summary)?,
+        Err(error) => writeln!(summary, "  No D5 NEXT backup created: {error}")?,
     }
     print(&summary)
+}
+
+fn backup_bytes(
+    device: &mut D5Next,
+    serial: &str,
+    status: &[u8],
+    settings: &[u8],
+) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let start = Status::parse(status)?;
+    let settings = Settings::from_report(settings)?;
+    let fresh = device.fresh_status_report(STATUS_TIMEOUT)?;
+    D5Next::confirm(serial, &fresh)?;
+    let end = Status::parse(&fresh)?;
+    if start.firmware != end.firmware || start.power_cycles != end.power_cycles {
+        return Err("the D5 NEXT changed during the backup".into());
+    }
+    let target = Target {
+        serial: serial.to_owned(),
+        firmware: end.firmware,
+        demo: false,
+    };
+    Ok(target.backup(&settings)?)
 }

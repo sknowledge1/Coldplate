@@ -1,3 +1,5 @@
+mod backup;
+
 use coldplate_engine::readings::Source;
 use coldplate_ipc::Request;
 use coldplate_ipc::d5next::{
@@ -23,6 +25,7 @@ pub(super) struct State {
     view: Option<DeviceView>,
     draft: Option<Settings>,
     snapshot: Option<Snapshot>,
+    backup: Option<backup::Preview>,
 }
 
 fn lights(settings: &Settings) -> D5Lighting {
@@ -188,6 +191,7 @@ impl Controller {
 
 impl Controller {
     pub(super) fn clear_d5(&mut self) {
+        self.d5.backup = None;
         self.d5.snapshot = None;
         self.d5.draft = None;
         if self.d5.serial.take().is_some()
@@ -202,21 +206,27 @@ impl Controller {
             d.d5next
                 && app.get_service_connected()
                 && app.get_can_read_d5()
-                && matches!(
-                    app.get_other_view(),
-                    DeviceView::Pump
-                        | DeviceView::Fans
-                        | DeviceView::Alarms
-                        | DeviceView::Sensors
-                        | DeviceView::Rgbpx
-                )
+                && ((app.get_other_view() == DeviceView::Details && app.get_can_light_d5())
+                    || matches!(
+                        app.get_other_view(),
+                        DeviceView::Pump
+                            | DeviceView::Fans
+                            | DeviceView::Alarms
+                            | DeviceView::Sensors
+                            | DeviceView::Rgbpx
+                    ))
         }) else {
             self.clear_d5();
             return;
         };
         let view = app.get_other_view();
         if self.d5.serial.as_deref() != Some(device.serial.as_str()) || self.d5.view != Some(view) {
-            self.clear_d5();
+            if self.d5.serial.as_deref() != Some(device.serial.as_str()) {
+                self.clear_d5();
+            } else {
+                self.d5.draft = None;
+                self.close_d5();
+            }
             self.d5.serial = Some(device.serial.to_string());
             self.d5.view = Some(view);
             if view != DeviceView::Sensors {
@@ -537,9 +547,10 @@ impl Controller {
             return self.d5_failure(query, tr("The D5 NEXT save is unconfirmed. Check cooling and read the pump again before making another change."));
         }
         let fan_page = self.d5.view == Some(DeviceView::Fans) && app.get_can_edit_d5_fan();
-        let light_page = self.d5.view == Some(DeviceView::Rgbpx);
-        self.d5.draft =
-            (fan_page || (light_page && app.get_can_light_d5())).then(|| settings.clone());
+        let light_page = matches!(self.d5.view, Some(DeviceView::Rgbpx | DeviceView::Details));
+        self.d5.draft = (fan_page
+            || (self.d5.view == Some(DeviceView::Rgbpx) && app.get_can_light_d5()))
+        .then(|| settings.clone());
         let lighting = if light_page {
             lights(&settings)
         } else {
@@ -583,5 +594,8 @@ impl Controller {
             ..Default::default()
         });
         self.d5.snapshot = Some(snapshot);
+        if self.d5.view == Some(DeviceView::Details) {
+            self.show_d5_backup();
+        }
     }
 }
