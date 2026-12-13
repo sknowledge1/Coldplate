@@ -4,11 +4,29 @@ Issues and pull requests are welcome, for devices and everything else.
 
 ## Help with a device
 
-One read-only report covers your connected devices. Use the standalone
-[Windows EXE](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe)
-or [Linux AppImage](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage).
-Follow the [three steps](collect_devices/README.md) and paste the reviewed
-text into [one public comment on #68](https://github.com/sknowledge1/Coldplate/issues/68).
+The **Coldplate Device Collector** makes one read-only report of your
+devices, on Windows or Linux, without installing Coldplate.
+
+1. **Download it** for [Windows](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/coldplate-collect.exe)
+   or [Linux](https://raw.githubusercontent.com/sknowledge1/Coldplate/main/collect_devices/Coldplate-Collect.AppImage).
+   On Linux, allow it to run in its file properties. Open it outside
+   Flatpak.
+2. **Choose Create Report.** It reads for ten seconds and changes
+   nothing.
+3. **Check your devices.** Untick any to leave out; the questions are
+   optional. Choose **Continue**.
+4. **Share it.** Choose **Copy Report and Open GitHub** and paste the text
+   into [one public comment on #68](https://github.com/sknowledge1/Coldplate/issues/68).
+   Read it before you choose **Comment**.
+
+<p>
+<a href="docs/screenshots/collector/start-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/start-dark.png"><img src="docs/screenshots/collector/start-light.png" alt="Step 2: the collector's first page, with Create Report" width="260"></picture></a>
+<a href="docs/screenshots/collector/check-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/check-dark.png"><img src="docs/screenshots/collector/check-light.png" alt="Step 3: the devices found, each with a tick box" width="260"></picture></a>
+<a href="docs/screenshots/collector/report-light.png"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/collector/report-dark.png"><img src="docs/screenshots/collector/report-light.png" alt="Step 4: the finished report; the demo hides Copy Report and Open GitHub" width="260"></picture></a>
+</p>
+
+<sub>Pictures from <code>--demo</code> with made-up devices, where sharing is off.
+Device missing? See the <a href="collect_devices/README.md">collector's page</a>.</sub>
 
 A description alone helps. Name your device, what it connects to and
 what you want to do. Leave your cooling and settings as they are.
