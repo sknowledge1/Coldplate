@@ -44,6 +44,14 @@ impl Source {
         Self::new("aquaero/".into(), "aquaero")
     }
 
+    pub fn aquaero_usb(serial: &str, model: &str) -> Self {
+        let id = serial_id(serial);
+        Self::new(
+            format!("aquaero-usb/{id}/"),
+            &format!("{model} {}", &id[..6]),
+        )
+    }
+
     pub fn aquastream(serial: &str) -> Self {
         Self::new(
             format!("aquastreamultimate/{}/", serial_id(serial)),

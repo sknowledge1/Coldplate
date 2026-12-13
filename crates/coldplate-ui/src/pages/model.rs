@@ -1135,6 +1135,23 @@ pub fn starter_leakshield(prefix: &str) -> Vec<Element> {
     elements
 }
 
+pub const AQUAERO_ROWS: [&[&str]; 5] = [
+    &["fan1/speed", "fan2/speed", "fan3/speed", "fan4/speed"],
+    &["fan1/output", "fan2/output", "fan3/output", "fan4/output"],
+    &["flow1", "flow2"],
+    &["temp1", "temp2", "temp3", "temp4"],
+    &["temp5", "temp6", "temp7", "temp8"],
+];
+
+pub fn starter_aquaero(prefix: &str) -> Vec<Element> {
+    let mut elements = Vec::with_capacity(18);
+    for (row, keys) in AQUAERO_ROWS.into_iter().enumerate() {
+        let top = 10.0 + row as f32 * 95.0;
+        elements.extend(starter_values(prefix, keys, 600.0, top, 85.0, 22.0));
+    }
+    elements
+}
+
 pub fn starter_quadro(prefix: &str) -> Vec<Element> {
     let mut elements = Vec::new();
     let mut tile = |place, key: &str, look: ValueLook| {

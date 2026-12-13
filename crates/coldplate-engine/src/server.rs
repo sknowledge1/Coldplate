@@ -1600,6 +1600,13 @@ impl Service {
         let mut speeds = self
             .reader
             .speeds(&self.host, &values, self.aquaero.serial());
+        if self.aquaero.serial().is_some() {
+            for (index, slot) in crate::host::aquaero_slots(&self.host) {
+                if aquaero::local(slot) {
+                    values.push(values[index]);
+                }
+            }
+        }
         self.quadros.sample(&mut values, &mut speeds);
         self.shields.sample(&mut values);
         self.pumps.sample(&mut values, &mut speeds);
@@ -1614,6 +1621,10 @@ impl Service {
 
     fn hardware(&self) -> Vec<HostSensorInfo> {
         let mut sensors = host_sensor_infos(&self.host);
+        if let Some(serial) = self.aquaero.serial() {
+            let slots = crate::host::aquaero_slots(&self.host).map(|(_, slot)| slot);
+            sensors.extend(aquaero::local_sensors(serial, slots));
+        }
         sensors.extend(self.quadros.sensors());
         sensors.extend(self.shields.sensors());
         sensors.extend(self.pumps.sensors());

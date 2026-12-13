@@ -1436,7 +1436,7 @@ export component OtherDevicePage inherits Rectangle {
         }
 
         if App.other-view == DeviceView.details && App.service-connected
-            && ((root.device.quadro && root.showing) || (root.device.d5next && App.d5-readings.ready)
+            && ((root.device.quadro && root.showing) || root.device.aquaero || (root.device.d5next && App.d5-readings.ready)
                 || (root.device.aquastream && App.aquastream-readings.ready)
                 || (root.device.farbwerk-usb && App.farbwerk-usb-readings.ready)
                 || (root.device.flow-meter && App.flow-meter-readings.ready)
@@ -1447,7 +1447,10 @@ export component OtherDevicePage inherits Rectangle {
                 spacing: 12px;
                 Label {
                     horizontal-stretch: 1;
-                    text: root.device.d5next ? @tr("Add a page with this D5 NEXT’s pump, fan, coolant temperature and flow.")
+                    text: root.device.aquaero ? (App.can-add-aquaero-page
+                        ? @tr("Add a page for this aquaero’s four fans, two flows and eight temperature inputs. Its values stay blank while Coldplate reads another controller.")
+                        : @tr("This page needs live readings from this aquaero 5 or 6. Check Sensors and make sure the Coldplate service is up to date."))
+                        : root.device.d5next ? @tr("Add a page with this D5 NEXT’s pump, fan, coolant temperature and flow.")
                         : root.device.farbwerk-usb ? @tr("Add a page with four temperature charts, RGB levels and firmware version.")
                         : root.device.flow-meter ? @tr("Add a page with this meter’s flow, temperatures and firmware version.")
                         : root.device.poweradjust ? @tr("Add a page with this controller’s fan speed, temperatures, flow and firmware version.")
@@ -1458,8 +1461,8 @@ export component OtherDevicePage inherits Rectangle {
                 }
                 Button {
                     text: @tr("Add Overview Page");
-                    enabled: !App.saving-setup && App.setup-review == "";
-                    clicked => { App.add-device-page(root.device.identity, root.device.serial); }
+                    enabled: (!root.device.aquaero || App.can-add-aquaero-page) && !App.saving-setup && App.setup-review == "";
+                    clicked => { App.add-device-page(root.device.identity, root.device.serial, root.device.usb-id); }
                 }
             }
         }

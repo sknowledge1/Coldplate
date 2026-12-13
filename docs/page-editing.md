@@ -135,6 +135,7 @@ USB port and product ID. Set any previous order again after upgrading.
 | Device | When the page appears | How to make another |
 | --- | --- | --- |
 | OCTO | On the first start with no saved pages, once an OCTO connects | Settings → Add an OCTO Overview Page. An OCTO seen before can be unplugged. |
+| aquaero 5 and 6 | Once per controller with a live local reading. The page shows four fan speeds, four output levels, two flows and eight temperature inputs. It shows dashes while another controller is in use. | On the controller being read, choose Device Details → Add Overview Page. |
 | QUADRO | Once per controller when its USB readings arrive. Each page shows four temperatures, flow, supply voltage, the active profile and four fans. | On that QUADRO, choose System → Add Overview Page. |
 | D5 NEXT | Once per pump when USB readings arrive. The page shows coolant temperature, flow, pump and fan speeds, both supplies, power-ups and the alarm word. | On that pump, choose Device Details → Add Overview Page. |
 | aquastream ULTIMATE | Once per pump when USB readings arrive. The page shows coolant and external temperatures, flow, pressure, pump and fan speeds and firmware. | On that pump, choose Device Details → Add Overview Page. |

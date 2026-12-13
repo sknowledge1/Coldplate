@@ -51,6 +51,25 @@ pub fn info(slot: Slot) -> HostSensorInfo {
     Source::aquaero().info(slot)
 }
 
+pub fn local(slot: Slot) -> bool {
+    matches!(
+        slot,
+        Slot::Temperature(0..8)
+            | Slot::Flow(0..2)
+            | Slot::Fan(0..4, FanPart::Speed | FanPart::Output)
+    )
+}
+
+pub fn local_sensors(
+    serial: &str,
+    slots: impl Iterator<Item = Slot>,
+) -> impl Iterator<Item = HostSensorInfo> {
+    let source = Source::aquaero_usb(serial, "aquaero");
+    slots
+        .filter(|&slot| local(slot))
+        .map(move |slot| source.info(slot))
+}
+
 pub fn present(readings: &Readings) -> Vec<Slot> {
     fn filled<T>(values: &[Option<T>], slot: fn(usize) -> Slot) -> impl Iterator<Item = Slot> {
         values
