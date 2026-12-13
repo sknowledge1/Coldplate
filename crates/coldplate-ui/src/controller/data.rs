@@ -543,7 +543,8 @@ impl Controller {
                     logged: logged.contains(&info.id),
                     exported: exported.contains(&info.id),
                     fan: (info.id.starts_with("octo/fan")
-                        || info.id.starts_with("host/aquaero/fan")
+                        || super::aquaero::slot(&info.id)
+                            .is_some_and(|slot| slot.starts_with("fan"))
                         || info.id.starts_with("host/quadro/") && info.id.contains("/fan"))
                         && info.id.ends_with("/speed"),
                     ..ValueRow::default()
@@ -591,7 +592,7 @@ impl Controller {
         let mut bottom = 0.0;
         let mut top = round_up(f64::from(highest)) as f32;
         let mut display = crate::SpeedDisplay::default();
-        if self.speed_scales.contains_key(&info.id) {
+        if self.speed_scale(&info.id).is_some() {
             let recent = if highest > 0.0 {
                 top as i32
             } else {

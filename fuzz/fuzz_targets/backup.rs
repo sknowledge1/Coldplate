@@ -191,6 +191,43 @@ fn pump(text: &str, data: &[u8], before: &[u8]) {
     }
 }
 
+fn quadro(text: &str, data: &[u8], names: &[u8]) {
+    use coldplate_ipc::quadro::Target;
+    use coldplate_proto::quadro::{
+        NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Settings,
+    };
+    let target = Target {
+        serial: "00000-00004".into(),
+        firmware: 1034,
+        demo: true,
+        profile: Some(1),
+    };
+    let report = |data: &[u8], id, len| {
+        let mut bytes = framed(data, id, len, &[0, 3]);
+        bytes[0] = id;
+        bytes.resize(NAMES_REPORT_LEN, 0);
+        base64(&bytes)
+    };
+    let mut current = framed(&[], SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, &[0, 3]);
+    current[0] = SETTINGS_REPORT_ID;
+    let Ok(current) = Settings::from_report(&current) else {
+        return;
+    };
+    let xml = format!(
+        "<DeviceBackup><DeviceType>quadro</DeviceType><DeviceSerial>00000-00004</DeviceSerial>\
+         <Software>1034</Software><Data>\
+         <DeviceDataItem><Name>settings</Name><Data>{}</Data></DeviceDataItem>\
+         <DeviceDataItem><Name>flash</Name><Data>{}</Data></DeviceDataItem></Data></DeviceBackup>",
+        report(data, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN),
+        report(names, NAMES_REPORT_ID, NAMES_REPORT_LEN),
+    );
+    for input in [text, &xml] {
+        if let Ok(backup) = target.windows_backup(input.as_bytes()) {
+            let _ = backup.summary(&current);
+        }
+    }
+}
+
 fuzz_target!(|input: (&str, &[u8], &[u8], bool)| {
     let (text, settings, names, named) = input;
     check(text);
@@ -198,4 +235,5 @@ fuzz_target!(|input: (&str, &[u8], &[u8], bool)| {
     meter(text, settings, names);
     farbwerk(text, settings, names);
     pump(text, settings, names);
+    quadro(text, settings, names);
 });

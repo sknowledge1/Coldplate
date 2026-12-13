@@ -240,8 +240,20 @@ pub fn is_flow(unit: Unit) -> bool {
     )
 }
 
+fn leakshield_key(id: &str) -> Option<&str> {
+    let (_, key) = id.strip_prefix("leakshield/")?.rsplit_once('/')?;
+    Some(key)
+}
+
 pub fn feed_problem(id: &str) -> Option<&'static str> {
-    if id.starts_with("farbwerk-usb/") {
+    if matches!(
+        leakshield_key(id),
+        Some("raw-pressure1" | "raw-pressure2" | "pressure-average" | "pressure-correction")
+    ) {
+        Some(tr_static(
+            "A LEAKSHIELD pressure diagnostic cannot feed a software sensor.",
+        ))
+    } else if id.starts_with("farbwerk-usb/") {
         Some(tr_static(
             "A farbwerk USB reading cannot feed a software sensor.",
         ))
@@ -351,6 +363,9 @@ pub fn measured_decimals(id: &str, unit: Unit) -> usize {
             _ => 2,
         };
     }
+    if matches!(leakshield_key(id), Some("raw-pressure1" | "raw-pressure2")) {
+        return 2;
+    }
     if (id.starts_with("farbwerk-usb/") || id.starts_with("farbwerk360/")) && unit == Unit::Celsius
     {
         return 2;
@@ -398,13 +413,11 @@ pub fn host_text(hundredths: Option<i64>, unit: Unit) -> String {
 }
 
 fn measured_symbol(id: &str, unit: Unit) -> &'static str {
-    if id.starts_with("leakshield/") {
-        match id.rsplit('/').next() {
-            Some("filled" | "capacity") => return "ml",
-            Some("volume-change") => return "ml/h",
-            Some("pressure-change") => return "mbar/min",
-            _ => {}
-        }
+    match leakshield_key(id) {
+        Some("filled" | "capacity") => return "ml",
+        Some("volume-change") => return "ml/h",
+        Some("pressure-change") => return "mbar/min",
+        _ => {}
     }
     if unit == Unit::Number
         && id.starts_with("hwmon/leakshield")

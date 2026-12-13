@@ -1,6 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+usage() {
+    cat <<'EOF'
+usage: tools/smoke-test-package.sh appimage|flatpak
+
+Starts a built package and fails if it cannot. The three programs must answer
+--version. The window must draw a demo page, once as it comes and once from
+settings in an older form (tools/smoke/old-settings), which it must bring up
+to date. Everything runs with --demo, so no device is opened.
+
+  appimage  tests dist/Coldplate-x86_64.AppImage
+  flatpak   tests the build folder of tools/build-flatpak.sh
+
+Run it on the host, in a desktop session: the window needs a display.
+EOF
+}
+
+[ "$#" -le 1 ] || { usage >&2; exit 2; }
+case "${1:-}" in
+    appimage | flatpak) ;;
+    -h | --help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+esac
+
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 app_id=io.github.sknowledge1.Coldplate
 flatpak_dir="$root/packaging/flatpak"
@@ -49,10 +72,6 @@ case "${1:-}" in
             timeout 60 flatpak-builder --run --state-dir="$flatpak_dir/.flatpak-builder" \
                 "$package" "$flatpak_dir/$app_id.yml" "$name" "$@"
         }
-        ;;
-    *)
-        echo "usage: tools/smoke-test-package.sh appimage|flatpak" >&2
-        exit 2
         ;;
 esac
 

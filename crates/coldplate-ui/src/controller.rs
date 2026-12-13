@@ -1034,6 +1034,7 @@ impl Controller {
             window.global::<App>().set_can_feed_leak(false);
             window.global::<App>().set_can_feed_quadro(false);
             window.global::<App>().set_can_light_quadro(false);
+            window.global::<App>().set_can_change_quadro_slot(false);
             window.global::<App>().set_can_edit_quadro_aquabus(false);
             window.global::<App>().set_can_edit_farbwerk(false);
             window.global::<App>().set_can_edit_farbwerk_offsets(false);
@@ -1122,6 +1123,7 @@ impl Controller {
             }
             Event::Devices { devices } => {
                 self.seen = devices;
+                self.aquaero.devices_current = true;
                 self.resolve_device_overview();
                 self.overview_inventory_changed();
                 self.refresh_device_names();
@@ -1304,6 +1306,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_light_quadro(protocol >= coldplate_ipc::QUADRO_RGBPX_SINCE);
+                    window.global::<App>().set_can_change_quadro_slot(
+                        protocol >= coldplate_ipc::QUADRO_SINGLE_COLOUR_SINCE,
+                    );
                     window.global::<App>().set_can_edit_quadro_aquabus(
                         protocol >= coldplate_ipc::QUADRO_AQUABUS_SINCE,
                     );
@@ -1460,6 +1465,13 @@ impl Controller {
                 self.overview_inventory_changed();
                 self.follow_renamed_sensors();
                 self.refresh_static();
+                if self
+                    .seen
+                    .iter()
+                    .any(|d| d.product == coldplate_proto::aquaero::USB_PRODUCT_ID)
+                {
+                    self.refresh_device_names();
+                }
             }
             Event::SoftwareSensors {
                 quadros,
@@ -2555,8 +2567,17 @@ impl Controller {
         }
     }
 
+    fn speed_scale(&self, id: &str) -> Option<&SpeedScale> {
+        self.speed_scales.get(id).or_else(|| {
+            let (serial, slot) = id.strip_prefix("host/aquaero-usb/")?.split_once('/')?;
+            self.speed_scales
+                .get(&format!("host/aquaero/{slot}"))
+                .filter(|scale| scale.key == format!("host/aquaero/{serial}/{slot}"))
+        })
+    }
+
     fn speed_display(&self, id: &str, fallback: i32) -> crate::SpeedDisplay {
-        let Some(scale) = self.speed_scales.get(id) else {
+        let Some(scale) = self.speed_scale(id) else {
             return crate::SpeedDisplay {
                 top: fallback,
                 ..Default::default()

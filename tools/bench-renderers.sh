@@ -3,20 +3,64 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 bin="$root/target/release/coldplate"
-read -r -a renderers <<< "${RENDERERS:-winit-skia-opengl winit-skia winit-skia-wgpu winit-femtovg winit-femtovg-wgpu winit-vello winit-software}"
-read -r -a scenarios <<< "${SCENARIOS:-scroll chart drag live}"
+build="tools/dev cargo build --release -p coldplate-ui --features all-renderers"
+all_renderers="winit-skia-opengl winit-skia winit-skia-wgpu winit-femtovg winit-femtovg-wgpu winit-vello winit-software"
+usual_scenarios="scroll chart drag live"
+
+usage() {
+    cat <<EOF
+usage: tools/bench-renderers.sh
+
+Runs Coldplate's frame-time test with each Slint renderer and prints a table.
+Each run opens a full-screen window with sample data for a few seconds.
+Leave the machine alone while it runs: other load shows up in the numbers.
+The results also go to dist/bench-<time>.jsonl.
+
+Build the window with every renderer first:
+  $build
+
+These variables override the defaults:
+  RENDERERS        $all_renderers
+  SCENARIOS        $usual_scenarios
+  SECONDS_PER_RUN  5, how long each run measures
+  REFRESH          240, the display's refresh rate in Hz
+  DASHBOARDS       2, the copies of the sample dashboard on the overview page
+EOF
+}
+
+case "${1:-}" in
+    "") ;;
+    -h | --help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+read -r -a renderers <<< "${RENDERERS:-$all_renderers}"
+read -r -a scenarios <<< "${SCENARIOS:-$usual_scenarios}"
 seconds="${SECONDS_PER_RUN:-5}"
 refresh="${REFRESH:-240}"
 dashboards="${DASHBOARDS:-2}"
 
+if [ ! -x "$bin" ]; then
+    echo "bench-renderers: ${bin#"$root"/} is not there. Build it first:" >&2
+    echo "  $build" >&2
+    exit 1
+fi
+
 mkdir -p "$root/dist"
 results="$root/dist/bench-$(date -u +%Y%m%dT%H%M%SZ).jsonl"
+said="$(mktemp)"
+trap 'rm -f "$said"' EXIT
 
 for renderer in "${renderers[@]}"; do
     for scenario in "${scenarios[@]}"; do
-        if line="$(SLINT_BACKEND="$renderer" timeout 40 "$bin" --bench "$scenario" \
-                --seconds "$seconds" --refresh "$refresh" --dashboards "$dashboards" 2>/dev/null | tail -1)" \
-                && [ -n "$line" ]; then
+        line="$(SLINT_BACKEND="$renderer" timeout 40 "$bin" --bench "$scenario" \
+            --seconds "$seconds" --refresh "$refresh" --dashboards "$dashboards" 2>"$said" | tail -1)" || line=""
+        if grep -q -e "unrecognized renderer" -e "Could not load rendering backend" "$said"; then
+            echo "bench-renderers: ${bin#"$root"/} has no renderer $renderer and drew with another. If the name is right, build it with every renderer:" >&2
+            echo "  $build" >&2
+            exit 1
+        fi
+        if [ -n "$line" ]; then
             printf '%s\n' "$line" >> "$results"
         else
             printf '{"renderer":"%s","scenario":"%s","failed":true}\n' "$renderer" "$scenario" >> "$results"
