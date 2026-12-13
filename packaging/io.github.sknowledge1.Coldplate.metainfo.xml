@@ -110,7 +110,7 @@
     <lang percentage="100">de</lang>
   </languages>
   <releases>
-    <release version="0.6.1" date="2026-12-13" type="development">
+    <release version="0.6.1" date="2026-12-14" type="development">
       <description>
         <p>The AppImage finds later versions, whose file names carry their version number. Install this version to keep receiving updates.</p>
         <p xml:lang="de">Das AppImage findet spätere Versionen, deren Dateinamen die Versionsnummer enthalten. Installieren Sie diese Version, um weiterhin Aktualisierungen zu erhalten.</p>

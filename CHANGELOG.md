@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.6.1] - 2026-12-13
+## [0.6.1] - 2026-12-14
 
 _Later releases carry their version in their file names, and an AppImage before 0.6.1 finds them only after this update._
 
