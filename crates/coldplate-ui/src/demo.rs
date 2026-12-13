@@ -774,10 +774,12 @@ fn demo_aquastream_xt() -> coldplate_proto::aquastream_xt::Status {
         external_centidegrees: Some(1875),
         controller_centidegrees: Some(3852),
         pump_rpm: Some(3846),
+        pump_max_rpm: Some(6000),
         pump_millivolts: 12066,
         pump_milliamps: Some(499),
         fan_rpm: Some(0),
         fan_millivolts: 0,
+        fan_output_hundredths: 0,
     }
 }
 
@@ -1253,6 +1255,7 @@ fn speed_slots(sensors: &[HostSensorInfo]) -> Vec<(usize, String)> {
         .enumerate()
         .filter(|(_, sensor)| {
             sensor.unit == Unit::Rpm
+                && !sensor.id.ends_with("/max-speed")
                 && !sensor.id.starts_with("leakshield/")
                 && !sensor.id.starts_with("aquaero-usb/")
         })

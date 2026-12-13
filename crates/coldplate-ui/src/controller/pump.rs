@@ -37,7 +37,7 @@ impl Readings<'_> {
         }
     }
 
-    fn d5_channel(&self, name: &str) -> PumpChannel {
+    fn channel_with_output(&self, name: &str) -> PumpChannel {
         let output = format!("{name}/output");
         PumpChannel {
             output: self.value(&output),
@@ -143,12 +143,17 @@ impl Controller {
         };
         data.raw("firmware")?;
         let mut pump = data.channel("pump");
-        let mut fan = data.channel("fan");
-        if xt {
+        let fan = if xt {
+            pump.max_speed = data.value("pump/max-speed");
             pump.power = SharedString::default();
-            fan.power = SharedString::default();
-            fan.current = SharedString::default();
-        }
+            PumpChannel {
+                power: SharedString::default(),
+                current: SharedString::default(),
+                ..data.channel_with_output("fan")
+            }
+        } else {
+            data.channel("fan")
+        };
         Some(AquastreamReadings {
             ready: true,
             xt,
@@ -176,8 +181,8 @@ impl Controller {
         let alarms = data.raw("alarms").map(|word| word as u32);
         Some(D5Readings {
             ready: true,
-            pump: data.d5_channel("pump"),
-            fan: data.d5_channel("fan"),
+            pump: data.channel_with_output("pump"),
+            fan: data.channel_with_output("fan"),
             coolant: data.value("coolant"),
             flow: data.value("flow"),
             software: software.as_slice().into(),

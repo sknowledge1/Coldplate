@@ -24,7 +24,7 @@ impl Report for Status {
     }
 }
 
-fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 9] {
+fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 11] {
     let whole = |v: u32| i64::from(v) * 100;
     let centivolts = |mv: u32| Some((i64::from(mv) + 5) / 10);
     [
@@ -81,6 +81,18 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 9] 
             tr_later("Firmware version"),
             Unit::Number,
             Some(whole(u32::from(s.firmware))),
+        ),
+        (
+            "pump/max-speed",
+            tr_later("Maximum pump speed"),
+            Unit::Rpm,
+            s.pump_max_rpm.map(whole),
+        ),
+        (
+            "fan/output",
+            tr_later("Fan output"),
+            Unit::Percent,
+            Some(i64::from(s.fan_output_hundredths)),
         ),
     ]
 }

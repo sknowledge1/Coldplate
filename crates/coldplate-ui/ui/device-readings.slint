@@ -63,6 +63,7 @@ export component PumpChannelPanel inherits Panel {
     HorizontalLayout {
         spacing: 12px;
         Reading { label: @tr("Speed"); value: root.channel.speed; prominent: true; }
+        if root.channel.max-speed != "": Reading { label: @tr("Maximum speed"); value: root.channel.max-speed; prominent: true; }
         if root.channel.output != "": Reading { label: @tr("Output"); value: root.channel.output; prominent: true; }
     }
     if root.channel.fraction >= 0: Gauge { fraction: root.channel.fraction; }

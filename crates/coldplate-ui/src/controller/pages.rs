@@ -1626,7 +1626,12 @@ impl Controller {
             };
             return Some(format!("{title} · {code}"));
         }
-        let label = label.unwrap_or(key);
+        let label = match (label, family, key) {
+            (Some(name), _, _) => name,
+            (None, "aquastreamxt", "pump/max-speed") => &tr("Maximum pump speed"),
+            (None, "aquastreamxt", "fan/output") => &tr("Fan output"),
+            _ => key,
+        };
         let code = if family == "quadro" {
             &device[..6]
         } else if let Some(code) = self.pages.device_codes.get(&format!("{family}/{device}/")) {
@@ -1915,7 +1920,12 @@ impl Controller {
                 starter_pump(&prefix, "flow", &["external", "pressure", "firmware"])
             }
             DeviceKind::AquastreamXt => {
-                starter_pump(&prefix, "external", &["controller", "firmware"])
+                let keys: &[&str] = if self.info(&format!("{prefix}pump/max-speed")).is_some() {
+                    &["controller", "pump/max-speed", "firmware"]
+                } else {
+                    &["controller", "firmware"]
+                };
+                starter_pump(&prefix, "external", keys)
             }
             DeviceKind::Farbwerk360 => starter_farbwerk360(&prefix),
             DeviceKind::HighFlowNext(ref values) => starter_high_flow_next(&prefix, values),

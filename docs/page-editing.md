@@ -139,7 +139,7 @@ USB port and product ID. Set any previous order again after upgrading.
 | QUADRO | Once per controller when its USB readings arrive. Each page shows four temperatures, flow, supply voltage, the active profile and four fans. | On that QUADRO, choose System → Add Overview Page. |
 | D5 NEXT | Once per pump when USB readings arrive. The page shows coolant temperature, flow, pump and fan speeds, both supplies, power-ups and the alarm word. | On that pump, choose Device Details → Add Overview Page. |
 | aquastream ULTIMATE | Once per pump when USB readings arrive. The page shows coolant and external temperatures, flow, pressure, pump and fan speeds and firmware. | On that pump, choose Device Details → Add Overview Page. |
-| aquastream XT | Once per pump when USB readings arrive. The page charts coolant and external temperatures and both speeds. It shows fan controller temperature and firmware below. | On that pump, choose Device Details → Add Overview Page. |
+| aquastream XT | Once per pump when USB readings arrive. The page charts coolant and external temperatures and both speeds. It shows fan controller temperature, maximum pump speed and firmware below. | On that pump, choose Device Details → Add Overview Page. |
 | poweradjust 3 | Once per controller when USB readings arrive. The page charts external temperature, flow and fan speed. It shows voltage, current, controller temperature and firmware. | On that controller, choose Device Details → Add Overview Page. |
 | farbwerk USB | Once per controller when USB readings arrive. The page charts four temperatures. A row of red, green and blue bars shows each output. Firmware appears below. | Choose Device Details → Add Overview Page. |
 | high flow USB and mps flow | Once per meter when USB readings arrive. The page charts flow and both temperatures. It shows firmware below. | On that meter, choose Device Details → Add Overview Page. |
@@ -161,8 +161,9 @@ On any page, choose Fan and then a fan speed from an OCTO, QUADRO,
 poweradjust 3, D5 NEXT or either aquastream. On the pumps you can also choose pump
 speed. The card shows speed history, current, voltage, power and output
 percentage where available. The poweradjust 3 lacks power and output
-percentage. Neither aquastream shows output percentage. The XT estimates
-pump current and lacks fan current and both power readings.
+percentage. The aquastream ULTIMATE lacks output percentage. The XT
+reports it for the fan only. The XT estimates pump current and lacks fan
+current and both power readings.
 Unavailable values show dashes. If the page extends beyond the window,
 zoom out with Ctrl and the mouse wheel.
 
