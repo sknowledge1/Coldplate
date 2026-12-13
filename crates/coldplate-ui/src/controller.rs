@@ -137,6 +137,7 @@ struct Models {
     host_offered: Rc<VecModel<HostSensor>>,
     other_readings: Rc<VecModel<crate::DeviceReading>>,
     other_fans: Rc<VecModel<crate::FanReadings>>,
+    aquaero_aux: Rc<VecModel<crate::DeviceReading>>,
     profiles: Rc<VecModel<ProfileInfo>>,
     alarm_states: Rc<VecModel<i32>>,
 }
@@ -300,6 +301,7 @@ impl Controller {
             host_offered: Rc::default(),
             other_readings: Rc::default(),
             other_fans: Rc::default(),
+            aquaero_aux: Rc::default(),
             profiles: Rc::default(),
             alarm_states: Rc::default(),
         };
@@ -322,6 +324,9 @@ impl Controller {
         window
             .global::<App>()
             .set_other_fans(ModelRc::from(models.other_fans.clone()));
+        window
+            .global::<App>()
+            .set_aquaero_aux(ModelRc::from(models.aquaero_aux.clone()));
         octo.set_profiles(ModelRc::from(models.profiles.clone()));
         octo.set_alarm_states(ModelRc::from(models.alarm_states.clone()));
         let override_settings: Rc<VecModel<crate::PropRow>> = Rc::default();

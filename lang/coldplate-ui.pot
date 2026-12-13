@@ -366,6 +366,14 @@ msgstr ""
 msgid "A pump on any affected output could slow down or stop. Check the limits and fallback first."
 msgstr ""
 
+#: crates/coldplate-engine/src/session.rs
+msgid "A raw aquaero output reading cannot drive an override."
+msgstr ""
+
+#: crates/coldplate-ipc/src/values.rs
+msgid "A raw aquaero output reading cannot feed a software sensor."
+msgstr ""
+
 #. "Log chart" is the element the editor of an overview page offers for it
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "A saved chart keeps its series with the stretch each reads, their looks, the setup of the chart and its axes, and the lines and notes put on it. Loading it reads the data again. Saved charts can be put on overview pages as \"Log chart\"."
@@ -2544,7 +2552,7 @@ msgstr ""
 
 #. a line of the event log, also shown on an aquaero's page; {0} says what went wrong
 #: crates/coldplate-engine/src/aquaero.rs
-msgid "Coldplate cannot read the aquaero's sensors, fans and aquabus pumps: {0}. The kernel driver's readings of it are not affected."
+msgid "Coldplate cannot read the aquaero over USB ({0}). This does not affect the kernel driver."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
@@ -6396,6 +6404,16 @@ msgstr ""
 msgid "LED Controllers"
 msgstr ""
 
+#. {0} is the number of an LED channel on an aquaero
+#: crates/coldplate-engine/src/readings.rs
+msgid "LED channel {0}"
+msgstr ""
+
+#. printed by coldplatectl aquaero status. {0} is the channel number and {1} its raw value
+#: crates/coldplatectl/src/aquaero.rs
+msgid "LED channel {0}: {1}"
+msgstr ""
+
 #. what an LED controller is called while it has no name
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
@@ -9015,6 +9033,16 @@ msgstr ""
 msgid "Power of all fans"
 msgstr ""
 
+#. {0} is the number of a power output on an aquaero
+#: crates/coldplate-engine/src/readings.rs
+msgid "Power output {0}"
+msgstr ""
+
+#. printed by coldplatectl aquaero status. {0} is the output number and {1} its raw value
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Power output {0}: {1}"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -9599,6 +9627,15 @@ msgstr ""
 msgid "Rate limit"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Raw Output Readings"
+msgstr ""
+
+#. heading for unscaled aquaero output values in coldplatectl
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Raw output readings"
+msgstr ""
+
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Raw pressure 1"
 msgstr ""
@@ -9698,13 +9735,13 @@ msgstr ""
 msgid "Reading the QUADRO settings…"
 msgstr ""
 
-#: crates/coldplate-ui/ui/app-pages.slint
-msgid "Reading the aquaero settings…"
-msgstr ""
-
 #. on an aquaero's page, where its readings would be
 #: crates/coldplate-engine/src/aquaero.rs
-msgid "Reading the aquaero's sensors, fans and aquabus pumps is switched off on the Service page."
+msgid "Reading the aquaero over USB is switched off on the Service page."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Reading the aquaero settings…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
@@ -9786,6 +9823,16 @@ msgstr ""
 #. and past one end of its range the value comes back in at the other
 #: crates/coldplate-ipc/src/play.rs
 msgid "Relative (loop)"
+msgstr ""
+
+#. the electrical relay on an aquaero
+#: crates/coldplate-engine/src/readings.rs
+msgid "Relay"
+msgstr ""
+
+#. printed by coldplatectl aquaero status. {0} is the raw relay value
+#: crates/coldplatectl/src/aquaero.rs
+msgid "Relay: {0}"
 msgstr ""
 
 #. for how many seconds a comparison still counts after it stopped holding
@@ -13770,6 +13817,10 @@ msgstr ""
 msgid "These values are listed under \"{0}\". The kernel driver's values of this device, if it gives any, are listed under \"{1}\"."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "These values come directly from the USB report. Channel order, units and relay states are unconfirmed."
+msgstr ""
+
 #. the text of a notification; {0} is a folder
 #: crates/coldplate-engine/src/session.rs
 msgid "They now write to {0}: the folder they wrote to was moved with the settings. Programs that read their files must be pointed at the new ones."
@@ -15812,7 +15863,7 @@ msgstr ""
 
 #. a switch on the Service page; aquaero is a device's name, kept as it is
 #: crates/coldplate-ui/src/controller/settings.rs
-msgid "aquaero over USB: sensors, fans and aquabus pumps"
+msgid "aquaero over USB: sensors, aquabus pumps, fans and other outputs"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
@@ -16116,8 +16167,7 @@ msgstr ""
 msgid "it sends no status reports, and Coldplate sends it nothing until it does"
 msgstr ""
 
-#. why the aquaero's own sensors cannot be read, after "Coldplate cannot read the
-#. aquaero's sensors, fans and aquabus pumps:"
+#. reason in parentheses after "Coldplate cannot read the aquaero over USB"
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "it sent no status report in the last 10 s"
 msgstr ""
@@ -16539,8 +16589,7 @@ msgstr ""
 msgid "the aquaero did not take the change: output{0} was sent {1} but reads back {2}."
 msgstr ""
 
-#. why the aquaero's own sensors cannot be read, after "Coldplate cannot read the
-#. aquaero's sensors, fans and aquabus pumps:"
+#. reason in parentheses after "Coldplate cannot read the aquaero over USB"
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "the aquaero is connected, but its USB interface 2, which carries its status report, has no hidraw node"
 msgstr ""

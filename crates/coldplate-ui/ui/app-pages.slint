@@ -2,6 +2,7 @@ import { Theme } from "theme.slint";
 import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText, Units } from "widgets.slint";
 import { PropList } from "props.slint";
 import { DeviceView } from "state.slint";
+import { Reading } from "device-readings.slint";
 import { FarbwerkUsbSensors, InputModeNote, RgbOutputs } from "farbwerk-usb.slint";
 import { FarbwerkBackups, FarbwerkLive, FarbwerkSettings } from "farbwerk.slint";
 import { CoolantCalibration, PumpBackups, PumpReadingsPage, PumpSettingsPage } from "d5next.slint";
@@ -1142,7 +1143,8 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> live-only: root.device.aquaero-monitor && !root.device.aquaero-read-only;
     property <bool> settings: root.device.aquaero && !root.live-only && App.service-connected && root.device.reading == "";
     property <bool> old-service: !App.can-read-aquaero || (root.controllers && App.aquaero-setup.read-at != "" && App.aquaero-setup.curves.length == 0);
-    property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (root.controllers || (App.other-view == DeviceView.fans ? App.other-fans.length > 0 : App.other-readings.length > 0));
+    property <bool> aux: root.device.aquaero && App.aquaero-aux.length == 6;
+    property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (root.controllers || (App.other-view == DeviceView.fans ? App.other-fans.length > 0 || root.aux : App.other-readings.length > 0));
     clip: true;
     init => {
         App.other-device-shown();
@@ -1162,7 +1164,7 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
-        if App.other-view == DeviceView.fans && !root.pump-settings && root.showing: Panel {
+        if App.other-view == DeviceView.fans && !root.pump-settings && root.showing && App.other-fans.length > 0: Panel {
             title: @tr("Live Readings");
             VerticalLayout {
                 spacing: 4px;
@@ -1191,6 +1193,23 @@ export component OtherDevicePage inherits Rectangle {
             if root.device.quadro: Label {
                 color: Theme.text-dim;
                 text: @tr("Controller shows the requested power. Limits, start boost and fallback can change the fan output.");
+            }
+        }
+
+        if App.other-view == DeviceView.fans && root.showing && root.aux: outputs := Panel {
+            title: @tr("Raw Output Readings");
+            property <int> columns: root.width < 820px ? 3 : 6;
+            for row in 6 / outputs.columns: HorizontalLayout {
+                spacing: 12px;
+                for column in outputs.columns: Reading {
+                    property <int> index: row * outputs.columns + column;
+                    label: App.aquaero-aux[self.index].name;
+                    value: App.aquaero-aux[self.index].missing ? @tr("No reading") : App.aquaero-aux[self.index].value;
+                }
+            }
+            Label {
+                color: Theme.text-dim;
+                text: @tr("These values come directly from the USB report. Channel order, units and relay states are unconfirmed.");
             }
         }
 

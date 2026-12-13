@@ -1,5 +1,5 @@
 use coldplate_ipc::i18n::{tr, tr_later, tr_static};
-use coldplate_ipc::values::Source;
+use coldplate_ipc::values::{self, Source};
 use coldplate_ipc::{FanOverride, Request};
 use slint::ComponentHandle;
 
@@ -231,9 +231,10 @@ impl Controller {
     }
 
     pub(super) fn override_can_follow(&self, part: usize, id: &str) -> bool {
-        Source::parse(id, &self.host_sensors, &self.host_sources)
-            .and_then(|source| source.unit(&self.host_sensors, &self.host_sources))
-            .is_some_and(|unit| FanOverride::takes(part, unit))
+        values::can_drive_override(id)
+            && Source::parse(id, &self.host_sensors, &self.host_sources)
+                .and_then(|source| source.unit(&self.host_sensors, &self.host_sources))
+                .is_some_and(|unit| FanOverride::takes(part, unit))
     }
 
     pub(super) fn stop_picking_override(&mut self) {
