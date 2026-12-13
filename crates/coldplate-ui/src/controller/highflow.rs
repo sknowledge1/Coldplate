@@ -423,7 +423,7 @@ impl Controller {
                 ],
             )
         } else if area == Section::Lighting {
-            lighting::summary(&draft.before, &draft.after)
+            lighting::summary(&draft.before, &draft.after, draft.saved_names())
         } else {
             draft
                 .before
@@ -501,11 +501,13 @@ impl Controller {
                 Ok(names) => names.show(&mut setup),
                 Err(message) => setup.problem = message.as_str().into(),
             },
-            Section::Lighting => {
-                draft
-                    .lights
-                    .show(&mut setup, &draft.before, &draft.after, draft.saved_names())
-            }
+            Section::Lighting => draft.lights.show(
+                &mut setup,
+                &draft.before,
+                &draft.after,
+                draft.saved_names(),
+                window.global::<App>().get_can_edit_flow_rgbpx(),
+            ),
             Section::Display => {
                 display::show(&mut setup, &draft.before, &draft.after, draft.saved_names())
             }
@@ -553,7 +555,13 @@ impl Controller {
             }
             Section::Lighting => {
                 if key == "select" || app.get_can_edit_flow_rgbpx() {
-                    draft.lights.edit(&draft.before, &mut draft.after, key, raw);
+                    draft.lights.edit(
+                        &draft.before,
+                        &mut draft.after,
+                        self.highflow.query as i32,
+                        key,
+                        raw,
+                    );
                     self.show_flow(false);
                 }
                 return;

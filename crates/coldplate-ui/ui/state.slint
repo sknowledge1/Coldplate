@@ -731,6 +731,8 @@ export struct AquaeroSetup {
 
 export struct OtherDevice {
     aquaero: bool,
+    aquaero-monitor: bool,
+    aquaero-read-only: bool,
     firmware: string,
     hardware: string,
     structure: string,
@@ -816,6 +818,8 @@ export struct FlowSetup {
     backup: BackupSetup,
     names: [ChannelName],
     light-index: int,
+    led-capacity: int,
+    light-overlaps: string,
     lights: [QuadroLight],
     brightness: int,
     leds-on: bool,
@@ -860,6 +864,8 @@ export global App {
     in property <bool> can-name-quadro;
     in property <bool> can-feed-quadro;
     in property <bool> can-light-quadro;
+    in property <bool> can-change-quadro-slot;
+    in property <bool> changing-quadro-slot;
     in property <bool> can-edit-quadro-aquabus;
     in property <FlowAddress> quadro-address;
     callback edit-quadro-address(address: int);
@@ -899,6 +905,8 @@ export global App {
     in property <int> strip-brightness;
     in property <string> strip-name;
     in property <int> light-index;
+    in property <int> quadro-led-capacity;
+    callback place-light(session: int, index: int, first: int, count: int);
     in property <[QuadroLight]> light-rows;
     in property <[PropRow]> light-controls;
     callback edit-light(index: int, field: string, value: string);
@@ -912,6 +920,8 @@ export global App {
     callback edit-channel(index: int, value: string);
     in property <SensorSetup> sensor-setup;
     in property <string> setup-file;
+    in property <string> setup-comparison;
+    in property <string> setup-differences;
     in property <bool> has-setup-copy;
     in property <string> setup-problem;
     in property <bool> reading-setup;

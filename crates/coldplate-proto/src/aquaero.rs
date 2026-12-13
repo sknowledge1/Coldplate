@@ -27,13 +27,14 @@ const HARDWARE_AQUAERO_5: u16 = 5600;
 const HARDWARE_AQUAERO_6: u16 = 6000;
 pub const READINGS_STATUS_LENS: [usize; 2] = [871, 903];
 const LONG_STATUS_FIRMWARE: u16 = 2100;
-const TEMPERATURE_COUNT: usize = 8;
-const SOFTWARE_SENSOR_COUNT: usize = 8;
-const VIRTUAL_SENSOR_COUNT: usize = 4;
-const AQUABUS_SENSOR_COUNT: usize = 16;
-const AMPLIFIER_COUNT: usize = 12;
-const FLOW_COUNT: usize = 14;
-const FAN_COUNT: usize = 12;
+pub const TEMPERATURE_COUNT: usize = 8;
+pub const SOFTWARE_SENSOR_COUNT: usize = 8;
+pub const VIRTUAL_SENSOR_COUNT: usize = 4;
+pub const AQUABUS_SENSOR_COUNT: usize = 16;
+pub const AMPLIFIER_COUNT: usize = 12;
+pub const FLOW_COUNT: usize = 14;
+pub const FAN_COUNT: usize = 12;
+pub const PUMP_COUNT: usize = 6;
 const TEMPERATURE_START: usize = 0x65;
 const EXPANSION_TEMPERATURE_START: usize = 0x75;
 const SOFTWARE_SENSOR_START: usize = 0x85;
@@ -43,6 +44,10 @@ const AMPLIFIER_START: usize = 0xBD;
 const FLOW_START: usize = 0xF9;
 const FAN_RECORD_START: usize = 0x167;
 const FAN_RECORD_LEN: usize = 12;
+const PUMP_RECORD_START: usize = 0x1F7;
+const PUMP_RECORD_LEN: usize = 8;
+const PUMP_OFFLINE: u16 = 0x02FF;
+const NO_PUMP_VALUE: u16 = 0xFFFF;
 const NO_SENSOR: u16 = 0x7FFF;
 const NO_FAN: u16 = 0xFFFF;
 
@@ -479,6 +484,13 @@ pub struct FanReading {
     pub power_centiwatts: u16,
 }
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct PumpReading {
+    pub rpm: Option<u16>,
+    pub voltage_centivolts: Option<u16>,
+    pub current_milliamps: Option<u16>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Readings {
     pub status: Status,
@@ -490,6 +502,7 @@ pub struct Readings {
     pub amplifiers: [Option<i16>; AMPLIFIER_COUNT],
     pub flows: [Option<u16>; FLOW_COUNT],
     pub fans: [Option<FanReading>; FAN_COUNT],
+    pub pumps: [PumpReading; PUMP_COUNT],
 }
 
 impl Readings {
@@ -530,6 +543,21 @@ impl Readings {
                         current_milliamps: word(record + 6),
                         power_centiwatts: word(record + 8),
                     })
+            }),
+            pumps: std::array::from_fn(|n| {
+                let record = PUMP_RECORD_START + PUMP_RECORD_LEN * n;
+                if report[record + 1] == 0xFF
+                    || report[record..record + PUMP_RECORD_LEN] == [0; PUMP_RECORD_LEN]
+                {
+                    return PumpReading::default();
+                }
+                let value =
+                    |offset: usize| Some(word(record + offset)).filter(|&v| v != NO_PUMP_VALUE);
+                PumpReading {
+                    rpm: value(2),
+                    voltage_centivolts: value(4),
+                    current_milliamps: value(6),
+                }
             }),
         })
     }
@@ -578,6 +606,20 @@ impl Readings {
             put(record + 4, fan.voltage_centivolts);
             put(record + 6, fan.current_milliamps);
             put(record + 8, fan.power_centiwatts);
+        }
+        for (n, pump) in self.pumps.iter().enumerate() {
+            let record = PUMP_RECORD_START + PUMP_RECORD_LEN * n;
+            put(
+                record,
+                if *pump == PumpReading::default() {
+                    PUMP_OFFLINE
+                } else {
+                    0x0100
+                },
+            );
+            put(record + 2, pump.rpm.unwrap_or(NO_PUMP_VALUE));
+            put(record + 4, pump.voltage_centivolts.unwrap_or(NO_PUMP_VALUE));
+            put(record + 6, pump.current_milliamps.unwrap_or(NO_PUMP_VALUE));
         }
         report
     }
@@ -2789,6 +2831,9 @@ mod tests {
         for n in 4..FAN_COUNT {
             put(0x167 + 12 * n, &[0xFFFF, 10000]);
         }
+        for n in 0..6 {
+            put(0x1F7 + 8 * n, &[0x02FF, 0xFFFF, 0xFFFF, 0xFFFF]);
+        }
         report[0x380] = 0x01;
 
         let readings = Readings::from_report(&report).unwrap();
@@ -2843,11 +2888,12 @@ mod tests {
         fans[2] = fan(0, 10000, 1193, 0, 0);
         fans[3] = fan(1723, 10000, 1199, 96, 115);
         assert_eq!(readings.fans, fans);
+        assert_eq!(readings.pumps, [PumpReading::default(); 6]);
 
         let written = readings.to_report(2104, 5600);
         assert_eq!(written.len(), 903);
         assert_eq!(Readings::from_report(&written), Ok(readings));
-        assert_eq!(written[0x65..0x1F7], report[0x65..0x1F7]);
+        assert_eq!(written[0x65..0x227], report[0x65..0x227]);
         let short = readings.to_report(2099, 5600);
         assert_eq!(short.len(), 871);
         let mut expected = readings;

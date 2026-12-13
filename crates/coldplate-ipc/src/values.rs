@@ -388,7 +388,7 @@ pub fn measured_decimals(id: &str, unit: Unit) -> usize {
         || id.starts_with("leakshield/")
     {
         return match unit {
-            Unit::Rpm | Unit::Number => 0,
+            Unit::Rpm | Unit::Number | Unit::Milliampere => 0,
             Unit::Volt | Unit::Ampere | Unit::Watt => 2,
             _ => 1,
         };

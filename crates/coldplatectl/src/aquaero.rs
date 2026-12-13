@@ -2,7 +2,7 @@ use std::error::Error;
 use std::fmt::Write as _;
 
 use clap::Subcommand;
-use coldplate_device::aquaero::{Aquaero, Error as DeviceError, interface_number};
+use coldplate_device::aquaero::{Aquaero, Error as DeviceError, status_interface, unique_status};
 use coldplate_device::hidraw::{self, Found};
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_ipc::aquaero::{PointField, software_state_name, source_name};
@@ -53,7 +53,7 @@ pub struct Reader {
 #[derive(Subcommand)]
 pub enum Command {
     #[command(
-        about = "Print the temperatures, flows and fans the connected aquaero reports, each slot by its number and only when something is in it. Only reads"
+        about = "Print temperatures, flows, fans and aquabus pumps by slot number. Skip missing readings. Only reads"
     )]
     Status(Reader),
     #[command(
@@ -541,18 +541,18 @@ impl Access<'_> {
                 ),
             });
         }
-        let mut interfaces = nodes.iter().filter(|f| {
-            f.product_id == USB_PRODUCT_ID
-                && f.usb_device() == first.usb_device()
-                && interface_number(&f.usb_interface) == Some(aquaero::USB_INTERFACE)
-        });
+        let mut interfaces = nodes
+            .iter()
+            .filter(|f| f.usb_device() == first.usb_device() && status_interface(f));
         let Some(found) = interfaces.next() else {
             // i18n: `coldplatectl probe` is a command.
             return Err(tr(
                 "The aquaero has no USB interface 2. `coldplatectl probe` lists its interfaces.",
             ));
         };
-        if interfaces.next().is_some() || serial.is_some_and(|s| s != found.serial) {
+        if interfaces.next().is_some()
+            || serial.is_some_and(|s| s != found.serial || !unique_status(nodes, found))
+        {
             return Err(tr(
                 "Coldplate cannot identify a unique status interface for this aquaero.",
             ));
@@ -995,6 +995,23 @@ fn status(serial: Option<&str>) -> CommandResult {
                     &centi(f64::from(fan.power_centiwatts)),
                 ],
             );
+            writeln!(text, "{line}")?;
+        }
+    }
+    for (index, pump) in readings.pumps.iter().enumerate() {
+        let mut values = Vec::new();
+        if let Some(rpm) = pump.rpm {
+            values.push(format!("{rpm} rpm"));
+        }
+        if let Some(voltage) = pump.voltage_centivolts {
+            values.push(format!("{} V", centi(f64::from(voltage))));
+        }
+        if let Some(current) = pump.current_milliamps {
+            values.push(format!("{current} mA"));
+        }
+        if !values.is_empty() {
+            // i18n: printed by coldplatectl aquaero status; {0} is the slot number, {1} the available readings such as 3140 rpm, 12.01 V, 583 mA
+            let line = trf("Aquabus pump {0}: {1}", &[&(index + 1), &values.join(", ")]);
             writeln!(text, "{line}")?;
         }
     }

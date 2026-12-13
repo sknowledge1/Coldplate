@@ -909,8 +909,10 @@ version = "0.6.0"
 name = "coldplate-ipc"
 version = "0.6.0"
 dependencies = [
+ "base64",
  "coldplate-i18n",
  "coldplate-proto",
+ "roxmltree",
  "serde",
  "serde_json",
  "toml",

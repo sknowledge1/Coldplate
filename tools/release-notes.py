@@ -3,6 +3,12 @@ import re
 import sys
 from pathlib import Path
 
+USAGE = """usage: python3 tools/release-notes.py VERSION
+
+Prints the GitHub release notes of a version, made from its entry in CHANGELOG.md.
+
+    python3 tools/release-notes.py 0.2.0 > notes.md
+    gh release edit v0.2.0 --notes-file notes.md"""
 REPO = "https://github.com/sknowledge1/Coldplate"
 
 INTRO = (
@@ -41,7 +47,10 @@ def downloads(version):
 
 def main():
     if len(sys.argv) != 2:
-        sys.exit("usage: tools/release-notes.py VERSION")
+        sys.exit(USAGE)
+    if sys.argv[1] in ("-h", "--help"):
+        print(USAGE)
+        return
     version = sys.argv[1].lstrip("v")
     body = entry(version)
     print(

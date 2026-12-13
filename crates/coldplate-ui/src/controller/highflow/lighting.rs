@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use coldplate_ipc::highflow::lighting::{local, replacement, validate};
+use coldplate_ipc::highflow::lighting::{duplicate, free_controller, local, replacement, validate};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::highflow::{
     LED_SOURCES, LedController, NameSlot, Names, Setting, Settings, strip_leds,
@@ -10,7 +10,9 @@ use coldplate_proto::octo::{
 };
 use slint::VecModel;
 
-use super::super::props::{heading_row, note_row, number_row, picker_row, refusing, sync_props};
+use super::super::props::{
+    button_row, heading_row, note_row, number_row, picker_row, refusing, sync_props,
+};
 use super::super::rgbpx::{
     effect_changes, effect_description, effect_edits, effect_name, effect_rows, follow_rows,
     row_value,
@@ -94,7 +96,58 @@ fn controls(led: LedController, record: &LedRecord, names: Option<&Names>) -> Ve
     rows
 }
 
-pub(super) fn summary(before: &Settings, after: &Settings) -> String {
+fn controller(names: Option<&Names>, led: LedController) -> String {
+    super::names::named(names, NameSlot::LedController(led), &name(led))
+}
+
+fn range(led: LedController, record: &LedRecord) -> Option<(i32, i32)> {
+    let first = i32::from(record.first_led) + 1;
+    let last = i32::from(record.first_led) + i32::from(record.led_count);
+    (record.present()
+        && Setting::Led(led, LedField::Strip).accepts(i32::from(record.strip))
+        && first <= last
+        && last <= strip_leds(led))
+    .then_some((first, last))
+}
+
+fn overlaps(
+    settings: &Settings,
+    names: Option<&Names>,
+    include: impl Fn(LedController) -> bool,
+) -> Vec<String> {
+    let ranges: Vec<_> = LedController::all()
+        .filter_map(|led| {
+            let record = settings.led(led);
+            let (first, last) = range(led, &record)?;
+            Some((led, record.strip, first, last, include(led)))
+        })
+        .collect();
+    let mut notes = Vec::new();
+    for (i, &(led, strip, first, last, changed)) in ranges.iter().enumerate() {
+        for &(other, which, start, end, touched) in &ranges[i + 1..] {
+            if strip != which || !(changed || touched) {
+                continue;
+            }
+            let low = first.max(start);
+            let high = last.min(end);
+            if low <= high {
+                let left = controller(names, led);
+                let right = controller(names, other);
+                notes.push(if low == high {
+                    trf("{0} and {1} share LED {2}.", &[&left, &right, &low])
+                } else {
+                    trf(
+                        "{0} and {1} share LEDs {2}–{3}.",
+                        &[&left, &right, &low, &high],
+                    )
+                });
+            }
+        }
+    }
+    notes
+}
+
+pub(super) fn summary(before: &Settings, after: &Settings, names: Option<&Names>) -> String {
     let mut lines = Vec::new();
     for (setting, label) in [
         (Setting::LedStripsEnabled, tr("Enable LEDs")),
@@ -140,10 +193,17 @@ pub(super) fn summary(before: &Settings, after: &Settings) -> String {
         if details.is_empty() {
             details.push(tr("Stored effect settings changed."));
         }
-        lines.push(trf("{0} · {1}", &[&name(led), &title(&b)]));
+        lines.push(trf("{0} · {1}", &[&controller(names, led), &title(&b)]));
         lines.extend(details);
     }
+    lines.extend(overlaps(after, names, |led| {
+        before.led(led) != after.led(led)
+    }));
     lines.join("\n")
+}
+
+fn duplicate_key(session: i32, from: LedController, to: LedController) -> String {
+    format!("duplicate-{session}-{}-{}", from.number(), to.number())
 }
 
 impl Editor {
@@ -153,6 +213,7 @@ impl Editor {
         before: &Settings,
         settings: &Settings,
         names: Option<&Names>,
+        editable: bool,
     ) {
         setup.light_index = self.selected as i32;
         setup.leds_on = settings.get(Setting::LedStripsEnabled) != 0;
@@ -170,8 +231,29 @@ impl Editor {
                             &[&source(names, i32::from(record.source))],
                         )),
                     ],
-                    Ok(()) => controls(led, &record, names),
+                    Ok(()) => {
+                        let mut rows = controls(led, &record, names);
+                        if editable && record.present() {
+                            if range(led, &record).is_some() {
+                                setup.led_capacity = strip_leds(led);
+                            }
+                            if setup.problem.is_empty() {
+                                let action = match free_controller(before, settings, record.strip) {
+                                    Ok(target) => button_row(
+                                        &duplicate_key(setup.session, led, target),
+                                        &trf("Duplicate to Controller {0}", &[&target.number()]),
+                                    ),
+                                    Err(reason) => note_row(&reason),
+                                };
+                                rows.insert(0, action);
+                            }
+                        }
+                        rows
+                    }
                 };
+                setup.light_overlaps = overlaps(settings, names, |other| led == other)
+                    .join("\n")
+                    .into();
                 colours.extend(
                     rows.iter()
                         .filter(|row| row.kind == 4)
@@ -181,7 +263,7 @@ impl Editor {
                 setup.fields = self.controls.clone().into();
             }
             lights.push(QuadroLight {
-                name: super::names::named(names, NameSlot::LedController(led), &name(led)).into(),
+                name: controller(names, led).into(),
                 effect: title(&record).into(),
                 first: record.first_led.into(),
                 count: if record.present() {
@@ -199,6 +281,7 @@ impl Editor {
         &mut self,
         before: &Settings,
         settings: &mut Settings,
+        session: i32,
         key: &str,
         raw: &str,
     ) -> Option<()> {
@@ -215,6 +298,15 @@ impl Editor {
             return settings.set(setting, raw.parse().ok()?).ok();
         }
         let led = LedController::new(self.selected)?;
+        if key.starts_with("duplicate-") {
+            let (target, after) = duplicate(before, settings, led).ok()?;
+            if key != duplicate_key(session, led, target) {
+                return None;
+            }
+            *settings = after;
+            self.selected = target.index();
+            return Some(());
+        }
         let original = before.led(led);
         validate(led, &original).ok()?;
         let mut record = settings.led(led);
@@ -236,6 +328,15 @@ impl Editor {
                 }
             }
             _ if !record.present() => return None,
+            "range" => {
+                let (first, count) = raw.split_once(',')?;
+                let first = first.parse::<i32>().ok()?;
+                let count = count.parse::<i32>().ok()?;
+                if first < 0 || count < 1 || first.checked_add(count)? > strip_leds(led) {
+                    return None;
+                }
+                vec![(LedField::FirstLed, first), (LedField::LedCount, count)]
+            }
             "first" => vec![(LedField::FirstLed, raw.parse::<i32>().ok()?.checked_sub(1)?)],
             "count" => vec![(LedField::LedCount, raw.parse().ok()?)],
             "source" => {

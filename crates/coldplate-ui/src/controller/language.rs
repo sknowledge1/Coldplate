@@ -116,6 +116,7 @@ impl Controller {
         self.refresh_profiles();
         self.refresh_changed_notice();
         self.show_aquaero();
+        self.show_quadro_comparison();
         self.refresh_device_names();
         self.show_flow(false);
         self.refresh_app_settings();

@@ -699,6 +699,7 @@ fn writes(command: &Command) -> bool {
             command,
             quadro::Command::Set { .. }
                 | quadro::Command::Feed { apply: true, .. }
+                | quadro::Command::SingleColour { apply: true, .. }
                 | quadro::Command::Name { .. }
                 | quadro::Command::Restore { apply: true, .. }
         ),
@@ -808,7 +809,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         | Command::Hotkey { .. } => octo,
         Command::Input { input } if input.contains('=') => octo,
         Command::Quadro { command, .. } => match command {
-            quadro::Command::Feed { .. } => return None,
+            quadro::Command::Feed { .. } | quadro::Command::SingleColour { .. } => return None,
             quadro::Command::Get { .. }
             | quadro::Command::Dump { .. }
             | quadro::Command::Restore { apply: false, .. } => quadro,

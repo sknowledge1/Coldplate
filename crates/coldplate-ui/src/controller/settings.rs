@@ -825,8 +825,8 @@ impl Controller {
         self.conversions.clear();
         for index in 0..self.catalogue.len() {
             let info = &self.catalogue[index];
-            let may_be_temperature_difference = info.id.starts_with("host/aquaero/virtual")
-                || info.id.starts_with("host/aquaero/soft");
+            let may_be_temperature_difference = super::aquaero::slot(&info.id)
+                .is_some_and(|slot| slot.starts_with("virtual") || slot.starts_with("soft"));
             if may_be_temperature_difference {
                 continue;
             }
@@ -1381,7 +1381,7 @@ impl Controller {
                 let copies = self.seen.iter().filter(|device| device.product == seen.product).count();
                 let identity = device_key(seen);
                 let aquaero = seen.product == coldplate_proto::aquaero::USB_PRODUCT_ID;
-                let status = seen.aquaero.filter(|_| aquaero);
+                let status = seen.aquaero.or(seen.aquaero_monitor).filter(|_| aquaero);
                 let family = devices::legacy(seen.product, &seen.name)
                     .filter(|_| !seen.kind.is_empty() || devices::lookup(seen.product).is_some());
                 let mut name = if aquaero {
@@ -1401,11 +1401,15 @@ impl Controller {
                 }
                 let mut prefix = String::new();
                 let mut location = String::new();
-                if let Some(source) = &source {
+                if let Some(mut source) = source {
                     if seen.product == coldplate_proto::quadro::USB_PRODUCT_ID && copies > 1 {
                         name.clone_from(&source.name);
                     }
                     prefix = format!("host/{}", source.prefix);
+                    if aquaero && self.aquaero_readings(&seen.serial, &prefix).iter()
+                        .any(|(_, info)| info.id.starts_with("host/aquaero/")) {
+                        source.folder = coldplate_engine::aquaero::folder_name();
+                    }
                     let place = |folder: &str| format!("{} › {folder}", tr("This computer"));
                     // i18n: below a device's readings; {0} and {1} are places in the list of values
                     location = trf(
@@ -1437,6 +1441,8 @@ impl Controller {
                 let usb_id = format!("0c70:{:04x}", seen.product);
                 crate::OtherDevice {
                     aquaero,
+                    aquaero_monitor: seen.aquaero_monitor.is_some(),
+                    aquaero_read_only: seen.aquaero_monitor.is_some() && seen.aquaero_read_only,
                     firmware: status.map(|s| s.firmware.to_string()).unwrap_or_default().into(),
                     hardware: status.map(|s| s.hardware.to_string()).unwrap_or_default().into(),
                     structure: status.map(|s| s.structure.to_string()).unwrap_or_default().into(),
@@ -1466,7 +1472,7 @@ impl Controller {
                     note: other_note(seen).into(),
                     prefix: prefix.into(),
                     location: location.into(),
-                    reading: seen.reading.as_str().into(),
+                    reading: seen.reading_problem().into(),
                 }
             })
             .collect();
@@ -1689,10 +1695,15 @@ impl Controller {
             .filter(|device| !device.prefix.is_empty() && device.reading.is_empty())
         {
             let mut last_group = "";
-            for info in &self.catalogue {
-                let Some(slot) = info.id.strip_prefix(device.prefix.as_str()) else {
-                    continue;
-                };
+            let readings = if device.aquaero {
+                self.aquaero_readings(&device.serial, &device.prefix)
+            } else {
+                self.catalogue
+                    .iter()
+                    .filter_map(|info| Some((info.id.strip_prefix(device.prefix.as_str())?, info)))
+                    .collect()
+            };
+            for (slot, info) in readings {
                 if device.quadro && slot.starts_with("soft") && self.reading_raw(&info.id).is_none()
                 {
                     continue;
@@ -1729,7 +1740,10 @@ impl Controller {
                         _ => {}
                     }
                 } else {
-                    let group = slot.trim_end_matches(|c: char| c.is_ascii_digit());
+                    let group = slot
+                        .split_once('/')
+                        .map_or(slot, |(group, _)| group)
+                        .trim_end_matches(|c: char| c.is_ascii_digit());
                     let heading = if device.aquaero && group != last_group {
                         last_group = group;
                         match group {
@@ -1739,6 +1753,7 @@ impl Controller {
                             "aquabus" => "aquabus".to_owned(),
                             "amplifier" => tr("Fan Amplifiers"),
                             "flow" => tr("Flow"),
+                            "pump" => tr("Aquabus Pumps"),
                             _ => String::new(),
                         }
                     } else {
@@ -3426,7 +3441,7 @@ impl Controller {
             switch_row(
                 "aquaero",
                 // i18n: a switch on the Service page; aquaero is a device's name, kept as it is
-                &tr("aquaero over USB: its own sensors and fans"),
+                &tr("aquaero over USB: sensors, fans and aquabus pumps"),
                 monitor.aquaero,
             ),
             switch_row(

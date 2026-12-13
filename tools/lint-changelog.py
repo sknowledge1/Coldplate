@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import argparse
 import re
 import sys
 from pathlib import Path
@@ -220,7 +221,17 @@ def check_item(number, item, group, problem):
 
 
 def main():
-    path = sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).resolve().parent.parent / "CHANGELOG.md")
+    parser = argparse.ArgumentParser(
+        description="Checks CHANGELOG.md against Common Changelog (common-changelog.org) and keeps it short.",
+        epilog="Prints each problem with its line number and exits with 1 if there is one.",
+    )
+    parser.add_argument(
+        "changelog",
+        nargs="?",
+        default=str(Path(__file__).resolve().parent.parent / "CHANGELOG.md"),
+        help="the file to check; this checkout's CHANGELOG.md if left out",
+    )
+    path = parser.parse_args().changelog
     problems = check(path)
     for line in problems:
         print(line)

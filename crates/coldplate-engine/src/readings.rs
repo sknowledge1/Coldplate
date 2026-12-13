@@ -7,6 +7,7 @@ use ring::digest::{SHA256, digest};
 pub struct SpeedInput {
     pub id: String,
     pub key: String,
+    pub(crate) shared: Option<String>,
     pub rpm: Option<u32>,
 }
 
@@ -14,9 +15,18 @@ impl SpeedInput {
     pub fn new(id: String, rpm: Option<u32>) -> Self {
         Self {
             key: id.clone(),
+            shared: None,
             id,
             rpm: rpm.filter(|rpm| (1..u32::from(u16::MAX)).contains(rpm)),
         }
+    }
+
+    pub fn aquaero(serial: &str, slot: &str, rpm: Option<u32>, shared: bool) -> Self {
+        let id = serial_id(serial);
+        let mut speed = Self::new(format!("host/aquaero-usb/{id}/{slot}"), rpm);
+        speed.key = format!("host/aquaero/{id}/{slot}");
+        speed.shared = shared.then(|| format!("host/aquaero/{slot}"));
+        speed
     }
 }
 
@@ -130,7 +140,7 @@ impl Source {
 
     pub fn of(product: u16, serial: &str) -> Option<Self> {
         match product {
-            aquaero::USB_PRODUCT_ID => Some(Self::aquaero()),
+            aquaero::USB_PRODUCT_ID => Some(Self::aquaero_usb(serial, "aquaero")),
             quadro::USB_PRODUCT_ID => Some(Self::quadro(serial)),
             _ => None,
         }
@@ -193,6 +203,13 @@ impl FanPart {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PumpPart {
+    Speed,
+    Voltage,
+    Current,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Slot {
     Temperature(usize),
     Software(usize),
@@ -201,6 +218,7 @@ pub enum Slot {
     Amplifier(usize),
     Flow(usize),
     Fan(usize, FanPart),
+    Pump(usize, PumpPart),
     Controller(usize),
     Supply,
     Firmware,
@@ -220,6 +238,9 @@ impl Slot {
             Self::Amplifier(index) => format!("amplifier{}", index + 1),
             Self::Flow(index) => format!("flow{}", index + 1),
             Self::Fan(index, part) => format!("fan{}/{}", index + 1, part.key()),
+            Self::Pump(index, PumpPart::Speed) => format!("pump{}/speed", index + 1),
+            Self::Pump(index, PumpPart::Voltage) => format!("pump{}/voltage", index + 1),
+            Self::Pump(index, PumpPart::Current) => format!("pump{}/current", index + 1),
             Self::Controller(index) => format!("fan{}/controller", index + 1),
         }
     }
@@ -250,6 +271,16 @@ impl Slot {
             Self::Fan(index, FanPart::Current) => trf("Fan {0} current", &[&(index + 1)]),
             // i18n: a value a controller measures, in watts; {0} is the number of its fan
             Self::Fan(index, FanPart::Power) => trf("Fan {0} power consumption", &[&(index + 1)]),
+            // i18n: {0} is the aquabus pump slot on an aquaero
+            Self::Pump(index, PumpPart::Speed) => trf("aquabus pump {0} speed", &[&(index + 1)]),
+            Self::Pump(index, PumpPart::Voltage) => {
+                // i18n: {0} is the aquabus pump slot on an aquaero
+                trf("aquabus pump {0} voltage", &[&(index + 1)])
+            }
+            Self::Pump(index, PumpPart::Current) => {
+                // i18n: {0} is the aquabus pump slot on an aquaero
+                trf("aquabus pump {0} current", &[&(index + 1)])
+            }
             Self::Controller(index) => trf("Fan {0} controller output", &[&(index + 1)]),
         }
     }
@@ -264,9 +295,10 @@ impl Slot {
             | Self::Aquabus(_)
             | Self::Amplifier(_) => Unit::Celsius,
             Self::Flow(_) => Unit::LitrePerHour,
-            Self::Fan(_, FanPart::Speed) => Unit::Rpm,
+            Self::Fan(_, FanPart::Speed) | Self::Pump(_, PumpPart::Speed) => Unit::Rpm,
             Self::Fan(_, FanPart::Output) | Self::Controller(_) => Unit::Percent,
-            Self::Fan(_, FanPart::Voltage) => Unit::Volt,
+            Self::Fan(_, FanPart::Voltage) | Self::Pump(_, PumpPart::Voltage) => Unit::Volt,
+            Self::Pump(_, PumpPart::Current) => Unit::Milliampere,
             Self::Fan(_, FanPart::Current) => Unit::Ampere,
             Self::Fan(_, FanPart::Power) => Unit::Watt,
         }

@@ -3,9 +3,33 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+usage() {
+    cat <<'EOF'
+usage: tools/dev <command> [arguments...]
+
+Runs a command in the coldplate-dev container, from the repository root.
+tools/setup-dev-container.sh makes the container.
+
+  tools/dev cargo test --workspace
+  tools/dev cargo build --release
+EOF
+}
+
 if [ "$#" -eq 0 ]; then
-    echo "usage: tools/dev <command> [arguments...]" >&2
+    usage >&2
     exit 2
+fi
+case "$1" in
+    -h | --help) usage; exit 0 ;;
+esac
+
+if ! command -v distrobox >/dev/null; then
+    if [ -e /run/.containerenv ]; then
+        echo "tools/dev: this is already a container. Run the command without tools/dev, or run this on the host." >&2
+    else
+        echo "tools/dev: distrobox is missing. Install it (https://distrobox.it), then run tools/setup-dev-container.sh." >&2
+    fi
+    exit 1
 fi
 
 exec distrobox enter coldplate-dev -- bash -c \
