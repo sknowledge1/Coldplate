@@ -1680,14 +1680,25 @@ impl Controller {
             (None, "aquastreamxt", "fan/output") => &tr("Fan output"),
             _ => key,
         };
-        let code = if family == "quadro" {
-            &device[..6]
-        } else if let Some(code) = self.pages.device_codes.get(&format!("{family}/{device}/")) {
-            code
-        } else {
+        let Some(code) = self.device_code(family, device) else {
             return Some(label.to_owned());
         };
         Some(format!("{label} · {code}"))
+    }
+
+    fn device_code<'a>(&'a self, family: &str, device: &'a str) -> Option<&'a str> {
+        if matches!(family, "quadro" | "aquaero-usb") {
+            return Some(&device[..6]);
+        }
+        self.pages
+            .device_codes
+            .get(&format!("{family}/{device}/"))
+            .map(String::as_str)
+    }
+
+    pub(super) fn reading_code<'a>(&'a self, id: &'a str) -> Option<&'a str> {
+        let (family, device, _) = device_value(id)?;
+        self.device_code(family, device)
     }
 
     fn missing_aquaero_title(&self, id: &str) -> Option<String> {
@@ -1822,15 +1833,18 @@ impl Controller {
         self.pages.requested_overview = Some(OverviewRequest::Place(place));
     }
 
-    pub(super) fn resolve_device_overview(&mut self) {
+    pub(super) fn resolve_device_overview(&mut self) -> bool {
+        let mut coded = false;
         for device in &self.seen {
             if let Some(starter) = self.starter_source(device)
                 && !matches!(starter.kind, DeviceKind::Quadro | DeviceKind::Aquaero)
             {
-                self.pages.device_codes.insert(
-                    starter.prefix,
-                    format!("{:08x}", coldplate_ipc::short_hash(&device.serial)),
-                );
+                let code = format!("{:08x}", coldplate_ipc::short_hash(&device.serial));
+                coded |= self
+                    .pages
+                    .device_codes
+                    .insert(starter.prefix, code)
+                    .is_none();
             }
         }
         if let Some(OverviewRequest::Place(place)) = self.pages.requested_overview
@@ -1841,6 +1855,7 @@ impl Controller {
                 super::settings::device_key(device),
             ));
         }
+        coded
     }
 
     pub(super) fn overview_inventory_changed(&mut self) {
