@@ -131,6 +131,7 @@ fn status(serial: Option<&str>) -> CommandResult {
         (!found.serial.is_empty()).then_some(found.serial.as_str()),
         &status,
     )?;
+    let raw_mbar = |raw: u16| format!("{} mbar", decimal(i32::from(raw), 2));
     let mbar = |raw: i16| format!("{} mbar", decimal(i32::from(raw), 1));
     let mut rows = vec![
         (
@@ -193,6 +194,22 @@ fn status(serial: Option<&str>) -> CommandResult {
         (
             tr("Volume change"),
             format!("{} ml/h", status.volume_change_millilitres_per_hour),
+        ),
+        (
+            tr("Raw pressure 1 (unverified)"),
+            raw_mbar(status.raw_pressure_centimillibar[0]),
+        ),
+        (
+            tr("Raw pressure 2 (unverified)"),
+            raw_mbar(status.raw_pressure_centimillibar[1]),
+        ),
+        (
+            tr("Average pressure (unverified)"),
+            mbar(status.pressure_average_decimillibar),
+        ),
+        (
+            tr("Air pressure correction (unverified)"),
+            mbar(status.air_correction_decimillibar),
         ),
     ]);
 
