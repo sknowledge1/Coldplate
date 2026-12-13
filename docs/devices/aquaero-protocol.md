@@ -201,7 +201,9 @@ Coldplate [never sends them](https://github.com/sknowledge1/Coldplate/issues/192
 ### Direct writes
 
 Both commands require status structure 1200, hardware 5600/6000 and
-descriptor lengths 2707 for `0x0B` and 7 for `0x06`.
+descriptor lengths 2707 for `0x0B` and 7 for `0x06`. The descriptor reader
+follows no long item, push or pop. It then gives no length, so Coldplate
+refuses to write.
 
 | Command | Restrictions |
 |---|---|

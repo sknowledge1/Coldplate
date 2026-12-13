@@ -8,9 +8,10 @@ and use its controls. Blank pages start unlocked. Device pages start locked.
 **There is no undo.** Before deleting or replacing anything, choose
 **Copy Page** and paste into a new blank page, or export the page.
 
-Use the side panel to add an element and choose its value. Set the grid
-there or override it under **Place** for one element. The grid starts at
-5 pixels. Turn off snapping for single pixels.
+Use the side panel to add an element and choose its value. Clicks in
+the panel never reach the page behind it. Set the grid there or override
+it under **Place** for one element. The grid starts at 5 pixels. Turn off
+snapping for single pixels.
 
 | Task | Mouse or keyboard |
 |---|---|
@@ -58,7 +59,9 @@ XML strips invalid characters from names, which can leave only the ID.
 
 - A `.page` file includes a `ColdplateElement` for each item. Other
   software may ignore it. Without it, choose saved charts again and
-  expect fans and drawings as simple labels and readings.
+  expect fans and drawings as simple labels and readings. A bar and a
+  chart's area then take only the first colour of the list, blue without
+  one. Axis numbers take the axis colour, not the font colour.
 - Coldplate limits numbers to supported ranges. Drawings lose levels
   beyond 32, including in older `.coldplate-page.json` files.
   Unsupported layout code, recursive templates and missing sources
