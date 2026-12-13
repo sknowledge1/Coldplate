@@ -1,3 +1,5 @@
+pub mod backup;
+
 use coldplate_proto::d5next::{FanField, SETTINGS_REPORT_LEN, Settings, Status};
 use coldplate_proto::octo::Hsv;
 use coldplate_proto::versions::FIRST_RUNNING;

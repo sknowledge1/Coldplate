@@ -467,6 +467,7 @@ export struct D5Lighting {
 }
 
 export struct D5Setup {
+    backup: BackupSetup,
     lights: D5Lighting,
     stored-lights: D5Lighting,
     lights-changed: bool,
@@ -733,6 +734,8 @@ export global App {
     in property <bool> can-read-d5;
     in property <D5Setup> d5-setup;
     callback read-d5();
+    callback close-d5-backup();
+    callback preview-d5-page(DeviceView);
     in property <bool> can-calibrate-d5;
     callback draft-d5(int);
     callback review-d5(bool);

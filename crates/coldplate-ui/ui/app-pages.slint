@@ -3,7 +3,7 @@ import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText }
 import { PropList } from "props.slint";
 import { DeviceView } from "state.slint";
 import { FarbwerkBackups, FarbwerkSettings } from "farbwerk.slint";
-import { CoolantCalibration, PumpReadingsPage, PumpSettingsPage } from "d5next.slint";
+import { CoolantCalibration, PumpBackups, PumpReadingsPage, PumpSettingsPage } from "d5next.slint";
 import { LeakReadingsPage } from "leakshield.slint";
 import { QuadroSetup } from "quadro-fans.slint";
 import { HighFlowSetup, MeterBackups } from "highflow.slint";
@@ -1215,6 +1215,10 @@ export component OtherDevicePage inherits Rectangle {
 
         if root.device.highflow && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.display || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.names) && App.service-connected: HighFlowSetup { }
 
+        if root.device.d5next && App.other-view == DeviceView.details && App.service-connected: PumpBackups {
+            serial: root.device.serial;
+        }
+
         if root.device.farbwerk && App.other-view == DeviceView.details && App.service-connected: FarbwerkBackups { }
 
         if root.device.highflow && App.other-view == DeviceView.details && App.service-connected: MeterBackups { }
@@ -1228,7 +1232,10 @@ export component OtherDevicePage inherits Rectangle {
             if root.device.farbwerk: Label {
                 text: @tr("Choose Sensors to adjust temperature offsets or RGBpx to change the lighting. For the command line, use coldplatectl farbwerk360 --serial NUMBER.");
             }
-            if !root.device.quadro && !root.device.highflow && !root.device.farbwerk: Label {
+            if root.device.d5next && App.service-connected: Label {
+                text: @tr("Restore the coolant offset under Sensors, the fan controller under Fan and the lighting under RGBpx. Pump control and alarms stay as read.");
+            }
+            if !root.device.quadro && !root.device.highflow && !root.device.farbwerk && !(root.device.d5next && App.service-connected): Label {
                 text: root.readable ? @tr("This page is read-only.") : @tr("Coldplate recognises this device. Its pages are still to be built.");
             }
 

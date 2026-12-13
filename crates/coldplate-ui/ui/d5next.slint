@@ -1,3 +1,4 @@
+import { DeviceBackups } from "device-backups.slint";
 import { App, D5Output, D5Readings, D5Setup, DeviceView, FanConfig, FanSetup } from "state.slint";
 import { Theme } from "theme.slint";
 import { Button, NumberField, Panel, Slider, Toggle, Units } from "widgets.slint";
@@ -5,6 +6,23 @@ import { Curve, FanValue } from "quadro-fans.slint";
 import { Picker } from "props.slint";
 import { PumpLighting } from "d5next-lighting.slint";
 import { Reading, Gauge, Note } from "device-readings.slint";
+
+export component PumpBackups inherits DeviceBackups {
+    in property <string> serial;
+    property <D5Setup> setup: App.d5-setup;
+    title: @tr("Settings Backup");
+    device: root.setup.firmware > 0 ? @tr("D5 NEXT {0} · Firmware {1}", root.serial, root.setup.firmware) + " " + root.setup.firmware-note : "";
+    backup: root.setup.backup;
+    available: App.can-light-d5;
+    busy: root.setup.reading;
+    message: !root.available ? @tr("Update the Coldplate service to back up this D5 NEXT.") :
+        root.setup.reading ? @tr("Reading the D5 NEXT settings…") :
+        root.setup.problem != "" ? root.setup.problem :
+        @tr("Save the last settings read from this pump. The file includes its serial number. Use it only with this pump and firmware.");
+    read-again => { App.read-d5(); }
+    close-backup => { App.close-d5-backup(); }
+    preview(view) => { App.preview-d5-page(view); }
+}
 
 component OutputPanel inherits Panel {
     in property <D5Output> channel;

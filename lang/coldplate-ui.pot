@@ -186,6 +186,10 @@ msgstr ""
 msgid "A Coldplate Service Is Still Running"
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next/backup.rs
+msgid "A D5 NEXT backup needs a serial number and running firmware."
+msgstr ""
+
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "A D5 NEXT fan setting appears twice."
 msgstr ""
@@ -1398,11 +1402,6 @@ msgstr ""
 msgid "CSV Log File"
 msgstr ""
 
-#. coldplatectl d5next --serial NUMBER is a command.
-#: crates/coldplate-ui/src/controller/settings.rs
-msgid "Calibrate the coolant temperature on Sensors. Use coldplatectl d5next --serial NUMBER with status for readings, get for settings or dump to save the reports."
-msgstr ""
-
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Calibrate…"
 msgstr ""
@@ -1823,6 +1822,10 @@ msgstr ""
 msgid "Choose Sensors to adjust temperature offsets or RGBpx to change the lighting. For the command line, use coldplatectl farbwerk360 --serial NUMBER."
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next/backup.rs
+msgid "Choose a Coldplate D5 NEXT backup with a valid settings checksum."
+msgstr ""
+
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Choose a Coldplate QUADRO settings backup with a valid checksum."
 msgstr ""
@@ -1909,6 +1912,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Choose a saved chart in the settings"
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next/backup.rs
+msgid "Choose a small D5 NEXT backup file."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
@@ -2959,6 +2966,10 @@ msgstr ""
 msgid "D reset time"
 msgstr ""
 
+#: crates/coldplate-ui/src/files.rs
+msgid "D5 NEXT settings"
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "D5 NEXT {0} · Firmware {1}"
 msgstr ""
@@ -3819,6 +3830,7 @@ msgstr ""
 
 #. the heading of the page that sets up one fan
 #. a kind of element to put on an overview page
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/d5next.slint
@@ -6904,6 +6916,10 @@ msgstr ""
 msgid "Only brightness is available until a controller is assigned to an output in the Windows software."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
+msgid "Only editable fields can change. The pump keeps its fan temperature source, timing and flags."
+msgstr ""
+
 #: crates/coldplate-ui/src/choice.rs
 msgid "Only one of them may run the service and control the device. Choose the one to keep using; the other then starts no service until it is chosen instead."
 msgstr ""
@@ -7602,6 +7618,10 @@ msgstr ""
 msgid "Preview Changes"
 msgstr ""
 
+#: crates/coldplate-ui/src/files.rs
+msgid "Preview D5 NEXT Backup"
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Preview Last Service Copy"
 msgstr ""
@@ -8007,6 +8027,7 @@ msgid "Read again after changes elsewhere. A backup contains the last settings r
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next.rs
+#: crates/coldplate-ipc/src/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "Read the D5 NEXT settings again."
@@ -8372,6 +8393,10 @@ msgstr ""
 msgid "Restore Previous"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Restore the coolant offset under Sensors, the fan controller under Fan and the lighting under RGBpx. Pump control and alarms stay as read."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/scales.rs
 msgid "Restore the service state before changing the speed scale."
 msgstr ""
@@ -8575,6 +8600,10 @@ msgstr ""
 msgid "Save Chart as Picture"
 msgstr ""
 
+#: crates/coldplate-ui/src/files.rs
+msgid "Save D5 NEXT Backup"
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/profiles-page.slint
 msgid "Save Device Settings Into This Profile"
@@ -8626,6 +8655,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Save the last settings and names read from this meter. The file includes its serial number. Use it only with this meter and firmware."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Save the last settings read from this pump. The file includes its serial number. Use it only with this pump and firmware."
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -8763,6 +8796,10 @@ msgstr ""
 msgid "Select an LED controller. Changes appear on the strip only after saving."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
+msgid "Select the same D5 NEXT and open the backup again."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/farbwerk/backup.rs
 msgid "Select the same farbwerk 360 and open the backup again."
 msgstr ""
@@ -8864,6 +8901,7 @@ msgid "Sensor {0}"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/farbwerk/backup.rs
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/ui/app.slint
@@ -8966,6 +9004,7 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/farbwerk.slint
 msgid "Settings Backup"
 msgstr ""
@@ -9028,6 +9067,7 @@ msgid_plural "Settings report 0x0b, {n} bytes:"
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/coldplate-ui/src/controller/d5next/backup.rs
 #: crates/coldplate-ui/src/controller/farbwerk/backup.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Settings saved to {0}."
@@ -10337,6 +10377,10 @@ msgstr ""
 msgid "The backup gives these fans less power than they have now:"
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next/backup.rs
+msgid "The backup is for firmware {0}. This D5 NEXT reports firmware {1}."
+msgstr ""
+
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "The backup is for firmware {0}. This QUADRO reports firmware {1}."
 msgstr ""
@@ -10347,6 +10391,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/backup.rs
 msgid "The backup is for firmware {0}. This high flow NEXT reports firmware {1}."
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next/backup.rs
+msgid "The backup uses a different fan temperature source. Check the fan settings on this pump."
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
@@ -11637,6 +11685,10 @@ msgstr ""
 msgid "This alarm setting has an unknown value. Coldplate will leave it unchanged."
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next/backup.rs
+msgid "This backup belongs to another D5 NEXT. Select that pump and try again."
+msgstr ""
+
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "This backup belongs to another QUADRO. Select that controller and try again."
 msgstr ""
@@ -12382,6 +12434,10 @@ msgstr ""
 msgid "Update and restart the Coldplate service to use these controls."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Update the Coldplate service to back up this D5 NEXT."
+msgstr ""
+
 #: crates/coldplate-ui/ui/farbwerk.slint
 msgid "Update the Coldplate service to back up this farbwerk 360."
 msgstr ""
@@ -12513,10 +12569,16 @@ msgstr ""
 msgid "Use a Coldplate JSON backup for the same device, firmware and profile. Previewing it changes nothing on the device."
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next/backup.rs
 #: crates/coldplate-ipc/src/farbwerk/backup.rs
 #: crates/coldplate-ipc/src/highflow/backup.rs
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Use a demo backup in the demo and a device backup on hardware."
+msgstr ""
+
+#. coldplatectl d5next --serial NUMBER is a command.
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Use coldplatectl d5next --serial NUMBER with status for readings, get for settings or dump to save the reports and a backup."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
