@@ -1315,7 +1315,7 @@ export component OtherDevicePage inherits Rectangle {
             }
             if root.device.hwmon && root.device.note != "": Label {
                 color: Theme.text-dim;
-                text: App.can-add-linux-meter
+                text: App.can-add-linux-page && !root.device.highflow && !root.device.farbwerk
                     ? @tr("If this is a flow meter, you can add a Linux overview in Device Details.")
                     : root.device.note;
             }
@@ -1409,19 +1409,28 @@ export component OtherDevicePage inherits Rectangle {
 
         if root.showing && root.device.quadro: QuadroSetup { }
 
-        if App.other-view == DeviceView.details && App.service-connected && App.can-add-linux-meter: Panel {
+        if App.other-view == DeviceView.details && App.service-connected
+            && (App.can-add-linux-page || root.device.highflow || root.device.farbwerk): Panel {
             title: @tr("Overview Pages");
             Label {
-                text: root.device.serial == ""
+                text: !App.monitor-boards ? @tr("To see these readings, turn on “Mainboard and other sensor chips” on the Service page.")
+                    : !App.can-add-linux-page ? @tr("An overview needs live Linux readings from this device. Check the Sensors page.")
+                    : root.device.highflow ? @tr("Chart flow and both temperatures. The page also shows water quality, conductivity and power when Linux supplies them.")
+                    : root.device.farbwerk ? @tr("Chart the four temperature inputs. Disconnected probes leave gaps.")
+                    : root.device.serial == ""
                     ? @tr("Only add this page if your device is a flow meter. Linux supplies the flow and two temperatures. The page follows the USB port, even if you replace the device.")
                     : @tr("Only add this page if your MPS is a flow meter. Linux supplies the flow and two temperatures.");
+            }
+            if (root.device.highflow || root.device.farbwerk) && root.device.serial == "" && App.can-add-linux-page: Label {
+                color: Theme.text-dim;
+                text: @tr("This device has no serial number. The page follows the USB port, even if you replace the device.");
             }
             HorizontalLayout {
                 alignment: end;
                 Button {
-                    text: @tr("Add Linux Overview Page");
-                    enabled: !App.saving-setup && App.setup-review == "";
-                    clicked => { App.add-linux-meter-page(root.device.identity, root.device.prefix); }
+                    text: root.device.highflow || root.device.farbwerk ? @tr("Add Overview Page") : @tr("Add Linux Overview Page");
+                    enabled: App.can-add-linux-page && !App.saving-setup && App.setup-review == "";
+                    clicked => { App.add-linux-page(root.device.identity, root.device.prefix); }
                 }
             }
         }

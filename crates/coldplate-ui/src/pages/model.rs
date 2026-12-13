@@ -957,19 +957,16 @@ fn history_tile(x: f32, value: &str, colour: Colour) -> Element {
 fn starter_values<'a>(
     prefix: &'a str,
     keys: &'a [&'a str],
+    right: f32,
     top: f32,
     height: f32,
     size: f32,
 ) -> impl Iterator<Item = Element> + 'a {
-    let step = match keys.len() {
-        2 => 400.0,
-        3 => 265.0,
-        _ => 200.0,
-    };
+    let step = (right / keys.len().max(1) as f32 / GRID).floor() * GRID;
     keys.iter().enumerate().map(move |(i, key)| {
         let left = 10.0 + i as f32 * step;
         let width = if i + 1 == keys.len() {
-            800.0 - left
+            right - left
         } else {
             step - 10.0
         };
@@ -978,6 +975,7 @@ fn starter_values<'a>(
             &format!("{prefix}{key}"),
             Look::Value(ValueLook {
                 size,
+                decimals: matches!(*key, "quality2" | "power1").then_some(2),
                 ..ValueLook::default()
             }),
         )
@@ -996,24 +994,32 @@ pub fn starter_pump(prefix: &str, second_chart: &str, keys: &[&str]) -> Vec<Elem
             Look::Fan { colour },
         ));
     }
-    elements.extend(starter_values(prefix, keys, 400.0, 95.0, 26.0));
+    elements.extend(starter_values(prefix, keys, 800.0, 400.0, 95.0, 26.0));
     elements
+}
+
+fn farbwerk_temperatures(prefix: &str, height: f32) -> impl Iterator<Item = Element> {
+    [SERIES[0], SERIES[1], SERIES[4], SERIES[5]]
+        .into_iter()
+        .enumerate()
+        .map(move |(i, colour)| {
+            let x = 10.0 + (i % 2) as f32 * 310.0;
+            Element {
+                y: 10.0 + (i / 2) as f32 * (height + 10.0),
+                w: 300.0,
+                h: height,
+                ..history_tile(x, &format!("{prefix}temp{}", i + 1), colour)
+            }
+        })
+}
+
+pub fn starter_farbwerk360(prefix: &str) -> Vec<Element> {
+    farbwerk_temperatures(prefix, 185.0).collect()
 }
 
 pub fn starter_farbwerk_usb(prefix: &str) -> Vec<Element> {
     let mut tiles = Vec::with_capacity(17);
-    for (i, colour) in [SERIES[0], SERIES[1], SERIES[4], SERIES[5]]
-        .into_iter()
-        .enumerate()
-    {
-        let x = 10.0 + (i % 2) as f32 * 310.0;
-        tiles.push(Element {
-            y: 10.0 + (i / 2) as f32 * 115.0,
-            w: 300.0,
-            h: 105.0,
-            ..history_tile(x, &format!("{prefix}temp{}", i + 1), colour)
-        });
-    }
+    tiles.extend(farbwerk_temperatures(prefix, 105.0));
     for output in 1..=4 {
         let y = 240.0 + (output - 1) as f32 * 76.0;
         for (i, channel) in ["red", "green", "blue"].into_iter().enumerate() {
@@ -1040,7 +1046,7 @@ pub fn starter_farbwerk_usb(prefix: &str) -> Vec<Element> {
 }
 
 pub fn starter_flow_meter(prefix: &str, linux: bool) -> Vec<Element> {
-    let [flow, external, internal] = if linux {
+    let [flow, left_temp, right_temp] = if linux {
         ["flow1", "temp1", "temp2"]
     } else {
         ["flow", "external", "internal"]
@@ -1053,12 +1059,12 @@ pub fn starter_flow_meter(prefix: &str, linux: bool) -> Vec<Element> {
         Element {
             y: 205.0,
             w: 300.0,
-            ..history_tile(10.0, &format!("{prefix}{external}"), SERIES[5])
+            ..history_tile(10.0, &format!("{prefix}{left_temp}"), SERIES[5])
         },
         Element {
             y: 205.0,
             w: 300.0,
-            ..history_tile(320.0, &format!("{prefix}{internal}"), SERIES[1])
+            ..history_tile(320.0, &format!("{prefix}{right_temp}"), SERIES[1])
         },
     ];
     if !linux {
@@ -1071,6 +1077,12 @@ pub fn starter_flow_meter(prefix: &str, linux: bool) -> Vec<Element> {
             }),
         ));
     }
+    elements
+}
+
+pub fn starter_high_flow_next(prefix: &str, keys: &[&str]) -> Vec<Element> {
+    let mut elements = starter_flow_meter(prefix, true);
+    elements.extend(starter_values(prefix, keys, 620.0, 400.0, 85.0, 24.0));
     elements
 }
 
@@ -1114,6 +1126,7 @@ pub fn starter_leakshield(prefix: &str) -> Vec<Element> {
         elements.extend(starter_values(
             prefix,
             keys,
+            800.0,
             205.0 + row as f32 * 95.0,
             85.0,
             24.0,
