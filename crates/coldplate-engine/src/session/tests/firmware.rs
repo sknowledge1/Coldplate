@@ -90,3 +90,50 @@ fn a_device_whose_query_shows_no_running_firmware_is_not_touched() {
         assert!(port.sent.is_empty() && port.overrides.is_empty());
     }
 }
+
+#[test]
+fn after_one_odd_status_report_no_request_reaches_the_device() {
+    let mut f = fixture();
+    let mut profiles = GlobalProfiles::default();
+    profiles.profiles[1].actions = vec![device_profile(3)];
+    handle(&mut f, Request::SetGlobalProfiles { profiles });
+    f.session.config.play.hotkeys.push(Hotkey {
+        id: "test".into(),
+        name: "Test".into(),
+        keys: String::new(),
+        actions: vec![device_profile(2)],
+    });
+    let never = graph_of(vec![Block::new(2, Kind::Constant { value: 0.0 }, 0.0, 0.0)]);
+    let switching = OutputAction {
+        action: Action::SwitchProfile { profile: 2 },
+        ..shutting_down("Switch", never)
+    };
+    handle(
+        &mut f,
+        Request::SetActions {
+            actions: vec![switching],
+        },
+    );
+    sample_report(&mut f, 1, &before_restart());
+    f.port.log.clear();
+    sample_report(&mut f, 2, &with_firmware(1));
+    for request in [
+        Request::SetSoftwareSensor {
+            sensor: 1,
+            source: Some("hwmon/cpu/temp1".into()),
+        },
+        Request::RunAction { index: 0 },
+        Request::SwitchGlobalProfile {
+            profile: 2,
+            again: false,
+        },
+        Request::PressHotkey {
+            hotkey: "test".into(),
+        },
+        set("fan8.power", 600),
+    ] {
+        handle(&mut f, request);
+    }
+    assert!(f.port.log.is_empty(), "{:?}", f.port.log);
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 1);
+}
