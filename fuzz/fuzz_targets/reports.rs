@@ -224,10 +224,13 @@ fn aquaero(body: &[u8]) {
         let _ = status.writable_model();
     }
     let _ = aquaero::Readings::from_report(&with_id(body, aquaero::STATUS_REPORT_ID));
+    let mut temperatures = None;
     for len in aquaero::READINGS_STATUS_LENS {
         let mut status = framed(body, aquaero::STATUS_REPORT_ID, len);
         status[5..7].copy_from_slice(&aquaero::STRUCTURE_VERSION.to_be_bytes());
-        let _ = aquaero::Readings::from_report(&status);
+        temperatures = aquaero::Readings::from_report(&status)
+            .ok()
+            .map(|r| r.temperatures);
     }
     let mut report = framed(
         body,
@@ -258,7 +261,9 @@ fn aquaero(body: &[u8]) {
             structure: aquaero::STRUCTURE_VERSION,
         };
         if let Ok(mut snapshot) = coldplate_ipc::aquaero::Snapshot::read(status, &settings) {
-            use coldplate_ipc::aquaero::{ModeChange, ModeEdit, PresetChange, PresetEdit};
+            use coldplate_ipc::aquaero::{
+                ModeChange, ModeEdit, PresetChange, PresetEdit, TargetChange, TargetEdit,
+            };
 
             snapshot.writable = true;
             let change = PresetChange {
@@ -275,6 +280,23 @@ fn aquaero(body: &[u8]) {
                 aquaero::Model::Aquaero6,
                 usize::from(change.output).wrapping_sub(1),
                 change.preset,
+                change.hundredths,
+            );
+            snapshot.temperatures = temperatures;
+            let change = TargetChange {
+                output: report[3],
+                pid: u16::from_be_bytes([report[4], report[5]]),
+                hundredths: i16::from_be_bytes([report[6], report[7]]),
+            };
+            let _ = snapshot.check_target(TargetEdit {
+                review: 1,
+                change,
+                fan_only: true,
+            });
+            let _ = settings.with_fan_target(
+                aquaero::Model::Aquaero6,
+                usize::from(change.output).wrapping_sub(1),
+                change.pid,
                 change.hundredths,
             );
             let _ = snapshot.check_mode(ModeEdit {

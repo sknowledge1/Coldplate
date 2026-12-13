@@ -3631,7 +3631,8 @@ impl Session {
             Request::SetLeakshieldFeed { .. } => Outcome::failed(tr("No LEAKSHIELD is available.")),
             Request::ReadAquaeroSettings { .. }
             | Request::SetAquaeroMode { .. }
-            | Request::SetAquaeroPreset { .. } => Outcome::failed(tr("No aquaero is available.")),
+            | Request::SetAquaeroPreset { .. }
+            | Request::SetAquaeroTarget { .. } => Outcome::failed(tr("No aquaero is available.")),
             Request::ReadD5NextSettings { .. }
             | Request::CalibrateD5Next { .. }
             | Request::SetD5NextLighting { .. }

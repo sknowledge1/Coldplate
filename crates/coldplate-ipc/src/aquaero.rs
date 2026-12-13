@@ -1,6 +1,6 @@
 use coldplate_proto::aquaero::{
     Controller, Controls, Model, OUTPUT_COUNT, OutputMode, STRUCTURE_VERSION, Settings,
-    SettingsError, TemperatureSource,
+    SettingsError, TARGET_MAX, TARGET_MIN, TemperatureSource,
 };
 use coldplate_proto::versions::FIRST_RUNNING;
 use serde::{Deserialize, Serialize};
@@ -22,6 +22,10 @@ pub struct Snapshot {
     pub previous_preset: Option<PresetChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_target: Option<TargetChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub temperatures: Option<[Option<i16>; 8]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,11 +59,26 @@ pub struct PresetEdit {
     pub fan_only: bool,
 }
 
-pub fn parse_preset(input: &str) -> Result<u16, String> {
-    let invalid = || tr("Enter a power from 0.01 to 100 % with at most two decimal places.");
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct TargetChange {
+    pub output: u8,
+    pub pid: u16,
+    pub hundredths: i16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct TargetEdit {
+    pub review: u32,
+    pub change: TargetChange,
+    pub fan_only: bool,
+}
+
+fn hundredths(input: &str) -> Option<u16> {
     let input = input.trim();
     let (whole, fraction) = match input.split_once(['.', ',']) {
-        Some((_, "")) => return Err(invalid()),
+        Some((_, "")) => return None,
         Some(parts) => parts,
         None => (input, ""),
     };
@@ -70,14 +89,37 @@ pub fn parse_preset(input: &str) -> Result<u16, String> {
             .chain(fraction.bytes())
             .all(|b| b.is_ascii_digit())
     {
-        return Err(invalid());
+        return None;
     }
-    let value = format!("{whole}{fraction:0<2}")
-        .parse::<u16>()
-        .map_err(|_| invalid())?;
-    (1..=10_000)
-        .contains(&value)
-        .then_some(value)
+    format!("{whole}{fraction:0<2}").parse().ok()
+}
+
+pub fn parse_preset(input: &str) -> Result<u16, String> {
+    hundredths(input)
+        .filter(|v| (1..=10_000).contains(v))
+        .ok_or_else(|| tr("Enter a power from 0.01 to 100 % with at most two decimal places."))
+}
+
+pub fn parse_target(input: &str, fahrenheit: bool) -> Result<i16, String> {
+    let invalid = || {
+        if fahrenheit {
+            tr("Enter a target from 33.8 to 176 °F with at most two decimal places.")
+        } else {
+            tr("Enter a target from 1 to 80 °C with at most two decimal places.")
+        }
+    };
+    let value = i32::from(hundredths(input).ok_or_else(invalid)?);
+    let celsius = if fahrenheit {
+        if !(3380..=17600).contains(&value) {
+            return Err(invalid());
+        }
+        ((value - 3200) * 5 + 4) / 9
+    } else {
+        value
+    };
+    i16::try_from(celsius)
+        .ok()
+        .filter(|c| (TARGET_MIN..=TARGET_MAX).contains(c))
         .ok_or_else(invalid)
 }
 
@@ -271,45 +313,49 @@ impl Snapshot {
             previous: None,
             previous_preset: None,
             revision: None,
+            previous_target: None,
+            temperatures: None,
         })
     }
 
-    pub fn preset_output(&self, preset: u16) -> Result<u8, String> {
+    fn single_fan(&self, expected: Control) -> Result<u8, String> {
         check_status(self.status)?;
         if !self.writable {
             return Err(tr("Coldplate can only read these aquaero settings."));
         }
-        let assignments = || SettingsError::UnknownAssignment.to_string();
-        let bank = self.controllers.as_ref().ok_or_else(assignments)?;
-        let bus = bank.aquabus.as_ref().ok_or_else(assignments)?;
-        let Some(&value) = usize::from(preset)
-            .checked_sub(1)
-            .and_then(|i| bank.presets.get(i))
-        else {
-            return Err(tr("Choose an aquaero preset from 1 to 32."));
-        };
+        let bus = self
+            .controllers
+            .as_ref()
+            .and_then(|bank| bank.aquabus)
+            .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
         let mut selected = None;
         for (index, control) in self
             .outputs
             .iter()
             .map(|o| o.control)
-            .chain(*bus)
+            .chain(bus)
             .enumerate()
         {
-            match control {
-                Control::Unknown(_) => return Err(assignments()),
-                Control::Preset { number, hundredths } if number == preset => {
-                    if index >= OUTPUT_COUNT || selected.is_some() || value != hundredths {
-                        return Err(SettingsError::PresetAssignment.to_string());
-                    }
-                    selected = Some(index);
+            let conflict = match (expected, control) {
+                (_, Control::Unknown(_)) => {
+                    return Err(SettingsError::UnknownAssignment.to_string());
                 }
-                _ => {}
+                (Control::Pid { number: a, .. }, Control::Pid { number: b, .. }) if a == b => {
+                    SettingsError::TargetAssignment
+                }
+                (Control::Preset { number: a, .. }, Control::Preset { number: b, .. })
+                    if a == b =>
+                {
+                    SettingsError::PresetAssignment
+                }
+                _ => continue,
+            };
+            if index >= OUTPUT_COUNT || selected.is_some() || control != expected {
+                return Err(conflict.to_string());
             }
+            selected = Some(index);
         }
-        let Some(index) = selected else {
-            return Err(tr("No fan assigned"));
-        };
+        let index = selected.ok_or_else(|| tr("No fan assigned"))?;
         let fan = self.outputs[index];
         if fan.mode == Mode::Speed
             || self.outputs.iter().enumerate().any(|(i, o)| match o.mode {
@@ -325,10 +371,113 @@ impl Snapshot {
         if fan.min_power >= fan.max_power || fan.max_power > 10_000 {
             return Err(SettingsError::PresetLimits.to_string());
         }
+        Ok((index + 1) as u8)
+    }
+
+    pub fn preset_output(&self, preset: u16) -> Result<u8, String> {
+        let bank = self
+            .controllers
+            .as_ref()
+            .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
+        let Some(&value) = usize::from(preset)
+            .checked_sub(1)
+            .and_then(|i| bank.presets.get(i))
+        else {
+            return Err(tr("Choose an aquaero preset from 1 to 32."));
+        };
+        let output = self.single_fan(Control::Preset {
+            number: preset,
+            hundredths: value,
+        })?;
         if !(1..=10_000).contains(&value) {
             return Err(SettingsError::PresetValue.to_string());
         }
-        Ok((index + 1) as u8)
+        Ok(output)
+    }
+
+    pub fn target_output(&self, pid: u16) -> Result<u8, String> {
+        let bank = self
+            .controllers
+            .as_ref()
+            .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
+        let Some(&Target { source, target }) = usize::from(pid)
+            .checked_sub(1)
+            .and_then(|i| bank.targets.get(i))
+        else {
+            return Err(tr("Choose an aquaero PID controller from 1 to 8."));
+        };
+        let output = self.single_fan(Control::Pid {
+            number: pid,
+            source,
+            target,
+        })?;
+        if !target.is_some_and(|v| (TARGET_MIN..=TARGET_MAX).contains(&v)) {
+            return Err(SettingsError::TargetValue.to_string());
+        }
+        if !matches!(
+            TemperatureSource::from_raw(source),
+            Some(TemperatureSource::Input(_))
+        ) {
+            return Err(SettingsError::TargetSource.to_string());
+        }
+        if !self
+            .temperatures
+            .as_ref()
+            .and_then(|t| t.get(usize::from(source)))
+            .copied()
+            .flatten()
+            .is_some_and(|v| v != i16::MAX)
+        {
+            return Err(SettingsError::TargetMissing.to_string());
+        }
+        Ok(output)
+    }
+
+    pub fn check_target(&self, edit: TargetEdit) -> Result<(), String> {
+        if !edit.fan_only {
+            return Err(tr(
+                "Confirm that this PID controller drives only this fan and the target is safe for it.",
+            ));
+        }
+        self.check_target_change(edit.change)
+    }
+
+    pub fn check_target_change(&self, change: TargetChange) -> Result<(), String> {
+        let output = self.target_output(change.pid)?;
+        if change.output != output {
+            return Err(SettingsError::TargetAssignment.to_string());
+        }
+        if !(TARGET_MIN..=TARGET_MAX).contains(&change.hundredths) {
+            return Err(SettingsError::TargetValue.to_string());
+        }
+        if matches!(self.outputs[usize::from(output - 1)].control, Control::Pid { target, .. } if target == Some(change.hundredths))
+        {
+            return Err(SettingsError::TargetUnchanged.to_string());
+        }
+        Ok(())
+    }
+
+    pub fn apply_target(&mut self, edit: TargetEdit) -> Result<TargetChange, String> {
+        self.check_target(edit)?;
+        let change = edit.change;
+        let bank = self
+            .controllers
+            .as_mut()
+            .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
+        let pid = &mut bank.targets[usize::from(change.pid - 1)];
+        let old = pid
+            .target
+            .ok_or_else(|| SettingsError::TargetValue.to_string())?;
+        pid.target = Some(change.hundredths);
+        self.outputs[usize::from(change.output - 1)].control = Control::Pid {
+            number: change.pid,
+            source: pid.source,
+            target: pid.target,
+        };
+        Ok(TargetChange {
+            hundredths: old,
+            ..change
+        })
     }
 
     pub fn check_preset(&self, edit: PresetEdit) -> Result<(), String> {
@@ -424,6 +573,117 @@ pub fn software_state_name(state: u8) -> String {
 mod tests {
     use super::*;
     use coldplate_proto::aquaero::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+
+    #[test]
+    fn target_changes_bind_the_sensor_pid_and_fan_and_preserve_the_undo_temperature() {
+        let mut report = [0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[1..3].copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
+        for index in 0..12 {
+            let start = 0x21C + index * 20;
+            report[start..start + 2].fill(0xff);
+        }
+        report[0x21c..0x21e].copy_from_slice(&0x0040u16.to_be_bytes());
+        report[0x212..0x214].copy_from_slice(&10_000u16.to_be_bytes());
+        report[0x59c..0x5a0].copy_from_slice(&[0, 7, 0x0d, 0xac]);
+        report[0x5bc..0x5c0].copy_from_slice(&[0, 7, 0x0d, 0xac]);
+        let settings = Settings::from_report(&report).unwrap();
+        let mut snapshot = Snapshot::read(
+            AquaeroStatus {
+                structure: STRUCTURE_VERSION,
+                firmware: 2104,
+                hardware: 5600,
+            },
+            &settings,
+        )
+        .unwrap();
+        let change = TargetChange {
+            output: 1,
+            pid: 1,
+            hundredths: parse_target("90.5", true).unwrap(),
+        };
+        assert_eq!(change.hundredths, 3250);
+        let edit = TargetEdit {
+            review: 1,
+            change,
+            fan_only: true,
+        };
+        snapshot.writable = true;
+        assert!(snapshot.check_target(edit).is_err());
+        snapshot.temperatures = Some([Some(3000); 8]);
+        snapshot.temperatures.as_mut().unwrap()[7] = None;
+        assert!(snapshot.check_target(edit).is_err());
+        snapshot.temperatures.as_mut().unwrap()[7] = Some(3100);
+        assert!(
+            snapshot
+                .check_target(TargetEdit {
+                    fan_only: false,
+                    ..edit
+                })
+                .is_err()
+        );
+        for (output, pid, hundredths) in [
+            (0, 1, 3250),
+            (2, 1, 3250),
+            (1, 0, 3250),
+            (1, 3, 3250),
+            (1, 9, 3250),
+            (1, 1, 3500),
+            (1, 1, 99),
+            (1, 1, 8001),
+        ] {
+            assert!(
+                snapshot
+                    .check_target_change(TargetChange {
+                        output,
+                        pid,
+                        hundredths
+                    })
+                    .is_err()
+            );
+        }
+        let before = snapshot.clone();
+        let undo = snapshot.apply_target(edit).unwrap();
+        let after = settings
+            .with_fan_target(Model::Aquaero5, 0, 1, change.hundredths)
+            .unwrap();
+        let expected = Snapshot::read(snapshot.status, &after).unwrap();
+        assert_eq!(snapshot.outputs, expected.outputs);
+        assert_eq!(snapshot.controllers, expected.controllers);
+        assert_eq!(undo.hundredths, 3500);
+        snapshot
+            .apply_target(TargetEdit {
+                change: undo,
+                ..edit
+            })
+            .unwrap();
+        assert_eq!(snapshot, before);
+        let bank = snapshot.controllers.as_mut().unwrap();
+        bank.aquabus.as_mut().unwrap()[7] = snapshot.outputs[0].control;
+        assert!(snapshot.check_target(edit).is_err());
+        for (text, unit, raw) in [
+            ("1", false, 100),
+            ("33.8", true, 100),
+            ("176.00", true, 8000),
+            ("80,00", false, 8000),
+            ("90.51", true, 3251),
+            ("35,01", false, 3501),
+        ] {
+            assert_eq!(parse_target(text, unit), Ok(raw));
+        }
+        for (text, unit) in [
+            ("0.99", false),
+            ("80.01", false),
+            ("33.79", true),
+            ("176.01", true),
+            ("25.001", false),
+            ("-1", false),
+            ("NaN", false),
+            ("1000", true),
+        ] {
+            assert!(parse_target(text, unit).is_err());
+        }
+    }
 
     #[test]
     fn a_preset_write_needs_the_exact_fan_value_and_confirmation() {

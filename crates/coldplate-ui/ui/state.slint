@@ -586,6 +586,10 @@ export struct AquaeroSetup {
     review-title: string,
     writing: bool,
     change-result: string,
+    target-choices: [string],
+    target-numbers: [int],
+    review-source: string,
+    undo-target: int,
     preset-choices: [string],
     preset-numbers: [int],
     review-preset: int,
@@ -782,9 +786,10 @@ export global App {
     in-out property <int> aquaero-group;
     callback read-aquaero();
     in property <bool> can-edit-aquaero;
+    in property <bool> can-edit-aquaero-target;
     in property <bool> can-edit-aquaero-preset;
     callback review-aquaero(output: int);
-    callback review-aquaero-preset(preset: int, value: string);
+    callback review-aquaero-controller(number: int, value: string);
     callback apply-aquaero(fan-only: bool);
     in property <bool> can-read-d5;
     in property <D5Setup> d5-setup;
