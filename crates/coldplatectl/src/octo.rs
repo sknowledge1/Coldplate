@@ -820,8 +820,9 @@ mod tests {
 
     use super::*;
     use crate::OutputClosed;
+    use crate::pumps::tests::{blank_names, pumps_from};
     use crate::reports::STATUS_FILE;
-    use crate::tests::{DUMP_SERIAL, blank_names, pumps_from};
+    use crate::reports::tests::DUMP_SERIAL;
 
     #[test]
     fn an_octo_file_with_unknown_bytes_is_its_own_dump_only_beside_its_status() {

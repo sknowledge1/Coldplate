@@ -381,7 +381,7 @@ mod tests {
     use coldplate_proto::octo::{FanMode, NameSlot, override_packet};
 
     use super::*;
-    use crate::tests::{blank_names, blank_settings, pumps_from};
+    use crate::pumps::tests::{blank_names, blank_settings, pumps_from};
     use crate::{Cli, Command, Parser};
 
     struct StandIn {

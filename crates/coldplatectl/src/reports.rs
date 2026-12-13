@@ -134,13 +134,14 @@ pub(crate) fn save_file(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::env;
 
     use coldplate_proto::{highflow, quadro};
 
     use super::*;
-    use crate::tests::DUMP_SERIAL;
+
+    pub(crate) const DUMP_SERIAL: std::ops::Range<usize> = 0x03..0x07;
 
     #[test]
     fn unknown_bytes_from_a_file_that_is_not_the_devices_own_dump_need_a_flag() {

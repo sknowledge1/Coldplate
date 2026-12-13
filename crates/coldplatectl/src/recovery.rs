@@ -6,7 +6,20 @@ use coldplate_ipc::folders::{self, Folders};
 use coldplate_ipc::{Event, Request};
 
 use crate::through::service;
-use crate::{APP_ID, AlarmChoice, CommandResult, STATUS_TIMEOUT, StateChoice, print};
+use crate::{APP_ID, CommandResult, STATUS_TIMEOUT, print};
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub(crate) enum AlarmChoice {
+    SwitchOn,
+    LeaveOff,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub(crate) enum StateChoice {
+    Retry,
+    Reset,
+    AcceptAlarms,
+}
 
 pub(crate) fn state_recovery(choice: Option<StateChoice>, confirm: bool) -> CommandResult {
     use coldplate_ipc::state::Recovery;

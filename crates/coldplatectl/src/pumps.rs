@@ -138,7 +138,7 @@ impl Pumps {
         Ok(Some(pumps))
     }
 
-    pub(crate) fn add(&mut self, text: &str) -> Result<(), toml::de::Error> {
+    fn add(&mut self, text: &str) -> Result<(), toml::de::Error> {
         let file: EngineFile = toml::from_str(text)?;
         let mut serials = BTreeMap::new();
         for (serial, marks) in file.pump_outputs {
@@ -262,14 +262,36 @@ impl Pumps {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::octo::{
         FanMode, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
     };
 
     use super::*;
-    use crate::tests::{blank_names, blank_settings, pumps_from};
+
+    pub(crate) fn pumps_from(files: &[&str]) -> Pumps {
+        let mut pumps = Pumps::default();
+        for file in files {
+            pumps.add(file).unwrap();
+        }
+        pumps
+    }
+
+    pub(crate) fn blank_names() -> Names {
+        let mut names = vec![0u8; NAMES_REPORT_LEN];
+        names[0] = NAMES_REPORT_ID;
+        seal_report(&mut names);
+        Names::from_report(&names).unwrap()
+    }
+
+    pub(crate) fn blank_settings() -> Settings {
+        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[2] = 2;
+        seal_report(&mut report);
+        Settings::from_report(&report).unwrap()
+    }
 
     #[test]
     fn a_fan_marked_as_a_pump_and_the_fan_it_follows_are_left_alone_without_force() {

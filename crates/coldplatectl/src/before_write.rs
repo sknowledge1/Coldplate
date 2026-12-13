@@ -18,7 +18,7 @@ fn connected(products: &[u16]) -> bool {
     })
 }
 
-pub(crate) fn aquaero_present() -> bool {
+fn aquaero_present() -> bool {
     connected(&[AQUAERO])
 }
 

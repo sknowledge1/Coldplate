@@ -51,7 +51,7 @@ use crate::octo::{
 use crate::probe::{blank_status_serial, probe, serial_is_blanked};
 use crate::programs::{DriverPwm, before_write_notice};
 use crate::pumps::{Pumps, engine_files};
-use crate::recovery::{alarm_recovery, state_recovery};
+use crate::recovery::{AlarmChoice, StateChoice, alarm_recovery, state_recovery};
 use crate::reports::{
     STATUS_FILE, dump_warning, hex_lines, own_dump, preview_restore, refuse_foreign_bytes,
     save_file, serial_bytes, unknown_bytes, without_serial,
@@ -72,19 +72,6 @@ const APP_ID: &str = "io.github.sknowledge1.Coldplate";
 struct Cli {
     #[command(subcommand)]
     command: Command,
-}
-
-#[derive(Clone, Copy, clap::ValueEnum)]
-enum AlarmChoice {
-    SwitchOn,
-    LeaveOff,
-}
-
-#[derive(Clone, Copy, clap::ValueEnum)]
-enum StateChoice {
-    Retry,
-    Reset,
-    AcceptAlarms,
 }
 
 #[derive(Subcommand)]
@@ -923,37 +910,7 @@ struct Lifted {
 
 #[cfg(test)]
 mod tests {
-    use coldplate_proto::checksum::seal_report;
-    use coldplate_proto::octo::{
-        NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Settings,
-    };
-
     use super::*;
-
-    pub(super) const DUMP_SERIAL: std::ops::Range<usize> = 0x03..0x07;
-
-    pub(super) fn pumps_from(files: &[&str]) -> Pumps {
-        let mut pumps = Pumps::default();
-        for file in files {
-            pumps.add(file).unwrap();
-        }
-        pumps
-    }
-
-    pub(super) fn blank_names() -> Names {
-        let mut names = vec![0u8; NAMES_REPORT_LEN];
-        names[0] = NAMES_REPORT_ID;
-        seal_report(&mut names);
-        Names::from_report(&names).unwrap()
-    }
-
-    pub(super) fn blank_settings() -> Settings {
-        let mut report = vec![0u8; SETTINGS_REPORT_LEN];
-        report[0] = SETTINGS_REPORT_ID;
-        report[2] = 2;
-        seal_report(&mut report);
-        Settings::from_report(&report).unwrap()
-    }
 
     #[test]
     fn preset_assignment_power_and_target_writes_require_fan_confirmation_through_the_service() {
