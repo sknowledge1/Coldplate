@@ -1528,7 +1528,10 @@ impl Controller {
                 ) || (matches!(view, crate::DeviceView::Rgbpx | crate::DeviceView::Names)
                     && device.highflow)
                 {
-                    if device.highflow && device.expanded {
+                    if device.expanded
+                        && (device.highflow
+                            || (device.quadro && view == crate::DeviceView::Aquabus))
+                    {
                         view
                     } else {
                         crate::DeviceView::Details

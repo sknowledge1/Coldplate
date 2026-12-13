@@ -2211,9 +2211,15 @@ impl Device {
                 message: tr("No QUADRO is available."),
             }];
         }
+        let monitoring_quadro = self.session.monitor().quadro;
         let outcome = self
             .session
             .handle(request, Some(&mut self.hardware), Instant::now());
+        if monitoring_quadro && !self.session.monitor().quadro {
+            for device in &mut self.quadros {
+                device.restart();
+            }
+        }
         let mut events = outcome.broadcast;
         events.extend(outcome.reply);
         events

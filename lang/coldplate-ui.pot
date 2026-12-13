@@ -664,6 +664,10 @@ msgstr ""
 msgid "Address of this computer"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Address read back. Save sent. Check the cooling controls and live outputs."
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Address read back. Save sent. Check the readings on each connected controller."
 msgstr ""
@@ -1105,11 +1109,16 @@ msgid "Aquabus"
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Aquabus Address"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow.rs
 msgid "Aquabus address"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "Aquabus address: {0} → {1}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -1852,6 +1861,10 @@ msgstr ""
 msgid "Change pages automatically"
 msgstr ""
 
+#: crates/coldplatectl/src/quadro.rs
+msgid "Change the QUADRO aquabus address separately from other settings."
+msgstr ""
+
 #: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Change the colour"
 msgstr ""
@@ -1887,6 +1900,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Changing a reading can trigger an alarm or change a fan or pump speed. Check every controller and rule that uses it."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Changing the address can interrupt cooling control by an aquaero. Check the wiring, bus addresses and dependent controls before saving."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -1990,6 +2007,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk-usb.slint
 msgid "Check that each input is set to temperature. Coldplate cannot detect voltage or resistance mode."
+msgstr ""
+
+#: crates/coldplatectl/src/quadro.rs
+msgid "Check that the address is free on this bus. Changing it can interrupt cooling control by an aquaero. Check the readings and outputs afterwards."
 msgstr ""
 
 #: crates/coldplatectl/src/highflow.rs
@@ -3364,6 +3385,7 @@ msgid "Current Value"
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Current address: {}"
 msgstr ""
 
@@ -3927,6 +3949,10 @@ msgstr ""
 #. all the test e-mail of an account says
 #: crates/coldplate-engine/src/session.rs
 msgid "E-mail test."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Each QUADRO on the same bus needs a different address."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
@@ -5643,6 +5669,10 @@ msgstr ""
 msgid "I have checked the bus addresses and all controllers that use this meter"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "I have checked the bus addresses and all cooling controls that depend on this QUADRO"
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "I have disconnected the meter’s signal cable"
 msgstr ""
@@ -7204,6 +7234,7 @@ msgid "New Password"
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "New address"
 msgstr ""
 
@@ -9745,6 +9776,10 @@ msgstr ""
 msgid "Restore the coolant offset under Sensors, the fan controller under Fan and the lighting under RGBpx. Pump control and alarms stay as read."
 msgstr ""
 
+#: crates/coldplatectl/src/quadro.rs
+msgid "Restore the other settings without --file-address. Then change aquabus.address separately."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/scales.rs
 msgid "Restore the service state before changing the speed scale."
 msgstr ""
@@ -9812,6 +9847,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Review the Alarm"
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "Review the QUADRO aquabus address separately from other settings."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow.rs
@@ -11802,6 +11841,10 @@ msgstr ""
 msgid "The PID controller must use a local temperature input from 1 to 8."
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "The QUADRO aquabus address changed. Read the settings again."
+msgstr ""
+
 #: crates/coldplate-engine/src/quadro.rs
 msgid "The QUADRO disconnected."
 msgstr ""
@@ -11828,6 +11871,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/feeds.rs
 msgid "The QUADRO software sensors changed. Review them again."
+msgstr ""
+
+#: crates/coldplatectl/src/quadro.rs
+msgid "The QUADRO, its profile or its settings changed. Read the device again."
 msgstr ""
 
 #: crates/coldplate-engine/src/quadro/write.rs
@@ -11860,6 +11907,10 @@ msgstr ""
 msgid "The active profile does not match this QUADRO backup. Check the active profile and read the settings again."
 msgstr ""
 
+#: crates/coldplatectl/src/quadro.rs
+msgid "The address change is unconfirmed. Read the QUADRO again and check cooling before retrying."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/alarms.rs
 msgid "The alarm has changed. Check the current settings."
 msgstr ""
@@ -11874,9 +11925,9 @@ msgstr ""
 msgid "The alarm was not switched off, as the note to switch it back on cannot be kept: {0}"
 msgstr ""
 
-#. coldplatectl quadro restore, before the list of changes; aquabus is the name of a connection between devices; {0} is the device's address, {1} the file's. --file-address stays as it is
+#. coldplatectl quadro restore, before the list of changes; aquabus is the name of a connection between devices; {0} is the device's address, {1} the file's
 #: crates/coldplatectl/src/quadro.rs
-msgid "The aquabus address stays {0}; the file holds {1}. To write the file's, add --file-address."
+msgid "The aquabus address stays {0}. The file holds {1}."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -12036,6 +12087,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "The cosine of A; A is an angle in radians."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "The current and new QUADRO aquabus addresses must both be 28 or 29."
 msgstr ""
 
 #: crates/coldplatectl/src/highflow.rs
@@ -14120,6 +14175,10 @@ msgstr ""
 msgid "USB Readings"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "USB cannot tell which devices share the bus, which addresses are free, which aquaero slot matches this QUADRO or who controls its outputs."
+msgstr ""
+
 #: crates/coldplate-engine/src/server.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "USB device"
@@ -14243,6 +14302,7 @@ msgid "Unknown D5 NEXT fan setting “{0}”."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Unknown aquabus address {}. Coldplate will leave it unchanged."
 msgstr ""
 
@@ -14456,6 +14516,7 @@ msgid "Update the Coldplate service to change the USB current limit."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
+#: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Update the Coldplate service to change the aquabus address."
 msgstr ""
 
@@ -14545,6 +14606,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/alarms-page.slint
 msgid "Upper limit"
+msgstr ""
+
+#: crates/coldplatectl/src/quadro.rs
+msgid "Use 28 or 29 for the QUADRO aquabus address."
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint

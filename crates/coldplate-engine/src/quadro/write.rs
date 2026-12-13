@@ -46,6 +46,7 @@ fn apply(port: &mut impl Port, before: &Report, after: Report) -> Result<Report,
     if port.read(&after).map_err(|_| uncertain())? != after {
         return Err(uncertain());
     }
+    port.check().map_err(|_| uncertain())?;
     Ok(after)
 }
 
@@ -173,6 +174,7 @@ mod tests {
         None,
         Backup,
         Restart,
+        ProfileAfterSave,
         ReadBack,
         Interference,
         Save,
@@ -207,6 +209,7 @@ mod tests {
             if self.writes > 0 {
                 match self.failure {
                     Failure::Restart => return Err(changed()),
+                    Failure::ProfileAfterSave if self.saves > 0 => return Err(changed()),
                     Failure::Interference => self.live = self.kept.clone().unwrap(),
                     _ => {}
                 }
@@ -240,6 +243,54 @@ mod tests {
             }
             Ok(())
         }
+    }
+
+    #[test]
+    fn the_quadro_must_still_match_the_address_review_after_saving() {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[2] = 3;
+        bytes[3] = 28;
+        bytes[0x3bd] = 1;
+        seal_report(&mut bytes);
+        let before = Report::Settings(Settings::from_report(&bytes).unwrap());
+        let review = coldplate_ipc::quadro::AquabusReview { from: 28, to: 29 };
+        let after = before
+            .edit(&coldplate_ipc::Request::ApplyQuadroSettings {
+                serial: "demo".into(),
+                read: 1,
+                query: 2,
+                changes: vec![review.change()],
+                allow_low: false,
+                aquabus_review: Some(review),
+            })
+            .unwrap();
+        bytes[3] = 29;
+        seal_report(&mut bytes);
+        assert_eq!(after.bytes(), bytes);
+        for (failure, saves, success) in [
+            (Failure::None, 1, true),
+            (Failure::ReadBack, 0, false),
+            (Failure::Restart, 0, false),
+            (Failure::Interference, 0, false),
+            (Failure::ProfileAfterSave, 1, false),
+        ] {
+            let mut port = StandIn::new(failure);
+            port.live = before.clone();
+            let result = apply(&mut port, &before, after.clone());
+            assert_eq!(port.kept, Some(before.clone()));
+            assert_eq!(
+                (port.writes, port.saves, result.is_ok()),
+                (1, saves, success)
+            );
+        }
+        bytes[3] = 28;
+        bytes[0x3bd] = 2;
+        seal_report(&mut bytes);
+        let mut port = StandIn::new(Failure::None);
+        port.live = Report::Settings(Settings::from_report(&bytes).unwrap());
+        assert!(apply(&mut port, &before, after).is_err());
+        assert_eq!((port.writes, port.saves), (0, 0));
     }
 
     #[test]

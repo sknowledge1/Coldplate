@@ -9,7 +9,7 @@ use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::quadro::{Quadro, SAVE_DELAY};
 use coldplate_i18n::{tr, trf};
-use coldplate_ipc::quadro::{self, Target};
+use coldplate_ipc::quadro::{self, AquabusReview, Target};
 use coldplate_ipc::{Event, Request, write_message};
 use coldplate_proto::quadro::{
     Coolant, Difference, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, LedController, NameSlot,
@@ -50,6 +50,7 @@ pub enum Command {
         filter: Option<String>,
     },
     /// Change settings, for example: fan4.mode=power-preset fan4.power=25
+    /// Change aquabus.address to 28 or 29 separately, after checking the bus and dependent outputs
     Set {
         #[arg(required = true, value_name = "NAME=VALUE")]
         changes: Vec<String>,
@@ -92,7 +93,7 @@ pub enum Command {
         /// Allow values that could run a pump below 20 %
         #[arg(long)]
         force: bool,
-        /// Write the file's aquabus address too (raw report only)
+        /// Use the file’s aquabus address if nothing else differs (raw report only)
         #[arg(long)]
         file_address: bool,
         /// Write bytes Coldplate does not know from a file that is not this
@@ -180,42 +181,38 @@ pub(crate) fn selected(serial: Option<&str>) -> Result<hidraw::Found, Box<dyn Er
 
 fn open(serial: Option<&str>, access: Access) -> Result<Quadro, Box<dyn Error>> {
     let found = selected(serial)?;
-    open_selected(
-        &found,
-        access,
-        serial.is_some() || access == Access::ReadWrite,
-    )
+    let mut device = open_selected(&found, access)?;
+    if serial.is_some() || access == Access::ReadWrite {
+        verify(&mut device, &found)?;
+    }
+    Ok(device)
 }
 
-fn open_selected(
-    found: &hidraw::Found,
-    access: Access,
-    verify: bool,
-) -> Result<Quadro, Box<dyn Error>> {
+fn open_selected(found: &hidraw::Found, access: Access) -> Result<Quadro, Box<dyn Error>> {
     let node = found
         .node
         .as_ref()
         .ok_or("the selected QUADRO has no hidraw device file")?;
-    let mut device = match access {
+    let device = match access {
         Access::ReadOnly => Quadro::open_read_only(node),
         Access::ReadWrite => Quadro::open_read_write(node),
     }
     .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
-    if verify {
-        let status = device.read_status(STATUS_TIMEOUT)?;
-        let (first, second) = status.serial;
-        if found.serial != format!("{first:05}-{second:05}")
-            || !matches!(
-                versions::of_firmware(status.firmware),
-                versions::Look::Running(_)
-            )
-        {
-            return Err(
-                "the QUADRO did not confirm its USB serial number and running firmware".into(),
-            );
-        }
-    }
     Ok(device)
+}
+
+fn verify(device: &mut Quadro, found: &hidraw::Found) -> Result<Status, Box<dyn Error>> {
+    let status = device.read_status(STATUS_TIMEOUT)?;
+    let (first, second) = status.serial;
+    if found.serial != format!("{first:05}-{second:05}")
+        || !matches!(
+            versions::of_firmware(status.firmware),
+            versions::Look::Running(_)
+        )
+    {
+        return Err("the QUADRO did not confirm its USB serial number and running firmware".into());
+    }
+    Ok(status)
 }
 
 fn status(serial: Option<&str>) -> CommandResult {
@@ -782,6 +779,79 @@ fn report(
     }
 }
 
+fn requested_address(changes: &[String]) -> Result<Option<u8>, String> {
+    let Some(value) = changes
+        .iter()
+        .find_map(|s| s.strip_prefix("aquabus.address="))
+    else {
+        return Ok(None);
+    };
+    if changes.len() != 1 {
+        return Err(tr(
+            "Change the QUADRO aquabus address separately from other settings.",
+        ));
+    }
+    match value {
+        "28" => Ok(Some(28)),
+        "29" => Ok(Some(29)),
+        _ => Err(tr("Use 28 or 29 for the QUADRO aquabus address.")),
+    }
+}
+
+fn address_warning(review: AquabusReview) -> String {
+    format!(
+        "aquabus.address: {} -> {}\n{}{}\n",
+        review.from,
+        review.to,
+        aquabus_address_warning(&review.from, &review.to),
+        tr(
+            "Check that the address is free on this bus. Changing it can interrupt cooling control by an aquaero. Check the readings and outputs afterwards."
+        )
+    )
+}
+
+fn write_address(
+    device: &mut Quadro,
+    found: &hidraw::Found,
+    status: &Status,
+    before: &Settings,
+    after: &Settings,
+    save: bool,
+) -> CommandResult {
+    let check = |device: &mut Quadro, wanted: &Settings| -> CommandResult {
+        if selected(Some(&found.serial))? != *found
+            || !device.still_connected(status)?
+            || device.read_settings()? != *wanted
+        {
+            return Err(tr(
+                "The QUADRO, its profile or its settings changed. Read the device again.",
+            )
+            .into());
+        }
+        Ok(())
+    };
+    check(device, before)?;
+    let mut write = || -> CommandResult {
+        device.write_settings(after)?;
+        if !save {
+            check(device, after)?;
+            return finish_write(device, false);
+        }
+        let told = print(&format!(
+            "Written and read back. Saving in {:.1} s.\n",
+            SAVE_DELAY.as_secs_f32()
+        ));
+        save_after(SAVE_DELAY, told, || {
+            check(device, after)?;
+            device.save()?;
+            check(device, after)
+        })
+    };
+    write().map_err(|error| {
+        format!("{error}\n{}", tr("The address change is unconfirmed. Read the QUADRO again and check cooling before retrying.")).into()
+    })
+}
+
 fn set(
     serial: Option<&str>,
     changes: &[String],
@@ -789,7 +859,12 @@ fn set(
     force: bool,
     keep: Keep,
 ) -> CommandResult {
-    let wanted = parse_changes(changes)?;
+    let address = requested_address(changes)?;
+    let wanted = if address.is_some() {
+        Vec::new()
+    } else {
+        parse_changes(changes)?
+    };
     refuse_pump_risks(wanted.iter().copied(), force)?;
     if wanted
         .iter()
@@ -800,7 +875,9 @@ fn set(
 
     let found = selected(serial)?;
     let lighting = wanted.iter().any(|(setting, _)| setting.is_lighting());
-    let since = if lighting {
+    let since = if address.is_some() {
+        coldplate_ipc::QUADRO_AQUABUS_SINCE
+    } else if lighting {
         coldplate_ipc::QUADRO_RGBPX_SINCE
     } else {
         coldplate_ipc::QUADRO_EDITS_SINCE
@@ -812,7 +889,8 @@ fn set(
     } else {
         Access::ReadWrite
     };
-    let mut device = open_selected(&found, access, true)?;
+    let mut device = open_selected(&found, access)?;
+    let status = verify(&mut device, &found)?;
     let before = if let Some(service) = &mut writer {
         Settings::from_report(&report(
             service,
@@ -826,23 +904,35 @@ fn set(
     } else {
         device.read_settings()?
     };
-    let after = changed(&before, &wanted)?;
-    if after != before {
-        coldplate_ipc::quadro::checked(
-            &before,
-            &coldplate_ipc::quadro::changes(&before, &after),
-            force,
-        )?;
-    }
-    let differences = before.differences(&after);
-    if differences.is_empty() {
+    let aquabus_review = address.map(|to| AquabusReview {
+        from: before.aquabus_address(),
+        to,
+    });
+    let after = match aquabus_review {
+        Some(review) if review.from != review.to => review.apply(&before)?,
+        Some(_) => before.clone(),
+        None => changed(&before, &wanted)?,
+    };
+    if after == before {
         return print("The device already holds these values. Nothing written.\n");
     }
-    if lighting && !save {
-        print("Without a save the lighting may stay unchanged until the next save.\n")?;
-    }
-    print(&list_differences(&differences))?;
-    note_unknown_flow_rate(&differences)?;
+    let changes = match aquabus_review {
+        Some(review) => {
+            print(&address_warning(review))?;
+            vec![review.change()]
+        }
+        None => {
+            let changes = quadro::changes(&before, &after);
+            quadro::checked(&before, &changes, force)?;
+            if lighting && !save {
+                print("Without a save the lighting may stay unchanged until the next save.\n")?;
+            }
+            let differences = before.differences(&after);
+            print(&list_differences(&differences))?;
+            note_unknown_flow_rate(&differences)?;
+            changes
+        }
+    };
     print(UNTESTED)?;
     before_write_notice(device.path(), DriverPwm::Outputs)?;
     warn_if_aquaero_present()?;
@@ -857,17 +947,21 @@ fn set(
             serial: serial.clone(),
             read: 1,
             query: 2,
-            changes: coldplate_ipc::quadro::changes(&before, &after),
-            allow_low: force,
+            changes,
+            allow_low: force && aquabus_review.is_none(),
+            aquabus_review,
         };
         let stored = report(service, &request, serial, 2)
-            .map_err(|error| format!("{error}. Check the QUADRO settings before trying again."))?;
+            .map_err(|error| format!("{error}\nCheck the QUADRO settings before trying again."))?;
         if stored != after.as_report() {
             return Err("the QUADRO read-back differs from the requested settings".into());
         }
         crate::written_by_service()?;
     } else {
         keep_before_write(keep, "quadro", device.path(), before.as_report(), false)?;
+        if aquabus_review.is_some() {
+            return write_address(&mut device, &found, &status, &before, &after, save);
+        }
         device.write_settings(&after)?;
         finish_write(&device, save)?;
     }
@@ -902,7 +996,8 @@ fn name(serial: Option<&str>, names: &[String], keep: Keep) -> CommandResult {
     } else {
         Access::ReadWrite
     };
-    let device = open_selected(&found, access, true)?;
+    let mut device = open_selected(&found, access)?;
+    verify(&mut device, &found)?;
     let before = if let Some(service) = &mut writer {
         let request = Request::ReadQuadroNames {
             serial: serial.clone(),
@@ -983,25 +1078,34 @@ fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {
     print(&summary)
 }
 
-fn address_line(current: &Settings, wanted: &mut Settings, file_address: bool) -> String {
+fn address_line(
+    current: &Settings,
+    wanted: &mut Settings,
+    file_address: bool,
+) -> Result<String, String> {
     let (device, file) = (current.aquabus_address(), wanted.aquabus_address());
     if device == file {
-        return String::new();
+        return Ok(String::new());
     }
     if file_address {
-        return format!(
-            "aquabus.address: {device} -> {file}\n{}",
-            aquabus_address_warning(&device, &file)
-        );
+        let review = AquabusReview {
+            from: device,
+            to: file,
+        };
+        if review.apply(current)? != *wanted {
+            return Err(tr(
+                "Restore the other settings without --file-address. Then change aquabus.address separately.",
+            ));
+        }
+        return Ok(address_warning(review));
     }
     wanted.keep_aquabus_address(current);
-    // i18n: coldplatectl quadro restore, before the list of changes; aquabus is the name of a connection between devices; {0} is the device's address, {1} the file's. --file-address stays as it is
+    // i18n: coldplatectl quadro restore, before the list of changes; aquabus is the name of a connection between devices; {0} is the device's address, {1} the file's
     let line = trf(
-        "The aquabus address stays {0}; the file holds {1}. To write the file's, add \
-         --file-address.",
+        "The aquabus address stays {0}. The file holds {1}.",
         &[&device, &file],
     );
-    format!("{line}\n")
+    Ok(format!("{line}\n"))
 }
 
 fn refuse_out_of_range(wanted: &Settings, current: &Settings) -> CommandResult {
@@ -1026,23 +1130,19 @@ fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandRes
             "a Coldplate backup always keeps the current aquabus address and unknown bytes".into(),
         );
     }
-    let mut device = open(
-        serial,
-        if flags.apply {
-            Access::ReadWrite
-        } else {
-            Access::ReadOnly
-        },
-    )?;
-    let expected = portable
-        .then(|| device.read_status(STATUS_TIMEOUT))
+    let found = selected(serial)?;
+    let access = if flags.apply {
+        Access::ReadWrite
+    } else {
+        Access::ReadOnly
+    };
+    let mut device = open_selected(&found, access)?;
+    let expected = (flags.apply || portable || serial.is_some())
+        .then(|| verify(&mut device, &found))
         .transpose()?;
     let current = device.read_settings()?;
-    let mut wanted = if let Some(status) = &expected {
+    let mut wanted = if let Some(status) = expected.as_ref().filter(|_| portable) {
         let target = Target::from_status(status);
-        if serial.is_some_and(|s| s != target.serial) {
-            return Err("the selected QUADRO changed".into());
-        }
         let restore = target.restore(&report, &current)?;
         print(&format!(
             "Keeping aquabus address {} and {} differing unknown bytes.\n",
@@ -1054,7 +1154,7 @@ fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandRes
         Settings::from_report(&report).map_err(|error| format!("{}: {error}", file.display()))?
     };
 
-    let mut text = address_line(&current, &mut wanted, flags.file_address);
+    let mut text = address_line(&current, &mut wanted, flags.file_address)?;
     let differences = current.differences(&wanted);
     let unexplained = current.unexplained_differences(&wanted);
     let address = usize::from(current.aquabus_address() != wanted.aquabus_address());
@@ -1117,7 +1217,12 @@ fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandRes
         current.as_report(),
         false,
     )?;
+    if address != 0 {
+        let status = expected.as_ref().ok_or("missing QUADRO status")?;
+        return write_address(&mut device, &found, status, &current, &wanted, flags.save);
+    }
     if let Some(status) = &expected
+        && portable
         && (!device.still_connected(status)? || current != device.read_settings()?)
     {
         return Err(

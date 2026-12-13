@@ -1,6 +1,6 @@
 import { SpeedDisplay } from "state.slint";
 import { SpeedScaleRow } from "speed-scale.slint";
-import { App, ChartData, DeviceView, FanConfig, FanInput, FanSetup } from "state.slint";
+import { App, ChartData, DeviceView, FanConfig, FanInput, FanSetup, FlowAddress } from "state.slint";
 import { ChannelEditor } from "quadro-names.slint";
 import { Lighting } from "quadro-lighting.slint";
 import { Calibration, Backups, SoftwareSensors } from "quadro-sensors.slint";
@@ -259,7 +259,9 @@ export component Curve inherits HorizontalLayout {
 }
 
 component Confirmation inherits VerticalLayout {
-    property <bool> check-outputs: App.other-view != DeviceView.names && !App.only-lighting;
+    property <bool> aquabus: App.other-view == DeviceView.aquabus;
+    property <FlowAddress> review;
+    property <bool> check-outputs: !root.aquabus && App.other-view != DeviceView.names && !App.only-lighting;
     callback back();
     property <bool> checked;
     spacing: 8px;
@@ -272,6 +274,14 @@ component Confirmation inherits VerticalLayout {
     }
     if App.only-lighting: Label {
         text: @tr("Check the LED ranges and colours. This saves the lighting to the controller’s flash memory.");
+    }
+    if root.aquabus: Toggle {
+        text: @tr("I have checked the bus addresses and all cooling controls that depend on this QUADRO");
+        on: root.review == App.quadro-address;
+        toggled(on) => {
+            if on { root.review = App.quadro-address; }
+            else { root.review = {session: 0, from: 0, to: 0}; }
+        }
     }
     if root.check-outputs: Label {
         color: Theme.warning;
@@ -292,8 +302,11 @@ component Confirmation inherits VerticalLayout {
         }
         Button {
             text: @tr("Apply and Save");
-            enabled: !root.check-outputs || root.checked;
-            clicked => { App.apply-setup(App.low-setup && root.checked); }
+            enabled: root.aquabus ? App.can-edit-quadro-aquabus && root.review == App.quadro-address : !root.check-outputs || root.checked;
+            clicked => {
+                if root.aquabus { App.apply-quadro-address(root.review); }
+                else { App.apply-setup(App.low-setup && root.checked); }
+            }
         }
     }
 }
@@ -440,6 +453,8 @@ component Editor inherits Panel {
 }
 
 export component QuadroSetup inherits VerticalLayout {
+    property <bool> aquabus: App.other-view == DeviceView.aquabus;
+    property <bool> address-known: App.quadro-address.from == 28 || App.quadro-address.from == 29;
     property <bool> fans: App.other-view == DeviceView.fans;
     property <bool> sensors: App.other-view == DeviceView.sensors;
     property <bool> names: App.other-view == DeviceView.names;
@@ -454,7 +469,7 @@ export component QuadroSetup inherits VerticalLayout {
     property <bool> waiting: (root.names ? App.channel-names.length == 0 : App.fan-setups.length == 0) && App.setup-problem == "";
     spacing: Theme.panel-gap;
     Panel {
-        title: root.names ? @tr("Channel Names") : root.fans ? @tr("Fan Settings") : root.sensors ? @tr("Sensor Settings") : root.lighting ? @tr("RGBpx Lighting") : @tr("Backup and Restore");
+        title: root.aquabus ? @tr("Aquabus Address") : root.names ? @tr("Channel Names") : root.fans ? @tr("Fan Settings") : root.sensors ? @tr("Sensor Settings") : root.lighting ? @tr("RGBpx Lighting") : @tr("Backup and Restore");
         if !root.fans && !root.waiting && App.setup-problem == "": Label { text: App.setup-device; font-weight: 600; }
         HorizontalLayout {
             spacing: 12px;
@@ -465,12 +480,15 @@ export component QuadroSetup inherits VerticalLayout {
                     App.reading-setup ? (root.names ? @tr("Reading the QUADRO names…") : @tr("Reading the QUADRO settings…")) :
                     root.waiting ? @tr("Waiting for live readings from this QUADRO.") :
                     App.setup-problem != "" ? App.setup-problem :
+                    root.aquabus && !App.can-edit-quadro-aquabus ? @tr("Update the Coldplate service to change the aquabus address.") :
                     root.lighting && !App.can-light-quadro ? @tr("Update the Coldplate service to change QUADRO lighting.") :
                     !App.can-edit-setup ? @tr("Update the Coldplate service to edit settings.") :
+                    App.saved-setup && root.aquabus ? @tr("Address read back. Save sent. Check the cooling controls and live outputs.") :
                     App.saved-setup && root.names ? @tr("Names read back. Save sent.") :
                     App.saved-setup && root.lighting ? @tr("Settings read back. Save sent. Check the strip and any affected outputs.") :
                     App.saved-setup ? @tr("Settings read back. Save sent. Check the live readings and fan outputs.") :
                     App.setup-review != "" ? @tr("Preview only. Leaving this page discards unapplied changes.") :
+                    root.aquabus ? @tr("Each QUADRO on the same bus needs a different address.") :
                     root.names ? @tr("Choose a group to edit names stored on this QUADRO.") :
                     root.lighting ? @tr("Select an LED controller. Changes appear on the strip only after saving.") :
                     root.fans ? @tr("Select a fan to edit it. Review changes before saving.") :
@@ -485,6 +503,34 @@ export component QuadroSetup inherits VerticalLayout {
                 text: @tr("Read Again");
                 enabled: !root.waiting;
                 clicked => { App.read-setup(); }
+            }
+        }
+        if root.aquabus && App.fan-setups.length > 0: VerticalLayout {
+            spacing: 10px;
+            if !root.address-known: Label {
+                color: Theme.warning;
+                text: @tr("Unknown aquabus address {}. Coldplate will leave it unchanged.", App.quadro-address.from);
+            }
+            if root.address-known: HorizontalLayout {
+                alignment: start;
+                spacing: 12px;
+                Label { text: @tr("Current address: {}", App.quadro-address.from); }
+                if App.can-edit-quadro-aquabus: Label { text: @tr("New address"); }
+                if App.can-edit-quadro-aquabus: Picker {
+                    width: 140px;
+                    label: @tr("New address");
+                    enabled: root.editing;
+                    choices: ["28", "29"];
+                    choice: App.quadro-address.to - 28;
+                    chosen(index) => { App.edit-quadro-address(index + 28); }
+                }
+            }
+            Label {
+                color: Theme.warning;
+                text: @tr("Changing the address can interrupt cooling control by an aquaero. Check the wiring, bus addresses and dependent controls before saving.");
+            }
+            Label {
+                text: @tr("USB cannot tell which devices share the bus, which addresses are free, which aquaero slot matches this QUADRO or who controls its outputs.");
             }
         }
         if App.channel-error != "": Label { text: App.channel-error; color: Theme.warning; }
@@ -572,7 +618,7 @@ export component QuadroSetup inherits VerticalLayout {
             }
         }
     }
-    if App.other-view != DeviceView.details && !root.lighting && App.fan-setups.length > 0: Label {
+    if App.other-view != DeviceView.details && !root.aquabus && !root.lighting && App.fan-setups.length > 0: Label {
         color: Theme.text-dim;
         text: @tr("If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs.");
     }

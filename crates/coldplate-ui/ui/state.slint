@@ -829,6 +829,10 @@ export global App {
     in property <bool> can-name-quadro;
     in property <bool> can-feed-quadro;
     in property <bool> can-light-quadro;
+    in property <bool> can-edit-quadro-aquabus;
+    in property <FlowAddress> quadro-address;
+    callback edit-quadro-address(address: int);
+    callback apply-quadro-address(review: FlowAddress);
     in property <bool> can-edit-farbwerk;
     in property <bool> can-edit-farbwerk-offsets;
     in property <FarbwerkSetup> farbwerk;

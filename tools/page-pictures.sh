@@ -87,7 +87,7 @@ if [[ "$pages" == *other-device* ]]; then
             pages+=" d5next-overview leakshield-overview"
         fi
         if [[ "$help" == *"1 to 4 for QUADRO"* ]]; then
-            pages+=" quadro-curve quadro-sensors quadro-details quadro-rgbpx"
+            pages+=" quadro-curve quadro-sensors quadro-details quadro-rgbpx quadro-aquabus"
         fi
     fi
 fi
@@ -197,6 +197,11 @@ for page in $pages; do
             view=system
             if [[ "$help" == *"Set the display of a high flow NEXT"* ]]; then view=display; fi
             args=(--page "$view" --other 5 --size 1350x1570)
+            ;;
+        quadro-aquabus)
+            view=system
+            if [[ "$help" == *"Set the aquabus address of a high flow NEXT or QUADRO"* ]]; then view=aquabus; fi
+            args=(--page "$view" --other 3 --demo-quadros 2 --size 1350x930)
             ;;
         quadro-details) args=(--page system --other 3 --demo-quadros 2) ;;
         quadro-rgbpx)

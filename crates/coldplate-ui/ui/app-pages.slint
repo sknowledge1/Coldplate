@@ -1142,7 +1142,7 @@ export component OtherDevicePage inherits Rectangle {
     }
 
     PageScroll {
-        if (App.other-view != DeviceView.details || root.device.quadro) && !root.pump-settings && !root.usb-readings && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.standby && App.other-view != DeviceView.aquabus && App.other-view != DeviceView.usb-current && App.other-view != DeviceView.alarms && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
+        if (App.other-view != DeviceView.details || root.device.quadro) && !root.pump-settings && !root.usb-readings && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.standby && (App.other-view != DeviceView.aquabus || root.device.quadro) && App.other-view != DeviceView.usb-current && App.other-view != DeviceView.alarms && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
             title: root.device.name;
             Label {
                 text: !App.service-connected ? @tr("Waiting for the Coldplate service.")

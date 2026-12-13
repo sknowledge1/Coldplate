@@ -163,6 +163,7 @@ impl Quadro {
             read,
             changes,
             allow_low,
+            aquabus_review,
             ..
         } = request
         {
@@ -172,7 +173,12 @@ impl Quadro {
                 ));
             }
             self.names_read = None;
-            let after = coldplate_ipc::quadro::checked(&self.saved, changes, *allow_low)?;
+            let after = coldplate_ipc::quadro::checked_review(
+                &self.saved,
+                changes,
+                *allow_low,
+                *aquabus_review,
+            )?;
             self.saved = Settings::from_report(after.as_report()).map_err(|e| e.to_string())?;
         }
         self.read = Some(query);
