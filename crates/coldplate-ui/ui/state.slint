@@ -365,7 +365,22 @@ export struct FarbwerkStrip {
     selected: int,
 }
 
+export struct BackupPage {
+    view: DeviceView,
+    label: string,
+    summary: string,
+    available: bool,
+}
+
+export struct BackupSetup {
+    ready: bool,
+    name: string,
+    note: string,
+    pages: [BackupPage],
+}
+
 export struct FarbwerkSetup {
+    backup: BackupSetup,
     session: int,
     device: string,
     reading: bool,
@@ -470,13 +485,6 @@ export struct MeterAlarm {
     reported: bool,
 }
 
-export struct FlowBackupPage {
-    view: DeviceView,
-    label: string,
-    summary: string,
-    available: bool,
-}
-
 export struct FlowVolume {
     session: int,
     device: string,
@@ -492,10 +500,7 @@ export struct FlowVolume {
 }
 
 export struct FlowSetup {
-    backup-ready: bool,
-    backup-name: string,
-    backup-note: string,
-    backup-pages: [FlowBackupPage],
+    backup: BackupSetup,
     names: [ChannelName],
     light-index: int,
     lights: [QuadroLight],
@@ -543,6 +548,8 @@ export global App {
     callback edit-farbwerk(key: string, value: string);
     callback restore-farbwerk(previous: bool);
     callback apply-farbwerk();
+    callback preview-farbwerk-page(view: DeviceView);
+    callback close-farbwerk-backup();
     in property <bool> can-calibrate-flow;
     in property <bool> can-edit-flow-display;
     in property <bool> can-edit-flow-alarms;

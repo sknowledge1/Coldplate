@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 use coldplate_device::farbwerk360::{Farbwerk360, SAVE_DELAY};
 use coldplate_device::hidraw;
+use coldplate_ipc::farbwerk::backup::{self, Target};
 use coldplate_proto::farbwerk360::{
     Controller, Difference, Setting, Settings, Status, TemperatureSensor,
 };
@@ -18,6 +19,12 @@ use crate::{
 };
 
 const UNTESTED: &str = "Coldplate's farbwerk 360 support is not yet tested on real hardware.\n";
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum Page {
+    Sensors,
+    Rgbpx,
+}
 
 #[derive(Subcommand)]
 pub enum Command {
@@ -42,15 +49,18 @@ pub enum Command {
         #[arg(long)]
         no_keep: bool,
     },
-    /// Save the raw status and settings reports to a folder
+    /// Save the raw reports and a Coldplate backup to a folder
     Dump {
         /// Folder to write the reports into; created if missing
         dir: PathBuf,
     },
-    /// Write a saved settings report back to the farbwerk 360
+    /// Preview or apply a Coldplate backup or a raw settings report
     Restore {
-        /// Settings report as saved by `dump` (feature-03.bin)
+        /// Coldplate backup (farbwerk360-settings.json) or raw settings report (feature-03.bin)
         file: PathBuf,
+        /// Select one page from a Coldplate backup. Required with --apply for JSON
+        #[arg(long, value_enum)]
+        page: Option<Page>,
         /// Actually write; without this the changes are only listed
         #[arg(long)]
         apply: bool,
@@ -80,6 +90,7 @@ pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
         Command::Dump { dir } => dump(serial, &dir),
         Command::Restore {
             file,
+            page,
             apply,
             unknown_bytes,
             no_save,
@@ -87,6 +98,7 @@ pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
         } => restore(
             serial,
             &file,
+            page,
             apply,
             unknown_bytes,
             !no_save,
@@ -351,18 +363,75 @@ fn check_restore(
     Ok(true)
 }
 
+fn review_backup(
+    file: &backup::Backup,
+    current: &Settings,
+    page: Option<Page>,
+) -> Result<Option<Settings>, Box<dyn Error>> {
+    if file.keeps_other_values(current) {
+        print("The device keeps differing unknown bytes and unused LED controllers.\n")?;
+    }
+    let pages: &[_] = match page {
+        Some(Page::Sensors) => &[backup::Page::Sensors],
+        Some(Page::Rgbpx) => &[backup::Page::Rgbpx],
+        None => &[backup::Page::Sensors, backup::Page::Rgbpx],
+    };
+    let mut pending = None;
+    for &area in pages {
+        let name = match area {
+            backup::Page::Sensors => "sensors",
+            backup::Page::Rgbpx => "rgbpx",
+        };
+        match file.settings(current, area) {
+            Ok(None) => print(&format!("{name} already matches.\n"))?,
+            Ok(Some(after)) => {
+                print(&format!(
+                    "--page {name}\n{}",
+                    list_differences(&current.differences(&after))
+                ))?;
+                pending = Some(after);
+            }
+            Err(message) if page.is_none() => {
+                print(&format!("{name} cannot be restored. {message}\n"))?
+            }
+            Err(message) => return Err(message.into()),
+        }
+    }
+    Ok(pending)
+}
+
 fn restore(
     serial: Option<&str>,
     file: &Path,
+    page: Option<Page>,
     apply: bool,
     allowed: bool,
     save: bool,
     keep: Keep,
 ) -> CommandResult {
-    let report =
-        fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
-    let wanted =
-        Settings::from_report(&report).map_err(|error| format!("{}: {error}", file.display()))?;
+    let report = backup::read_file(file)
+        .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+    let json = report.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{');
+    let raw = if json {
+        if allowed {
+            return Err("a Coldplate backup always preserves unknown bytes".into());
+        }
+        if apply && page.is_none() {
+            return Err(
+                "choose one page with --page sensors or --page rgbpx before applying a backup"
+                    .into(),
+            );
+        }
+        None
+    } else {
+        if page.is_some() {
+            return Err("--page needs a Coldplate JSON backup".into());
+        }
+        Some(
+            Settings::from_report(&report)
+                .map_err(|error| format!("{}: {error}", file.display()))?,
+        )
+    };
     let mut connection = open(
         serial,
         if apply {
@@ -372,17 +441,34 @@ fn restore(
         },
     )?;
     let current = connection.device.read_settings()?;
-
-    if check_restore(file, &current, &wanted, apply, allowed, || {
-        connection.device.read_status_report(STATUS_TIMEOUT).ok()
-    })? {
-        write_and_save(&mut connection, &current, &wanted, save, keep)?;
-    }
-    Ok(())
+    let wanted = if let Some(wanted) = raw {
+        if !check_restore(file, &current, &wanted, apply, allowed, || {
+            connection.device.read_status_report(STATUS_TIMEOUT).ok()
+        })? {
+            return Ok(());
+        }
+        wanted
+    } else {
+        let status = connection
+            .device
+            .verified_status(&connection.found, STATUS_TIMEOUT)?;
+        let backup = Target::from_status(&status).open(&report)?;
+        let pending = review_backup(&backup, &current, page)?;
+        if !apply {
+            return print("Nothing written. Review one page with --page before adding --apply.\n");
+        }
+        let Some(after) = pending else {
+            return print("Nothing written.\n");
+        };
+        after
+    };
+    write_and_save(&mut connection, &current, &wanted, save, keep)
 }
 
 fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {
-    let mut device = open(serial, Access::ReadOnly)?.device;
+    let Connection {
+        mut device, found, ..
+    } = open(serial, Access::ReadOnly)?;
     fs::create_dir_all(dir).map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
 
     let mut summary = String::new();
@@ -390,6 +476,13 @@ fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {
     save_file(dir, STATUS_FILE, &status, &mut summary)?;
     let settings = device.read_settings()?;
     save_file(dir, "feature-03.bin", settings.as_report(), &mut summary)?;
+    let start = Status::parse(&status)?;
+    let end = device.verified_status(&found, STATUS_TIMEOUT)?;
+    if start.serial != end.serial || start.firmware != end.firmware {
+        return Err("the farbwerk 360 changed during the backup".into());
+    }
+    let bytes = Target::from_status(&end).backup(&settings)?;
+    save_file(dir, backup::FILE_NAME, &bytes, &mut summary)?;
     print(&summary)
 }
 

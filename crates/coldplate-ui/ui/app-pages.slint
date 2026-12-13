@@ -2,7 +2,7 @@ import { Theme } from "theme.slint";
 import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText } from "widgets.slint";
 import { PropList } from "props.slint";
 import { DeviceView } from "state.slint";
-import { FarbwerkSettings } from "farbwerk.slint";
+import { FarbwerkBackups, FarbwerkSettings } from "farbwerk.slint";
 import { QuadroSetup } from "quadro-fans.slint";
 import { HighFlowSetup, MeterBackups } from "highflow.slint";
 import { App, Octo, Play, OtherDevice, FanReadings, PropRow, Updates } from "state.slint";
@@ -1199,6 +1199,8 @@ export component OtherDevicePage inherits Rectangle {
         }
 
         if root.device.highflow && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.display || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.names) && App.service-connected: HighFlowSetup { }
+
+        if root.device.farbwerk && App.other-view == DeviceView.details && App.service-connected: FarbwerkBackups { }
 
         if root.device.highflow && App.other-view == DeviceView.details && App.service-connected: MeterBackups { }
 

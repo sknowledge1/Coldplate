@@ -1,3 +1,4 @@
+import { DeviceBackups } from "device-backups.slint";
 import { Theme } from "theme.slint";
 import { App, FarbwerkSetup } from "state.slint";
 import { Button, Panel, SelectableText, Slider } from "widgets.slint";
@@ -8,6 +9,23 @@ component Label inherits SelectableText {
     font-size: 12px;
     wrap: word-wrap;
     vertical-alignment: center;
+}
+
+export component FarbwerkBackups inherits DeviceBackups {
+    property <FarbwerkSetup> setup: App.farbwerk;
+    title: @tr("Settings Backup");
+    device: root.setup.device;
+    backup: root.setup.backup;
+    available: App.can-edit-farbwerk-offsets;
+    busy: root.setup.reading || root.setup.saving;
+    message: !root.available ? @tr("Update the Coldplate service to back up this farbwerk 360.") :
+        root.setup.reading ? @tr("Reading the farbwerk 360 settings…") :
+        root.setup.saving ? @tr("Checking the farbwerk 360, writing and saving…") :
+        root.setup.problem != "" ? root.setup.problem :
+        @tr("Save the last sensor and lighting settings read from this device. The file includes its serial number. Use it only with this device and firmware.");
+    read-again => { App.read-farbwerk(); }
+    close-backup => { App.close-farbwerk-backup(); }
+    preview(view) => { App.preview-farbwerk-page(view); }
 }
 
 component ControllerRanges inherits Panel {
