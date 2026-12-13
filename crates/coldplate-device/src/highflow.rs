@@ -103,17 +103,67 @@ impl HighFlow {
         let status = self
             .read_status(timeout)
             .map_err(|error| error.to_string())?;
+        Self::check_identity(found, &status)?;
+        if found.node.as_deref() != Some(self.path())
+            || Self::selected(Some(&found.serial))? != *found
+        {
+            return Err(tr(
+                "The selected high flow NEXT has changed. Read it again.",
+            ));
+        }
+        Ok(status)
+    }
+
+    fn check_identity(found: &hidraw::Found, status: &Status) -> Result<(), String> {
         let (first, second) = status.serial;
         if found.serial != format!("{first:05}-{second:05}")
             || !matches!(of_firmware(status.firmware), Look::Running(_))
-            || found.node.as_deref() != Some(self.path())
-            || Self::selected(Some(&found.serial))? != *found
         {
             return Err(tr(
                 "The high flow NEXT did not confirm its USB serial number and running firmware.",
             ));
         }
-        Ok(status)
+        Ok(())
+    }
+
+    pub fn fresh_verified_status(
+        &mut self,
+        found: &hidraw::Found,
+        firmware: u16,
+        timeout: Duration,
+    ) -> Result<Status, String> {
+        let until = Instant::now() + timeout;
+        let check = |status: &Status| {
+            if status.firmware != firmware {
+                return Err(tr(
+                    "The high flow NEXT firmware changed. Read the meter again.",
+                ));
+            }
+            Ok(())
+        };
+        for _ in 0..128 {
+            let Some(left) = until.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            let Some(report) = self
+                .hid
+                .read_input_report(Duration::ZERO)
+                .map_err(|e| e.to_string())?
+            else {
+                let current = self.verified_status(found, left)?;
+                check(&current)?;
+                return Ok(current);
+            };
+            if report.is_empty() {
+                break;
+            }
+            if report.first() == Some(&STATUS_REPORT_ID) {
+                let queued = Status::parse(&report).map_err(|e| e.to_string())?;
+                Self::check_identity(found, &queued)?;
+                check(&queued)?;
+            }
+        }
+        Err(Error::NoStatus.to_string())
     }
 
     pub fn find() -> io::Result<Vec<PathBuf>> {

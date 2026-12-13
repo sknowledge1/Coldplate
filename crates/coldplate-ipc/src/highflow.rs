@@ -12,7 +12,10 @@ use serde::{Deserialize, Serialize};
 use crate::i18n::tr;
 use crate::{SettingChange, hex};
 
-pub use alarms::{AlarmReview, AlarmSample, alarm_name, alarm_review, check_alarms, samples};
+pub use alarms::{
+    AlarmReview, AlarmSample, alarm_name, alarm_review, check_alarms, check_limits, check_status,
+    samples,
+};
 pub use volume::{ResetVolume, Volume};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,7 +49,7 @@ pub struct Snapshot {
     pub settings: String,
     pub previous: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub alarms: Option<[AlarmSample; 4]>,
+    pub alarms: Option<Box<[AlarmSample; 4]>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub names: Option<Result<names::Snapshot, String>>,
 }
@@ -63,7 +66,7 @@ impl Snapshot {
     }
 
     pub fn with_alarms(mut self, readings: [AlarmSample; 4]) -> Self {
-        self.alarms = Some(readings);
+        self.alarms = Some(Box::new(readings));
         self
     }
 }
@@ -74,6 +77,7 @@ pub enum Section {
     Calibration,
     Display,
     Alarms,
+    Standby,
     Lighting,
     Names,
 }
@@ -108,6 +112,13 @@ pub fn section(setting: Setting) -> Option<Section> {
         | Setting::AlarmBlinkLed
         | Setting::AlarmStopSignal
         | Setting::SignalOutput => Some(Section::Alarms),
+        Setting::StandbyWhenUsbDisconnected
+        | Setting::StandbyOnUsbSuspend
+        | Setting::StandbyWithoutAquabus
+        | Setting::StandbyAlarmsOff
+        | Setting::StandbyDisplayOff
+        | Setting::StandbyLedsOff
+        | Setting::StandbyVolumeStops => Some(Section::Standby),
         Setting::LedBrightness | Setting::LedStripsEnabled | Setting::Led(..) => {
             Some(Section::Lighting)
         }
@@ -188,7 +199,7 @@ pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, S
             _ => {}
         }
     }
-    if group == Some(Section::Alarms) {
+    if group == Some(Section::Alarms) || before.standby_affects_alarms(&after) {
         alarms::check_limits(before, &after)?;
     }
     if group == Some(Section::Lighting) {
@@ -239,6 +250,7 @@ mod tests {
         saved.set(Setting::FlowUnit, 2).unwrap();
         saved.set(Setting::InternalOffset, 50).unwrap();
         let mut bytes = saved.as_report().to_vec();
+        bytes[0x28d] = 0xff;
         bytes[0x297] ^= 0x80;
         seal_report(&mut bytes);
         let mut saved = Settings::from_report(&bytes).unwrap();
@@ -253,6 +265,16 @@ mod tests {
         let data = target.backup(&saved, &saved_names).unwrap();
         let file = target.open(&data).unwrap();
         assert!(file.keeps_other_values(&before, &names));
+        let standby = file.settings(&before, Section::Standby).unwrap().unwrap();
+        let mut expected = before.as_report().to_vec();
+        expected[0x28d] = 0xf7;
+        seal_report(&mut expected);
+        assert_eq!(standby.as_report(), expected);
+        assert_eq!(file.settings(&standby, Section::Standby).unwrap(), None);
+        assert_eq!(
+            apply(&standby, &changes(&standby, &before)).unwrap(),
+            before
+        );
         saved.set(page, 0).unwrap();
         let off = target
             .open(&target.backup(&saved, &names).unwrap())
@@ -463,7 +485,126 @@ mod tests {
         [1245, 2820, 3100, 8549].map(|value| AlarmSample {
             value: Some(value),
             reported: false,
+            second_flow: None,
+            second_flow_missing: false,
         })
+    }
+
+    #[test]
+    fn standby_actions_keep_unknown_bits_and_need_no_alarm_review() {
+        for flags in [0xf3, 0xfb] {
+            let mut bytes = meter().as_report().to_vec();
+            bytes[0x28d] = flags;
+            bytes[0x29b] |= 4;
+            bytes[0x2a6] = 9;
+            seal_report(&mut bytes);
+            let before = Settings::from_report(&bytes).unwrap();
+            for (setting, mask) in [
+                (Setting::StandbyDisplayOff, 0x20),
+                (Setting::StandbyLedsOff, 0x40),
+                (Setting::StandbyVolumeStops, 0x80),
+            ] {
+                let mut edit = alarm_edit(vec![change(&setting.to_string(), 0)]);
+                assert!(edit.approved(&before, None).is_err());
+                edit.alarm_review = None;
+                let after = edit.approved(&before, None).unwrap();
+                let mut expected = bytes.clone();
+                expected[0x28d] ^= mask;
+                seal_report(&mut expected);
+                assert_eq!(after.as_report(), expected);
+                edit.changes = changes(&after, &before);
+                assert_eq!(edit.approved(&after, None).unwrap(), before);
+            }
+            let standby = change("system.in-standby.alarms-off", 0);
+            assert!(apply(&before, std::slice::from_ref(&standby)).is_err());
+            assert!(apply(&before, &[standby, change("alarm.signal-output", 1)]).is_err());
+        }
+    }
+
+    #[test]
+    fn changing_standby_in_either_direction_rechecks_every_enabled_alarm() {
+        let mut before = meter();
+        for alarm in Alarm::ALL {
+            before.set(Setting::Alarm(alarm), 1).unwrap();
+        }
+        let sample = readings();
+        for setting in [
+            Setting::StandbyWhenUsbDisconnected,
+            Setting::StandbyOnUsbSuspend,
+            Setting::StandbyWithoutAquabus,
+            Setting::StandbyAlarmsOff,
+        ] {
+            let mut edit = alarm_edit(vec![change(&setting.to_string(), 1)]);
+            let after = edit.approved(&before, Some(&sample)).unwrap();
+            for (from, to) in [(&before, &after), (&after, &before)] {
+                edit.changes = changes(from, to);
+                edit.alarm_review = None;
+                assert!(edit.approved(from, Some(&sample)).is_err());
+                edit.alarm_review = Some(AlarmReview::SignalDisconnected);
+                assert!(edit.approved(from, Some(&sample)).is_err());
+                edit.alarm_review = Some(AlarmReview::OutputChecked);
+                assert!(edit.approved(from, None).is_err());
+                for (i, alarm) in Alarm::ALL.into_iter().enumerate() {
+                    let mut values = sample;
+                    let limit = from.get(Setting::AlarmLimit(alarm));
+                    values[i].value = Some(limit);
+                    assert_eq!(&edit.approved(from, Some(&values)).unwrap(), to);
+                    values[i].value = Some(limit + if alarm.fires_below() { -1 } else { 1 });
+                    assert!(edit.approved(from, Some(&values)).is_err());
+                    values[i].value = None;
+                    assert!(edit.approved(from, Some(&values)).is_err());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn standby_rejects_bad_limits_and_conflicting_flow_before_write() {
+        use coldplate_proto::highflow::Status;
+        let mut before = meter();
+        before.set(Setting::Alarm(Alarm::Flow), 1).unwrap();
+        let mut edit = alarm_edit(vec![change("system.standby.on-usb-suspend", 1)]);
+        let mut status = Status {
+            flow_decilitres_per_hour: Some(450),
+            second_flow_decilitres_per_hour: Some(451),
+            ..Status::default()
+        };
+        let after = edit.approved(&before, Some(&samples(&status))).unwrap();
+        check_status(&before, &after, &status).unwrap();
+        for (first, second) in [(450, Some(449)), (449, Some(450)), (450, None)] {
+            status.flow_decilitres_per_hour = Some(first);
+            status.second_flow_decilitres_per_hour = second;
+            assert!(check_status(&before, &after, &status).is_err());
+            assert!(edit.approved(&before, Some(&samples(&status))).is_err());
+            let mut off = after.clone();
+            off.set(Setting::Alarm(Alarm::Flow), 0).unwrap();
+            let enable = alarm_edit(changes(&off, &after));
+            assert!(enable.approved(&off, Some(&samples(&status))).is_err());
+            assert!(check_status(&off, &after, &status).is_err());
+        }
+        let mut bytes = before.as_report().to_vec();
+        bytes[0x29e..0x2a0].copy_from_slice(&10001_u16.to_be_bytes());
+        seal_report(&mut bytes);
+        let invalid = Settings::from_report(&bytes).unwrap();
+        assert!(apply(&invalid, &edit.changes).is_err());
+        edit.changes.push(change("display.rotate", 1));
+        assert!(apply(&before, &edit.changes).is_err());
+    }
+
+    #[test]
+    fn standby_needs_the_signal_disconnected_even_with_no_enabled_alarms() {
+        for (mode, stop) in [(1, 1), (3, 0), (4, 0), (5, 0)] {
+            let mut before = meter();
+            before.set(Setting::SignalOutput, mode).unwrap();
+            before.set(Setting::AlarmStopSignal, stop).unwrap();
+            let mut edit = alarm_edit(vec![change("system.standby.without-aquabus", 1)]);
+            let absent = samples(&Default::default());
+            assert!(edit.approved(&before, Some(&absent)).is_err());
+            edit.alarm_review = Some(AlarmReview::SignalDisconnected);
+            let after = edit.approved(&before, Some(&absent)).unwrap();
+            edit.changes = changes(&after, &before);
+            assert_eq!(edit.approved(&after, Some(&absent)).unwrap(), before);
+        }
     }
 
     #[test]

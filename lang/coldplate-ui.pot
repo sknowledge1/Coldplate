@@ -808,6 +808,18 @@ msgstr ""
 msgid "Allow changes to selected profiles and inputs"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "Allow standby on USB suspend"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "Allow standby when USB is disconnected"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "Allow standby without aquabus"
+msgstr ""
+
 #: crates/coldplate-ui/src/files.rs
 msgid "Already matches"
 msgstr ""
@@ -2237,6 +2249,10 @@ msgstr ""
 msgid "Choose what to do"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Choose when the meter may enter standby. Coldplate cannot tell whether it is in standby."
+msgstr ""
+
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Circle"
@@ -2325,6 +2341,10 @@ msgstr ""
 
 #: crates/coldplate-device/src/aquaero.rs
 msgid "Coldplate cannot change the mode of this aquaero output."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Coldplate cannot detect what is connected to the signal output."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
@@ -3839,6 +3859,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Duplicate the Controller"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "During Standby"
 msgstr ""
 
 #. {0} is the name the user gave the account
@@ -5744,6 +5768,10 @@ msgstr ""
 msgid "In maintenance mode all automation rests, as if each of its parts below were switched off. That is the way out when something in it was set up badly, for example an action that shuts the computer down again and again. No output actions are performed for 60 seconds after maintenance mode is ended."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "In standby the meter stops checking alarms, even if the computer is running."
+msgstr ""
+
 #. how a ring's colours are laid along it: each holds up to the next
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
@@ -6344,6 +6372,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Line width"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Linux can suspend USB while the computer is running."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -7156,6 +7188,7 @@ msgstr ""
 msgid "Next Point"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "No"
 msgstr ""
@@ -7221,6 +7254,10 @@ msgstr ""
 msgid "No address of this computer in its own network is known."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "No alarms are enabled."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "No aquaero is available."
 msgstr ""
@@ -7274,6 +7311,10 @@ msgstr ""
 #. printed by coldplatectl homeassistant status
 #: crates/coldplatectl/src/homeassistant.rs
 msgid "No key was made yet."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "No known standby trigger is selected."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -7341,6 +7382,7 @@ msgid "No point between 2 and 15 can change while keeping the curve rising and e
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
 #: crates/coldplate-ui/src/controller/leakshield.rs
 #: crates/coldplate-ui/src/controller/pump.rs
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -8369,6 +8411,10 @@ msgstr ""
 msgid "Pause after the sequence"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "Pause alarm monitoring"
+msgstr ""
+
 #: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Pause at full brightness"
 msgstr ""
@@ -8379,6 +8425,14 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Pause before the sequence"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "Pause volume counting"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Pausing volume counting keeps the existing totals."
 msgstr ""
 
 #. a kind of block: the highest value of the last seconds
@@ -9989,6 +10043,10 @@ msgstr ""
 msgid "Second colour mode"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "Second flow reading · {0}"
+msgstr ""
+
 #. printed by coldplatectl highflow status, under the flow, only when the report's second flow value differs from it; {0} is a flow such as 120.5. 0x53 stays as it is
 #: crates/coldplatectl/src/highflow.rs
 msgid "Second flow value (0x53): {0} l/h"
@@ -10292,6 +10350,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Settings read back. Save sent. Check the live readings and fan outputs."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Settings read back. Save sent. Check the standby settings on this page."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -10605,7 +10667,7 @@ msgid "Some other settings differ. The device keeps its unknown fields and unuse
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
-msgid "Some values outside these pages differ. The meter keeps its system settings, protected names and unknown fields."
+msgid "Some values outside these pages differ. The meter keeps its USB current settings, aquabus address, protected names and unknown fields."
 msgstr ""
 
 #. {0} is the number of a device profile, {n} how many settings differ from it
@@ -10720,6 +10782,15 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Square wave"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
+#: crates/coldplate-ui/ui/app.slint
+msgid "Standby"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Standby Triggers"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -10837,6 +10908,14 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "Startup delay (s)"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "Startup delay · Unknown value {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "Startup delay · {0} s"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -12170,6 +12249,10 @@ msgstr ""
 msgid "The high flow NEXT did not confirm its USB serial number and running firmware."
 msgstr ""
 
+#: crates/coldplate-device/src/highflow.rs
+msgid "The high flow NEXT firmware changed. Read the meter again."
+msgstr ""
+
 #: crates/coldplate-engine/src/highflow.rs
 msgid "The high flow NEXT is busy. Wait for it to finish and read it again."
 msgstr ""
@@ -12322,6 +12405,10 @@ msgstr ""
 msgid "The meter may still check flow when the computer is off. A stopped pump can then trigger the flow alarm."
 msgstr ""
 
+#: crates/coldplate-proto/src/highflow/settings.rs
+msgid "The meter reports both {0} and {1} l/h. Only one is below the flow alarm limit of {2} l/h. Coldplate cannot tell which reading the alarm uses."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "The meter sends a fan speed signal of 1000 rpm per 100 l/h."
 msgstr ""
@@ -12382,8 +12469,7 @@ msgstr ""
 msgid "The names were sent to the OCTO but could not be checked. Read them again before making another change. ({0})"
 msgstr ""
 
-#: crates/coldplate-engine/src/highflow.rs
-#: crates/coldplate-ui/src/demo/highflow.rs
+#: crates/coldplate-ipc/src/highflow/alarms.rs
 msgid "The new calibration could trigger an alarm or the reading is missing. Nothing was written."
 msgstr ""
 
@@ -12546,6 +12632,10 @@ msgstr ""
 msgid "The scale and the offset have to be numbers."
 msgstr ""
 
+#: crates/coldplate-proto/src/highflow/settings.rs
+msgid "The second flow reading is missing. Coldplate cannot rule out a flow alarm."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "The selected QUADRO or its settings changed. Open the backup again."
 msgstr ""
@@ -12560,6 +12650,10 @@ msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "The selected fan must be the only output assigned to this preset, including aquabus slots."
+msgstr ""
+
+#: crates/coldplate-device/src/highflow.rs
+msgid "The selected high flow NEXT has changed. Read it again."
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
@@ -13842,6 +13936,14 @@ msgstr ""
 msgid "Turn Off"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "Turn off the LEDs"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "Turn off the display"
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Turns 1 once A reaches the on threshold and back to 0 once it reaches the off threshold; in between it keeps what it gave. With the on threshold below the off threshold, it works the other way round. It starts at 0."
 msgstr ""
@@ -14188,6 +14290,11 @@ msgstr ""
 msgid "Update the Coldplate service to change point temperatures."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/backup.rs
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Update the Coldplate service to change standby on this high flow NEXT."
+msgstr ""
+
 #: crates/coldplate-ui/ui/farbwerk.slint
 msgid "Update the Coldplate service to change temperature offsets on this farbwerk 360."
 msgstr ""
@@ -14293,7 +14400,7 @@ msgid "Use Previous ({})"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, RGBpx for lighting and Names for channel labels."
+msgid "Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, Standby for triggers and actions, RGBpx for lighting and Names for channel labels."
 msgstr ""
 
 #. a button: use on this computer the settings last used on another one
@@ -14858,6 +14965,10 @@ msgstr ""
 msgid "Without a name the profile is called by its number."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "Without an aquabus connection the meter may stay in standby. Coldplate cannot detect this connection."
+msgstr ""
+
 #. coldplatectl quadro set, when --no-save was given and a fan did not follow the change
 #: crates/coldplatectl/src/quadro.rs
 msgid "Without the save, the QUADRO may not act on a change at all."
@@ -14907,6 +15018,7 @@ msgstr ""
 msgid "Year"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/ui/log-pages.slint
 msgid "Yes"
 msgstr ""
@@ -16314,6 +16426,10 @@ msgstr ""
 msgid "{0} alarm"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "{0} alarm reported. This flag may refer to an earlier alarm."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "{0} at last read · {1}"
 msgstr ""
@@ -16628,9 +16744,18 @@ msgstr ""
 msgid "{0} · Unknown value {1}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "{0} · above {1} · last reading {2}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
+msgid "{0} · below {1} · last reading {2}"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
+#: crates/coldplate-ui/src/controller/highflow/standby.rs
 msgid "{0} · {1}"
 msgstr ""
 

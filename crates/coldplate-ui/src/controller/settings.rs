@@ -1518,9 +1518,13 @@ impl Controller {
                         }
                         _ => crate::DeviceView::Details,
                     }
-                } else if matches!(view, crate::DeviceView::Display | crate::DeviceView::Alarms)
-                    || (matches!(view, crate::DeviceView::Rgbpx | crate::DeviceView::Names)
-                        && device.highflow)
+                } else if matches!(
+                    view,
+                    crate::DeviceView::Display
+                        | crate::DeviceView::Alarms
+                        | crate::DeviceView::Standby
+                ) || (matches!(view, crate::DeviceView::Rgbpx | crate::DeviceView::Names)
+                    && device.highflow)
                 {
                     if device.highflow && device.expanded {
                         view

@@ -1,11 +1,11 @@
-use coldplate_ipc::highflow::{AlarmReview, alarm_name, alarm_review};
+use coldplate_ipc::highflow::alarm_name;
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::highflow::{Alarm, Kind, Risk, Setting, Settings, SignalOutput};
 use slint::ModelRc;
 
 use super::super::props::{note_row, picker_row, switch_row};
 use super::Draft;
-use crate::{FlowSetup, MeterAlarm, PropRow};
+use crate::{FlowConfirmation, FlowSetup, MeterAlarm, PropRow};
 
 fn signal_name(mode: SignalOutput) -> String {
     match mode {
@@ -138,13 +138,16 @@ pub(super) fn show(setup: &mut FlowSetup, draft: &Draft) {
     .map(|s| field(settings, s));
     setup.alarms = ModelRc::from(rows.as_slice());
     setup.fields = ModelRc::from(fields.as_slice());
+    show_signal(setup, draft);
+}
+
+pub(super) fn show_signal(setup: &mut FlowSetup, draft: &Draft) {
+    let settings = &draft.after;
     let signal = |s: &Settings| SignalOutput::from_code(s.get(Setting::SignalOutput));
     let from = signal(&draft.before);
     let to = signal(settings);
     setup.signal_known = from.is_some();
     setup.signal_note = signal_note(to).into();
-    setup.disconnect_signal =
-        alarm_review(&draft.before, settings) == Some(AlarmReview::SignalDisconnected);
     setup.flow_in_standby = draft
         .before
         .risks(settings)
@@ -155,7 +158,7 @@ pub(super) fn show(setup: &mut FlowSetup, draft: &Draft) {
         tr("This output can control power. Disconnect the signal cable before applying changes. Check the wiring and mode before reconnecting.")
     } else if from != to {
         tr("The signal will change. Disconnect the signal cable before applying changes. Check the receiving device before reconnecting.")
-    } else if setup.disconnect_signal || settings.get(Setting::AlarmStopSignal) != 0 {
+    } else if setup.confirmation == FlowConfirmation::SignalDisconnected || settings.get(Setting::AlarmStopSignal) != 0 {
         tr("Stopping the signal can make a mainboard report a stopped fan. Disconnect the signal cable before applying changes.")
     } else {
         String::new()

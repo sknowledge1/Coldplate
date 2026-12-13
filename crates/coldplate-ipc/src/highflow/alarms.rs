@@ -1,4 +1,6 @@
-use coldplate_proto::highflow::{Alarm, Risk, Setting, Settings, Status};
+use coldplate_proto::highflow::{
+    Alarm, AlarmRisk, Risk, Setting, Settings, Status, alarms_firing_at_once,
+};
 use serde::{Deserialize, Serialize};
 
 use super::{Edit, Section, apply, section};
@@ -8,6 +10,10 @@ use crate::i18n::{tr, trf};
 pub struct AlarmSample {
     pub value: Option<i32>,
     pub reported: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub second_flow: Option<i32>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub second_flow_missing: bool,
 }
 
 pub fn samples(status: &Status) -> [AlarmSample; 4] {
@@ -30,7 +36,18 @@ pub fn samples(status: &Status) -> [AlarmSample; 4] {
                 status.alarms.water_quality(),
             ),
         };
-        AlarmSample { value, reported }
+        let second_flow = status
+            .second_flow_decilitres_per_hour
+            .map(i32::from)
+            .filter(|&second| alarm == Alarm::Flow && Some(second) != value);
+        AlarmSample {
+            value,
+            reported,
+            second_flow,
+            second_flow_missing: alarm == Alarm::Flow
+                && value.is_some()
+                && status.second_flow_decilitres_per_hour.is_none(),
+        }
     })
 }
 
@@ -51,10 +68,11 @@ pub enum AlarmReview {
 }
 
 pub fn alarm_review(before: &Settings, after: &Settings) -> Option<AlarmReview> {
-    if !before
-        .differences(after)
-        .iter()
-        .any(|d| section(d.setting) == Some(Section::Alarms))
+    if !before.standby_affects_alarms(after)
+        && !before
+            .differences(after)
+            .iter()
+            .any(|d| section(d.setting) == Some(Section::Alarms))
     {
         return None;
     }
@@ -75,7 +93,8 @@ fn check_reading(before: &Settings, after: &Settings, alarm: Alarm) -> bool {
     let enabled = Setting::Alarm(alarm);
     let changed = |s| before.get(s) != after.get(s);
     after.get(enabled) != 0
-        && (changed(enabled)
+        && (before.standby_affects_alarms(after)
+            || changed(enabled)
             || changed(Setting::AlarmLimit(alarm))
             || changed(Setting::SignalOutput)
             || changed(Setting::AlarmStartupDelay)
@@ -88,8 +107,10 @@ fn check_reading(before: &Settings, after: &Settings, alarm: Alarm) -> bool {
             .any(|s| changed(s) && after.get(s) != 0))
 }
 
-pub(super) fn check_limits(before: &Settings, after: &Settings) -> Result<(), String> {
-    if !Setting::SignalOutput.accepts(before.get(Setting::SignalOutput)) {
+pub fn check_limits(before: &Settings, after: &Settings) -> Result<(), String> {
+    if !Setting::SignalOutput.accepts(before.get(Setting::SignalOutput))
+        || !Setting::SignalOutput.accepts(after.get(Setting::SignalOutput))
+    {
         return Err(tr(
             "Coldplate cannot tell what this signal output does. Alarm changes are unavailable.",
         ));
@@ -123,6 +144,16 @@ pub fn check_alarms(
         };
         let setting = Setting::AlarmLimit(alarm);
         let limit = after.get(setting);
+        if alarm == Alarm::Flow {
+            if sample.second_flow_missing {
+                return Err(AlarmRisk::NoSecondFlow.to_string());
+            }
+            if let Some(second) = sample.second_flow
+                && let Some(conflict) = AlarmRisk::flow_conflict(value, second, limit)
+            {
+                return Err(conflict.to_string());
+            }
+        }
         let crossed = if alarm.fires_below() {
             value < limit
         } else {
@@ -139,6 +170,16 @@ pub fn check_alarms(
                 ],
             ));
         }
+    }
+    Ok(())
+}
+
+pub fn check_status(before: &Settings, after: &Settings, status: &Status) -> Result<(), String> {
+    check_alarms(before, after, &samples(status))?;
+    if !alarms_firing_at_once(before, after, status).is_empty() {
+        return Err(tr(
+            "The new calibration could trigger an alarm or the reading is missing. Nothing was written.",
+        ));
     }
     Ok(())
 }

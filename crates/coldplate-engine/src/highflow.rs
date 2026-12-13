@@ -8,7 +8,7 @@ use coldplate_device::highflow::{HighFlow, SAVE_DELAY, reset_unconfirmed};
 use coldplate_ipc::highflow::{self, Change, ResetVolume, Snapshot, Volume, names};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, hex};
-use coldplate_proto::highflow::{Names, Settings, Status, alarms_firing_at_once};
+use coldplate_proto::highflow::{Names, Settings, Status};
 
 use crate::reviews::{Requests, Review};
 
@@ -64,7 +64,7 @@ impl Watch {
             let before = decode(&review.snapshot.settings).ok_or_else(changed)?;
             let target = match edit {
                 Change::Settings(edit) => {
-                    Target::Settings(edit.approved(&before, review.snapshot.alarms.as_ref())?)
+                    Target::Settings(edit.approved(&before, review.snapshot.alarms.as_deref())?)
                 }
                 Change::Names(edit) => {
                     let original = review
@@ -294,20 +294,19 @@ impl Write {
                     &[&e],
                 )
             })?;
-        let live = identify(device, found, awake)?;
-        if live.firmware != self.firmware
-            || device.read_settings().map_err(|e| e.to_string())? != self.before
-        {
+        let fresh = |device: &mut HighFlow| {
+            let status =
+                device.fresh_verified_status(found, self.firmware, Duration::from_secs(3))?;
+            check(found, awake)?;
+            Ok::<_, String>(status)
+        };
+        let live = fresh(device)?;
+        if device.read_settings().map_err(|e| e.to_string())? != self.before {
             return Err(changed());
         }
         let (settings, names) = match self.target {
             Target::Settings(after) => {
-                highflow::check_alarms(&self.before, &after, &highflow::samples(&live))?;
-                if !alarms_firing_at_once(&self.before, &after, &live).is_empty() {
-                    return Err(tr(
-                        "The new calibration could trigger an alarm or the reading is missing. Nothing was written.",
-                    ));
-                }
+                highflow::check_status(&self.before, &after, &live)?;
                 check(found, awake)?;
                 device
                     .write_settings(&after)
@@ -328,9 +327,8 @@ impl Write {
         std::fs::rename(pending, path).map_err(|e| format!("{} {e}", uncertain()))?;
         thread::sleep(SAVE_DELAY);
         let confirm = |device: &mut HighFlow| {
-            let status = identify(device, found, awake).map_err(|_| uncertain())?;
-            if status.firmware != self.firmware
-                || device.read_settings().map_err(|_| uncertain())? != settings
+            let status = fresh(device).map_err(|_| uncertain())?;
+            if device.read_settings().map_err(|_| uncertain())? != settings
                 || (names.is_some() && device.read_names().ok() != names)
             {
                 return Err(uncertain());

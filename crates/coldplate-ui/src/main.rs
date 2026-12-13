@@ -88,7 +88,7 @@ struct Cli {
         long,
         value_name = "N",
         value_parser = clap::value_parser!(u8).range(1..),
-        help = "Select device N for --page other-device, overview, pump, fans, controllers, targets, presets, sensors, names, rgbpx, rgb, display, alarms or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT, 5 high flow NEXT, 6 farbwerk 360, 7 aquastream ULTIMATE, 8 aquastream XT, 9 poweradjust 3, 10 high flow USB, 11 MPS, 12 farbwerk, 13 aquaero 4, 14 aquaduct mark II / III, 15 aquaduct mark IV, 16 tubemeter and 17 multiswitch. Use --page rgbpx --other 4 for D5 NEXT lighting. The overview can show an aquaero 5 or 6, QUADRO, D5 NEXT, LEAKSHIELD, aquastream ULTIMATE, aquastream XT, poweradjust 3, high flow USB, farbwerk, high flow NEXT or farbwerk 360."
+        help = "Select device N for --page other-device, overview, pump, fans, controllers, targets, presets, sensors, names, rgbpx, rgb, standby, display, alarms or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT, 5 high flow NEXT, 6 farbwerk 360, 7 aquastream ULTIMATE, 8 aquastream XT, 9 poweradjust 3, 10 high flow USB, 11 MPS, 12 farbwerk, 13 aquaero 4, 14 aquaduct mark II / III, 15 aquaduct mark IV, 16 tubemeter and 17 multiswitch. Use --page rgbpx --other 4 for D5 NEXT lighting. The overview can show an aquaero 5 or 6, QUADRO, D5 NEXT, LEAKSHIELD, aquastream ULTIMATE, aquastream XT, poweradjust 3, high flow USB, farbwerk, high flow NEXT or farbwerk 360."
     )]
     other: Option<u8>,
     #[arg(
@@ -297,6 +297,8 @@ enum StartPage {
     Names,
     #[value(help = "Set the display of a high flow NEXT selected by --other")]
     Display,
+    #[value(help = "Set standby on a high flow NEXT selected by --other")]
+    Standby,
     #[value(help = "Show fans or device details for the device selected by --other")]
     OtherDevice,
 }
@@ -709,6 +711,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 | StartPage::Rgb
                 | StartPage::Names
                 | StartPage::Display
+                | StartPage::Standby
                 | StartPage::Pump
                 | StartPage::Controllers
                 | StartPage::Targets
@@ -1000,6 +1003,7 @@ fn main() -> Result<(), slint::PlatformError> {
             | StartPage::System
             | StartPage::OtherDevice
             | StartPage::Display
+            | StartPage::Standby
             | StartPage::Alarms
             | StartPage::Names,
         ) if other && cli.desktop.is_none() && cli.bench.is_none() => {
@@ -1018,6 +1022,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 Some(StartPage::System) => DeviceView::Details,
                 Some(StartPage::Names) => DeviceView::Names,
                 Some(StartPage::Display) => DeviceView::Display,
+                Some(StartPage::Standby) => DeviceView::Standby,
                 Some(StartPage::Alarms) => DeviceView::Alarms,
                 Some(StartPage::Rgbpx) => DeviceView::Rgbpx,
                 Some(StartPage::Rgb) => DeviceView::Rgb,
@@ -1064,6 +1069,7 @@ fn main() -> Result<(), slint::PlatformError> {
             | StartPage::Rgb
             | StartPage::Names
             | StartPage::Display
+            | StartPage::Standby
             | StartPage::Pump
             | StartPage::Controllers
             | StartPage::Targets

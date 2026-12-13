@@ -2,6 +2,9 @@
 // commit 7283d18), Copyright (C) 2026 detrophy, licensed GPL-3.0-or-later.
 
 mod backup;
+mod write;
+
+use write::Review;
 
 use std::error::Error;
 use std::fmt::Write as _;
@@ -44,9 +47,8 @@ pub enum Command {
         /// Do not make the device keep the change across a power loss
         #[arg(long)]
         no_save: bool,
-        /// Write a change that can cut the computer's power, draw more than
-        /// 500 mA from USB, raise an alarm at once, leave the flow alarm
-        /// watched with the computer off, or allow standby without aquabus
+        /// Confirm wiring for changes to standby triggers or alarm monitoring.
+        /// Accept power, USB current and immediate alarm risks
         #[arg(long)]
         force: bool,
         /// Write without first keeping a copy of the settings read from
@@ -449,7 +451,9 @@ fn set(
         wanted.push((setting, raw));
     }
 
-    let mut device = open(serial, Access::ReadWrite)?;
+    let found = HighFlow::selected(serial)?;
+    let mut device = open_found(&found, Access::ReadWrite)?;
+    let review = Review::read(&mut device, &found)?;
     let before = device.read_settings()?;
     let mut after = before.clone();
     for &(setting, raw) in &wanted {
@@ -467,14 +471,9 @@ fn set(
     if !problems.is_empty() {
         return Err(format!("nothing written: {}", problems.join("; ")).into());
     }
-    check_risks(&mut device, &before, &after, force)?;
-    print(UNTESTED)?;
     print(&list_differences(&differences))?;
     print(&address_warning(&differences))?;
-    before_write_notice(device.path(), DriverPwm::Apart)?;
-    keep_before_write(keep, "highflow", device.path(), before.as_report(), false)?;
-    device.write_settings(&after)?;
-    finish_write(&mut device, save)
+    review.write(&mut device, &before, &after, keep, force, save)
 }
 
 fn renamed(before: &Names, wanted: &[(NameSlot, &str)]) -> Result<Option<Names>, Box<dyn Error>> {
@@ -573,14 +572,16 @@ fn restore(
     }
     let wanted =
         Settings::from_report(&report).map_err(|error| format!("{}: {error}", file.display()))?;
-    let mut device = open(
-        serial,
-        if flags.apply {
-            Access::ReadWrite
-        } else {
-            Access::ReadOnly
-        },
-    )?;
+    let found = HighFlow::selected(serial)?;
+    let access = if flags.apply {
+        Access::ReadWrite
+    } else {
+        Access::ReadOnly
+    };
+    let mut device = open_found(&found, access)?;
+    let review = (flags.apply || serial.is_some())
+        .then(|| Review::read(&mut device, &found))
+        .transpose()?;
     let current = device.read_settings()?;
 
     let differences = current.differences(&wanted);
@@ -610,21 +611,21 @@ fn restore(
     text.push_str(&address_warning(&differences));
     print(&text)?;
     if !flags.apply {
+        if current.standby_affects_alarms(&wanted) {
+            let status = device.verified_status(&found, STATUS_TIMEOUT)?;
+            write::standby_review(&current, &wanted, &status, false)?;
+        }
         return crate::preview_restore(count, own, flags.unknown_bytes);
     }
     refuse_foreign_bytes(own, unexplained.len(), flags.unknown_bytes)?;
-    check_risks(&mut device, &current, &wanted, flags.force)?;
-    print(UNTESTED)?;
-    before_write_notice(device.path(), DriverPwm::Apart)?;
-    keep_before_write(
+    review.ok_or("read the meter before applying")?.write(
+        &mut device,
+        &current,
+        &wanted,
         flags.keep,
-        "highflow",
-        device.path(),
-        current.as_report(),
-        false,
-    )?;
-    device.write_settings(&wanted)?;
-    finish_write(&mut device, flags.save)
+        flags.force,
+        flags.save,
+    )
 }
 
 fn reset_volume(serial: Option<&str>, yes: bool) -> CommandResult {

@@ -3,11 +3,12 @@ mod backup;
 mod display;
 mod lighting;
 mod names;
+mod standby;
 mod volume;
 
 use std::collections::HashMap;
 
-use coldplate_ipc::highflow::{self, Change, Edit, Section, Snapshot};
+use coldplate_ipc::highflow::{self, AlarmReview, Change, Edit, Section, Snapshot};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Request, hex};
 use coldplate_proto::highflow::{CalibrationPoint, Kind, NameSlot, Names, Setting, Settings};
@@ -15,7 +16,7 @@ use slint::{ComponentHandle, Model, ModelRc};
 
 use super::props::{choice_row, refusing, value_row};
 use super::{Awaiting, Controller};
-use crate::{App, DeviceView, FlowPoint, FlowSetup, OtherDevice, PropRow};
+use crate::{App, DeviceView, FlowConfirmation, FlowPoint, FlowSetup, OtherDevice, PropRow};
 
 struct Draft {
     lights: lighting::Editor,
@@ -32,11 +33,11 @@ impl Draft {
         self.names.as_ref().ok().map(|editor| &editor.before)
     }
 
-    fn edit(&self, read: u32) -> Edit {
+    fn edit(&self, read: u32, alarm_review: Option<AlarmReview>) -> Edit {
         Edit {
             read,
             changes: highflow::changes(&self.before, &self.after),
-            alarm_review: highflow::alarm_review(&self.before, &self.after),
+            alarm_review,
         }
     }
 }
@@ -61,6 +62,7 @@ fn section(view: DeviceView) -> Option<Section> {
     match view {
         DeviceView::Details => Some(Section::Backup),
         DeviceView::Sensors => Some(Section::Calibration),
+        DeviceView::Standby => Some(Section::Standby),
         DeviceView::Display => Some(Section::Display),
         DeviceView::Rgbpx => Some(Section::Lighting),
         DeviceView::Names => Some(Section::Names),
@@ -86,6 +88,7 @@ fn label(setting: Setting) -> String {
         Setting::Connector => tr("Connector bore"),
         Setting::CalibrationRate(p) => trf("Flow rate at point {0} (l/h)", &[&p.number()]),
         Setting::CalibrationCorrection(p) => trf("Correction at point {0}", &[&p.number()]),
+        _ if highflow::section(setting) == Some(Section::Standby) => standby::label(setting),
         _ if highflow::section(setting) == Some(Section::Alarms) => alarms::label(setting),
         _ => display::label(setting),
     }
@@ -99,6 +102,13 @@ fn value(setting: Setting, raw: i32) -> String {
         (Setting::Connector, 1) => tr("Under 7 mm"),
         _ if highflow::section(setting) == Some(Section::Display) => display::value(setting, raw),
         _ if highflow::section(setting) == Some(Section::Alarms) => alarms::value(setting, raw),
+        _ if highflow::section(setting) == Some(Section::Standby) => {
+            if raw == 0 {
+                tr("No")
+            } else {
+                tr("Yes")
+            }
+        }
         _ => setting.format(raw),
     }
 }
@@ -153,7 +163,7 @@ fn parse(snapshot: Snapshot) -> Result<Draft, String> {
             })
             .and_then(names::Editor::new),
         firmware: snapshot.firmware,
-        alarms: snapshot.alarms,
+        alarms: snapshot.alarms.map(|samples| *samples),
         after: before.clone(),
         before,
         previous,
@@ -314,7 +324,7 @@ impl Controller {
         self.refresh_other_readings();
     }
 
-    fn show_flow(&self, saved: bool) {
+    pub(super) fn show_flow(&self, saved: bool) {
         let (Some(window), Some(serial), Some(draft), Some(area)) = (
             self.window.upgrade(),
             &self.highflow.serial,
@@ -351,11 +361,12 @@ impl Controller {
                 .collect::<Vec<_>>()
                 .join("\n")
         };
+        let review = highflow::alarm_review(&draft.before, &draft.after);
         let error = if changes.is_empty() {
             String::new()
         } else {
             draft
-                .edit(self.highflow.query)
+                .edit(self.highflow.query, review)
                 .approved(&draft.before, draft.alarms.as_ref())
                 .err()
                 .unwrap_or_default()
@@ -364,6 +375,11 @@ impl Controller {
             device: device.into(),
             changes: changes.into(),
             problem: error.into(),
+            confirmation: match review {
+                None => FlowConfirmation::None,
+                Some(AlarmReview::OutputChecked) => FlowConfirmation::OutputChecked,
+                Some(AlarmReview::SignalDisconnected) => FlowConfirmation::SignalDisconnected,
+            },
             previous: draft
                 .previous
                 .as_ref()
@@ -373,7 +389,13 @@ impl Controller {
             ..Default::default()
         };
         match area {
-            Section::Backup => backup::show(&mut setup, draft, self.highflow.backup.as_ref()),
+            Section::Backup => backup::show(
+                &mut setup,
+                draft,
+                self.highflow.backup.as_ref(),
+                window.global::<App>().get_can_edit_flow_standby(),
+            ),
+            Section::Standby => standby::show(&mut setup, draft),
             Section::Alarms => alarms::show(&mut setup, draft),
             Section::Names => match &draft.names {
                 Ok(names) => names.show(&mut setup),
@@ -448,7 +470,10 @@ impl Controller {
                 }
                 raw.parse().ok().and_then(|value| display::edit(key, value))
             }
-            Section::Calibration => key.parse::<Setting>().ok().zip(raw.parse().ok()),
+            Section::Standby if !app.get_can_edit_flow_standby() => return,
+            Section::Standby | Section::Calibration => {
+                key.parse::<Setting>().ok().zip(raw.parse().ok())
+            }
             Section::Backup => return,
         };
         if let Some((setting, raw)) = change
@@ -463,6 +488,15 @@ impl Controller {
         let (Some(draft), Some(area)) = (&mut self.highflow.draft, self.highflow.section) else {
             return;
         };
+        if previous
+            && area == Section::Standby
+            && self
+                .window
+                .upgrade()
+                .is_none_or(|w| !w.global::<App>().get_can_edit_flow_standby())
+        {
+            return;
+        }
         if let Ok(editor) = &mut draft.names
             && (area == Section::Names || !previous)
         {
@@ -483,7 +517,7 @@ impl Controller {
         self.show_flow(false);
     }
 
-    pub(super) fn apply_flow(&mut self) {
+    pub(super) fn apply_flow(&mut self, confirmation: FlowConfirmation) {
         let (Some(window), Some(serial), Some(draft), Some(area)) = (
             self.window.upgrade(),
             &self.highflow.serial,
@@ -499,6 +533,7 @@ impl Controller {
             || section(app.get_other_view()) != Some(area)
             || area == Section::Backup
             || (area == Section::Display && !app.get_can_edit_flow_display())
+            || (area == Section::Standby && !app.get_can_edit_flow_standby())
             || (area == Section::Lighting && !app.get_can_edit_flow_rgbpx())
             || (area == Section::Names && !app.get_can_name_flow())
             || (area == Section::Alarms && !app.get_can_edit_flow_alarms())
@@ -521,7 +556,12 @@ impl Controller {
             };
             (Change::Names(edit), Expected::Names(after))
         } else {
-            let edit = draft.edit(self.highflow.query);
+            let review = match confirmation {
+                FlowConfirmation::None => None,
+                FlowConfirmation::OutputChecked => Some(AlarmReview::OutputChecked),
+                FlowConfirmation::SignalDisconnected => Some(AlarmReview::SignalDisconnected),
+            };
+            let edit = draft.edit(self.highflow.query, review);
             if edit.approved(&draft.before, draft.alarms.as_ref()).as_ref() != Ok(&draft.after) {
                 return;
             }
