@@ -310,6 +310,13 @@ pub enum FanChange {
         from: u16,
         to: u16,
     },
+    SharedAssignment {
+        index: usize,
+        from: u16,
+        to: u16,
+        from_outputs: [bool; OUTPUT_COUNT],
+        to_outputs: [bool; OUTPUT_COUNT],
+    },
     Preset {
         index: usize,
         preset: u16,
@@ -436,6 +443,15 @@ fn change_fan(
         FanChange::Assignment { index, from, to } => before
             .with_fan_assignment(model, index, from, to)
             .map_err(|e| e.to_string())?,
+        FanChange::SharedAssignment {
+            index,
+            from,
+            to,
+            from_outputs,
+            to_outputs,
+        } => before
+            .with_shared_fan_assignment(model, index, from, to, from_outputs, to_outputs)
+            .map_err(|e| e.to_string())?,
         FanChange::Preset {
             index,
             preset,
@@ -509,6 +525,7 @@ fn change_fan(
         }
         FanChange::Mode { .. }
         | FanChange::Assignment { .. }
+        | FanChange::SharedAssignment { .. }
         | FanChange::Preset { .. }
         | FanChange::SharedPreset { .. } => None,
     };
@@ -867,6 +884,28 @@ mod tests {
             let change = |from, to| FanChange::Assignment { index: 3, from, to };
             check_report(status, &mut port, &before, &after, change(13, 4));
             check_report(status, &mut port, &after, &before, change(4, 13));
+
+            raw[0x210..0x214].copy_from_slice(&[0, 0, 0x27, 0x10]);
+            raw[0x21C..0x21E].copy_from_slice(&[0, 0x68]);
+            let after = Settings::from_report(&raw).unwrap();
+            raw[0x258..0x25A].copy_from_slice(&[0, 0x68]);
+            let before = Settings::from_report(&raw).unwrap();
+            let split = FanChange::SharedAssignment {
+                index: 3,
+                from: 13,
+                to: 4,
+                from_outputs: [true, false, false, true],
+                to_outputs: [false; 4],
+            };
+            let join = FanChange::SharedAssignment {
+                index: 3,
+                from: 4,
+                to: 13,
+                from_outputs: [false, false, false, true],
+                to_outputs: [true, false, false, false],
+            };
+            check_report(status, &mut port, &before, &after, split);
+            check_report(status, &mut port, &after, &before, join);
         }
     }
 

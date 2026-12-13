@@ -22,8 +22,9 @@ use coldplate_engine::session::{Port, Session};
 use coldplate_engine::web::{Asking, Web};
 use coldplate_ipc::aquaero::{
     AssignmentChange, AssignmentEdit, ModeChange, PointChange, PointField, PresetChange,
-    SharedPointChange, SharedPointEdit, SharedPresetChange, SharedPresetEdit, SharedTargetChange,
-    SharedTargetEdit, Snapshot as AquaeroSettings, TargetChange,
+    SharedAssignmentChange, SharedAssignmentEdit, SharedPointChange, SharedPointEdit,
+    SharedPresetChange, SharedPresetEdit, SharedTargetChange, SharedTargetEdit,
+    Snapshot as AquaeroSettings, TargetChange,
 };
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
@@ -412,6 +413,11 @@ impl Port for Hardware {
     }
 }
 
+enum Assignment {
+    Single(AssignmentChange),
+    Shared(SharedAssignmentChange),
+}
+
 pub struct Device {
     session: Session,
     hardware: Hardware,
@@ -428,7 +434,7 @@ pub struct Device {
     aquaero_drift: f32,
     aquaero_setup: AquaeroSettings,
     aquaero_mode: Option<(AquaeroSettings, ModeChange)>,
-    aquaero_assignment: Option<(AquaeroSettings, AssignmentChange)>,
+    aquaero_assignment: Option<(AquaeroSettings, Assignment)>,
     aquaero_preset: Option<(AquaeroSettings, PresetChange)>,
     aquaero_shared_preset: Option<(AquaeroSettings, SharedPresetChange)>,
     aquaero_target: Option<(AquaeroSettings, TargetChange)>,
@@ -628,6 +634,7 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> coldplate_ipc::aquaero::Snapsh
         writable: true,
         previous: None,
         previous_assignment: None,
+        previous_shared_assignment: None,
         previous_preset: None,
         previous_shared_preset: None,
         previous_target: None,
@@ -1771,10 +1778,14 @@ impl Device {
             .aquaero_mode
             .as_ref()
             .and_then(|(after, undo)| (after == &self.aquaero_setup).then_some(*undo));
-        snapshot.previous_assignment = self
-            .aquaero_assignment
-            .as_ref()
-            .and_then(|(after, undo)| (after == &self.aquaero_setup).then_some(*undo));
+        if let Some((after, undo)) = &self.aquaero_assignment
+            && after == &self.aquaero_setup
+        {
+            match undo {
+                Assignment::Single(change) => snapshot.previous_assignment = Some(*change),
+                Assignment::Shared(change) => snapshot.previous_shared_assignment = Some(*change),
+            }
+        }
         snapshot.previous_preset = self
             .aquaero_preset
             .as_ref()
@@ -1907,7 +1918,19 @@ impl Device {
             return Err(tr("Read the aquaero settings again."));
         }
         let undo = self.aquaero_setup.apply_assignment(edit)?;
-        self.aquaero_assignment = Some((self.aquaero_setup.clone(), undo));
+        self.aquaero_assignment = Some((self.aquaero_setup.clone(), Assignment::Single(undo)));
+        Ok(self.aquaero_snapshot())
+    }
+
+    fn change_aquaero_shared_assignment(
+        &mut self,
+        edit: SharedAssignmentEdit,
+    ) -> Result<AquaeroSettings, String> {
+        if self.aquaero_read != Some(edit.review) {
+            return Err(tr("Read the aquaero settings again."));
+        }
+        let undo = self.aquaero_setup.apply_shared_assignment(edit)?;
+        self.aquaero_assignment = Some((self.aquaero_setup.clone(), Assignment::Shared(undo)));
         Ok(self.aquaero_snapshot())
     }
 
@@ -1961,6 +1984,9 @@ impl Device {
         | Request::SetAquaeroAssignment {
             ref serial, query, ..
         }
+        | Request::SetAquaeroSharedAssignment {
+            ref serial, query, ..
+        }
         | Request::SetAquaeroSharedPointTemperature {
             ref serial, query, ..
         }
@@ -1995,6 +2021,8 @@ impl Device {
                 self.change_aquaero_mode(edit)
             } else if let Request::SetAquaeroAssignment { edit, .. } = request {
                 self.change_aquaero_assignment(edit)
+            } else if let Request::SetAquaeroSharedAssignment { edit, .. } = request {
+                self.change_aquaero_shared_assignment(edit)
             } else if let Request::SetAquaeroPreset { edit, .. } = request {
                 self.change_aquaero_preset(edit)
             } else if let Request::SetAquaeroSharedPreset { edit, .. } = request {

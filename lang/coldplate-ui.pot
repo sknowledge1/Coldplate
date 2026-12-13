@@ -1014,6 +1014,10 @@ msgid "Apply Preset"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
+msgid "Apply Shared Assignment"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "Apply Shared Output"
 msgstr ""
 
@@ -1360,6 +1364,14 @@ msgstr ""
 #. {0} is a folder
 #: crates/coldplate-ui/src/choice.rs
 msgid "Both keep their settings, profiles and logs in {0}."
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
+msgid "Both powers stay the same. Future preset changes affect every fan in that group. Untested on hardware. Even above 0 %, a fan can stall. Check that only the listed fans use either preset and both powers are safe for the move and its undo. Never include a pump or relay."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Both preset powers stay the same. Later changes to a preset affect every fan assigned to it."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
@@ -1901,6 +1913,10 @@ msgstr ""
 msgid "Check any aquaero on aquabus. Stop other programs that change this pump first."
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Check both preset assignments. At least one other local fan must use one of the two presets. Neither preset may control an aquabus slot."
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Check every controller that uses this temperature, including an aquaero on aquabus. Stop other programs that change this pump first."
 msgstr ""
@@ -1909,7 +1925,7 @@ msgstr ""
 msgid "Check every listed fan now. The service could not verify a previous value to restore."
 msgstr ""
 
-#. {0} is the shared preset, PID or curve and point numbers. Keep previous as written.
+#. {0} is the fan, shared preset, PID or curve and point numbers. Keep previous as written.
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Check every listed fan now. To review undo, repeat the command with {0} previous and no confirmation flags."
 msgstr ""
@@ -2048,6 +2064,10 @@ msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "Choose a curve point with an output above 0 %."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Choose a different aquaero preset."
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
@@ -2868,6 +2888,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Confirm Changes"
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Confirm that only the listed fans use these presets and both power settings are safe for the move and its undo."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
@@ -4056,6 +4080,10 @@ msgid "Estimated pump current"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
+msgid "Even above 0 %, a fan can stall. Check the wiring and both presets. Never use this for a pump, relay or other load."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "Even above 0 %, a fan can stall. Check the wiring and every assignment. Never use this for a pump, relay or shared curve."
 msgstr ""
 
@@ -4531,6 +4559,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/quadro/names.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
+#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Fan {0}"
 msgstr ""
 
@@ -4565,6 +4594,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "Fan {0} now reads back on preset {1} at {2}. Check the fan speed in Live Readings. The settings may change after a restart."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Fan {0} now reads back on preset {1} at {2}. Check {3} in Live Readings. The settings may change after a restart."
 msgstr ""
 
 #. a value a controller measures, in percent; {0} is the number of its fan
@@ -4624,6 +4657,14 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Fans 1–4 are local outputs. Assignments to aquabus slots 5–12 do not tell you whether a fan is connected."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Fans After"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Fans Before"
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
@@ -6888,6 +6929,18 @@ msgstr ""
 msgid "Move"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Move fan {0} from preset {1} to preset {2}"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
+msgid "Move fan {0} from preset {1} to preset {2}."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Move one fan into or out of a group. Review both groups before applying. Both preset values stay the same."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Move one local fan to a preset with no fan assigned. Both preset values stay the same."
 msgstr ""
@@ -7200,6 +7253,10 @@ msgstr ""
 msgid "No fan assigned"
 msgstr ""
 
+#: crates/coldplatectl/src/aquaero/edits.rs
+msgid "No fans"
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "No farbwerk 360 is available."
 msgstr ""
@@ -7263,6 +7320,10 @@ msgstr ""
 #. an answer to a request to copy a fan's settings into the other device profiles
 #: crates/coldplate-engine/src/session.rs
 msgid "No other device profile is stored to copy into."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "No other preset is available for these fans."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -7362,6 +7423,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/lib.rs
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ipc/src/state.rs
+#: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/keys.rs
@@ -7806,6 +7868,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Only the simulated target will change."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Only these fans use either preset. Both powers are safe for all"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -8583,6 +8649,10 @@ msgid "Preset {0}"
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
+msgid "Preset {0} ({1})    {2} → {3}"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Preset {0} ({1}) → preset {2} ({3})"
 msgstr ""
 
@@ -8600,6 +8670,14 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "Preset {0} · {1}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Preset {0} · {1} · Join"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Preset {0} · {1} · Split"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -9506,6 +9584,10 @@ msgid "Restore assignment to the previous preset. Preset {0} ({1}) → preset {2
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
+msgid "Restore fan {0} from preset {1} to preset {2}."
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Restore power on curve {0}"
 msgstr ""
 
@@ -9576,6 +9658,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Review Feed"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Review Shared Move…"
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow.rs
@@ -11647,6 +11733,10 @@ msgid "The aquaero did not confirm the shared curve change. Read the settings ag
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "The aquaero did not confirm the shared fan assignment. Read the settings again."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "The aquaero did not confirm the shared preset change. Read the settings again."
 msgstr ""
 
@@ -12541,6 +12631,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "The service disconnected during a shared curve change. Read the settings again."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "The service disconnected during a shared fan assignment. Read the settings again."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -13836,6 +13930,10 @@ msgid "Undo Fan {} Assignment…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
+msgid "Undo Fan {} Shared Move…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "Undo Fan {}…"
 msgstr ""
 
@@ -14133,6 +14231,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Update the Coldplate service to manage software sensors."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Update the Coldplate service to move a fan into or out of a shared preset."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -16092,6 +16194,10 @@ msgstr ""
 msgid "update the Coldplate service to change the temperature of aquaero curve point 16"
 msgstr ""
 
+#: crates/coldplatectl/src/aquaero/edits.rs
+msgid "update the Coldplate service to move a fan into or out of a shared aquaero preset"
+msgstr ""
+
 #. printed by coldplatectl before it reads a device; {0} says what the device showed
 #: crates/coldplatectl/src/listen.rs
 msgid "warning: {0}; reading it all the same"
@@ -16229,7 +16335,7 @@ msgstr ""
 
 #. {0} is a key such as preset3. Keep commands in backticks as written.
 #: crates/coldplatectl/src/aquaero.rs
-msgid "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero assign-preset`, `aquaero preset`, `aquaero target`, `aquaero point` or `aquaero point-temperature` to review a change for one local fan through the service. For several local fans, use `aquaero shared-preset`, `aquaero shared-target`, `aquaero shared-point` or `aquaero shared-point-temperature`. Power limits, calibration and offsets are read-only. Nothing was written"
+msgid "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero assign-preset`, `aquaero preset`, `aquaero target`, `aquaero point` or `aquaero point-temperature` to review a change for one local fan through the service. For several local fans, use `aquaero assign-shared-preset`, `aquaero shared-preset`, `aquaero shared-target`, `aquaero shared-point` or `aquaero shared-point-temperature`. Power limits, calibration and offsets are read-only. Nothing was written"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs

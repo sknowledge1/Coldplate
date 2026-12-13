@@ -737,7 +737,7 @@ impl Controller {
             c,
             app,
             on_review_aquaero_assignment,
-            |this, output, preset| this.review_aquaero_assignment(output, preset)
+            |this, output, preset, shared| this.review_aquaero_assignment(output, preset, shared)
         );
         connect!(
             c,
@@ -999,6 +999,9 @@ impl Controller {
             window
                 .global::<App>()
                 .set_can_edit_aquaero_assignment(false);
+            window
+                .global::<App>()
+                .set_can_edit_aquaero_shared_assignment(false);
             window.global::<App>().set_can_edit_aquaero_preset(false);
             window
                 .global::<App>()
@@ -1242,6 +1245,11 @@ impl Controller {
                     window.global::<App>().set_can_edit_aquaero_assignment(
                         protocol >= coldplate_ipc::AQUAERO_ASSIGNMENT_SINCE,
                     );
+                    window
+                        .global::<App>()
+                        .set_can_edit_aquaero_shared_assignment(
+                            protocol >= coldplate_ipc::AQUAERO_SHARED_ASSIGNMENT_SINCE,
+                        );
                     window
                         .global::<App>()
                         .set_can_edit_aquaero_point(protocol >= coldplate_ipc::AQUAERO_POINT_SINCE);

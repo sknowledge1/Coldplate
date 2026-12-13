@@ -187,6 +187,7 @@ pub enum SettingsError {
     UnknownAssignment,
     PresetAssignment,
     PresetDestination,
+    SharedAssignment,
     SharedPresetAssignment,
     PresetMode,
     PresetLimits,
@@ -307,6 +308,9 @@ impl fmt::Display for SettingsError {
             ),
             Self::PresetDestination => tr(
                 "Choose a different preset from 1 to 32 that no local output or aquabus slot uses.",
+            ),
+            Self::SharedAssignment => tr(
+                "Check both preset assignments. At least one other local fan must use one of the two presets. Neither preset may control an aquabus slot.",
             ),
             Self::SharedPresetAssignment => tr(
                 "Select all local fans assigned to this preset. At least two must be assigned, and no aquabus slot may use it.",
@@ -698,14 +702,51 @@ impl Settings {
     ) -> Result<Self, SettingsError> {
         let outputs = std::array::from_fn(|i| i == index);
         self.fan_preset(model, outputs, from, SettingsError::PresetAssignment)?;
-        if from == to || !(1..=CONTROLLER_END - CONTROLLER_PRESET).contains(&to) {
-            return Err(SettingsError::PresetDestination);
+        let after = self.reassign_fan(index, from, to, SettingsError::PresetDestination)?;
+        after.fan_preset(model, outputs, to, SettingsError::PresetDestination)?;
+        Ok(after)
+    }
+
+    pub fn with_shared_fan_assignment(
+        &self,
+        model: Model,
+        index: usize,
+        from: u16,
+        to: u16,
+        from_outputs: [bool; OUTPUT_COUNT],
+        mut to_outputs: [bool; OUTPUT_COUNT],
+    ) -> Result<Self, SettingsError> {
+        let conflict = SettingsError::SharedAssignment;
+        if from_outputs.get(index) != Some(&true)
+            || to_outputs[index]
+            || !(0..OUTPUT_COUNT).any(|i| i != index && (from_outputs[i] || to_outputs[i]))
+        {
+            return Err(conflict);
+        }
+        self.fan_preset(model, from_outputs, from, conflict)?;
+        let after = self.reassign_fan(index, from, to, conflict)?;
+        to_outputs[index] = true;
+        after.fan_preset(model, to_outputs, to, conflict)?;
+        Ok(after)
+    }
+
+    fn reassign_fan(
+        &self,
+        index: usize,
+        from: u16,
+        to: u16,
+        conflict: SettingsError,
+    ) -> Result<Self, SettingsError> {
+        if index >= OUTPUT_COUNT
+            || from == to
+            || !(1..=CONTROLLER_END - CONTROLLER_PRESET).contains(&to)
+        {
+            return Err(conflict);
         }
         let offset = FAN_BLOCK_START + index * FAN_BLOCK_LEN + CONTROLLER_OFFSET;
         let id = CONTROLLER_PRESET + to - 1;
         let mut after = self.clone();
         after.report[offset..offset + 2].copy_from_slice(&id.to_be_bytes());
-        after.fan_preset(model, outputs, to, SettingsError::PresetDestination)?;
         Ok(after)
     }
 
@@ -1503,6 +1544,98 @@ mod tests {
             let settings = Settings::from_report(&altered).unwrap();
             assert!(settings.with_fan_assignment(model, index, from, 2).is_err());
         }
+    }
+
+    #[test]
+    fn a_shared_assignment_requires_both_exact_groups_and_changes_only_the_moving_fan() {
+        let mut bytes = fan_preset_report();
+        bytes[0x244..0x246].copy_from_slice(&[0, 0x5C]);
+        bytes[0x55C..0x55E].copy_from_slice(&1u16.to_be_bytes());
+        bytes[0x59A..0x59C].copy_from_slice(&10_000u16.to_be_bytes());
+        let before = Settings::from_report(&bytes).unwrap();
+        let from = [false, false, true, true];
+        let to = [false, true, false, false];
+        let model = Model::Aquaero5;
+        assert!(before.with_fan_assignment(model, 3, 1, 32).is_err());
+        for mask in 0..256 {
+            let source = std::array::from_fn(|i| mask & (1 << i) != 0);
+            let destination = std::array::from_fn(|i| mask & (16 << i) != 0);
+            assert_eq!(
+                before
+                    .with_shared_fan_assignment(model, 3, 1, 32, source, destination)
+                    .is_ok(),
+                (source, destination) == (from, to)
+            );
+        }
+        for (index, source, destination) in [
+            (usize::MAX, 1, 32),
+            (1, 1, 32),
+            (3, 0, 32),
+            (3, 32, 1),
+            (3, 1, 0),
+            (3, 1, 1),
+            (3, 1, u16::MAX),
+        ] {
+            assert!(
+                before
+                    .with_shared_fan_assignment(model, index, source, destination, from, to)
+                    .is_err()
+            );
+        }
+        let after = before
+            .with_shared_fan_assignment(model, 3, 1, 32, from, to)
+            .unwrap();
+        assert_eq!(changed(&before, &after), [(0x259, 0x7B)]);
+        assert_eq!(
+            after.with_shared_fan_assignment(
+                model,
+                3,
+                32,
+                1,
+                [false, true, false, true],
+                [false, false, true, false]
+            ),
+            Ok(before)
+        );
+        for (offset, word) in [
+            (0x001, 1013u16),
+            (0x2F8, 0x5C),
+            (0x2F8, 0x7B),
+            (0x2F8, 0x7C),
+            (0x224, 10_000),
+            (0x23A, 10_001),
+            (0x22E, 1),
+            (0x242, 2),
+            (0x55C, 0),
+            (0x55C, 10_001),
+            (0x59A, 0),
+            (0x59A, 10_001),
+        ] {
+            let mut altered = bytes.clone();
+            altered[offset..offset + 2].copy_from_slice(&word.to_be_bytes());
+            let settings = Settings::from_report(&altered).unwrap();
+            assert!(
+                settings
+                    .with_shared_fan_assignment(model, 3, 1, 32, from, to)
+                    .is_err()
+            );
+        }
+        bytes[0x230..0x232].fill(0xff);
+        bytes[0x244..0x246].fill(0xff);
+        let single = Settings::from_report(&bytes).unwrap();
+        assert!(single.with_fan_assignment(model, 3, 1, 32).is_ok());
+        assert!(
+            single
+                .with_shared_fan_assignment(
+                    model,
+                    3,
+                    1,
+                    32,
+                    [false, false, false, true],
+                    [false; 4]
+                )
+                .is_err()
+        );
     }
 
     #[test]

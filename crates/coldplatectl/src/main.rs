@@ -644,6 +644,7 @@ fn writes(command: &Command) -> bool {
                 aquaero::Command::Set { .. }
                     | aquaero::Command::Speed { .. }
                     | aquaero::Command::AssignPreset { apply: Some(_), .. }
+                    | aquaero::Command::AssignSharedPreset { apply: Some(_), .. }
                     | aquaero::Command::Preset { apply: Some(_), .. }
                     | aquaero::Command::SharedPreset { apply: Some(_), .. }
                     | aquaero::Command::Target { apply: Some(_), .. }
@@ -764,6 +765,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         },
         Command::Aquaero { command } => match command {
             aquaero::Command::AssignPreset { .. }
+            | aquaero::Command::AssignSharedPreset { .. }
             | aquaero::Command::Preset { .. }
             | aquaero::Command::SharedPreset { .. }
             | aquaero::Command::Target { .. }
@@ -3810,6 +3812,26 @@ mod tests {
             assert!(parse("--apply 12345678").is_err());
             assert!(parse("--confirm-fan").is_err());
             let apply = parse("--apply 12345678 --confirm-fan").unwrap();
+            assert!(writes(&apply.command));
+            assert!(heard_for(&apply.command).is_none());
+        }
+    }
+
+    #[test]
+    fn moving_a_fan_between_groups_requires_a_review_and_group_confirmation() {
+        for preset in ["1", "previous"] {
+            let line = format!(
+                "coldplatectl aquaero assign-shared-preset --serial 12345-00042 4 {preset}"
+            );
+            let parse =
+                |flags: &str| Cli::try_parse_from(format!("{line} {flags}").split_whitespace());
+            let preview = parse("").unwrap();
+            assert!(!writes(&preview.command));
+            assert!(heard_for(&preview.command).is_none());
+            assert!(parse("--apply 12345678").is_err());
+            assert!(parse("--confirm-fans").is_err());
+            assert!(parse("--apply 12345678 --confirm-fan").is_err());
+            let apply = parse("--apply 12345678 --confirm-fans").unwrap();
             assert!(writes(&apply.command));
             assert!(heard_for(&apply.command).is_none());
         }

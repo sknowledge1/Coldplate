@@ -1,8 +1,8 @@
 use coldplate_ipc::aquaero::{
     AssignmentChange, AssignmentEdit, Control, Mode, ModeChange, ModeEdit, Output, PointChange,
-    PointEdit, PointField, PresetChange, PresetEdit, SharedPointChange, SharedPointEdit,
-    SharedPresetChange, SharedPresetEdit, SharedTargetChange, SharedTargetEdit, Snapshot,
-    TargetChange, TargetEdit, parse_point_temperature, parse_preset, parse_target,
+    PointEdit, PointField, PresetChange, PresetEdit, SharedAssignmentEdit, SharedPointChange,
+    SharedPointEdit, SharedPresetChange, SharedPresetEdit, SharedTargetChange, SharedTargetEdit,
+    Snapshot, TargetChange, TargetEdit, parse_point_temperature, parse_preset, parse_target,
     software_state_name, source_name,
 };
 use coldplate_ipc::i18n::{tr, trf};
@@ -14,8 +14,8 @@ use slint::{ComponentHandle, SharedString};
 
 use super::{Awaiting, Controller};
 use crate::{
-    App, AquaeroCurve, AquaeroPointOptions, AquaeroRow, AquaeroSetup, DeviceView, OtherDevice,
-    PlotPoint,
+    App, AquaeroCurve, AquaeroDestinations, AquaeroPointOptions, AquaeroRow, AquaeroSetup,
+    DeviceView, OtherDevice, PlotPoint,
 };
 
 #[derive(Default)]
@@ -403,45 +403,75 @@ fn point_controls(
     }
 }
 
-fn assignment_choices(snapshot: &Snapshot, setup: &mut AquaeroSetup) {
+fn assignment_choices(snapshot: &Snapshot, setup: &mut AquaeroSetup, can_share: bool) {
     let Some(bank) = snapshot.controllers.as_deref() else {
         setup.assignment_problem =
             tr("No controller settings available. Read the settings again.").into();
         return;
     };
     let mut fans = Vec::<SharedString>::new();
-    let mut outputs = Vec::new();
-    let mut presets = Vec::<SharedString>::new();
-    let mut numbers = Vec::new();
+    let mut options = Vec::new();
     let mut problems = Vec::new();
+    let mut has_source = false;
+    let mut needs_update = false;
     for (index, fan) in snapshot.outputs.iter().enumerate() {
-        if !matches!(fan.control, Control::Preset { .. }) {
+        let Control::Preset { number: from, .. } = fan.control else {
+            continue;
+        };
+        let output = (index + 1) as u8;
+        let source = if shared_preset(snapshot, from) {
+            snapshot.shared_preset_outputs(from).map(|_| from)
+        } else {
+            snapshot.assignment_source(output)
+        };
+        if let Err(reason) = source {
+            if !problems.contains(&reason) {
+                problems.push(reason);
+            }
             continue;
         }
-        let output = (index + 1) as u8;
-        let from = match snapshot.assignment_source(output) {
-            Ok(number) => number,
-            Err(reason) => {
-                if !problems.contains(&reason) {
-                    problems.push(reason);
+        has_source = true;
+        let mut presets = Vec::<SharedString>::new();
+        let mut numbers = Vec::new();
+        let mut shared = Vec::new();
+        for (to, &power) in (1..).zip(&bank.presets) {
+            let change = AssignmentChange { output, from, to };
+            let single = snapshot.check_assignment_change(change).is_ok();
+            let label = if single {
+                trf("Preset {0} · {1}", &[&to, &percent(power)])
+            } else if let Ok(group) = snapshot.shared_assignment(output, to) {
+                if !can_share {
+                    needs_update = true;
+                    continue;
                 }
+                if group.to_outputs.contains(&true) {
+                    trf("Preset {0} · {1} · Join", &[&to, &percent(power)])
+                } else {
+                    trf("Preset {0} · {1} · Split", &[&to, &percent(power)])
+                }
+            } else {
                 continue;
-            }
-        };
+            };
+            presets.push(label.into());
+            numbers.push(i32::from(to));
+            shared.push(!single);
+        }
+        if presets.is_empty() {
+            continue;
+        }
         let power = percent(bank.presets[usize::from(from - 1)]);
         fans.push(trf("Fan {0} · Preset {1} · {2}", &[&output, &from, &power]).into());
-        outputs.push(i32::from(output));
-        if fans.len() == 1 {
-            for (to, &power) in (1..).zip(&bank.presets) {
-                let change = AssignmentChange { output, from, to };
-                if snapshot.check_assignment_change(change).is_ok() {
-                    presets.push(trf("Preset {0} · {1}", &[&to, &percent(power)]).into());
-                    numbers.push(i32::from(to));
-                }
-            }
-        }
+        options.push(AquaeroDestinations {
+            output: i32::from(output),
+            presets: presets.as_slice().into(),
+            numbers: numbers.as_slice().into(),
+            shared: shared.as_slice().into(),
+        });
     }
-    if fans.is_empty() {
+    if fans.is_empty() && needs_update {
+        setup.assignment_problem =
+            tr("Update the Coldplate service to move a fan into or out of a shared preset.").into();
+    } else if !has_source {
         setup.assignment_problem = if problems.is_empty() {
             tr("No local fan uses a preset.")
         } else {
@@ -450,13 +480,18 @@ fn assignment_choices(snapshot: &Snapshot, setup: &mut AquaeroSetup) {
         .into();
     }
     setup.assignment_fans = fans.as_slice().into();
-    setup.assignment_outputs = outputs.as_slice().into();
-    setup.assignment_presets = presets.as_slice().into();
-    setup.assignment_numbers = numbers.as_slice().into();
-    setup.undo_assignment = snapshot
-        .previous_assignment
-        .filter(|change| snapshot.check_assignment_change(*change).is_ok())
-        .map_or(0, |change| i32::from(change.output));
+    setup.assignment_options = options.as_slice().into();
+    if can_share && let Some(change) = snapshot.previous_shared_assignment {
+        if snapshot.check_shared_assignment_change(change).is_ok() {
+            setup.undo_assignment = i32::from(change.output);
+            setup.undo_shared_assignment = true;
+        }
+    } else {
+        setup.undo_assignment = snapshot
+            .previous_assignment
+            .filter(|change| snapshot.check_assignment_change(*change).is_ok())
+            .map_or(0, |change| i32::from(change.output));
+    }
 }
 
 fn stored_controllers(
@@ -722,6 +757,11 @@ enum Edit {
         from_power: u16,
         to_power: u16,
     },
+    SharedAssignment {
+        edit: SharedAssignmentEdit,
+        from_power: u16,
+        to_power: u16,
+    },
     Preset(PresetEdit),
     SharedPreset(SharedPresetEdit),
     Target(TargetEdit),
@@ -759,6 +799,10 @@ impl Edit {
             Self::Assignment { .. } => {
                 app.get_other_view() == DeviceView::Fans && app.get_can_edit_aquaero_assignment()
             }
+            Self::SharedAssignment { .. } => {
+                app.get_other_view() == DeviceView::Fans
+                    && app.get_can_edit_aquaero_shared_assignment()
+            }
             Self::Preset(_) | Self::SharedPreset(_) => {
                 app.get_other_view() == DeviceView::Controllers
                     && app.get_aquaero_group() == 3
@@ -791,6 +835,20 @@ impl Edit {
             } => {
                 let change = edit.change;
                 snapshot.check_assignment_change(change.inverse()).is_ok()
+                    && snapshot.controllers.as_ref().is_some_and(|bank| {
+                        bank.presets[usize::from(change.from - 1)] == from_power
+                            && bank.presets[usize::from(change.to - 1)] == to_power
+                    })
+            }
+            Self::SharedAssignment {
+                edit,
+                from_power,
+                to_power,
+            } => {
+                let change = edit.change;
+                snapshot
+                    .check_shared_assignment_change(change.inverse())
+                    .is_ok()
                     && snapshot.controllers.as_ref().is_some_and(|bank| {
                         bank.presets[usize::from(change.from - 1)] == from_power
                             && bank.presets[usize::from(change.to - 1)] == to_power
@@ -855,6 +913,7 @@ impl Edit {
 
     fn failure(self, problem: String) -> String {
         let outputs = match self {
+            Self::SharedAssignment { edit, .. } => edit.change.outputs(),
             Self::SharedPreset(edit) => edit.change.outputs,
             Self::SharedTarget { edit, .. } => edit.change.outputs,
             Self::SharedPoint { edit, .. } => edit.change.outputs,
@@ -875,6 +934,15 @@ impl Edit {
             Self::Assignment { edit, to_power, .. } => trf(
                 "Fan {0} now reads back on preset {1} at {2}. Check the fan speed in Live Readings. The settings may change after a restart.",
                 &[&edit.change.output, &edit.change.to, &percent(to_power)],
+            ),
+            Self::SharedAssignment { edit, to_power, .. } => trf(
+                "Fan {0} now reads back on preset {1} at {2}. Check {3} in Live Readings. The settings may change after a restart.",
+                &[
+                    &edit.change.output,
+                    &edit.change.to,
+                    &percent(to_power),
+                    &shared_fan_names(edit.change.outputs()),
+                ],
             ),
             Self::Point(field, PointEdit { change, .. }) => trf(
                 "Curve {0}, point {1} reads back as {2}. Check fan {3} in Live Readings. The settings may change after a restart.",
@@ -1071,6 +1139,10 @@ impl Controller {
                 edit.failure(tr(
                     "The service disconnected during a shared PID target change. Read the settings again.",
                 ))
+            } else if matches!(edit, Edit::SharedAssignment { .. }) {
+                edit.failure(tr(
+                    "The service disconnected during a shared fan assignment. Read the settings again.",
+                ))
             } else if matches!(edit, Edit::SharedPreset(_)) {
                 edit.failure(tr(
                     "The service disconnected during a shared preset change. Read the settings again.",
@@ -1164,43 +1236,73 @@ impl Controller {
         self.show_aquaero();
     }
 
-    pub(super) fn review_aquaero_assignment(&mut self, output: i32, preset: i32) {
-        let (Some(window), Some((snapshot, _))) = (self.window.upgrade(), &self.aquaero.snapshot)
-        else {
+    pub(super) fn review_aquaero_assignment(&mut self, output: i32, preset: i32, shared: bool) {
+        let (Some(window), Some((snapshot, _)), Ok(output), Ok(to)) = (
+            self.window.upgrade(),
+            &self.aquaero.snapshot,
+            u8::try_from(output),
+            u16::try_from(preset),
+        ) else {
             return;
         };
         let app = window.global::<App>();
-        if app.get_other_view() != DeviceView::Fans || !app.get_can_edit_aquaero_assignment() {
+        if self.aquaero.review.is_some()
+            || app.get_other_view() != DeviceView::Fans
+            || !app.get_can_edit_aquaero_assignment()
+            || (shared && !app.get_can_edit_aquaero_shared_assignment())
+        {
             return;
         }
-        let change = if output == 0 && preset == 0 {
-            let Some(undo) = snapshot.previous_assignment else {
-                return;
-            };
-            undo
-        } else {
-            let (Ok(output), Ok(to)) = (u8::try_from(output), u16::try_from(preset)) else {
-                return;
-            };
-            let Ok(from) = snapshot.assignment_source(output) else {
-                return;
-            };
-            AssignmentChange { output, from, to }
-        };
         let Some(bank) = snapshot.controllers.as_deref() else {
             return;
         };
-        if snapshot.check_assignment_change(change).is_err() {
-            return;
-        }
-        self.aquaero.review = Some(Edit::Assignment {
-            edit: AssignmentEdit {
-                review: self.aquaero.query,
-                change,
-                fan_only: false,
-            },
-            from_power: bank.presets[usize::from(change.from - 1)],
-            to_power: bank.presets[usize::from(change.to - 1)],
+        let review = self.aquaero.query;
+        let undo = output == 0 && to == 0;
+        self.aquaero.review = Some(if shared {
+            let change = if undo {
+                snapshot.previous_shared_assignment
+            } else {
+                snapshot.shared_assignment(output, to).ok()
+            };
+            let Some(change) = change else {
+                return;
+            };
+            if snapshot.check_shared_assignment_change(change).is_err() {
+                return;
+            }
+            Edit::SharedAssignment {
+                edit: SharedAssignmentEdit {
+                    review,
+                    change,
+                    fans_only: false,
+                },
+                from_power: bank.presets[usize::from(change.from - 1)],
+                to_power: bank.presets[usize::from(change.to - 1)],
+            }
+        } else {
+            let change = if undo {
+                snapshot.previous_assignment
+            } else {
+                snapshot
+                    .assignment_source(output)
+                    .ok()
+                    .map(|from| AssignmentChange { output, from, to })
+            };
+            let Some(change) = change else {
+                return;
+            };
+            if snapshot.check_assignment_change(change).is_err() {
+                return;
+            }
+            Edit::Assignment {
+                edit: AssignmentEdit {
+                    review,
+                    change,
+                    fan_only: false,
+                },
+                from_power: bank.presets[usize::from(change.from - 1)],
+                to_power: bank.presets[usize::from(change.to - 1)],
+            }
         });
         self.show_aquaero();
     }
@@ -1449,6 +1551,10 @@ impl Controller {
                 edit.fan_only = fan_only;
                 edit.review == self.aquaero.query && snapshot.check_assignment(*edit).is_ok()
             }
+            Edit::SharedAssignment { edit, .. } => {
+                edit.fans_only = fan_only;
+                edit.review == self.aquaero.query && snapshot.check_shared_assignment(*edit).is_ok()
+            }
             Edit::Point(field, point) => {
                 point.fan_only = fan_only;
                 point.review == self.aquaero.query
@@ -1527,6 +1633,11 @@ impl Controller {
                 edit,
             },
             Some(Edit::Assignment { edit, .. }) => Request::SetAquaeroAssignment {
+                serial,
+                query,
+                edit,
+            },
+            Some(Edit::SharedAssignment { edit, .. }) => Request::SetAquaeroSharedAssignment {
                 serial,
                 query,
                 edit,
@@ -1644,6 +1755,10 @@ impl Controller {
                             tr(
                                 "The aquaero did not confirm the shared PID target change. Read the settings again.",
                             )
+                        } else if matches!(change, Edit::SharedAssignment { .. }) {
+                            tr(
+                                "The aquaero did not confirm the shared fan assignment. Read the settings again.",
+                            )
                         } else if matches!(change, Edit::SharedPreset(_)) {
                             tr(
                                 "The aquaero did not confirm the shared preset change. Read the settings again.",
@@ -1712,6 +1827,7 @@ impl Controller {
             .previous
             .filter(|change| snapshot.other_mode(change.output).as_ref() == Ok(change));
         let mut review_fans = Vec::new();
+        let mut review_groups = Vec::new();
         let mut review_source = String::new();
         let mut review_neighbours = String::new();
         let mut review_curve = 0;
@@ -1754,6 +1870,46 @@ impl Controller {
                         &change.to,
                         &percent(to_power),
                     ],
+                );
+                (change.output, 0, title)
+            }
+            Some(Edit::SharedAssignment {
+                edit,
+                from_power,
+                to_power,
+            }) => {
+                let change = edit.change;
+                let after = change.inverse();
+                let members = |outputs| {
+                    let numbers = shared_fans(outputs)
+                        .map(|n| n.to_string())
+                        .collect::<Vec<_>>();
+                    if numbers.is_empty() {
+                        tr("None")
+                    } else {
+                        numbers.join(", ")
+                    }
+                };
+                review_groups.push(row(
+                    trf("Preset {0}", &[&change.from]),
+                    [
+                        percent(from_power),
+                        members(change.from_outputs),
+                        members(after.to_outputs),
+                    ],
+                ));
+                review_groups.push(row(
+                    trf("Preset {0}", &[&change.to]),
+                    [
+                        percent(to_power),
+                        members(change.to_outputs),
+                        members(after.from_outputs),
+                    ],
+                ));
+                review_fans.extend(shared_fans(change.outputs()));
+                let title = trf(
+                    "Move fan {0} from preset {1} to preset {2}",
+                    &[&change.output, &change.from, &change.to],
                 );
                 (change.output, 0, title)
             }
@@ -1954,11 +2110,19 @@ impl Controller {
         };
         let mut setup = stored_controllers(snapshot, fahrenheit, &app, extended);
         if app.get_can_edit_aquaero_assignment() {
-            assignment_choices(snapshot, &mut setup);
+            assignment_choices(
+                snapshot,
+                &mut setup,
+                app.get_can_edit_aquaero_shared_assignment(),
+            );
         }
         app.set_aquaero_setup(AquaeroSetup {
             read_query: self.aquaero.query as i32,
-            review_assignment: matches!(self.aquaero.review, Some(Edit::Assignment { .. })),
+            review_assignment: matches!(
+                self.aquaero.review,
+                Some(Edit::Assignment { .. } | Edit::SharedAssignment { .. })
+            ),
+            review_groups: review_groups.as_slice().into(),
             mode_choices: choices.as_slice().into(),
             mode_problems: problems.as_slice().into(),
             undo_output: undo.map_or(0, |c| i32::from(c.output)),
