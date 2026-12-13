@@ -42,7 +42,8 @@ and devices within their sections. Each move saves immediately.
 | Generic MPS flow meter or meter without a serial | By hand only. Check Linux supplies flow and both temperature inputs. | Device Details → Add Linux Overview Page |
 
 Match the short code under **This computer**. For an aquaero Fan card,
-choose the speed in the coded folder to keep following that controller. Cards follow the serial
+choose a fan or aquabus pump speed from that controller’s coded folder.
+The pump card shows available current and voltage. Cards follow the serial
 number or, without one, the USB port. For a farbwerk 360 without a serial,
 add a Linux page by hand. A dash means no reading. Deleting a starting page
 prevents automatic recreation.

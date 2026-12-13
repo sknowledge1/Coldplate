@@ -191,11 +191,13 @@ fn device_speed(value: &str) -> Option<String> {
             Some(tr("Fan"))
         }
         ("aquaero-usb", _) => {
-            use coldplate_engine::aquaero::{FanPart, Slot, slot};
-            let Slot::Fan(index, FanPart::Speed) = slot(key)? else {
-                return None;
-            };
-            Some(trf("Fan {0}", &[&(index + 1)]))
+            use coldplate_engine::aquaero::{FanPart, PumpPart, Slot, slot};
+            match slot(key)? {
+                Slot::Fan(index, FanPart::Speed) => Some(trf("Fan {0}", &[&(index + 1)])),
+                // i18n: {0} is the aquabus pump slot on an aquaero
+                Slot::Pump(index, PumpPart::Speed) => Some(trf("Pump {0}", &[&(index + 1)])),
+                _ => None,
+            }
         }
         ("quadro", _) => {
             let number = key.strip_prefix("fan")?.strip_suffix("/speed")?;
@@ -2430,7 +2432,7 @@ impl Controller {
         };
         if matches!(element.look, Look::Fan { .. }) && !self.fan_source(value) {
             self.problem(&tr(
-                "Choose a fan speed from an OCTO, QUADRO, poweradjust 3 or aquaero with a device code, or a pump or fan speed from a D5 NEXT or aquastream.",
+                "Choose a fan speed from an OCTO, QUADRO or poweradjust 3, or a pump or fan speed from a D5 NEXT, aquastream or aquaero. For aquaero, choose a folder with a device code.",
             ));
             return;
         }
@@ -2710,7 +2712,7 @@ impl Controller {
         };
         if matches!(element.look, Look::Fan { .. }) && !self.fan_source(id) {
             self.problem(&tr(
-                "Choose a fan speed from an OCTO, QUADRO, poweradjust 3 or aquaero with a device code, or a pump or fan speed from a D5 NEXT or aquastream.",
+                "Choose a fan speed from an OCTO, QUADRO or poweradjust 3, or a pump or fan speed from a D5 NEXT, aquastream or aquaero. For aquaero, choose a folder with a device code.",
             ));
             return;
         }

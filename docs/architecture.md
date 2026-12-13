@@ -172,7 +172,7 @@ Each [aquaero listener](../crates/coldplate-engine/src/aquaero.rs) checks
 the serial, port and status interface before and after opening. Each retries
 independently. `host/aquaero-usb/<id>/` follows one serial. Edits and
 `host/aquaero/` follow the lowest serial with a node on interface 2.
-An ambiguous choice blocks both. Both IDs share a fan’s speed scale.
+An ambiguous choice blocks both. Both IDs share the speed scale for each fan or aquabus pump.
 A fresh report gives the selected unit’s `aquaero` status and
 `aquaero-source` prefix. Others use `aquaero-monitor` and give older
 windows an update hint in `reading`. On those units `aquaero-read-only`

@@ -1740,7 +1740,10 @@ impl Controller {
                         _ => {}
                     }
                 } else {
-                    let group = slot.trim_end_matches(|c: char| c.is_ascii_digit());
+                    let group = slot
+                        .split_once('/')
+                        .map_or(slot, |(group, _)| group)
+                        .trim_end_matches(|c: char| c.is_ascii_digit());
                     let heading = if device.aquaero && group != last_group {
                         last_group = group;
                         match group {
@@ -1750,6 +1753,7 @@ impl Controller {
                             "aquabus" => "aquabus".to_owned(),
                             "amplifier" => tr("Fan Amplifiers"),
                             "flow" => tr("Flow"),
+                            "pump" => tr("Aquabus Pumps"),
                             _ => String::new(),
                         }
                     } else {
@@ -3437,7 +3441,7 @@ impl Controller {
             switch_row(
                 "aquaero",
                 // i18n: a switch on the Service page; aquaero is a device's name, kept as it is
-                &tr("aquaero over USB: its own sensors and fans"),
+                &tr("aquaero over USB: sensors, fans and aquabus pumps"),
                 monitor.aquaero,
             ),
             switch_row(
