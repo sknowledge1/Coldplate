@@ -1,17 +1,6 @@
 #!/usr/bin/env python3
-"""Runs the checks for what changed, and only those.
-
-    tools/check-changed.py [REF] [--list | --jobs]
-
---jobs prints which jobs of the CI workflow the change needs, and runs
-nothing. Uncommitted and untracked files count. A changed crate brings the lints and
-tests of every crate that uses it; lang/ counts as coldplate-i18n, a file a crate
-builds in from packaging/ or assets/ as that crate, and Cargo.toml, Cargo.lock or
-clippy.toml bring every crate. fuzz/ and the code it reads bring the lints of the fuzz
-targets. Cargo runs in the coldplate-dev container (tools/dev). Needs Python 3.11 and git.
-"""
-
 import argparse
+import importlib.util
 import subprocess
 import sys
 import tomllib
@@ -84,6 +73,24 @@ def with_users(touched, uses):
     return result
 
 
+def commented(files):
+    spec = importlib.util.spec_from_file_location("lint_comments", ROOT / "tools" / "lint-comments.py")
+    lint = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lint)
+    found = []
+    for file in files:
+        path = ROOT / file
+        if not path.is_file() or path.is_symlink():
+            continue
+        first = ""
+        if Path(file).suffix not in lint.SUFFIXES:
+            with path.open("rb") as opened:
+                first = opened.readline(200).decode("utf-8", "replace")
+        if lint.kind_of(file, first):
+            found.append(file)
+    return found
+
+
 def plan(files):
     folders, uses = crates()
     touched = set()
@@ -128,8 +135,9 @@ def plan(files):
 
     if "tools/lint-comments.py" in files:
         commands.append(["python3", "tools/lint-comments.py", "--self-test"])
-    if files:
         commands.append(["python3", "tools/lint-comments.py"])
+    elif checked := commented(files):
+        commands.append(["python3", "tools/lint-comments.py", *checked])
 
     if "tools/lint-docs.py" in files:
         commands.append(["python3", "tools/lint-docs.py"])
@@ -171,7 +179,17 @@ def jobs(files):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Runs the checks for what changed, and only those.")
+    parser = argparse.ArgumentParser(
+        description="Runs the checks for what changed, and only those.",
+        epilog=(
+            "Uncommitted and untracked files count. A changed crate brings the lints and tests of every "
+            "crate that uses it; lang/ counts as coldplate-i18n, a file a crate builds in from packaging/ "
+            "or assets/ as that crate, and Cargo.toml, Cargo.lock or clippy.toml bring every crate. fuzz/ "
+            "and the code it reads bring the lints of the fuzz targets. A changed file of a kind "
+            "tools/lint-comments.py reads brings that lint. Cargo runs in the coldplate-dev container "
+            "(tools/dev). Needs Python 3.11 and git."
+        ),
+    )
     parser.add_argument("ref", nargs="?", help="compare with the merge base with this; origin/main if left out")
     parser.add_argument("--list", action="store_true", help="print the commands and run nothing")
     parser.add_argument("--jobs", action="store_true", help="print the CI jobs the change needs and run nothing")

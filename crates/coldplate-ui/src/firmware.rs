@@ -41,7 +41,6 @@ impl TargetController {
     }
 
     pub fn run_loop(&mut self, error: i32, gains: Gains) {
-        // The firmware's 32-bit sum wraps too: held at 100 %, the I part can drop to 0.
         self.integral = self
             .integral
             .wrapping_add(gains.i.wrapping_mul(error))

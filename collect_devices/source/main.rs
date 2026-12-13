@@ -9,13 +9,19 @@ mod console;
 #[derive(Parser)]
 #[command(version)]
 struct Cli {
-    /// Print a report in the terminal instead of opening a window
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Print a report in the terminal instead of opening a window"
+    )]
     cli: bool,
     #[command(flatten)]
     collection: coldplate_collect::Options,
-    /// Save a demo window for inspection
-    #[arg(long, requires = "demo", conflicts_with = "cli")]
+    #[arg(
+        long,
+        help = "Save a demo window for inspection",
+        requires = "demo",
+        conflicts_with = "cli"
+    )]
     snapshot: Option<std::path::PathBuf>,
     #[arg(long, requires = "snapshot", value_parser = ["start", "check", "report"])]
     page: Option<String>,

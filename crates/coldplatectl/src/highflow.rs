@@ -1,6 +1,3 @@
-// Parts of this file are derived from aqdctl (https://github.com/detrophy/aqdctl,
-// commit 7283d18), Copyright (C) 2026 detrophy, licensed GPL-3.0-or-later.
-
 mod backup;
 mod write;
 
@@ -34,75 +31,93 @@ const UNTESTED: &str = "Note: Coldplate's high flow NEXT support is not yet test
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Print the current readings of the connected high flow NEXT
+    #[command(about = "Print the current readings of the connected high flow NEXT")]
     Status,
-    /// Print the settings and names stored on the high flow NEXT
+    #[command(about = "Print the settings and names stored on the high flow NEXT")]
     Get {
-        /// Only print entries whose name contains this text
+        #[arg(help = "Only print entries whose name contains this text")]
         filter: Option<String>,
     },
-    /// Change settings, for example: alarm.flow=on alarm.flow.limit=60
+    #[command(about = "Change settings, for example: alarm.flow=on alarm.flow.limit=60")]
     Set {
         #[arg(required = true, value_name = "NAME=VALUE")]
         changes: Vec<String>,
-        /// Do not make the device keep the change across a power loss
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Do not make the device keep the change across a power loss"
+        )]
         no_save: bool,
-        /// Confirm wiring for changes to standby triggers or alarm monitoring.
-        /// Accept power, USB current and immediate alarm risks
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Confirm wiring for changes to standby triggers or alarm monitoring. Accept power, USB current and immediate alarm risks"
+        )]
         force: bool,
-        /// Write without first keeping a copy of the settings read from
-        /// the device in Coldplate's folder
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
+        )]
         no_keep: bool,
     },
-    /// Change stored names, for example: internal="Cold plate". Names are
-    /// always saved
+    #[command(
+        about = "Change stored names, for example: internal=\"Cold plate\". Names are always saved"
+    )]
     Name {
         #[arg(required = true, value_name = "SLOT=TEXT")]
         names: Vec<String>,
-        /// Write without first keeping a copy of the names read from the
-        /// device in Coldplate's folder
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write without first keeping a copy of the names read from the device in Coldplate's folder"
+        )]
         no_keep: bool,
     },
-    /// Save the raw reports and a Coldplate backup to a folder
+    #[command(about = "Save the raw reports and a Coldplate backup to a folder")]
     Dump {
-        /// Folder to write the reports into; created if missing
+        #[arg(help = "Folder to write the reports into; created if missing")]
         dir: PathBuf,
     },
-    /// Preview or apply a Coldplate backup or a raw settings report
+    #[command(about = "Preview or apply a Coldplate backup or a raw settings report")]
     Restore {
-        /// Coldplate backup (highflow-settings.json) or raw settings report (feature-03.bin)
+        #[arg(
+            help = "Coldplate backup (highflow-settings.json) or raw settings report (feature-03.bin)"
+        )]
         file: PathBuf,
-        /// Select one page from a Coldplate backup. Required with --apply for JSON
-        #[arg(long, value_enum)]
+        #[arg(
+            long,
+            value_enum,
+            help = "Select one page from a Coldplate backup. Required with --apply for JSON"
+        )]
         page: Option<backup::Page>,
-        /// Actually write; without this the changes are only listed
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Actually write; without this the changes are only listed"
+        )]
         apply: bool,
-        /// Do not make the device keep the change across a power loss
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Do not make the device keep the change across a power loss"
+        )]
         no_save: bool,
-        /// Confirm alarm actions and signal wiring for a JSON backup.
-        /// With raw reports, accept power, USB current, standby and immediate alarm risks
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Confirm alarm actions and signal wiring for a JSON backup. With raw reports, accept power, USB current, standby and immediate alarm risks"
+        )]
         force: bool,
-        /// Write bytes Coldplate does not know from a file that is not this
-        /// high flow NEXT's own dump
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write bytes Coldplate does not know from a file that is not this high flow NEXT's own dump"
+        )]
         unknown_bytes: bool,
-        /// Write without first keeping a copy of the settings or names read from
-        /// the device in Coldplate's folder
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write without first keeping a copy of the settings or names read from the device in Coldplate's folder"
+        )]
         no_keep: bool,
     },
-    /// Set the volume counter, its impulse count and its time to 0. This
-    /// cannot be undone
+    #[command(
+        about = "Set the volume counter, its impulse count and its time to 0. This cannot be undone"
+    )]
     ResetVolume {
-        /// Really reset the counter; without this it is only shown
-        #[arg(long)]
+        #[arg(long, help = "Really reset the counter; without this it is only shown")]
         yes: bool,
     },
 }

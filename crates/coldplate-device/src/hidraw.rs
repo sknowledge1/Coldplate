@@ -260,7 +260,6 @@ impl Hidraw {
         };
         loop {
             // SAFETY: `pollfd` is one valid, exclusively borrowed pollfd, and
-            // the count passed is 1.
             let ready = unsafe { libc::poll(&mut pollfd, 1, timeout_ms) };
             match ready {
                 0 => return Ok(None),
@@ -320,7 +319,6 @@ impl Hidraw {
             let mut report = vec![0u8; max_len];
             report[0] = report_id;
             // SAFETY: the request encodes `max_len` as the buffer size, and
-            // `report` is valid for writes of exactly that many bytes.
             let len = unsafe {
                 libc::ioctl(
                     self.file.as_raw_fd(),
@@ -363,8 +361,6 @@ impl Hidraw {
         let sent = self.pacing.run(retry, || {
             check()?;
             // SAFETY: the request encodes `report.len()` as the buffer size, and
-            // `report` is valid for reads of exactly that many bytes. The kernel
-            // only reads from the buffer for this request.
             let sent = unsafe {
                 libc::ioctl(
                     self.file.as_raw_fd(),

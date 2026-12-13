@@ -201,11 +201,11 @@ pub fn input(wanted: &str) -> CommandResult {
 
 #[derive(Debug, clap::Subcommand)]
 pub enum ScreenAction {
-    /// Use the screen for all AMBIENTpx controllers until stopped or disconnected
+    #[command(about = "Use the screen for all AMBIENTpx controllers until stopped or disconnected")]
     Start,
-    /// End screen sharing without changing the effect
+    #[command(about = "End screen sharing without changing the effect")]
     Stop,
-    /// Set one controller's screen area. Percentages have one decimal place
+    #[command(about = "Set one controller's screen area. Percentages have one decimal place")]
     Area {
         #[arg(value_parser=clap::value_parser!(u8).range(1..=12))]
         led: u8,

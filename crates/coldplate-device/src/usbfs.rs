@@ -126,7 +126,6 @@ impl Interface {
         let file = OpenOptions::new().read(true).write(true).open(node)?;
         let mut interface = c_uint::from(number);
         // SAFETY: the request takes a pointer to one unsigned int, which
-        // `interface` is for the duration of the call.
         let result = unsafe { libc::ioctl(file.as_raw_fd(), CLAIM_INTERFACE, &mut interface) };
         if result < 0 {
             return Err(io::Error::last_os_error());
@@ -177,8 +176,6 @@ impl Interface {
             data: data.cast(),
         };
         // SAFETY: `transfer` is a valid usbdevfs_bulktransfer, and `data` is
-        // valid for `len` bytes for the duration of the call: reads for an
-        // OUT endpoint, writes for an IN endpoint, as the callers guarantee.
         let result = unsafe { libc::ioctl(self.file.as_raw_fd(), BULK, &mut transfer) };
         if result < 0 {
             return Err(io::Error::last_os_error());

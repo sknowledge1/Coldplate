@@ -220,7 +220,6 @@ impl Octo {
         check_stored(Written::Names, names.as_report(), stored.as_report())
     }
 
-    // Measured: without this after a write, the device loses settings and names at power loss.
     pub fn save(&mut self) -> Result<(), Error> {
         Ok(self.hid.write_output_report(&SAVE_REPORT)?)
     }

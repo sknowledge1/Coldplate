@@ -31,66 +31,90 @@ const HEARD: listen::Heard = listen::Heard {
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Print the current readings of the connected D5 NEXT. Only reads
+    #[command(about = "Print the current readings of the connected D5 NEXT. Only reads")]
     Status,
-    /// Preview a coolant offset. Saving needs --serial, the service and the preview code
+    #[command(
+        about = "Preview a coolant offset. Saving needs --serial, the service and the preview code"
+    )]
     Calibrate {
-        /// New offset in °C (-15.00 to 15.00), previous or original
-        #[arg(allow_negative_numbers = true)]
+        #[arg(
+            allow_negative_numbers = true,
+            help = "New offset in °C (-15.00 to 15.00), previous or original"
+        )]
         offset: String,
-        /// Save this change on the pump after reviewing the preview
-        #[arg(long, value_name = "CODE")]
+        #[arg(
+            long,
+            value_name = "CODE",
+            help = "Save this change on the pump after reviewing the preview"
+        )]
         apply: Option<String>,
     },
-    /// Preview settings for the separate fan connector. Saving needs --serial and the service
+    #[command(
+        about = "Preview settings for the separate fan connector. Saving needs --serial and the service"
+    )]
     Fan {
-        /// mode=power-preset|target-temperature|curve, power=%, minimum-power=%, maximum-power=%,
-        /// fallback-power=%, target-temperature=°C, startup-temperature=°C, curve1.temperature=°C or
-        /// curve1.power=% through point 16. Use previous or original alone to review a restore
-        #[arg(required = true, value_name = "FIELD=VALUE")]
+        #[arg(
+            required = true,
+            value_name = "FIELD=VALUE",
+            help = "mode=power-preset|target-temperature|curve, power=%, minimum-power=%, maximum-power=%, fallback-power=%, target-temperature=°C, startup-temperature=°C, curve1.temperature=°C or curve1.power=% through point 16. Use previous or original alone to review a restore"
+        )]
         changes: Vec<String>,
-        /// Confirm the connector drives only a fan, with no pump or flow sensor attached
-        #[arg(long, requires = "apply")]
+        #[arg(
+            long,
+            requires = "apply",
+            help = "Confirm the connector drives only a fan, with no pump or flow sensor attached"
+        )]
         confirm_fan: bool,
-        /// Save the reviewed fan settings on the D5 NEXT
-        #[arg(long, value_name = "CODE", requires = "confirm_fan")]
+        #[arg(
+            long,
+            value_name = "CODE",
+            requires = "confirm_fan",
+            help = "Save the reviewed fan settings on the D5 NEXT"
+        )]
         apply: Option<String>,
     },
-    /// Preview RGBpx settings. Saving needs --serial and the service
+    #[command(about = "Preview RGBpx settings. Saving needs --serial and the service")]
     Lighting {
-        /// enabled=on|off, brightness=0..255, colour=RRGGBB or effect=NAME.
-        /// Colour sets master brightness unless brightness is given. The switch stays as set.
-        /// Effects include single-colour, breathing, rotating-rainbow, blinking, colour-change,
-        /// sequence, scanner, laser, wave, colour-sequence, colour-shift, flame, rain and
-        /// swiping-rainbow. Use previous or original alone to review a restore
-        #[arg(required = true, value_name = "FIELD=VALUE")]
+        #[arg(
+            required = true,
+            value_name = "FIELD=VALUE",
+            help = "enabled=on|off, brightness=0..255, colour=RRGGBB or effect=NAME. Colour sets master brightness unless brightness is given. The switch stays as set. Effects include single-colour, breathing, rotating-rainbow, blinking, colour-change, sequence, scanner, laser, wave, colour-sequence, colour-shift, flame, rain and swiping-rainbow. Use previous or original alone to review a restore"
+        )]
         changes: Vec<String>,
-        /// Save the reviewed lighting settings on the D5 NEXT
-        #[arg(long, value_name = "CODE")]
+        #[arg(
+            long,
+            value_name = "CODE",
+            help = "Save the reviewed lighting settings on the D5 NEXT"
+        )]
         apply: Option<String>,
     },
-    /// Print the settings stored on the D5 NEXT. Only reads
+    #[command(about = "Print the settings stored on the D5 NEXT. Only reads")]
     Get {
-        /// Only print entries whose name contains this text
+        #[arg(help = "Only print entries whose name contains this text")]
         filter: Option<String>,
     },
-    /// Preview one page of a Coldplate D5 NEXT backup. Saving needs --serial and the service
+    #[command(
+        about = "Preview one page of a Coldplate D5 NEXT backup. Saving needs --serial and the service"
+    )]
     Restore {
-        /// Coldplate backup (d5next-settings.json)
+        #[arg(help = "Coldplate backup (d5next-settings.json)")]
         file: PathBuf,
-        /// Page to review and restore
-        #[arg(long, value_parser = ["sensors", "fan", "rgbpx"])]
+        #[arg(long, value_parser = ["sensors", "fan", "rgbpx"], help = "Page to review and restore")]
         page: String,
-        /// Confirm the connector drives only a fan. Required when saving the fan page
-        #[arg(long, requires = "apply")]
+        #[arg(
+            long,
+            requires = "apply",
+            help = "Confirm the connector drives only a fan. Required when saving the fan page"
+        )]
         confirm_fan: bool,
-        /// Save the reviewed page on the pump
-        #[arg(long, value_name = "CODE")]
+        #[arg(long, value_name = "CODE", help = "Save the reviewed page on the pump")]
         apply: Option<String>,
     },
-    /// Save raw reports and a Coldplate settings backup to a folder. Only reads from the device
+    #[command(
+        about = "Save raw reports and a Coldplate settings backup to a folder. Only reads from the device"
+    )]
     Dump {
-        /// Folder to write the reports into; created if missing
+        #[arg(help = "Folder to write the reports into; created if missing")]
         dir: PathBuf,
     },
 }

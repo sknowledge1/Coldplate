@@ -240,7 +240,6 @@ export component IconButton inherits Rectangle {
     }
 }
 
-// Enabled only under the pointer or while focused: else every read-only TextInput is a Tab stop.
 export component SelectableText inherits TouchArea {
     in property <string> text;
     in property <length> font-size;
@@ -1578,7 +1577,6 @@ export component PageScroll inherits Rectangle {
     }
 }
 
-// Slint draws a stroked path inside a box shrunk by the stroke's width; this view box undoes that.
 export component PlotPath inherits Path {
     in property <float> made-width: 100;
     in property <float> made-height: 100;

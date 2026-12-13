@@ -18,7 +18,6 @@ test = false
 bench = false
 
 [features]
-# Only for tools/bench-renderers.sh, not for release builds: pulls in Skia and a second wgpu.
 all-renderers = [
     "slint/renderer-skia",
     "slint/renderer-skia-opengl",

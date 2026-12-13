@@ -10,23 +10,16 @@ finish-args:
   - --socket=wayland
   - --socket=fallback-x11
   - --share=ipc
-  # Devices are reached through /dev/hidraw*, which no narrower Flatpak permission covers.
   - --device=all
 
-  # E-mail and MQTT actions; the update check; the web page and Home Assistant's API, when switched on.
   - --share=network
-  # The window asks whether the web page's port is let in, and opens it when told to.
   - --system-talk-name=org.fedoraproject.FirewallD1
-  # Output actions that play a sound; audio analysis records what is played.
   - --socket=pulseaudio
   - --talk-name=org.freedesktop.Notifications
-  # Output actions that shut the computer down, restart or suspend it; the lock that delays sleep.
   - --system-talk-name=org.freedesktop.login1
   - --talk-name=org.kde.StatusNotifierWatcher
-  # Desktop mode on KDE Plasma hands the compositor a script that keeps the page behind windows.
   - --talk-name=org.kde.KWin
   - --filesystem=xdg-documents/Coldplate:create
-  # flatpak-spawn --host: commands, systemctl, logger, ps, pkexec. Coldplate runs without it.
   - --talk-name=org.freedesktop.Flatpak
 
 build-options:
@@ -34,7 +27,6 @@ build-options:
   env:
     CARGO_HOME: /run/build/coldplate/cargo
     CARGO_NET_OFFLINE: 'true'
-    # Read at compile time: without it the program leaves updates to the software centre.
     COLDPLATE_GITHUB_BUNDLE: '1'
 
 modules:
@@ -51,7 +43,6 @@ modules:
         ${FLATPAK_DEST}/share/metainfo/io.github.sknowledge1.Coldplate.metainfo.xml
       - install -Dm644 assets/icons/flow-window/copper/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg
         ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg
-      # The black and white finishes, by name for the window's icon in the task bar.
       - install -Dm644 assets/icons/flow-window/black/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg
         ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/io.github.sknowledge1.Coldplate-black.svg
       - install -Dm644 assets/icons/flow-window/white/hicolor/scalable/apps/io.github.sknowledge1.Coldplate.svg
@@ -77,5 +68,4 @@ modules:
           - .claude
           - customer_uses
           - internal_use
-      # Written by tools/build-flatpak.sh from Cargo.lock.
       - generated/cargo-sources.json

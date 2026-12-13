@@ -19,25 +19,31 @@ type Channels = [Override; OVERRIDE_CHANNELS];
 
 #[derive(clap::Args)]
 pub struct Options {
-    /// input adds -100 to 100 K, output adds -100 to 100 percentage points,
-    /// scale multiplies by 0 to 10. Unspecified values stay as they are
-    #[arg(required_unless_present = "clear_all", value_name = "FANn.WHAT=VALUE")]
+    #[arg(
+        required_unless_present = "clear_all",
+        value_name = "FANn.WHAT=VALUE",
+        help = "input adds -100 to 100 K, output adds -100 to 100 percentage points, scale multiplies by 0 to 10. Unspecified values stay as they are"
+    )]
     values: Vec<Change>,
-    /// How long to keep the override before restoring the starting values
-    #[arg(long, default_value_t = 10)]
+    #[arg(
+        long,
+        default_value_t = 10,
+        help = "How long to keep the override before restoring the starting values"
+    )]
     seconds: u32,
-    /// Send once instead of once a second
-    #[arg(long)]
+    #[arg(long, help = "Send once instead of once a second")]
     once: bool,
-    /// Leave the requested values on the device after the command exits
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Leave the requested values on the device after the command exits"
+    )]
     keep: bool,
-    /// Reset all eight fan overrides and both strip brightness scales once.
-    /// They stay neutral until changed again
-    #[arg(long, conflicts_with_all = ["values", "seconds", "once", "keep"])]
+    #[arg(long, conflicts_with_all = ["values", "seconds", "once", "keep"], help = "Reset all eight fan overrides and both strip brightness scales once. They stay neutral until changed again")]
     clear_all: bool,
-    /// Allow changes to pumps and the fans whose settings they use
-    #[arg(long)]
+    #[arg(
+        long,
+        help = "Allow changes to pumps and the fans whose settings they use"
+    )]
     force: bool,
 }
 

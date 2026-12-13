@@ -1,18 +1,9 @@
 #!/usr/bin/env bash
-# Builds the Coldplate AppImage and writes dist/Coldplate-x86_64.AppImage, with
-# its .zsync file and its CycloneDX SBOM (.cdx.json) beside it: upload all three
-# to the release. The same commit gives the same bytes; times come from the
-# commit, or from SOURCE_DATE_EPOCH. A tree with uncommitted or untracked files
-# builds only with SOURCE_DATE_EPOCH set. Last, tools/smoke-test-package.sh
-# starts the result in demo mode, unless --no-smoke-test is given.
-#
-# Run on the host. Needs podman and git.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 app_id=io.github.sknowledge1.Coldplate
 image=localhost/coldplate-appimage-build:22.04
-# Ubuntu 22.04's glibc. Raising it, with the container, drops the distributions in between.
 glibc_ceiling=2.35
 cd "$root"
 
@@ -39,7 +30,6 @@ podman build --tag "$image" --file packaging/appimage/Containerfile packaging/ap
 
 mkdir -p dist packaging/appimage/build
 
-# The container has its own target folder: objects built against another glibc must not mix in.
 podman run --rm --userns=keep-id --security-opt label=disable \
     --volume "$root:/src" --workdir /src \
     --env CARGO_TARGET_DIR=/src/packaging/appimage/build/target \
@@ -71,7 +61,6 @@ podman run --rm --userns=keep-id --security-opt label=disable \
         install -Dm755 packaging/appimage/AppRun "$appdir/AppRun"
 
         debs=()
-        # Libraries on the AppImage excludelist (glibc, libGL, fontconfig and the like) stay out.
         for library in \
             libxkbcommon.so.0 libxkbcommon-x11.so.0 libxcb-xkb.so.1 \
             libXcursor.so.1 libXrender.so.1 libXfixes.so.3 libXi.so.6 libXext.so.6 \

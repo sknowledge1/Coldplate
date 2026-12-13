@@ -1,6 +1,3 @@
-// Parts of this file are derived from aqdctl (https://github.com/detrophy/aqdctl,
-// commit 7283d18), Copyright (C) 2026 detrophy, licensed GPL-3.0-or-later.
-
 mod names;
 mod setting;
 mod settings;

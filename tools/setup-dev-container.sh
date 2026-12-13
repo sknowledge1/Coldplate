@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Creates the coldplate-dev container with everything needed to build Coldplate.
-# The host stays untouched, which matters on image-based systems like Bazzite.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,8 +9,7 @@ if ! distrobox list | grep -qw "$name"; then
     distrobox create --name "$name" --image "$image" --no-entry --yes
 fi
 
-# shellcheck disable=SC2016 # expanded by the shell inside the container
-distrobox enter "$name" -- bash -c '
+script="$(cat <<'EOF'
     set -euo pipefail
     sudo dnf install -y --setopt=install_weak_deps=False \
         gcc gcc-c++ clang lld cmake ninja-build make pkgconf-pkg-config git python3 perl-core \
@@ -39,4 +36,7 @@ distrobox enter "$name" -- bash -c '
     fi
     rustc --version
     cargo --version
-' _ "$root"
+EOF
+)"
+
+distrobox enter "$name" -- bash -c "$script" _ "$root"

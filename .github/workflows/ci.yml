@@ -1,11 +1,3 @@
-# Checks pushes to main and pull requests. Changes asks tools/check-changed.py
-# --jobs which jobs the change can affect, and the others are skipped. A pull
-# request is compared with its base, a push to main with the commit of the last
-# run on main that passed, so nothing a failed or cancelled run left unchecked
-# is skipped. A job runs unless Changes says "false", so "Re-run all jobs", or
-# a Changes without an answer, runs them all. Workflows runs on every push: it
-# also asks GitHub about the pinned actions. Check passes when every other job
-# passed or was skipped: it is the one check the ruleset for main requires.
 name: CI
 
 on:
@@ -40,7 +32,7 @@ jobs:
       packaging: ${{ steps.detect.outputs.packaging }}
       workflows: ${{ steps.detect.outputs.workflows }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
           persist-credentials: false
@@ -97,7 +89,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: rustup toolchain install
@@ -117,12 +109,11 @@ jobs:
             command: cargo clippy --workspace --all-targets --locked -- -D warnings
           - name: Test
             command: cargo test --workspace --locked
-          # The rust-version in Cargo.toml; the others use rust-toolchain.toml.
           - name: Minimum Rust
             toolchain: "1.92"
             command: cargo +1.92 check --workspace --all-targets --locked
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
@@ -146,10 +137,9 @@ jobs:
           rustup toolchain install
           if [ -n "$OTHER_TOOLCHAIN" ]; then rustup toolchain install --profile minimal "$OTHER_TOOLCHAIN"; fi
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           key: ${{ matrix.name }}
-          # Only pushes to main save the cache: pull requests restore main's and never evict it.
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Finish installing what the window needs to build
@@ -172,7 +162,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: python3 tools/extract-texts.py --self-test
@@ -185,10 +175,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa
         with:
           command: check advisories bans licenses sources
 
@@ -197,7 +187,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: python3 tools/lint-comments.py --self-test
@@ -210,7 +200,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: python3 tools/lint-changelog.py
@@ -223,7 +213,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Install the validators
@@ -250,7 +240,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - run: tools/zizmor.sh

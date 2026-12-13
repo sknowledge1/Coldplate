@@ -26,7 +26,6 @@ pub fn heard(window: &slint::Window) {
         return;
     };
     // SAFETY: the display belongs to the window toolkit's connection, which stays open for as
-    // long as the program runs.
     let clipboard = unsafe { smithay_clipboard::Clipboard::new(display.as_ptr()) };
     WAYLAND.with_borrow_mut(|slot| *slot = Some(clipboard));
 }

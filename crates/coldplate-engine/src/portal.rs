@@ -26,7 +26,6 @@ fn host_path(path: &Path) -> Option<PathBuf> {
     let file = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
     let mut bytes = vec![0u8; 4096];
     // SAFETY: both names are valid C strings for the length of the call, and
-    // `getxattr` writes at most `bytes.len()` bytes into `bytes`.
     let length = unsafe {
         libc::getxattr(
             file.as_ptr(),

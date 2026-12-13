@@ -43,10 +43,9 @@ with the collector.
 
 ### When you take code, pictures or texts
 
-- Keep its copyright and licence notice at the top of the file, or next to
-  the part you took.
+- Add it to [`CREDITS.md`](CREDITS.md) with its project, commit,
+  copyright holder and licence. The file you put it in holds no notice.
 - In the pull request, link the project and commit, and name the licence.
-- Add it to [`CREDITS.md`](CREDITS.md).
 
 Facts about the USB protocol aren't code: use them however you learnt
 them, from a device or another project's notes. Write them in your own
@@ -97,11 +96,9 @@ tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you chan
 - **Tests** only for what is written to the device, recorded protocol
   bytes, and the pump and restart safety rules; changing those needs one.
   Tests use a stand-in device, not hardware.
-- **Comments** only for translators (`// i18n:`), `// SAFETY:` notes,
-  notices of code taken from elsewhere, and one line where the code would
-  mislead. A script may open with a short header.
-  `tools/lint-comments.py` checks this and budgets the one-line comments per
-  file.
+- **No comments,** except `// i18n:` notes for translators and
+  `// SAFETY:` notes. Command help is written as clap attributes.
+  `tools/lint-comments.py` refuses the rest.
 - **Trying the window:** `target/release/coldplate --demo` uses a made-up
   device; `--snapshot file.png --page fans --zoom 150 --design light`
   saves a page as a picture and exits. Without `--demo` the window uses

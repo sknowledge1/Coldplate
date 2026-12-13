@@ -201,7 +201,6 @@ pub fn near(peer: IpAddr) -> bool {
 }
 
 fn lan_addresses() -> Vec<String> {
-    // Connecting a UDP socket sends nothing; it only asks the kernel which address leaves the machine.
     let found = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).and_then(|socket| {
         socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9))?;
         socket.local_addr()

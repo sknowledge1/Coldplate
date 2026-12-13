@@ -479,7 +479,6 @@ impl ksni::Tray for Icon {
     }
 }
 
-// The desktop may hand the token over a moment after the click.
 fn token() -> Option<String> {
     for _ in 0..10 {
         if let Some(token) = ksni::current_xdg_activation_token() {

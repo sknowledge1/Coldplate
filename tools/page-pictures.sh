@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Saves a picture of every page of the window, light and dark, drawn with the
-# demo device. Needs a display. PAGES="fans alarms" draws only those pages.
-#
-#   tools/page-pictures.sh target/release/coldplate <folder>
 set -euo pipefail
 
 if [ "$#" -ne 2 ]; then

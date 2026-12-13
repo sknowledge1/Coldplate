@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-"""Prints the GitHub release notes of a version, made from its entry in CHANGELOG.md.
-
-    python3 tools/release-notes.py 0.2.0 > notes.md
-    gh release edit v0.2.0 --notes-file notes.md
-"""
-
 import re
 import sys
 from pathlib import Path

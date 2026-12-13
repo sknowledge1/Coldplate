@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# Runs Coldplate's frame-time test with each Slint renderer and prints a table.
-#
-# Each run opens a full-screen window with sample data for a few seconds.
-# Leave the machine alone while it runs: other load shows up in the numbers.
-#
-#   tools/dev cargo build --release -p coldplate-ui --features all-renderers
-#   tools/bench-renderers.sh
-#
-# RENDERERS, SCENARIOS, SECONDS_PER_RUN, REFRESH and DASHBOARDS override the
-# defaults.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

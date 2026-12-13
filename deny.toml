@@ -1,7 +1,3 @@
-# Coldplate is GPL-3.0-or-later; every licence listed here can be combined with it.
-#
-#   tools/dev cargo deny check advisories bans licenses sources
-
 [graph]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 
@@ -31,7 +27,6 @@ allow = [
 
 [advisories]
 ignore = [
-    # chrono is flagged as unmaintained, with no fixed version; Slint depends on it as well.
     "RUSTSEC-2026-0543",
 ]
 

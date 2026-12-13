@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Writes the web page's fonts: the window's Noto Sans, cut down to Latin letters, as WOFF2.
-
-    python3 tools/web-fonts.py
-
-Run it when the files in crates/coldplate-ui/ui/fonts change. Letters left out are drawn in the
-browser's own font. Needs Python 3 with fonttools and brotli.
-"""
-
 from pathlib import Path
 
 from fontTools import subset

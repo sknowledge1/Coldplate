@@ -445,7 +445,6 @@ impl Hub {
 
     fn settle(&self, quitting: bool) {
         if quitting || self.clients.values().any(|client| client.subscribed) {
-            // Lets the clients' writer threads pass on the last events.
             thread::sleep(Duration::from_millis(150));
         }
     }

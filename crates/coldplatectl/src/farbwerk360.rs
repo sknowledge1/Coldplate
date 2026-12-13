@@ -30,71 +30,85 @@ pub enum Page {
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Print the current readings of the connected farbwerk 360
+    #[command(about = "Print the current readings of the connected farbwerk 360")]
     Status,
-    /// Print the lighting settings and sensor offsets stored on the
-    /// farbwerk 360
+    #[command(about = "Print the lighting settings and sensor offsets stored on the farbwerk 360")]
     Get {
-        /// Only print entries whose name contains this text
+        #[arg(help = "Only print entries whose name contains this text")]
         filter: Option<String>,
     },
-    /// Change temperature offsets or lighting on existing LED controllers.
-    /// Examples include sensor1.offset=-0.25 and rgbpx.led3.effect=wave
+    #[command(
+        about = "Change temperature offsets or lighting on existing LED controllers. Examples include sensor1.offset=-0.25 and rgbpx.led3.effect=wave"
+    )]
     Set {
         #[arg(required = true, value_name = "NAME=VALUE")]
         changes: Vec<String>,
-        /// Do not make the device keep the change across a power loss
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Do not make the device keep the change across a power loss"
+        )]
         no_save: bool,
-        /// Write without first keeping a copy of the settings read from
-        /// the device in Coldplate's folder
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
+        )]
         no_keep: bool,
     },
-    /// Copy the visible effect settings between two existing LED controllers
+    #[command(about = "Copy the visible effect settings between two existing LED controllers")]
     CopyEffect {
-        /// Source LED controller number (1 to 20)
-        #[arg(value_parser = controller)]
+        #[arg(value_parser = controller, help = "Source LED controller number (1 to 20)")]
         from: Controller,
-        /// Destination LED controller number (1 to 20)
-        #[arg(value_parser = controller)]
+        #[arg(value_parser = controller, help = "Destination LED controller number (1 to 20)")]
         to: Controller,
-        /// Write the changes. Without this option, only list them
-        #[arg(long)]
+        #[arg(long, help = "Write the changes. Without this option, only list them")]
         apply: bool,
-        /// Do not make the device keep the change across a power loss
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Do not make the device keep the change across a power loss"
+        )]
         no_save: bool,
-        /// Write without first keeping a copy of the settings read from
-        /// the device in Coldplate's folder
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
+        )]
         no_keep: bool,
     },
-    /// Save the raw reports and a Coldplate backup to a folder
+    #[command(about = "Save the raw reports and a Coldplate backup to a folder")]
     Dump {
-        /// Folder to write the reports into; created if missing
+        #[arg(help = "Folder to write the reports into; created if missing")]
         dir: PathBuf,
     },
-    /// Preview or apply a Coldplate backup or a raw settings report
+    #[command(about = "Preview or apply a Coldplate backup or a raw settings report")]
     Restore {
-        /// Coldplate backup (farbwerk360-settings.json) or raw settings report (feature-03.bin)
+        #[arg(
+            help = "Coldplate backup (farbwerk360-settings.json) or raw settings report (feature-03.bin)"
+        )]
         file: PathBuf,
-        /// Select one page from a Coldplate backup. Required with --apply for JSON
-        #[arg(long, value_enum)]
+        #[arg(
+            long,
+            value_enum,
+            help = "Select one page from a Coldplate backup. Required with --apply for JSON"
+        )]
         page: Option<Page>,
-        /// Actually write; without this the changes are only listed
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Actually write; without this the changes are only listed"
+        )]
         apply: bool,
-        /// Write bytes Coldplate does not know from a file that is not this
-        /// farbwerk 360's own dump
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write bytes Coldplate does not know from a file that is not this farbwerk 360's own dump"
+        )]
         unknown_bytes: bool,
-        /// Do not make the device keep the change across a power loss
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Do not make the device keep the change across a power loss"
+        )]
         no_save: bool,
-        /// Write without first keeping a copy of the settings read from
-        /// the device in Coldplate's folder
-        #[arg(long)]
+        #[arg(
+            long,
+            help = "Write without first keeping a copy of the settings read from the device in Coldplate's folder"
+        )]
         no_keep: bool,
     },
 }

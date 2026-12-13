@@ -168,7 +168,6 @@ const ROUND = new Uint32Array([
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
-// crypto.subtle is missing on a page that came over plain HTTP, so SHA-256 is written out here.
 function sha256(bytes) {
   const turned = (word, by) => (word >>> by) | (word << (32 - by));
   const state = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);

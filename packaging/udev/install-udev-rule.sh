@@ -1,12 +1,4 @@
 #!/bin/sh
-# Installs the Coldplate udev rule and applies it to devices that are already
-# plugged in. Must run as root.
-#
-# Usage: install-udev-rule.sh [--group NAME] [path to 70-coldplate.rules]
-#
-# Without --group, the logged-in desktop user gets access (uaccess). With
-# --group, members of that group get it too (GROUP=, MODE=0660): for
-# headless machines, lingering services and switched users.
 set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"

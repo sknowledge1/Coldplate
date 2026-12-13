@@ -51,7 +51,6 @@ impl LeakShield {
         Self::select(&nodes, serial).cloned()
     }
 
-    // Its other HID interface acts as a keyboard. The kernel driver also takes protocol 0.
     pub fn select<'a>(
         nodes: &'a [hidraw::Found],
         serial: Option<&str>,

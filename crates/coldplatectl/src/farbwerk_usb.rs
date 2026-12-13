@@ -9,7 +9,7 @@ use crate::{CommandResult, STATUS_TIMEOUT, firmware_note, print};
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Read four temperatures and the red, green and blue levels of each output
+    #[command(about = "Read four temperatures and the red, green and blue levels of each output")]
     Status,
 }
 

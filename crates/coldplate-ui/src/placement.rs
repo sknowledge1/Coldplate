@@ -142,7 +142,6 @@ pub fn heard(window: &Window, event: &WindowEvent) {
             FITTED_SIZE.set(Some(size));
             window.set_size(size);
             let shown = SHOWN.take();
-            // KWin keeps the size it last saw drawn as the size to go back to.
             slint::Timer::single_shot(SETTLING, move || {
                 if let Some(window) = shown.and_then(|shown| shown.upgrade()) {
                     window.window().set_maximized(true);

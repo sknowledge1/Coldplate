@@ -1,12 +1,4 @@
 #!/usr/bin/env python3
-"""Keeps the Markdown files short: a word budget per file, short sentences, no history.
-
-    python3 tools/lint-docs.py [FILE ...]
-
-Without files it checks every tracked Markdown file except the changelog (tools/lint-changelog.py)
-and generated ones. Code blocks and tables are not counted. Prints each problem and exits with 1.
-"""
-
 import re
 import subprocess
 import sys

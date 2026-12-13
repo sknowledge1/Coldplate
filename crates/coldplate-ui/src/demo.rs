@@ -1604,7 +1604,6 @@ impl Device {
             std::process::id(),
             COUNT.fetch_add(1, Ordering::Relaxed)
         ));
-        // Exports would write to the paths a loaded file names.
         let config = seed.map(|seed| Config {
             exports: Vec::new(),
             ..seed

@@ -1774,10 +1774,8 @@ fn space_of(path: &Path) -> io::Result<(f64, f64, f64)> {
     let text = CString::new(path.as_os_str().as_encoded_bytes())
         .map_err(|_| io::Error::other("a path with a zero byte"))?;
     // SAFETY: `statvfs` is a plain C struct of integers, for which all zero
-    // bytes are a valid value.
     let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
     // SAFETY: `statvfs` only writes into the struct handed to it, and the
-    // path is a valid C string for the length of the call.
     if unsafe { libc::statvfs(text.as_ptr(), &raw mut stat) } != 0 {
         return Err(io::Error::last_os_error());
     }

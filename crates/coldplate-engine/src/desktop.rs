@@ -82,7 +82,6 @@ impl Application {
         Ok(())
     }
 
-    // KDE Plasma calls a method of this name, in small letters, before it kills a background app.
     #[zbus(name = "quit")]
     fn quit(&self, _parameter: Vec<OwnedValue>, _platform_data: HashMap<String, OwnedValue>) {
         (self.ask)(Asked::Stop(Stop::Desktop));
