@@ -1945,6 +1945,17 @@ impl Service {
                         Some(coldplate_ipc::d5next::Edit::Calibration(*edit)),
                         self.session.before_write(),
                     )),
+                    Request::SetD5NextAlarmLimit {
+                        serial,
+                        query,
+                        edit,
+                    } => Some(self.pump_settings.start(
+                        client,
+                        serial.clone(),
+                        *query,
+                        Some(coldplate_ipc::d5next::Edit::AlarmLimit(*edit)),
+                        self.session.before_write(),
+                    )),
                     Request::SetD5NextFan {
                         serial,
                         query,

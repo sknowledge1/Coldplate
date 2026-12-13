@@ -1954,12 +1954,22 @@ impl Device {
             .pump
             .current()
             .ok_or_else(|| tr("Read the D5 NEXT settings again."))?;
+        if let Some(original) = demo_pump_settings().current() {
+            self.pump
+                .original
+                .get_or_insert(original.coolant_correction_centidegrees());
+            self.pump
+                .original_alarm_limit
+                .get_or_insert(original.alarm_coolant_limit_centidegrees());
+        }
         match edit {
             Edit::Calibration(edit) => {
                 let offset = before.coolant_correction_centidegrees();
-                self.pump.original.get_or_insert(offset);
                 self.pump.previous = Some(offset);
                 self.pump.coolant = self.pump.coolant.map(|c| c + edit.offset - offset);
+            }
+            Edit::AlarmLimit(_) => {
+                self.pump.previous_alarm_limit = Some(before.alarm_coolant_limit_centidegrees());
             }
             Edit::Lighting(_) => {
                 self.pump.previous_lighting = Lighting::recovery(&next, &before);
@@ -2278,6 +2288,9 @@ impl Device {
         }
         | Request::CalibrateD5Next {
             ref serial, query, ..
+        }
+        | Request::SetD5NextAlarmLimit {
+            ref serial, query, ..
         } = request
         {
             let serial = serial.clone();
@@ -2285,6 +2298,8 @@ impl Device {
                 Err(tr("No matching D5 NEXT is connected."))
             } else if let Request::CalibrateD5Next { edit, .. } = request {
                 self.change_pump(coldplate_ipc::d5next::Edit::Calibration(edit))
+            } else if let Request::SetD5NextAlarmLimit { edit, .. } = request {
+                self.change_pump(coldplate_ipc::d5next::Edit::AlarmLimit(edit))
             } else if let Request::SetD5NextLighting { edit, .. } = request {
                 self.change_pump(coldplate_ipc::d5next::Edit::Lighting(edit))
             } else if let Request::SetD5NextFan { edit, .. } = request {
@@ -2298,6 +2313,7 @@ impl Device {
                 Event::D5NextSettings {
                     serial,
                     query,
+                    no_write: result.is_err(),
                     result,
                 },
             ];

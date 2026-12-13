@@ -19,6 +19,9 @@ pub const SETTINGS_REPORT_ID: u8 = 0x03;
 pub const SETTINGS_REPORT_LEN: usize = 809;
 pub const SAVE_REPORT: [u8; 11] = crate::octo::SAVE_REPORT;
 pub const OFFSET_LIMIT: i16 = 1500;
+pub const ALARM_LIMIT_LOWEST: i16 = 500;
+pub const ALARM_LIMIT_HIGHEST: i16 = 5000;
+pub const ALARM_LIMIT_STORED_HIGHEST: i16 = 10_000;
 
 pub const SOFTWARE_SENSOR_COUNT: usize = 8;
 pub const CURVE_POINTS: usize = 16;
@@ -375,6 +378,22 @@ fn checked_offset(raw: i32) -> Result<i16, String> {
         .ok_or_else(|| tr("Choose a coolant offset from −15.00 to 15.00 °C."))
 }
 
+pub fn parse_alarm_limit(text: &str) -> Result<i16, String> {
+    let raw = crate::octo::parse_decimal(text, 2).map_err(|e| e.to_string())?;
+    new_alarm_limit(raw)
+}
+
+fn new_alarm_limit(raw: i32) -> Result<i16, String> {
+    alarm_limit_within(raw, ALARM_LIMIT_HIGHEST)
+        .ok_or_else(|| tr("Choose a coolant alarm limit from 5.00 to 50.00 °C."))
+}
+
+fn alarm_limit_within(raw: i32, highest: i16) -> Option<i16> {
+    i16::try_from(raw)
+        .ok()
+        .filter(|n| (ALARM_LIMIT_LOWEST..=highest).contains(n))
+}
+
 impl Settings {
     pub fn from_report(report: &[u8]) -> Result<Self, ReportError> {
         check_report(report, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)?;
@@ -411,6 +430,33 @@ impl Settings {
 
     pub fn alarm_coolant_limit_centidegrees(&self) -> i16 {
         i16_at(&self.report, ALARM_COOLANT_LIMIT_OFFSET)
+    }
+
+    pub fn with_alarm_limit(&self, value: i16) -> Result<Self, String> {
+        new_alarm_limit(value.into())?;
+        self.replace_alarm_limit(value)
+    }
+
+    pub fn restoring_alarm_limit(&self, value: i16) -> Result<Self, String> {
+        alarm_limit_within(value.into(), ALARM_LIMIT_STORED_HIGHEST).ok_or_else(|| {
+            tr("Coldplate restores a stored coolant alarm limit only from 5.00 to 100.00 °C.")
+        })?;
+        self.replace_alarm_limit(value)
+    }
+
+    fn replace_alarm_limit(&self, value: i16) -> Result<Self, String> {
+        alarm_limit_within(
+            self.alarm_coolant_limit_centidegrees().into(),
+            ALARM_LIMIT_STORED_HIGHEST,
+        )
+        .ok_or_else(|| {
+            tr("The stored coolant alarm limit is outside the range Coldplate can restore (5.00 to 100.00 °C).")
+        })?;
+        let mut next = self.clone();
+        next.report[ALARM_COOLANT_LIMIT_OFFSET..ALARM_COOLANT_LIMIT_OFFSET + 2]
+            .copy_from_slice(&value.to_be_bytes());
+        seal_report(&mut next.report);
+        Ok(next)
     }
 
     pub fn setup(&self, channel: Channel) -> Setup {
@@ -479,5 +525,56 @@ mod tests {
             );
         }
         assert_eq!(SAVE_REPORT, [2, 0, 0, 0, 2, 0, 0, 0, 0, 0x34, 0xc6]);
+    }
+
+    #[test]
+    fn changing_the_alarm_limit_only_replaces_its_signed_word_and_checksum() {
+        let mut report = [0xab; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[0x324..0x326].copy_from_slice(&4500_i16.to_be_bytes());
+        seal_report(&mut report);
+        let original = Settings::from_report(&report).unwrap();
+        let sealed = |value: i16| {
+            let mut expected = report;
+            expected[0x324..0x326].copy_from_slice(&value.to_be_bytes());
+            seal_report(&mut expected);
+            expected
+        };
+        for (text, value) in [("5", 500_i16), ("45.5", 4550), ("50.00", 5000)] {
+            let changed = original
+                .with_alarm_limit(parse_alarm_limit(text).unwrap())
+                .unwrap();
+            assert_eq!(changed.as_report(), sealed(value));
+            assert_eq!(changed.alarm_enable(), original.alarm_enable());
+            assert_eq!(changed.restoring_alarm_limit(4500).unwrap(), original);
+        }
+        for invalid in ["4.99", "50.01", "100", "-5", "45.001", "NaN", ""] {
+            assert!(parse_alarm_limit(invalid).is_err(), "{invalid}");
+        }
+        for (value, stored) in [
+            (5001_i16, true),
+            (10_000, true),
+            (499, false),
+            (10_001, false),
+            (-1, false),
+            (i16::MIN, false),
+            (i16::MAX, false),
+        ] {
+            assert!(original.with_alarm_limit(value).is_err(), "{value}");
+            let restored = original.restoring_alarm_limit(value);
+            assert_eq!(restored.is_ok(), stored, "{value}");
+            let high = Settings::from_report(&sealed(value)).unwrap();
+            if stored {
+                assert_eq!(restored.unwrap(), high);
+                assert_eq!(
+                    high.with_alarm_limit(4000).unwrap().as_report(),
+                    sealed(4000)
+                );
+                assert_eq!(high.restoring_alarm_limit(4500).unwrap(), original);
+            } else {
+                assert!(high.with_alarm_limit(4000).is_err(), "{value}");
+                assert!(high.restoring_alarm_limit(4500).is_err(), "{value}");
+            }
+        }
     }
 }

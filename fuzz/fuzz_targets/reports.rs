@@ -230,7 +230,11 @@ fn d5next(body: &[u8]) {
         }
         assert_eq!(draft, settings);
         let _ = settings.alarm_enable();
-        let _ = settings.alarm_coolant_limit_centidegrees();
+        let limit = settings.alarm_coolant_limit_centidegrees();
+        if let Ok(copy) = settings.restoring_alarm_limit(limit) {
+            assert_eq!(copy, settings);
+        }
+        let _ = settings.with_alarm_limit(limit);
         for channel in d5next::Channel::ALL {
             let _ = settings.setup(channel);
             let _ = settings.control(channel).mode.to_string();

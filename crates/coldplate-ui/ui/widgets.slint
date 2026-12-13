@@ -1019,7 +1019,11 @@ export component NumberField inherits Rectangle {
     function submit(raw: int) {
         root.edited(Math.clamp(raw, root.minimum, root.maximum));
     }
+    in property <bool> step-enabled: true;
     function stepped(raw: int) {
+        if !root.step-enabled {
+            return;
+        }
         root.typing = false;
         input.text = root.shown(root.value);
         root.submit(raw);
