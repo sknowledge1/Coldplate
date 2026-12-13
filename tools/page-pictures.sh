@@ -56,7 +56,7 @@ for page in $pages; do
     case "$page" in
         service) args+=(--size 1500x3900 --zoom 90) ;;
         names) args+=(--other 3 --demo-quadros 2) ;;
-        aquaero) args=(--page other-device --other 2 --size 1350x1030) ;;
+        aquaero) args=(--page other-device --other 2 --size 1350x1130) ;;
         controllers) page=aquaero-controllers; args=(--page controllers --other 2 --size 1350x1110) ;;
         aquaero-sensors) args=(--page sensors --other 2 --size 1350x1080) ;;
         aquaero-details) args=(--page system --other 2 --size 1350x850) ;;

@@ -1,5 +1,5 @@
-import { App, AquaeroCurve, AquaeroRow, ChartData } from "state.slint";
-import { AreaChart, KeyFocus, SelectableText, Units } from "widgets.slint";
+import { App, AquaeroCurve, AquaeroRow, OtherDevice, ChartData } from "state.slint";
+import { AreaChart, Button, KeyFocus, SelectableText, Toggle, Units } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
 
@@ -216,5 +216,101 @@ export component StoredControllers inherits VerticalLayout {
             color: Theme.text-dim;
             text: @tr("Only temperature inputs and expansion sensors use °F. Other sources can represent temperature differences.");
         }
+    }
+}
+
+component ModeReview inherits VerticalLayout {
+    in property <OtherDevice> device;
+    property <bool> confirmed;
+    spacing: 8px;
+    Label {
+        text: @tr("{0} · {1} · Firmware {2}", root.device.name, root.device.serial, root.device.firmware);
+        font-weight: 600;
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        Label {
+            text: App.aquaero-setup.review-title;
+            font-weight: 600;
+        }
+        for fan in App.other-fans: HorizontalLayout {
+            if fan.number == App.aquaero-setup.review-output: Label {
+                text: fan.speed;
+            }
+        }
+    }
+    Label {
+        text: App.demo ? @tr("Only the simulated fan mode will change.") :
+            @tr("This change is untested on hardware. Coldplate backs up the settings and checks the result. It sends no save command. The device may keep the change after a restart.");
+    }
+    Label {
+        color: Theme.warning;
+        text: @tr("DC can stop a PWM fan or pump. Check the wiring and fan specifications. Avoid changes from other programs.");
+    }
+    HorizontalLayout {
+        alignment: start;
+        Toggle {
+            text: @tr("I have checked that only a compatible fan is connected to this output");
+            on: root.confirmed;
+            toggled(on) => { root.confirmed = on; }
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        Button {
+            text: @tr("Cancel");
+            clicked => { App.review-aquaero(0); }
+        }
+        Button {
+            text: @tr("Apply Mode");
+            enabled: root.confirmed;
+            clicked => { App.apply-aquaero(root.confirmed); }
+        }
+    }
+}
+
+export component OutputMode inherits VerticalLayout {
+    in property <OtherDevice> device;
+    property <int> selected;
+    property <bool> reviewing: App.aquaero-setup.review-output != 0;
+    property <string> reason: App.aquaero-setup.mode-problems[root.selected];
+    spacing: 8px;
+    padding-top: 8px;
+    if !App.can-edit-aquaero: Label {
+        color: Theme.text-dim;
+        text: @tr("Update the Coldplate service to change a fan’s mode.");
+    }
+    if App.can-edit-aquaero && !root.reviewing: VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            Label { text: @tr("Fan mode"); }
+            Picker {
+                label: @tr("Fan mode");
+                width: 215px;
+                choices: App.aquaero-setup.mode-choices;
+                choice: root.selected;
+                chosen(index) => { root.selected = index; }
+            }
+            Button {
+                text: @tr("Review Change…");
+                enabled: root.reason == "";
+                clicked => { App.review-aquaero(root.selected + 1); }
+            }
+            if App.aquaero-setup.undo-output > 0: Button {
+                text: @tr("Undo Fan {}…", App.aquaero-setup.undo-output);
+                clicked => { App.review-aquaero(App.aquaero-setup.undo-output); }
+            }
+        }
+        Label {
+            color: Theme.text-dim;
+            text: root.reason != "" ? root.reason : @tr("Change one local fan between DC and PWM. Leave pump outputs alone.");
+        }
+    }
+    if App.can-edit-aquaero && root.reviewing: ModeReview {
+        device: root.device;
     }
 }

@@ -257,7 +257,19 @@ fn aquaero(body: &[u8]) {
             firmware: 2104,
             structure: aquaero::STRUCTURE_VERSION,
         };
-        let _ = coldplate_ipc::aquaero::Snapshot::read(status, &settings);
+        if let Ok(mut snapshot) = coldplate_ipc::aquaero::Snapshot::read(status, &settings) {
+            use coldplate_ipc::aquaero::{ModeChange, ModeEdit};
+
+            snapshot.writable = true;
+            let _ = snapshot.check_mode(ModeEdit {
+                review: 1,
+                change: ModeChange {
+                    output: report[3],
+                    pwm: report[4] & 1 != 0,
+                },
+                fan_only: true,
+            });
+        }
     }
     let _ = aquaero::described_length(body);
     let _ = aquaero::check_commands(body);

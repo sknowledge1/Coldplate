@@ -6,10 +6,11 @@ use std::time::{Duration, Instant};
 
 use coldplate_i18n::{tr, trf};
 use coldplate_proto::aquaero::{
-    self, ControlReport, FanSpeed, OUTPUT_COUNT, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN,
-    STATUS_REPORT_ID, Settings, SettingsError, Status, Transport, USB_INTERFACE, USB_PRODUCT_ID,
-    USB_VENDOR_ID,
+    self, ControlReport, FanSpeed, OUTPUT_COUNT, OutputMode, Readings, SETTINGS_REPORT_ID,
+    SETTINGS_REPORT_LEN, STATUS_REPORT_ID, Settings, SettingsError, Status, Transport,
+    USB_INTERFACE, USB_PRODUCT_ID, USB_VENDOR_ID,
 };
+use coldplate_proto::versions::FIRST_RUNNING;
 
 use crate::hidraw::{self, Hidraw};
 
@@ -234,6 +235,19 @@ impl Aquaero {
         Ok(Settings::from_report(&self.read_settings_report()?)?)
     }
 
+    pub fn change_mode(
+        &mut self,
+        status: Status,
+        before: &Settings,
+        index: usize,
+        mode: OutputMode,
+        backup: impl FnOnce(&Settings) -> Result<(), String>,
+        check: impl Fn() -> Result<(), String>,
+    ) -> Result<Settings, String> {
+        self.hid.hold().map_err(|e| e.to_string())?;
+        change_mode(self, status, before, index, mode, backup, check)
+    }
+
     pub fn write_settings(
         &mut self,
         settings: &Settings,
@@ -286,6 +300,114 @@ impl Aquaero {
     }
 }
 
+pub fn mode_unconfirmed() -> String {
+    tr("The aquaero mode change is unconfirmed. Check cooling and read the settings again.")
+}
+
+trait ModePort {
+    fn fresh_status(&mut self, expected: Status) -> Result<Status, Error>;
+    fn settings_once(&mut self) -> Result<Settings, Error>;
+    fn send_once(&mut self, report: &[u8], check: impl FnMut() -> io::Result<()>)
+    -> io::Result<()>;
+}
+
+impl ModePort for Aquaero {
+    fn fresh_status(&mut self, expected: Status) -> Result<Status, Error> {
+        self.check_writable()?;
+        let until = Instant::now() + Duration::from_millis(2500);
+        while let Some(left) = until.checked_duration_since(Instant::now()) {
+            match self.hid.read_input_report(Duration::ZERO)? {
+                None => return Ok(Readings::from_report(&self.read_status_report(left)?)?.status),
+                Some(report) if report.is_empty() => break,
+                Some(report) if report.first() == Some(&STATUS_REPORT_ID) => {
+                    let queued = Readings::from_report(&report)?.status;
+                    if queued != expected {
+                        return Ok(queued);
+                    }
+                }
+                Some(_) => {}
+            }
+        }
+        Err(Error::NoStatus)
+    }
+
+    fn settings_once(&mut self) -> Result<Settings, Error> {
+        let report = self
+            .hid
+            .get_feature_report_once(SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN)?;
+        Ok(Settings::from_report(&report)?)
+    }
+
+    fn send_once(
+        &mut self,
+        report: &[u8],
+        check: impl FnMut() -> io::Result<()>,
+    ) -> io::Result<()> {
+        self.hid.set_feature_report_once(report, check)
+    }
+}
+
+fn change_mode(
+    port: &mut impl ModePort,
+    status: Status,
+    before: &Settings,
+    index: usize,
+    mode: OutputMode,
+    backup: impl FnOnce(&Settings) -> Result<(), String>,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<Settings, String> {
+    let model = status.writable_model().map_err(|e| e.to_string())?;
+    if status.firmware < FIRST_RUNNING || before.controls().is_none() || !model.can_pwm(index) {
+        return Err(tr(
+            "Coldplate cannot change the mode of this aquaero output.",
+        ));
+    }
+    let after = before
+        .with_modes(&[(index, mode)], model)
+        .map_err(|e| e.to_string())?;
+    if after == *before {
+        return Err(tr("This aquaero output already uses that mode."));
+    }
+    let mut preflight = || {
+        check()?;
+        if port.fresh_status(status).map_err(|e| e.to_string())? != status
+            || port.settings_once().map_err(|e| e.to_string())? != *before
+        {
+            return Err(tr(
+                "The aquaero or its settings changed. Read the settings again.",
+            ));
+        }
+        check()
+    };
+    preflight()?;
+    backup(&after)?;
+    preflight()?;
+    let unconfirmed = |reason: String| format!("{} {reason}", mode_unconfirmed());
+    let mut attempted = false;
+    port.send_once(after.as_report(), || {
+        check().map_err(io::Error::other)?;
+        attempted = true;
+        Ok(())
+    })
+    .map_err(|e| {
+        if attempted {
+            unconfirmed(e.to_string())
+        } else {
+            e.to_string()
+        }
+    })?;
+    let stored = port
+        .settings_once()
+        .map_err(|e| unconfirmed(e.to_string()))?;
+    if stored != after {
+        return Err(unconfirmed(tr(
+            "The settings read back differ from the write.",
+        )));
+    }
+    check().map_err(unconfirmed)?;
+    Ok(stored)
+}
+
 pub fn interface_number(usb_interface: &str) -> Option<u8> {
     let (_, configuration) = usb_interface.rsplit_once(':')?;
     configuration.rsplit_once('.')?.1.parse().ok()
@@ -310,9 +432,151 @@ fn check_stored(sent: &Settings, stored: &Settings, save: Save) -> Result<(), Er
 
 #[cfg(test)]
 mod tests {
-    use coldplate_proto::aquaero::{Model, OutputMode};
+    use std::collections::VecDeque;
+
+    use coldplate_proto::aquaero::{Model, STRUCTURE_VERSION};
 
     use super::*;
+
+    struct StandIn {
+        statuses: VecDeque<Status>,
+        reads: VecDeque<Settings>,
+        writes: Vec<Vec<u8>>,
+        refuse: bool,
+    }
+
+    impl ModePort for StandIn {
+        fn fresh_status(&mut self, _: Status) -> Result<Status, Error> {
+            self.statuses.pop_front().ok_or(Error::NoStatus)
+        }
+
+        fn settings_once(&mut self) -> Result<Settings, Error> {
+            self.reads
+                .pop_front()
+                .ok_or_else(|| io::Error::from(io::ErrorKind::TimedOut).into())
+        }
+
+        fn send_once(
+            &mut self,
+            report: &[u8],
+            mut check: impl FnMut() -> io::Result<()>,
+        ) -> io::Result<()> {
+            check()?;
+            self.writes.push(report.to_vec());
+            if self.refuse {
+                return Err(io::Error::from_raw_os_error(libc::EPIPE));
+            }
+            Ok(())
+        }
+    }
+
+    fn reviewed(hardware: u16, index: usize) -> (Status, Settings, StandIn) {
+        let status = Status {
+            structure: STRUCTURE_VERSION,
+            hardware,
+            firmware: 2104,
+        };
+        let mut report = [0x5a; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[1..3].copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
+        for offset in [539, 559, 579, 599] {
+            report[offset] = 0;
+        }
+        let before = Settings::from_report(&report).unwrap();
+        report[539 + 20 * index] = 2;
+        let after = Settings::from_report(&report).unwrap();
+        let port = StandIn {
+            statuses: [status; 2].into(),
+            reads: [before.clone(), before.clone(), after].into(),
+            writes: Vec::new(),
+            refuse: false,
+        };
+        (status, before, port)
+    }
+
+    #[test]
+    fn a_reviewed_change_and_its_reverse_send_one_mode_byte_in_one_settings_report_each() {
+        for (hardware, index) in [(5600, 3), (6000, 0), (6000, 1), (6000, 2), (6000, 3)] {
+            let (status, before, mut port) = reviewed(hardware, index);
+            let after = port.reads[2].clone();
+            let stored = change_mode(
+                &mut port,
+                status,
+                &before,
+                index,
+                OutputMode::Pwm,
+                |target| {
+                    assert_eq!(target, &after);
+                    Ok(())
+                },
+                || Ok(()),
+            )
+            .unwrap();
+            assert_eq!(stored, after);
+            assert_eq!(port.writes, [after.as_report()]);
+            port.statuses = [status; 2].into();
+            port.reads = [after.clone(), after.clone(), before.clone()].into();
+            let restored = change_mode(
+                &mut port,
+                status,
+                &after,
+                index,
+                OutputMode::Dc,
+                |_| Ok(()),
+                || Ok(()),
+            )
+            .unwrap();
+            assert_eq!(restored, before);
+            assert_eq!(port.writes, [after.as_report(), before.as_report()]);
+        }
+    }
+
+    fn alter(settings: &mut Settings, offset: usize) {
+        let mut bytes = settings.as_report().to_vec();
+        bytes[offset] ^= 1;
+        *settings = Settings::from_report(&bytes).unwrap();
+    }
+
+    fn failed_change(
+        prepare: impl FnOnce(&mut StandIn),
+        backup: Result<(), String>,
+    ) -> (String, usize) {
+        let (status, before, mut port) = reviewed(6000, 1);
+        prepare(&mut port);
+        let error = change_mode(
+            &mut port,
+            status,
+            &before,
+            1,
+            OutputMode::Pwm,
+            |_| backup,
+            || Ok(()),
+        )
+        .unwrap_err();
+        (error, port.writes.len())
+    }
+
+    #[test]
+    fn a_failed_backup_or_a_change_during_backup_prevents_a_mode_write() {
+        let (_, sent) = failed_change(|_| {}, Err("backup failed".into()));
+        assert_eq!(sent, 0);
+        let blocked = |prepare: fn(&mut StandIn)| assert_eq!(failed_change(prepare, Ok(())).1, 0);
+        blocked(|port| port.statuses[1].hardware = 5600);
+        blocked(|port| port.statuses[1].firmware += 1);
+        blocked(|port| alter(&mut port.reads[1], 3));
+    }
+
+    #[test]
+    fn an_interrupted_write_or_missing_or_different_read_back_stays_unconfirmed() {
+        let uncertain = |prepare: fn(&mut StandIn)| {
+            let (error, sent) = failed_change(prepare, Ok(()));
+            assert!(error.starts_with(&mode_unconfirmed()));
+            assert_eq!(sent, 1);
+        };
+        uncertain(|port| port.refuse = true);
+        uncertain(|port| port.reads.truncate(2));
+        uncertain(|port| alter(&mut port.reads[2], SETTINGS_REPORT_LEN - 1));
+    }
 
     #[test]
     fn a_mode_that_reads_back_differently_is_an_error_naming_the_output() {

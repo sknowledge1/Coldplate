@@ -960,6 +960,10 @@ msgstr ""
 msgid "Application Start-Up"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Apply Mode"
+msgstr ""
+
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -1434,6 +1438,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/profiles-page.slint
@@ -1670,6 +1675,10 @@ msgstr ""
 msgid "Change Settings"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Change one local fan between DC and PWM. Leave pump outputs alone."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Change pages automatically"
 msgstr ""
@@ -1709,6 +1718,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Changing a reading can trigger an alarm or change a fan or pump speed. Check every controller and rule that uses it."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Changing the fan mode and checking the settings…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -1971,6 +1984,10 @@ msgstr ""
 msgid "Choose an active input value or an existing global profile."
 msgstr ""
 
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Choose an aquaero output from 1 to 4."
+msgstr ""
+
 #: crates/coldplate-ui/ui/farbwerk.slint
 msgid "Choose an existing controller to move it or change its effect. Coldplate assumes each controller lights 15 LEDs. Ranges can overlap."
 msgstr ""
@@ -2100,9 +2117,21 @@ msgstr ""
 msgid "Coldplate can draw a curve only when all 16 temperatures rise in order and every output is between 0 and 100 %."
 msgstr ""
 
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Coldplate can only read these aquaero settings."
+msgstr ""
+
 #. {0} is what went wrong
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Coldplate cannot answer Home Assistant: {0}"
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Coldplate cannot change an aquaero output in speed mode."
+msgstr ""
+
+#: crates/coldplate-device/src/aquaero.rs
+msgid "Coldplate cannot change the mode of this aquaero output."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
@@ -2203,6 +2232,10 @@ msgid "Coldplate does not know this effect. It stays on the device as it is."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
+msgid "Coldplate does not recognise all four aquaero output modes."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Coldplate does not recognise this aquaero settings layout."
 msgstr ""
@@ -2245,10 +2278,6 @@ msgstr ""
 #. an answer to a request to forget an alarm
 #: crates/coldplate-engine/src/session/alarms.rs
 msgid "Coldplate has no reading from the OCTO yet."
-msgstr ""
-
-#: crates/coldplate-engine/src/aquaero.rs
-msgid "Coldplate is already reading this aquaero. Try again in a moment."
 msgstr ""
 
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is "AppImage" or "Flatpak"
@@ -2618,6 +2647,10 @@ msgstr ""
 msgid "Confirm that the D5 NEXT connector drives only a fan."
 msgstr ""
 
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Confirm that this aquaero output drives only a fan."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/leakshield.rs
 msgid "Confirmed by the LEAKSHIELD · {0} · sent {1} s ago"
 msgstr ""
@@ -2871,6 +2904,10 @@ msgstr ""
 msgid "Could not back up the D5 NEXT settings. Nothing was written. {0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/aquaero/modes.rs
+msgid "Could not back up the aquaero settings. Nothing was written. {0}"
+msgstr ""
+
 #. {0} is the device profile number, {1} is the error
 #: crates/coldplate-engine/src/session/scheduling.rs
 msgid "Could not confirm profile {0} on the OCTO. Check the device before loading it again. {1}"
@@ -3037,6 +3074,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "D5 NEXT {0} · Firmware {1} · Read only"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "DC can stop a PWM fan or pump. Check the wiring and fan specifications. Avoid changes from other programs."
 msgstr ""
 
 #. a memory module, as a folder of values; {0} is its number
@@ -3985,6 +4026,10 @@ msgstr ""
 msgid "Fan curve: controller output over the temperature of the source"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Fan mode"
+msgstr ""
+
 #: crates/coldplate-engine/src/d5next.rs
 msgid "Fan output"
 msgstr ""
@@ -4076,6 +4121,10 @@ msgstr ""
 msgid "Fan {0} has a speed alarm. Disconnect its Home Assistant value."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Fan {0} now reads back as {1}. Check the fan speed in Live Readings."
+msgstr ""
+
 #. a value a controller measures, in percent; {0} is the number of its fan
 #: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} output"
@@ -4100,8 +4149,13 @@ msgstr ""
 msgid "Fan {0} voltage"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Fan {0} · {1}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Fan {0} · {1} → {2}"
 msgstr ""
 
 #. printed by coldplatectl aquaero status; {0} is the fan's number, then its speed, output in %, voltage, current and power, such as 741, 38.32, 4.51, 0.232 and 1.04
@@ -4955,6 +5009,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "I have checked that nothing depends on the meter’s signal output"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "I have checked that only a compatible fan is connected to this output"
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -7060,6 +7118,10 @@ msgstr ""
 msgid "Only one of them may run the service and control the device. Choose the one to keep using; the other then starts no service until it is chosen instead."
 msgstr ""
 
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Only output 4 on an aquaero 5 supports PWM."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Only outputs 1–4 are listed. A controller with no local outputs may still drive an expansion device."
 msgstr ""
@@ -7082,6 +7144,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/apply.rs
 msgid "Only the settings changed."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Only the simulated fan mode will change."
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -8225,6 +8291,10 @@ msgstr ""
 msgid "Read the QUADRO settings again before applying a change."
 msgstr ""
 
+#: crates/coldplate-ui/src/demo.rs
+msgid "Read the aquaero settings again."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 msgid "Read the high flow NEXT again to check its alarms."
 msgstr ""
@@ -8628,6 +8698,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Review Changes"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Review Change…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -10628,6 +10702,18 @@ msgstr ""
 msgid "The aquaero changed. Read the settings again."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "The aquaero did not confirm the new mode. Check the fan and read the settings again."
+msgstr ""
+
+#: crates/coldplate-device/src/aquaero.rs
+msgid "The aquaero mode change is unconfirmed. Check cooling and read the settings again."
+msgstr ""
+
+#: crates/coldplate-device/src/aquaero.rs
+msgid "The aquaero or its settings changed. Read the settings again."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "The aquaero uses the fallback when updates stop. A matching reading alone cannot tell you whether the timeout has expired."
 msgstr ""
@@ -11433,6 +11519,10 @@ msgstr ""
 msgid "The service could not match a Linux sensor chip to this device. Check the driver and USB connection, then allow a few seconds for the service to scan again."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "The service disconnected during a mode change. Check the fan and read the settings again."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "The service has no readings for this device."
 msgstr ""
@@ -11532,6 +11622,10 @@ msgstr ""
 #. a line of the event log; {0} is the name of a fan output, {1} numbers of device profiles such as "2, 3, 4"
 #: crates/coldplate-engine/src/session.rs
 msgid "The settings of {0} were copied into device profiles {1}."
+msgstr ""
+
+#: crates/coldplate-device/src/aquaero.rs
+msgid "The settings read back differ from the write."
 msgstr ""
 
 #: crates/coldplate-device/src/octo.rs
@@ -11967,6 +12061,15 @@ msgstr ""
 msgid "This alarm setting has an unknown value. Coldplate will leave it unchanged."
 msgstr ""
 
+#: crates/coldplate-engine/src/aquaero.rs
+msgid "This aquaero is busy. Wait for it to finish and read it again."
+msgstr ""
+
+#: crates/coldplate-device/src/aquaero.rs
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "This aquaero output already uses that mode."
+msgstr ""
+
 #: crates/coldplate-ipc/src/d5next/backup.rs
 msgid "This backup belongs to another D5 NEXT. Select that pump and try again."
 msgstr ""
@@ -11994,6 +12097,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "This can slow the pump or fan and change when alarms sound. Check cooling after saving."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "This change is untested on hardware. Coldplate backs up the settings and checks the result. It sends no save command. The device may keep the change after a restart."
 msgstr ""
 
 #. the heading of a question before an alarm setting is changed; the reasons follow
@@ -12614,6 +12721,10 @@ msgstr ""
 msgid "Under the message the e-mail lists each data source with its value and unit, after the line “Sensors:”."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Undo Fan {}…"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 #: crates/coldplate-ui/src/controller/play.rs
@@ -12771,6 +12882,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Update the Coldplate service to change QUADRO lighting."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Update the Coldplate service to change a fan’s mode."
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
@@ -13516,6 +13631,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/readings.rs
 msgid "aquabus sensor {0}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "aquaero fan mode"
 msgstr ""
 
 #. printed by coldplatectl; {0} is a device file such as /dev/hidraw3
@@ -14995,6 +15114,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "{0} · {1}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "{0} · {1} · Firmware {2}"
 msgstr ""
 
 #. where a series of a chart comes from and what it reads: {0} is a log, {1} a value, {2} a stretch of time

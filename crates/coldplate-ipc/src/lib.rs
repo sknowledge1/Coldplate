@@ -68,6 +68,11 @@ pub enum Request {
         serial: String,
         query: u32,
     },
+    SetAquaeroMode {
+        serial: String,
+        query: u32,
+        edit: aquaero::ModeEdit,
+    },
     ReadD5NextSettings {
         serial: String,
         query: u32,
@@ -349,7 +354,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 30;
+pub const PROTOCOL: u32 = 31;
+pub const AQUAERO_MODE_SINCE: u32 = 31;
 pub const AQUAERO_SETTINGS_SINCE: u32 = 30;
 pub const D5_NEXT_LIGHTING_SINCE: u32 = 29;
 pub const D5_NEXT_FAN_SINCE: u32 = 28;
