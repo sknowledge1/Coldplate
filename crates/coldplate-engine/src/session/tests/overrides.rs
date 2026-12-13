@@ -356,3 +356,52 @@ fn an_override_linked_to_an_input_follows_it_while_inputs_are_off() {
     wanted[7].input_offset = 1200;
     assert_eq!(f.port.overrides, [wanted]);
 }
+
+#[test]
+fn an_override_linked_to_a_virtual_sensor_gets_its_neutral_number_while_virtual_sensors_are_off() {
+    let mut f = fixture();
+    let sensor = VirtualSensor {
+        id: "water".into(),
+        name: "Water".into(),
+        active: true,
+        unit: Unit::Celsius,
+        keep: false,
+        graph: graph_of(vec![reading(2, "host/hwmon/cpu/temp1")]),
+    };
+    handle(
+        &mut f,
+        Request::SetVirtualSensors {
+            sensors: vec![sensor],
+        },
+    );
+    let settings = FanOverride {
+        linked: true,
+        input_source: "host/virtual/water".into(),
+        ..FanOverride::default()
+    };
+    assert_eq!(
+        handle(&mut f, Request::SetOverride { fan: 8, settings }).reply,
+        [Event::Done]
+    );
+    let sample = |f: &mut Fixture, time: u64, held: &[Override; OVERRIDE_CHANNELS]| {
+        f.session
+            .sample(
+                time,
+                Some(&status_holding(held)),
+                vec![Some(4550), None, None, None],
+                Some(&mut f.port),
+            )
+            .unwrap();
+    };
+    let neutral = [Override::NONE; OVERRIDE_CHANNELS];
+    let mut following = neutral;
+    following[7].input_offset = 4550;
+    sample(&mut f, 1, &neutral);
+    assert_eq!(f.port.overrides, [following]);
+    f.session.config.service.modules.virtual_sensors = false;
+    sample(&mut f, 2, &following);
+    assert_eq!(f.port.overrides, [following, neutral]);
+    f.session.config.service.modules.virtual_sensors = true;
+    sample(&mut f, 3, &neutral);
+    assert_eq!(f.port.overrides, [following, neutral, following]);
+}
