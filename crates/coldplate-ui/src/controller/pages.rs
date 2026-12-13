@@ -9,7 +9,9 @@ use coldplate_engine::readings::Source as DeviceSource;
 use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc_static, trf};
 use coldplate_ipc::values::{FanValue, Source, ValueInfo};
 use coldplate_ipc::{ControlKind, InputControl, PageValues, Request};
-use coldplate_proto::{aquastream, aquastream_xt, d5next, leakshield, octo::Setting, quadro};
+use coldplate_proto::{
+    aquastream, aquastream_xt, d5next, leakshield, octo::Setting, poweradjust3, quadro,
+};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 mod looks;
@@ -26,7 +28,7 @@ use crate::pages::drawing::{
 use crate::pages::model::{
     ChartRange, ControlFace, DIAL_SWEEP, Element, Exchange, Handle, Look, NameLook, NumberLook,
     PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_leakshield,
-    starter_octo, starter_pump, starter_quadro, whole_degrees,
+    starter_octo, starter_poweradjust3, starter_pump, starter_quadro, whole_degrees,
 };
 use crate::pages::palette::Colour;
 use crate::pages::render::{self, Shown};
@@ -46,6 +48,7 @@ enum DeviceKind {
     D5Next,
     Aquastream,
     AquastreamXt,
+    Poweradjust3,
     Leakshield,
 }
 
@@ -74,6 +77,7 @@ impl Starter {
             DeviceKind::D5Next | DeviceKind::Aquastream | DeviceKind::AquastreamXt => {
                 has("pump/speed", true) && has("fan/speed", true)
             }
+            DeviceKind::Poweradjust3 => has("fan/speed", true) && has("flow", false),
             DeviceKind::Leakshield => ["pressure", "target", "level", "filled"]
                 .iter()
                 .all(|key| has(key, false)),
@@ -86,7 +90,7 @@ fn device_value(value: &str) -> Option<(&str, &str, &str)> {
     let (device, key) = rest.split_once('/')?;
     if !matches!(
         family,
-        "quadro" | "d5next" | "aquastreamultimate" | "aquastreamxt" | "leakshield"
+        "quadro" | "d5next" | "aquastreamultimate" | "aquastreamxt" | "poweradjust3" | "leakshield"
     ) || device.len() != 16
         || !device.bytes().all(|b| b.is_ascii_hexdigit())
     {
@@ -99,7 +103,9 @@ fn device_speed(value: &str) -> Option<String> {
     let (family, _, key) = device_value(value)?;
     match (family, key) {
         ("d5next" | "aquastreamultimate" | "aquastreamxt", "pump/speed") => Some(tr("Pump")),
-        ("d5next" | "aquastreamultimate" | "aquastreamxt", "fan/speed") => Some(tr("Fan")),
+        ("d5next" | "aquastreamultimate" | "aquastreamxt" | "poweradjust3", "fan/speed") => {
+            Some(tr("Fan"))
+        }
         ("quadro", _) => {
             let number = key.strip_prefix("fan")?.strip_suffix("/speed")?;
             if number.len() != 1 {
@@ -1720,6 +1726,9 @@ impl Controller {
                 DeviceSource::aquastream_xt(serial),
                 DeviceKind::AquastreamXt,
             ),
+            poweradjust3::USB_PRODUCT_ID => {
+                (DeviceSource::poweradjust3(serial), DeviceKind::Poweradjust3)
+            }
             d5next::USB_PRODUCT_ID => (DeviceSource::d5next(serial), DeviceKind::D5Next),
             leakshield::USB_PRODUCT_ID => {
                 (DeviceSource::leakshield(serial), DeviceKind::Leakshield)
@@ -1752,6 +1761,7 @@ impl Controller {
             DeviceKind::Quadro
             | DeviceKind::D5Next
             | DeviceKind::Aquastream
+            | DeviceKind::Poweradjust3
             | DeviceKind::AquastreamXt => raw("firmware").is_some_and(|v| v > 0.0),
             DeviceKind::Leakshield => ["pressure", "target", "minimum", "maximum"]
                 .iter()
@@ -1775,6 +1785,7 @@ impl Controller {
             DeviceKind::AquastreamXt => {
                 starter_pump(&prefix, "external", &["controller", "firmware"])
             }
+            DeviceKind::Poweradjust3 => starter_poweradjust3(&prefix),
             DeviceKind::Leakshield => starter_leakshield(&prefix),
         };
         let name = source
@@ -1912,7 +1923,7 @@ impl Controller {
     pub(super) fn add_starter_page(&mut self) {
         if self.device.is_none() && self.play.ui.known_device.is_empty() {
             self.problem(&tr(
-                "Connect an OCTO first. For a QUADRO, choose Add Overview Page under System. For a D5 NEXT, aquastream or LEAKSHIELD, look under Device Details.",
+                "Connect an OCTO first. For a QUADRO, choose Add Overview Page under System. For a D5 NEXT, aquastream, poweradjust 3 or LEAKSHIELD, look under Device Details.",
             ));
             return;
         }
@@ -2035,7 +2046,7 @@ impl Controller {
         };
         if matches!(element.look, Look::Fan { .. }) && !self.fan_source(value) {
             self.problem(&tr(
-                "Choose an OCTO or QUADRO fan speed, or a pump or fan speed on a D5 NEXT or aquastream.",
+                "Choose a fan speed from an OCTO, QUADRO or poweradjust 3, or a pump or fan speed from a D5 NEXT or aquastream.",
             ));
             return;
         }
@@ -2315,7 +2326,7 @@ impl Controller {
         };
         if matches!(element.look, Look::Fan { .. }) && !self.fan_source(id) {
             self.problem(&tr(
-                "Choose an OCTO or QUADRO fan speed, or a pump or fan speed on a D5 NEXT or aquastream.",
+                "Choose a fan speed from an OCTO, QUADRO or poweradjust 3, or a pump or fan speed from a D5 NEXT or aquastream.",
             ));
             return;
         }

@@ -10,7 +10,7 @@ Read `docs/architecture.md` first.
 | Known devices by USB product ID, with their kind and support. An unlisted device is shown by the name it carries | `crates/coldplate-proto/src/devices.rs` |
 | The service checks the plugged-in devices every few seconds. The window lists each by name; one without pages gets a page saying so and how to help | `seen_devices` in `crates/coldplate-engine/src/server.rs` |
 | [Owner reports on #68](https://github.com/sknowledge1/Coldplate/issues/68) include device models and USB report sizes where available. Recognised layouts can add readings and selected settings. | [Windows and Linux collector](../../collect_devices/README.md) |
-| Private diagnostics. Lists USB IDs, HID descriptors and interface kinds, USB power before opening, Linux drivers, kernel sensors and other programs using the devices. Listens for status reports and requests one feature report from the older devices below. Masking known serial numbers cannot protect every layout. | `coldplatectl probe` |
+| Private diagnostics. Lists USB IDs, HID descriptors and interface kinds, USB power before opening, Linux drivers, kernel sensors and other programs using the devices. Listens for status reports and requests one feature report from each aquastream XT, poweradjust 3 and high flow USB or MPS. Masking known serial numbers cannot protect every layout. | `coldplatectl probe` |
 | Private recording of a device’s input reports with UTC times. `--changes` shows the bytes that change. It can run alongside the service. | `coldplatectl record` |
 | The logged-in user can reach every device of the vendor ID; nothing needs adding there | the udev rule, `packaging/udev/70-coldplate.rules` |
 | Devices the kernel's `aquacomputer_d5next` driver reads are already among the computer's sensors: they can be shown, logged and used in the automation | |
@@ -54,7 +54,8 @@ The session runs against a stand-in through the `Port` trait. The service
 writes to an OCTO, QUADROs and high flow NEXT meters. It reads one aquaero.
 For read-only USB status, see `usb_readings::Watch`.
 The [aquastream ULTIMATE](aquastream-protocol.md) sends input reports.
-The [aquastream XT](aquastream-xt-protocol.md) needs a feature request.
+The [aquastream XT](aquastream-xt-protocol.md) and
+[poweradjust 3](poweradjust3-protocol.md) need a feature request.
 Follow each device by serial number.
 Plan another writable device in an issue first. See
 [the service design](https://github.com/sknowledge1/Coldplate/issues/224).
@@ -76,9 +77,7 @@ tried on.
 
 | Device | Report | Layout | Source |
 |---|---|---|---|
-| the devices below | send no input reports: the computer asks for a feature report | values little-endian; sizes and offsets count the report ID byte | kernel driver |
-| high flow USB, also sold as MPS (`f003`) | feature `0x02`, 118 bytes; the one capture holds 50 | firmware `0x03`; serial number `0x09`; pressure words, unit **open**: raw `0x11`, signed offset `0x19`, normalised `0x1B` = raw + offset; flow `0x23`, 0.1 l/h; temperatures external `0x2B`, internal `0x2D`, 0.01 °C | kernel driver; its own repository (pressure, capture); LibreHardwareMonitor `MPS.cs` (MPL-2.0) |
-| poweradjust 3 (`f0bd`) | feature `0x03`, 50 bytes | temperatures fan IC `0x01`, external `0x03`, 0.01 °C; fan current `0x05`, mA; fan voltage `0x07`, 0.01 V; flow `0x09`, 0.01 l/h; fan speed `0x0B`, rpm; fan PWM `0x0D`, one byte; firmware `0x21`; serial number `0x27`; device key `0x29`, six bytes. How to set the output is **open** (issue 109) | kernel driver (`0x03`); its own repository (the rest) |
+| high flow USB, also sold as MPS (`f003`) | No input reports. Request feature `0x02`, 118 bytes. The one capture holds 50. Sizes and offsets count the report ID. Words are little-endian. | firmware `0x03`; serial number `0x09`; pressure words, unit **open**: raw `0x11`, signed offset `0x19`, normalised `0x1B` = raw + offset; flow `0x23`, 0.1 l/h; temperatures external `0x2B`, internal `0x2D`, 0.01 °C | kernel driver; its own repository (pressure, capture); LibreHardwareMonitor `MPS.cs` (MPL-2.0) |
 
 | Device | What is known | Source |
 |---|---|---|

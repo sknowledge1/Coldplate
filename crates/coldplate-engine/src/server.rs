@@ -688,6 +688,7 @@ pub struct Service {
     pumps: crate::d5next::Watch,
     aquastreams: crate::aquastream::Watch,
     xt_pumps: crate::aquastream_xt::Watch,
+    poweradjusts: crate::poweradjust3::Watch,
     pump_settings: crate::d5next::SettingsWorker,
     highflow: crate::highflow::Watch,
     farbwerk: crate::farbwerk::Watch,
@@ -749,7 +750,7 @@ fn linux_sensors(
         | coldplate_proto::highflow::USB_PRODUCT_ID
         | coldplate_proto::leakshield::USB_PRODUCT_ID
         | coldplate_proto::aquastream_xt::USB_PRODUCT_ID
-        | 0xf0bd => true,
+        | coldplate_proto::poweradjust3::USB_PRODUCT_ID => true,
         _ => kernel_driver || !chips.is_empty(),
     };
     let sensors = page.then(|| {
@@ -817,6 +818,7 @@ impl Service {
             pumps: crate::d5next::Watch::default(),
             aquastreams: crate::aquastream::Watch::default(),
             xt_pumps: crate::aquastream_xt::Watch::default(),
+            poweradjusts: crate::poweradjust3::Watch::default(),
             pump_settings: crate::d5next::SettingsWorker::default(),
             highflow: crate::highflow::Watch::default(),
             farbwerk: crate::farbwerk::Watch::default(),
@@ -1558,6 +1560,7 @@ impl Service {
         self.pumps.sample(&mut values, &mut speeds);
         self.aquastreams.sample(&mut values, &mut speeds);
         self.xt_pumps.sample(&mut values, &mut speeds);
+        self.poweradjusts.sample(&mut values, &mut speeds);
         self.session.speed_inputs(speeds);
         values
     }
@@ -1569,6 +1572,7 @@ impl Service {
         sensors.extend(self.pumps.sensors());
         sensors.extend(self.aquastreams.sensors());
         sensors.extend(self.xt_pumps.sensors());
+        sensors.extend(self.poweradjusts.sensors());
         sensors
     }
 
@@ -1624,11 +1628,13 @@ impl Service {
         let pumps_changed = self.pumps.look(&nodes, &devices, monitor.boards);
         let aquastreams_changed = self.aquastreams.look(&nodes, &devices, monitor.boards);
         let xt_pumps_changed = self.xt_pumps.look(&nodes, &devices, monitor.boards);
+        let poweradjusts_changed = self.poweradjusts.look(&nodes, &devices, monitor.boards);
         if self.quadros.look(&nodes, monitor.quadro)
             || shields_changed
             || pumps_changed
             || aquastreams_changed
             || xt_pumps_changed
+            || poweradjusts_changed
         {
             self.tell_hardware();
         }
@@ -1654,6 +1660,9 @@ impl Service {
                         }
                         coldplate_proto::aquastream_xt::USB_PRODUCT_ID => {
                             self.xt_pumps.problem(&found.serial)
+                        }
+                        coldplate_proto::poweradjust3::USB_PRODUCT_ID => {
+                            self.poweradjusts.problem(&found.serial)
                         }
                         _ => String::new(),
                     };
@@ -1987,6 +1996,7 @@ impl Service {
                 self.pumps.invalidate();
                 self.aquastreams.invalidate();
                 self.xt_pumps.invalidate();
+                self.poweradjusts.invalidate();
                 self.pump_settings.invalidate();
                 self.highflow.invalidate();
                 self.farbwerk.invalidate();
@@ -2007,6 +2017,7 @@ impl Service {
                 self.pumps.invalidate();
                 self.aquastreams.invalidate();
                 self.xt_pumps.invalidate();
+                self.poweradjusts.invalidate();
                 self.pump_settings.invalidate();
                 self.highflow.invalidate();
                 self.farbwerk.invalidate();
@@ -2106,11 +2117,13 @@ impl Service {
         let pumps_changed = self.pumps.poll(now);
         let aquastreams_changed = self.aquastreams.poll(now);
         let xt_pumps_changed = self.xt_pumps.poll(now);
+        let poweradjusts_changed = self.poweradjusts.poll(now);
         if self.quadros.check(now)
             || shields_changed
             || pumps_changed
             || aquastreams_changed
             || xt_pumps_changed
+            || poweradjusts_changed
             || self.aquaero.key(self.session.monitor().aquaero) != self.aquaero_shown
         {
             self.tell_seen();

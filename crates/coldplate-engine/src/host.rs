@@ -271,7 +271,7 @@ const HWMON_KINDS: [(&str, Unit, i64, i64); 6] = [
     ("curr", Unit::Ampere, 1, 10),
 ];
 
-const FLOW_IN_TENTHS: [&str; 8] = [
+const FLOW_IN_TENTHS: [&str; 9] = [
     "quadro",
     "octo",
     "aquaero",
@@ -279,6 +279,7 @@ const FLOW_IN_TENTHS: [&str; 8] = [
     "leakshield",
     "aquastreamultimate",
     "highflow",
+    "poweradjust3",
     "d5next",
 ];
 const FLOW_LABEL_END: &str = "[dL/h]";

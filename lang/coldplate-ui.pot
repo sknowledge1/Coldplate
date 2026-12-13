@@ -574,6 +574,10 @@ msgid "Add a page with this QUADRO’s temperatures, flow and fans. Your other p
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
+msgid "Add a page with this controller’s fan speed, temperatures, flow and firmware version."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
 msgid "Add a page with this pump’s speeds, temperatures and firmware version."
 msgstr ""
 
@@ -1583,8 +1587,8 @@ msgstr ""
 msgid "Cannot read the profile: {0}"
 msgstr ""
 
-#: crates/coldplate-device/src/aquastream_xt.rs
-#: crates/coldplate-engine/src/aquastream_xt.rs
+#: crates/coldplate-device/src/feature_status.rs
+#: crates/coldplate-engine/src/feature_status.rs
 #: crates/coldplate-engine/src/usb_readings.rs
 msgid "Cannot read {0}. {1}"
 msgstr ""
@@ -1956,6 +1960,10 @@ msgstr ""
 msgid "Choose a curve point with an output above 0 %."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/pages.rs
+msgid "Choose a fan speed from an OCTO, QUADRO or poweradjust 3, or a pump or fan speed from a D5 NEXT or aquastream."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Choose a global profile with at most one OCTO profile and no button or profile actions."
 msgstr ""
@@ -2029,10 +2037,6 @@ msgstr ""
 #. a screen reader's name for the button that opens the icons to choose from; {} is the setting
 #: crates/coldplate-ui/ui/props.slint
 msgid "Choose an Icon for {}"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/pages.rs
-msgid "Choose an OCTO or QUADRO fan speed, or a pump or fan speed on a D5 NEXT or aquastream."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -2248,6 +2252,10 @@ msgstr ""
 msgid "Coldplate cannot restore this name exactly. Leave it unchanged."
 msgstr ""
 
+#: crates/coldplate-ui/ui/poweradjust3.slint
+msgid "Coldplate cannot tell the Standard and Ultra editions apart."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "Coldplate cannot tell what this signal output does. Alarm changes are unavailable."
@@ -2266,8 +2274,8 @@ msgstr ""
 msgid "Coldplate cannot use its service state. Restore a good copy or reset the state. Settings writes, automatic profile restoration and guarded shutdowns are on hold. Sensor feeds continue."
 msgstr ""
 
-#: crates/coldplate-device/src/aquastream_xt.rs
-msgid "Coldplate cannot verify the aquastream XT USB serial number."
+#: crates/coldplate-device/src/feature_status.rs
+msgid "Coldplate cannot verify the USB serial number of this {0}."
 msgstr ""
 
 #. {0} is a folder, {1} what the system said went wrong
@@ -2474,16 +2482,16 @@ msgstr ""
 msgid "Coldplate needs a unique USB serial number to tell this aquastream ULTIMATE apart."
 msgstr ""
 
-#: crates/coldplate-device/src/aquastream_xt.rs
-msgid "Coldplate needs a unique USB serial number to tell this aquastream XT apart."
-msgstr ""
-
 #: crates/coldplate-device/src/farbwerk360.rs
 msgid "Coldplate needs a unique USB serial number to tell this farbwerk 360 apart."
 msgstr ""
 
 #: crates/coldplate-device/src/highflow.rs
 msgid "Coldplate needs a unique USB serial number to tell this high flow NEXT apart."
+msgstr ""
+
+#: crates/coldplate-device/src/feature_status.rs
+msgid "Coldplate needs a unique USB serial number to tell this {0} apart."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -2771,7 +2779,7 @@ msgid "Confirmed by the LEAKSHIELD · {0} · sent {1} s ago"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
-msgid "Connect an OCTO first. For a QUADRO, choose Add Overview Page under System. For a D5 NEXT, aquastream or LEAKSHIELD, look under Device Details."
+msgid "Connect an OCTO first. For a QUADRO, choose Add Overview Page under System. For a D5 NEXT, aquastream, poweradjust 3 or LEAKSHIELD, look under Device Details."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -4066,12 +4074,16 @@ msgstr ""
 
 #: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/aquastream_xt.rs
+#: crates/coldplate-engine/src/poweradjust3.rs
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
+#: crates/coldplate-ui/src/demo.rs
 #: crates/coldplate-ui/ui/aquastream.slint
+#: crates/coldplate-ui/ui/poweradjust3.slint
 #: crates/coldplatectl/src/aquastream.rs
 #: crates/coldplatectl/src/aquastream_xt.rs
+#: crates/coldplatectl/src/poweradjust3.rs
 msgid "External temperature"
 msgstr ""
 
@@ -4165,6 +4177,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/overview-page.slint
+#: crates/coldplate-ui/ui/poweradjust3.slint
 msgid "Fan"
 msgstr ""
 
@@ -4232,15 +4245,21 @@ msgid "Fan control is untested on real hardware."
 msgstr ""
 
 #: crates/coldplate-engine/src/aquastream_xt.rs
+#: crates/coldplate-engine/src/poweradjust3.rs
 #: crates/coldplate-ui/src/demo.rs
 #: crates/coldplate-ui/ui/aquastream.slint
+#: crates/coldplate-ui/ui/poweradjust3.slint
 #: crates/coldplatectl/src/aquastream_xt.rs
+#: crates/coldplatectl/src/poweradjust3.rs
 msgid "Fan controller temperature"
 msgstr ""
 
 #: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-engine/src/poweradjust3.rs
+#: crates/coldplate-ui/src/demo.rs
 #: crates/coldplatectl/src/aquastream.rs
+#: crates/coldplatectl/src/poweradjust3.rs
 msgid "Fan current"
 msgstr ""
 
@@ -4301,10 +4320,13 @@ msgstr ""
 #: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/aquastream_xt.rs
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-engine/src/poweradjust3.rs
 #: crates/coldplate-proto/src/d5next.rs
+#: crates/coldplate-ui/src/demo.rs
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplatectl/src/aquastream.rs
 #: crates/coldplatectl/src/aquastream_xt.rs
+#: crates/coldplatectl/src/poweradjust3.rs
 msgid "Fan speed"
 msgstr ""
 
@@ -4319,9 +4341,11 @@ msgstr ""
 #: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/aquastream_xt.rs
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-engine/src/poweradjust3.rs
 #: crates/coldplate-ui/src/demo.rs
 #: crates/coldplatectl/src/aquastream.rs
 #: crates/coldplatectl/src/aquastream_xt.rs
+#: crates/coldplatectl/src/poweradjust3.rs
 msgid "Fan voltage"
 msgstr ""
 
@@ -4540,11 +4564,14 @@ msgstr ""
 #: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/aquastream_xt.rs
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-engine/src/poweradjust3.rs
 #: crates/coldplate-engine/src/readings.rs
 #: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/poweradjust3.slint
 #: crates/coldplatectl/src/aquastream.rs
 #: crates/coldplatectl/src/aquastream_xt.rs
+#: crates/coldplatectl/src/poweradjust3.rs
 msgid "Firmware version"
 msgstr ""
 
@@ -4589,6 +4616,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-engine/src/poweradjust3.rs
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-proto/src/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
@@ -4599,7 +4627,9 @@ msgstr ""
 #: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/leakshield.slint
+#: crates/coldplate-ui/ui/poweradjust3.slint
 #: crates/coldplatectl/src/aquastream.rs
+#: crates/coldplatectl/src/poweradjust3.rs
 msgid "Flow"
 msgstr ""
 
@@ -6959,10 +6989,6 @@ msgstr ""
 msgid "No matching aquastream ULTIMATE status interface was found."
 msgstr ""
 
-#: crates/coldplate-device/src/aquastream_xt.rs
-msgid "No matching aquastream XT status interface was found."
-msgstr ""
-
 #: crates/coldplate-device/src/farbwerk360.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "No matching farbwerk 360 is connected."
@@ -6970,6 +6996,10 @@ msgstr ""
 
 #: crates/coldplate-device/src/highflow.rs
 msgid "No matching high flow NEXT is connected."
+msgstr ""
+
+#: crates/coldplate-device/src/feature_status.rs
+msgid "No matching {0} status interface was found."
 msgstr ""
 
 #. an answer to a request to copy a fan's settings into the other device profiles
@@ -9625,6 +9655,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/aquastream.slint
+#: crates/coldplate-ui/ui/poweradjust3.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Sensors"
@@ -9810,8 +9841,9 @@ msgstr ""
 msgid "Several aquastream ULTIMATE pumps are connected. Choose one with coldplatectl aquastream-ultimate --serial NUMBER."
 msgstr ""
 
-#: crates/coldplate-device/src/aquastream_xt.rs
-msgid "Several aquastream XT pumps are connected. Choose one with coldplatectl aquastream-xt --serial NUMBER."
+#. {0} is the model and {1} is a command including the serial number option.
+#: crates/coldplate-device/src/feature_status.rs
+msgid "Several devices of this model are connected ({0}). Choose one with {1}."
 msgstr ""
 
 #: crates/coldplate-device/src/farbwerk360.rs
@@ -11194,18 +11226,6 @@ msgstr ""
 msgid "The aquastream ULTIMATE sent no status report in time."
 msgstr ""
 
-#: crates/coldplate-device/src/aquastream_xt.rs
-msgid "The aquastream XT connection changed. Try again."
-msgstr ""
-
-#: crates/coldplate-device/src/aquastream_xt.rs
-msgid "The aquastream XT has no hidraw device file."
-msgstr ""
-
-#: crates/coldplate-engine/src/aquastream_xt.rs
-msgid "The aquastream XT reader stopped."
-msgstr ""
-
 #. a line of the event log; {0} says what went wrong
 #: crates/coldplate-engine/src/server.rs
 msgid "The audio analysis cannot listen: {0}"
@@ -12034,6 +12054,10 @@ msgstr ""
 msgid "The serial numbers in the aquastream XT status report and on USB differ."
 msgstr ""
 
+#: crates/coldplate-proto/src/poweradjust3.rs
+msgid "The serial numbers in the poweradjust 3 status report and on USB differ."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The server keeps the message"
 msgstr ""
@@ -12326,8 +12350,16 @@ msgstr ""
 msgid "The window"
 msgstr ""
 
+#: crates/coldplate-device/src/feature_status.rs
+msgid "The {0} connection changed. Try again."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 msgid "The {0} limit is outside the range Coldplate knows."
+msgstr ""
+
+#: crates/coldplate-engine/src/feature_status.rs
+msgid "The {0} reader stopped."
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -13264,6 +13296,7 @@ msgid "USB ID"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquastream.slint
+#: crates/coldplate-ui/ui/poweradjust3.slint
 msgid "USB Readings"
 msgstr ""
 
@@ -13652,6 +13685,11 @@ msgstr ""
 msgid "Use coldplatectl d5next --serial NUMBER with status for readings, get for settings or dump to save the reports and a backup."
 msgstr ""
 
+#. coldplatectl poweradjust3 --serial NUMBER status is a command.
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Use coldplatectl poweradjust3 --serial NUMBER status for a USB reading."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Use the Coldplate integration to read sensors, fans and profiles. You choose which values and profiles Home Assistant can change."
 msgstr ""
@@ -13880,8 +13918,8 @@ msgstr ""
 msgid "Wait for the aquastream ULTIMATE to finish starting."
 msgstr ""
 
-#: crates/coldplate-device/src/aquastream_xt.rs
-msgid "Wait for the aquastream XT to finish starting."
+#: crates/coldplate-device/src/feature_status.rs
+msgid "Wait for the {0} to finish starting."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -13918,8 +13956,8 @@ msgstr ""
 msgid "Waiting for the password…"
 msgstr ""
 
-#: crates/coldplate-engine/src/aquastream_xt.rs
-msgid "Waiting for the previous aquastream XT read to finish."
+#: crates/coldplate-engine/src/feature_status.rs
+msgid "Waiting for the previous {0} read to finish."
 msgstr ""
 
 #. the category of an output action, and the level of a line in the logs
@@ -14471,6 +14509,10 @@ msgid_plural "expected a settings report of {n} bytes, found {0}"
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/coldplate-proto/src/poweradjust3.rs
+msgid "expected a status report of {0} or {1} bytes, found {2}"
+msgstr ""
+
 #: crates/coldplate-proto/src/aquastream.rs
 #: crates/coldplate-proto/src/aquastream_xt.rs
 msgid "expected a status report of {n} byte, found {0}"
@@ -14485,6 +14527,7 @@ msgstr[1] ""
 #: crates/coldplate-proto/src/leakshield.rs
 #: crates/coldplate-proto/src/octo/names.rs
 #: crates/coldplate-proto/src/octo/settings.rs
+#: crates/coldplate-proto/src/poweradjust3.rs
 #: crates/coldplate-proto/src/quadro/names.rs
 #: crates/coldplate-proto/src/quadro/settings.rs
 msgid "expected report ID {0}, found {1}"
@@ -14688,6 +14731,7 @@ msgstr ""
 #: crates/coldplatectl/src/aquastream.rs
 #: crates/coldplatectl/src/aquastream_xt.rs
 #: crates/coldplatectl/src/leakshield.rs
+#: crates/coldplatectl/src/poweradjust3.rs
 msgid "no value"
 msgstr ""
 
@@ -14799,6 +14843,11 @@ msgstr ""
 #. coldplatectl highflow restore, after a byte that differs; HighFlowNext is the name of another project and stays as it is
 #: crates/coldplatectl/src/highflow.rs
 msgid "power damping, from HighFlowNext's notes"
+msgstr ""
+
+#. printed by coldplatectl; {0} is a device node such as /dev/hidraw3
+#: crates/coldplatectl/src/poweradjust3.rs
+msgid "poweradjust 3 on {0}"
 msgstr ""
 
 #. printed by coldplatectl after "controller:"; {0} is a preset's number from 1 to 32, {1} its id such as 0x005c, {2} a percentage
@@ -15646,6 +15695,7 @@ msgstr ""
 msgid "{0} has no current value."
 msgstr ""
 
+#: crates/coldplate-device/src/feature_status.rs
 #: crates/coldplate-engine/src/usb_readings.rs
 msgid "{0} has no hidraw device file."
 msgstr ""

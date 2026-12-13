@@ -22,6 +22,7 @@ mod homeassistant;
 mod leakshield;
 mod listen;
 mod overrides;
+mod poweradjust3;
 mod quadro;
 mod record;
 mod through;
@@ -308,6 +309,14 @@ enum Command {
         #[command(subcommand)]
         command: aquastream_xt::Command,
     },
+    /// Read the poweradjust 3 (not yet tested on real hardware)
+    Poweradjust3 {
+        /// USB serial number from Device Details. Required with several poweradjust 3 controllers
+        #[arg(long, value_name = "NUMBER")]
+        serial: Option<String>,
+        #[command(subcommand)]
+        command: poweradjust3::Command,
+    },
     /// Commands for the D5 NEXT (not yet tested on real hardware)
     #[command(name = "d5next")]
     D5Next {
@@ -536,6 +545,7 @@ fn main() -> ExitCode {
             aquastream::run(serial.as_deref(), command)
         }
         Command::AquastreamXt { serial, command } => aquastream_xt::run(serial.as_deref(), command),
+        Command::Poweradjust3 { serial, command } => poweradjust3::run(serial.as_deref(), command),
         Command::D5Next { serial, command } => d5next::run(serial.as_deref(), command),
         Command::Highflow { command, serial } => highflow::run(command, serial.as_deref()),
         Command::Farbwerk360 { serial, command } => farbwerk360::run(serial.as_deref(), command),
@@ -2052,10 +2062,10 @@ const LEGACY: [Legacy; 3] = [
         serial_at: coldplate_proto::aquastream_xt::SERIAL_OFFSET,
     },
     Legacy {
-        product_id: 0xf0bd,
-        report_id: 0x03,
-        len: 50 + 1,
-        serial_at: 0x27,
+        product_id: coldplate_proto::poweradjust3::USB_PRODUCT_ID,
+        report_id: coldplate_proto::poweradjust3::STATUS_REPORT_ID,
+        len: coldplate_proto::poweradjust3::STATUS_REPORT_LEN + 1,
+        serial_at: coldplate_proto::poweradjust3::SERIAL_OFFSET,
     },
 ];
 
@@ -2095,7 +2105,7 @@ const ADDED_TO_LINUX: [AddedToLinux; 12] = [
     added(coldplate_proto::highflow::USB_PRODUCT_ID, (6, 1), ""),
     added(AQUAERO, (6, 3), "; its pwm files in 6.4"),
     added(coldplate_proto::aquastream::USB_PRODUCT_ID, (6, 3), ""),
-    added(0xf0bd, (6, 3), ""),
+    added(coldplate_proto::poweradjust3::USB_PRODUCT_ID, (6, 3), ""),
     added(coldplate_proto::aquastream_xt::USB_PRODUCT_ID, (6, 4), ""),
     added(coldplate_proto::leakshield::USB_PRODUCT_ID, (6, 5), ""),
     added(0xf003, (6, 7), ""),

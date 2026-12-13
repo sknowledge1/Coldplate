@@ -1,23 +1,18 @@
-use std::collections::BTreeSet;
-use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError, TrySendError};
-use std::sync::{Mutex, PoisonError};
-use std::thread;
-use std::time::{Duration, Instant};
-
 use coldplate_device::aquastream_xt::AquastreamXt;
+use coldplate_device::feature_status::FeatureStatus;
 use coldplate_device::hidraw::Found;
-use coldplate_ipc::i18n::{tr, tr_later, trf};
+use coldplate_ipc::i18n::{tr, tr_later};
 use coldplate_ipc::{HostSensorInfo, Unit};
 use coldplate_proto::aquastream_xt::{Status, USB_PRODUCT_ID};
 
+use crate::feature_status::Worker;
 use crate::readings::{Source, SpeedInput, serial_id};
-use crate::usb_readings::{self, Input, Reader, Report, STALE};
+use crate::usb_readings::{self, Report};
 
 impl Report for Status {
     type Feeder = ();
-    type Input = Worker;
-    const NAME: &'static str = "aquastream XT";
+    type Input = Worker<Self>;
+    const NAME: &'static str = Self::LABEL;
     const PRODUCT: u16 = USB_PRODUCT_ID;
 
     fn select<'a>(nodes: &'a [Found], serial: &str) -> Result<&'a Found, String> {
@@ -26,111 +21,6 @@ impl Report for Status {
 
     fn firmware(&self) -> u16 {
         self.firmware
-    }
-}
-
-static ACTIVE_INTERFACES: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
-
-struct Lease(PathBuf);
-
-impl Lease {
-    fn acquire(found: &Found) -> Result<Self, String> {
-        let mut active = ACTIVE_INTERFACES
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        if !active.insert(found.hid.clone()) {
-            return Err(tr("Waiting for the previous aquastream XT read to finish."));
-        }
-        Ok(Self(found.hid.clone()))
-    }
-}
-
-impl Drop for Lease {
-    fn drop(&mut self) {
-        ACTIVE_INTERFACES
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&self.0);
-    }
-}
-
-pub(crate) struct Worker {
-    request: SyncSender<()>,
-    result: Receiver<Result<Status, String>>,
-    pending: Option<Instant>,
-    next: Instant,
-}
-
-impl Input<Status> for Worker {
-    fn open(found: &Found) -> Result<Self, String> {
-        let lease = Lease::acquire(found)?;
-        let found = found.clone();
-        let (request, requests) = mpsc::sync_channel(0);
-        let (send, result) = mpsc::sync_channel(1);
-        thread::Builder::new()
-            .name("aquastream-xt".into())
-            .spawn(move || {
-                let _lease = lease;
-                let mut device = None;
-                while requests.recv().is_ok() {
-                    let pump = match device.take() {
-                        Some(pump) => Ok(pump),
-                        None => AquastreamXt::open_selected(
-                            &found,
-                            coldplate_ipc::udev::how_to_install_briefly,
-                        ),
-                    };
-                    let reply = pump.and_then(|pump| {
-                        let status = pump.read_status()?;
-                        device = Some(pump);
-                        Ok(status)
-                    });
-                    if send.send(reply).is_err() {
-                        break;
-                    }
-                }
-            })
-            .map_err(|e| trf("Cannot read {0}. {1}", &[&Status::NAME, &e]))?;
-        Ok(Self {
-            request,
-            result,
-            pending: None,
-            next: Instant::now(),
-        })
-    }
-
-    fn read(reader: &mut Reader<Status>, now: Instant) -> Result<(), String> {
-        let Some(worker) = reader.input.as_mut() else {
-            return Ok(());
-        };
-        if let Some(start) = worker.pending {
-            match worker.result.try_recv() {
-                Ok(reply) => {
-                    worker.pending = None;
-                    if now.saturating_duration_since(start) <= STALE {
-                        reader.last = start;
-                        reader.accept(reply?, start);
-                    }
-                    return Ok(());
-                }
-                Err(TryRecvError::Empty) => return Ok(()),
-                Err(TryRecvError::Disconnected) => {}
-            }
-        } else if now < worker.next {
-            return Ok(());
-        } else {
-            match worker.request.try_send(()) {
-                Ok(()) => {
-                    worker.pending = Some(now);
-                    worker.next = now + Duration::from_secs(1);
-                    return Ok(());
-                }
-                Err(TrySendError::Full(_)) => return Ok(()),
-                Err(TrySendError::Disconnected(_)) => {}
-            }
-        }
-        reader.input = None;
-        Err(tr("The aquastream XT reader stopped."))
     }
 }
 

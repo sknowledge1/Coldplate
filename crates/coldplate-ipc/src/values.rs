@@ -322,10 +322,11 @@ pub fn measured_decimals(id: &str, unit: Unit) -> usize {
     if id.starts_with("d5next/")
         || id.starts_with("aquastreamultimate/")
         || id.starts_with("aquastreamxt/")
+        || id.starts_with("poweradjust3/")
     {
         return match unit {
             Unit::Rpm | Unit::Number | Unit::Milliampere | Unit::Millibar => 0,
-            Unit::LitrePerHour => 1,
+            Unit::LitrePerHour if !id.starts_with("poweradjust3/") => 1,
             _ => 2,
         };
     }

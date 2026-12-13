@@ -5,10 +5,12 @@ pub mod aquastream;
 pub mod aquastream_xt;
 pub mod d5next;
 pub mod farbwerk360;
+pub mod feature_status;
 pub mod hidraw;
 pub mod highflow;
 pub mod leakshield;
 pub mod octo;
+pub mod poweradjust3;
 pub mod quadro;
 pub mod usbfs;
 

@@ -527,6 +527,16 @@ export struct PumpChannel {
     current: string,
 }
 
+export struct PoweradjustReadings {
+    ready: bool,
+    controller: string,
+    external: string,
+    flow: string,
+    firmware: string,
+    fan: PumpChannel,
+    location: string,
+}
+
 export struct AquastreamReadings {
     ready: bool,
     xt: bool,
@@ -646,6 +656,7 @@ export struct OtherDevice {
     structure: string,
     d5next: bool,
     aquastream: bool,
+    poweradjust: bool,
     xt: bool,
     leakshield: bool,
     usb-problem: string,
@@ -845,6 +856,7 @@ export global App {
     callback save-d5-light();
     in property <D5Readings> d5-readings;
     in property <AquastreamReadings> aquastream-readings;
+    in property <PoweradjustReadings> poweradjust-readings;
     in property <LeakReadings> leak-readings;
     in property <bool> can-feed-leak;
     in property <LeakFeed> leak-feed;
