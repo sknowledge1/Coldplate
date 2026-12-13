@@ -2327,6 +2327,10 @@ msgstr ""
 msgid "Choose an aquaero preset from 1 to 32."
 msgstr ""
 
+#: crates/coldplate-ipc/src/highflow/lighting.rs
+msgid "Choose an effect to duplicate."
+msgstr ""
+
 #: crates/coldplate-ui/ui/farbwerk.slint
 msgid "Choose an existing controller to move it or change its effect. Coldplate assumes each controller lights 15 LEDs. Ranges can overlap."
 msgstr ""
@@ -2553,6 +2557,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Coldplate cannot tell whether the flow is measured or calculated."
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow/lighting.rs
+msgid "Coldplate cannot undo this copy exactly. Leave the controller unchanged."
 msgstr ""
 
 #: crates/coldplate-ipc/src/farbwerk/backup.rs
@@ -4049,6 +4057,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Duplicate the Controller"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+msgid "Duplicate to Controller {0}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -7577,6 +7589,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
 msgid "No farbwerk 360 is available."
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow/lighting.rs
+msgid "No free controller is available on this strip. Save any removals first."
 msgstr ""
 
 #. printed by coldplatectl profile
