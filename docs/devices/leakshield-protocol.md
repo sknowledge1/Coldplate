@@ -52,9 +52,9 @@ Interrupt IN, 820 bytes (lnleakshield). The kernel needs at least 315.
 | 101 | 2 | pump speed the computer sent, rpm; `0x7FFF` = none | kernel | `fan2_input` "User-Provided Pump Speed", as sent; no data for `0x7FFF` |
 | 111 | 2 | flow the computer sent, 0.1 l/h; `0x7FFF` = none | kernel | `fan3_input` "User-Provided Flow [dL/h]", as sent; no data for `0x7FFF` |
 | 265 | 2 | temperature 1, measured on the electronics, 0.01 °C | kernel; the electronics: the maker's product page | `temp1_input`, × 10 (m°C) |
-| 275 | 2 | pressure sensor 1, 0.01 mbar | lnleakshield | |
-| 279 | 2 | pressure sensor 2, 0.01 mbar | lnleakshield | |
-| 281 | 2 | average of the two sensors, 0.1 mbar | lnleakshield | |
+| 275 | 2 | raw pressure 1, 0.01 mbar, unsigned | lnleakshield | |
+| 279 | 2 | raw pressure 2, 0.01 mbar, unsigned | lnleakshield | |
+| 281 | 2 | reported average pressure, 0.1 mbar, signed | lnleakshield | |
 | 283 | 2 | correction for air pressure, 0.1 mbar, signed | lnleakshield | |
 | 285 | 2 | pressure, corrected for air pressure, 0.1 mbar, signed | both | `fan1_input` "Pressure [ubar]", × 100: µbar, as the label says; signed |
 | 287 | 2 | temperature 2, measured on the electronics, 0.01 °C | both; the electronics: the maker's product page | `temp2_input`, × 10 (m°C) |
@@ -63,6 +63,13 @@ Interrupt IN, 820 bytes (lnleakshield). The kernel needs at least 315.
 | 307 | 2 | volume change, ml/h, signed | lnleakshield | |
 | 311 | 2 | reservoir filled, ml | both | `fan5_input` "Reservoir Filled [ml]", as sent |
 | 313 | 2 | reservoir volume, ml | both | `fan4_input` "Reservoir Volume [ml]", as sent |
+
+The [decoder](https://github.com/looncraz/lnleakshield/blob/5494a12773f3488adc130b0beea90f9ec8f13ee8/LeakshieldData.h)
+skips bytes 277 and 278. Its [author reported](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/41#issuecomment-1270451746)
+380.20 and 380.15 mbar, average 380.1 mbar, correction −19.8 mbar.
+Both raw readings exceed the signed range. No missing code is known.
+Raw `0x7FFF` reads 327.67 mbar. Coldplate takes all four diagnostics
+directly from USB. The gauge uses offset 285.
 
 The kernel reads minimum, target and maximum unsigned. Coldplate reads them
 signed: the two agree below 3276.7 mbar.

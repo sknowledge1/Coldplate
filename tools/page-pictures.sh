@@ -144,7 +144,7 @@ for page in $pages; do
             fi
             args=(--page "$view" --other 4 --size 1350x1030)
             ;;
-        leakshield-sensors) args=(--page sensors --other 1 --size 1350x1030) ;;
+        leakshield-sensors) args=(--page sensors --other 1 --size 1350x1250) ;;
         quadro) args=(--page other-device --other 3 --demo-quadros 2) ;;
         d5next-overview) args=(--page overview --other 4 --size 1350x910) ;;
         leakshield-overview) args=(--page overview --other 1 --size 1350x910) ;;

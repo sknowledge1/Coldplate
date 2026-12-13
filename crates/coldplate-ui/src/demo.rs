@@ -887,6 +887,9 @@ fn demo_shield() -> coldplate_proto::leakshield::Status {
     coldplate_proto::leakshield::Status {
         serial: (0, 2),
         firmware: 1018,
+        raw_pressure_centimillibar: [33872, 33869],
+        pressure_average_decimillibar: 3387,
+        air_correction_decimillibar: -112,
         pressure_decimillibar: 3275,
         pressure_min_decimillibar: 2500,
         pressure_target_decimillibar: 3400,

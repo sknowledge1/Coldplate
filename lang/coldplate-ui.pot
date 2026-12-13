@@ -199,6 +199,10 @@ msgstr ""
 msgid "A D5 NEXT fan setting appears twice."
 msgstr ""
 
+#: crates/coldplate-ipc/src/values.rs
+msgid "A LEAKSHIELD pressure diagnostic cannot feed a software sensor."
+msgstr ""
+
 #. on an aquaero's page; aquabus is the name of a connection between devices
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "A QUADRO connected to an aquaero by aquabus stores what is written to it over USB, but does not act on it."
@@ -691,6 +695,15 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "After each start, however it was started, the service waits this long before it opens the device, reads this computer's sensors and runs the automation. It answers the window at once."
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Air pressure correction"
+msgstr ""
+
+#: crates/coldplate-engine/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield.rs
+msgid "Air pressure correction (unverified)"
 msgstr ""
 
 #. the name of a sound
@@ -1272,6 +1285,15 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Average"
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Average pressure"
+msgstr ""
+
+#: crates/coldplate-engine/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield.rs
+msgid "Average pressure (unverified)"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -8944,6 +8966,10 @@ msgstr ""
 msgid "Pressure"
 msgstr ""
 
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Pressure Diagnostics"
+msgstr ""
+
 #: crates/coldplate-engine/src/leakshield.rs
 #: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplatectl/src/leakshield.rs
@@ -9393,6 +9419,24 @@ msgstr ""
 #. a kind of block: it lets its output rise and fall only so fast
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Rate limit"
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Raw pressure 1"
+msgstr ""
+
+#: crates/coldplate-engine/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield.rs
+msgid "Raw pressure 1 (unverified)"
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "Raw pressure 2"
+msgstr ""
+
+#: crates/coldplate-engine/src/leakshield.rs
+#: crates/coldplatectl/src/leakshield.rs
+msgid "Raw pressure 2 (unverified)"
 msgstr ""
 
 #. how far a chart's value axis reaches at least above and
@@ -13441,6 +13485,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "These changes could stop a pump or run it below 20 %. Check the affected outputs."
+msgstr ""
+
+#: crates/coldplate-ui/ui/leakshield.slint
+msgid "These four USB readings still need a hardware check. The gauge uses the corrected pressure from the device."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
