@@ -204,7 +204,7 @@ msgid "A LEAKSHIELD pressure diagnostic cannot feed a software sensor."
 msgstr ""
 
 #. on an aquaero's page; aquabus is the name of a connection between devices
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "A QUADRO connected to an aquaero by aquabus stores what is written to it over USB, but does not act on it."
 msgstr ""
 
@@ -280,7 +280,7 @@ msgstr ""
 msgid "A graph has exactly one output block."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "A hotkey does things from anywhere: it loads a global profile, runs the action of an input value or puts an overview page on the desktop. On Linux the desktop owns the keyboard: Coldplate asks it for these key combinations, the desktop asks you to confirm them, and from then on they are the desktop's. Which keys they are on can be changed in its shortcut settings, where they are listed under Coldplate."
 msgstr ""
 
@@ -333,15 +333,15 @@ msgstr ""
 msgid "A number you type in."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "A part switched off goes from every list at once; what reads one of its values gets that value's fallback. The time is always there, in local time and in UTC."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "A part that is switched off rests at once: input values have no value, virtual sensors keep the value they last had, output actions do nothing, the active global profile stays, hotkeys do nothing. Switched on again, input values start from their startup value, or from their last value where they keep it, and an output action whose blocks say so runs at once."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "A password is sent to the service once and not shown again; leave the field empty to keep the one it has."
 msgstr ""
 
@@ -457,7 +457,7 @@ msgstr ""
 
 #. the name a new action starts with; {0} is the name of the input value it sets
 #: crates/coldplate-ui/src/controller/play.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "Action {0}"
 msgstr ""
 
@@ -466,7 +466,7 @@ msgstr ""
 msgid "Active"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Active Automation Modules"
 msgstr ""
 
@@ -535,7 +535,7 @@ msgstr ""
 msgid "Add a Colour for the Rest"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Add a Condition"
 msgstr ""
 
@@ -557,7 +557,7 @@ msgstr ""
 msgid "Add a Filter"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "Add a Hotkey"
 msgstr ""
 
@@ -570,7 +570,7 @@ msgstr ""
 msgid "Add a Page"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Add a Profile"
 msgstr ""
 
@@ -582,7 +582,7 @@ msgstr ""
 msgid "Add a Row"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Add a Rule"
 msgstr ""
 
@@ -626,7 +626,7 @@ msgstr ""
 msgid "Add a page with this pump’s speeds, temperatures, flow and pressure."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Add an E-Mail Account"
 msgstr ""
 
@@ -644,15 +644,15 @@ msgstr ""
 msgid "Add an Input Value"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Add an MQTT Account"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Add an OCTO Overview Page"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "Add an action"
 msgstr ""
 
@@ -697,7 +697,7 @@ msgstr ""
 msgid "Affected outputs: {0}"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "After each start, however it was started, the service waits this long before it opens the device, reads this computer's sensors and runs the automation. It answers the window at once."
 msgstr ""
 
@@ -784,12 +784,12 @@ msgstr ""
 msgid "Alarms switched on now: {0}. All others are off. Allow saves with these switches? Check the Alarms page and turn any missing alarm back on before saving other changes."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Alert delay in seconds"
 msgstr ""
 
 #. a heading on the Service page, above the alert delay that holds after each service start and each wake from sleep
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Alerts After a Start or Waking From Sleep"
 msgstr ""
 
@@ -881,7 +881,7 @@ msgstr ""
 
 #. a key held with another key, as a keyboard names it
 #. the Alt key, as written in this language
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 #: crates/coldplate-ui/src/shortcuts.rs
 msgid "Alt"
 msgstr ""
@@ -890,7 +890,7 @@ msgstr ""
 msgid "Alternate normal and inverted colours"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "An OCTO Coldplate has seen before can be unplugged. For a QUADRO, choose Add Overview Page on its System page."
 msgstr ""
 
@@ -911,7 +911,7 @@ msgid ""
 msgstr ""
 
 #. on an aquaero's page; aquabus is the name of a connection between devices
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "An OCTO, QUADRO or D5 NEXT connected to an aquaero by aquabus is controlled by the aquaero. What is written to it over USB then has no effect on its outputs."
 msgstr ""
 
@@ -1046,7 +1046,7 @@ msgid "Answer Home Assistant in this network"
 msgstr ""
 
 #. {0} is the command that starts Coldplate; what follows it on its line stays as it is, but for NAME
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid ""
 "Any desktop can run a command on a key combination. This one does what the hotkey of that name does:\n"
 "{0} --hotkey \"NAME\"\n"
@@ -1064,7 +1064,7 @@ msgstr ""
 msgid "Application"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Application Start-Up"
 msgstr ""
 
@@ -1177,11 +1177,11 @@ msgid "Arrow keys move what is shown, plus and minus zoom in and out, Home shows
 msgstr ""
 
 #. one of three things to do when the device has other settings than its profile
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Ask"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "Ask the Desktop for These Keys"
 msgstr ""
 
@@ -1243,7 +1243,7 @@ msgstr ""
 
 #. how the connection to a mail server is protected: as the port and the server allow
 #: crates/coldplate-engine/src/web/page.js
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 #: crates/coldplate-ui/ui/speed-scale.slint
 #: crates/coldplatectl/src/through.rs
 msgid "Automatic"
@@ -1263,7 +1263,7 @@ msgstr ""
 msgid "Automatic exports write to another folder"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Automatic maintenance mode"
 msgstr ""
 
@@ -1271,7 +1271,7 @@ msgstr ""
 msgid "Automatic range"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Automatic: on port 465 the connection is protected from the start; on any other port it is protected once the server agrees, and stays unprotected where the server offers no protection. The password is then sent only to a server on this computer."
 msgstr ""
 
@@ -1376,7 +1376,7 @@ msgstr ""
 msgid "Base colour"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Becomes active if the computer was shut down three times in a row by the Coldplate service: by an output action, each time within ten minutes of the service starting."
 msgstr ""
 
@@ -1410,7 +1410,7 @@ msgstr ""
 msgid "Between rows"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "Binding Keys by Hand"
 msgstr ""
 
@@ -1678,7 +1678,7 @@ msgid "Cannot announce Coldplate on this network. {0}"
 msgstr ""
 
 #. {0} is what went wrong
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/login.rs
 msgid "Cannot ask the desktop to start Coldplate when you log in: {0}"
 msgstr ""
 
@@ -1689,7 +1689,8 @@ msgstr ""
 
 #. {0} is a file, {1} what the system said went wrong
 #: crates/coldplate-ui/src/choice.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
+#: crates/coldplate-ui/src/controller/settings/login.rs
 msgid "Cannot change {0}: {1}"
 msgstr ""
 
@@ -1809,7 +1810,7 @@ msgid "Cannot save the profile: {0}"
 msgstr ""
 
 #. {0} is what went wrong
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/screenshots.rs
 msgid "Cannot save the screenshot: {0}"
 msgstr ""
 
@@ -1818,7 +1819,7 @@ msgid "Cannot save the speed scale: {0}"
 msgstr ""
 
 #. {0} is the file error
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Cannot save the telemetry setting. {0}"
 msgstr ""
 
@@ -1853,7 +1854,7 @@ msgid "Cannot switch profile: {0}"
 msgstr ""
 
 #. {0} is what went wrong
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/screenshots.rs
 msgid "Cannot take a screenshot: {0}"
 msgstr ""
 
@@ -2387,7 +2388,7 @@ msgstr ""
 msgid "Choose what feeds the software sensor before its multiplier and offset."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "Choose what to do"
 msgstr ""
 
@@ -2537,7 +2538,7 @@ msgstr ""
 msgid "Coldplate cannot read the number of colours for this effect. Its settings are read-only."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Coldplate cannot read the telemetry setting. Sending is off."
 msgstr ""
 
@@ -2589,7 +2590,7 @@ msgstr ""
 msgid "Coldplate cannot write these aquaero settings."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "Coldplate cannot yet read the coolant level."
 msgstr ""
 
@@ -2681,7 +2682,7 @@ msgstr ""
 msgid "Coldplate has no reading from the OCTO yet."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "Coldplate identifies this multiswitch by its USB name. It cannot yet control the outputs."
 msgstr ""
 
@@ -2836,7 +2837,7 @@ msgstr ""
 msgid "Coldplate sends nothing to this OCTO: {0}."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/login.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate service"
 msgstr ""
@@ -2944,7 +2945,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Colour"
 msgstr ""
 
@@ -3027,7 +3028,7 @@ msgid "Comment"
 msgstr ""
 
 #. a kind of condition: a value is compared with a number
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Compare"
 msgstr ""
 
@@ -3036,11 +3037,11 @@ msgid "Compare Windows XML for this device and firmware in read-only mode."
 msgstr ""
 
 #. the label of how a value is compared: greater, less, equal
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Condition"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Condition {0}"
 msgstr ""
 
@@ -3135,7 +3136,7 @@ msgstr ""
 msgid "Connect the Wire to {}"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Connection"
 msgstr ""
 
@@ -3238,7 +3239,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_readings.rs
 #: crates/coldplate-ui/src/demo/highflow.rs
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
@@ -3471,7 +3472,7 @@ msgstr ""
 
 #. a key held with another key, as a keyboard names it
 #. the Ctrl key, as written on keyboards in this language
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 #: crates/coldplate-ui/src/shortcuts.rs
 msgid "Ctrl"
 msgstr ""
@@ -3662,7 +3663,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
 msgid "Data source"
@@ -3718,12 +3719,12 @@ msgstr ""
 msgid "Default chart range"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Default profile"
 msgstr ""
 
 #. for how many seconds a comparison has to hold before it counts
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Delay in s"
 msgstr ""
 
@@ -3745,7 +3746,7 @@ msgstr ""
 msgid "Delete Page"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Delete This Profile"
 msgstr ""
 
@@ -3792,12 +3793,12 @@ msgstr ""
 msgid "Design"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "Desktop page: close desktop pages"
 msgstr ""
 
 #. {0} is the name of an overview page
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "Desktop page: {0}"
 msgstr ""
 
@@ -3844,7 +3845,7 @@ msgstr ""
 
 #. a device whose name is not known; {0} is its USB product ID
 #: crates/coldplate-proto/src/devices.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "Device {0}"
 msgstr ""
 
@@ -3930,7 +3931,7 @@ msgid "Do Not Start This AppImage at Login"
 msgstr ""
 
 #. one of three things to do when the device has other settings than its profile
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Do nothing"
 msgstr ""
 
@@ -4018,7 +4019,7 @@ msgstr ""
 
 #. a note under the switch for drives on the Service page; drivetemp is the name of a
 #. kernel driver, kept as it is
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Drive temperatures are read every second. The kernel's drivetemp documentation says such reads can keep some hard disks from going to sleep."
 msgstr ""
 
@@ -4027,7 +4028,7 @@ msgstr ""
 msgid "Drives"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Drives: how full, temperature"
 msgstr ""
 
@@ -4068,7 +4069,7 @@ msgid "During Standby"
 msgstr ""
 
 #. {0} is the name the user gave the account
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "E-Mail Account: {0}"
 msgstr ""
 
@@ -4109,7 +4110,7 @@ msgstr ""
 msgid "Each row turns an input into an output; between rows the value is read off a straight line."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/event_log.rs
 msgid "Each run of an output action that is set to note its runs, with its name and message"
 msgstr ""
 
@@ -4126,7 +4127,7 @@ msgstr ""
 msgid "Edit"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Edit Menu Order"
 msgstr ""
 
@@ -4625,7 +4626,7 @@ msgstr ""
 msgid "Fan #{0}"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_readings.rs
 msgid "Fan Amplifiers"
 msgstr ""
 
@@ -4669,7 +4670,7 @@ msgstr ""
 msgid "Fan and current preset"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/login.rs
 msgid "Fan and pump control for water-cooled computers"
 msgstr ""
 
@@ -4795,7 +4796,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_readings.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Fan {0}"
@@ -4938,7 +4939,7 @@ msgstr ""
 msgid "Feed stopped. {0}"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/login.rs
 msgid "Feeds software sensors, writes the data logs and runs the automation"
 msgstr ""
 
@@ -5007,7 +5008,7 @@ msgid "Find these USB readings under “{0}” to add them to a page, a log or a
 msgstr ""
 
 #. what the icon is made to look like: copper, black or white
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Finish"
 msgstr ""
 
@@ -5094,7 +5095,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_readings.rs
 #: crates/coldplate-ui/src/demo.rs
 #: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/d5next.slint
@@ -5127,7 +5128,7 @@ msgstr ""
 msgid "Flow correction"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Flow in"
 msgstr ""
 
@@ -5285,7 +5286,7 @@ msgid "Frequency Bands"
 msgstr ""
 
 #. a day of the week, shortened, like "Mon"
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/rules.rs
 msgid "Fri"
 msgstr ""
 
@@ -5301,7 +5302,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "From"
 msgstr ""
 
@@ -5344,11 +5345,11 @@ msgstr ""
 msgid "Fuse"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/desktop.rs
 msgid "GNOME shows no tray icons. Coldplate keeps controlling the fans and is listed under Background Apps in the quick settings, where it can also be stopped. For a tray icon, install the extension \"AppIndicator and KStatusNotifierItem Support\" from extensions.gnome.org or your distribution's packages, then log out and in again."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/desktop.rs
 msgid "GNOME shows no tray icons. Coldplate keeps controlling the fans in the background. The Service page shows whether the service runs, and its Stop button ends it. For a tray icon, install the extension \"AppIndicator and KStatusNotifierItem Support\" from extensions.gnome.org or your distribution's packages, then log out and in again."
 msgstr ""
 
@@ -5416,7 +5417,7 @@ msgstr ""
 msgid "GitHub turns away too many questions in a row right now; try again in an hour."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Give This Rule a Higher Priority"
 msgstr ""
 
@@ -5440,7 +5441,7 @@ msgstr ""
 #: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/home_assistant.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Global Profiles"
 msgstr ""
@@ -5451,7 +5452,7 @@ msgid "Global profile"
 msgstr ""
 
 #. {0} is the number of a global profile
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "Global profile {0}"
 msgstr ""
 
@@ -5486,7 +5487,7 @@ msgid "Global profile {0} was loaded again"
 msgstr ""
 
 #. {0} is the name of a global profile
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "Global profile: {0}"
 msgstr ""
 
@@ -5499,7 +5500,7 @@ msgstr ""
 msgid "Graphics card"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Graphics cards"
 msgstr ""
 
@@ -5540,7 +5541,7 @@ msgstr ""
 msgid "Hardware Monitor"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Hardware Monitoring"
 msgstr ""
@@ -5663,12 +5664,12 @@ msgid "Holding back: another Coldplate uses the device"
 msgstr ""
 
 #. for how long an interval condition holds in each round
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Holds for"
 msgstr ""
 
 #. the label of how many of the programs have to run: one, all or none
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Holds when"
 msgstr ""
 
@@ -5730,7 +5731,7 @@ msgid "Home Assistant was not heard from since the service started."
 msgstr ""
 
 #. the name a new hotkey starts with; {0} is a number
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "Hotkey {0}"
 msgstr ""
 
@@ -5739,7 +5740,7 @@ msgstr ""
 msgid "Hotkey {0} was pressed"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Hotkeys"
@@ -5762,7 +5763,7 @@ msgstr ""
 #. how far back past its limit a comparison that counts may go and still count
 #: crates/coldplate-ipc/src/graph.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Hysteresis"
 msgstr ""
@@ -5825,7 +5826,8 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/play.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 #: crates/coldplate-ui/src/pages/model.rs
 msgid "Icon"
 msgstr ""
@@ -5994,7 +5996,7 @@ msgstr ""
 msgid "In blocks, on overview pages and in logs this is the value \"{0}\" under Input Values."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "In every round the condition holds from the start for the time given, at most until the round ends; then the next round begins. The rounds count from when the global profiles were last changed or the service started. Times are written in d, h, m and s, such as 1h 30m."
 msgstr ""
 
@@ -6021,7 +6023,7 @@ msgstr ""
 msgid "In the Flatpak, Coldplate writes only into its own folder and into a folder chosen with the button."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "In the Flatpak, how full a drive is can be read only for the drive that holds your home folder."
 msgstr ""
 
@@ -6062,7 +6064,7 @@ msgstr ""
 #: crates/coldplate-engine/src/tray.rs
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/src/controller/home_assistant.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Input Values"
@@ -6099,12 +6101,12 @@ msgid "Input {}"
 msgstr ""
 
 #. {0} is an input value, {1} one of its controls
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "Input: {0} / {1}"
 msgstr ""
 
 #. {0} is the name of an input value, {1} of one of its controls
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "Input: {0} – {1}"
 msgstr ""
 
@@ -6130,7 +6132,7 @@ msgid "Internal temperature"
 msgstr ""
 
 #. a kind of condition: it holds for a stretch of time, again and again
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Interval"
 msgstr ""
 
@@ -6303,7 +6305,7 @@ msgid "Keep the Current Ones"
 msgstr ""
 
 #. a choice for "When no rule holds"
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Keep the active profile"
 msgstr ""
 
@@ -6336,7 +6338,7 @@ msgid "Kept in the computer's memory as {0}; other programs read it from there."
 msgstr ""
 
 #. a key of the keyboard
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "Key"
 msgstr ""
 
@@ -6546,7 +6548,7 @@ msgstr ""
 msgid "Let the Rules Switch Profiles"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Let the rules switch profiles"
 msgstr ""
 
@@ -6648,7 +6650,7 @@ msgid "Linux has no sensor driver active for this device. See Device Details for
 msgstr ""
 
 #. {0} is the path to a folder of sensor readings
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "Linux supplies these readings. Find them under “{0}” to add them to a page, a log or an automation."
 msgstr ""
 
@@ -6661,7 +6663,7 @@ msgstr ""
 msgid "List in the tray menu"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "List the profiles in the tray menu"
 msgstr ""
 
@@ -6682,7 +6684,7 @@ msgstr ""
 msgid "Live output"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_readings.rs
 msgid "Live readings · {0} · {1} · {2} · {3} · {4}"
 msgstr ""
 
@@ -6706,7 +6708,7 @@ msgstr ""
 
 #. an action of a global profile or a hotkey; {0} is the number of one of the device's own
 #. profiles. Which device follows on a second line
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "Load device profile {0}"
 msgstr ""
 
@@ -6715,7 +6717,7 @@ msgid "Load profile"
 msgstr ""
 
 #. a choice for "When no rule holds"
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Load the default profile"
 msgstr ""
 
@@ -6725,7 +6727,7 @@ msgid "Load {}"
 msgstr ""
 
 #. the label of the profile a rule loads: "Loads: Gaming"
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Loads"
 msgstr ""
 
@@ -6891,7 +6893,7 @@ msgid "Lowest value shown"
 msgstr ""
 
 #. {0} is the name the user gave the account
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "MQTT Account: {0}"
 msgstr ""
 
@@ -6909,12 +6911,12 @@ msgid "Main loop"
 msgstr ""
 
 #: crates/coldplate-engine/src/host.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "Mainboard"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Mainboard and other sensor chips"
 msgstr ""
 
@@ -7075,7 +7077,7 @@ msgstr ""
 #. the computer's working memory (RAM), one of the parts the hardware monitor reads
 #. also the name of a sensor of the computer: the share of its memory in use
 #: crates/coldplate-engine/src/host.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgctxt "hardware monitor"
 msgid "Memory"
 msgstr ""
@@ -7090,7 +7092,7 @@ msgstr ""
 msgid "Memory Used"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 msgid "Menu Order"
@@ -7214,7 +7216,7 @@ msgid "Mode"
 msgstr ""
 
 #. the days of the week, shortened. They are read as well when someone writes them, so none may be part of another.
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/rules.rs
 msgid "Mon"
 msgstr ""
 
@@ -7308,7 +7310,9 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 #: crates/coldplate-ui/src/controller/play.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/log-pages.slint
@@ -7386,7 +7390,7 @@ msgstr ""
 msgid "Network Utilization"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Network: speed, data, utilization"
 msgstr ""
 
@@ -7431,7 +7435,7 @@ msgstr ""
 msgid "New output (%)"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "New password"
 msgstr ""
 
@@ -7664,7 +7668,7 @@ msgstr ""
 msgid "No other preset is available for these fans."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "No output action has shut the computer down or restarted it yet."
 msgstr ""
 
@@ -7688,7 +7692,7 @@ msgstr ""
 msgid "No reading"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_readings.rs
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "No recent fan readings."
 msgstr ""
@@ -7814,7 +7818,7 @@ msgstr ""
 msgid "Not fed with a temperature: the fan runs at its fallback power"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Not protected"
 msgstr ""
 
@@ -7884,7 +7888,7 @@ msgstr ""
 msgid "Nothing has been logged yet. The service writes the log, also while this window is closed."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/event_log.rs
 msgid "Nothing has been noted yet."
 msgstr ""
 
@@ -7998,12 +8002,12 @@ msgid "OCTO {0} connected (firmware {1})"
 msgstr ""
 
 #. {0} is the serial number of a device, {1} the number of one of its own profiles
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "OCTO {0}: load device profile {1}"
 msgstr ""
 
 #. {0} is the number of one of the device's own profiles
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "OCTO: load device profile {0}"
 msgstr ""
 
@@ -8069,7 +8073,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 #: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -8319,7 +8323,7 @@ msgstr ""
 msgid "Open the Settings Folder"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Open the window when I log in"
 msgstr ""
 
@@ -8398,7 +8402,8 @@ msgid "Output"
 msgstr ""
 
 #. the event log of the output actions that ran
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/event_log.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Output Actions"
 msgstr ""
@@ -8498,7 +8503,7 @@ msgstr ""
 msgid "Output actions send e-mails and MQTT messages through the accounts set up here. Passwords stay with the service, in a file only you can read; they are never shown again. Coldplate has no account of its own and talks to no online service."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Output actions that alert (a message, notification, sound, log line, e-mail or MQTT message, shutting down or restarting) wait this long after each start of the service, once its start delay is over, and after the computer wakes from sleep. So a pump still speeding up or a sensor not yet read does not set them off. One still due afterwards runs then. Nothing that sets the device or its fans waits."
 msgstr ""
 
@@ -8590,7 +8595,7 @@ msgstr ""
 msgid "Over 7 mm"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/app.slint
 msgid "Overview Pages"
@@ -8891,12 +8896,12 @@ msgstr ""
 
 #. label; the number of the network port Home Assistant reaches Coldplate at follows
 #. label; the number of the network port the web page is served at follows
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Port"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Port (0: the usual one)"
 msgstr ""
 
@@ -8992,7 +8997,7 @@ msgstr ""
 msgid "Power supplies"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Power supplies and batteries"
 msgstr ""
 
@@ -9154,11 +9159,11 @@ msgstr ""
 msgid "Previous Settings"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Privacy"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/event_log.rs
 msgid "Problems the window had"
 msgstr ""
 
@@ -9175,7 +9180,7 @@ msgstr ""
 msgid "Processor"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Processor: load, frequency, temperature"
 msgstr ""
 
@@ -9201,7 +9206,7 @@ msgstr ""
 #: crates/coldplate-engine/src/web/view.rs
 #: crates/coldplate-ipc/src/play.rs
 #: crates/coldplate-ui/src/controller.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Profile {0}"
 msgstr ""
 
@@ -9250,11 +9255,11 @@ msgid "Profiles"
 msgstr ""
 
 #. a kind of condition: it holds while a program runs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Program runs"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Programs"
 msgstr ""
 
@@ -9280,15 +9285,15 @@ msgstr ""
 msgid "Proposed temperature"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Protected (TLS)"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Protected connection (TLS)"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Protected once agreed (STARTTLS)"
 msgstr ""
 
@@ -9394,16 +9399,16 @@ msgid "Put Profile {0} Back"
 msgstr ""
 
 #. one of three things to do when the device has other settings than its profile
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Put the active profile back"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Puts the overview pages and the devices in the navigation in another order. The sections themselves keep their places."
 msgstr ""
 
 #. QUADRO is the name of a device
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "QUADRO over USB: its own sensors and fans"
 msgstr ""
 
@@ -9727,7 +9732,7 @@ msgid "Relative (loop)"
 msgstr ""
 
 #. for how many seconds a comparison still counts after it stopped holding
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Release delay in s"
 msgstr ""
 
@@ -9754,11 +9759,11 @@ msgstr ""
 msgid "Remove Single Colour"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Remove This Account"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Remove This Condition"
 msgstr ""
 
@@ -9770,11 +9775,11 @@ msgstr ""
 msgid "Remove This Filter"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "Remove This Hotkey"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Remove This Rule"
 msgstr ""
 
@@ -9804,7 +9809,7 @@ msgstr ""
 msgid "Remove the Last Row"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "Remove this action"
 msgstr ""
 
@@ -10198,7 +10203,7 @@ msgstr ""
 msgid "Row {0} input"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Rule {0}"
 msgstr ""
 
@@ -10236,7 +10241,7 @@ msgid "Runs its action \"{0}\""
 msgstr ""
 
 #. a day of the week, shortened, like "Mon"
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/rules.rs
 msgid "Sat"
 msgstr ""
 
@@ -10504,12 +10509,12 @@ msgid "Semibold"
 msgstr ""
 
 #. a button; the e-mail goes to the account's own sender address
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Send a Test E-Mail"
 msgstr ""
 
 #. a button; {0} is the topic the test message is published under
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Send a Test Message, Topic “{0}”"
 msgstr ""
 
@@ -10517,7 +10522,7 @@ msgstr ""
 msgid "Send an e-mail"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Send anonymous telemetry"
 msgstr ""
 
@@ -10529,12 +10534,12 @@ msgstr ""
 msgid "Send to Back"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Sender address"
 msgstr ""
 
 #. the name e-mails are sent under, beside the sender address
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Sender name"
 msgstr ""
 
@@ -10647,11 +10652,11 @@ msgstr ""
 msgid "Serial number"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Serve the web page in this network"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "Server"
 msgstr ""
 
@@ -10696,7 +10701,7 @@ msgid "Setting"
 msgstr ""
 
 #. a keyboard shortcut's action: open the Settings page
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 #: crates/coldplate-ui/src/shortcuts.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Settings"
@@ -10809,7 +10814,7 @@ msgstr ""
 msgid "Several meters are connected. Choose one with coldplatectl highflow --serial NUMBER."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Several programs are separated by commas."
 msgstr ""
 
@@ -10843,7 +10848,7 @@ msgstr ""
 
 #. a key held with another key, as a keyboard names it
 #. the Shift key, as written in this language
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 #: crates/coldplate-ui/src/shortcuts.rs
 msgid "Shift"
 msgstr ""
@@ -10955,7 +10960,7 @@ msgid "Shut down"
 msgstr ""
 
 #. {0} lists up to three days with their time of day, the oldest first
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Shut down or restarted by an output action, the last times: {0}"
 msgstr ""
 
@@ -11029,7 +11034,7 @@ msgstr ""
 msgid "Snowfall"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_readings.rs
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
@@ -11172,7 +11177,7 @@ msgstr ""
 msgid "Speed Limits"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_readings.rs
 msgid "Speed and Power"
 msgstr ""
 
@@ -11264,7 +11269,7 @@ msgstr ""
 msgid "Start delay"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Start delay in seconds"
 msgstr ""
 
@@ -11292,7 +11297,7 @@ msgstr ""
 msgid "Start with one LED. Choose the range and colour before saving."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Start with the profile last chosen by hand"
 msgstr ""
 
@@ -11306,12 +11311,12 @@ msgstr ""
 msgid "Started in safe mode: the hardware monitor, the automation and the audio analysis are switched off."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/event_log.rs
 msgid "Starting and stopping, devices coming and going, what the service did and what went wrong"
 msgstr ""
 
 #. how far into each round an interval condition starts to hold
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Starts after"
 msgstr ""
 
@@ -11475,7 +11480,7 @@ msgid "Success"
 msgstr ""
 
 #. a day of the week, shortened, like "Mon"
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/rules.rs
 msgid "Sun"
 msgstr ""
 
@@ -11485,7 +11490,7 @@ msgid "Sunday"
 msgstr ""
 
 #. a key held with another key, as a keyboard names it
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "Super (Windows key)"
 msgstr ""
 
@@ -11537,7 +11542,7 @@ msgstr ""
 msgid "Switch On the Audio Analysis"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "Switch off what gets in the way of other monitoring programs, or what you do not want read."
 msgstr ""
 
@@ -11704,7 +11709,7 @@ msgstr ""
 msgid "Temperature 4"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_readings.rs
 #: crates/coldplate-ui/ui/farbwerk-usb.slint
 msgid "Temperature Inputs"
 msgstr ""
@@ -11779,11 +11784,11 @@ msgstr ""
 msgid "Temperature {0} offset (°C)"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_readings.rs
 msgid "Temperatures"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Temperatures in"
 msgstr ""
 
@@ -11800,7 +11805,7 @@ msgstr ""
 msgid "Test value"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "Test: Do What This Hotkey Does"
 msgstr ""
 
@@ -11987,7 +11992,7 @@ msgstr ""
 msgid "The LEDs light up one after the other, colour by colour."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "The OCTO can start again with other settings than its active profile, for example after the computer was switched off, or be given other settings by another program. Coldplate notes it in the event log either way."
 msgstr ""
 
@@ -12185,7 +12190,7 @@ msgstr ""
 msgid "The USB interfaces disagree on the name of this flow meter."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "The USB name does not identify a flow meter. Check the readings from Linux against your device."
 msgstr ""
 
@@ -12435,19 +12440,19 @@ msgstr ""
 msgid "The data log was removed."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "The default profile is loaded when the service starts and, while the rules switch profiles, whenever none of them holds, unless they are set to keep the active one. With the switch above, the start loads the profile last chosen by hand instead; while the rules switch profiles, they choose it from the start."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "The delay holds the comparison back until it has held that long. Once it counts, it keeps counting for the release delay after it stops holding."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "The delay holds the comparison back until it has held that long. Once it counts, it keeps counting while the value stays within the hysteresis past the limit, and for the release delay after that."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "The demo sends nothing. This choice lasts until you close it."
 msgstr ""
 
@@ -12469,7 +12474,7 @@ msgstr ""
 msgid "The desktop cannot be asked for hotkeys: {0}"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/login.rs
 msgid "The desktop did not let Coldplate start when you log in."
 msgstr ""
 
@@ -12478,11 +12483,11 @@ msgstr ""
 msgid "The desktop did not take the hotkeys: the request was turned down"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "The desktop has not taken these hotkeys yet. Press the button and confirm what the desktop shows. Where a desktop offers programs no way to ask, bind the keys yourself in its shortcut settings to the commands below."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "The desktop has taken these hotkeys. After changing the list, ask it again."
 msgstr ""
 
@@ -12672,7 +12677,7 @@ msgstr ""
 msgid "The first four global profiles stay."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "The first rule in the list whose conditions all hold decides which profile is loaded; when none does, the choice above decides. A green dot marks a rule that holds now, a red one a rule that does not, and no dot a rule that was not looked at."
 msgstr ""
 
@@ -12757,15 +12762,15 @@ msgstr ""
 msgid "The hotkeys are switched off."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "The icon in the system tray belongs to the service and stays while it runs, with the window closed too. Its menu opens the window, switches global profiles, sets the input values marked for it and quits Coldplate. Closing the window leaves the service running."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "The icon in the tray changes at once, and so does the open window's own icon where the desktop shows it, as in the window switcher of KDE Plasma. The task bar of KDE Plasma and the application menu keep the copper icon."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "The icon in the tray changes at once. The task bar and the application menu show the icon the desktop finds for Coldplate: for black or white, a copy is put into your own icon folder and the desktop is told to look again. A window that is open keeps the icon it was opened with."
 msgstr ""
 
@@ -13212,7 +13217,7 @@ msgid "The server keeps the message"
 msgstr ""
 
 #. the event log of what Coldplate's service did
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/event_log.rs
 msgid "The service"
 msgstr ""
 
@@ -13451,22 +13456,22 @@ msgid "The text only"
 msgstr ""
 
 #. {0} is what the system said went wrong
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "The tray has the black icon now, but the copy for the task bar could not be written: {0}"
 msgstr ""
 
 #. {0} is what the system said went wrong
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "The tray has the copper icon now, but the copy for the task bar could not be written: {0}"
 msgstr ""
 
 #. {0} is what the system said went wrong
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "The tray has the white icon now, but the copy for the task bar could not be written: {0}"
 msgstr ""
 
 #. coldplatectl leakshield --serial NUMBER is a command.
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "The two temperatures are measured on the electronics. Open Sensors to send live pump speed and flow. Use coldplatectl leakshield --serial NUMBER with status for a reading or feed to send values by hand."
 msgstr ""
 
@@ -13492,11 +13497,11 @@ msgstr ""
 msgid "The volume reset is unconfirmed. Read the high flow NEXT again before trying another reset."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "The wait holds for the window only. For fan control and the tray icon without the window, switch on \"Start the service when I log in\" on the Service page: the service starts at once and then waits its own start delay, set there."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "The wait holds for the window only. For fan control without the window, switch on \"Start the service when I log in\" on the Service page: the service starts at once and then waits its own start delay, set there."
 msgstr ""
 
@@ -13511,7 +13516,7 @@ msgid "The web page does not change this setting."
 msgstr ""
 
 #. the event log of what went wrong in Coldplate's window
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/event_log.rs
 msgid "The window"
 msgstr ""
 
@@ -13699,12 +13704,12 @@ msgstr ""
 msgid "These settings were last used on another computer; they are used here now, as chosen in the window."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "These two generations share a USB ID. Check the label on the unit for the exact model."
 msgstr ""
 
 #. below a device's readings; {0} and {1} are places in the list of values
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "These values are listed under \"{0}\". The kernel driver's values of this device, if it gives any, are listed under \"{1}\"."
 msgstr ""
 
@@ -13736,7 +13741,7 @@ msgstr ""
 msgid "This Flatpak may no longer reach {0}. Coldplate leaves the device alone; open it to see what to do."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "This Flatpak may not look outside its sandbox, so the rule sees only Coldplate's own programs."
 msgstr ""
 
@@ -13745,7 +13750,7 @@ msgid "This Flatpak may not look outside its sandbox: checks for a running progr
 msgstr ""
 
 #. {0} is a folder, {1} a command for a terminal
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/installation.rs
 msgid "This Flatpak may not reach {0}, so it keeps its own settings. To use the same settings as the AppImage, run this in a terminal and start Coldplate again: {1}"
 msgstr ""
 
@@ -13799,7 +13804,7 @@ msgstr ""
 msgid "This PID controls only this fan and the new target is safe for it"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "This Profile"
 msgstr ""
 
@@ -13850,7 +13855,7 @@ msgstr ""
 msgid "This backup was made from another device, serial number {}."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "This build has no telemetry server. It keeps your choice for later."
 msgstr ""
 
@@ -13877,7 +13882,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/values.rs
 #: crates/coldplate-ui/src/controller/leakshield.rs
 #: crates/coldplate-ui/src/controller/pump.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "This computer"
 msgstr ""
 
@@ -13920,7 +13925,7 @@ msgstr ""
 msgid "This curve point already has that temperature."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/desktop.rs
 msgid "This desktop shows no tray icons. Coldplate keeps controlling the fans in the background; open it from the application menu."
 msgstr ""
 
@@ -14163,7 +14168,7 @@ msgid "Through the kernel driver they can set this device too. Let one program o
 msgstr ""
 
 #. a day of the week, shortened, like "Mon"
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/rules.rs
 msgid "Thu"
 msgstr ""
 
@@ -14187,7 +14192,7 @@ msgid "Time axis"
 msgstr ""
 
 #. a kind of condition: it holds between two times of the day
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Time of day"
 msgstr ""
 
@@ -14230,7 +14235,7 @@ msgstr ""
 msgid "Timeout {0} s"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Times are written as hours, minutes and seconds, such as 22:30:00. The condition holds from the first time up to the second; one that ends before it starts runs over midnight, one that ends where it starts holds all day. The day that counts is the one it is now, also after midnight."
 msgstr ""
 
@@ -14253,7 +14258,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "To"
 msgstr ""
 
@@ -14265,7 +14270,7 @@ msgstr ""
 msgid "To Front"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "To help choose what to test, Coldplate sends Aqua Computer models, system and app versions, package and session type to Cloudflare on first start and weekly. No serial numbers or readings are sent."
 msgstr ""
 
@@ -14405,7 +14410,7 @@ msgid "Total power"
 msgstr ""
 
 #. the length of one round of an interval condition
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "Total time"
 msgstr ""
 
@@ -14445,7 +14450,7 @@ msgid "Try the Block"
 msgstr ""
 
 #. a day of the week, shortened, like "Mon"
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/rules.rs
 msgid "Tue"
 msgstr ""
 
@@ -14622,11 +14627,11 @@ msgstr ""
 msgid "Unit font size"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Units"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Units apply wherever values are shown and typed: overview pages, the quick view, the data log and the pages that set up the device. Offsets and hysteresis stay in kelvin; exports write each value in the unit it is measured in."
 msgstr ""
 
@@ -15012,32 +15017,32 @@ msgid "Use a demo backup in the demo and a device backup on hardware."
 msgstr ""
 
 #. coldplatectl aquastream-ultimate --serial NUMBER status is a command.
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "Use coldplatectl aquastream-ultimate --serial NUMBER status for a USB reading."
 msgstr ""
 
 #. coldplatectl aquastream-xt --serial NUMBER status is a command.
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "Use coldplatectl aquastream-xt --serial NUMBER status for a USB reading."
 msgstr ""
 
 #. coldplatectl d5next --serial NUMBER is a command.
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "Use coldplatectl d5next --serial NUMBER with status for readings, get for settings or dump to save the reports and a backup."
 msgstr ""
 
 #. coldplatectl farbwerk --serial NUMBER status is a command.
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "Use coldplatectl farbwerk --serial NUMBER status to read the inputs and RGB levels."
 msgstr ""
 
 #. coldplatectl highflow-usb --serial NUMBER status is a command.
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "Use coldplatectl highflow-usb --serial NUMBER status for a USB reading."
 msgstr ""
 
 #. coldplatectl poweradjust3 --serial NUMBER status is a command.
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "Use coldplatectl poweradjust3 --serial NUMBER status for a USB reading."
 msgstr ""
 
@@ -15046,7 +15051,7 @@ msgid "Use the Coldplate integration to read sensors, fans and profiles. You cho
 msgstr ""
 
 #. aquabus is the name of a connection between devices
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "Use this serial number with coldplatectl quadro --serial NUMBER. If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs."
 msgstr ""
 
@@ -15073,7 +15078,7 @@ msgstr ""
 msgid "User defined"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/accounts.rs
 msgid "User name"
 msgstr ""
 
@@ -15156,7 +15161,8 @@ msgid "Virtual Memory"
 msgstr ""
 
 #: crates/coldplate-ipc/src/values.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_readings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 #: crates/coldplate-ui/ui/app.slint
 msgid "Virtual Sensors"
 msgstr ""
@@ -15222,7 +15228,7 @@ msgid "Volume change"
 msgstr ""
 
 #. how long Coldplate's window waits after the user logged in before it opens
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/app.rs
 msgid "Wait after logging in (seconds)"
 msgstr ""
 
@@ -15417,7 +15423,7 @@ msgid "Web Page"
 msgstr ""
 
 #. a day of the week, shortened, like "Mon"
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/rules.rs
 msgid "Wed"
 msgstr ""
 
@@ -15442,7 +15448,7 @@ msgid "What this computer measures by itself. Every line can be shown, logged, a
 msgstr ""
 
 #. what Coldplate does when the device has settings other than its active profile that Coldplate did not write
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "What to do"
 msgstr ""
 
@@ -15452,7 +15458,7 @@ msgstr ""
 msgid "What's New"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "When This Profile Is Loaded"
 msgstr ""
 
@@ -15461,16 +15467,16 @@ msgid "When a reading expires, Coldplate stops using it. Check the fallback powe
 msgstr ""
 
 #. the label of what the rules do when none of them holds
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "When no rule holds"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "When the OCTO Has Other Settings"
 msgstr ""
 
 #. a heading on the Service page, above the start delay
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "When the Service Starts"
 msgstr ""
 
@@ -15533,7 +15539,7 @@ msgid "Width of the colours"
 msgstr ""
 
 #. {0} is the name of an overview page
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "Window: show page {0}"
 msgstr ""
 
@@ -15556,7 +15562,7 @@ msgstr ""
 msgid "With them {0} can run at {1} %, below the {2} % that profile {3} keeps it at."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/other_devices.rs
 msgid "Without a USB serial number, Coldplate can only show readings from Linux."
 msgstr ""
 
@@ -15685,7 +15691,7 @@ msgid "another Coldplate service or another program is using the OCTO"
 msgstr ""
 
 #. the device whose profile an action loads: whichever OCTO is connected
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "any OCTO"
 msgstr ""
 
@@ -15733,7 +15739,7 @@ msgid "aquaero on {0}"
 msgstr ""
 
 #. a switch on the Service page; aquaero is a device's name, kept as it is
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/service.rs
 msgid "aquaero over USB: its own sensors and fans"
 msgstr ""
 
@@ -16182,7 +16188,7 @@ msgstr ""
 #. stands where the value a condition looks at has not been chosen
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/play.rs
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "nothing yet"
 msgstr ""
 
@@ -16385,7 +16391,7 @@ msgid "target {0} °C"
 msgstr ""
 
 #. the label of the number a value is compared with, under "Condition: >"
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/profiles.rs
 msgid "than"
 msgstr ""
 
@@ -16759,7 +16765,7 @@ msgstr ""
 msgid "there is no chart to save yet"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/screenshots.rs
 msgid "there is no folder for screenshots"
 msgstr ""
 
@@ -16983,7 +16989,7 @@ msgid "{0} % from the controller gives the fan {1} %, within its range of {2} % 
 msgstr ""
 
 #. {0} is the name of a hotkey that is on no keys yet
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/hotkeys.rs
 msgid "{0} (No Keys)"
 msgstr ""
 
@@ -16993,7 +16999,7 @@ msgid "{0} (firmware {1})"
 msgstr ""
 
 #. {0} says what a hotkey or a profile was set to do
-#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/src/controller/settings/deeds.rs
 msgid "{0} (no longer there)"
 msgstr ""
 
