@@ -1219,28 +1219,42 @@ impl Device {
         self.handle(Request::SetService { settings });
     }
 
-    fn calibrate_pump(
+    fn change_pump(
         &mut self,
-        edit: coldplate_ipc::d5next::Calibration,
+        edit: coldplate_ipc::d5next::Edit,
     ) -> Result<coldplate_ipc::d5next::Snapshot, String> {
-        if self.pump_read != Some(edit.read) {
+        use coldplate_ipc::d5next::{Edit, fan_changes};
+        if self.pump_read != Some(edit.read()) {
             return Err(tr("Read the D5 NEXT settings again."));
         }
-        let next = self.pump.calibrated(edit.offset)?;
+        let next = edit.apply(&self.pump)?;
         let before = self
             .pump
             .current()
-            .ok_or_else(|| tr("Read the D5 NEXT settings again."))?
-            .coolant_correction_centidegrees();
-        self.pump.original.get_or_insert(before);
-        self.pump.previous = Some(before);
-        self.pump.coolant = self.pump.coolant.map(|c| c + edit.offset - before);
+            .ok_or_else(|| tr("Read the D5 NEXT settings again."))?;
+        match edit {
+            Edit::Calibration(edit) => {
+                let offset = before.coolant_correction_centidegrees();
+                self.pump.original.get_or_insert(offset);
+                self.pump.previous = Some(offset);
+                self.pump.coolant = self.pump.coolant.map(|c| c + edit.offset - offset);
+            }
+            Edit::Fan(_) => {
+                self.pump.previous_fan = fan_changes(&next, &before);
+                if let Some(original) = demo_pump_settings().current() {
+                    self.pump.original_fan = fan_changes(&next, &original);
+                }
+            }
+        }
         self.pump.settings = coldplate_ipc::hex::encode(next.as_report());
         Ok(self.pump.clone())
     }
 
     pub fn handle(&mut self, request: Request) -> Vec<Event> {
         if let Request::ReadD5NextSettings { ref serial, query }
+        | Request::SetD5NextFan {
+            ref serial, query, ..
+        }
         | Request::CalibrateD5Next {
             ref serial, query, ..
         } = request
@@ -1249,7 +1263,9 @@ impl Device {
             let result = if serial != LINUX_DEVICES[1].1 {
                 Err(tr("No matching D5 NEXT is connected."))
             } else if let Request::CalibrateD5Next { edit, .. } = request {
-                self.calibrate_pump(edit)
+                self.change_pump(coldplate_ipc::d5next::Edit::Calibration(edit))
+            } else if let Request::SetD5NextFan { edit, .. } = request {
+                self.change_pump(coldplate_ipc::d5next::Edit::Fan(edit))
             } else {
                 Ok(self.pump.clone())
             };
@@ -1597,6 +1613,20 @@ impl Device {
             host.extend(coldplate_engine::leakshield::values(Some(&self.shield)));
             let mut pump = demo_pump();
             pump.coolant_centidegrees = self.pump.coolant;
+            if let Some(settings) = self.pump.current() {
+                use coldplate_proto::d5next::{Channel, Mode};
+                let fan = settings.control(Channel::Fan);
+                let limits = settings.setup(Channel::Fan);
+                if fan.mode == Mode::PowerPreset {
+                    let output = fan
+                        .power_centipercent
+                        .clamp(limits.minimum_centipercent, limits.maximum_centipercent);
+                    pump.fan.power_centipercent = output;
+                    pump.fan.rpm = output / 5;
+                    pump.fan.current_milliamps = output / 33;
+                    pump.fan.power_centiwatts = output / 28;
+                }
+            }
             host.extend(coldplate_engine::d5next::values(Some(&pump)));
         }
         host.extend(clock);

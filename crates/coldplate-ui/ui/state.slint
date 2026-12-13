@@ -446,7 +446,20 @@ export struct FanSetup {
     points: [PlotPoint],
 }
 
+export struct D5FanChange {
+    label: string,
+    mode: bool,
+    temperature: bool,
+    before: int,
+    after: int,
+}
+
 export struct D5Setup {
+    session: int,
+    fan-changes: [D5FanChange],
+    fan-previous: bool,
+    fan-original: bool,
+    fan-problem: string,
     saving: bool,
     saved: bool,
     draft: int,
@@ -708,6 +721,9 @@ export global App {
     callback review-d5(bool);
     callback save-d5();
     callback close-d5();
+    in property <bool> can-edit-d5-fan;
+    callback edit-d5-fan(string, int);
+    callback save-d5-fan(bool);
     in property <D5Readings> d5-readings;
     in property <LeakReadings> leak-readings;
     in property <bool> can-feed-leak;

@@ -1,14 +1,70 @@
-use coldplate_proto::d5next::{SETTINGS_REPORT_LEN, Settings, Status};
+use coldplate_proto::d5next::{FanField, SETTINGS_REPORT_LEN, Settings, Status};
 use coldplate_proto::versions::FIRST_RUNNING;
 use serde::{Deserialize, Serialize};
 
-use crate::hex;
 use crate::i18n::tr;
+use crate::{Request, SettingChange, hex};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Calibration {
     pub read: u32,
     pub offset: i16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FanEdit {
+    pub read: u32,
+    pub changes: Vec<SettingChange>,
+    pub confirm_fan: bool,
+}
+
+pub enum Edit {
+    Calibration(Calibration),
+    Fan(FanEdit),
+}
+
+impl Edit {
+    pub fn read(&self) -> u32 {
+        match self {
+            Self::Calibration(edit) => edit.read,
+            Self::Fan(edit) => edit.read,
+        }
+    }
+
+    pub fn request(self, serial: String, query: u32) -> Request {
+        match self {
+            Self::Calibration(edit) => Request::CalibrateD5Next {
+                serial,
+                query,
+                edit,
+            },
+            Self::Fan(edit) => Request::SetD5NextFan {
+                serial,
+                query,
+                edit,
+            },
+        }
+    }
+
+    pub fn apply(&self, snapshot: &Snapshot) -> Result<Settings, String> {
+        match self {
+            Self::Calibration(edit) => snapshot.calibrated(edit.offset),
+            Self::Fan(edit) if edit.confirm_fan => snapshot.fan(&edit.changes),
+            Self::Fan(_) => Err(tr("Confirm that the D5 NEXT connector drives only a fan.")),
+        }
+    }
+}
+
+pub fn fan_changes(before: &Settings, after: &Settings) -> Vec<SettingChange> {
+    FanField::all()
+        .filter_map(|field| {
+            let value = field.get(after);
+            (field.get(before) != value).then(|| SettingChange {
+                name: field.name(),
+                value,
+            })
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +81,10 @@ pub struct Snapshot {
     pub previous: Option<i16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original: Option<i16>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub previous_fan: Vec<SettingChange>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub original_fan: Vec<SettingChange>,
 }
 
 impl Snapshot {
@@ -37,16 +97,42 @@ impl Snapshot {
             alarms: status.alarm_word,
             previous: None,
             original: None,
+            previous_fan: Vec::new(),
+            original_fan: Vec::new(),
         }
     }
 
-    pub fn calibrated(&self, offset: i16) -> Result<Settings, String> {
+    fn running(&self) -> Result<Settings, String> {
         if self.firmware < FIRST_RUNNING {
             return Err(tr("Wait for the D5 NEXT to finish starting."));
         }
-        let settings = self
-            .current()
-            .ok_or_else(|| tr("Read the D5 NEXT settings again."))?;
+        self.current()
+            .ok_or_else(|| tr("Read the D5 NEXT settings again."))
+    }
+
+    pub fn fan(&self, changes: &[SettingChange]) -> Result<Settings, String> {
+        let mut settings = self.running()?;
+        self.check_coolant(&settings)?;
+        settings.check_fan()?;
+        let mut seen = std::collections::HashSet::new();
+        let mut changed = false;
+        for change in changes {
+            let field = FanField::named(&change.name)?;
+            if !seen.insert(field) {
+                return Err(tr("A D5 NEXT fan setting appears twice."));
+            }
+            changed |= field.get(&settings) != change.value;
+            settings.set_fan(field, change.value)?;
+        }
+        if !changed {
+            return Err(tr("The D5 NEXT fan already has these settings."));
+        }
+        settings.check_fan()?;
+        Ok(settings)
+    }
+
+    pub fn calibrated(&self, offset: i16) -> Result<Settings, String> {
+        let settings = self.running()?;
         let before = settings.coolant_correction_centidegrees();
         let after = settings.with_offset(offset)?;
         if before == offset {
@@ -64,19 +150,17 @@ impl Snapshot {
     }
 
     pub fn check_coolant(&self, settings: &Settings) -> Result<i16, String> {
-        let coolant = self
-            .coolant
-            .ok_or_else(|| tr("Wait for a coolant temperature before calibrating the D5 NEXT."))?;
+        let coolant = self.coolant.ok_or_else(|| {
+            tr("Wait for a coolant temperature before changing the D5 NEXT settings.")
+        })?;
         if self.alarms.is_some_and(|word| word != 0) {
-            return Err(tr(
-                "Check the D5 NEXT alarms before calibrating the coolant sensor.",
-            ));
+            return Err(tr("Check the D5 NEXT alarms before changing settings."));
         }
         if settings.alarm_enable() & 4 != 0
             && coolant >= settings.alarm_coolant_limit_centidegrees()
         {
             return Err(tr(
-                "The coolant has reached the D5 NEXT alarm limit. Check cooling before calibrating.",
+                "The coolant has reached the D5 NEXT alarm limit. Check cooling before making changes.",
             ));
         }
         Ok(coolant)
@@ -95,6 +179,60 @@ mod tests {
     use super::*;
     use coldplate_proto::checksum::seal_report;
     use coldplate_proto::d5next::SETTINGS_REPORT_ID;
+
+    #[test]
+    fn fan_writes_require_confirmation_and_reversible_settings() {
+        let mut bytes = [0; SETTINGS_REPORT_LEN];
+        bytes[0] = SETTINGS_REPORT_ID;
+        bytes[0x32..0x34].copy_from_slice(&10000_u16.to_be_bytes());
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        let mut state = Snapshot::new(
+            &Status {
+                firmware: 1019,
+                coolant_centidegrees: Some(3000),
+                ..Default::default()
+            },
+            &before,
+        );
+        let change = |name: &str, value| SettingChange {
+            name: name.to_owned(),
+            value,
+        };
+        let edit = |confirm_fan| {
+            Edit::Fan(FanEdit {
+                read: 1,
+                confirm_fan,
+                changes: vec![change("power", 4700), change("minimum-power", 2500)],
+            })
+        };
+        assert!(edit(false).apply(&state).is_err());
+        for changes in [
+            vec![],
+            vec![change("mode", 0)],
+            vec![change("mode", 3)],
+            vec![change("pump.power", 3200)],
+            vec![change("source", 0)],
+            vec![change("curve17.power", 42)],
+            vec![change("power", 10001)],
+            vec![change("fallback-power", -1)],
+            vec![change("target-temperature", 15001)],
+            vec![change("mode", 2)],
+            vec![change("power", 1), change("power", 2)],
+            vec![change("minimum-power", 6000), change("maximum-power", 5500)],
+        ] {
+            assert!(state.fan(&changes).is_err(), "{changes:?}");
+        }
+        let after = edit(true).apply(&state).unwrap();
+        state.settings = hex::encode(after.as_report());
+        let undo = fan_changes(&after, &before);
+        assert_eq!(state.fan(&undo), Ok(before));
+        state.alarms = Some(1);
+        assert!(state.fan(&undo).is_err());
+        state.alarms = None;
+        state.coolant = None;
+        assert!(state.fan(&undo).is_err());
+    }
 
     #[test]
     fn calibration_needs_a_running_pump_and_a_reading_and_checks_the_coolant_limit() {

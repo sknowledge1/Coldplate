@@ -48,6 +48,11 @@ pub use play::{
 )]
 pub enum Request {
     Subscribe,
+    SetD5NextFan {
+        serial: String,
+        query: u32,
+        edit: d5next::FanEdit,
+    },
     CalibrateD5Next {
         serial: String,
         query: u32,
@@ -334,7 +339,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 27;
+pub const PROTOCOL: u32 = 28;
+pub const D5_NEXT_FAN_SINCE: u32 = 28;
 pub const D5_NEXT_CALIBRATION_SINCE: u32 = 27;
 pub const D5_NEXT_SETTINGS_SINCE: u32 = 26;
 pub const LEAKSHIELD_FEED_SINCE: u32 = 25;

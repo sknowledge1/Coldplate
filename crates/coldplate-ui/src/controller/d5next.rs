@@ -1,18 +1,23 @@
 use coldplate_engine::readings::Source;
 use coldplate_ipc::Request;
-use coldplate_ipc::d5next::{Calibration, Snapshot};
+use coldplate_ipc::d5next::{Calibration, Edit, FanEdit, Snapshot, fan_changes};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::d5next::{Channel, Mode, SOFTWARE_SENSOR_COUNT, Settings, alarm_flags};
+use coldplate_proto::d5next::{
+    Channel, FanField, Mode, SOFTWARE_SENSOR_COUNT, Settings, alarm_flags,
+};
 use slint::{ComponentHandle, SharedString};
 
 use super::{Awaiting, Controller, quadro};
-use crate::{App, D5Output, D5Readings, D5Setup, DeviceView, FanConfig, FanSetup, OtherDevice};
+use crate::{
+    App, D5FanChange, D5Output, D5Readings, D5Setup, DeviceView, FanConfig, FanSetup, OtherDevice,
+};
 
 #[derive(Default)]
 pub(super) struct State {
     serial: Option<String>,
     query: u32,
-    sensors: bool,
+    view: Option<DeviceView>,
+    draft: Option<Settings>,
     snapshot: Option<Snapshot>,
 }
 
@@ -124,6 +129,7 @@ impl Controller {
 impl Controller {
     pub(super) fn clear_d5(&mut self) {
         self.d5.snapshot = None;
+        self.d5.draft = None;
         if self.d5.serial.take().is_some()
             && let Some(window) = self.window.upgrade()
         {
@@ -144,12 +150,12 @@ impl Controller {
             self.clear_d5();
             return;
         };
-        let sensors = app.get_other_view() == DeviceView::Sensors;
-        if self.d5.serial.as_deref() != Some(device.serial.as_str()) || self.d5.sensors != sensors {
+        let view = app.get_other_view();
+        if self.d5.serial.as_deref() != Some(device.serial.as_str()) || self.d5.view != Some(view) {
             self.clear_d5();
             self.d5.serial = Some(device.serial.to_string());
-            self.d5.sensors = sensors;
-            if !sensors {
+            self.d5.view = Some(view);
+            if view != DeviceView::Sensors {
                 self.read_d5();
             }
         }
@@ -158,6 +164,7 @@ impl Controller {
     pub(super) fn read_d5(&mut self) {
         if let (Some(window), Some(serial)) = (self.window.upgrade(), self.d5.serial.clone()) {
             self.d5.snapshot = None;
+            self.d5.draft = None;
             self.d5.query = self.d5.query.wrapping_add(1);
             let query = self.d5.query;
             window.global::<App>().set_d5_setup(D5Setup {
@@ -221,7 +228,7 @@ impl Controller {
         };
         let app = window.global::<App>();
         let setup = app.get_d5_setup();
-        if !self.d5.sensors
+        if self.d5.view != Some(DeviceView::Sensors)
             || !setup.review
             || setup.reading
             || !app.get_can_calibrate_d5()
@@ -254,6 +261,125 @@ impl Controller {
             },
             Awaiting::D5Settings(query),
         );
+    }
+
+    pub(super) fn edit_d5_fan(&mut self, field: &str, value: i32) {
+        let (Some(window), Some(snapshot), Some(draft)) =
+            (self.window.upgrade(), &self.d5.snapshot, &mut self.d5.draft)
+        else {
+            return;
+        };
+        let app = window.global::<App>();
+        let mut setup = app.get_d5_setup();
+        if setup.reading
+            || !app.get_can_edit_d5_fan()
+            || app.get_other_view() != DeviceView::Fans
+            || !setup.fan_problem.is_empty()
+            || (setup.review && field != "back")
+        {
+            return;
+        }
+        let Some(before) = snapshot.current() else {
+            return;
+        };
+        setup.saved = false;
+        setup.review = false;
+        let update = match field {
+            "discard" => {
+                *draft = before.clone();
+                Ok(())
+            }
+            "previous" | "original" => {
+                let changes = if field == "previous" {
+                    &snapshot.previous_fan
+                } else {
+                    &snapshot.original_fan
+                };
+                snapshot.fan(changes).map(|after| *draft = after)
+            }
+            "review" | "back" => Ok(()),
+            _ => FanField::named(field).and_then(|key| draft.set_fan(key, value)),
+        };
+        let changes = fan_changes(&before, draft);
+        setup.warning = update
+            .and_then(|_| {
+                if changes.is_empty() {
+                    Ok(())
+                } else {
+                    snapshot.fan(&changes).map(|_| ())
+                }
+            })
+            .err()
+            .unwrap_or_default()
+            .into();
+        setup.review = field == "review" && setup.warning.is_empty() && !changes.is_empty();
+        setup.fan = output(draft, Channel::Fan);
+        let differences: Vec<_> = FanField::all()
+            .filter(|f| f.get(&before) != f.get(draft))
+            .map(|key| {
+                let label = match key {
+                    FanField::Mode => tr("Controller"),
+                    FanField::Power => tr("Power preset"),
+                    FanField::Minimum => tr("Minimum power"),
+                    FanField::Maximum => tr("Maximum power"),
+                    FanField::Fallback => tr("Fallback power"),
+                    FanField::Target => tr("Target temperature"),
+                    FanField::Startup => tr("Curve start temperature"),
+                    FanField::Temperature(p) => trf("Point {0} temperature", &[&p.number()]),
+                    FanField::Output(p) => trf("Point {0} power", &[&p.number()]),
+                };
+                D5FanChange {
+                    label: label.into(),
+                    mode: key == FanField::Mode,
+                    temperature: key.temperature(),
+                    before: key.get(&before),
+                    after: key.get(draft),
+                }
+            })
+            .collect();
+        setup.fan_changes = differences.as_slice().into();
+        app.set_d5_setup(setup);
+    }
+
+    pub(super) fn save_d5_fan(&mut self, confirmed: bool) {
+        let (Some(window), Some(snapshot), Some(draft), Some(serial)) = (
+            self.window.upgrade(),
+            &self.d5.snapshot,
+            &self.d5.draft,
+            self.d5.serial.clone(),
+        ) else {
+            return;
+        };
+        let app = window.global::<App>();
+        let setup = app.get_d5_setup();
+        if !app.get_can_edit_d5_fan()
+            || !app.get_service_connected()
+            || app.get_other_view() != DeviceView::Fans
+            || !setup.review
+            || setup.reading
+            || !setup.warning.is_empty()
+        {
+            return;
+        }
+        let Some(before) = snapshot.current() else {
+            return;
+        };
+        let edit = Edit::Fan(FanEdit {
+            read: self.d5.query,
+            changes: fan_changes(&before, draft),
+            confirm_fan: confirmed,
+        });
+        if edit.apply(snapshot).as_ref() != Ok(draft) {
+            return;
+        }
+        let query = self.d5.query.wrapping_add(1);
+        self.d5.query = query;
+        app.set_d5_setup(D5Setup {
+            reading: true,
+            saving: true,
+            ..setup
+        });
+        self.send(edit.request(serial, query), Awaiting::D5Settings(query));
     }
 
     pub(super) fn d5_failure(&mut self, query: u32, message: String) {
@@ -295,15 +421,28 @@ impl Controller {
             && !self.d5.snapshot.as_ref().is_some_and(|old| {
                 old.firmware == snapshot.firmware
                     && old.power_cycles == snapshot.power_cycles
-                    && old.calibrated(setup.draft as i16).as_ref() == Ok(&settings)
+                    && match &self.d5.draft {
+                        Some(fan) => fan == &settings,
+                        None => old.calibrated(setup.draft as i16).as_ref() == Ok(&settings),
+                    }
             })
         {
             return self.d5_failure(query, tr("The D5 NEXT save is unconfirmed. Check cooling and read the pump again before making another change."));
         }
+        let fan_page = self.d5.view == Some(DeviceView::Fans) && app.get_can_edit_d5_fan();
+        self.d5.draft = fan_page.then(|| settings.clone());
         let mask = settings.alarm_enable();
         let bits: Vec<_> = (0..u16::BITS).map(|bit| mask & (1 << bit) != 0).collect();
         app.set_d5_setup(D5Setup {
             saved: setup.saving,
+            session: query as i32,
+            fan_previous: !snapshot.previous_fan.is_empty(),
+            fan_original: !snapshot.original_fan.is_empty(),
+            fan_problem: if fan_page {
+                settings.check_fan().err().unwrap_or_default().into()
+            } else {
+                SharedString::default()
+            },
             draft: settings.coolant_correction_centidegrees().into(),
             previous: snapshot.previous.unwrap_or_default().into(),
             has_previous: snapshot.previous.is_some(),
