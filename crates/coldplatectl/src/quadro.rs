@@ -562,11 +562,7 @@ fn check_followed(
     print(&text)
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the save that follows a QUADRO settings or names write"
-)]
-fn finish_write(device: &Quadro, save: bool) -> CommandResult {
+pub(super) fn finish_write(device: &Quadro, save: bool) -> CommandResult {
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
     }
@@ -574,7 +570,14 @@ fn finish_write(device: &Quadro, save: bool) -> CommandResult {
         "Written and read back. Saving in {:.1} s.\n",
         SAVE_DELAY.as_secs_f32()
     ));
-    save_after(SAVE_DELAY, told, || Ok(device.save()?))
+    save_after(SAVE_DELAY, told, || {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the delayed QUADRO save; finish_write is listed, so each caller is marked"
+        )]
+        device.save()?;
+        Ok(())
+    })
 }
 
 fn parse_changes(changes: &[String]) -> Result<Vec<(Setting, i32)>, Box<dyn Error>> {
@@ -840,11 +843,7 @@ fn address_warning(review: AquabusReview) -> String {
     )
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a QUADRO aquabus address change and its save"
-)]
-fn write_address(
+pub(super) fn write_address(
     device: &mut Quadro,
     found: &hidraw::Found,
     status: &Status,
@@ -866,9 +865,17 @@ fn write_address(
     };
     check(device, before)?;
     let mut write = || -> CommandResult {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the whole QUADRO settings report, after the device, profile and settings check; each caller of write_address is marked"
+        )]
         device.write_settings(after)?;
         if !save {
             check(device, after)?;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "with --no-save finish_write sends nothing and only prints"
+            )]
             return finish_write(device, false);
         }
         let told = print(&format!(
@@ -877,6 +884,10 @@ fn write_address(
         ));
         save_after(SAVE_DELAY, told, || {
             check(device, after)?;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the QUADRO save, between two checks of device, profile and written settings"
+            )]
             device.save()?;
             check(device, after)
         })
@@ -994,13 +1005,21 @@ fn set(
     } else {
         keep_before_write(keep, "quadro", device.path(), before.as_report(), false)?;
         if aquabus_review.is_some() {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the aquabus address alone from quadro set, not through the service, after its review"
+            )]
             return write_address(&mut device, &found, &status, &before, &after, save);
         }
         #[expect(
             clippy::disallowed_methods,
-            reason = "QUADRO settings from quadro set, without a service"
+            reason = "QUADRO settings from quadro set, not through the service"
         )]
         device.write_settings(&after)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the save after the write of quadro set, which passed the pump check unless --force; none with --no-save"
+        )]
         finish_write(&device, save)?;
     }
     match baseline {
@@ -1080,9 +1099,13 @@ fn name(serial: Option<&str>, names: &[String], keep: Keep) -> CommandResult {
         keep_before_write(keep, "quadro", device.path(), before.as_report(), true)?;
         #[expect(
             clippy::disallowed_methods,
-            reason = "QUADRO names from quadro name, without a service"
+            reason = "QUADRO names from quadro name, not through the service"
         )]
         device.write_names(&after)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the save after the write of quadro name; names hold no fan values, so no pump check applies"
+        )]
         finish_write(&device, true)
     }
 }
@@ -1261,6 +1284,10 @@ fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandRes
     )?;
     if address != 0 {
         let status = expected.as_ref().ok_or("missing QUADRO status")?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a backup that differs only in its aquabus address, from quadro restore --apply --file-address, after the backup review"
+        )]
         return write_address(&mut device, &found, status, &current, &wanted, flags.save);
     }
     if let Some(status) = &expected
@@ -1276,6 +1303,10 @@ fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandRes
         reason = "QUADRO settings from quadro restore --apply"
     )]
     device.write_settings(&wanted)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the save after the write of quadro restore --apply, which passed the pump check unless --force; none with --no-save"
+    )]
     finish_write(&device, flags.save)
 }
 

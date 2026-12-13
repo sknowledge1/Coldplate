@@ -1388,10 +1388,6 @@ fn list_differences(differences: &[Difference]) -> String {
     text
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the save that follows an OCTO settings write"
-)]
 fn finish_write(device: &mut Octo, save: bool) -> CommandResult {
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
@@ -1400,7 +1396,14 @@ fn finish_write(device: &mut Octo, save: bool) -> CommandResult {
         "Written and read back. Saving in {:.1} s.\n",
         SAVE_DELAY.as_secs_f32()
     ));
-    save_after(SAVE_DELAY, told, || Ok(device.save()?))
+    save_after(SAVE_DELAY, told, || {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the delayed OCTO save; finish_write is listed, so each caller is marked"
+        )]
+        device.save()?;
+        Ok(())
+    })
 }
 
 fn save_after(
@@ -1463,6 +1466,10 @@ fn set(changes: &[String], save: bool, force: bool, alarm_now: bool, keep: Keep)
         reason = "OCTO settings from set, without a service"
     )]
     device.write_settings(&after)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the save after the write of set, after the unfinished-alarm check; none with --no-save"
+    )]
     finish_write(&mut device, save)
 }
 
@@ -1588,6 +1595,10 @@ fn name(names: &[String], save: bool, force: bool, keep: Keep) -> CommandResult 
         );
     }
     if !save {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "with --no-save finish_write sends nothing and only prints"
+        )]
         return finish_write(&mut device, false);
     }
     #[expect(
@@ -2031,6 +2042,10 @@ fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> 
         reason = "OCTO settings from restore --apply, without a service"
     )]
     device.write_settings(&wanted)?;
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the save after the write of restore --apply, after the unfinished-alarm check; none with --no-save"
+    )]
     finish_write(&mut device, save)
 }
 

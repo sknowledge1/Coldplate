@@ -224,7 +224,7 @@ impl Options {
             if second == 1 || !self.once {
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "the requested OCTO overrides, sent after the pump check"
+                    reason = "the requested OCTO overrides, sent after the pump check unless --force"
                 )]
                 let sent = port.send(&wanted);
                 result = sent;
@@ -266,6 +266,10 @@ impl Options {
         if self.keep || self.clear_all {
             return result.map_err(|why| format!("{why}. {}", remaining(&before, &last)).into());
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the starting OCTO overrides, read before the change, sent back at the end"
+        )]
         restore(port, &last, &before)?;
         result
     }
@@ -707,6 +711,16 @@ mod tests {
     }
 
     macro_rules! refused {
+        (fn $($write:path $(as $shape:ty)?),+) => {
+            [$({
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "names a listed write, so an entry that names nothing fails"
+                )]
+                let _ = $write $(as $shape)?;
+                stringify!($write)
+            }),+]
+        };
         ($($owner:ty => $($write:ident),+;)+) => {
             [$($({
                 #[expect(
@@ -725,12 +739,28 @@ mod tests {
             dyn crate::overrides::Port => send;
         }
         .into_iter()
-        .map(|path| path.replace("dyn crate::", "coldplatectl::"))
+        .chain(refused!(fn
+            crate::finish_write,
+            crate::overrides::restore as fn(&mut crate::overrides::Direct, &_, &_) -> _,
+            crate::quadro::finish_write,
+            crate::quadro::write_address
+        ))
+        .map(|path| {
+            path.replace("dyn ", "")
+                .replace("crate::", "coldplatectl::")
+        })
         .collect();
-        let shadowing = Path::new(env!("CARGO_MANIFEST_DIR"))
+        let crate_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let shadowing = crate_dir
             .ancestors()
             .take(2)
             .flat_map(|dir| [dir.join("clippy.toml"), dir.join(".clippy.toml")])
+            .chain(
+                crate_dir
+                    .ancestors()
+                    .nth(2)
+                    .map(|root| root.join(".clippy.toml")),
+            )
             .find(|file| file.exists());
         assert_eq!(shadowing, None);
         let config: toml::Table = include_str!("../../../clippy.toml").parse().unwrap();

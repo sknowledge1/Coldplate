@@ -481,10 +481,6 @@ fn check_risks(
     print(&text)
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the save that follows a high flow NEXT settings or names write"
-)]
 fn finish_write(device: &mut HighFlow, save: bool) -> CommandResult {
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
@@ -493,7 +489,14 @@ fn finish_write(device: &mut HighFlow, save: bool) -> CommandResult {
         "Written and read back. Saving in {:.1} s.\n",
         SAVE_DELAY.as_secs_f32()
     ));
-    save_after(SAVE_DELAY, told, || Ok(device.save()?))
+    save_after(SAVE_DELAY, told, || {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the delayed save of high flow NEXT settings or names just written and read back"
+        )]
+        device.save()?;
+        Ok(())
+    })
 }
 
 fn set(

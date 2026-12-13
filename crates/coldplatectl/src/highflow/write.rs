@@ -199,10 +199,6 @@ impl<'a> Review<'a> {
         }
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the checked save that follows a high flow NEXT write"
-    )]
     pub fn finish(
         &self,
         device: &mut HighFlow,
@@ -219,6 +215,10 @@ impl<'a> Review<'a> {
         ));
         save_after(SAVE_DELAY, told, || {
             self.verify(device, expected, names)?;
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the high flow NEXT save, between two checks of the meter and what was written"
+            )]
             device.save()?;
             self.verify(device, expected, names)?;
             Ok(())
