@@ -728,6 +728,10 @@ impl Controller {
             .edit_channel(index, name));
         connect!(c, app, on_read_setup, |this| this.read_quadro());
         connect!(c, app, on_read_aquaero, |this| this.read_aquaero());
+        connect!(c, app, on_review_aquaero, |this, output| this
+            .review_aquaero(output));
+        connect!(c, app, on_apply_aquaero, |this, fan_only| this
+            .apply_aquaero(fan_only));
         connect!(c, app, on_read_d5, |this| this.read_d5());
         connect!(c, app, on_draft_d5, |this, value| this.draft_d5(value));
         connect!(c, app, on_review_d5, |this, review| this.review_d5(review));
@@ -958,6 +962,7 @@ impl Controller {
             window.global::<App>().set_can_name_quadro(false);
             self.leak = None;
             window.global::<App>().set_can_read_aquaero(false);
+            window.global::<App>().set_can_edit_aquaero(false);
             window.global::<App>().set_can_read_d5(false);
             window.global::<App>().set_can_calibrate_d5(false);
             window.global::<App>().set_can_edit_d5_fan(false);
@@ -978,7 +983,7 @@ impl Controller {
             self.problem(&message);
         }
         self.clear_quadro();
-        self.clear_aquaero();
+        self.disconnect_aquaero();
         self.clear_d5();
         self.disconnect_farbwerk();
         self.disconnect_flow();
@@ -1177,6 +1182,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_read_aquaero(protocol >= coldplate_ipc::AQUAERO_SETTINGS_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_edit_aquaero(protocol >= coldplate_ipc::AQUAERO_MODE_SINCE);
                     window
                         .global::<App>()
                         .set_can_read_d5(protocol >= coldplate_ipc::D5_NEXT_SETTINGS_SINCE);

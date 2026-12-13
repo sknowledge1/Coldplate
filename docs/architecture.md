@@ -13,14 +13,14 @@ flowchart LR
 
 ## The service owns the device
 
-`coldplated` is the only long-running process that talks to the device. One
-thread owns it (`crates/coldplate-engine/src/server.rs`) and does
-everything in order, so requests never interleave on the wire. Its work
-with the device is in `session.rs`, written against the `Port` trait so
-tests and the demo can use a stand-in. Data log reads and writes, the
-aquaero listener and its settings reader run on separate threads. None
-writes to a device. If a thread cannot start, only its task fails. So Clippy refuses
-`std::thread::spawn` in its crate.
+Only `coldplated` keeps the device open. One thread in `server.rs`
+orders requests to the OCTO. It uses `session.rs` through the `Port`
+trait so tests and the demo can use a stand-in.
+
+Separate threads handle data logs, listen to the aquaero and handle
+its settings. The settings worker takes the same exclusive lock as
+the command line before writing. If a thread cannot start, only its
+task fails. So Clippy refuses `std::thread::spawn` in this crate.
 
 Each second the service samples the newest status report and the computer's
 sensors. It feeds software sensors, runs automation, logs and exports.
@@ -539,6 +539,8 @@ Service page, taking effect at once:
 | aquaero identity | The optional `SeenDevice.aquaero` carries hardware, firmware and structure versions while the selected aquaero has a fresh report. `Model::from_hardware` maps hardware 5600 to aquaero 5 and 6000 to aquaero 6. Other hardware keeps the generic name. |
 | aquaero settings | From protocol 30 the window sends `read-aquaero-settings` with a serial and query number. Outputs and Controllers share one read until the user leaves both pages or chooses Read Again. A worker checks the selected node, descriptor and fresh status on a read-only handle. It asks once for [report `0x0B`](devices/aquaero-protocol.md#settings-report-0x0b). A break in the status stream, a different unit or sleep invalidates a pending read. |
 | aquaero reply | Only the requesting client receives `aquaero-settings` with the decoded settings or a reason. The service and `coldplatectl aquaero controllers` use the same decoder. Older services can return outputs without the optional `controllers` field. The window still shows Outputs and asks for an update on Controllers. |
+| aquaero fan mode | Protocol 31 adds `set-aquaero-mode`. It names the unit, earlier query, output, new mode and fan confirmation. The worker keeps the full report private. A review belongs to one client and one live connection. Sleep, disconnection or a competing change cancels it. The [write](devices/aquaero-protocol.md#settings-report-0x0b) returns a fresh `aquaero-settings` reply. |
+| aquaero undo | Under `before-write` the service keeps `original.bin` for each serial, hardware and firmware. It syncs the old and proposed reports in `mode.pending` before sending. After verification it renames the pair to `mode.bin`. Either pair can supply the previous mode on a fresh read. The entire new report must match and reversing one valid mode change must reproduce the old report exactly. |
 | aquaero listener state | `SeenDevice.reading` carries `State::text` when monitoring is off, another aquaero is selected, the first report is pending or reports stop. It also gives the reason for a failed read. The service logs each problem once, including an unsupported report, an open error or a missing node. A failed listener retries after 5 s, doubling the wait up to 5 minutes. |
 | D5 NEXT and LEAKSHIELD | `usb_readings.rs` polls each status interface without waiting. The first report that matches a unique USB serial adds 25 readings under `host/d5next/<id>/` or 13 under `host/leakshield/<id>/`. The ID follows the same rule as QUADRO. On invalid reports, wake or over 10 s of silence, the readings go blank. The optional `hwmon.usb-problem` names the cause. Sensors can still show Linux readings. Unplugging removes the values. |
 | D5 NEXT changes | Protocol 27 adds `calibrate-d5-next` for an absolute offset. Protocol 28 adds `set-d5-next-fan` for named fan fields and confirmation of the connector. Protocol 29 adds `set-d5-next-lighting` for the LED switch, brightness, effect and base colour. Each request refers to the same client's read. The service checks the pump, firmware, power-up count and whole report again. A reported alarm or missing coolant reading blocks all three. So does reaching the coolant limit when enabled. |

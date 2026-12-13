@@ -256,6 +256,23 @@ impl Hidraw {
     }
 
     pub fn get_feature_report(&self, report_id: u8, max_len: usize) -> io::Result<Vec<u8>> {
+        self.get_feature_report_with(report_id, max_len, read_refused)
+    }
+
+    pub(crate) fn get_feature_report_once(
+        &self,
+        report_id: u8,
+        max_len: usize,
+    ) -> io::Result<Vec<u8>> {
+        self.get_feature_report_with(report_id, max_len, |_| false)
+    }
+
+    fn get_feature_report_with(
+        &self,
+        report_id: u8,
+        max_len: usize,
+        retry: fn(&io::Error) -> bool,
+    ) -> io::Result<Vec<u8>> {
         if max_len == 0 || max_len > MAX_REPORT_LEN {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -263,7 +280,7 @@ impl Hidraw {
             ));
         }
 
-        self.pacing.run(read_refused, || {
+        self.pacing.run(retry, || {
             let mut report = vec![0u8; max_len];
             report[0] = report_id;
             // SAFETY: the request encodes `max_len` as the buffer size, and
@@ -284,13 +301,31 @@ impl Hidraw {
     }
 
     pub fn set_feature_report(&self, report: &[u8]) -> io::Result<()> {
+        self.set_feature_report_with(report, write_refused, || Ok(()))
+    }
+
+    pub(crate) fn set_feature_report_once(
+        &self,
+        report: &[u8],
+        check: impl FnMut() -> io::Result<()>,
+    ) -> io::Result<()> {
+        self.set_feature_report_with(report, |_| false, check)
+    }
+
+    fn set_feature_report_with(
+        &self,
+        report: &[u8],
+        retry: fn(&io::Error) -> bool,
+        mut check: impl FnMut() -> io::Result<()>,
+    ) -> io::Result<()> {
         if report.is_empty() || report.len() > MAX_REPORT_LEN {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 format!("feature report size must be between 1 and {MAX_REPORT_LEN} bytes"),
             ));
         }
-        let sent = self.pacing.run(write_refused, || {
+        let sent = self.pacing.run(retry, || {
+            check()?;
             // SAFETY: the request encodes `report.len()` as the buffer size, and
             // `report` is valid for reads of exactly that many bytes. The kernel
             // only reads from the buffer for this request.
@@ -460,6 +495,23 @@ mod tests {
         let path = std::env::temp_dir().join(format!("coldplate-{name}-{}", std::process::id()));
         File::create(&path).unwrap();
         path
+    }
+
+    #[test]
+    fn a_single_attempt_checks_after_pacing_and_never_retries_a_refusal() {
+        let path = plain_file("single-attempt");
+        let device = Hidraw::open_read_write(&path).unwrap();
+        let start = Instant::now();
+        device.pacing.run(|_| false, || Ok(())).unwrap();
+        let mut checks = 0;
+        let result = device.set_feature_report_once(&[0x0b], || {
+            assert!(start.elapsed() >= CONTROL_SPACING);
+            checks += 1;
+            Err(io::Error::from_raw_os_error(libc::EPIPE))
+        });
+        fs::remove_file(path).unwrap();
+        assert_eq!(result.unwrap_err().raw_os_error(), Some(libc::EPIPE));
+        assert_eq!(checks, 1);
     }
 
     #[test]

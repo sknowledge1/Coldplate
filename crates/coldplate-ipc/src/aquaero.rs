@@ -14,6 +14,25 @@ pub struct Snapshot {
     pub outputs: [Output; OUTPUT_COUNT],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controllers: Option<Box<Controllers>>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub writable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous: Option<ModeChange>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct ModeChange {
+    pub output: u8,
+    pub pwm: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct ModeEdit {
+    pub review: u32,
+    pub change: ModeChange,
+    pub fan_only: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -194,6 +213,53 @@ impl Snapshot {
             status,
             outputs,
             controllers: Some(Box::new(Controllers::from(controls))),
+            writable: false,
+            previous: None,
+        })
+    }
+
+    pub fn check_mode(&self, edit: ModeEdit) -> Result<(), String> {
+        if !edit.fan_only {
+            return Err(tr("Confirm that this aquaero output drives only a fan."));
+        }
+        if self.other_mode(edit.change.output)? != edit.change {
+            return Err(tr("This aquaero output already uses that mode."));
+        }
+        Ok(())
+    }
+
+    pub fn other_mode(&self, output: u8) -> Result<ModeChange, String> {
+        check_status(self.status)?;
+        if !self.writable {
+            return Err(tr("Coldplate can only read these aquaero settings."));
+        }
+        let Some(index) = usize::from(output)
+            .checked_sub(1)
+            .filter(|&i| i < OUTPUT_COUNT)
+        else {
+            return Err(tr("Choose an aquaero output from 1 to 4."));
+        };
+        if self
+            .outputs
+            .iter()
+            .any(|o| matches!(o.mode, Mode::Unknown(_)))
+        {
+            return Err(tr(
+                "Coldplate does not recognise all four aquaero output modes.",
+            ));
+        }
+        if Model::from_hardware(self.status.hardware).is_none_or(|model| !model.can_pwm(index)) {
+            return Err(tr("Only output 4 on an aquaero 5 supports PWM."));
+        }
+        let mode = self.outputs[index].mode;
+        if mode == Mode::Speed {
+            return Err(tr(
+                "Coldplate cannot change an aquaero output in speed mode.",
+            ));
+        }
+        Ok(ModeChange {
+            output,
+            pwm: mode == Mode::Power,
         })
     }
 }
@@ -213,5 +279,69 @@ pub fn software_state_name(state: u8) -> String {
     match state {
         1 => tr("Enabled (0x01)"),
         _ => trf("Unknown state ({0})", &[&format!("{state:#04x}")]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use coldplate_proto::aquaero::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+
+    #[test]
+    fn a_mode_write_requires_an_eligible_output_and_confirmation_for_a_fan_alone() {
+        let mut report = [0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[1..3].copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
+        let settings = Settings::from_report(&report).unwrap();
+        let status = AquaeroStatus {
+            structure: STRUCTURE_VERSION,
+            firmware: 2104,
+            hardware: 5600,
+        };
+        let mut snapshot = Snapshot::read(status, &settings).unwrap();
+        let mut edit = ModeEdit {
+            review: 1,
+            change: ModeChange {
+                output: 4,
+                pwm: true,
+            },
+            fan_only: true,
+        };
+        assert!(snapshot.check_mode(edit).is_err());
+        snapshot.writable = true;
+        assert!(snapshot.check_mode(edit).is_ok());
+        assert!(
+            snapshot
+                .check_mode(ModeEdit {
+                    fan_only: false,
+                    ..edit
+                })
+                .is_err()
+        );
+        for output in [0, 1, 2, 3, 5, u8::MAX] {
+            edit.change.output = output;
+            assert!(snapshot.check_mode(edit).is_err());
+        }
+        edit.change = ModeChange {
+            output: 1,
+            pwm: false,
+        };
+        snapshot.outputs[0].mode = Mode::Pwm;
+        assert!(snapshot.check_mode(edit).is_err());
+        snapshot.status.hardware = 6000;
+        assert!(snapshot.check_mode(edit).is_ok());
+        snapshot.outputs[1].mode = Mode::Unknown(3);
+        assert!(snapshot.check_mode(edit).is_err());
+        snapshot.outputs[1].mode = Mode::Power;
+        snapshot.outputs[0].mode = Mode::Speed;
+        assert!(snapshot.check_mode(edit).is_err());
+        edit.change.pwm = true;
+        assert!(snapshot.check_mode(edit).is_err());
+        snapshot.outputs[0].mode = Mode::Pwm;
+        assert!(snapshot.check_mode(edit).is_err());
+        snapshot.outputs[0].mode = Mode::Power;
+        assert!(snapshot.check_mode(edit).is_ok());
+        snapshot.status.firmware = 1;
+        assert!(snapshot.check_mode(edit).is_err());
     }
 }

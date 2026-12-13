@@ -427,6 +427,8 @@ pub struct Device {
     speed_slots: Vec<(usize, String)>,
     aquaero_noise: Noise,
     aquaero_drift: f32,
+    aquaero_setup: coldplate_ipc::aquaero::Snapshot,
+    aquaero_read: Option<u32>,
     controllers: Controllers,
     folder: PathBuf,
     quadros: Vec<controller::Quadro>,
@@ -584,6 +586,8 @@ fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
             pair,
         ],
         controllers: Some(Box::new(controllers)),
+        writable: true,
+        previous: None,
     }
 }
 
@@ -1275,6 +1279,8 @@ impl Device {
             speed_slots,
             aquaero_noise: Noise(0x5A17_C0DE),
             aquaero_drift: 0.0,
+            aquaero_setup: aquaero_settings(),
+            aquaero_read: None,
             controllers,
             quadros: (0..controllers.quadros)
                 .map(controller::Quadro::new)
@@ -1371,15 +1377,43 @@ impl Device {
         Ok(self.pump.clone())
     }
 
+    fn change_aquaero_mode(
+        &mut self,
+        edit: coldplate_ipc::aquaero::ModeEdit,
+    ) -> Result<coldplate_ipc::aquaero::Snapshot, String> {
+        use coldplate_ipc::aquaero::{Mode, ModeChange};
+        if self.aquaero_read != Some(edit.review) {
+            return Err(tr("Read the aquaero settings again."));
+        }
+        let settings = &mut self.aquaero_setup;
+        settings.check_mode(edit)?;
+        let ModeChange { output, pwm } = edit.change;
+        let fan = &mut settings.outputs[usize::from(output) - 1];
+        settings.previous = Some(ModeChange {
+            output,
+            pwm: fan.mode == Mode::Pwm,
+        });
+        fan.mode = if pwm { Mode::Pwm } else { Mode::Power };
+        Ok(settings.clone())
+    }
+
     pub fn handle(&mut self, request: Request) -> Vec<Event> {
-        if let Request::ReadAquaeroSettings { serial, query } = request {
-            let result = if serial == AQUAERO_SERIAL && self.aquaero_state() == State::Reading {
-                Ok(aquaero_settings())
-            } else {
+        if let Request::ReadAquaeroSettings { ref serial, query }
+        | Request::SetAquaeroMode {
+            ref serial, query, ..
+        } = request
+        {
+            let serial = serial.clone();
+            let result = if serial != AQUAERO_SERIAL || self.aquaero_state() != State::Reading {
                 Err(tr(
                     "Coldplate has no current status report from this aquaero.",
                 ))
+            } else if let Request::SetAquaeroMode { edit, .. } = request {
+                self.change_aquaero_mode(edit)
+            } else {
+                Ok(self.aquaero_setup.clone())
             };
+            self.aquaero_read = result.is_ok().then_some(query);
             return vec![
                 Event::Done,
                 Event::AquaeroSettings {
@@ -1720,6 +1754,7 @@ impl Device {
             let slots = if aquaero == State::Reading {
                 aquaero_layout()
             } else {
+                self.aquaero_read = None;
                 Vec::new()
             };
             let sensors = host_sensors(&self.clock, &slots, quadros, self.session.monitor().boards);

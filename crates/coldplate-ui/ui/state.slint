@@ -340,6 +340,7 @@ export struct SpeedDisplay {
 }
 
 export struct FanReadings {
+    number: int,
     speed-scale: SpeedDisplay,
     name: string,
     speed: string,
@@ -577,6 +578,13 @@ export struct AquaeroCurve {
 }
 
 export struct AquaeroSetup {
+    mode-choices: [string],
+    mode-problems: [string],
+    undo-output: int,
+    review-output: int,
+    review-title: string,
+    writing: bool,
+    mode-result: string,
     reading: bool,
     problem: string,
     read-at: string,
@@ -766,6 +774,9 @@ export global App {
     in property <bool> can-read-aquaero;
     in property <AquaeroSetup> aquaero-setup;
     callback read-aquaero();
+    in property <bool> can-edit-aquaero;
+    callback review-aquaero(output: int);
+    callback apply-aquaero(fan-only: bool);
     in property <bool> can-read-d5;
     in property <D5Setup> d5-setup;
     callback read-d5();

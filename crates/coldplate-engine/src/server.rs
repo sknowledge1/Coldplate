@@ -63,6 +63,7 @@ const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 pub enum Command {
     Joined {
         client: u64,
+        connected: Arc<AtomicBool>,
         resume: SyncSender<()>,
         sender: SyncSender<Arc<str>>,
         stream: UnixStream,
@@ -286,18 +287,22 @@ fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Resu
     let (sender, outbox) = mpsc::sync_channel::<Arc<str>>(CLIENT_QUEUE);
     let mut writer = stream.try_clone()?;
     let (resume, ready) = mpsc::sync_channel(1);
+    let connected = Arc::new(AtomicBool::new(true));
     let joined = Command::Joined {
         client,
+        connected: Arc::clone(&connected),
         resume,
         sender: sender.clone(),
         stream: stream.try_clone()?,
     };
+    let writer_connected = Arc::clone(&connected);
     threads::spawn("coldplate-client", move || {
         for line in outbox {
             if writer.write_all(line.as_bytes()).is_err() {
                 break;
             }
         }
+        writer_connected.store(false, Ordering::Release);
         let _ = writer.shutdown(Shutdown::Both);
     })?;
     threads::spawn("coldplate-client", move || {
@@ -307,6 +312,11 @@ fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Resu
         let mut waiting = false;
         loop {
             let next = read_message::<Request>(&mut reader, MOST_REQUEST_LINE);
+            if matches!(next, Ok(None | Some(Request::Quit)))
+                || matches!(&next, Err(e) if e.kind() != io::ErrorKind::InvalidData)
+            {
+                connected.store(false, Ordering::Release);
+            }
             if waiting && !matches!(next, Ok(Some(Request::Quit))) && ready.recv().is_err() {
                 break;
             }
@@ -371,6 +381,7 @@ fn line_of(event: &Event) -> Arc<str> {
 }
 
 struct Client {
+    connected: Arc<AtomicBool>,
     resume: SyncSender<()>,
     quitting: bool,
     sender: SyncSender<Arc<str>>,
@@ -388,6 +399,7 @@ impl Hub {
     fn join(
         &mut self,
         client: u64,
+        connected: Arc<AtomicBool>,
         sender: SyncSender<Arc<str>>,
         stream: UnixStream,
         resume: SyncSender<()>,
@@ -395,6 +407,7 @@ impl Hub {
         self.clients.insert(
             client,
             Client {
+                connected,
                 sender,
                 resume,
                 quitting: false,
@@ -407,6 +420,7 @@ impl Hub {
 
     fn leave(&mut self, client: u64) {
         if let Some(client) = self.clients.remove(&client) {
+            client.connected.store(false, Ordering::Release);
             let _ = client.stream.shutdown(Shutdown::Both);
         }
     }
@@ -450,7 +464,10 @@ impl Hub {
                 }
                 match client.sender.try_send(Arc::clone(&line)) {
                     Ok(()) => {}
-                    Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => stalled.push(id),
+                    Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => {
+                        client.connected.store(false, Ordering::Release);
+                        stalled.push(id);
+                    }
                 }
             }
         }
@@ -935,6 +952,7 @@ impl Service {
         }
 
         self.notify.stopping();
+        self.aquaero.finish();
         self.quadros.finish();
         self.highflow.finish();
         self.farbwerk.finish();
@@ -1008,6 +1026,7 @@ impl Service {
     fn asked(&mut self, asked: Asked) {
         let request = match asked {
             Asked::Stop(why) => {
+                self.aquaero.invalidate();
                 let events = self.session.stop_for(why);
                 self.hub.broadcast(&events);
                 return;
@@ -1668,10 +1687,11 @@ impl Service {
         match command {
             Command::Joined {
                 client,
+                connected,
                 sender,
                 stream,
                 resume,
-            } => self.hub.join(client, sender, stream, resume),
+            } => self.hub.join(client, connected, sender, stream, resume),
             Command::Left { client } => {
                 self.hub.leave(client);
                 self.session.left(client);
@@ -1688,13 +1708,18 @@ impl Service {
                     entry.handled += 1;
                 }
                 let settings = match &request {
-                    Request::ReadAquaeroSettings { serial, query } => {
+                    Request::ReadAquaeroSettings { .. } | Request::SetAquaeroMode { .. } => {
+                        let Some(entry) = self.hub.clients.get(&client) else {
+                            return;
+                        };
                         Some(if self.session.monitor().aquaero {
-                            self.aquaero.read_settings(
+                            self.aquaero.settings(
                                 client,
-                                serial.clone(),
-                                *query,
+                                &request,
                                 &self.aquaero_shown,
+                                self.session.before_write(),
+                                &self.stop,
+                                Arc::clone(&entry.connected),
                             )
                         } else {
                             Err(aquaero::State::Off.text())
@@ -1890,6 +1915,7 @@ impl Service {
                 sender,
                 submitted,
             } => {
+                self.aquaero.invalidate();
                 self.session.handle(Request::Quit, None, Instant::now());
                 if self.session.changing_log(client)
                     && let Some(entry) = self.hub.clients.get_mut(&client)
@@ -1924,12 +1950,12 @@ impl Service {
             }
             Command::Hotkeys(Report::Note(text)) => self.session.note(&text),
             Command::Sleep(Sleep::Going(lock)) => {
+                self.aquaero.invalidate();
                 let port = self.port.as_mut().map(|port| port as &mut dyn Port);
                 match self.session.going_to_sleep(port) {
                     Ok(events) => self.hub.broadcast(&events),
                     Err(error) => self.lose_device(&error),
                 }
-                self.aquaero.invalidate();
                 self.quadros.invalidate();
                 self.shields.invalidate();
                 self.pumps.invalidate();

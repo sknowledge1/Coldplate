@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
@@ -8,15 +9,17 @@ use coldplate_device::aquaero::{Aquaero, AquaeroListener, Error, interface_numbe
 use coldplate_device::hidraw;
 use coldplate_ipc::aquaero::{Snapshot, check_status};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_ipc::{AquaeroStatus, Event, HostSensorInfo};
+use coldplate_ipc::{AquaeroStatus, Event, HostSensorInfo, Request};
 use coldplate_proto::aquaero::{
-    Readings, SETTINGS_REPORT_LEN, SettingsError, Status, USB_INTERFACE, USB_PRODUCT_ID,
-    USB_VENDOR_ID, described_length,
+    Readings, SETTINGS_REPORT_LEN, Settings, SettingsError, Status, USB_INTERFACE, USB_PRODUCT_ID,
+    USB_VENDOR_ID, check_writable, described_length,
 };
 
 use crate::readings::Source;
 pub use crate::readings::{FanPart, Slot};
 use crate::reviews::{Requests, Review};
+
+mod modes;
 
 const READ_WAIT: Duration = Duration::from_millis(200);
 const STALE: Duration = Duration::from_secs(10);
@@ -314,8 +317,10 @@ impl Default for Shown {
 
 #[derive(Clone)]
 struct SettingsRead {
-    snapshot: Snapshot,
+    shown: Snapshot,
+    settings: Settings,
     connection: Arc<()>,
+    wrote: bool,
 }
 
 #[derive(Default)]
@@ -324,6 +329,7 @@ pub struct Watch {
     said: Option<String>,
     missing: Option<State>,
     settings: Requests<SettingsRead>,
+    writer: Option<(u64, Arc<()>)>,
 }
 
 fn reachable(found: &hidraw::Found) -> bool {
@@ -376,17 +382,10 @@ fn check_connection(
 }
 
 fn read_settings(
-    found: hidraw::Found,
-    status: AquaeroStatus,
-    latest: Latest,
-    connection: Arc<()>,
-) -> Result<Review<SettingsRead>, String> {
-    let check = || check_connection(&found, &latest, &connection);
-    check()?;
-    let node = found.node.as_ref().ok_or_else(changed)?;
-    let mut device = Aquaero::open_read_only(node)
-        .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))?;
-    check()?;
+    device: &mut Aquaero,
+    status: Status,
+    check: impl Fn() -> Result<(), String>,
+) -> Result<(Settings, bool), String> {
     let descriptor = device.report_descriptor().map_err(|e| e.to_string())?;
     let length = described_length(&descriptor);
     if length != Some(SETTINGS_REPORT_LEN) {
@@ -400,19 +399,13 @@ fn read_settings(
         .read_status_report(Duration::from_secs(3))
         .map_err(|e| e.to_string())?;
     let live = Readings::from_report(&report).map_err(|e| e.to_string())?;
-    if AquaeroStatus::from(live.status) != status {
+    if live.status != status {
         return Err(changed());
     }
     check()?;
     let settings = device.read_settings().map_err(|e| e.to_string())?;
     check()?;
-    Ok(Review {
-        found,
-        snapshot: SettingsRead {
-            snapshot: Snapshot::read(status, &settings)?,
-            connection,
-        },
-    })
+    Ok((settings, check_writable(&descriptor).is_ok()))
 }
 
 impl Shown {
@@ -464,6 +457,7 @@ impl Watch {
         let problem = news(&mut self.said, taken);
         if followed.listener.as_ref().is_some_and(Listener::finished) {
             followed.listener = None;
+            *lock(&followed.latest) = None;
             let wait = FIRST_RETRY.saturating_mul(1 << followed.failures.min(6));
             followed.retry = now + wait.min(LONGEST_RETRY);
             followed.failures = followed.failures.saturating_add(1);
@@ -534,35 +528,113 @@ impl Watch {
         ))
     }
 
-    pub(crate) fn read_settings(
+    pub(crate) fn settings(
         &mut self,
         client: u64,
-        serial: String,
-        query: u32,
+        request: &Request,
         shown: &Shown,
+        folder: &Path,
+        stop: &Arc<AtomicBool>,
+        connected: Arc<AtomicBool>,
     ) -> Result<(), String> {
-        let status = shown.status(&serial).ok_or_else(changed)?;
+        let (serial, query, edit) = match request {
+            Request::ReadAquaeroSettings { serial, query } => (serial, *query, None),
+            Request::SetAquaeroMode {
+                serial,
+                query,
+                edit,
+            } => (serial, *query, Some(*edit)),
+            _ => return Err(changed()),
+        };
+        let status = shown.status(serial).ok_or_else(changed)?;
         check_status(status)?;
-        if self.settings.busy(&serial) {
+        if self.settings.busy(serial) {
             return Err(tr(
-                "Coldplate is already reading this aquaero. Try again in a moment.",
+                "This aquaero is busy. Wait for it to finish and read it again.",
             ));
         }
         let followed = self
             .followed
             .as_ref()
-            .filter(|f| f.found.serial == serial)
+            .filter(|f| f.found.serial == *serial)
             .ok_or_else(changed)?;
-        let connection = lock(&followed.latest)
+        let (status, connection) = lock(&followed.latest)
             .as_ref()
             .filter(|r| r.fresh() && AquaeroStatus::from(r.readings.status) == status)
-            .map(|r| Arc::clone(&r.connection))
+            .map(|r| (r.readings.status, Arc::clone(&r.connection)))
             .ok_or_else(changed)?;
         let found = followed.found.clone();
         let latest = Arc::clone(&followed.latest);
-        self.settings.start(client, serial, query, false, move || {
-            read_settings(found, status, latest, connection)
-        })
+        let review = self.settings.reviews.remove(&(client, serial.clone()));
+        let write = if let Some(edit) = edit {
+            if !connected.load(Ordering::Acquire) {
+                return Err(changed());
+            }
+            let (_, old) = review
+                .filter(|(query, old)| {
+                    *query == edit.review
+                        && old.found == found
+                        && old.snapshot.shown.status == status.into()
+                        && Arc::ptr_eq(&old.snapshot.connection, &connection)
+                })
+                .ok_or_else(changed)?;
+            old.snapshot.shown.check_mode(edit)?;
+            self.settings.reviews.clear();
+            let active = Arc::new(());
+            let writer = Arc::downgrade(&active);
+            self.writer = Some((client, active));
+            Some((old.snapshot.settings, edit.change, writer))
+        } else {
+            None
+        };
+        let folder = modes::folder(folder, serial, status);
+        let stop = Arc::clone(stop);
+        let wrote = write.is_some();
+        self.settings
+            .start(client, serial.clone(), query, wrote, move || {
+                let check = || check_connection(&found, &latest, &connection);
+                check()?;
+                let node = found.node.as_ref().ok_or_else(changed)?;
+                let mut device = if wrote {
+                    Aquaero::open_read_write(node)
+                } else {
+                    Aquaero::open_read_only(node)
+                }
+                .map_err(|e| {
+                    hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly)
+                })?;
+                check()?;
+                let (settings, writable) = if let Some((before, change, writer)) = write {
+                    let stored =
+                        modes::change(&mut device, status, &before, change, &folder, || {
+                            check()?;
+                            if writer.strong_count() == 0
+                                || stop.load(Ordering::Relaxed)
+                                || !connected.load(Ordering::Acquire)
+                            {
+                                return Err(changed());
+                            }
+                            Ok(())
+                        })?;
+                    (stored, true)
+                } else {
+                    read_settings(&mut device, status, check)?
+                };
+                let mut snapshot = Snapshot::read(status.into(), &settings)?;
+                snapshot.writable = writable;
+                if writable {
+                    snapshot.previous = modes::previous(&folder, &settings, status);
+                }
+                Ok(Review {
+                    found,
+                    snapshot: SettingsRead {
+                        shown: snapshot,
+                        settings,
+                        connection,
+                        wrote,
+                    },
+                })
+            })
     }
 
     pub(crate) fn answers(&mut self, on: bool) -> Vec<(u64, Event)> {
@@ -571,13 +643,18 @@ impl Watch {
             &mut answers,
             |serial, query, result| {
                 let result = result.and_then(|read| {
-                    let followed = self
-                        .followed
-                        .as_ref()
-                        .filter(|f| on && f.found.serial == serial)
-                        .ok_or_else(changed)?;
-                    check_connection(&followed.found, &followed.latest, &read.connection)?;
-                    Ok(read.snapshot)
+                    if let Some(followed) = &self.followed
+                        && on
+                        && followed.found.serial == serial
+                        && check_connection(&followed.found, &followed.latest, &read.connection)
+                            .is_ok()
+                    {
+                        Ok(read.shown)
+                    } else if read.wrote {
+                        Err(modes::uncertain())
+                    } else {
+                        Err(changed())
+                    }
                 });
                 Event::AquaeroSettings {
                     serial,
@@ -586,17 +663,36 @@ impl Watch {
                 }
             },
             changed,
-            changed,
+            modes::uncertain,
         );
-        self.settings.reviews.clear();
+        for (client, event) in &answers {
+            if let Event::AquaeroSettings {
+                serial,
+                result: Err(_),
+                ..
+            } = event
+            {
+                self.settings.reviews.remove(&(*client, serial.clone()));
+            }
+        }
         answers
     }
 
     pub(crate) fn left(&mut self, client: u64) {
         self.settings.left(client);
+        if self.writer.as_ref().is_some_and(|(id, _)| *id == client) {
+            self.writer = None;
+        }
+    }
+
+    pub(crate) fn finish(&mut self) {
+        self.invalidate();
+        self.settings.finish();
     }
 
     pub fn invalidate(&mut self) {
+        self.writer = None;
+        self.settings.reviews.clear();
         if let Some(followed) = &mut self.followed {
             *lock(&followed.latest) = None;
             followed.checked = None;

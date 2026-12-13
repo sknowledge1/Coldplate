@@ -1554,6 +1554,7 @@ impl Controller {
                         // i18n: a row on a controller's page; {0} is the number of the fan
                         let label = trf("Fan {0}", &[&number]);
                         crate::FanReadings {
+                            number: number as i32,
                             name: self.channel_label(&format!("fan{number}"), &label).into(),
                             ..Default::default()
                         }
