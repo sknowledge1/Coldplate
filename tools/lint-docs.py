@@ -22,7 +22,6 @@ BUDGETS = {
     "docs/page-editing.md": 850,
     "docs/translating.md": 900,
     "docs/devices/octo-protocol.md": 2300,
-    "docs/devices/octo-behaviour.md": 2600,
     "docs/devices/highflow-protocol.md": 1150,
     "docs/devices/farbwerk360-protocol.md": 800,
     "docs/devices/quadro-protocol.md": 550,
