@@ -6,6 +6,7 @@ use coldplate_ipc::aquaero::{
     software_state_name, source_name,
 };
 use coldplate_ipc::i18n::{tr, trf};
+use coldplate_ipc::values::ValueInfo;
 use coldplate_ipc::{AquaeroStatus, Request};
 use coldplate_proto::aquaero::{
     FLAG_FUSE, FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST, TemperatureSource, USB_PRODUCT_ID,
@@ -26,6 +27,55 @@ pub(super) struct State {
     review: Option<Edit>,
     writing: Option<((String, AquaeroStatus), Edit)>,
     confirmed: Option<Edit>,
+}
+
+pub(super) fn slot(id: &str) -> Option<&str> {
+    id.strip_prefix("host/aquaero/").or_else(|| {
+        let (_, slot) = id.strip_prefix("host/aquaero-usb/")?.split_once('/')?;
+        Some(slot)
+    })
+}
+
+impl Controller {
+    pub(super) fn aquaero_readings(&self, serial: &str, prefix: &str) -> Vec<(&str, &ValueInfo)> {
+        let devices = || self.seen.iter().filter(|d| d.product == USB_PRODUCT_ID);
+        let mut matching = devices().filter(|d| d.serial == serial);
+        if serial.trim().is_empty()
+            || matching
+                .next()
+                .is_none_or(|d| d.unreachable || !d.reading.is_empty())
+            || matching.next().is_some()
+        {
+            return Vec::new();
+        }
+        let mut readings = Vec::new();
+        let mut aliases = Vec::new();
+        let mut shared = devices().all(|d| d.serial == serial || !d.reading.is_empty());
+        for info in &self.catalogue {
+            if let Some(slot) = info.id.strip_prefix(prefix) {
+                readings.push((slot, info));
+            } else if info.id.starts_with("host/aquaero-usb/") {
+                shared = false;
+            } else if let Some(slot) = info.id.strip_prefix("host/aquaero/") {
+                aliases.push((slot, info));
+            }
+        }
+        if !shared || aliases.iter().map(|r| r.0).eq(readings.iter().map(|r| r.0)) {
+            return readings;
+        }
+        let mut scoped: std::collections::HashMap<_, _> = readings.iter().copied().collect();
+        for (slot, info) in &mut aliases {
+            if let Some(own) = scoped.remove(*slot) {
+                *info = own;
+            }
+        }
+        aliases.extend(
+            readings
+                .into_iter()
+                .filter(|(slot, _)| scoped.contains_key(slot)),
+        );
+        aliases
+    }
 }
 
 fn row<const N: usize>(name: String, values: [String; N]) -> AquaeroRow {

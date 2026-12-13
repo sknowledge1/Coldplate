@@ -151,16 +151,15 @@ USB port and product ID. Set any previous order again after upgrading.
 A new copy goes at the end of the list. If the name is taken, Coldplate
 adds a number. The page chosen to open at start stays the same.
 
-The OCTO page uses `octo/…` values. Coldplate serves one OCTO.
-For the other devices, match the short code on the page to the folder
-under This computer. Cards follow the serial number or, without one, the USB port.
-`pages.json` remembers which devices have had a starting page.
-Deleting a page leaves it deleted.
+Coldplate serves one OCTO with `octo/…` values. For other devices,
+match the page code to the folder under This computer. Cards follow the
+serial number or, without one, the USB port. `pages.json` remembers
+starter pages so deleted pages stay deleted.
 
-On any page, choose Fan and then a fan speed from an OCTO, QUADRO,
-poweradjust 3, D5 NEXT or either aquastream. On the pumps you can also choose pump
-speed. The card shows speed history, current, voltage, power and output
-percentage where available. The poweradjust 3 lacks power and output
+Choose Fan, then a fan speed from an OCTO, QUADRO, aquaero 5 or 6,
+poweradjust 3, D5 NEXT or either aquastream. For aquaero, use the coded
+folder. Pumps also offer pump speed. Cards show speed history, current,
+voltage, power and output percentage where available. The poweradjust 3 lacks power and output
 percentage. The aquastream ULTIMATE lacks output percentage. The XT
 reports it for the fan only. The XT estimates pump current and lacks fan
 current and both power readings.

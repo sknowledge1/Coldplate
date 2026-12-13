@@ -2180,7 +2180,7 @@ msgid "Choose a different preset from 1 to 32 that no local output or aquabus sl
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
-msgid "Choose a fan speed from an OCTO, QUADRO or poweradjust 3, or a pump or fan speed from a D5 NEXT or aquastream."
+msgid "Choose a fan speed from an OCTO, QUADRO, poweradjust 3 or aquaero with a device code, or a pump or fan speed from a D5 NEXT or aquastream."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -4771,7 +4771,6 @@ msgstr ""
 
 #. a value a controller measures, in percent; {0} is the number of its fan
 #: crates/coldplate-engine/src/readings.rs
-#: crates/coldplate-ui/src/controller/pages.rs
 msgid "Fan {0} output"
 msgstr ""
 
@@ -4782,7 +4781,6 @@ msgstr ""
 
 #. a value a controller measures; {0} is the number of its fan
 #: crates/coldplate-engine/src/readings.rs
-#: crates/coldplate-ui/src/controller/pages.rs
 msgid "Fan {0} speed"
 msgstr ""
 
@@ -5103,7 +5101,6 @@ msgstr ""
 
 #. a value a controller measures; {0} is the number of its flow slot
 #: crates/coldplate-engine/src/readings.rs
-#: crates/coldplate-ui/src/controller/pages.rs
 msgid "Flow {0}"
 msgstr ""
 
@@ -16805,7 +16802,7 @@ msgstr ""
 msgid "{0} (not confirmed on a device)"
 msgstr ""
 
-#. {0} is the ID of a value that nothing gives right now
+#. {0} is the name or ID of a value that nothing gives right now
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "{0} (not there now)"
 msgstr ""

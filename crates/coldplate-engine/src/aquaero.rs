@@ -1,8 +1,8 @@
-use std::collections::{BTreeSet, hash_map::RandomState};
+use std::collections::{BTreeSet, HashMap, hash_map::RandomState};
 use std::hash::BuildHasher;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -12,8 +12,9 @@ use coldplate_ipc::aquaero::{Snapshot, check_status};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{AquaeroStatus, Event, HostSensorInfo, Request};
 use coldplate_proto::aquaero::{
-    Readings, SETTINGS_REPORT_LEN, Settings, SettingsError, Status, USB_INTERFACE, USB_PRODUCT_ID,
-    USB_VENDOR_ID, check_writable, described_length,
+    AMPLIFIER_COUNT, AQUABUS_SENSOR_COUNT, FAN_COUNT, FLOW_COUNT, Readings, SETTINGS_REPORT_LEN,
+    SOFTWARE_SENSOR_COUNT, Settings, SettingsError, Status, TEMPERATURE_COUNT, USB_INTERFACE,
+    USB_PRODUCT_ID, USB_VENDOR_ID, VIRTUAL_SENSOR_COUNT, check_writable, described_length,
 };
 
 use crate::readings::Source;
@@ -51,50 +52,39 @@ pub fn info(slot: Slot) -> HostSensorInfo {
     Source::aquaero().info(slot)
 }
 
-pub fn local(slot: Slot) -> bool {
-    matches!(
-        slot,
-        Slot::Temperature(0..8)
-            | Slot::Flow(0..2)
-            | Slot::Fan(0..4, FanPart::Speed | FanPart::Output)
-    )
-}
-
-pub fn local_sensors(
+pub fn usb_sensors(
     serial: &str,
     slots: impl Iterator<Item = Slot>,
 ) -> impl Iterator<Item = HostSensorInfo> {
     let source = Source::aquaero_usb(serial, "aquaero");
-    slots
-        .filter(|&slot| local(slot))
-        .map(move |slot| source.info(slot))
+    slots.map(move |slot| source.info(slot))
+}
+
+fn slots() -> impl Iterator<Item = Slot> {
+    (0..2 * TEMPERATURE_COUNT)
+        .map(Slot::Temperature)
+        .chain((0..SOFTWARE_SENSOR_COUNT).map(Slot::Software))
+        .chain((0..VIRTUAL_SENSOR_COUNT).map(Slot::Virtual))
+        .chain((0..AQUABUS_SENSOR_COUNT).map(Slot::Aquabus))
+        .chain((0..AMPLIFIER_COUNT).map(Slot::Amplifier))
+        .chain((0..FLOW_COUNT).map(Slot::Flow))
+        .chain((0..FAN_COUNT).flat_map(|i| FanPart::ALL.map(|part| Slot::Fan(i, part))))
+}
+
+pub fn slot(key: &str) -> Option<Slot> {
+    static SLOTS: LazyLock<HashMap<String, Slot>> =
+        LazyLock::new(|| slots().map(|slot| (slot.key(), slot)).collect());
+    SLOTS.get(key).copied()
+}
+
+pub fn label(key: &str) -> Option<String> {
+    slot(key).map(Slot::name)
 }
 
 pub fn present(readings: &Readings) -> Vec<Slot> {
-    fn filled<T>(values: &[Option<T>], slot: fn(usize) -> Slot) -> impl Iterator<Item = Slot> {
-        values
-            .iter()
-            .enumerate()
-            .filter_map(move |(index, value)| value.as_ref().map(|_| slot(index)))
-    }
-    let mut slots: Vec<_> = readings
-        .temperatures
-        .iter()
-        .chain(&readings.expansion_temperatures)
-        .enumerate()
-        .filter_map(|(index, value)| value.map(|_| Slot::Temperature(index)))
-        .collect();
-    slots.extend(filled(&readings.software_sensors, Slot::Software));
-    slots.extend(filled(&readings.virtual_sensors, Slot::Virtual));
-    slots.extend(filled(&readings.aquabus_sensors, Slot::Aquabus));
-    slots.extend(filled(&readings.amplifiers, Slot::Amplifier));
-    slots.extend(filled(&readings.flows, Slot::Flow));
-    for (index, fan) in readings.fans.iter().enumerate() {
-        if fan.is_some() {
-            slots.extend(FanPart::ALL.map(|part| Slot::Fan(index, part)));
-        }
-    }
-    slots
+    slots()
+        .filter(|&slot| hundredths(readings, slot).is_some())
+        .collect()
 }
 
 pub fn hundredths(readings: &Readings, slot: Slot) -> Option<i64> {
