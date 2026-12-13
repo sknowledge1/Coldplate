@@ -80,7 +80,8 @@ or in **Settings → Privacy**.
 | aquastream ULTIMATE | A page for each pump. Read both temperatures, flow, pressure, and pump and fan speeds and electrical readings over USB. No settings yet. |
 | aquastream XT | A page for each pump. Read pump and fan speeds and voltages, estimated pump current and three temperatures over USB. Some readings depend on the edition. No settings yet. |
 | poweradjust 3 | A page for each controller. Read fan speed, voltage, current, flow and both temperatures over USB. No settings yet. |
-| farbwerk, high flow USB and mps | Live sensors in the window when the Linux driver supplies them |
+| high flow USB and mps flow | Flow, two temperatures and an overview. Direct USB needs an explicit meter name and serial number. For devices named only MPS, use the Linux readings. No calibration yet. |
+| farbwerk | Live sensors in the window when the Linux driver supplies them |
 | aquaero 4.00, VISION | Recognised |
 
 Choose **Sensors**. OCTO, QUADRO, aquaero and LEAKSHIELD report directly.

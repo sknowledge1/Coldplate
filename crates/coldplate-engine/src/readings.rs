@@ -68,6 +68,17 @@ impl Source {
         )
     }
 
+    pub fn highflow_usb(serial: &str) -> Self {
+        Self::new(
+            format!("highflow-usb/{}/", serial_id(serial)),
+            // i18n: {0} is a short code identifying one high flow USB or mps flow meter.
+            &trf(
+                "Flow meter {0}",
+                &[&format!("{:08x}", coldplate_ipc::short_hash(serial))],
+            ),
+        )
+    }
+
     pub fn leakshield(serial: &str) -> Self {
         let id = serial_id(serial);
         Self::new(

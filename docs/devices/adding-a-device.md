@@ -50,13 +50,13 @@ IDs and lengths.
 
 ### 4. Service: `crates/coldplate-engine`
 
-The session runs against a stand-in through the `Port` trait. The service
-writes to an OCTO, QUADROs and high flow NEXT meters. It reads one aquaero.
+Use the `Port` trait to test writes against a stand-in.
 For read-only USB status, see `usb_readings::Watch`.
 The [aquastream ULTIMATE](aquastream-protocol.md) sends input reports.
-The [aquastream XT](aquastream-xt-protocol.md) and
-[poweradjust 3](poweradjust3-protocol.md) need a feature request.
-Follow each device by serial number.
+The [aquastream XT](aquastream-xt-protocol.md),
+[poweradjust 3](poweradjust3-protocol.md) and
+[high flow USB and mps flow](highflow-usb-protocol.md) need a feature request.
+Check each serial and the meter’s USB name.
 Plan another writable device in an issue first. See
 [the service design](https://github.com/sknowledge1/Coldplate/issues/224).
 
@@ -74,10 +74,6 @@ Once its pages work, set the device's entry in `devices.rs` to
 tried on.
 
 ## Devices without support yet
-
-| Device | Report | Layout | Source |
-|---|---|---|---|
-| high flow USB, also sold as MPS (`f003`) | No input reports. Request feature `0x02`, 118 bytes. The one capture holds 50. Sizes and offsets count the report ID. Words are little-endian. | firmware `0x03`; serial number `0x09`; pressure words, unit **open**: raw `0x11`, signed offset `0x19`, normalised `0x1B` = raw + offset; flow `0x23`, 0.1 l/h; temperatures external `0x2B`, internal `0x2D`, 0.01 °C | kernel driver; its own repository (pressure, capture); LibreHardwareMonitor `MPS.cs` (MPL-2.0) |
 
 | Device | What is known | Source |
 |---|---|---|

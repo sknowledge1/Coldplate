@@ -689,6 +689,7 @@ pub struct Service {
     aquastreams: crate::aquastream::Watch,
     xt_pumps: crate::aquastream_xt::Watch,
     poweradjusts: crate::poweradjust3::Watch,
+    flow_meters: crate::highflow_usb::Watch,
     pump_settings: crate::d5next::SettingsWorker,
     highflow: crate::highflow::Watch,
     farbwerk: crate::farbwerk::Watch,
@@ -742,7 +743,7 @@ fn linux_sensors(
         USB_PRODUCT_ID
         | coldplate_proto::aquaero::USB_PRODUCT_ID
         | coldplate_proto::quadro::USB_PRODUCT_ID => false,
-        0xf003
+        coldplate_proto::highflow_usb::USB_PRODUCT_ID
         | 0xf00a
         | coldplate_proto::aquastream::USB_PRODUCT_ID
         | coldplate_proto::d5next::USB_PRODUCT_ID
@@ -819,6 +820,7 @@ impl Service {
             aquastreams: crate::aquastream::Watch::default(),
             xt_pumps: crate::aquastream_xt::Watch::default(),
             poweradjusts: crate::poweradjust3::Watch::default(),
+            flow_meters: crate::highflow_usb::Watch::default(),
             pump_settings: crate::d5next::SettingsWorker::default(),
             highflow: crate::highflow::Watch::default(),
             farbwerk: crate::farbwerk::Watch::default(),
@@ -1561,6 +1563,7 @@ impl Service {
         self.aquastreams.sample(&mut values, &mut speeds);
         self.xt_pumps.sample(&mut values, &mut speeds);
         self.poweradjusts.sample(&mut values, &mut speeds);
+        self.flow_meters.sample(&mut values);
         self.session.speed_inputs(speeds);
         values
     }
@@ -1573,6 +1576,7 @@ impl Service {
         sensors.extend(self.aquastreams.sensors());
         sensors.extend(self.xt_pumps.sensors());
         sensors.extend(self.poweradjusts.sensors());
+        sensors.extend(self.flow_meters.sensors());
         sensors
     }
 
@@ -1629,12 +1633,14 @@ impl Service {
         let aquastreams_changed = self.aquastreams.look(&nodes, &devices, monitor.boards);
         let xt_pumps_changed = self.xt_pumps.look(&nodes, &devices, monitor.boards);
         let poweradjusts_changed = self.poweradjusts.look(&nodes, &devices, monitor.boards);
+        let flow_meters_changed = self.flow_meters.look(&nodes, &devices, monitor.boards);
         if self.quadros.look(&nodes, monitor.quadro)
             || shields_changed
             || pumps_changed
             || aquastreams_changed
             || xt_pumps_changed
             || poweradjusts_changed
+            || flow_meters_changed
         {
             self.tell_hardware();
         }
@@ -1646,6 +1652,12 @@ impl Service {
             .into_iter()
             .map(|found| {
                 let known = devices::lookup(found.product_id);
+                let name_problem =
+                    if found.product_id == coldplate_proto::highflow_usb::USB_PRODUCT_ID {
+                        coldplate_device::highflow_usb::check_name(&found, &nodes).err()
+                    } else {
+                        None
+                    };
                 let (kernel_driver, mut hwmon) = linux_sensors(&found, &nodes, &self.host);
                 if let Some(sensors) = &mut hwmon {
                     sensors.usb_problem = match found.product_id {
@@ -1664,6 +1676,9 @@ impl Service {
                         coldplate_proto::poweradjust3::USB_PRODUCT_ID => {
                             self.poweradjusts.problem(&found.serial)
                         }
+                        coldplate_proto::highflow_usb::USB_PRODUCT_ID => name_problem
+                            .clone()
+                            .unwrap_or_else(|| self.flow_meters.problem(&found.serial)),
                         _ => String::new(),
                     };
                 }
@@ -1698,8 +1713,18 @@ impl Service {
                         String::new()
                     },
                     product: found.product_id,
-                    name: devices::shown_name(found.product_id, &found.name),
-                    kind: known.map_or_else(String::new, |known| tr(known.kind)),
+                    name: if name_problem.is_some()
+                        && coldplate_device::highflow_usb::conflicting_names(&found, &nodes)
+                    {
+                        devices::shown_name(found.product_id, "")
+                    } else {
+                        devices::shown_name(found.product_id, &found.name)
+                    },
+                    kind: if name_problem.is_some() {
+                        tr("USB device")
+                    } else {
+                        known.map_or_else(String::new, |known| tr(known.kind))
+                    },
                     serial: found.serial,
                     supported: known.is_some_and(|known| known.support == devices::Support::Full),
                     kernel_driver,
@@ -1997,6 +2022,7 @@ impl Service {
                 self.aquastreams.invalidate();
                 self.xt_pumps.invalidate();
                 self.poweradjusts.invalidate();
+                self.flow_meters.invalidate();
                 self.pump_settings.invalidate();
                 self.highflow.invalidate();
                 self.farbwerk.invalidate();
@@ -2018,6 +2044,7 @@ impl Service {
                 self.aquastreams.invalidate();
                 self.xt_pumps.invalidate();
                 self.poweradjusts.invalidate();
+                self.flow_meters.invalidate();
                 self.pump_settings.invalidate();
                 self.highflow.invalidate();
                 self.farbwerk.invalidate();
@@ -2118,12 +2145,14 @@ impl Service {
         let aquastreams_changed = self.aquastreams.poll(now);
         let xt_pumps_changed = self.xt_pumps.poll(now);
         let poweradjusts_changed = self.poweradjusts.poll(now);
+        let flow_meters_changed = self.flow_meters.poll(now);
         if self.quadros.check(now)
             || shields_changed
             || pumps_changed
             || aquastreams_changed
             || xt_pumps_changed
             || poweradjusts_changed
+            || flow_meters_changed
             || self.aquaero.key(self.session.monitor().aquaero) != self.aquaero_shown
         {
             self.tell_seen();

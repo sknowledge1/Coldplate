@@ -35,6 +35,10 @@ pub const D5_NEXT: Known = Known {
     tested: &[],
     reported: &[1019],
 };
+pub const HIGH_FLOW_USB: Known = Known {
+    tested: &[],
+    reported: &[1012],
+};
 pub const HIGH_FLOW_NEXT: Known = Known {
     tested: &[],
     reported: &[1017],

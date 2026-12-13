@@ -10,7 +10,8 @@ use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc_static, trf};
 use coldplate_ipc::values::{FanValue, Source, ValueInfo};
 use coldplate_ipc::{ControlKind, InputControl, PageValues, Request};
 use coldplate_proto::{
-    aquastream, aquastream_xt, d5next, leakshield, octo::Setting, poweradjust3, quadro,
+    aquastream, aquastream_xt, d5next, highflow_usb, leakshield, octo::Setting, poweradjust3,
+    quadro,
 };
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
@@ -27,8 +28,9 @@ use crate::pages::drawing::{
 };
 use crate::pages::model::{
     ChartRange, ControlFace, DIAL_SWEEP, Element, Exchange, Handle, Look, NameLook, NumberLook,
-    PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_leakshield,
-    starter_octo, starter_poweradjust3, starter_pump, starter_quadro, whole_degrees,
+    PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_flow_meter,
+    starter_leakshield, starter_octo, starter_poweradjust3, starter_pump, starter_quadro,
+    whole_degrees,
 };
 use crate::pages::palette::Colour;
 use crate::pages::render::{self, Shown};
@@ -49,6 +51,7 @@ enum DeviceKind {
     Aquastream,
     AquastreamXt,
     Poweradjust3,
+    FlowMeter,
     Leakshield,
 }
 
@@ -77,6 +80,9 @@ impl Starter {
             DeviceKind::D5Next | DeviceKind::Aquastream | DeviceKind::AquastreamXt => {
                 has("pump/speed", true) && has("fan/speed", true)
             }
+            DeviceKind::FlowMeter => ["flow", "external", "internal"]
+                .iter()
+                .all(|key| has(key, false)),
             DeviceKind::Poweradjust3 => has("fan/speed", true) && has("flow", false),
             DeviceKind::Leakshield => ["pressure", "target", "level", "filled"]
                 .iter()
@@ -90,7 +96,13 @@ fn device_value(value: &str) -> Option<(&str, &str, &str)> {
     let (device, key) = rest.split_once('/')?;
     if !matches!(
         family,
-        "quadro" | "d5next" | "aquastreamultimate" | "aquastreamxt" | "poweradjust3" | "leakshield"
+        "quadro"
+            | "d5next"
+            | "aquastreamultimate"
+            | "aquastreamxt"
+            | "poweradjust3"
+            | "highflow-usb"
+            | "leakshield"
     ) || device.len() != 16
         || !device.bytes().all(|b| b.is_ascii_hexdigit())
     {
@@ -1726,6 +1738,9 @@ impl Controller {
                 DeviceSource::aquastream_xt(serial),
                 DeviceKind::AquastreamXt,
             ),
+            highflow_usb::USB_PRODUCT_ID if highflow_usb::is_flow_meter(&device.name) => {
+                (DeviceSource::highflow_usb(serial), DeviceKind::FlowMeter)
+            }
             poweradjust3::USB_PRODUCT_ID => {
                 (DeviceSource::poweradjust3(serial), DeviceKind::Poweradjust3)
             }
@@ -1761,6 +1776,7 @@ impl Controller {
             DeviceKind::Quadro
             | DeviceKind::D5Next
             | DeviceKind::Aquastream
+            | DeviceKind::FlowMeter
             | DeviceKind::Poweradjust3
             | DeviceKind::AquastreamXt => raw("firmware").is_some_and(|v| v > 0.0),
             DeviceKind::Leakshield => ["pressure", "target", "minimum", "maximum"]
@@ -1785,6 +1801,7 @@ impl Controller {
             DeviceKind::AquastreamXt => {
                 starter_pump(&prefix, "external", &["controller", "firmware"])
             }
+            DeviceKind::FlowMeter => starter_flow_meter(&prefix, false),
             DeviceKind::Poweradjust3 => starter_poweradjust3(&prefix),
             DeviceKind::Leakshield => starter_leakshield(&prefix),
         };
@@ -1857,6 +1874,85 @@ impl Controller {
         }
     }
 
+    pub(super) fn linux_meter_chip<'a>(
+        &self,
+        device: &'a coldplate_ipc::SeenDevice,
+    ) -> Option<&'a str> {
+        use coldplate_ipc::Unit;
+        if device.product != highflow_usb::USB_PRODUCT_ID
+            || !self.play.service.monitor.boards
+            || !(highflow_usb::is_generic_mps(&device.name)
+                || (device.serial.is_empty() && highflow_usb::is_flow_meter(&device.name)))
+        {
+            return None;
+        }
+        let linux = device.hwmon.as_ref()?;
+        if linux.usb_problem.is_empty() {
+            return None;
+        }
+        let chip = &linux.chip;
+        let identity = if device.serial.is_empty() && !linux.port.is_empty() {
+            format!("port{}", linux.port)
+        } else if !device.serial.is_empty() {
+            format!("sn{:08x}", coldplate_ipc::short_hash(&device.serial))
+        } else {
+            return None;
+        };
+        if !chip.eq_ignore_ascii_case(&format!("hwmon/highflow@usb-0c70:f003-{identity}")) {
+            return None;
+        }
+        for (key, unit) in [
+            ("flow1", Unit::LitrePerHour),
+            ("temp1", Unit::Celsius),
+            ("temp2", Unit::Celsius),
+        ] {
+            let id = format!("{chip}/{key}");
+            if !self
+                .host_sensors
+                .iter()
+                .any(|sensor| sensor.id == id && sensor.unit == unit)
+            {
+                return None;
+            }
+        }
+        Some(chip)
+    }
+
+    pub(super) fn add_linux_meter_page(&mut self, identity: &str, prefix: &str) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let app = window.global::<crate::App>();
+        if !app.get_service_connected()
+            || app.get_saving_setup()
+            || !app.get_setup_review().is_empty()
+        {
+            return;
+        }
+        let Some((_, code)) = self
+            .seen
+            .iter()
+            .filter(|d| !d.supported)
+            .nth(app.get_other_selected() as usize)
+            .filter(|d| super::settings::device_key(d) == identity)
+            .and_then(|d| self.linux_meter_chip(d))
+            .filter(|chip| format!("host/{chip}/") == prefix)
+            .and_then(coldplate_engine::host::chip_code)
+        else {
+            self.problem(&tr(
+                "Wait for readings from this device before adding an overview page.",
+            ));
+            return;
+        };
+        self.append_starter(
+            &format!("MPS Linux {code}"),
+            starter_flow_meter(prefix, true),
+        );
+        self.save_pages();
+        window.set_page(crate::Page::Overview);
+        self.show_page(self.pages.pages.len() as i32 - 1);
+    }
+
     pub(super) fn add_device_page(&mut self, identity: &str, serial: &str) {
         let Some(window) = self.window.upgrade() else {
             return;
@@ -1923,7 +2019,7 @@ impl Controller {
     pub(super) fn add_starter_page(&mut self) {
         if self.device.is_none() && self.play.ui.known_device.is_empty() {
             self.problem(&tr(
-                "Connect an OCTO first. For a QUADRO, choose Add Overview Page under System. For a D5 NEXT, aquastream, poweradjust 3 or LEAKSHIELD, look under Device Details.",
+                "Connect an OCTO first. For a QUADRO, choose Add Overview Page under System. For other supported devices, look under Device Details.",
             ));
             return;
         }

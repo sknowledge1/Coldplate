@@ -5,6 +5,7 @@ import { DeviceView } from "state.slint";
 import { FarbwerkBackups, FarbwerkSettings } from "farbwerk.slint";
 import { CoolantCalibration, PumpBackups, PumpReadingsPage, PumpSettingsPage } from "d5next.slint";
 import { AquastreamReadingsPage } from "aquastream.slint";
+import { FlowMeterReadingsPage } from "highflow-usb.slint";
 import { PoweradjustReadingsPage } from "poweradjust3.slint";
 import { LeakReadingsPage } from "leakshield.slint";
 import { StoredControllers, OutputMode } from "aquaero.slint";
@@ -1124,6 +1125,8 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> readable: root.device.hwmon || root.device.prefix != "";
     property <bool> pump-settings: root.device.d5next && App.service-connected && (App.other-view == DeviceView.pump || App.other-view == DeviceView.fans || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx);
     property <bool> pump: root.device.d5next && App.other-view == DeviceView.sensors && App.service-connected && App.d5-readings.ready;
+    property <bool> flow-meter: root.device.flow-meter && App.other-view == DeviceView.sensors && App.service-connected && App.flow-meter-readings.ready;
+    property <bool> usb-readings: root.pump || root.aquastream || root.poweradjust || root.flow-meter || root.shield;
     property <bool> poweradjust: root.device.poweradjust && App.other-view == DeviceView.sensors && App.service-connected && App.poweradjust-readings.ready;
     property <bool> aquastream: root.device.aquastream && App.other-view == DeviceView.sensors && App.service-connected && App.aquastream-readings.ready;
     property <bool> shield: root.device.leakshield && App.other-view == DeviceView.sensors && App.service-connected && App.leak-readings.ready;
@@ -1136,7 +1139,7 @@ export component OtherDevicePage inherits Rectangle {
     }
 
     PageScroll {
-        if (App.other-view != DeviceView.details || root.device.quadro) && !root.pump-settings && !root.pump && !root.aquastream && !root.poweradjust && !root.shield && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.alarms && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
+        if (App.other-view != DeviceView.details || root.device.quadro) && !root.pump-settings && !root.usb-readings && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.alarms && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
             title: root.device.name;
             Label {
                 text: !App.service-connected ? @tr("Waiting for the Coldplate service.")
@@ -1247,7 +1250,9 @@ export component OtherDevicePage inherits Rectangle {
         if root.aquastream: AquastreamReadingsPage { }
         if root.poweradjust: PoweradjustReadingsPage { }
 
-        if App.other-view == DeviceView.sensors && root.showing && !root.pump && !root.aquastream && !root.poweradjust && !root.shield: Panel {
+        if root.flow-meter: FlowMeterReadingsPage { }
+
+        if App.other-view == DeviceView.sensors && root.showing && !root.usb-readings: Panel {
             title: root.device.hwmon || root.device.aquaero ? @tr("Live Readings") : @tr("Readings");
             if root.device.hwmon || root.device.aquaero: VerticalLayout {
                 spacing: 2px;
@@ -1304,7 +1309,9 @@ export component OtherDevicePage inherits Rectangle {
             }
             if root.device.hwmon && root.device.note != "": Label {
                 color: Theme.text-dim;
-                text: root.device.note;
+                text: App.can-add-linux-meter
+                    ? @tr("If this is a flow meter, you can add a Linux overview in Device Details.")
+                    : root.device.note;
             }
         }
 
@@ -1384,9 +1391,27 @@ export component OtherDevicePage inherits Rectangle {
 
         if root.showing && root.device.quadro: QuadroSetup { }
 
+        if App.other-view == DeviceView.details && App.service-connected && App.can-add-linux-meter: Panel {
+            title: @tr("Overview Pages");
+            Label {
+                text: root.device.serial == ""
+                    ? @tr("Only add this page if your device is a flow meter. Linux supplies the flow and two temperatures. The page follows the USB port, even if you replace the device.")
+                    : @tr("Only add this page if your MPS is a flow meter. Linux supplies the flow and two temperatures.");
+            }
+            HorizontalLayout {
+                alignment: end;
+                Button {
+                    text: @tr("Add Linux Overview Page");
+                    enabled: !App.saving-setup && App.setup-review == "";
+                    clicked => { App.add-linux-meter-page(root.device.identity, root.device.prefix); }
+                }
+            }
+        }
+
         if App.other-view == DeviceView.details && App.service-connected
             && ((root.device.quadro && root.showing) || (root.device.d5next && App.d5-readings.ready)
                 || (root.device.aquastream && App.aquastream-readings.ready)
+                || (root.device.flow-meter && App.flow-meter-readings.ready)
                 || (root.device.poweradjust && App.poweradjust-readings.ready)
                 || (root.device.leakshield && App.leak-readings.ready)): Panel {
             title: @tr("Overview Pages");
@@ -1395,6 +1420,7 @@ export component OtherDevicePage inherits Rectangle {
                 Label {
                     horizontal-stretch: 1;
                     text: root.device.d5next ? @tr("Add a page with this D5 NEXT’s pump, fan, coolant temperature and flow.")
+                        : root.device.flow-meter ? @tr("Add a page with this meter’s flow, temperatures and firmware version.")
                         : root.device.poweradjust ? @tr("Add a page with this controller’s fan speed, temperatures, flow and firmware version.")
                         : root.device.xt ? @tr("Add a page with this pump’s speeds, temperatures and firmware version.")
                         : root.device.aquastream ? @tr("Add a page with this pump’s speeds, temperatures, flow and pressure.")

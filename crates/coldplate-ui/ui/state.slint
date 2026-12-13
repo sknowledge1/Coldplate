@@ -527,6 +527,15 @@ export struct PumpChannel {
     current: string,
 }
 
+export struct FlowMeterReadings {
+    ready: bool,
+    flow: string,
+    external: string,
+    internal: string,
+    firmware: string,
+    location: string,
+}
+
 export struct PoweradjustReadings {
     ready: bool,
     controller: string,
@@ -656,6 +665,7 @@ export struct OtherDevice {
     structure: string,
     d5next: bool,
     aquastream: bool,
+    flow-meter: bool,
     poweradjust: bool,
     xt: bool,
     leakshield: bool,
@@ -814,6 +824,7 @@ export global App {
     in property <int> setup-session;
     callback read-setup();
     callback add-device-page(string, string);
+    callback add-linux-meter-page(string, string);
     callback edit-setup(fan: int, field: string, value: int);
     callback calibrate-setup(input: int, value: int);
     callback save-setup-file();
@@ -856,6 +867,8 @@ export global App {
     callback save-d5-light();
     in property <D5Readings> d5-readings;
     in property <AquastreamReadings> aquastream-readings;
+    in property <FlowMeterReadings> flow-meter-readings;
+    in property <bool> can-add-linux-meter;
     in property <PoweradjustReadings> poweradjust-readings;
     in property <LeakReadings> leak-readings;
     in property <bool> can-feed-leak;

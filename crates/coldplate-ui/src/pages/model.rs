@@ -1000,6 +1000,41 @@ pub fn starter_pump(prefix: &str, second_chart: &str, keys: &[&str]) -> Vec<Elem
     elements
 }
 
+pub fn starter_flow_meter(prefix: &str, linux: bool) -> Vec<Element> {
+    let [flow, external, internal] = if linux {
+        ["flow1", "temp1", "temp2"]
+    } else {
+        ["flow", "external", "internal"]
+    };
+    let mut elements = vec![
+        Element {
+            w: 610.0,
+            ..history_tile(10.0, &format!("{prefix}{flow}"), SERIES[0])
+        },
+        Element {
+            y: 205.0,
+            w: 300.0,
+            ..history_tile(10.0, &format!("{prefix}{external}"), SERIES[5])
+        },
+        Element {
+            y: 205.0,
+            w: 300.0,
+            ..history_tile(320.0, &format!("{prefix}{internal}"), SERIES[1])
+        },
+    ];
+    if !linux {
+        elements.push(Element::new(
+            (10.0, 400.0, 610.0, 85.0),
+            &format!("{prefix}firmware"),
+            Look::Value(ValueLook {
+                size: 24.0,
+                ..ValueLook::default()
+            }),
+        ));
+    }
+    elements
+}
+
 pub fn starter_poweradjust3(prefix: &str) -> Vec<Element> {
     let mut elements = vec![
         history_tile(10.0, &format!("{prefix}external"), SERIES[5]),

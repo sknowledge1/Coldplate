@@ -323,6 +323,7 @@ pub fn measured_decimals(id: &str, unit: Unit) -> usize {
         || id.starts_with("aquastreamultimate/")
         || id.starts_with("aquastreamxt/")
         || id.starts_with("poweradjust3/")
+        || id.starts_with("highflow-usb/")
     {
         return match unit {
             Unit::Rpm | Unit::Number | Unit::Milliampere | Unit::Millibar => 0,

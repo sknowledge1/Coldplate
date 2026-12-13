@@ -24,7 +24,7 @@ what is not built yet: [the user guide](docs/user-guide.md#not-there-yet).
 | aquaero 4.00 | No | No |
 | aquastream ULTIMATE | In progress | No |
 | aquastream XT | In progress | No |
-| high flow USB and mps | No | No |
+| high flow USB and mps flow | In progress | No |
 | poweradjust 3 | In progress | No |
 | poweradjust 2 | No | No |
 | farbwerk | No | No |
@@ -56,6 +56,7 @@ count as part of their device.
 | aquaero fan presets | USB stand-ins for both generations checked presets 1 and 32, full read-back and undo. Shared slots, a changed report and missing fan confirmation blocked the write. No hardware test. |
 | aquaero controllers | Three [settings reports](docs/devices/aquaero-protocol.md#controllers-and-presets) held 12 curves with 16 points each. Only one curve had a source. It drove fans 5 to 7 on aquabus. With a stand-in, the window and CLI read all 16 points, identified those slots and matched fan 8 to PID 2. Both still need a live hardware check. |
 | Linux sensor pages | The demo showed LEAKSHIELD, D5 NEXT and high flow NEXT. Simulated Linux files covered nine USB product IDs, two interfaces on one device, missing values and four identical pumps. Two pumps had no serial number. |
+| high flow USB and mps flow | Two simulated meters returned [firmware 1012 status](docs/devices/highflow-usb-protocol.md) over USB. We checked replies of 50 and 118 bytes, missing readings, zero flow and Linux readings for a device named MPS. Explicit USB names, serial formats and reply lengths need physical checks. |
 | poweradjust 3 | Two simulated controllers answered USB status requests. We checked the [firmware 1010 layout](docs/devices/poweradjust3-protocol.md), replies of 49 and 50 bytes, stopped fans, missing readings and Linux flow units. Physical reply lengths, serial numbers and edition differences remain unverified. |
 | aquastream XT | Two simulated pumps answered status requests. We checked the [firmware 1017 layout](docs/devices/aquastream-xt-protocol.md), a stopped fan, missing readings, duplicate identities, reconnects and Linux fallback. A blocked read on one pump left the other running. USB serial formats and the three editions still need hardware tests. |
 | aquastream ULTIMATE | Two simulated pumps sent 104-byte reports. We checked all 13 fields, missing values, USB order changes, sleep, stale readings and Linux fallback. The [firmware 1011 sample](docs/devices/aquastream-protocol.md) came from another project. Serial numbers, timing, pressure and flow need a hardware check. |

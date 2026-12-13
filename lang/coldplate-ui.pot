@@ -488,6 +488,10 @@ msgid "Add Data to Chart"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
+msgid "Add Linux Overview Page"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
 msgid "Add Overview Page"
 msgstr ""
 
@@ -575,6 +579,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Add a page with this controller’s fan speed, temperatures, flow and firmware version."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Add a page with this meter’s flow, temperatures and firmware version."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -2466,6 +2474,11 @@ msgstr ""
 msgid "Coldplate looks for new versions only as an AppImage or a Flatpak. Update this installation the way it was installed."
 msgstr ""
 
+#: crates/coldplate-device/src/highflow_usb.rs
+#: crates/coldplate-ui/src/demo.rs
+msgid "Coldplate needs a USB name that identifies a high flow USB or mps flow meter. The product ID alone cannot identify the sensor."
+msgstr ""
+
 #: crates/coldplate-device/src/d5next.rs
 msgid "Coldplate needs a unique USB serial number to tell this D5 NEXT apart."
 msgstr ""
@@ -2779,7 +2792,7 @@ msgid "Confirmed by the LEAKSHIELD · {0} · sent {1} s ago"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
-msgid "Connect an OCTO first. For a QUADRO, choose Add Overview Page under System. For a D5 NEXT, aquastream, poweradjust 3 or LEAKSHIELD, look under Device Details."
+msgid "Connect an OCTO first. For a QUADRO, choose Add Overview Page under System. For other supported devices, look under Device Details."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -4074,15 +4087,18 @@ msgstr ""
 
 #: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/aquastream_xt.rs
+#: crates/coldplate-engine/src/highflow_usb.rs
 #: crates/coldplate-engine/src/poweradjust3.rs
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 #: crates/coldplate-ui/src/demo.rs
 #: crates/coldplate-ui/ui/aquastream.slint
+#: crates/coldplate-ui/ui/highflow-usb.slint
 #: crates/coldplate-ui/ui/poweradjust3.slint
 #: crates/coldplatectl/src/aquastream.rs
 #: crates/coldplatectl/src/aquastream_xt.rs
+#: crates/coldplatectl/src/highflow_usb.rs
 #: crates/coldplatectl/src/poweradjust3.rs
 msgid "External temperature"
 msgstr ""
@@ -4564,13 +4580,16 @@ msgstr ""
 #: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/aquastream_xt.rs
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-engine/src/highflow_usb.rs
 #: crates/coldplate-engine/src/poweradjust3.rs
 #: crates/coldplate-engine/src/readings.rs
 #: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/highflow-usb.slint
 #: crates/coldplate-ui/ui/poweradjust3.slint
 #: crates/coldplatectl/src/aquastream.rs
 #: crates/coldplatectl/src/aquastream_xt.rs
+#: crates/coldplatectl/src/highflow_usb.rs
 #: crates/coldplatectl/src/poweradjust3.rs
 msgid "Firmware version"
 msgstr ""
@@ -4616,6 +4635,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-engine/src/highflow_usb.rs
 #: crates/coldplate-engine/src/poweradjust3.rs
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-proto/src/d5next.rs
@@ -4626,9 +4646,11 @@ msgstr ""
 #: crates/coldplate-ui/src/demo.rs
 #: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/d5next.slint
+#: crates/coldplate-ui/ui/highflow-usb.slint
 #: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplate-ui/ui/poweradjust3.slint
 #: crates/coldplatectl/src/aquastream.rs
+#: crates/coldplatectl/src/highflow_usb.rs
 #: crates/coldplatectl/src/poweradjust3.rs
 msgid "Flow"
 msgstr ""
@@ -4655,6 +4677,16 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Flow in"
+msgstr ""
+
+#. printed by coldplatectl; {0} is a device node such as /dev/hidraw3
+#: crates/coldplatectl/src/highflow_usb.rs
+msgid "Flow meter on {0}"
+msgstr ""
+
+#. {0} is a short code identifying one high flow USB or mps flow meter.
+#: crates/coldplate-engine/src/readings.rs
+msgid "Flow meter {0}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -5352,6 +5384,10 @@ msgstr ""
 msgid "If so, a star on GitHub helps other Linux users find it. Coldplate asks only this once."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "If this is a flow meter, you can add a Linux overview in Device Details."
+msgstr ""
+
 #. {0} is a command for a terminal
 #: crates/coldplate-ui/src/choice.rs
 msgid ""
@@ -5597,6 +5633,13 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Intensity"
+msgstr ""
+
+#: crates/coldplate-engine/src/highflow_usb.rs
+#: crates/coldplate-ui/src/demo.rs
+#: crates/coldplate-ui/ui/highflow-usb.slint
+#: crates/coldplatectl/src/highflow_usb.rs
+msgid "Internal temperature"
 msgstr ""
 
 #. a kind of condition: it holds for a stretch of time, again and again
@@ -7462,6 +7505,14 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Only a fan is connected here. There is no pump or flow sensor on this output."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Only add this page if your MPS is a flow meter. Linux supplies the flow and two temperatures."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Only add this page if your device is a flow meter. Linux supplies the flow and two temperatures. The page follows the USB port, even if you replace the device."
 msgstr ""
 
 #. an answer to a request to forget an alarm
@@ -9655,6 +9706,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
 #: crates/coldplate-ui/ui/app.slint
 #: crates/coldplate-ui/ui/aquastream.slint
+#: crates/coldplate-ui/ui/highflow-usb.slint
 #: crates/coldplate-ui/ui/poweradjust3.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 #: crates/coldplate-ui/ui/sensors-page.slint
@@ -11158,6 +11210,14 @@ msgstr ""
 msgid "The Settings Folder Is Missing"
 msgstr ""
 
+#: crates/coldplate-device/src/highflow_usb.rs
+msgid "The USB interfaces disagree on the name of this flow meter."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "The USB name does not identify a flow meter. Check the readings from Linux against your device."
+msgstr ""
+
 #. {0} is the name of a block or the title of its kind, such as "Hysteresis"
 #: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "The Windows software has no block like {0}."
@@ -12052,6 +12112,10 @@ msgstr ""
 
 #: crates/coldplate-proto/src/aquastream_xt.rs
 msgid "The serial numbers in the aquastream XT status report and on USB differ."
+msgstr ""
+
+#: crates/coldplate-proto/src/highflow_usb.rs
+msgid "The serial numbers in the flow meter status report and on USB differ."
 msgstr ""
 
 #: crates/coldplate-proto/src/poweradjust3.rs
@@ -13296,8 +13360,14 @@ msgid "USB ID"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquastream.slint
+#: crates/coldplate-ui/ui/highflow-usb.slint
 #: crates/coldplate-ui/ui/poweradjust3.slint
 msgid "USB Readings"
+msgstr ""
+
+#: crates/coldplate-engine/src/server.rs
+#: crates/coldplate-ui/src/demo.rs
+msgid "USB device"
 msgstr ""
 
 #. {0} is a D5 NEXT reading such as pump speed.
@@ -13683,6 +13753,11 @@ msgstr ""
 #. coldplatectl d5next --serial NUMBER is a command.
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Use coldplatectl d5next --serial NUMBER with status for readings, get for settings or dump to save the reports and a backup."
+msgstr ""
+
+#. coldplatectl highflow-usb --serial NUMBER status is a command.
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Use coldplatectl highflow-usb --serial NUMBER status for a USB reading."
 msgstr ""
 
 #. coldplatectl poweradjust3 --serial NUMBER status is a command.
@@ -14185,6 +14260,10 @@ msgstr ""
 msgid "With them {0} can run at {1} %, below the {2} % that profile {3} keeps it at."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Without a USB serial number, Coldplate can only show readings from Linux."
+msgstr ""
+
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/profiles-page.slint
 msgid "Without a name the profile is called by its number."
@@ -14509,6 +14588,7 @@ msgid_plural "expected a settings report of {n} bytes, found {0}"
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/coldplate-proto/src/highflow_usb.rs
 #: crates/coldplate-proto/src/poweradjust3.rs
 msgid "expected a status report of {0} or {1} bytes, found {2}"
 msgstr ""
@@ -14524,6 +14604,7 @@ msgstr[1] ""
 #: crates/coldplate-proto/src/aquaero.rs
 #: crates/coldplate-proto/src/aquastream.rs
 #: crates/coldplate-proto/src/aquastream_xt.rs
+#: crates/coldplate-proto/src/highflow_usb.rs
 #: crates/coldplate-proto/src/leakshield.rs
 #: crates/coldplate-proto/src/octo/names.rs
 #: crates/coldplate-proto/src/octo/settings.rs
@@ -14730,6 +14811,7 @@ msgstr ""
 #. shown in place of a reading the LEAKSHIELD has not been given
 #: crates/coldplatectl/src/aquastream.rs
 #: crates/coldplatectl/src/aquastream_xt.rs
+#: crates/coldplatectl/src/highflow_usb.rs
 #: crates/coldplatectl/src/leakshield.rs
 #: crates/coldplatectl/src/poweradjust3.rs
 msgid "no value"

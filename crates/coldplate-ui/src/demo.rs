@@ -653,7 +653,7 @@ fn quadro_serial(index: u8) -> String {
     format!("00000-{:05}", index + 4)
 }
 
-const LINUX_DEVICES: [(u16, &str, &str); 7] = [
+const LINUX_DEVICES: [(u16, &str, &str); 9] = [
     (
         coldplate_proto::leakshield::USB_PRODUCT_ID,
         "00000-00002",
@@ -689,7 +689,26 @@ const LINUX_DEVICES: [(u16, &str, &str); 7] = [
         "00015",
         "hwmon/poweradjust3@demo",
     ),
+    (
+        coldplate_proto::highflow_usb::USB_PRODUCT_ID,
+        "00016",
+        "hwmon/highflow@usb-0C70:F003-sn4660b99c",
+    ),
+    (
+        coldplate_proto::highflow_usb::USB_PRODUCT_ID,
+        "",
+        "hwmon/highflow@usb-0C70:F003-port1-7",
+    ),
 ];
+
+fn demo_flow_meter() -> coldplate_proto::highflow_usb::Status {
+    coldplate_proto::highflow_usb::Status {
+        firmware: 1012,
+        external_centidegrees: Some(2490),
+        internal_centidegrees: Some(2865),
+        flow_decilitres_per_hour: Some(1245),
+    }
+}
 
 fn demo_poweradjust3() -> coldplate_proto::poweradjust3::Status {
     coldplate_proto::poweradjust3::Status {
@@ -1022,6 +1041,42 @@ fn linux_readings() -> impl Iterator<Item = (usize, &'static str, &'static str, 
             Unit::LitrePerHour,
             Some(12860),
         ),
+        (
+            7,
+            "flow1",
+            tr_later("Flow"),
+            Unit::LitrePerHour,
+            Some(12450),
+        ),
+        (
+            7,
+            "temp1",
+            tr_later("External temperature"),
+            Unit::Celsius,
+            Some(2490),
+        ),
+        (
+            7,
+            "temp2",
+            tr_later("Internal temperature"),
+            Unit::Celsius,
+            Some(2865),
+        ),
+        (8, "flow1", tr_later("Flow"), Unit::LitrePerHour, Some(3860)),
+        (
+            8,
+            "temp1",
+            tr_later("External temperature"),
+            Unit::Celsius,
+            None,
+        ),
+        (
+            8,
+            "temp2",
+            tr_later("Internal temperature"),
+            Unit::Celsius,
+            Some(2770),
+        ),
     ]
     .into_iter()
 }
@@ -1064,7 +1119,13 @@ fn host_sensors(
                     unit,
                     folder: vec![
                         tr("Mainboard"),
-                        coldplate_proto::devices::shown_name(product, ""),
+                        match coldplate_engine::host::chip_code(chip) {
+                            Some((_, code)) => format!(
+                                "{} {code}",
+                                coldplate_proto::devices::shown_name(product, "")
+                            ),
+                            None => coldplate_proto::devices::shown_name(product, ""),
+                        },
                     ],
                 }
             }),
@@ -1099,6 +1160,12 @@ fn host_sensors(
             .into_iter()
             .flatten(),
     )
+    .chain(
+        boards
+            .then(|| coldplate_engine::highflow_usb::sensors(LINUX_DEVICES[7].1))
+            .into_iter()
+            .flatten(),
+    )
     .chain(host_sensor_infos(clock))
     .collect()
 }
@@ -1121,9 +1188,22 @@ fn other_devices(aquaero: &State, quadros: u8, monitor: coldplate_ipc::Monitor) 
         quadro_target: None,
         leak_feed: None,
         product,
-        name: coldplate_proto::devices::shown_name(product, ""),
-        kind: coldplate_proto::devices::lookup(product)
-            .map_or_else(String::new, |known| tr(known.kind)),
+        name: if product == coldplate_proto::highflow_usb::USB_PRODUCT_ID {
+            if serial.is_empty() {
+                "MPS"
+            } else {
+                "high flow USB"
+            }
+            .to_owned()
+        } else {
+            coldplate_proto::devices::shown_name(product, "")
+        },
+        kind: if product == coldplate_proto::highflow_usb::USB_PRODUCT_ID && serial.is_empty() {
+            tr("USB device")
+        } else {
+            coldplate_proto::devices::lookup(product)
+                .map_or_else(String::new, |known| tr(known.kind))
+        },
         serial: serial.into(),
         supported: false,
         kernel_driver: true,
@@ -1133,8 +1213,18 @@ fn other_devices(aquaero: &State, quadros: u8, monitor: coldplate_ipc::Monitor) 
     };
     let linux = |(product, serial, chip): (u16, &str, &str)| SeenDevice {
         hwmon: Some(coldplate_ipc::LinuxSensors {
-            port: String::new(),
-            usb_problem: String::new(),
+            port: if serial.is_empty() {
+                "1-7".into()
+            } else {
+                String::new()
+            },
+            usb_problem: if serial.is_empty() {
+                tr(
+                    "Coldplate needs a USB name that identifies a high flow USB or mps flow meter. The product ID alone cannot identify the sensor.",
+                )
+            } else {
+                String::new()
+            },
             chip: if monitor.boards {
                 chip.into()
             } else {
@@ -2191,6 +2281,9 @@ impl Device {
             )));
             host.extend(coldplate_engine::poweradjust3::values(Some(
                 &demo_poweradjust3(),
+            )));
+            host.extend(coldplate_engine::highflow_usb::values(Some(
+                &demo_flow_meter(),
             )));
         }
         host.extend(clock);
