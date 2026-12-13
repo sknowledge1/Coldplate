@@ -19,6 +19,9 @@ component FeedPanel inherits Panel {
             text: !root.editing ? @tr("The service sends readings every 10 seconds, even with the window closed.")
                 : @tr("The LEAKSHIELD uses these readings to judge pressure. Sending them leaves pump speed unchanged.");
         }
+        if root.editing && (App.leak-pumps.length > 1 || App.leak-flows.length > 1): Note {
+            text: @tr("USB and Linux readings are separate. If the chosen reading disappears, sending stops.");
+        }
         if App.leak-pumps.length == 1 && App.leak-flows.length == 1: Note {
             text: @tr("No source found. Check the pump or flow sensor in Sensors. For an OCTO pump, mark its output as a pump.");
             color: Theme.warning;
@@ -45,6 +48,9 @@ component FeedPanel inherits Panel {
                 font-weight: 600;
                 horizontal-alignment: right;
             }
+        }
+        if root.feed.aquastream-flow: Note {
+            text: @tr("Coldplate cannot tell whether the flow is measured or calculated.");
         }
         if root.feed.sent != "": Note {
             text: root.feed.sent;

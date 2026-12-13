@@ -10,6 +10,8 @@ pub const INTERVAL: u64 = 10;
 pub struct Input {
     pub id: String,
     pub serial: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub model: String,
     pub pump: bool,
 }
 
@@ -32,6 +34,13 @@ pub struct Sources {
 }
 
 impl Sources {
+    pub fn aquastream_flow(&self) -> bool {
+        self.flow.as_deref().is_some_and(|id| {
+            id.starts_with("host/aquastreamultimate/")
+                || id.starts_with("host/hwmon/aquastreamultimate@")
+        })
+    }
+
     pub fn values(
         &self,
         inputs: &[Input],

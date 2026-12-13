@@ -6,6 +6,7 @@ use coldplate_device::hidraw::{self, Found, Hidraw};
 use coldplate_ipc::i18n::trf;
 
 pub(crate) const STALE: Duration = Duration::from_secs(10);
+const FEED_AGE: Duration = Duration::from_secs(3);
 
 pub(crate) trait Report: Sized {
     type Feeder: Default;
@@ -33,6 +34,7 @@ pub(crate) struct Reader<R: Report> {
     pub status: Option<R>,
     pub last: Instant,
     pub fresh: bool,
+    feed_gap: bool,
     problem: String,
     listed: bool,
     pub feeder: R::Feeder,
@@ -54,6 +56,7 @@ impl<R: Report> Reader<R> {
             problem: trf("Waiting for the first status report from {0}.", &[&R::NAME]),
             listed: false,
             fresh: false,
+            feed_gap: true,
             feeder: R::Feeder::default(),
         }
     }
@@ -78,6 +81,7 @@ impl<R: Report> Reader<R> {
             .is_some_and(|s| s.firmware() != status.firmware())
         {
             self.feeder = R::Feeder::default();
+            self.feed_gap = true;
         }
         self.status = Some(status);
         self.last = now;
@@ -89,6 +93,9 @@ impl<R: Report> Reader<R> {
     fn read(&mut self, now: Instant) -> Result<(), String> {
         if self.input.is_none() {
             return Ok(());
+        }
+        if self.status.is_some() && now.saturating_duration_since(self.last) > FEED_AGE {
+            self.feed_gap = true;
         }
         R::Input::read(self, now)?;
         if now.saturating_duration_since(self.last) > STALE {
@@ -177,6 +184,23 @@ impl<R: Report> Watch<R> {
         true
     }
 
+    pub fn fresh_for_feed(&self, product: u16, serial: &str) -> bool {
+        product == R::PRODUCT
+            && self.readers.get(serial).is_some_and(|r| {
+                !r.feed_gap
+                    && r.last.elapsed() <= FEED_AGE
+                    && r.status
+                        .as_ref()
+                        .is_some_and(|s| s.firmware() >= coldplate_proto::versions::FIRST_RUNNING)
+            })
+    }
+
+    pub fn feed_sampled(&mut self) {
+        for reader in self.readers.values_mut() {
+            reader.feed_gap = false;
+        }
+    }
+
     pub fn problem(&self, serial: &str) -> String {
         self.readers
             .get(serial)
@@ -201,6 +225,7 @@ impl<R: Report> Watch<R> {
             let firmware = reader.status.as_ref().map(Report::firmware);
             if let Err(message) = reader.read(now) {
                 reader.status = None;
+                reader.feed_gap = true;
                 reader.problem = message;
             }
             changed |= previous != reader.problem

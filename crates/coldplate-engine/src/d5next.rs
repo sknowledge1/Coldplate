@@ -185,15 +185,6 @@ impl Watch {
         self.listed.iter().flat_map(|serial| sensors(serial))
     }
 
-    pub fn fresh(&self, serial: &str) -> bool {
-        self.readers.get(serial).is_some_and(|r| {
-            r.last.elapsed() <= Duration::from_secs(3)
-                && r.status
-                    .as_ref()
-                    .is_some_and(|s| s.firmware >= coldplate_proto::versions::FIRST_RUNNING)
-        })
-    }
-
     pub fn sample(&mut self, host: &mut Vec<Option<i64>>, speeds: &mut Vec<SpeedInput>) {
         for serial in &self.listed {
             let Some(reader) = self.readers.get_mut(serial) else {

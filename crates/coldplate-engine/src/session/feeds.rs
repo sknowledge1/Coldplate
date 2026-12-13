@@ -3,6 +3,9 @@ use coldplate_ipc::i18n::tr;
 use coldplate_ipc::leakshield::{Input, Sources, Values};
 use coldplate_ipc::quadro::{Feed, Feeds, Target};
 use coldplate_proto::quadro::{SoftwareSensor, SoftwareValues, Temperature};
+use coldplate_proto::{aquastream, aquastream_xt, d5next, devices, highflow, highflow_usb, quadro};
+
+use crate::readings::Source;
 
 use super::{Outcome, Session};
 
@@ -112,11 +115,7 @@ impl Session {
         self.monitor().boards && !self.config.service.safe_mode && !self.asleep && !self.standing_by
     }
 
-    pub(crate) fn leak_inputs(
-        &self,
-        fresh_quadro: impl Fn(&str) -> bool,
-        fresh_d5: impl Fn(&str) -> bool,
-    ) -> Vec<Input> {
+    pub(crate) fn leak_inputs(&self, fresh: impl Fn(u16, &str) -> bool) -> Vec<Input> {
         let mut inputs = Vec::new();
         if let (Some(device), Some(status)) = (&self.device, &self.reading.0)
             && status.serial_text() == device.info.serial
@@ -126,6 +125,7 @@ impl Session {
             let serial = &device.info.serial;
             inputs.push(Input {
                 id: "octo/flow".into(),
+                model: "OCTO".into(),
                 serial: serial.clone(),
                 pump: false,
             });
@@ -134,6 +134,7 @@ impl Session {
                     if marked {
                         inputs.push(Input {
                             id: format!("octo/fan{number}/speed"),
+                            model: "OCTO".into(),
                             serial: serial.clone(),
                             pump: true,
                         });
@@ -145,27 +146,51 @@ impl Session {
             if device.serial.is_empty() {
                 continue;
             }
-            if device.product == coldplate_proto::quadro::USB_PRODUCT_ID
-                && self.monitor().quadro
-                && fresh_quadro(&device.serial)
-            {
-                let source = crate::readings::Source::quadro(&device.serial);
-                inputs.push(Input {
-                    id: format!("host/{}flow1", source.prefix),
-                    serial: device.serial.clone(),
-                    pump: false,
-                });
+            let product = device.product;
+            let serial = &device.serial;
+            let model = if product == highflow_usb::USB_PRODUCT_ID {
+                match highflow_usb::flow_meter_name(&device.name) {
+                    Some(meter) => meter,
+                    None if highflow_usb::is_generic_mps(&device.name) => "MPS",
+                    None => continue,
+                }
+            } else if let Some(known) = devices::lookup(product) {
+                known.name
+            } else {
                 continue;
-            }
-            if device.product == coldplate_proto::d5next::USB_PRODUCT_ID && fresh_d5(&device.serial)
-            {
-                let source = crate::readings::Source::d5next(&device.serial);
-                for (key, pump) in [("pump/speed", true), ("flow", false)] {
-                    inputs.push(Input {
-                        id: format!("host/{}{key}", source.prefix),
-                        serial: device.serial.clone(),
-                        pump,
-                    });
+            };
+            let mut add = |id, pump| {
+                inputs.push(Input {
+                    id,
+                    model: model.into(),
+                    serial: serial.clone(),
+                    pump,
+                })
+            };
+            if fresh(product, serial) {
+                let mut usb = |source: &Source, key: &str, pump| {
+                    add(format!("host/{}{key}", source.prefix), pump);
+                };
+                match product {
+                    quadro::USB_PRODUCT_ID if self.monitor().quadro => {
+                        usb(&Source::quadro(serial), "flow1", false);
+                    }
+                    d5next::USB_PRODUCT_ID | aquastream::USB_PRODUCT_ID => {
+                        let source = if product == d5next::USB_PRODUCT_ID {
+                            Source::d5next(serial)
+                        } else {
+                            Source::aquastream(serial)
+                        };
+                        usb(&source, "pump/speed", true);
+                        usb(&source, "flow", false);
+                    }
+                    aquastream_xt::USB_PRODUCT_ID => {
+                        usb(&Source::aquastream_xt(serial), "pump/speed", true);
+                    }
+                    highflow_usb::USB_PRODUCT_ID if model != "MPS" => {
+                        usb(&Source::highflow_usb(serial), "flow", false);
+                    }
+                    _ => {}
                 }
             }
             let Some(chip) = device
@@ -176,10 +201,10 @@ impl Session {
             else {
                 continue;
             };
-            let pump = match device.product {
-                coldplate_proto::d5next::USB_PRODUCT_ID | 0xf0b6 => "fan1",
-                0xf00b => "fan2",
-                coldplate_proto::highflow::USB_PRODUCT_ID | 0xf003 => "",
+            let pump = match product {
+                d5next::USB_PRODUCT_ID | aquastream_xt::USB_PRODUCT_ID => "fan1",
+                aquastream::USB_PRODUCT_ID => "fan2",
+                highflow::USB_PRODUCT_ID | highflow_usb::USB_PRODUCT_ID => "",
                 _ => continue,
             };
             for sensor in &self.hardware {
@@ -190,12 +215,11 @@ impl Session {
                     continue;
                 }
                 let speed = sensor.unit == Unit::Rpm && slot == pump;
-                if speed || (sensor.unit == Unit::LitrePerHour && slot.starts_with("flow")) {
-                    inputs.push(Input {
-                        id: format!("host/{}", sensor.id),
-                        serial: device.serial.clone(),
-                        pump: speed,
-                    });
+                let flow = product != aquastream_xt::USB_PRODUCT_ID
+                    && sensor.unit == Unit::LitrePerHour
+                    && slot.starts_with("flow");
+                if speed || flow {
+                    add(format!("host/{}", sensor.id), speed);
                 }
             }
         }
