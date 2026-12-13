@@ -96,7 +96,10 @@ impl Report {
 }
 
 fn models() -> BTreeSet<&'static str> {
-    let model = |product| devices::lookup(product).map_or("other", |known| known.name);
+    let model = |product| match product {
+        devices::AQUADUCT_II_III | devices::AQUADUCT_IV_V | devices::TUBEMETER => "other",
+        _ => devices::lookup(product).map_or("other", |known| known.name),
+    };
     let mut names: BTreeSet<_> = usbfs::usb_devices(USB_VENDOR_ID)
         .map(|seen| seen.iter().map(|device| model(device.product_id)).collect())
         .unwrap_or_default();

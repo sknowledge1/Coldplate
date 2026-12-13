@@ -80,6 +80,9 @@ tried on.
 |---|---|---|
 | VISION (`f00c`) | input report `0x01`; five temperatures from `0x34`, 0.01 °C; byte order unclear | visioncli (no licence, facts only) |
 | aquaero 4 (`f0b0`) | one interface; 552-byte status on interrupt endpoint `0x81`; 376-byte output report, byte 0 selects RAM (103) or a profile (107) | aerotools (GPL-3.0), descriptors from a real device |
+| aquaduct mark II and III (`f0b8`), IV and V (`f002`) | Keep any specific model name from USB. The original 360 XT can present an aquaero 4 controller. | [Family IDs](https://forums.aida64.com/topic/2458-new-lcd-device-support-aquaero/) and [360 XT listing](https://forum.aquacomputer.de/berwachung-und-steuerung/p1262127-aquaduct-360xt-unter-ubuntu-linux/) |
+| tubemeter (`f0b1`) | HID, product name `tubemeter 1.10` | [USB listing](https://forums.aida64.com/topic/3984-problem-with-lcd-smartie-aidadll-not-working-anymore-crystalfontz-cfa634/) |
+| multiswitch | Match an explicit name only on an otherwise unknown product ID. The demo uses a made-up ID. | [Manufacturer support, post 4](https://forum.aquacomputer.de/berwachung-und-steuerung/p1253438-multiswitch-macht-nix/) |
 | LEAKSHIELD (`f014`) | `docs/devices/leakshield-protocol.md` | |
 
 ## Safety

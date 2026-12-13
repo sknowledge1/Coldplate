@@ -1349,7 +1349,9 @@ export component OtherDevicePage inherits Rectangle {
                 text: @tr("Restore the coolant offset under Sensors, the fan controller under Fan and the lighting under RGBpx. Pump control and alarms stay as read.");
             }
             if !root.device.quadro && !root.device.highflow && !root.device.farbwerk && !(root.device.d5next && App.service-connected) && !(root.device.leakshield && App.service-connected && App.leak-readings.ready): Label {
-                text: root.readable ? @tr("This page is read-only.") : @tr("Coldplate recognises this device. Its pages are still to be built.");
+                text: root.readable ? @tr("This page is read-only.")
+                    : root.device.usb-family != "" ? @tr("Coldplate shows the USB details only. It sends no commands to this device.")
+                    : @tr("Coldplate recognises this device. Its pages are still to be built.");
             }
 
             Fact {
@@ -1368,9 +1370,18 @@ export component OtherDevicePage inherits Rectangle {
                 text: root.device.reading;
             }
 
+            if root.device.usb-family != "": Fact {
+                name: @tr("Device family");
+                value: root.device.usb-family;
+            }
+
             Fact {
                 name: @tr("USB ID");
                 value: root.device.usb-id;
+            }
+            if root.device.usb-port != "": Fact {
+                name: @tr("USB port");
+                value: root.device.usb-port;
             }
 
             Fact {
@@ -1386,7 +1397,8 @@ export component OtherDevicePage inherits Rectangle {
 
             if root.device.unreachable && !root.readable: Label {
                 color: Theme.text-dim;
-                text: @tr("No Linux driver has taken this device. To check why, run {} locally. Keep the output private.", App.probe-command);
+                text: root.device.usb-family != "" ? @tr("Linux has no hidraw device file for this device.")
+                    : @tr("No Linux driver has taken this device. To check why, run {} locally. Keep the output private.", App.probe-command);
             }
 
             if root.device.note != "": Label {

@@ -24,6 +24,9 @@ pages="${PAGES:-$(awk '
 
 if [[ "$pages" == *other-device* ]]; then
     pages+=" aquaero"
+    if [[ "$help" == *"13 aquaero 4"* ]]; then
+        pages+=" aquaero4 aquaduct-iii aquaduct-iv tubemeter multiswitch"
+    fi
     if [[ "$help" == *"12 farbwerk"* ]]; then
         pages+=" farbwerk-usb-sensors farbwerk-usb-details farbwerk-usb-overview"
     fi
@@ -71,6 +74,11 @@ for page in $pages; do
     case "$page" in
         service) args+=(--size 1500x3900 --zoom 90) ;;
         names) args+=(--other 3 --demo-quadros 2) ;;
+        aquaero4) args=(--page other-device --other 13 --size 1350x880) ;;
+        aquaduct-iii) args=(--page other-device --other 14 --size 1350x880) ;;
+        aquaduct-iv) args=(--page other-device --other 15 --size 1350x880) ;;
+        tubemeter) args=(--page other-device --other 16 --size 1350x880) ;;
+        multiswitch) args=(--page other-device --other 17 --size 1350x880) ;;
         aquaero) args=(--page other-device --other 2 --size 1350x1130) ;;
         controllers) page=aquaero-controllers; args=(--page controllers --other 2 --size 1350x1230) ;;
         targets) page=aquaero-targets; args=(--page targets --other 2 --size 1350x1160) ;;

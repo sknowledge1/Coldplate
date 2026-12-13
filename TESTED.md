@@ -35,7 +35,7 @@ what is not built yet: [the user guide](docs/user-guide.md#not-there-yet).
 | D5 pump with USB and aquabus | No | No |
 | aqualis fill level sensor | No | No |
 | tubemeter | No | No |
-| aquaduct mark III, IV, V and eco | No | No |
+| aquaduct mark II, III, IV, V and eco | No | No |
 | multiswitch | No | No |
 
 Tests ran on an OCTO with firmware 1021, a QUADRO with 1034, and two
@@ -49,6 +49,7 @@ count as part of their device.
 | [Device collector](collect_devices/README.md) | The Linux AppImage and Windows EXE under Wine produced matching demo readings. Both windows and terminal commands used simulated devices. Native Windows and live USB access still need checks. |
 | OCTO output 8 | A spare fan ran at several presets and on a curve fed by software sensor 16. We checked boost, speed, current and the no-speed flag. The original settings and names were restored byte for byte. |
 | OCTO window | On a simulated OCTO the window changed and restored a name, fan power, a temperature offset, flow correction, brightness and a profile. A refused write left the previous value in place. A bad checksum on read-back left the new value unsaved. |
+| USB identification | Simulated aquaero 4, aquaduct, tubemeter and multiswitch devices checked the names in the window and probe. Two units with the same serial stayed separate by USB port. No hardware test. |
 | aquaero outputs | USB stand-ins for both generations covered the four local outputs, shared presets, sensor sources and an unknown mode. We checked malformed reports, duplicate serial numbers, a disconnect during a read and a firmware change. No device writes. |
 | aquaero fan mode | USB stand-ins for both generations checked one changed byte, no save command, full read-back and undo after restart. A changed report or connection, missing confirmation or failed backup blocked the write. No hardware test. |
 | aquaero curve points | USB stand-ins for both generations checked temperature and output edits, duplicate curves and exact undo. We checked spacing, Start and recovery after switching between the two edits. Shared assignments or a missing input blocked the write. Firmware limits, fan response and persistence still need hardware tests. |

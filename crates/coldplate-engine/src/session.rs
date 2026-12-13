@@ -5133,6 +5133,7 @@ mod tests {
         let mut f = fixture();
         let serial = "00000-00010";
         f.session.seen.push(SeenDevice {
+            usb_port: String::new(),
             product: USB_PRODUCT_ID,
             serial: serial.into(),
             name: "D5 NEXT".into(),

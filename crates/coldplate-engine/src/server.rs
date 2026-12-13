@@ -719,6 +719,47 @@ pub fn host_sensor_infos(host: &[HostSensor]) -> Vec<HostSensorInfo> {
         .collect()
 }
 
+fn legacy_devices(nodes: &[hidraw::Found], host: &[HostSensor]) -> Vec<SeenDevice> {
+    let mut listed = Vec::new();
+    for device in usbfs::usb_devices(USB_VENDOR_ID).unwrap_or_default() {
+        if let Some(mut seen) = SeenDevice::legacy(device.product_id, &device.product, &device.port)
+        {
+            seen.unreachable = true;
+            listed.push(seen);
+        }
+    }
+    for node in nodes {
+        let port = node.usb_device();
+        let hid = SeenDevice::legacy(node.product_id, &node.name, port);
+        if let Some(seen) = listed
+            .iter_mut()
+            .find(|d| d.product == node.product_id && d.usb_port == port)
+        {
+            if let Some(hid) = hid
+                && devices::legacy(node.product_id, &seen.name).is_some_and(|d| seen.name == d.name)
+            {
+                seen.name = hid.name;
+            }
+        } else if let Some(hid) = hid {
+            listed.push(hid);
+        }
+    }
+    for seen in &mut listed {
+        let mut interfaces = nodes
+            .iter()
+            .filter(|node| node.product_id == seen.product && node.usb_device() == seen.usb_port);
+        if let Some(node) = interfaces
+            .clone()
+            .max_by_key(|node| !node.serial.is_empty())
+        {
+            seen.serial.clone_from(&node.serial);
+            seen.unreachable = !interfaces.any(|node| node.node.is_some());
+            (seen.kernel_driver, seen.hwmon) = linux_sensors(node, nodes, host);
+        }
+    }
+    listed
+}
+
 fn linux_sensors(
     found: &hidraw::Found,
     nodes: &[hidraw::Found],
@@ -1654,8 +1695,14 @@ impl Service {
             self.list_aquaero();
         }
         self.aquaero_shown = self.aquaero.key(monitor.aquaero);
-        let devices = devices
+        let legacy = legacy_devices(&nodes, &self.host);
+        let mut devices: Vec<_> = devices
             .into_iter()
+            .filter(|found| {
+                !legacy
+                    .iter()
+                    .any(|d| d.product == found.product_id && d.usb_port == found.usb_device())
+            })
             .map(|found| {
                 let known = devices::lookup(found.product_id);
                 let name_problem =
@@ -1722,6 +1769,7 @@ impl Service {
                         String::new()
                     },
                     product: found.product_id,
+                    usb_port: String::new(),
                     name: if name_problem.is_some()
                         && coldplate_device::highflow_usb::conflicting_names(&found, &nodes)
                     {
@@ -1743,6 +1791,7 @@ impl Service {
                 }
             })
             .collect();
+        devices.extend(legacy);
         let events = self.session.set_seen(devices);
         self.hub.broadcast(&events);
     }
