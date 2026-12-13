@@ -646,6 +646,7 @@ fn writes(command: &Command) -> bool {
                     | aquaero::Command::Preset { apply: Some(_), .. }
                     | aquaero::Command::SharedPreset { apply: Some(_), .. }
                     | aquaero::Command::Target { apply: Some(_), .. }
+                    | aquaero::Command::SharedTarget { apply: Some(_), .. }
                     | aquaero::Command::Point { apply: Some(_), .. }
                     | aquaero::Command::PointTemperature { apply: Some(_), .. }
             )
@@ -762,6 +763,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
             aquaero::Command::Preset { .. }
             | aquaero::Command::SharedPreset { .. }
             | aquaero::Command::Target { .. }
+            | aquaero::Command::SharedTarget { .. }
             | aquaero::Command::Point { .. }
             | aquaero::Command::PointTemperature { .. } => return None,
             aquaero::Command::Get | aquaero::Command::Controllers | aquaero::Command::Dump => {

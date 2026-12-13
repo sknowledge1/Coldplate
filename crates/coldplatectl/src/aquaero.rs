@@ -105,6 +105,27 @@ pub enum Command {
         #[arg(long, requires = "apply")]
         confirm_fan: bool,
     },
+    /// Review the target of a PID controller on one local temperature input
+    /// and two to four local fans. Requires the Coldplate service
+    SharedTarget {
+        /// USB serial number from Device Details
+        #[arg(long, value_name = "NUMBER")]
+        serial: String,
+        /// PID controller number from 1 to 8
+        #[arg(value_parser = clap::value_parser!(u16).range(1..=8))]
+        pid: u16,
+        /// Coldplate accepts 1 to 80 °C with up to two decimal places
+        /// (point or comma), or previous to undo the last change
+        #[arg(value_name = "CELSIUS|previous")]
+        value: String,
+        /// Apply the reviewed change without sending a save command
+        #[arg(long, value_name = "CODE", requires = "confirm_fans")]
+        apply: Option<String>,
+        /// Confirm this PID controls only the listed fans, no pump or other load,
+        /// and the target is safe for every fan
+        #[arg(long, requires = "apply")]
+        confirm_fans: bool,
+    },
     /// Review one curve point's power for one local temperature input
     /// and one local fan. Requires the Coldplate service
     Point {
@@ -208,6 +229,13 @@ pub fn run(command: Command) -> CommandResult {
             apply,
             confirm_fan,
         } => edits::target(&serial, pid, &value, apply.as_deref(), confirm_fan),
+        Command::SharedTarget {
+            serial,
+            pid,
+            value,
+            apply,
+            confirm_fans,
+        } => edits::shared_target(&serial, pid, &value, apply.as_deref(), confirm_fans),
         Command::Point {
             selection,
             value,
@@ -836,7 +864,7 @@ fn parse_changes(changes: &[String]) -> Result<Vec<(usize, OutputMode)>, Box<dyn
         {
             // i18n: {0} is a key such as preset3. Keep commands in backticks as written.
             return Err(trf(
-                "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset`, `aquaero target`, `aquaero point` or `aquaero point-temperature` to review a change for one local fan through the service. Power limits, calibration and offsets are read-only. Nothing was written",
+                "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset`, `aquaero target`, `aquaero point` or `aquaero point-temperature` to review a change for one local fan through the service. For several local fans, use `aquaero shared-preset` or `aquaero shared-target`. Power limits, calibration and offsets are read-only. Nothing was written",
                 &[&key],
             )
             .into());

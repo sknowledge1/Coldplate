@@ -3633,6 +3633,7 @@ impl Session {
             | Request::SetAquaeroMode { .. }
             | Request::SetAquaeroPreset { .. }
             | Request::SetAquaeroSharedPreset { .. }
+            | Request::SetAquaeroSharedTarget { .. }
             | Request::SetAquaeroTarget { .. }
             | Request::SetAquaeroPointTemperature { .. }
             | Request::SetAquaeroPoint { .. } => Outcome::failed(tr("No aquaero is available.")),

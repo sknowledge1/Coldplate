@@ -5,13 +5,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::aquaero::{
     Control, Mode, PointChange, PointEdit, PointField, PresetChange, PresetEdit,
-    SharedPresetChange, SharedPresetEdit, Snapshot, TargetChange, TargetEdit,
-    parse_point_temperature, parse_preset, parse_target, source_name,
+    SharedPresetChange, SharedPresetEdit, SharedTargetChange, SharedTargetEdit, Snapshot,
+    TargetChange, TargetEdit, parse_point_temperature, parse_preset, parse_target, source_name,
 };
 use coldplate_ipc::{
     AQUAERO_POINT_SINCE, AQUAERO_POINT_TEMPERATURE_SINCE, AQUAERO_PRESET_SINCE,
-    AQUAERO_SHARED_PRESET_SINCE, AQUAERO_TARGET_SINCE, AquaeroStatus, Event, HostSensorInfo,
-    Request, Sample, short_hash, values, write_message,
+    AQUAERO_SHARED_PRESET_SINCE, AQUAERO_SHARED_TARGET_SINCE, AQUAERO_TARGET_SINCE, AquaeroStatus,
+    Event, HostSensorInfo, Request, Sample, short_hash, values, write_message,
 };
 use coldplate_proto::aquaero::{
     FLAG_HOLD_MINIMUM_POWER, Model, SETTINGS_REPORT_LEN, SettingsError, USB_PRODUCT_ID,
@@ -60,6 +60,7 @@ enum Edit {
     Preset(PresetEdit),
     SharedPreset(SharedPresetEdit),
     Target(TargetEdit),
+    SharedTarget(SharedTargetEdit),
     Point(PointField, PointEdit),
 }
 
@@ -78,6 +79,11 @@ fn request(
             edit,
         },
         Some(Edit::Point(PointField::Output, edit)) => Request::SetAquaeroPoint {
+            serial: serial.clone(),
+            query,
+            edit,
+        },
+        Some(Edit::SharedTarget(edit)) => Request::SetAquaeroSharedTarget {
             serial: serial.clone(),
             query,
             edit,
@@ -166,6 +172,9 @@ impl<'a> Review<'a> {
             match service.next(until)? {
                 Event::Hello { protocol, .. } if protocol < since => {
                     return Err(match since {
+                        AQUAERO_SHARED_TARGET_SINCE => {
+                            tr("update the Coldplate service to change shared aquaero PID targets")
+                        }
                         AQUAERO_SHARED_PRESET_SINCE => {
                             tr("update the Coldplate service to change shared aquaero presets")
                         }
@@ -212,17 +221,21 @@ impl<'a> Review<'a> {
 
     fn input(&self, output: u8, source: u16) -> Result<String, SettingsError> {
         let fan = self.state.outputs[usize::from(output - 1)];
+        let hold = Self::hold(fan.flags);
+        let input = self.reading(source)?;
+        Ok(format!("{hold}\n{input}"))
+    }
+
+    fn reading(&self, source: u16) -> Result<String, SettingsError> {
         let reading = self
             .state
             .temperatures
             .and_then(|t| t[usize::from(source)])
             .ok_or(SettingsError::TargetMissing)?;
-        let input = trf(
+        Ok(trf(
             "{0} at review: {1}",
             &[&source_name(source), &degrees(reading)],
-        );
-        let hold = Self::hold(fan.flags);
-        Ok(format!("{hold}\n{input}"))
+        ))
     }
 
     fn hold(flags: u8) -> String {
@@ -319,7 +332,7 @@ fn done(numbers: impl std::fmt::Display, can_undo: bool, shared: bool) -> Comman
         &[&SETTINGS_REPORT_LEN],
     );
     let hint = if shared && can_undo {
-        // i18n: {0} is the shared preset number. Keep previous as written.
+        // i18n: {0} is the shared preset or PID number. Keep previous as written.
         trf(
             "Check every listed fan now. To review undo, repeat the command with {0} previous and no confirmation flags.",
             &[&numbers],
@@ -345,6 +358,14 @@ fn preset_action(preset: u16, old: u16, hundredths: u16, undo: bool) -> String {
     } else {
         trf("Preset {0}: {1} → {2}", values)
     }
+}
+
+fn fan_numbers(outputs: &[bool]) -> Vec<u8> {
+    outputs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &used)| used.then_some((i + 1) as u8))
+        .collect()
 }
 
 pub(super) fn shared_preset(
@@ -382,11 +403,7 @@ pub(super) fn shared_preset(
     let risk = tr(
         "Untested on hardware. Changing this preset affects all listed fans at once. They can stop even above 0 %. Confirm that only these fans use the preset, no pump or other load, and the new value is safe for every fan.",
     );
-    let fans: Vec<_> = outputs
-        .iter()
-        .enumerate()
-        .filter_map(|(i, &used)| used.then_some((i + 1) as u8))
-        .collect();
+    let fans = fan_numbers(&outputs);
     if !review.confirm(&fans, &action, &risk, &code, apply)? {
         return Ok(());
     }
@@ -466,6 +483,64 @@ pub(super) fn preset(
     done(preset, answer.previous_preset == Some(inverse), false)
 }
 
+fn target_action(pid: u16, old: i16, hundredths: i16, undo: bool) -> String {
+    let values: &[&dyn std::fmt::Display] = &[&pid, &degrees(old), &degrees(hundredths)];
+    if undo {
+        trf("Restore PID {0} target: {1} → {2}", values)
+    } else {
+        trf("PID {0} target: {1} → {2}", values)
+    }
+}
+
+pub(super) fn shared_target(
+    serial: &str,
+    pid: u16,
+    value: &str,
+    apply: Option<&str>,
+    confirm_fans: bool,
+) -> CommandResult {
+    let undo = value == "previous";
+    let wanted = (!undo).then(|| parse_target(value, false)).transpose()?;
+    let mut review = Review::read(serial, AQUAERO_SHARED_TARGET_SINCE)?;
+    let state = &review.state;
+    let outputs = state.shared_target_outputs(pid)?;
+    let hundredths = match wanted {
+        Some(value) => value,
+        None => state.previous_shared_target
+            .filter(|c| c.pid == pid && c.outputs == outputs)
+            .ok_or_else(|| tr("no previous target for this PID controller matches the current aquaero settings"))?
+            .hundredths,
+    };
+    let change = SharedTargetChange {
+        outputs,
+        pid,
+        hundredths,
+    };
+    state.check_shared_target_change(change)?;
+    let current = state.controllers.as_ref().ok_or(UNCONFIRMED)?.targets[usize::from(pid - 1)];
+    let input = review.reading(current.source)?;
+    let action = target_action(pid, current.target.ok_or(UNCONFIRMED)?, hundredths, undo);
+    let risk = tr(
+        "Untested on hardware. A higher target can slow or stop all listed fans. Confirm this PID controller drives only these fans, no pump or other load, and the target is safe for every fan.",
+    );
+    let code = review.code("aquaero shared-target", change, undo)?;
+    let fans = fan_numbers(&outputs);
+    if !review.confirm(&fans, &format!("{input}\n{action}"), &risk, &code, apply)? {
+        return Ok(());
+    }
+    let edit = SharedTargetEdit {
+        review: 1,
+        change,
+        fans_only: confirm_fans,
+    };
+    let inverse = review.state.apply_shared_target(edit)?;
+    let answer = review.write(Edit::SharedTarget(edit))?;
+    if let Err(missing) = answer.check_input(current.source) {
+        print(&format!("{missing}\n"))?;
+    }
+    done(pid, answer.previous_shared_target == Some(inverse), true)
+}
+
 pub(super) fn target(
     serial: &str,
     pid: u16,
@@ -501,12 +576,7 @@ pub(super) fn target(
         return Err(SettingsError::TargetAssignment.into());
     };
     let input = review.input(output, source)?;
-    let values: &[&dyn std::fmt::Display] = &[&pid, &degrees(old), &degrees(hundredths)];
-    let action = if undo {
-        trf("Restore PID {0} target: {1} → {2}", values)
-    } else {
-        trf("PID {0} target: {1} → {2}", values)
-    };
+    let action = target_action(pid, old, hundredths, undo);
     let risk = tr(
         "Untested on hardware. A higher target can slow or stop the fan. Confirm this PID controller drives only this fan, no pump or other load, and the target is safe.",
     );

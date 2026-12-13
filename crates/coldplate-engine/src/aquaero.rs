@@ -577,6 +577,11 @@ impl Watch {
                 query,
                 edit,
             } => (serial, *query, Some(edit.review)),
+            Request::SetAquaeroSharedTarget {
+                serial,
+                query,
+                edit,
+            } => (serial, *query, Some(edit.review)),
             Request::SetAquaeroTarget {
                 serial,
                 query,

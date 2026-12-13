@@ -320,6 +320,11 @@ pub enum FanChange {
         pid: u16,
         hundredths: i16,
     },
+    SharedTarget {
+        outputs: [bool; OUTPUT_COUNT],
+        pid: u16,
+        hundredths: i16,
+    },
     Point {
         index: usize,
         curve: u16,
@@ -396,7 +401,6 @@ fn change_fan(
     else {
         return Err(tr("Coldplate cannot write these aquaero settings."));
     };
-    let mut input = None;
     let after = match change {
         FanChange::Mode { index, mode } => {
             if !model.can_pwm(index) {
@@ -430,34 +434,41 @@ fn change_fan(
             index,
             pid,
             hundredths,
-        } => {
-            let after = before
-                .with_fan_target(model, index, pid, hundredths)
-                .map_err(|e| e.to_string())?;
-            input = Some(usize::from(controls.targets[usize::from(pid - 1)].source));
-            after
-        }
+        } => before
+            .with_fan_target(model, index, pid, hundredths)
+            .map_err(|e| e.to_string())?,
+        FanChange::SharedTarget {
+            outputs,
+            pid,
+            hundredths,
+        } => before
+            .with_shared_target(model, outputs, pid, hundredths)
+            .map_err(|e| e.to_string())?,
         FanChange::Point {
             index,
             curve,
             point,
             hundredths,
-        }
-        | FanChange::PointTemperature {
+        } => before
+            .with_fan_point(model, index, curve, point, hundredths)
+            .map_err(|e| e.to_string())?,
+        FanChange::PointTemperature {
             index,
             curve,
             point,
             hundredths,
-        } => {
-            let after = if matches!(change, FanChange::PointTemperature { .. }) {
-                before.with_fan_point_temperature(model, index, curve, point, hundredths)
-            } else {
-                before.with_fan_point(model, index, curve, point, hundredths)
-            }
-            .map_err(|e| e.to_string())?;
-            input = Some(usize::from(controls.curves[usize::from(curve - 1)].source));
-            after
+        } => before
+            .with_fan_point_temperature(model, index, curve, point, hundredths)
+            .map_err(|e| e.to_string())?,
+    };
+    let input = match change {
+        FanChange::Target { pid, .. } | FanChange::SharedTarget { pid, .. } => {
+            Some(usize::from(controls.targets[usize::from(pid - 1)].source))
         }
+        FanChange::Point { curve, .. } | FanChange::PointTemperature { curve, .. } => {
+            Some(usize::from(controls.curves[usize::from(curve - 1)].source))
+        }
+        FanChange::Mode { .. } | FanChange::Preset { .. } | FanChange::SharedPreset { .. } => None,
     };
     let mut preflight = || {
         check(None)?;
@@ -635,7 +646,7 @@ mod tests {
     }
 
     #[test]
-    fn the_pid_input_must_have_a_reading_before_and_after_backup() {
+    fn single_and_shared_pid_targets_require_a_live_input_through_the_write() {
         for hardware in [5600, 6000] {
             let (status, settings, mut port) = reviewed(hardware, 1);
             let mut raw = settings.as_report().to_vec();
@@ -654,6 +665,21 @@ mod tests {
                 hundredths: 3759,
             };
             check_input(status, &mut port, &before, &after, change);
+
+            raw[0x258..0x25A].copy_from_slice(&[0, 0x47]);
+            raw[0x24C..0x250].copy_from_slice(&[0, 0, 0x27, 0x10]);
+            let after = Settings::from_report(&raw).unwrap();
+            raw[0x60E..0x610].copy_from_slice(&3500i16.to_be_bytes());
+            let before = Settings::from_report(&raw).unwrap();
+            let shared = |hundredths| FanChange::SharedTarget {
+                outputs: [false, true, false, true],
+                pid: 8,
+                hundredths,
+            };
+            check_input(status, &mut port, &before, &after, shared(3759));
+            check_input(status, &mut port, &after, &before, shared(3500));
+            check_report(status, &mut port, &before, &after, shared(3759));
+            check_report(status, &mut port, &after, &before, shared(3500));
         }
     }
 
@@ -766,7 +792,7 @@ mod tests {
             preset: 3,
             hundredths: 6150,
         };
-        check_preset(status, &mut port, &before, &after, change);
+        check_report(status, &mut port, &before, &after, change);
 
         raw[0x258..0x25A].copy_from_slice(&0x005Eu16.to_be_bytes());
         raw[0x24C..0x250].copy_from_slice(&[0, 0, 0x27, 0x10]);
@@ -780,12 +806,12 @@ mod tests {
         };
         for hardware in [5600, 6000] {
             let status = readings(hardware).status;
-            check_preset(status, &mut port, &before, &after, shared(6150));
-            check_preset(status, &mut port, &after, &before, shared(4000));
+            check_report(status, &mut port, &before, &after, shared(6150));
+            check_report(status, &mut port, &after, &before, shared(4000));
         }
     }
 
-    fn check_preset(
+    fn check_report(
         status: Status,
         port: &mut StandIn,
         before: &Settings,
