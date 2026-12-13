@@ -1,119 +1,76 @@
 # Home Assistant's API
 
-The [integration](https://github.com/sknowledge1/Coldplate_HA) starts with read access only.
-
 ## Switching it on
 
-| Part | How |
+On **Remote**, enable **Answer Home Assistant in this network**.
+Choose **Copy the Pairing String** and paste it into the
+[integration](https://github.com/sknowledge1/Coldplate_HA) on your LAN.
+Web and API credentials and sessions are separate. The web page can
+stay off. Check `coldplatectl homeassistant status`.
+Turn off the main switch to stop the API and discovery.
+
+| Setting | Effect |
 |---|---|
-| The switch | "Answer Home Assistant in this network" in the Home Assistant group on the Remote page, or `coldplatectl homeassistant on`. Off by default |
-| Other private networks | "Answer Home Assistant in other private networks too"; see [Who is near](#who-is-near) |
-| Name | "Name in Home Assistant": at most 60 characters, no control characters. It travels in `info`; empty travels as no name |
-| The key | 16 random bytes, made when the switch first goes on. "New Key" or `coldplatectl homeassistant new-key` makes another; every API session ends with `bye` |
-| Instance | 12 hex digits, made with the first key, never changed. Home Assistant tells one service from another by it |
-| Device ID | `d-` and 8 hex digits, made per serial number while the switch is on and the device is connected |
-| The pairing string | `coldplate:1:<address>:<port>:<32 hex key>`, lowercase. "Copy the Pairing String", "Show", or `coldplatectl homeassistant pairing`. The address is this computer's own-network address, the default route's first |
-| Per computer | kept in `accounts.json` under `home-assistant`, by the computer's mark. Another computer that reads the same folder has its own entry, off until switched on there. Without a mark it cannot be switched on |
-| Not kept | when Home Assistant was last heard, and from where. The window shows both; the event log, exports and `accounts.json` never hold them |
-| The event log | one line each for on, off and a new key |
-| The listener | The page and the API share a port while either is on. See [Who is near](#who-is-near) |
-| Firewall | the page's line and "Open the Port" serve either switch. `coldplatectl homeassistant status` says the firewall was not checked |
-| Permissions | "Allow changes to selected profiles and inputs" and "Accept readings from Home Assistant". Both start off. Every holder of the pairing key gets the same permissions |
-| Safe mode | keeps readings available. It bars commands. Leaving it does not grant permissions |
-| Discovery | "Announce Coldplate on this network" starts off. Allow UDP 5353 only on the LAN. Pairing by address works without it |
-| Controls on older services | local protocol 7 or newer is needed. The window hides these controls on older services |
-| The demo | `coldplate --demo` serves the API for its made-up OCTO on port 3194, with the mark `00000000` |
-| An older service | its `hello` names a protocol below 3. The window hides the group, and `coldplatectl homeassistant` refuses |
-
-## Routes
-
-| Route | Signed | Answer |
-|---|---|---|
-| `GET /api` | no | `{"api":{"min":1,"max":1}}` |
-| `POST /api/1/begin` | no | `{"session":"<name>"}`. It keeps nothing |
-| `GET /api/1/info` | yes | [`info`](#info) |
-| `GET /api/1/events` | yes | server-sent events: `catalogue`, `state`, `alive`, `bye` |
-| `POST /api/1/command` | yes | [One command](#commands) from a current stream |
-| `POST /api/1/alive` | yes | takes `{"number":"<1 to 64 hex digits>"}`, answers `{"ok":true}`, and sends an `alive` frame with that number on the session's stream at once |
-
-| Rule | How |
-|---|---|
-| Answers | `application/json`, the stream `text/event-stream`. `Cache-Control: no-store`. No `Access-Control-*` header |
-| Versions | the path holds the major number. Within it there are only additions. Both sides ignore unknown fields. An unknown kind or unit is a plain sensor |
-| Unique IDs | `<instance>_<device id>_<value id>` for a device's values, `<instance>_<value id>` for the rest |
-| Vectors | a test in the service signs a request, an answer and a frame with a fixed key. The integration's tests copy them |
-
-## Refusals
-
-A peer that is not loopback, private or link-local gets the page's
-plain-text 403 before its request is read. Every other refusal is
-`{"ok":false,"code":"<code>"}`. The checks run in this order.
-
-| Order | Status | Code | When |
-|---|---|---|---|
-| 1 | 403 | `switched-off` | the Home Assistant switch is off, while the listener runs for the page |
-| 2 | 403 | `browser` | the request carries an `Origin` header |
-| 2 | 405 | `method` | `OPTIONS` |
-| 2 | 400 | `query` | the target holds `?`; the signature does not cover a query |
-| 3 | 403 | `not-near` | the peer is not near; see below |
-| 4 | 503 | `busy` | the peer holds 6 other connections whose first head named `/api…`; the connection is closed. Also when `begin` cannot draw a name |
-| 5 | 404 | `unknown` | any other path under `/api/` |
-| 5 | 405 | `method` | a method the route does not take |
-| 5 | 401 | `bad-key` | a malformed `Authorization` header, or a signature that does not verify. The second is answered after 300 ms |
-| 5 | 401 | `no-session` | an ended or unknown session, or a live one with another number |
-| 5 | 401 | `used-count` | a count already taken or older than the last 64. This one is signed |
-| 5 | 409 | `stream-open` | a second `events` in a session |
-| 5 | 409 | `stale` | `alive` without an open stream |
-| 5 | 400 | `bad-body` | `alive` whose body is not `{"number":"<1 to 64 hex digits>"}`. Signed |
-
-With both switches off nothing listens. A Coldplate without the API
-answers 404 or nothing.
+| Pairing | `coldplate:1:<address>:<port>:<32 hex key>` in lowercase. Choose a private, non-link-local address. Use `coldplatectl homeassistant pairing` privately. `new-key` ends sessions and requires pairing again. |
+| Access | Off by default. Local protocol 3 enables reading, 7 adds optional controls. Safe mode blocks commands without granting permissions on exit. |
+| Changes | Enable **Allow changes to selected profiles and inputs** and mark each allowed item. Removing access leaves input values in place. Reset them on Remote. |
+| Readings | Enable **Accept readings from Home Assistant**. Add a reading, then bind its source in Home Assistant. Check fallback power first. |
+| Identity | `accounts.json` stores a separate entry per computer mark. Without one the API stays off. Each entry keeps a stable 12-hex instance and assigns `d-` plus eight hex digits per device serial. |
+| Privacy | The window shows the last verified contact time and address. The event log records switch and key changes. Name is optional, at most 60 characters without control characters. |
+| Demo | `coldplate --demo` uses port 3194 and a simulated OCTO. |
 
 ## Who is near
 
-| Peer | Passes |
+| Scope | Rule |
 |---|---|
-| Loopback | always |
-| Private or link-local, in the network of an own interface of Ethernet type | yes: Ethernet, Wi-Fi, a bridge |
-| Private or link-local, elsewhere | only with "Answer Home Assistant in other private networks too" on |
-| Any other | never |
+| Listener | Shares the web port. Refresh IPv4 bindings every five seconds. Include loopback and private or link-local Ethernet addresses. Either the web page or wider network permission adds other private and link-local interfaces. |
+| API clients | Allow loopback and private or link-local peers on a local Ethernet-type subnet, including Wi-Fi and bridges. Check addresses and masks on connection. Require interface type 1, up, with ARP and without point-to-point. Without interface data only loopback qualifies by default. |
+| Other networks | **Answer Home Assistant in other private networks too** admits other private or link-local peers. Regular WireGuard, tun and PPP interfaces fail the Ethernet test. TAP or address rewriting can appear local. `100.64.0.0/10` never qualifies. |
+| Firewall | Open the port on the host for the LAN only, including for Flatpak. CLI status does not check the firewall. Close the port when both switches are off. |
 
-| Point | How |
+### Discovery
+
+**Announce Coldplate on this network** defaults off. Allow UDP 5353 on
+the LAN for discovery. The service advertises `_coldplate._tcp.local.`
+on the default route's private IPv4 network. TXT contains `id` (instance)
+and `api=1`. A public address suppresses discovery. The integration checks
+the signed instance before pairing.
+
+## Routes
+
+| Request | Response |
 |---|---|
-| Listening | One socket per address, checked every 5 s. Always 127.0.0.1, plus private and link-local IPv4 on Ethernet-type interfaces. The page or the switch for other private networks includes those addresses on other interfaces too |
-| Own interfaces | IPv4 addresses and netmasks from `getifaddrs`, read at each new API connection. `/sys/class/net/<if>/type` reads `1`, and the flags hold neither point-to-point nor no-ARP. WireGuard, tun and PPP do not count |
-| Nothing readable | only loopback passes |
-| The page | keeps its own rule: loopback, private and link-local |
-| Pairing addresses | the private, non-link-local addresses of those interfaces |
-| A public address | the group warns when an own interface holds an IPv4 address that is not private, link-local, loopback or in 100.64/10 |
+| `GET /api` | Unsigned `{"api":{"min":1,"max":1}}` |
+| `POST /api/1/begin` | Unsigned `{"session":"<name>"}`. Allocates no session entry. |
+| `GET /api/1/info` | Signed [service identity](#info) |
+| `GET /api/1/events` | Signed [server-sent events](#frames) |
+| `POST /api/1/alive` | Signed `{"number":"<1 to 64 hex digits>"}` request. Returns `{"ok":true}` and echoes the number immediately on the stream. |
+| `POST /api/1/command` | Signed [command](#commands) and result |
+
+Use `application/json` except `text/event-stream` for events.
+Responses carry `Cache-Control: no-store` and no CORS headers.
+Within a major version ignore added fields. Treat unknown kinds or units
+as plain sensors.
 
 ## Sessions
 
-| Point | Rule |
+| Field | Rule |
 |---|---|
-| Name | `<n>-<tag>`: `n` a rising decimal number, `tag` 16 hex digits of an HMAC-SHA256 under a secret made at each service start. Opaque to Home Assistant |
-| Number | 32 lowercase hex digits, 128 random bits Home Assistant draws per session |
-| An entry | made by the first rightly signed request, which fixes the number. At most 16; a signed newcomer ends the one used longest ago |
-| Idle | an entry ends 90 s after its last rightly signed request. An open stream alone does not keep it; `alive` posts do |
-| It also ends | when its stream closes, at a change of permissions or controls, at New Key, the switch going off, before sleep, at a wake, at a stop, when the listener stops, and at a gap of over 5 s or a step back in the sample's time |
-| Ending | closes its stream, after `bye` where the frame list says so |
-| The floor | the highest ended number. An unknown name at or below it is `no-session`. So recorded traffic cannot make an ended session again |
-| A restart | a new secret: every older name is `no-session` |
-| Heard | each verified request notes the time and the peer's address for the window |
-| The page | its sessions, password and streams are apart. The key is refused on the page's routes, the page's password on `/api…` |
+| Name | Opaque `<n>-<tag>`. Rising decimal `n` and 16 hex HMAC-SHA256 digits under a fresh secret per service start. Unknown names at or below the highest ended `n` cannot reopen. |
+| Number | Client generates 128 random bits as 32 lowercase hex digits. First authenticated request binds it. At 16 sessions, evict the least recently used first. |
+| Idle | 90 seconds since the last accepted signed request. Post `alive` even with an open stream. |
+| End | Stream closure, permission or control change, key replacement, disabling access, sleep, wake, listener or service stop, sample clock reversal or gap over five seconds. |
 
 ## Signing
 
-One key signs both ways. Each message starts with its own label, and all
-three hold the session's name and number. The HMAC is SHA-256 under the 16
-raw key bytes; signatures are 64 lowercase hex digits.
+Use HMAC-SHA256 with the 16 raw key bytes both ways.
+Encode signatures as 64 lowercase hex digits.
+Use each decimal request count once, starting at 1, within the last 64.
+Sign the exact body bytes or frame data.
 
 ```text
 Authorization: Coldplate-API <name> <number> <count> <signature>
 ```
-
-`count` is a decimal number from 1. A session takes each count once,
-within the last 64.
 
 ```text
 request:  "coldplate-api-1 request\n{name}\n{number}\n{count}\n{METHOD}\n{path}\n" + body
@@ -121,27 +78,35 @@ answer:   "coldplate-api-1 answer\n{name}\n{number}\n{request signature}\n{statu
 frame:    "coldplate-api-1 frame\n{name}\n{number}\n{count}\n{topic}\n" + data
 ```
 
-| Message | How it travels |
+| Message | Verification |
 |---|---|
-| Answer | `X-Coldplate-Signature: <signature>` on every answer of a signed route, `used-count` included. For `events` the body is empty: the head alone is signed |
-| Frame | `event: <topic>\nid: <count>.<signature>\ndata: <one line of JSON>\n\n`. The count starts at 1 per stream and rises by exactly 1 |
-| Unsigned | every other refusal. A client cannot verify it, so it is never final |
+| Answer | `X-Coldplate-Signature: <signature>`. Use an empty body for the stream header. |
+| Frame | `event: <topic>\nid: <count>.<signature>\ndata: <one line of JSON>\n\n`. Start at 1 on each stream and increment by exactly 1. |
+| Refusal | Never treat an unsigned refusal as final. See [the server and test vectors](../crates/coldplate-engine/src/web/api.rs). |
+
+## Refusals
+
+Outside loopback, private and link-local addresses, the listener returns
+plain-text 403. API errors use `{"ok":false,"code":"<code>"}`.
+Checks run in order.
+
+| Stage | HTTP status and code |
+|---|---|
+| Switch | 403 `switched-off` if only the page listens. Neither enabled means no listener. |
+| Request | 403 `browser` for Origin, 405 `method` for OPTIONS, 400 `query` for `?` |
+| Peer | 403 `not-near`, then 503 `busy` at six other API connections from this peer |
+| Route | 404 `unknown`, 405 `method`, 503 `busy` if session name creation fails |
+| Authentication | 401 `bad-key` for malformed credentials or incorrect signature (300 ms delay for the latter). 401 `no-session` for an expired, unknown or mismatched session. |
+| Signed refusals | 401 `used-count` for repeated or old counts. Joining events can return 401 `no-session` or 409 `stream-open`. Invalid commands or heartbeats return 400 `bad-body`. Missing stream or stale command reference gives 409 `stale`. Command queue failure or timeout gives 503 `busy`. |
 
 ## Frames
 
-| Topic | When |
+| Topic | Timing |
 |---|---|
-| `catalogue` | at join, and whenever its text changes |
-| `state` | at join, in full. At once when anything but a measurement changes. Otherwise at most every 10 s, when a measurement moved by its step since the last `state` |
-| `alive` | `{}` after 15 s without a frame; `{"number":"…"}` in answer to `POST /api/1/alive` |
-| `bye` | `{}` before the session ends at New Key, the switch going off, before sleep and at a stop |
-
-| Step | Size |
-|---|---|
-| Temperatures | 0.1 |
-| Percent | 1 |
-| rpm | 10 |
-| Others | one unit of their last decimal |
+| `catalogue` | On joining and whenever the catalogue changes |
+| `state` | Full on joining. Immediate for non-measurements. Otherwise at most once per 10 s after a step from the last state. Steps are 0.1 for temperature, 1 for percent, 10 for rpm and one last decimal unit otherwise. |
+| `alive` | `{}` after 15 s of silence, or `{"number":"…"}` for a heartbeat |
+| `bye` | `{}` before key replacement, disabling access, sleep or stop |
 
 ### info
 
@@ -150,9 +115,9 @@ frame:    "coldplate-api-1 frame\n{name}\n{number}\n{count}\n{topic}\n" + data
  "scopes":["read"],"devices":[{"id":"d-51c07e9a","model":"OCTO","firmware":1021,"connected":true}]}
 ```
 
-`devices` lists the OCTO seen since the service started, once it has an ID.
-No serial number, path or host name travels. `scopes` always includes
-`read`. The switches can add `control` and `values`.
+`devices` includes the OCTO seen since startup once assigned an ID.
+`scopes` includes `read` and optionally `control` and `values`.
+Serial numbers, paths and host names stay local.
 
 ### catalogue
 
@@ -164,16 +129,13 @@ No serial number, path or host name travels. `scopes` always includes
   {"id":"host/coldplate/global-profile","kind":"global-profile","decimals":0,"shown":true}]}
 ```
 
-| Field | Holds |
+| Field | Meaning |
 |---|---|
-| `id` | the ID from `coldplatectl values`, or a flag below that only the API carries |
-| `device` | the device ID; absent on the computer's values |
-| `unit` | a unit name below. Absent on flags, alarms and profiles. Any other value without a unit, such as torque, does not travel |
-| `name` | only what the owner typed: names of sensors, flow, fans, software and virtual sensors, inputs |
-| `fan`, `pump` | the fan's number, and whether it is a pump |
-| `shown` | enabled at first: `octo/alarm`, each enabled alarm, the profiles; a sensor once it has read; flow once it read above 0 or its alarm is on; a fan's speed and output once its speed read above 0, or on a pump |
-| `extra` | every other value, registered disabled |
-| Kept | the device's part stays while the device is away. Its state then reads `connected:false` with nulls |
+| `id`, `device` | Value ID from `coldplatectl values` or API flag. Unique ID is `<instance>_<device id>_<value id>`. Omit the device component for host values. |
+| `unit` | Absent for flags, profiles and alarms. Other unitless readings are omitted. |
+| `name`, `fan`, `pump` | Owner's label, fan number and pump flag where applicable |
+| `shown` | Enabled initially for profiles, overall and enabled alarms, sensors once read, flow once positive or monitored, fan speed and output once turning or marked as pump |
+| `extra` | Registered disabled. A disconnected device retains its catalogue with `connected:false` and null readings. |
 
 | Kind | Values |
 |---|---|
@@ -186,8 +148,6 @@ No serial number, path or host name travels. `scopes` always includes
 | `profile` | `octo/profile` |
 | `global-profile` | `host/coldplate/global-profile`; -1 is none |
 | `value` | everything else; the unit tells |
-
-Unit names:
 
 ```text
 number rational celsius fahrenheit kelvin litre-per-hour litre-per-minute
@@ -214,17 +174,15 @@ hour day millibar bar times
 
 ## Commands
 
-The catalogue lists `controls` by `id`. State sets `blocked` for unsafe links.
-
-| Type | Fields |
+| Catalogue control | Fields |
 |---|---|
-| `select` | Allowed profiles as `options` with numeric `key` and `name` |
+| `select` | Allowed profile `options` with numeric `key` and `name` |
 | `number` | Input `name`, `min`, `max`, `step` and `unit` |
-| `feed` | As above with `age` in seconds in place of `step` |
+| `feed` | Same with `age` in seconds replacing `step` |
 
-Send one JSON object. Use the count of a signed frame received in the
-last 30 seconds on this session's open stream for `seen`. The service
-checks the stream and permissions again before acting.
+Each item in `controls` has an `id`. State flags unsafe links with `blocked`.
+Send one object. Use a signed frame count from this session's open
+stream received within 30 seconds as `seen`.
 
 ```json
 {"do":"load-profile","profile":2,"seen":17}
@@ -238,58 +196,32 @@ checks the stream and permissions again before acting.
 {"do":"feed-value","values":{"host/remote/room":{"value":20.5,"unit":"celsius"}},"seen":19}
 ```
 
-| Command | What holds |
+| Command | Rules |
 |---|---|
-| `load-profile` | Needs `control` and manual profile choice. Four requests a minute and 30 an hour at most. It leaves the start profile alone |
-| `set-input` | Needs `control`. The input keeps its value after disconnection. The owner can reset it in Remote |
-| `feed-value` | Needs `values`. All readings must fit their units and limits. A refusal renews none. A reading expires at its age, a restart, a wake, a gap in sampling, a new key or when switched off |
-| Rate | Each input and each reading can change once a second |
-| Result | A signed answer with `ok`. A refusal gives a `code` and a `message`. Wait for fresh state after a lost reply. Never repeat a change blindly |
+| `load-profile` | Requires `control` and manual selection. At most four requests per minute and 30 per hour. Startup profile unchanged. |
+| `set-input` | Requires `control`. Value persists after disconnect. |
+| `feed-value` | Requires `values`. Reject the entire batch on a bad unit or range. Expire at `age`, restart, wake, sampling gap, key change or switch-off. The OCTO may retain the last value another 15 seconds. |
+| Rate | One change per input or reading per second |
+| Result | Recheck permissions and stream before acting. HTTP 200 carries `ok` and, on refusal, `code` and `message`. After a lost reply wait for fresh state before acting again. |
 
 ### Checks on the PC
 
-The service follows a value through virtual and software sensors, fan
-controllers, followers and overrides. It checks the OCTO and its saved
-profiles. A value may reach neither a pump nor a fan that can stop or has
-a speed alarm. It may reach no profile rule or action that makes changes.
-The same checks apply to local edits, imports and restores.
+Check fallback power before connecting a source.
 
-A global profile may show pages and choose at most one OCTO profile.
-The OCTO must be ready, with no alarm or pending change. A profile that
-changes a pump, its leader, an alarm or a fan with a speed alarm is refused.
-The comparison uses both the live settings and the stored active profile.
-Only the checked bytes can be written.
-
-The service checks again each second. If a link has become unsafe, the
-Remote page says what to disconnect. Affected overrides read neutral.
-Affected actions and rules stop using the value. Putting back settings
-after a restart still works.
-
-A pump or protected fan already on such a software sensor needs a local
-source. Until then Coldplate tries to hold the highest power the controller
-can give. It feeds a temperature directly and compares the output with
-the expected power. This lasts through unbinding, safe mode and maintenance.
-If there is no common holding temperature, or the service stops feeding,
-the OCTO uses its fallback power after 15 seconds. Check that power first.
-
-### Discovery
-
-The service advertises `_coldplate._tcp.local.` on the private IPv4
-network of the default route. Its TXT fields give the instance as `id`
-and `api=1`. It stays silent with a public address. Discovery gives no
-access. The integration checks the signed instance before pairing.
+| Check | Rule |
+|---|---|
+| Value path | Trace through virtual and software sensors, fan controllers, followers and overrides on the OCTO and saved profiles. Block paths to pumps, stoppable fans, fans with speed alarms, profile rules and actions that make changes. Apply to local edits, imports and restores too. |
+| Global profile | Allow pages and at most one OCTO profile. Require a ready OCTO without alarms or pending changes. Compare against live and stored active settings. Reject changes to a pump, its leader, an alarm or a fan with a speed alarm. Write only reviewed bytes. |
+| Every second | On unsafe links, Remote identifies what to disconnect. Neutralise affected overrides. Stop affected rules and actions using the value. Restart recovery stays available. |
+| Existing protected output | Choose a local source. Until then the service feeds a holding temperature for maximum available power and checks actual output, even after unbinding or in safe or maintenance mode. Without a common holding temperature or continued feeds, OCTO fallback applies after 15 seconds. |
 
 ## Not protected
 
-| What | So |
-|---|---|
-| Plain HTTP | others in the network can read the values and names |
-| Pairing | the key crosses from the browser to Home Assistant, in clear where Home Assistant's page is plain HTTP. Pair from the local network |
-| Traffic changed on its way | can block it, and delay a reading or an alarm by up to 45 s |
-| Connection slots | a device in the network can take them, with the same effect |
-| Tunnels | a VPN that emulates Ethernet, such as tap, or rewrites the source address, passes as local. So does any tunnel with private addresses once "Answer Home Assistant in other private networks too" is on. 100.64/10, as Tailscale uses, never passes |
-| A public address | Coldplate never listens on it. A proxy or router can still relay connections. Never forward the port or publish it through a proxy |
-| Home Assistant | whoever can log in there sees the values, also through its remote access. What it passes on, by its cloud link, a voice assistant or a database export, is its own |
-| A copied key | permits every allowed change. Make a new key before granting more access if anyone else has the old one |
-| The key in clear | Home Assistant and its backups hold it. So does `accounts.json`, and a synced documents folder carries it |
-| Outside the network | installing and updating the integration talks to GitHub. The API's own traffic does not leave the network |
+- Plain HTTP exposes values and names. Pairing over HTTP exposes the key.
+  Interference or exhausted connection slots can delay alarms by 45 seconds.
+  Never forward the port or expose it through a public proxy.
+- Every key holder shares all permissions. Replace a copied key before
+  increasing access. Home Assistant, its backups, `accounts.json` and synced
+  folders can hold the key in clear.
+- API traffic stays local. Home Assistant users, remote access and exports
+  can expose readings elsewhere. Integration installation and updates contact GitHub.

@@ -238,6 +238,8 @@ impl DemoProblem {
 
 #[derive(Clone, Copy, ValueEnum)]
 enum DemoAquaero {
+    #[value(help = "Show an aquaero 6 at --other 2 and a read-only aquaero 5 at --other 3")]
+    Pair,
     SharedPreset,
     SharedTarget,
     SharedCurve,

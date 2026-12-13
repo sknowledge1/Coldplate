@@ -899,9 +899,17 @@ impl Session {
     }
 
     pub fn set_hardware(&mut self, hardware: Vec<HostSensorInfo>) -> Vec<Event> {
+        self.replace_hardware(hardware, false)
+    }
+
+    pub(crate) fn replace_hardware(
+        &mut self,
+        hardware: Vec<HostSensorInfo>,
+        reset_aquaero: bool,
+    ) -> Vec<Event> {
         self.hardware = hardware;
         let mut events = Vec::new();
-        self.prune_speed_inputs(&mut events);
+        self.prune_speed_inputs(&mut events, reset_aquaero);
         if let Some((renamed, play_changed)) = renamed_sensors(&self.config, &self.hardware) {
             match self.commit(renamed) {
                 Ok(_) => {
@@ -926,7 +934,7 @@ impl Session {
             }
         }
         self.note_old_scale_uses();
-        let mut changed = self.sensors_changed();
+        let mut changed = self.remap_sensors(reset_aquaero);
         changed.extend(events);
         changed
     }
@@ -1007,25 +1015,41 @@ impl Session {
     }
 
     fn sensors_changed(&mut self) -> Vec<Event> {
+        self.remap_sensors(false)
+    }
+
+    fn remap_sensors(&mut self, reset_aquaero: bool) -> Vec<Event> {
         let mut new = Self::all_sensors(&self.hardware, &self.config);
         let tail = new
             .split_off(new.len() - self.config.play.inputs.len() - self.config.play.sensors.len());
         self.append_sources(&mut new);
         new.extend(tail);
-        let moved = !new
-            .iter()
-            .map(|sensor| &sensor.id)
-            .eq(self.host_sensors.iter().map(|sensor| &sensor.id));
+        let moved = reset_aquaero
+            || !new
+                .iter()
+                .map(|sensor| &sensor.id)
+                .eq(self.host_sensors.iter().map(|sensor| &sensor.id));
         if moved {
             let places: Vec<Option<usize>> = new
                 .iter()
-                .map(|sensor| self.host_sensors.iter().position(|old| old.id == sensor.id))
+                .map(|sensor| {
+                    if reset_aquaero && sensor.id.starts_with("aquaero/") {
+                        return None;
+                    }
+                    self.host_sensors.iter().position(|old| old.id == sensor.id)
+                })
                 .collect();
-            for sample in &mut self.history {
-                sample.host = places
+            let remap = |values: &[Option<i64>]| {
+                places
                     .iter()
-                    .map(|place| place.and_then(|place| sample.host.get(place).copied().flatten()))
-                    .collect();
+                    .map(|place| place.and_then(|i| values.get(i).copied().flatten()))
+                    .collect()
+            };
+            for sample in &mut self.history {
+                sample.host = remap(&sample.host);
+            }
+            if !self.reading.1.is_empty() {
+                self.reading.1 = remap(&self.reading.1);
             }
         }
         self.host_sensors = new;

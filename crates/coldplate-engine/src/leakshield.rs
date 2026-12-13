@@ -14,7 +14,7 @@ use crate::usb_readings::{self, InputReport, Report};
 mod feed;
 pub use feed::Feeder;
 
-fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 13] {
+fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 17] {
     [
         (
             "pressure",
@@ -93,6 +93,30 @@ fn channels(s: &Status) -> [(&'static str, &'static str, Unit, Option<i64>); 13]
             tr_later("Electronics temperature 2"),
             Unit::Celsius,
             s.temperatures_centidegrees[1].map(i64::from),
+        ),
+        (
+            "raw-pressure1",
+            tr_later("Raw pressure 1 (unverified)"),
+            Unit::Millibar,
+            Some(i64::from(s.raw_pressure_centimillibar[0])),
+        ),
+        (
+            "raw-pressure2",
+            tr_later("Raw pressure 2 (unverified)"),
+            Unit::Millibar,
+            Some(i64::from(s.raw_pressure_centimillibar[1])),
+        ),
+        (
+            "pressure-average",
+            tr_later("Average pressure (unverified)"),
+            Unit::Millibar,
+            Some(i64::from(s.pressure_average_decimillibar) * 10),
+        ),
+        (
+            "pressure-correction",
+            tr_later("Air pressure correction (unverified)"),
+            Unit::Millibar,
+            Some(i64::from(s.air_correction_decimillibar) * 10),
         ),
     ]
 }

@@ -352,11 +352,11 @@ component StoredCurve inherits VerticalLayout {
             horizontal-alignment: right;
         }
     }
-    if !App.can-edit-aquaero-point: Label {
+    if !root.device.aquaero-read-only && !App.can-edit-aquaero-point: Label {
         color: Theme.text-dim;
         text: @tr("Update the Coldplate service to change aquaero curve points.");
     }
-    if App.can-edit-aquaero-point && !App.can-edit-aquaero-point-temperature: Label {
+    if !root.device.aquaero-read-only && App.can-edit-aquaero-point && !App.can-edit-aquaero-point-temperature: Label {
         color: Theme.text-dim;
         text: @tr("Update the Coldplate service to change point temperatures.");
     }
@@ -538,8 +538,8 @@ component ControllerEditor inherits VerticalLayout {
 export component StoredControllers inherits VerticalLayout {
     in property <OtherDevice> device;
     property <int> group <=> App.aquaero-group;
-    property <bool> editing: root.group == 3 && App.can-edit-aquaero-preset;
-    property <bool> targeting: root.group == 1 && App.can-edit-aquaero-target;
+    property <bool> editing: root.group == 3 && !root.device.aquaero-read-only && App.can-edit-aquaero-preset;
+    property <bool> targeting: root.group == 1 && !root.device.aquaero-read-only && App.can-edit-aquaero-target;
     property <int> chosen: -1;
     property <int> current: root.chosen < 0 ? App.aquaero-setup.first-curve : root.chosen;
     property <bool> with-bus: App.aquaero-setup.aquabus.length == 8;
@@ -582,11 +582,11 @@ export component StoredControllers inherits VerticalLayout {
             number: root.current + 1;
             device: root.device;
         }
-        if root.group == 3 && !App.can-edit-aquaero-preset: Label {
+        if root.group == 3 && !root.device.aquaero-read-only && !App.can-edit-aquaero-preset: Label {
             color: Theme.text-dim;
             text: @tr("Update the Coldplate service to change an aquaero preset.");
         }
-        if root.group == 1 && !App.can-edit-aquaero-target: Label {
+        if root.group == 1 && !root.device.aquaero-read-only && !App.can-edit-aquaero-target: Label {
             color: Theme.text-dim;
             text: @tr("Update the Coldplate service to change an aquaero PID target.");
         }

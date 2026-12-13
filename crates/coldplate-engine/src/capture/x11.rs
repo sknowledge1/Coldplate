@@ -49,6 +49,7 @@ struct Segment {
 impl Segment {
     fn new(connection: &RustConnection, size: usize) -> Option<Self> {
         // SAFETY: the name is a valid C string; the descriptor returned is
+        // checked and then owned by the `File`.
         let file = unsafe {
             let fd = libc::memfd_create(c"coldplate-screen".as_ptr(), libc::MFD_CLOEXEC);
             if fd < 0 {
@@ -58,6 +59,7 @@ impl Segment {
         };
         file.set_len(size as u64).ok()?;
         // SAFETY: the descriptor is open and `size` bytes long; the mapping
+        // is unmapped once, when the segment drops.
         let memory = unsafe {
             libc::mmap(
                 std::ptr::null_mut(),
@@ -89,6 +91,7 @@ impl Segment {
 
     fn bytes(&self, length: usize) -> &[u8] {
         // SAFETY: the mapping holds `size` bytes and stays until the segment
+        // drops; the X server writes to it only while a request is answered.
         unsafe { std::slice::from_raw_parts(self.memory.cast::<u8>(), length.min(self.size)) }
     }
 }
