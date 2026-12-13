@@ -1656,6 +1656,15 @@ impl Controller {
         self.follow_d5(&app, selected.as_ref());
         self.follow_farbwerk(&app, selected.as_ref());
         self.follow_flow(&app, selected.as_ref());
+        app.set_high_flow_readings(
+            selected
+                .as_ref()
+                .filter(|d| {
+                    d.highflow && d.usb_problem.is_empty() && self.play.service.monitor.boards
+                })
+                .and_then(|d| self.high_flow_readings(&d.serial))
+                .unwrap_or_default(),
+        );
         self.follow_volume(&app, selected.as_ref());
         self.show_quadro_feed(&app);
         let mut rows = Vec::new();

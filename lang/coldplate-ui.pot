@@ -160,6 +160,7 @@ msgid "30 min"
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-engine/src/highflow_next.rs
 #: crates/coldplate-proto/src/d5next.rs
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "5 V supply"
@@ -502,6 +503,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Add Overview Page"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Add USB Overview Page"
 msgstr ""
 
 #. a screen reader's name for the round + above the blocks, which shows the kinds of blocks to add
@@ -2949,6 +2954,7 @@ msgstr ""
 msgid "Condition {0}"
 msgstr ""
 
+#: crates/coldplate-engine/src/highflow_next.rs
 #: crates/coldplate-engine/src/host.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
@@ -3800,9 +3806,14 @@ msgstr ""
 msgid "Dissipated Power"
 msgstr ""
 
+#: crates/coldplate-engine/src/highflow_next.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "Dissipated power"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Dissipated power needs an external temperature sensor."
 msgstr ""
 
 #. the room between the two ends of a ring's range, in pixels
@@ -4394,6 +4405,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/aquastream_xt.rs
+#: crates/coldplate-engine/src/highflow_next.rs
 #: crates/coldplate-engine/src/highflow_usb.rs
 #: crates/coldplate-engine/src/poweradjust3.rs
 #: crates/coldplate-ipc/src/highflow/alarms.rs
@@ -4918,6 +4930,7 @@ msgstr ""
 #: crates/coldplate-engine/src/aquastream_xt.rs
 #: crates/coldplate-engine/src/d5next.rs
 #: crates/coldplate-engine/src/farbwerk_usb.rs
+#: crates/coldplate-engine/src/highflow_next.rs
 #: crates/coldplate-engine/src/highflow_usb.rs
 #: crates/coldplate-engine/src/poweradjust3.rs
 #: crates/coldplate-engine/src/readings.rs
@@ -4975,6 +4988,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/aquastream.rs
 #: crates/coldplate-engine/src/d5next.rs
+#: crates/coldplate-engine/src/highflow_next.rs
 #: crates/coldplate-engine/src/highflow_usb.rs
 #: crates/coldplate-engine/src/poweradjust3.rs
 #: crates/coldplate-ipc/src/highflow/alarms.rs
@@ -6011,6 +6025,7 @@ msgstr ""
 msgid "Intensity"
 msgstr ""
 
+#: crates/coldplate-engine/src/highflow_next.rs
 #: crates/coldplate-engine/src/highflow_usb.rs
 #: crates/coldplate-ui/src/demo.rs
 #: crates/coldplate-ui/ui/highflow-usb.slint
@@ -7530,6 +7545,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/leakshield.rs
 #: crates/coldplate-ui/src/controller/pump.rs
 #: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "No reading"
 msgstr ""
@@ -10221,6 +10237,10 @@ msgstr ""
 msgid "Second colour mode"
 msgstr ""
 
+#: crates/coldplate-engine/src/highflow_next.rs
+msgid "Second flow reading"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/standby.rs
 msgid "Second flow reading · {0}"
 msgstr ""
@@ -11937,6 +11957,10 @@ msgstr ""
 msgid "The USB name does not identify a flow meter. Check the readings from Linux against your device."
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "The USB page charts both flow readings and both temperatures. It also shows water quality, conductivity, power, voltages and firmware."
+msgstr ""
+
 #. {0} is the name of a block or the title of its kind, such as "Hysteresis"
 #: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "The Windows software has no block like {0}."
@@ -12626,6 +12650,10 @@ msgstr ""
 
 #: crates/coldplate-proto/src/highflow/settings.rs
 msgid "The meter reports both {0} and {1} l/h. Only one is below the flow alarm limit of {2} l/h. Coldplate cannot tell which reading the alarm uses."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "The meter reports flow twice. Coldplate cannot tell which reading includes flow corrections."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
@@ -14200,6 +14228,10 @@ msgstr ""
 msgid "US gallons"
 msgstr ""
 
+#: crates/coldplate-engine/src/highflow_next.rs
+msgid "USB 5 V supply"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app.slint
 msgid "USB Current"
 msgstr ""
@@ -14215,6 +14247,7 @@ msgstr ""
 #: crates/coldplate-ui/ui/aquastream.slint
 #: crates/coldplate-ui/ui/farbwerk-usb.slint
 #: crates/coldplate-ui/ui/highflow-usb.slint
+#: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/poweradjust3.slint
 msgid "USB Readings"
 msgstr ""
@@ -14916,6 +14949,10 @@ msgstr ""
 msgid "Wait before running, s"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Wait for USB or Linux readings from this meter. Check the Sensors page."
+msgstr ""
+
 #: crates/coldplate-ipc/src/d5next.rs
 msgid "Wait for a coolant temperature before changing the D5 NEXT settings."
 msgstr ""
@@ -15074,6 +15111,7 @@ msgstr ""
 msgid "Water minus room already exists. Edit it in Virtual Sensors."
 msgstr ""
 
+#: crates/coldplate-engine/src/highflow_next.rs
 #: crates/coldplate-ipc/src/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs

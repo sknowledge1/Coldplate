@@ -76,9 +76,16 @@ pub struct HighFlow {
 
 impl HighFlow {
     pub fn selected(serial: Option<&str>) -> Result<hidraw::Found, String> {
-        let mut nodes = hidraw::nodes(USB_VENDOR_ID)
-            .map_err(|e| e.to_string())?
-            .into_iter()
+        let nodes = hidraw::nodes(USB_VENDOR_ID).map_err(|e| e.to_string())?;
+        Self::select(&nodes, serial).cloned()
+    }
+
+    pub fn select<'a>(
+        nodes: &'a [hidraw::Found],
+        serial: Option<&str>,
+    ) -> Result<&'a hidraw::Found, String> {
+        let mut nodes = nodes
+            .iter()
             .filter(|f| f.product_id == USB_PRODUCT_ID && serial.is_none_or(|s| f.serial == s));
         let found = nodes
             .next()
@@ -103,7 +110,7 @@ impl HighFlow {
         let status = self
             .read_status(timeout)
             .map_err(|error| error.to_string())?;
-        Self::check_identity(found, &status)?;
+        Self::check_identity(&found.serial, &status)?;
         if found.node.as_deref() != Some(self.path())
             || Self::selected(Some(&found.serial))? != *found
         {
@@ -114,9 +121,9 @@ impl HighFlow {
         Ok(status)
     }
 
-    fn check_identity(found: &hidraw::Found, status: &Status) -> Result<(), String> {
+    pub fn check_identity(serial: &str, status: &Status) -> Result<(), String> {
         let (first, second) = status.serial;
-        if found.serial != format!("{first:05}-{second:05}")
+        if serial != format!("{first:05}-{second:05}")
             || !matches!(of_firmware(status.firmware), Look::Running(_))
         {
             return Err(tr(
@@ -159,7 +166,7 @@ impl HighFlow {
             }
             if report.first() == Some(&STATUS_REPORT_ID) {
                 let queued = Status::parse(&report).map_err(|e| e.to_string())?;
-                Self::check_identity(found, &queued)?;
+                Self::check_identity(&found.serial, &queued)?;
                 check(&queued)?;
             }
         }

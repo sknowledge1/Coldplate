@@ -96,6 +96,38 @@ impl Controller {
         })
     }
 
+    pub(super) fn high_flow_readings(&self, serial: &str) -> Option<crate::HighFlowReadings> {
+        let data = Readings {
+            controller: self,
+            source: Source::highflow_next(serial),
+        };
+        data.raw("firmware")?;
+        let reading = |key: &str| {
+            let info = self.info(&format!("host/{}{key}", data.source.prefix))?;
+            let value = self.reading(&info.id);
+            Some(crate::DeviceReading {
+                name: self.flow_reading_label(key, &info.name).into(),
+                value: self.value_text(info, value).into(),
+                missing: value.is_none(),
+                ..Default::default()
+            })
+        };
+        Some(crate::HighFlowReadings {
+            ready: true,
+            flow: reading("flow")?,
+            second: reading("flow2")?,
+            internal: reading("internal")?,
+            external: reading("external")?,
+            quality: reading("quality")?,
+            conductivity: reading("conductivity")?,
+            power: reading("power")?,
+            supply: reading("supply")?,
+            usb_supply: reading("usb-supply")?,
+            firmware: reading("firmware")?,
+            location: data.location(),
+        })
+    }
+
     pub(super) fn flow_meter_readings(&self, serial: &str) -> Option<FlowMeterReadings> {
         let data = Readings {
             controller: self,

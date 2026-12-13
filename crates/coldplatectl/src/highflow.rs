@@ -278,20 +278,21 @@ fn status(serial: Option<&str>) -> CommandResult {
     writeln!(
         text,
         "Internal temperature:  {}",
-        reading(status.internal.map(|t| hundredths(t.0)), "°C")
+        reading(status.internal_temperature().map(|t| hundredths(t.0)), "°C")
     )?;
     writeln!(
         text,
         "External temperature:  {}",
-        status.external.map_or_else(
-            || "not connected".to_string(),
-            |t| format!("{} °C", hundredths(t.0))
-        )
+        if status.external.is_none() {
+            "not connected".to_string()
+        } else {
+            reading(status.external_temperature().map(|t| hundredths(t.0)), "°C")
+        }
     )?;
     writeln!(
         text,
         "Water quality:         {}",
-        reading(status.water_quality_centipercent.map(hundredths), "%")
+        reading(status.water_quality().map(hundredths), "%")
     )?;
     writeln!(
         text,
@@ -301,10 +302,11 @@ fn status(serial: Option<&str>) -> CommandResult {
     writeln!(
         text,
         "Power dissipation:     {}",
-        status.power().map_or_else(
-            || "needs the external sensor".to_string(),
-            |watts| format!("{watts} W")
-        )
+        if status.external.is_none() {
+            "needs the external sensor".to_string()
+        } else {
+            reading(status.power().map(|watts| watts.to_string()), "W")
+        }
     )?;
     writeln!(
         text,
