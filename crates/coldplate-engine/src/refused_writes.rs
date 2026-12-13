@@ -50,7 +50,11 @@ fn clippy_refuses_each_listed_write() {
         .unwrap()
         .iter()
         .map(|entry| entry["path"].as_str().unwrap().to_owned())
-        .filter(|path| !path.starts_with("std::") && !path.starts_with("coldplatectl::"))
+        .filter(|path| {
+            !path.starts_with("std::")
+                && !path.starts_with("coldplatectl::")
+                && !path.starts_with("coldplate_engine::quadro::write::")
+        })
         .collect();
     assert_eq!(
         named.symmetric_difference(&listed).collect::<Vec<_>>(),

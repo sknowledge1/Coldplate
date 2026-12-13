@@ -227,10 +227,6 @@ impl Session {
         self.transfer(port, wanted, now)
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a names write and the save that follows at once"
-    )]
     fn transfer(&mut self, port: &mut dyn Port, wanted: Candidate, now: Instant) -> Outcome {
         let Some(device) = self.device.as_mut() else {
             return Outcome::failed(stale());
@@ -253,12 +249,20 @@ impl Session {
             return Outcome::failed(stale());
         };
         if rename {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "names that differ from the OCTO's are written"
+            )]
             if let Err(error) = port.write_names(&wanted.names) {
                 return self.transfer_failed(port, before, error.to_string());
             }
             device.names = wanted.names;
         }
         if rename || wanted.retry {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the save after a names write, or one tried again"
+            )]
             if let Err(error) = port.save() {
                 device.save_held = true;
                 return self.transfer_failed(port, before, error.to_string());
