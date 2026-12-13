@@ -110,6 +110,12 @@
     <lang percentage="100">de</lang>
   </languages>
   <releases>
+    <release version="0.6.1" date="2026-12-13" type="development">
+      <description>
+        <p>The AppImage finds later versions, whose file names carry their version number. Install this version to keep receiving updates.</p>
+        <p xml:lang="de">Das AppImage findet spätere Versionen, deren Dateinamen die Versionsnummer enthalten. Installieren Sie diese Version, um weiterhin Aktualisierungen zu erhalten.</p>
+      </description>
+    </release>
     <release version="0.6.0" date="2026-12-12" type="development">
       <description>
         <p>Home Assistant can monitor Coldplate on your local network. On the Remote page you can allow selected profiles, inputs and sensor readings. A new virtual sensor shows the difference between water and room temperature.</p>

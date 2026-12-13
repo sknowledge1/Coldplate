@@ -1864,9 +1864,9 @@ msgstr ""
 msgid "Coldplate {0} is available."
 msgstr ""
 
-#. {0} is a version number
+#. {0} is a version number; keep "Coldplate-{0}.flatpak" as it is, it names a file
 #: crates/coldplate-ui/src/update.rs
-msgid "Coldplate {0} is available. Install the new Coldplate.flatpak from its release page."
+msgid "Coldplate {0} is available. Install Coldplate-{0}.flatpak from its release page."
 msgstr ""
 
 #. {0} is a version number

@@ -98,14 +98,14 @@ so other software still works with it.
 The AppImage looks on GitHub for a new version 15 seconds after it starts,
 then every four hours, betas included. A new version shows as a button in
 the navigation and under Settings → Updates. Press Download, then Restart
-and Install. The download must match the release's `SHA256SUMS`, which
+and Install. The download must match the release's checksums, which
 must carry Coldplate's signature; a release without it is refused. The
 download replaces the AppImage file in place. Coldplate then starts again
 from it, service included. Nothing is downloaded or installed without a
 click. AppImageUpdate works too, but without the signature check.
 
 The Flatpak from the GitHub release only says a new version is out; install
-the new `Coldplate.flatpak` like the first one. A Flatpak built any other
+the new `Coldplate-<version>.flatpak` like the first one. A Flatpak built any other
 way, such as by a software centre's repository, never looks on GitHub. Its
 updates come through the software centre, and Settings → Updates says so.
 
