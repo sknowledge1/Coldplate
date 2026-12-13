@@ -3,6 +3,8 @@
 
 use std::fmt;
 
+use coldplate_i18n::{tr, trf};
+
 use super::setting::{
     ALARM_ACTIONS, Alarm, Layout, SIGNAL_OUTPUT, STANDBY, Setting, SignalOutput, USB_SPEC_LIMIT,
     strip_leds,
@@ -127,6 +129,7 @@ pub enum Risk {
     AlarmInPowerMode(SignalOutput),
     UsbCurrent(i32),
     FlowAlarmWithComputerOff,
+    StandbyAlarmsOff,
     StandbyWithoutAquabus { in_standby: u8 },
 }
 
@@ -194,6 +197,9 @@ impl fmt::Display for Risk {
                  or signal output. Allowing standby has its own risk: whether the device goes to \
                  standby while Linux runs, and stops watching alarms, is not known.",
             ),
+            Self::StandbyAlarmsOff => f.write_str(
+                "The meter is set to stop monitoring alarms in standby. USB suspend can happen while Linux is running.",
+            ),
             Self::StandbyWithoutAquabus { in_standby } => {
                 f.write_str(
                     "system.standby.without-aquabus allows standby whenever no aquabus is \
@@ -221,11 +227,27 @@ impl fmt::Display for Risk {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AlarmRisk {
     NoReading(Alarm),
+    NoSecondFlow,
+    ConflictingFlow {
+        first: i32,
+        second: i32,
+        limit: i32,
+    },
     Crossed {
         alarm: Alarm,
         reading: i32,
         limit: i32,
     },
+}
+
+impl AlarmRisk {
+    pub fn flow_conflict(first: i32, second: i32, limit: i32) -> Option<Self> {
+        ((first < limit) != (second < limit)).then_some(Self::ConflictingFlow {
+            first,
+            second,
+            limit,
+        })
+    }
 }
 
 impl fmt::Display for AlarmRisk {
@@ -236,6 +258,20 @@ impl fmt::Display for AlarmRisk {
                 "The {} alarm would be raised at once: its sensor reads nothing.",
                 alarm.key()
             ),
+            Self::NoSecondFlow => f.write_str(&tr(
+                "The second flow reading is missing. Coldplate cannot rule out a flow alarm.",
+            )),
+            Self::ConflictingFlow {
+                first,
+                second,
+                limit,
+            } => {
+                let setting = Setting::AlarmLimit(Alarm::Flow);
+                f.write_str(&trf(
+                    "The meter reports both {0} and {1} l/h. Only one is below the flow alarm limit of {2} l/h. Coldplate cannot tell which reading the alarm uses.",
+                    &[&setting.format(first), &setting.format(second), &setting.format(limit)],
+                ))
+            }
             Self::Crossed {
                 alarm,
                 reading,
@@ -406,7 +442,14 @@ impl Settings {
             .collect()
     }
 
+    pub fn standby_affects_alarms(&self, after: &Self) -> bool {
+        ALARM_STANDBY_SWITCHES
+            .into_iter()
+            .any(|setting| self.get(setting) != after.get(setting))
+    }
+
     pub fn risks(&self, after: &Self) -> Vec<Risk> {
+        let standby = self.standby_affects_alarms(after);
         let mut risks = Vec::new();
         let (from, to) = (
             self.get(Setting::SignalOutput),
@@ -417,24 +460,28 @@ impl Settings {
         } else if let Some(mode) = SignalOutput::from_code(from).filter(|mode| mode.can_cut_power())
             && (self.report[ALARM_ACTIONS..SIGNAL_OUTPUT]
                 != after.report[ALARM_ACTIONS..SIGNAL_OUTPUT]
-                || ALARM_STANDBY_SWITCHES
-                    .iter()
-                    .any(|&setting| self.get(setting) != after.get(setting)))
+                || standby)
         {
             risks.push(Risk::AlarmInPowerMode(mode));
         }
-        let flow_alarm = Setting::Alarm(Alarm::Flow);
         if after.flow_alarm_without_standby()
-            && ((self.get(flow_alarm) == 0 && after.get(flow_alarm) != 0)
-                || STANDBY_FOR_ALARMS
-                    .iter()
-                    .any(|&setting| self.get(setting) != 0 && after.get(setting) == 0))
+            && (standby || self.get(Setting::Alarm(Alarm::Flow)) == 0)
         {
             risks.push(Risk::FlowAlarmWithComputerOff);
         }
-        if self.get(Setting::StandbyWithoutAquabus) == 0
-            && after.get(Setting::StandbyWithoutAquabus) != 0
+        if standby
+            && after.get(Setting::StandbyAlarmsOff) != 0
+            && [
+                Setting::StandbyWhenUsbDisconnected,
+                Setting::StandbyOnUsbSuspend,
+                Setting::StandbyWithoutAquabus,
+            ]
+            .into_iter()
+            .any(|setting| after.get(setting) != 0)
         {
+            risks.push(Risk::StandbyAlarmsOff);
+        }
+        if standby && after.get(Setting::StandbyWithoutAquabus) != 0 {
             risks.push(Risk::StandbyWithoutAquabus {
                 in_standby: after.report[STANDBY] & IN_STANDBY_SWITCHES,
             });
@@ -491,12 +538,14 @@ pub fn alarms_firing_at_once(
     status: &Status,
 ) -> Vec<AlarmRisk> {
     let mut risks = Vec::new();
+    let standby = before.standby_affects_alarms(after);
     for alarm in Alarm::ALL {
         if after.get(Setting::Alarm(alarm)) == 0 {
             continue;
         }
         let changed = |setting: Setting| before.get(setting) != after.get(setting);
-        let touched = changed(Setting::Alarm(alarm))
+        let touched = standby
+            || changed(Setting::Alarm(alarm))
             || changed(Setting::AlarmLimit(alarm))
             || match alarm {
                 Alarm::Flow => false,
@@ -510,7 +559,20 @@ pub fn alarms_firing_at_once(
             continue;
         }
         let limit = after.get(Setting::AlarmLimit(alarm));
-        match before.alarm_reading(after, alarm, status) {
+        let reading = before.alarm_reading(after, alarm, status);
+        if alarm == Alarm::Flow
+            && let Some(first) = reading
+        {
+            if let Some(second) = status.second_flow_decilitres_per_hour {
+                if let Some(conflict) = AlarmRisk::flow_conflict(first, i32::from(second), limit) {
+                    risks.push(conflict);
+                    continue;
+                }
+            } else {
+                risks.push(AlarmRisk::NoSecondFlow);
+            }
+        }
+        match reading {
             None => risks.push(AlarmRisk::NoReading(alarm)),
             Some(reading)
                 if (alarm.fires_below() && reading < limit)
@@ -779,11 +841,14 @@ mod tests {
 
         let mut after = watched.clone();
         after.set(Setting::StandbyOnUsbSuspend, 0).unwrap();
-        assert_eq!(watched.risks(&after), [Risk::FlowAlarmWithComputerOff]);
+        assert_eq!(
+            watched.risks(&after),
+            [Risk::FlowAlarmWithComputerOff, Risk::StandbyAlarmsOff]
+        );
 
         let mut after = factory.clone();
         after.set(Setting::StandbyOnUsbSuspend, 0).unwrap();
-        assert!(factory.risks(&after).is_empty());
+        assert_eq!(factory.risks(&after), [Risk::StandbyAlarmsOff]);
 
         let before = blank();
         let mut after = before.clone();
@@ -805,7 +870,10 @@ mod tests {
         after.set(Setting::StandbyWithoutAquabus, 1).unwrap();
         assert_eq!(
             before.risks(&after),
-            [Risk::StandbyWithoutAquabus { in_standby: 0x50 }]
+            [
+                Risk::StandbyAlarmsOff,
+                Risk::StandbyWithoutAquabus { in_standby: 0x50 }
+            ]
         );
         assert!(after.risks(&before).is_empty());
     }
@@ -819,6 +887,7 @@ mod tests {
         before.set(Setting::AlarmLimit(Alarm::Flow), 450).unwrap();
         let status = Status {
             flow_decilitres_per_hour: Some(2065),
+            second_flow_decilitres_per_hour: Some(2065),
             internal: Some(Temperature(2616)),
             ..Status::default()
         };

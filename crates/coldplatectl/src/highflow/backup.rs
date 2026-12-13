@@ -1,11 +1,11 @@
 use std::fmt::Write as _;
 
-use coldplate_ipc::highflow::{self, AlarmReview, Section, backup::Target, names};
-use coldplate_proto::highflow::{NameSlot, Names, Settings, alarms_firing_at_once};
+use coldplate_ipc::highflow::{self, Section, backup::Target, names};
+use coldplate_proto::highflow::{NameSlot, Names, Settings};
 
 use super::{
-    Access, CommandResult, DriverPwm, HighFlow, RestoreFlags, SAVE_DELAY, STATUS_TIMEOUT, UNTESTED,
-    before_write_notice, keep_before_write, list_differences, open_found, print, save_after,
+    Access, CommandResult, DriverPwm, HighFlow, RestoreFlags, Review, UNTESTED,
+    before_write_notice, keep_before_write, list_differences, open_found, print, write,
 };
 
 #[derive(Clone, Copy, clap::ValueEnum)]
@@ -13,6 +13,7 @@ pub enum Page {
     Sensors,
     Display,
     Alarms,
+    Standby,
     Rgbpx,
     Names,
 }
@@ -23,6 +24,7 @@ impl Page {
             Self::Sensors => Section::Calibration,
             Self::Display => Section::Display,
             Self::Alarms => Section::Alarms,
+            Self::Standby => Section::Standby,
             Self::Rgbpx => Section::Lighting,
             Self::Names => Section::Names,
         }
@@ -42,12 +44,13 @@ pub(super) fn restore(
 ) -> CommandResult {
     if flags.unknown_bytes {
         return Err(
-            "a Coldplate backup always keeps unknown bytes and the meter's system settings".into(),
+            "a Coldplate backup keeps unknown bytes, USB current settings and the aquabus address"
+                .into(),
         );
     }
     if flags.apply && page.is_none() {
         return Err(
-            "choose one page to apply with --page sensors, display, alarms, rgbpx or names".into(),
+            "choose one page to apply with --page sensors, display, alarms, standby, rgbpx or names".into(),
         );
     }
     if flags.apply && matches!(page, Some(Page::Names)) && !flags.save {
@@ -62,12 +65,14 @@ pub(super) fn restore(
             Access::ReadOnly
         },
     )?;
-    let status = device.verified_status(&found, STATUS_TIMEOUT)?;
-    let file = Target::from_status(&status).open(bytes)?;
+    let review = Review::read(&mut device, &found)?;
+    let file = Target::from_status(&review.status).open(bytes)?;
     let settings = device.read_settings()?;
     let labels = device.read_names()?;
     if file.keeps_other_values(&settings, &labels) {
-        print("The meter keeps differing system settings, protected names and unknown bytes.\n")?;
+        print(
+            "The meter keeps its USB current settings, aquabus address, protected names and unknown bytes.\n",
+        )?;
     }
     let mut text = String::new();
     let mut pending = None;
@@ -75,6 +80,7 @@ pub(super) fn restore(
         (Section::Calibration, "sensors"),
         (Section::Display, "display"),
         (Section::Alarms, "alarms"),
+        (Section::Standby, "standby"),
         (Section::Lighting, "rgbpx"),
         (Section::Names, "names"),
     ] {
@@ -100,17 +106,20 @@ pub(super) fn restore(
         match &change {
             Pending::Settings(after) => {
                 text.push_str(&list_differences(&settings.differences(after)));
-                if let Some(review) = highflow::alarm_review(&settings, after) {
-                    text.push_str(match review {
-                        AlarmReview::SignalDisconnected => "Disconnect the signal cable before applying. A change can cut power immediately.\n",
-                        AlarmReview::OutputChecked => "Check that nothing depends on the signal output before applying.\n",
-                    });
+                if let Some(wiring) = highflow::alarm_review(&settings, after) {
+                    if group == Section::Standby {
+                        text.push_str(&write::standby_summary(after, &review.status));
+                    }
+                    text.push_str(write::wiring(wiring));
                     for risk in settings.risks(after) {
                         writeln!(text, "WARNING: {risk}")?;
                     }
                     text.push_str(
                         "Add --force only after checking the alarm actions and wiring.\n",
                     );
+                }
+                if let Err(message) = highflow::check_status(&settings, after, &review.status) {
+                    writeln!(text, "Cannot apply this page. {message}")?;
                 }
             }
             Pending::Names(after) => {
@@ -137,21 +146,11 @@ pub(super) fn restore(
         );
     }
     let Some(change) = pending else { return Ok(()) };
-    let changed = "the meter, firmware, settings or names changed. Review the backup again";
-    let verify = |device: &mut HighFlow, settings: &Settings, labels: &Names| {
-        let current = device.verified_status(&found, STATUS_TIMEOUT)?;
-        if current.firmware != status.firmware
-            || device.read_settings()? != *settings
-            || device.read_names()? != *labels
-        {
-            return Err(changed.into());
-        }
-        Ok::<_, Box<dyn std::error::Error>>(current)
-    };
     print(UNTESTED)?;
     before_write_notice(device.path(), DriverPwm::Apart)?;
     let (expected, expected_names) = match change {
         Pending::Settings(after) => {
+            highflow::check_status(&settings, &after, &review.status)?;
             if highflow::alarm_review(&settings, &after).is_some() && !flags.force {
                 return Err("confirm the alarm actions and wiring before applying this page. Nothing written".into());
             }
@@ -162,13 +161,8 @@ pub(super) fn restore(
                 settings.as_report(),
                 false,
             )?;
-            let live = verify(&mut device, &settings, &labels)?;
-            highflow::check_alarms(&settings, &after, &highflow::samples(&live))?;
-            if !alarms_firing_at_once(&settings, &after, &live).is_empty() {
-                return Err(
-                    "this backup could trigger an alarm immediately. Nothing written".into(),
-                );
-            }
+            let live = review.verify(&mut device, &settings, Some(&labels))?;
+            highflow::check_status(&settings, &after, &live)?;
             device.write_settings(&after)?;
             (after, labels)
         }
@@ -180,22 +174,10 @@ pub(super) fn restore(
                 labels.as_report(),
                 true,
             )?;
-            verify(&mut device, &settings, &labels)?;
+            review.verify(&mut device, &settings, Some(&labels))?;
             device.write_names(&after)?;
             (settings, after)
         }
     };
-    if !flags.save {
-        return print("Written and read back. Not saved: a power loss will undo this.\n");
-    }
-    let told = print(&format!(
-        "Written and read back. Saving in {:.1} s.\n",
-        SAVE_DELAY.as_secs_f32()
-    ));
-    save_after(SAVE_DELAY, told, || {
-        verify(&mut device, &expected, &expected_names)?;
-        device.save()?;
-        verify(&mut device, &expected, &expected_names)?;
-        Ok(())
-    })
+    review.finish(&mut device, &expected, Some(&expected_names), flags.save)
 }

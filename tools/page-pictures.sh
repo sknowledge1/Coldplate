@@ -62,6 +62,9 @@ if [[ "$pages" == *other-device* ]]; then
     fi
     if [[ "$help" == *"5 high flow NEXT"* ]]; then
         pages+=" highflow-sensors highflow-alarms highflow-rgbpx highflow-names highflow-backup"
+        if [[ "$pages" != *standby* ]]; then
+            pages+=" standby"
+        fi
         if [[ "$pages" != *display* ]]; then
             pages+=" display"
         fi
@@ -168,6 +171,11 @@ for page in $pages; do
             view=system
             if [[ "$help" == *"display, alarms or system"* ]]; then view=alarms; fi
             args=(--page "$view" --other 5 --size 1350x1430)
+            ;;
+        standby)
+            view=system
+            if [[ "$help" == *"Set standby on a high flow NEXT"* ]]; then view=standby; fi
+            args=(--page "$view" --other 5 --size 1350x930)
             ;;
         display)
             view=system

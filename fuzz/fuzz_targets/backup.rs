@@ -92,8 +92,8 @@ fn meter(text: &str, settings_data: &[u8], name_data: &[u8]) {
         demo: true,
     };
     let _ = target.open(text.as_bytes());
-    let report = |data: &[u8], id, len| {
-        let mut bytes = framed(data, id, len, &[]);
+    let report = |data: &[u8], id, len, head: &[u8]| {
+        let mut bytes = framed(data, id, len, head);
         bytes[0] = id;
         bytes
     };
@@ -102,6 +102,7 @@ fn meter(text: &str, settings_data: &[u8], name_data: &[u8]) {
             body,
             highflow::SETTINGS_REPORT_ID,
             highflow::SETTINGS_REPORT_LEN,
+            &[0, 1],
         ))
     };
     let names = |body: &[u8]| {
@@ -109,6 +110,7 @@ fn meter(text: &str, settings_data: &[u8], name_data: &[u8]) {
             body,
             highflow::NAMES_REPORT_ID,
             highflow::NAMES_REPORT_LEN,
+            &[],
         ))
     };
     if let (Ok(saved), Ok(labels), Ok(current), Ok(before)) = (
@@ -125,6 +127,7 @@ fn meter(text: &str, settings_data: &[u8], name_data: &[u8]) {
             Section::Calibration,
             Section::Display,
             Section::Alarms,
+            Section::Standby,
             Section::Lighting,
         ] {
             let _ = file.settings(&current, page);

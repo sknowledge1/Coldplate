@@ -404,7 +404,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 41;
+pub const PROTOCOL: u32 = 42;
+pub const HIGH_FLOW_STANDBY_SINCE: u32 = 42;
 pub const AQUAERO_SHARED_ASSIGNMENT_SINCE: u32 = 41;
 pub const AQUAERO_ASSIGNMENT_SINCE: u32 = 40;
 pub const AQUAERO_LAST_TEMPERATURE_SINCE: u32 = 39;

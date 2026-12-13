@@ -239,10 +239,11 @@ header.
 | `0x40` | in standby, the LEDs are off |
 | `0x80` | in standby, the volume counter stops |
 
-| Standby change | Why Coldplate asks for `--force` |
+| Mask at `0x28D` | Standby page and JSON restore |
 |---|---|
-| the flow alarm switched on, or `0x01`, `0x02` or `0x10` cleared, leaving the alarm on and one of these three clear | with the computer off and its pump stopped, the device may raise the flow alarm |
-| `0x04` switched on | the device may go to standby whenever no aquabus is connected. It cannot tell Coldplate whether one is |
+| `0x17` | Changing any trigger or alarm monitoring requires a signal output review and checks of all enabled alarms. The command line requires `--force`. The signal mode and enabled limits must be known. |
+| `0x08` | Keep the meter’s bit even if the backup differs. |
+| `0xE0` | These actions leave alarm monitoring alone. Pausing volume counting sends no reset command. |
 
 ### Alarms and signal output
 
@@ -265,10 +266,10 @@ order of the switch bits. The ranges are those the Windows software offers.
 
 An alarm whose condition already holds is raised as soon as it is switched
 on (**reported**, *read*). The external temperature alarm, switched on
-without a sensor, was raised at once. While a reading is missing or past
-the limit, `coldplatectl` asks for `--force` to switch on its alarm. The
-same goes for moving its limit, offset or water quality points. The
-window refuses these changes. See [Alarms in the window](../user-guide.md#the-window).
+without a sensor, was raised at once. The [window](../user-guide.md#the-window)
+and JSON restore refuse missing or unsafe readings. Only `set` and raw
+restore accept that risk with `--force`. Flow checks use both `0x51` and
+`0x53` because the meter’s choice is unknown.
 
 Signal output modes at `0x2A6` (all six **reported**, *read*; 1 from the
 factory):

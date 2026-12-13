@@ -351,7 +351,7 @@ export struct FanReadings {
     power: string,
 }
 
-export enum DeviceView { details, sensors, pump, fans, controllers, names, rgbpx, rgb, display, alarms }
+export enum DeviceView { details, sensors, pump, fans, controllers, names, rgbpx, rgb, display, alarms, standby }
 
 export struct QuadroLight {
     name: string,
@@ -765,6 +765,8 @@ export struct FlowVolume {
     confirmed: bool,
 }
 
+export enum FlowConfirmation { none, output-checked, signal-disconnected }
+
 export struct FlowSetup {
     backup: BackupSetup,
     names: [ChannelName],
@@ -782,7 +784,9 @@ export struct FlowSetup {
     signal-known: bool,
     signal-note: string,
     signal-warning: string,
-    disconnect-signal: bool,
+    confirmation: FlowConfirmation,
+    standby-warning: string,
+    standby-alarms: string,
     flow-in-standby: bool,
     device: string,
     problem: string,
@@ -818,6 +822,7 @@ export global App {
     callback close-farbwerk-backup();
     in property <bool> can-calibrate-flow;
     in property <bool> can-edit-flow-display;
+    in property <bool> can-edit-flow-standby;
     in property <bool> can-edit-flow-alarms;
     in property <bool> can-edit-flow-rgbpx;
     in property <bool> can-name-flow;
@@ -832,7 +837,7 @@ export global App {
     callback close-flow-backup();
     callback edit-flow(key: string, raw: string);
     callback restore-flow(previous: bool);
-    callback apply-flow();
+    callback apply-flow(confirmation: FlowConfirmation);
     in property <bool> only-lighting;
     in property <bool> strip-on;
     in property <int> strip-brightness;

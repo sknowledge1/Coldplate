@@ -13,7 +13,12 @@ pub(super) struct Preview {
     name: String,
 }
 
-pub(super) fn show(setup: &mut FlowSetup, draft: &Draft, preview: Option<&Preview>) {
+pub(super) fn show(
+    setup: &mut FlowSetup,
+    draft: &Draft,
+    preview: Option<&Preview>,
+    can_standby: bool,
+) {
     let labels = match &draft.names {
         Ok(editor) => &editor.before,
         Err(message) => {
@@ -25,17 +30,21 @@ pub(super) fn show(setup: &mut FlowSetup, draft: &Draft, preview: Option<&Previe
     let Some(file) = preview else { return };
     setup.backup.name = file.name.as_str().into();
     if file.data.keeps_other_values(&draft.before, labels) {
-        setup.backup.note = tr("Some values outside these pages differ. The meter keeps its system settings, protected names and unknown fields.").into();
+        setup.backup.note = tr("Some values outside these pages differ. The meter keeps its USB current settings, aquabus address, protected names and unknown fields.").into();
     }
     let pages = [
         (DeviceView::Sensors, tr("Sensors")),
         (DeviceView::Alarms, tr("Alarms")),
         (DeviceView::Display, tr("Display")),
+        (DeviceView::Standby, tr("Standby")),
         (DeviceView::Rgbpx, "RGBpx".into()),
         (DeviceView::Names, tr("Names")),
     ]
     .map(|(view, label)| {
         let count = match section(view) {
+            Some(Section::Standby) if !can_standby => Err(tr(
+                "Update the Coldplate service to change standby on this high flow NEXT.",
+            )),
             Some(Section::Names) => file
                 .data
                 .names(labels)
@@ -137,7 +146,10 @@ impl Controller {
         let (Some(file), Some(draft)) = (&self.highflow.backup, &mut self.highflow.draft) else {
             return;
         };
-        if file.data.device != target || area == Section::Backup {
+        if file.data.device != target
+            || area == Section::Backup
+            || (area == Section::Standby && !window.global::<App>().get_can_edit_flow_standby())
+        {
             return;
         }
         if area == Section::Names {

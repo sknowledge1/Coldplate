@@ -117,6 +117,7 @@ impl Controller {
         self.refresh_changed_notice();
         self.show_aquaero();
         self.refresh_device_names();
+        self.show_flow(false);
         self.refresh_app_settings();
         self.refresh_service_settings();
         self.refresh_accounts();

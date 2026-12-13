@@ -1,11 +1,13 @@
 use std::time::Instant;
 
-use coldplate_ipc::highflow::{Change, ResetVolume, Snapshot, Volume, names, samples};
+use coldplate_ipc::highflow::{
+    Change, ResetVolume, Snapshot, Volume, check_status, names, samples,
+};
 use coldplate_ipc::i18n::{tr, tr_later};
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::highflow::{
     Alarm, CalibrationPoint, Chart, NAMES_REPORT_ID, NAMES_REPORT_LEN, Names, Page,
-    SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting, Settings, Status, alarms_firing_at_once,
+    SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, Setting, Settings, Status,
 };
 use coldplate_proto::octo::{Effect, Hsv, LED_RECORD_LEN, LedRecord, Temperature};
 
@@ -160,6 +162,7 @@ impl Meter {
     fn status(&self) -> Status {
         Status {
             flow_decilitres_per_hour: Some(1245),
+            second_flow_decilitres_per_hour: Some(1245),
             internal: self
                 .reading("temp1", Some(2820))
                 .map(|v| Temperature(v as i16)),
@@ -192,11 +195,7 @@ impl Meter {
                 Change::Settings(edit) => {
                     let status = self.status();
                     let after = edit.approved(&self.settings, Some(&samples(&status)))?;
-                    if !alarms_firing_at_once(&self.settings, &after, &status).is_empty() {
-                        return Err(tr(
-                            "The new calibration could trigger an alarm or the reading is missing. Nothing was written.",
-                        ));
-                    }
+                    check_status(&self.settings, &after, &status)?;
                     self.previous = Some(std::mem::replace(&mut self.settings, after));
                 }
             }
