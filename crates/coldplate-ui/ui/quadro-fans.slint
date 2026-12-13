@@ -139,6 +139,7 @@ export component Curve inherits HorizontalLayout {
     in property <FanSetup> setup;
     in property <FanInput> reading;
     in property <bool> editing;
+    callback edited(string, int);
     in-out property <int> selected;
     property <int> left-edge;
     property <int> right-edge;
@@ -216,9 +217,9 @@ export component Curve inherits HorizontalLayout {
                         let low = root.selected == 0 ? -5000 : root.setup.temperatures[root.selected - 1] + 1;
                         let high = root.selected == 15 ? 15000 : root.setup.temperatures[root.selected + 1] - 1;
                         if low <= high {
-                            App.edit-setup(App.other-fan, "curve\{root.selected + 1}.temperature", Math.clamp(x, low, high));
+                            root.edited("curve\{root.selected + 1}.temperature", Math.clamp(x, low, high));
                         }
-                        App.edit-setup(App.other-fan, "curve\{root.selected + 1}.power", y);
+                        root.edited("curve\{root.selected + 1}.power", y);
                     }
                 }
             }
@@ -297,7 +298,9 @@ component Confirmation inherits VerticalLayout {
     }
 }
 
-component Field inherits HorizontalLayout {
+export component FanValue inherits HorizontalLayout {
+    callback changed-value(string, int);
+    in property <int> session;
     in property <string> label;
     in property <string> key;
     in property <int> value;
@@ -311,7 +314,7 @@ component Field inherits HorizontalLayout {
     Label { text: root.label; }
     NumberField {
         width: 82px;
-        scope: App.setup-session * 100 + App.other-fan * 20 + root.slot;
+        scope: root.session + root.slot;
         label: root.label;
         unit: root.temperature ? Units.temperature-unit : root.unit;
         refuse-outside: true;
@@ -321,10 +324,15 @@ component Field inherits HorizontalLayout {
         minimum: root.temperature ? Units.temperature(-5000) : 0;
         maximum: root.temperature ? Units.temperature(15000) : root.maximum;
         edited(value) => {
-            App.edit-setup(App.other-fan, root.key, root.temperature ? Units.celsius(value) : value);
+            root.changed-value(root.key, root.temperature ? Units.celsius(value) : value);
         }
     }
     Label { text: root.temperature ? Units.temperature-unit : root.unit; }
+}
+
+component Field inherits FanValue {
+    session: App.setup-session * 100 + App.other-fan * 20;
+    changed-value(field, value) => { App.edit-setup(App.other-fan, field, value); }
 }
 
 component Editor inherits Panel {
@@ -384,7 +392,13 @@ component Editor inherits Panel {
         Field { label: @tr("I"); key: "factor-i"; value: root.fan.i; unit: ""; maximum: 65535; decimals: 0; }
         Field { label: @tr("D"); key: "factor-d"; value: root.fan.d; unit: ""; maximum: 65535; decimals: 0; }
     }
-    if root.mode == 2: Curve { setup: root.setup; reading: App.fan-inputs[App.other-fan]; editing: true; selected <=> root.point; }
+    if root.mode == 2: Curve {
+        setup: root.setup;
+        reading: App.fan-inputs[App.other-fan];
+        editing: true;
+        selected <=> root.point;
+        edited(field, value) => { App.edit-setup(App.other-fan, field, value); }
+    }
     if root.mode == 2: HorizontalLayout {
         spacing: 14px;
         alignment: start;

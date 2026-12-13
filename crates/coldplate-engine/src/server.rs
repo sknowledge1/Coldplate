@@ -1702,7 +1702,18 @@ impl Service {
                         client,
                         serial.clone(),
                         *query,
-                        Some(*edit),
+                        Some(coldplate_ipc::d5next::Edit::Calibration(*edit)),
+                        self.session.before_write(),
+                    )),
+                    Request::SetD5NextFan {
+                        serial,
+                        query,
+                        edit,
+                    } => Some(self.pump_settings.start(
+                        client,
+                        serial.clone(),
+                        *query,
+                        Some(coldplate_ipc::d5next::Edit::Fan(edit.clone())),
                         self.session.before_write(),
                     )),
                     Request::Farbwerk360Settings {

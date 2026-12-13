@@ -92,6 +92,8 @@ fuzz_target!(|text: &str| {
     }
 
     let _ = coldplate_proto::d5next::parse_offset(value);
+    let _ = coldplate_proto::d5next::FanField::named(value);
+    let _ = coldplate_proto::d5next::FanField::Power.parse(value);
     let _ = aquaero::OutputMode::from_key(text);
     let _ = octo::Effect::from_key(text);
     let _ = hex::decode(text);

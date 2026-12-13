@@ -6,7 +6,7 @@ Coldplate has yet to test this pump.
 | Source | What it gives |
 |---|---|
 | [open-aqua](https://github.com/lamba92/open-aqua) (commit `ac7ca99`; lists the D5 NEXT as "experimental"): `DeviceRegistry.kt`, `StatusReportParser.kt`, `ConfigParser.kt`, `docs/devices/SPECIFICATIONS.md` | most offsets |
-| the kernel's `aquacomputer_d5next` driver, and its out-of-tree repository ([aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon), commit `9ae7fd5`, `re-docs/PROTOCOLS.md`) | coolant offset and range, status length and supply voltages; flow in its commit `264d57c`; alarms in its open [PR 76](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/76) (commit `8522b60`), whose author tested only the limit at `0x324` |
+| the kernel's `aquacomputer_d5next` driver, and its out-of-tree repository ([aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon), commit `9ae7fd5`, `re-docs/PROTOCOLS.md`) | coolant offset and range, fan power and curve locations, status length and supply voltages; flow in its commit `264d57c`; alarms in its open [PR 76](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/76) (commit `8522b60`), whose author tested only the limit at `0x324` |
 | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (commit `9e2d677`, `D5Next.cs`), [liquidctl](https://github.com/liquidctl/liquidctl) (commit `292dc56`, `aquacomputer.py`) | status length, voltages, flow |
 | [aquapx](https://github.com/hirparak/aquapx) (commit `5810f1e`, `re/PROTOCOL.md`; read and written on a device) | lighting |
 
@@ -26,7 +26,7 @@ Sensors falls back to Linux when USB reports stop.
 Pump, Fan and Alarms share report `0x03`.
 `coldplatectl d5next` takes `--serial NUMBER` before the command.
 [#60](https://github.com/sknowledge1/Coldplate/issues/60) tracks readings and settings.
-Only Sensors and `calibrate` can change the coolant offset. Both need the service.
+The service writes only the fields below. Pump control stays read-only.
 
 - The D5 NEXT is a pump. A wrong write can stop the coolant.
 - open-aqua first had the pump's and fan's offsets wrong (its issue #1,
@@ -128,10 +128,21 @@ counts from the byte after it, so +1 here is +0x00 there.
 
 ### Saving
 
-Only `0x2D` and the checksum change. Save bytes are **reported**.
+Each write updates the checksum. Other bytes stay as read.
+
+| Page and command | Writable offsets | Meaning |
+|---|---|---|
+| Sensors, `calibrate` | `0x2D..0x2E` | coolant offset, ±15 °C |
+| Fan, `fan` | `0x30..0x35` | minimum, maximum and fallback, each from 0 to 100% |
+| | `0x41..0x43` | mode and preset from 0 to 100% |
+| | `0x46..0x47` | target temperature |
+| | `0x54..0x95` | startup temperature and all 16 curve points |
+
+Save bytes are **reported**.
 
 | Coldplate | Check |
 |---|---|
+| Review fan settings | Check the active mode before and after. An active curve needs increasing temperatures. Use the QUADRO editor's limits of −50 to 150 °C. |
 | Send feature `0x03` | Compare all 809 bytes on read-back |
 | Wait 3.8 s as on the OCTO | Discard queued readings. Check a new status report, coolant, alarms and all settings |
 | Save with feature `0x02` | Repeat both checks |

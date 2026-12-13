@@ -186,6 +186,10 @@ msgstr ""
 msgid "A Coldplate Service Is Still Running"
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next.rs
+msgid "A D5 NEXT fan setting appears twice."
+msgstr ""
+
 #. on an aquaero's page; aquabus is the name of a connection between devices
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "A QUADRO connected to an aquaero by aquabus stores what is written to it over USB, but does not act on it."
@@ -1097,6 +1101,10 @@ msgstr ""
 msgid "Axis title"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Back"
+msgstr ""
+
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/leakshield.slint
@@ -1739,6 +1747,10 @@ msgid "Check Coldplate’s service state"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
+msgid "Check any aquaero on aquabus. Stop other programs that change this pump first."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
 msgid "Check every controller that uses this temperature, including an aquaero on aquabus. Stop other programs that change this pump first."
 msgstr ""
 
@@ -1751,7 +1763,7 @@ msgid "Check how this firmware interprets flow before relying on it for cooling.
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next.rs
-msgid "Check the D5 NEXT alarms before calibrating the coolant sensor."
+msgid "Check the D5 NEXT alarms before changing settings."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/screen.rs
@@ -1945,6 +1957,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Choose how a value is shown, then press + next to the value."
+msgstr ""
+
+#: crates/coldplate-proto/src/d5next/fan.rs
+msgid "Choose power-preset, target-temperature or curve."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
@@ -2540,6 +2556,10 @@ msgstr ""
 msgid "Confirm Changes"
 msgstr ""
 
+#: crates/coldplate-ipc/src/d5next.rs
+msgid "Confirm that the D5 NEXT connector drives only a fan."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/leakshield.rs
 msgid "Confirmed by the LEAKSHIELD · {0} · sent {1} s ago"
 msgstr ""
@@ -2594,6 +2614,7 @@ msgstr ""
 msgid "Control the speed by the data source"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/d5next.slint
@@ -2906,6 +2927,7 @@ msgstr ""
 msgid "Curve shape"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Curve start temperature"
 msgstr ""
@@ -3185,6 +3207,7 @@ msgstr ""
 msgid "Direction"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -3381,6 +3404,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Each curve temperature for fan {0} must be higher than the previous one."
+msgstr ""
+
+#: crates/coldplate-proto/src/d5next/fan.rs
+msgid "Each curve temperature must be higher than the previous one."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow.rs
@@ -3743,10 +3770,12 @@ msgstr ""
 msgid "Fall per second"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Fallback"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Fallback power"
@@ -3789,10 +3818,15 @@ msgstr ""
 msgid "Fan #{0}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Fan Controller"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Fan Output"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Fan Settings"
 msgstr ""
@@ -3818,6 +3852,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Fan and pump control for water-cooled computers"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Fan control is untested on real hardware."
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
@@ -3862,6 +3900,10 @@ msgstr ""
 #. coldplatectl, before it writes to a device; {0} is a list of programs such as "fan2go (pid 812)"
 #: crates/coldplatectl/src/main.rs
 msgid "Fan programs running: {0}."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Fan settings saved and read back."
 msgstr ""
 
 #: crates/coldplate-proto/src/d5next.rs
@@ -5871,11 +5913,13 @@ msgstr ""
 #: crates/coldplate-ipc/src/graph.rs
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/play.rs
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Maximum"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -6003,11 +6047,17 @@ msgstr ""
 #: crates/coldplate-ipc/src/graph.rs
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/play.rs
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/leakshield.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Minimum"
 msgstr ""
 
+#: crates/coldplate-proto/src/d5next/fan.rs
+msgid "Minimum fan power cannot exceed maximum fan power."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Minimum power"
@@ -6045,6 +6095,7 @@ msgstr ""
 #. how a fan output is driven
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/play.rs
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Mode"
 msgstr ""
@@ -6793,6 +6844,10 @@ msgstr ""
 msgid "One of them runs"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Only a fan is connected here. There is no pump or flow sensor on this output."
+msgstr ""
+
 #. an answer to a request to forget an alarm
 #: crates/coldplate-engine/src/session/alarms.rs
 msgid "Only an alarm that is switched on, marked as raised earlier and not raised now can be forgotten."
@@ -6916,6 +6971,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Or something that shows no value:"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Original Settings"
 msgstr ""
 
 #. the last choice of flow sensors: one whose pulses per litre are typed in
@@ -7090,6 +7149,7 @@ msgid "Output offset in %"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Output power"
@@ -7306,6 +7366,7 @@ msgstr ""
 msgid "Play a sound"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Point"
@@ -7337,6 +7398,11 @@ msgstr ""
 msgid "Point {0} output"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next.rs
+msgid "Point {0} power"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Point {0} temperature"
 msgstr ""
@@ -7423,6 +7489,7 @@ msgid "Power of all fans"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -7517,6 +7584,10 @@ msgstr ""
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "Previous Point"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Previous Settings"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -8276,10 +8347,15 @@ msgstr ""
 msgid "Review Change"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Review Changes"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Review Fan Changes"
 msgstr ""
 
 #: crates/coldplate-ui/ui/leakshield.slint
@@ -8445,6 +8521,10 @@ msgstr ""
 msgid "Save Device Settings Into This Profile"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Save Fan Settings"
+msgstr ""
+
 #: crates/coldplate-ui/src/files.rs
 msgid "Save QUADRO Settings"
 msgstr ""
@@ -8512,6 +8592,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Saved source: {}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Saving the fan settings and reading them back…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -9341,6 +9425,7 @@ msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Startup temperature"
@@ -9641,6 +9726,7 @@ msgid "Target pressure"
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/fans-page.slint
@@ -9729,6 +9815,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/values.rs
 msgid "Temperature sensors"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Temperature source (unconfirmed) remains {0}. Check its reading and fallback power."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
@@ -9851,6 +9941,18 @@ msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
 msgid "The D5 NEXT changed or disconnected. Read its settings again."
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next.rs
+msgid "The D5 NEXT fan already has these settings."
+msgstr ""
+
+#: crates/coldplate-proto/src/d5next/fan.rs
+msgid "The D5 NEXT fan has no known temperature source."
+msgstr ""
+
+#: crates/coldplate-proto/src/d5next/fan.rs
+msgid "The D5 NEXT fan setting “{0}” is outside the known range."
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
@@ -10215,7 +10317,7 @@ msgid "The controller's 0 to 100 % is spread over the range between the minimum 
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next.rs
-msgid "The coolant has reached the D5 NEXT alarm limit. Check cooling before calibrating."
+msgid "The coolant has reached the D5 NEXT alarm limit. Check cooling before making changes."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -10364,6 +10466,10 @@ msgstr ""
 #. "greater than 60" and "less than 30" are example comparisons of the Greater and Less blocks with a limit, not block names
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "The fallback value is used while the value cannot be read: at the start, and after it has been missing for the fallback time. At 0 s it is always used. Choose it on purpose: a fallback of 100 makes \"greater than 60\" hold and \"less than 30\" fail."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "The fan can slow down or stop. Check cooling after saving."
 msgstr ""
 
 #: crates/coldplate-device/src/farbwerk360.rs
@@ -12111,6 +12217,10 @@ msgstr ""
 msgid "Unknown"
 msgstr ""
 
+#: crates/coldplate-proto/src/d5next/fan.rs
+msgid "Unknown D5 NEXT fan setting “{0}”."
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Unknown mode {}"
@@ -12131,6 +12241,10 @@ msgstr ""
 #. a switch beside an overview page in the navigation: unlocks the page to arrange it, or locks it again
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Unlock to Arrange"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Unsaved Fan Settings"
 msgstr ""
 
 #: crates/coldplate-ui/ui/leakshield.slint
@@ -12197,6 +12311,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
 msgid "Update the Coldplate service to change temperature offsets on this farbwerk 360."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Update the Coldplate service to change the D5 NEXT fan settings."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -12484,7 +12602,7 @@ msgid "Wait before running, s"
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next.rs
-msgid "Wait for a coolant temperature before calibrating the D5 NEXT."
+msgid "Wait for a coolant temperature before changing the D5 NEXT settings."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/recovery.rs

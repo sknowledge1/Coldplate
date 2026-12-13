@@ -6,11 +6,11 @@ use std::time::Duration;
 
 use coldplate_device::d5next::D5Next;
 use coldplate_device::hidraw::{self, Found};
-use coldplate_ipc::d5next::{Calibration, Snapshot};
+use coldplate_ipc::d5next::{Edit, Snapshot, fan_changes};
 use coldplate_ipc::i18n::{tr, tr_later, trf};
 use coldplate_ipc::{Event, HostSensorInfo, Unit};
 use coldplate_proto::d5next::{
-    SOFTWARE_SENSOR_COUNT, STATUS_REPORT_ID, Settings, Status, USB_PRODUCT_ID,
+    FanField, SOFTWARE_SENSOR_COUNT, STATUS_REPORT_ID, Settings, Status, USB_PRODUCT_ID,
 };
 
 use crate::readings::{Slot, Source, SpeedInput};
@@ -228,7 +228,7 @@ impl SettingsWorker {
         client: u64,
         serial: String,
         query: u32,
-        edit: Option<Calibration>,
+        edit: Option<Edit>,
         folder: &Path,
     ) -> Result<(), String> {
         if self.requests.busy(&serial) {
@@ -240,11 +240,11 @@ impl SettingsWorker {
         let review = self.requests.reviews.remove(&(client, serial.clone()));
         let write = if let Some(edit) = edit {
             let (_, old) = review
-                .filter(|(read, old)| *read == edit.read && old.found == found)
+                .filter(|(read, old)| *read == edit.read() && old.found == found)
                 .ok_or_else(changed)?;
-            let after = old.snapshot.calibrated(edit.offset)?;
+            edit.apply(&old.snapshot)?;
             self.requests.reviews.retain(|(_, s), _| *s != serial);
-            Some((old.snapshot, after))
+            Some((old.snapshot, edit))
         } else {
             None
         };
@@ -312,17 +312,44 @@ fn read(
     Ok((status, settings))
 }
 
-fn previous(bytes: &[u8], current: &Settings) -> Option<i16> {
-    let (before, after) = bytes.split_at_checked(current.as_report().len())?;
-    if after != current.as_report() {
-        return None;
+fn only_fan_changed(before: &Settings, after: &Settings) -> bool {
+    let mut copy = before.clone();
+    for field in FanField::all() {
+        let value = field.get(after);
+        if field.get(before) != value && copy.set_fan(field, value).is_err() {
+            return false;
+        }
     }
-    let old = Settings::from_report(before).ok()?;
-    let offset = old.coolant_correction_centidegrees();
-    (current.with_offset(offset).ok()? == old).then_some(offset)
+    copy == *after
 }
 
-fn keep(folder: &Path, name: &str, before: &Settings, after: &Settings) -> std::io::Result<()> {
+fn only_offset_changed(before: &Settings, after: &Settings) -> bool {
+    before == after
+        || before
+            .with_offset(after.coolant_correction_centidegrees())
+            .as_ref()
+            == Ok(after)
+}
+
+fn previous(bytes: &[u8], current: &Settings, fan: bool) -> Option<Settings> {
+    let (before, after) = bytes.split_at_checked(current.as_report().len())?;
+    let before = Settings::from_report(before).ok()?;
+    let after = Settings::from_report(after).ok()?;
+    let matches = if fan {
+        only_fan_changed(&before, &after) && only_offset_changed(&after, current)
+    } else {
+        only_offset_changed(&before, &after) && only_fan_changed(&after, current)
+    };
+    (matches && before != after).then_some(before)
+}
+
+fn keep(
+    folder: &Path,
+    name: &str,
+    pending: &Path,
+    before: &Settings,
+    after: &Settings,
+) -> std::io::Result<()> {
     use crate::profiles::{keep_found, write_whole};
     keep_found(folder, name, before.as_report())?;
     let dir = folder.join(name);
@@ -332,14 +359,14 @@ fn keep(folder: &Path, name: &str, before: &Settings, after: &Settings) -> std::
     }
     Settings::from_report(&fs::read(original)?).map_err(std::io::Error::other)?;
     let pair = [before.as_report(), after.as_report()].concat();
-    write_whole(&dir.join("last.pending"), &pair)
+    write_whole(pending, &pair)
 }
 
 fn run(
     found: Found,
     awake: Weak<()>,
     folder: &Path,
-    write: Option<(Snapshot, Settings)>,
+    write: Option<(Snapshot, Edit)>,
 ) -> Result<Review<Snapshot>, String> {
     let node = found
         .node
@@ -354,8 +381,12 @@ fn run(
     let (status, current) = read(&mut device, &found, &awake)?;
     let name = format!("d5next-{}-{}", found.serial, status.firmware);
     let dir = folder.join(&name);
-    let path = dir.join("last.bin");
-    let (status, current) = if let Some((review, after)) = write {
+    let (status, current) = if let Some((review, edit)) = write {
+        let stem = match edit {
+            Edit::Calibration(_) => "last",
+            Edit::Fan(_) => "fan",
+        };
+        let pending = dir.join(format!("{stem}.pending"));
         let check = |live: &Status, actual: &Settings, expected: &Settings| {
             if live.firmware != review.firmware
                 || live.power_cycles != review.power_cycles
@@ -367,9 +398,8 @@ fn run(
         };
         let before = review.current().ok_or_else(changed)?;
         check(&status, &current, &before)?;
-        let offset = after.coolant_correction_centidegrees();
-        Snapshot::new(&status, &current).calibrated(offset)?;
-        keep(folder, &name, &before, &after).map_err(|e| {
+        let after = edit.apply(&Snapshot::new(&status, &current))?;
+        keep(folder, &name, &pending, &before, &after).map_err(|e| {
             trf(
                 "Could not back up the D5 NEXT settings. Nothing was written. {0}",
                 &[&e],
@@ -377,11 +407,12 @@ fn run(
         })?;
         let (live, actual) = read(&mut device, &found, &awake)?;
         check(&live, &actual, &before)?;
-        Snapshot::new(&live, &actual).calibrated(offset)?;
+        edit.apply(&Snapshot::new(&live, &actual))?;
         device
             .write_settings(&after)
             .map_err(|e| format!("{} {e}", uncertain()))?;
-        fs::rename(dir.join("last.pending"), &path).map_err(|e| format!("{} {e}", uncertain()))?;
+        fs::rename(pending, dir.join(format!("{stem}.bin")))
+            .map_err(|e| format!("{} {e}", uncertain()))?;
         thread::sleep(coldplate_device::octo::SAVE_DELAY);
         let verify = |device: &mut D5Next| {
             let (live, actual) = read(device, &found, &awake).map_err(|_| uncertain())?;
@@ -398,13 +429,26 @@ fn run(
         (status, current)
     };
     let mut snapshot = Snapshot::new(&status, &current);
-    snapshot.previous = [path, dir.join("last.pending")]
-        .into_iter()
-        .find_map(|path| previous(&fs::read(path).ok()?, &current));
-    snapshot.original = fs::read(dir.join("original.bin"))
+    let undo = |stem: &str, fan| {
+        ["bin", "pending"].into_iter().find_map(|ext| {
+            previous(
+                &fs::read(dir.join(format!("{stem}.{ext}"))).ok()?,
+                &current,
+                fan,
+            )
+        })
+    };
+    snapshot.previous = undo("last", false).map(|old| old.coolant_correction_centidegrees());
+    if let Some(old) = undo("fan", true) {
+        snapshot.previous_fan = fan_changes(&current, &old);
+    }
+    if let Some(old) = fs::read(dir.join("original.bin"))
         .ok()
         .and_then(|bytes| Settings::from_report(&bytes).ok())
-        .map(|old| old.coolant_correction_centidegrees());
+    {
+        snapshot.original = Some(old.coolant_correction_centidegrees());
+        snapshot.original_fan = fan_changes(&current, &old);
+    }
     Ok(Review { found, snapshot })
 }
 
@@ -425,12 +469,24 @@ mod tests {
             .unwrap();
         let after = before.with_offset(100).unwrap();
         let mut pair = [before.as_report(), after.as_report()].concat();
-        assert_eq!(previous(&pair, &after), Some(-45));
-        assert_eq!(previous(&pair, &before), None);
-        assert_eq!(previous(&pair[..40], &after), None);
+        let mut fan = after.clone();
+        fan.set_fan(FanField::Power, 5150).unwrap();
+        let fan_pair = [after.as_report(), fan.as_report()].concat();
+        assert_eq!(previous(&fan_pair, &fan, true), Some(after.clone()));
+        assert_eq!(previous(&fan_pair, &after, true), None);
+        assert_eq!(
+            previous(&fan_pair, &fan.with_offset(25).unwrap(), true),
+            Some(after.clone())
+        );
+        assert_eq!(previous(&fan_pair, &fan, false), None);
+        assert_eq!(previous(&pair, &fan, false), Some(before.clone()));
+        assert_eq!(previous(&pair, &after, false), Some(before.clone()));
+        assert_eq!(previous(&pair, &after, true), None);
+        assert_eq!(previous(&pair, &before, false), None);
+        assert_eq!(previous(&pair[..40], &after, false), None);
         pair[300] ^= 8;
-        assert_eq!(previous(&pair, &after), None);
+        assert_eq!(previous(&pair, &after, false), None);
         seal_report(&mut pair[..SETTINGS_REPORT_LEN]);
-        assert_eq!(previous(&pair, &after), None);
+        assert_eq!(previous(&pair, &after, false), None);
     }
 }
