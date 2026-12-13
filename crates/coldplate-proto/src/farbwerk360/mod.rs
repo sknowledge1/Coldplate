@@ -1,6 +1,7 @@
 mod settings;
 mod status;
 
+pub use crate::octo::TemperatureSensor;
 pub use settings::{
     CONTROLLER_COUNT, CONTROLLER_LEDS, Controller, Difference, EFFECTS, FIRST_LED_LIMIT, LedField,
     PALETTE_COLOURS, PARAMETER_COUNT, PARAMETER_LIMIT, ParseSettingError, ParseValueError, Route,

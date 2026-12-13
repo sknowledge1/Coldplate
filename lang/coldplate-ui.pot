@@ -1722,7 +1722,7 @@ msgid "Choose File…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Choose RGBpx to change the lighting on this farbwerk 360. For the command line, use coldplatectl farbwerk360 --serial NUMBER."
+msgid "Choose Sensors to adjust temperature offsets or RGBpx to change the lighting. For the command line, use coldplatectl farbwerk360 --serial NUMBER."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
@@ -1956,7 +1956,7 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/farbwerk.rs
 #: crates/coldplate-ui/src/controller/farbwerk.rs
-msgid "Coldplate cannot make or undo this change to the farbwerk 360. Read the lighting settings again."
+msgid "Coldplate cannot make or undo this change to the farbwerk 360. Read the settings again."
 msgstr ""
 
 #. coldplatectl restore. input-01.bin is the status file saved by the dump command
@@ -8383,6 +8383,10 @@ msgstr ""
 msgid "Settings read back. Save sent. Check the strip and any affected outputs."
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Settings read back. Save sent. Check the temperature readings."
+msgstr ""
+
 #. printed by coldplatectl
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Settings report 0x0b, {n} byte:"
@@ -9166,6 +9170,7 @@ msgstr ""
 msgid "Temperature 4"
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Temperature Offsets"
 msgstr ""
@@ -9211,6 +9216,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Temperature thresholds from {0} to {1} °C, lowest first."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk.rs
+msgid "Temperature {0} offset (°C)"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -9710,6 +9719,10 @@ msgstr ""
 #. a line of the event log; {0} lists the keys and what each is for
 #: crates/coldplate-engine/src/hotkeys.rs
 msgid "The desktop took the hotkeys: {0}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "The device adds the offset to each reading. Use −15.00 to 15.00 °C. Set an offset to zero to remove it."
 msgstr ""
 
 #. printed by coldplatectl
@@ -10297,11 +10310,6 @@ msgstr ""
 #. drivetemp, {1} a number of seconds
 #: crates/coldplate-engine/src/server.rs
 msgid "The sensor chip {0} took longer than half a second to answer; its values are left out for {1} s."
-msgstr ""
-
-#. coldplatectl farbwerk360 get, after the lines sensor1.offset to sensor4.offset; "set" and "restore" are command names
-#: crates/coldplatectl/src/farbwerk360.rs
-msgid "The sensor offsets are only shown: set does not change them, and restore writes them back with the rest of the file."
 msgstr ""
 
 #: crates/coldplate-engine/src/quadro.rs
@@ -11534,6 +11542,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Update the Coldplate service to change QUADRO lighting."
+msgstr ""
+
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Update the Coldplate service to change temperature offsets on this farbwerk 360."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -13287,6 +13299,7 @@ msgstr ""
 msgid "{0}  {1} → removed"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/farbwerk.rs
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
@@ -13336,6 +13349,10 @@ msgstr ""
 #. coldplatectl, before it writes to a device; {0} is a program's name, {1} its process number
 #: crates/coldplatectl/src/main.rs
 msgid "{0} (pid {1}) holds this device."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk.rs
+msgid "{0} (read-only)"
 msgstr ""
 
 #. a time of day before noon by the clock of twelve hours: {0} is the hour and the minutes ("3:04")

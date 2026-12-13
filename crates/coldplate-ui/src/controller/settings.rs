@@ -1382,9 +1382,15 @@ impl Controller {
             self.other_page_waits = None;
             if page == window.get_page() {
                 app.set_other_selected(place as i32);
-                device.expanded = device.hwmon || !device.prefix.is_empty();
-                app.set_other_view(if view == crate::DeviceView::Rgbpx && device.farbwerk {
-                    view
+                device.expanded = device.hwmon || !device.prefix.is_empty() || device.farbwerk;
+                app.set_other_view(if device.farbwerk {
+                    match view {
+                        crate::DeviceView::Rgbpx => view,
+                        crate::DeviceView::Fans | crate::DeviceView::Sensors => {
+                            crate::DeviceView::Sensors
+                        }
+                        _ => crate::DeviceView::Details,
+                    }
                 } else if matches!(view, crate::DeviceView::Display | crate::DeviceView::Alarms)
                     || (matches!(view, crate::DeviceView::Rgbpx | crate::DeviceView::Names)
                         && device.highflow)

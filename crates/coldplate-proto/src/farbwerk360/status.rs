@@ -4,7 +4,7 @@
 use super::{STATUS_REPORT_ID, STATUS_REPORT_MIN_LEN};
 use crate::octo::{ParseError, Temperature};
 
-pub const TEMP_SENSOR_COUNT: usize = 4;
+pub const TEMP_SENSOR_COUNT: usize = super::TemperatureSensor::COUNT;
 pub const SOFTWARE_SENSOR_COUNT: usize = 16;
 
 const SERIAL_OFFSET: usize = 0x03;

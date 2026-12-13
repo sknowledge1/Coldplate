@@ -58,18 +58,20 @@ component EffectEditor inherits Panel {
     Rectangle { vertical-stretch: 1; }
 }
 
-export component FarbwerkLighting inherits VerticalLayout {
+export component FarbwerkSettings inherits VerticalLayout {
+    in property <bool> sensors;
+    property <bool> available: root.sensors ? App.can-edit-farbwerk-offsets : App.can-edit-farbwerk;
     property <FarbwerkSetup> setup: App.farbwerk;
     property <string> approved;
     property <int> session;
     property <bool> dirty: root.setup.changes != "";
     property <bool> reviewing: root.dirty && root.approved == root.setup.changes && root.session == root.setup.session;
-    property <bool> editing: root.setup.strips.length > 0 && !root.reviewing;
+    property <bool> editing: !root.sensors && root.setup.strips.length > 0 && !root.reviewing;
     in property <bool> narrow;
     property <string> level: "\{(root.setup.brightness * 100 / 255).to-fixed(1)} %";
     spacing: Theme.panel-gap;
     Panel {
-        title: @tr("RGBpx Lighting");
+        title: root.sensors ? @tr("Temperature Offsets") : @tr("RGBpx Lighting");
         if root.setup.device != "": Label {
             text: root.setup.device;
             font-weight: 600;
@@ -78,23 +80,33 @@ export component FarbwerkLighting inherits VerticalLayout {
             spacing: 10px;
             Label {
                 horizontal-stretch: 1;
-                text: !App.can-edit-farbwerk ? @tr("Update the Coldplate service to edit lighting on this farbwerk 360.") :
+                text: !root.available && root.sensors ? @tr("Update the Coldplate service to change temperature offsets on this farbwerk 360.") :
+                    !root.available ? @tr("Update the Coldplate service to edit lighting on this farbwerk 360.") :
                     root.setup.reading ? @tr("Reading the farbwerk 360 settings…") :
                     root.setup.saving ? @tr("Checking the farbwerk 360, writing and saving…") :
                     root.setup.problem != "" ? root.setup.problem :
+                    root.setup.saved && root.sensors ? @tr("Settings read back. Save sent. Check the temperature readings.") :
                     root.setup.saved ? @tr("Settings read back. Save sent. Check the LEDs on each output.") :
                     root.dirty ? @tr("Preview only. Leaving this page discards unapplied changes.") :
+                    root.sensors ? @tr("The device adds the offset to each reading. Use −15.00 to 15.00 °C. Set an offset to zero to remove it.") :
                     @tr("Choose an existing controller to move it or change its effect. Coldplate assumes each controller lights 15 LEDs. Ranges can overlap.");
             }
             if root.setup.previous && !root.dirty: Button {
                 text: @tr("Restore Previous");
                 clicked => { App.restore-farbwerk(true); }
             }
-            if App.can-edit-farbwerk && !root.dirty && !root.setup.saving: Button {
+            if root.available && !root.dirty && !root.setup.saving: Button {
                 text: @tr("Read Again");
                 enabled: !root.setup.reading;
                 clicked => { App.read-farbwerk(); }
             }
+        }
+        if root.sensors && root.setup.fields.length > 0 && !root.reviewing: PropList {
+            height: self.needed;
+            label-width: 210px;
+            scope: root.setup.session;
+            settings: root.setup.fields;
+            set(key, value) => { App.edit-farbwerk(key, value); }
         }
         if root.editing: HorizontalLayout {
             spacing: 14px;

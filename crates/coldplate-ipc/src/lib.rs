@@ -318,7 +318,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 23;
+pub const PROTOCOL: u32 = 24;
+pub const FARBWERK_360_OFFSETS_SINCE: u32 = 24;
 pub const FARBWERK_360_SINCE: u32 = 23;
 pub const OCTO_SOUND_INPUTS_SINCE: u32 = 22;
 pub const OCTO_SCREEN_SINCE: u32 = 21;

@@ -79,7 +79,7 @@ write (**reported**).
 |---|---|---|---|
 | `0x01` | 2 | `0x0001` in aquacontrol's block. Coldplate takes it for a structure version and refuses a report with another | **assumed**: the OCTO has `0x0002` in the same place |
 | `0x03` | 3 | `02 00 A9` in aquacontrol's block | open |
-| `0x08` + 2n | 2 | offset of temperature sensor n (0..3), 0.01 °C, signed | **reported** by open-aqua and by the kernel driver `aquacomputer_d5next`, which writes it within ±15 K and with no 200 ms spacing on this device. `get` shows it as `sensor<n+1>.offset`; `set` does not write it, `restore` only with the whole report |
+| `0x08` + 2n | 2 | offset of temperature sensor n (0..3), 0.01 °C, signed | **reported** by open-aqua and by the kernel driver `aquacomputer_d5next`, which writes it within ±15 K and with no 200 ms spacing on this device. Coldplate reads and writes `sensor<n+1>.offset` in big-endian order. A change or restore needs both offsets within ±15 °C |
 | `0x10` | 1 | brightness of all four strips, 0..255 | **reported** |
 | `0x11` | 2 | 0 in aquacontrol's block | open; the OCTO has its strip flags in the same place, right after its brightness and before its first LED controller (**assumed**: from that pattern only) |
 | `0x13` + 70n | 70 | LED controller n (0..19) | **reported** |
@@ -127,7 +127,8 @@ strip, and within a strip by controller number from high to low. Coldplate
 refuses controller edits when the table is not in this form. The window
 also requires `0x0F` at the start of each placed record and a start LED
 from 0 to 75. If the layout fails these checks the window blocks all
-edits, including brightness. The command line can still set brightness.
+lighting edits, including brightness. The command line can still set
+brightness. Temperature offsets are independent of this table.
 
 | Byte | Meaning |
 |---|---|

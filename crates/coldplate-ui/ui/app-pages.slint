@@ -2,7 +2,7 @@ import { Theme } from "theme.slint";
 import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText } from "widgets.slint";
 import { PropList } from "props.slint";
 import { DeviceView } from "state.slint";
-import { FarbwerkLighting } from "farbwerk.slint";
+import { FarbwerkSettings } from "farbwerk.slint";
 import { QuadroSetup } from "quadro-fans.slint";
 import { HighFlowSetup, MeterBackups } from "highflow.slint";
 import { App, Octo, Play, OtherDevice, FanReadings, PropRow, Updates } from "state.slint";
@@ -1193,7 +1193,8 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
-        if root.device.farbwerk && App.other-view == DeviceView.rgbpx && App.service-connected: FarbwerkLighting {
+        if root.device.farbwerk && (App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.sensors) && App.service-connected: FarbwerkSettings {
+            sensors: App.other-view == DeviceView.sensors;
             narrow: root.width < 720px + 2 * Theme.page-margin;
         }
 
@@ -1208,7 +1209,7 @@ export component OtherDevicePage inherits Rectangle {
                     @tr("Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, RGBpx for lighting and Names for channel labels.");
             }
             if root.device.farbwerk: Label {
-                text: @tr("Choose RGBpx to change the lighting on this farbwerk 360. For the command line, use coldplatectl farbwerk360 --serial NUMBER.");
+                text: @tr("Choose Sensors to adjust temperature offsets or RGBpx to change the lighting. For the command line, use coldplatectl farbwerk360 --serial NUMBER.");
             }
             if !root.device.quadro && !root.device.highflow && !root.device.farbwerk: Label {
                 text: root.readable ? @tr("This page is read-only.") : @tr("Coldplate recognises this device. Its pages are still to be built.");
