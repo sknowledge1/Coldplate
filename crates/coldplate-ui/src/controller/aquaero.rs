@@ -270,6 +270,13 @@ fn shared_curve(snapshot: &Snapshot, curve: u16) -> bool {
         > 1
 }
 
+fn point_supported(app: &App, field: PointField, point: u16) -> bool {
+    (2..=15).contains(&point)
+        || (point == 16
+            && field == PointField::Temperature
+            && app.get_can_edit_aquaero_last_temperature())
+}
+
 fn point_controls(
     snapshot: &Snapshot,
     number: u16,
@@ -306,60 +313,73 @@ fn point_controls(
     let mut ranges = Vec::<SharedString>::new();
     let mut numbers = Vec::new();
     let mut slots = [-1; 16];
-    for (i, points) in curve.points.windows(3).enumerate() {
-        let point = i + 2;
+    let mut last_needs_update = false;
+    for (i, current) in curve.points.iter().enumerate().skip(1) {
+        let point = (i + 1) as u16;
         let (low, high) = match field {
             PointField::Output => {
-                let low = points[0].power.max(1);
-                let high = points[2].power;
-                if points[1].power == 0 || low >= high {
+                let Some(next) = curve.points.get(i + 1) else {
+                    continue;
+                };
+                let low = curve.points[i - 1].power.max(1);
+                let high = next.power;
+                if current.power == 0 || low >= high {
                     continue;
                 }
                 (percent(low), percent(high))
             }
             PointField::Temperature => {
                 let range = if shared {
-                    snapshot.shared_point_temperature_range(number, point as u16)
+                    snapshot.shared_point_temperature_range(number, point)
                 } else {
-                    snapshot.point_temperature_range(number, point as u16)
+                    snapshot.point_temperature_range(number, point)
                 };
                 let Ok((low, high)) = range else {
                     continue;
                 };
+                if !point_supported(app, field, point) {
+                    last_needs_update = true;
+                    continue;
+                }
                 (
                     degrees(curve.source, low as i16, fahrenheit),
                     degrees(curve.source, high as i16, fahrenheit),
                 )
             }
         };
-        let Some(raw) = points[1].temperature else {
+        let Some(raw) = current.temperature else {
             continue;
         };
-        slots[i + 1] = choices.len() as i32;
+        slots[i] = choices.len() as i32;
         let temperature = degrees(curve.source, raw, fahrenheit);
         choices.push(
             trf(
                 "Point {0} · {1} · {2}",
-                &[&point, &temperature, &percent(points[1].power)],
+                &[&point, &temperature, &percent(current.power)],
             )
             .into(),
         );
-        ranges.push(
+        let range = if point == 16 {
+            trf(
+                "{0} · Enter {1} to {2} for point 16. Its output stays at 100 %.",
+                &[&fans, &low, &high],
+            )
+        } else {
             trf(
                 "{0} · Enter {1} to {2} between points {3} and {4}.",
                 &[&fans, &low, &high, &(point - 1), &(point + 1)],
             )
-            .into(),
-        );
-        numbers.push(point as i32);
+        };
+        ranges.push(range.into());
+        numbers.push(i32::from(point));
     }
-    if choices.is_empty() {
+    if choices.is_empty() && !last_needs_update {
         let reason = match field {
             PointField::Output => tr(
                 "No point between 2 and 15 can change while keeping the curve rising and each edited output above zero.",
             ),
             PointField::Temperature => tr(
-                "No point between 2 and 15 can move. Points need positive output, room between neighbours and a temperature on one side of Start.",
+                "No temperature can change. Check the point spacing, output and Start temperature. Point 16 requires 100 % output.",
             ),
         };
         return AquaeroPointOptions {
@@ -372,16 +392,22 @@ fn point_controls(
         point_ranges: ranges.as_slice().into(),
         point_numbers: numbers.as_slice().into(),
         point_slots: slots.as_slice().into(),
+        last_needs_update,
         undo_point: if shared {
-            undo_shared_point(snapshot, number, field).map_or(0, |c| i32::from(c.point))
+            undo_shared_point(snapshot, number, field, app).map_or(0, |c| i32::from(c.point))
         } else {
-            undo_point(snapshot, number, field).map_or(0, |c| i32::from(c.point))
+            undo_point(snapshot, number, field, app).map_or(0, |c| i32::from(c.point))
         },
         ..Default::default()
     }
 }
 
-fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool, app: &App) -> AquaeroSetup {
+fn stored_controllers(
+    snapshot: &Snapshot,
+    fahrenheit: bool,
+    app: &App,
+    extended: Option<(u16, i16)>,
+) -> AquaeroSetup {
     let Some(bank) = snapshot.controllers.as_deref() else {
         return AquaeroSetup::default();
     };
@@ -408,11 +434,16 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool, app: &App) -> Aquae
                     )
                 })
                 .collect::<Vec<_>>();
+            let high = extended
+                .filter(|(number, _)| usize::from(*number) == i + 1)
+                .map(|(_, value)| value)
+                .or(curve.points[15].temperature);
             AquaeroCurve {
                 source: source_name(curve.source).into(),
                 start: temperature(curve.source, curve.start).into(),
                 outputs: outputs.into(),
-                points: plot(curve).as_slice().into(),
+                axis_end: temperature(curve.source, high).into(),
+                points: plot(curve, high).as_slice().into(),
                 rows: rows.as_slice().into(),
                 output_points: if app.get_can_edit_aquaero_point() {
                     point_controls(
@@ -595,9 +626,9 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool, app: &App) -> Aquae
     }
 }
 
-fn plot(curve: &coldplate_ipc::aquaero::Curve) -> Vec<PlotPoint> {
+fn plot(curve: &coldplate_ipc::aquaero::Curve, high: Option<i16>) -> Vec<PlotPoint> {
     let points = &curve.points;
-    let (Some(low), Some(high)) = (points[0].temperature, points[15].temperature) else {
+    let (Some(low), Some(high)) = (points[0].temperature, high) else {
         return Vec::new();
     };
     if points
@@ -654,6 +685,13 @@ impl Edit {
     }
 
     fn available(self, app: &App) -> bool {
+        let can_edit_point = |field, point| {
+            app.get_other_view() == DeviceView::Controllers
+                && app.get_aquaero_group() == 0
+                && app.get_can_edit_aquaero_point()
+                && (field == PointField::Output || app.get_can_edit_aquaero_point_temperature())
+                && point_supported(app, field, point)
+        };
         match self {
             Self::Mode(_) => app.get_other_view() == DeviceView::Fans && app.get_can_edit_aquaero(),
             Self::Preset(_) | Self::SharedPreset(_) => {
@@ -662,12 +700,9 @@ impl Edit {
                     && app.get_can_edit_aquaero_preset()
                     && (matches!(self, Self::Preset(_)) || app.get_can_edit_aquaero_shared_preset())
             }
-            Self::Point(field, _) | Self::SharedPoint { field, .. } => {
-                app.get_other_view() == DeviceView::Controllers
-                    && app.get_aquaero_group() == 0
-                    && app.get_can_edit_aquaero_point()
-                    && (matches!(self, Self::Point(..)) || app.get_can_edit_aquaero_shared_point())
-                    && (field == PointField::Output || app.get_can_edit_aquaero_point_temperature())
+            Self::Point(field, edit) => can_edit_point(field, edit.change.point),
+            Self::SharedPoint { field, edit, .. } => {
+                app.get_can_edit_aquaero_shared_point() && can_edit_point(field, edit.change.point)
             }
             Self::Target(_) | Self::SharedTarget { .. } => {
                 app.get_other_view() == DeviceView::Controllers
@@ -842,9 +877,15 @@ fn check_point(snapshot: &Snapshot, field: PointField, change: PointChange) -> R
     }
 }
 
-fn undo_point(snapshot: &Snapshot, curve: u16, field: PointField) -> Option<PointChange> {
+fn undo_point(
+    snapshot: &Snapshot,
+    curve: u16,
+    field: PointField,
+    app: &App,
+) -> Option<PointChange> {
     snapshot
         .previous_for(field)
+        .filter(|c| point_supported(app, field, c.point))
         .filter(|c| c.curve == curve && check_point(snapshot, field, *c).is_ok())
 }
 
@@ -852,9 +893,11 @@ fn undo_shared_point(
     snapshot: &Snapshot,
     curve: u16,
     field: PointField,
+    app: &App,
 ) -> Option<SharedPointChange> {
     snapshot
         .shared_previous_for(field)
+        .filter(|c| point_supported(app, field, c.point))
         .filter(|c| c.curve == curve && snapshot.check_shared_point_change(field, *c).is_ok())
 }
 
@@ -1070,6 +1113,9 @@ impl Controller {
             PointField::Output
         };
         let fahrenheit = self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
+        if point != 0 && !point_supported(&app, field, point) {
+            return SharedString::default();
+        }
         let hundredths = || match field {
             PointField::Output => parse_preset(value),
             PointField::Temperature => parse_point_temperature(value, fahrenheit),
@@ -1083,7 +1129,7 @@ impl Controller {
                 return SharedString::default();
             };
             let change = if point == 0 {
-                let Some(undo) = undo_shared_point(snapshot, curve, field) else {
+                let Some(undo) = undo_shared_point(snapshot, curve, field, &app) else {
                     return SharedString::default();
                 };
                 Ok(undo)
@@ -1114,7 +1160,7 @@ impl Controller {
             })
         } else {
             let change = if point == 0 {
-                let Some(undo) = undo_point(snapshot, curve, field) else {
+                let Some(undo) = undo_point(snapshot, curve, field, &app) else {
                     return SharedString::default();
                 };
                 Ok(undo)
@@ -1542,6 +1588,7 @@ impl Controller {
         let mut review_power = 0.0;
         let mut review_temperature = false;
         let mut review_position = 0.0;
+        let mut extended = None;
         let reading = |source: u16| {
             let input = snapshot
                 .temperatures
@@ -1593,15 +1640,22 @@ impl Controller {
                         .temperature
                         .map_or_else(|| "—".to_owned(), |v| degrees(curve.source, v, fahrenheit)),
                 };
-                review_neighbours = trf(
-                    "Point {0} · {1}    Point {2} · {3}",
-                    &[
-                        &(position - 1),
-                        &format_point(index - 1),
-                        &(position + 1),
-                        &format_point(index + 1),
-                    ],
-                );
+                review_neighbours = if position == 16 {
+                    trf(
+                        "Point {0} · {1}",
+                        &[&(position - 1), &format_point(index - 1)],
+                    )
+                } else {
+                    trf(
+                        "Point {0} · {1}    Point {2} · {3}",
+                        &[
+                            &(position - 1),
+                            &format_point(index - 1),
+                            &(position + 1),
+                            &format_point(index + 1),
+                        ],
+                    )
+                };
                 review_temperature = field == PointField::Temperature;
                 let (fixed, proposed) = match field {
                     PointField::Output => {
@@ -1615,7 +1669,10 @@ impl Controller {
                             return;
                         };
                         let value = hundredths as i16;
-                        review_position = f32::from(value - low) / f32::from(high - low);
+                        if value > high {
+                            extended = Some((number, value));
+                        }
+                        review_position = f32::from(value - low) / f32::from(high.max(value) - low);
                         review_power = f32::from(point.power) / 10000.0;
                         let mut proposed = degrees(curve.source, value, fahrenheit);
                         if fahrenheit {
@@ -1775,7 +1832,7 @@ impl Controller {
                 .into(),
             outputs: outputs.as_slice().into(),
             controllers: controller_rows(snapshot, fahrenheit).as_slice().into(),
-            ..stored_controllers(snapshot, fahrenheit, &app)
+            ..stored_controllers(snapshot, fahrenheit, &app, extended)
         });
     }
 }

@@ -352,6 +352,20 @@ fn aquaero(body: &[u8]) {
                 let curve = &controls.curves[usize::from(report[4] & 3)];
                 let _ = curve.check_fan_point(change.point, change.hundredths);
                 let _ = curve.check_fan_point_temperature(change.point, change.hundredths);
+                let mut endpoint = aquaero::Curve {
+                    source: 0,
+                    start: Some((change.curve % 10_001) as i16),
+                    points: std::array::from_fn(|i| aquaero::Point {
+                        temperature: Some(2000 + i as i16 * 50),
+                        power: i as u16 * 600,
+                    }),
+                };
+                endpoint.points[14].temperature = Some(2700 + i16::from(report[3]));
+                endpoint.points[15] = aquaero::Point {
+                    temperature: Some(2700 + (change.point % 7302) as i16),
+                    power: 10_000,
+                };
+                let _ = endpoint.check_fan_point_temperature(16, change.hundredths);
             }
             let _ = snapshot.check_point(edit);
             let _ = snapshot.apply_point(edit);

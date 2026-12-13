@@ -730,57 +730,60 @@ mod tests {
                 raw[0x6EC + 2 * i..0x6EE + 2 * i].copy_from_slice(&word);
                 raw[0x70C + 2 * i..0x70E + 2 * i].copy_from_slice(&word);
             }
-            let before = Settings::from_report(&raw).unwrap();
-            raw[0x728..0x72A].copy_from_slice(&8401u16.to_be_bytes());
-            let after = Settings::from_report(&raw).unwrap();
-            let change = |hundredths| FanChange::Point {
-                index: 1,
-                curve: 4,
-                point: 15,
-                hundredths,
-            };
-            check_input(status, &mut port, &before, &after, change(8401));
-            check_input(status, &mut port, &after, &before, change(8400));
-
-            let mut raw = before.as_report().to_vec();
-            raw[0x708..0x70A].copy_from_slice(&8529u16.to_be_bytes());
-            let after = Settings::from_report(&raw).unwrap();
-            let temperature = |hundredths| FanChange::PointTemperature {
-                index: 1,
-                curve: 4,
-                point: 15,
-                hundredths,
-            };
-            check_input(status, &mut port, &before, &after, temperature(8529));
-            check_input(status, &mut port, &after, &before, temperature(8400));
-
-            let mut raw = before.as_report().to_vec();
-            raw[0x258..0x25A].copy_from_slice(&[0, 0x5B]);
-            raw[0x24C..0x250].copy_from_slice(&[0, 0, 0x27, 0x10]);
-            let before = Settings::from_report(&raw).unwrap();
+            raw[0x72A..0x72C].copy_from_slice(&10_000u16.to_be_bytes());
             let outputs = [false, true, false, true];
-            let power = |hundredths| FanChange::SharedPoint {
-                outputs,
-                curve: 4,
-                point: 15,
-                hundredths,
-            };
-            let temperature = |hundredths| FanChange::SharedPointTemperature {
-                outputs,
-                curve: 4,
-                point: 15,
-                hundredths,
-            };
-            for (offset, value, apply, undo) in [
-                (0x728, 8401u16, power(8401), power(8400)),
-                (0x708, 8529, temperature(8529), temperature(8400)),
-            ] {
-                let mut raw = before.as_report().to_vec();
-                raw[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
-                let after = Settings::from_report(&raw).unwrap();
-                for (from, to, change) in [(&before, &after, apply), (&after, &before, undo)] {
-                    check_input(status, &mut port, from, to, change);
-                    check_report(status, &mut port, from, to, change);
+            for shared in [false, true] {
+                if shared {
+                    raw[0x258..0x25A].copy_from_slice(&[0, 0x5B]);
+                    raw[0x24C..0x250].copy_from_slice(&[0, 0, 0x27, 0x10]);
+                }
+                let before = Settings::from_report(&raw).unwrap();
+                let power = |hundredths| {
+                    if shared {
+                        FanChange::SharedPoint {
+                            outputs,
+                            curve: 4,
+                            point: 15,
+                            hundredths,
+                        }
+                    } else {
+                        FanChange::Point {
+                            index: 1,
+                            curve: 4,
+                            point: 15,
+                            hundredths,
+                        }
+                    }
+                };
+                let temperature = |point, hundredths| {
+                    if shared {
+                        FanChange::SharedPointTemperature {
+                            outputs,
+                            curve: 4,
+                            point,
+                            hundredths,
+                        }
+                    } else {
+                        FanChange::PointTemperature {
+                            index: 1,
+                            curve: 4,
+                            point,
+                            hundredths,
+                        }
+                    }
+                };
+                for (offset, value, apply, undo) in [
+                    (0x728, 8401u16, power(8401), power(8400)),
+                    (0x708, 8529, temperature(15, 8529), temperature(15, 8400)),
+                    (0x70A, 8440, temperature(16, 8440), temperature(16, 9000)),
+                ] {
+                    let mut expected = raw.clone();
+                    expected[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
+                    let after = Settings::from_report(&expected).unwrap();
+                    for (from, to, change) in [(&before, &after, apply), (&after, &before, undo)] {
+                        check_input(status, &mut port, from, to, change);
+                        check_report(status, &mut port, from, to, change);
+                    }
                 }
             }
         }

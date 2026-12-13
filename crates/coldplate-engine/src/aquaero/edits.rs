@@ -691,6 +691,58 @@ mod tests {
     }
 
     #[test]
+    fn after_restart_the_last_temperature_and_an_interior_edit_share_one_undo() {
+        let (status, mut bytes) = identical_curves();
+        bytes[0x212..0x214].copy_from_slice(&10000u16.to_be_bytes());
+        bytes[0x230..0x232].copy_from_slice(&0x005bu16.to_be_bytes());
+        bytes[0x226..0x228].copy_from_slice(&10000u16.to_be_bytes());
+        let outputs = [false, true, false, true];
+        let model = status.model().unwrap();
+        let before = Settings::from_report(&bytes).unwrap();
+        let first = before
+            .with_fan_point_temperature(model, 0, 1, 16, 4340)
+            .unwrap();
+        let second = first
+            .with_shared_point_temperature(model, outputs, 4, 16, 10000)
+            .unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let dir = folder(root.path(), "fans", status);
+        POINTS.keep(&dir, &before, &first, status).unwrap();
+        POINTS.keep(&dir, &first, &second, status).unwrap();
+        let mut shown = Snapshot::read(status.into(), &first).unwrap();
+        previous(&dir, &first, status, &mut shown);
+        assert_eq!(
+            shown.previous_point_temperature,
+            Some(PointChange {
+                output: 1,
+                curve: 1,
+                point: 16,
+                hundredths: 4500,
+            })
+        );
+        assert_eq!(shown.previous_shared_point_temperature, None);
+        let shared = SharedPointChange {
+            outputs,
+            curve: 4,
+            point: 16,
+            hundredths: 4500,
+        };
+        previous(&dir, &second, status, &mut shown);
+        assert_eq!(shown.previous_shared_point_temperature, Some(shared));
+        assert_eq!(shown.previous_point_temperature, None);
+        assert_eq!(reverse_point(&before, &second, status), None);
+        POINTS.confirm(&dir).unwrap();
+        let interior = second.with_fan_point(model, 0, 1, 15, 9401).unwrap();
+        POINTS.keep(&dir, &second, &interior, status).unwrap();
+        previous(&dir, &second, status, &mut shown);
+        assert_eq!(shown.previous_shared_point_temperature, Some(shared));
+        previous(&dir, &interior, status, &mut shown);
+        assert_eq!(shown.previous_shared_point_temperature, None);
+        assert_eq!(shown.previous_point.unwrap().point, 15);
+        assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
+    }
+
+    #[test]
     fn shared_point_undo_matches_the_exact_report_across_fields_and_pending_writes() {
         let (status, mut bytes) = identical_curves();
         bytes[0x230..0x232].copy_from_slice(&0x005bu16.to_be_bytes());

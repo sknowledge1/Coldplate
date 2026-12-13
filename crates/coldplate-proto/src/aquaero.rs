@@ -206,6 +206,9 @@ pub enum SettingsError {
     PointPower,
     PointUnchanged,
     PointOff,
+    PointTemperatureNumber,
+    LastPointPower,
+    LastPointTemperature,
     PointTemperature,
     PointTemperatureUnchanged,
     ShortStatus {
@@ -347,6 +350,11 @@ impl fmt::Display for SettingsError {
             ),
             Self::PointUnchanged => tr("This curve point already has that output."),
             Self::PointOff => tr("Choose a curve point with an output above 0 %."),
+            Self::PointTemperatureNumber => tr("Choose a curve point from 2 to 16."),
+            Self::LastPointPower => tr("Point 16 must already have an output of 100 %."),
+            Self::LastPointTemperature => tr(
+                "Both temperatures for point 16 must be between 28 °C and 100 °C, above Start and at least 0.40 °C warmer than point 15.",
+            ),
             Self::PointTemperature => tr(
                 "Both temperatures must be between 20 °C and 100 °C, at least 0.40 °C from each neighbour and on the same side of Start. Neither may equal Start.",
             ),
@@ -983,16 +991,12 @@ impl Curve {
         Ok(())
     }
 
-    fn interior_point(&self, point: u16) -> Result<usize, SettingsError> {
+    pub fn check_fan_point(&self, point: u16, hundredths: u16) -> Result<(), SettingsError> {
         self.check_fan_curve()?;
         if !(2..=15).contains(&point) {
             return Err(SettingsError::PointNumber);
         }
-        Ok(usize::from(point - 1))
-    }
-
-    pub fn check_fan_point(&self, point: u16, hundredths: u16) -> Result<(), SettingsError> {
-        let index = self.interior_point(point)?;
+        let index = usize::from(point - 1);
         let before = self.points[index].power;
         let range = self.points[index - 1].power..=self.points[index + 1].power;
         if before == 0 || hundredths == 0 || !range.contains(&hundredths) {
@@ -1005,10 +1009,11 @@ impl Curve {
     }
 
     pub fn point_temperature_range(&self, point: u16) -> Result<(u16, u16), SettingsError> {
-        let index = self.interior_point(point)?;
-        if self.points[index].power == 0 {
-            return Err(SettingsError::PointOff);
+        self.check_fan_curve()?;
+        if !(2..=16).contains(&point) {
+            return Err(SettingsError::PointTemperatureNumber);
         }
+        let index = usize::from(point - 1);
         let start = self.start.ok_or(SettingsError::CurveTemperatures)?;
         let temperature = |i: usize| {
             self.points[i]
@@ -1016,7 +1021,21 @@ impl Curve {
                 .ok_or(SettingsError::CurveTemperatures)
         };
         let before = temperature(index)?;
-        let mut low = 2000.max(temperature(index - 1)? + POINT_GAP);
+        let above_previous = temperature(index - 1)? + POINT_GAP;
+        if point == 16 {
+            if self.points[index].power != 10_000 {
+                return Err(SettingsError::LastPointPower);
+            }
+            let low = 2800.max(above_previous).max(start + 1);
+            if low >= 10_000 || before < low {
+                return Err(SettingsError::LastPointTemperature);
+            }
+            return Ok((low as u16, 10_000));
+        }
+        if self.points[index].power == 0 {
+            return Err(SettingsError::PointOff);
+        }
+        let mut low = 2000.max(above_previous);
         let mut high = 10_000.min(temperature(index + 1)? - POINT_GAP);
         match before.cmp(&start) {
             std::cmp::Ordering::Less => high = high.min(start - 1),
@@ -1036,7 +1055,11 @@ impl Curve {
     ) -> Result<(), SettingsError> {
         let (low, high) = self.point_temperature_range(point)?;
         if !(low..=high).contains(&hundredths) {
-            return Err(SettingsError::PointTemperature);
+            return Err(if point == 16 {
+                SettingsError::LastPointTemperature
+            } else {
+                SettingsError::PointTemperature
+            });
         }
         if self.points[usize::from(point - 1)].temperature == Some(hundredths as i16) {
             return Err(SettingsError::PointTemperatureUnchanged);
@@ -1849,6 +1872,111 @@ mod tests {
     }
 
     #[test]
+    fn the_last_point_moves_between_28_and_100_degrees_and_back_at_full_output() {
+        for model in [Model::Aquaero5, Model::Aquaero6] {
+            for (curve, offset) in (1u16..=4).zip([0x63E, 0x682, 0x6C6, 0x70A]) {
+                let mut bytes = fan_curve_report();
+                for base in [0x61C, 0x660, 0x6A4, 0x6E8] {
+                    bytes[base + 2..base + 4].copy_from_slice(&2799u16.to_be_bytes());
+                    for i in 0..15 {
+                        let at = base + 4 + 2 * i;
+                        bytes[at..at + 2].copy_from_slice(&(2200 + 40 * i as u16).to_be_bytes());
+                    }
+                }
+                let id = (0x57 + curve).to_be_bytes();
+                bytes[0x258..0x25A].copy_from_slice(&id);
+                bytes[0x26C..0x26E].fill(0xff);
+                let outputs = [false, true, false, true];
+                for shared in [false, true] {
+                    bytes[0x230..0x232].copy_from_slice(if shared { &id } else { &[0xff; 2] });
+                    let before = Settings::from_report(&bytes).unwrap();
+                    let edit = |settings: &Settings, value| {
+                        if shared {
+                            settings.with_shared_point_temperature(model, outputs, curve, 16, value)
+                        } else {
+                            settings.with_fan_point_temperature(model, 3, curve, 16, value)
+                        }
+                    };
+                    let mut aquabus = bytes.clone();
+                    aquabus[0x26C..0x26E].copy_from_slice(&id);
+                    assert!(edit(&Settings::from_report(&aquabus).unwrap(), 2800).is_err());
+                    let after = edit(&before, 2800).unwrap();
+                    let mut expected = bytes.clone();
+                    expected[offset..offset + 2].copy_from_slice(&[0x0A, 0xF0]);
+                    assert_eq!(after.as_report(), expected.as_slice());
+                    assert_eq!(edit(&after, 10_000), Ok(before));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_last_temperature_requires_room_for_undo_above_start_and_point_15() {
+        let model = Model::Aquaero5;
+        let outputs = [false, true, false, true];
+        for (start, previous, old, power, low) in [
+            (0u16, 2759u16, 2800u16, 10_000u16, Some(2800)),
+            (0, 2759, 2799, 10_000, None),
+            (0, 2761, 2800, 10_000, None),
+            (0, 2761, 2801, 10_000, Some(2801)),
+            (2800, 2759, 2800, 10_000, None),
+            (2801, 2759, 2800, 10_000, None),
+            (2800, 2759, 2801, 10_000, Some(2801)),
+            (0, 2759, 2800, 9999, None),
+            (0, 2759, 2800, 10_001, None),
+            (0, 9959, 10_000, 10_000, Some(9999)),
+            (0, 9960, 10_000, 10_000, None),
+            (9999, 2759, 10_000, 10_000, None),
+            (0, 2759, 10_001, 10_000, None),
+            (0, 2759, 0x7fff, 10_000, None),
+        ] {
+            let mut bytes = fan_curve_report();
+            for i in 0..14 {
+                let at = 0x620 + 2 * i;
+                bytes[at..at + 2].copy_from_slice(&(2000 + 50 * i as u16).to_be_bytes());
+            }
+            for (at, word) in [
+                (0x61E, start),
+                (0x63C, previous),
+                (0x63E, old),
+                (0x65E, power),
+            ] {
+                bytes[at..at + 2].copy_from_slice(&word.to_be_bytes());
+            }
+            let single = Settings::from_report(&bytes).unwrap();
+            let curve = single.controls().unwrap().curves[0];
+            assert_eq!(
+                curve.point_temperature_range(16).ok(),
+                low.map(|min| (min, 10_000))
+            );
+            bytes[0x231] = 0x58;
+            let shared = Settings::from_report(&bytes).unwrap();
+            assert!(single.with_fan_point(model, 3, 1, 16, 9999).is_err());
+            assert!(
+                shared
+                    .with_shared_point(model, outputs, 1, 16, 9999)
+                    .is_err()
+            );
+            for value in [2799, 2800, 2801, 2802, 9998, 9999, 10_000, 10_001, u16::MAX] {
+                let allowed =
+                    low.is_some_and(|min| (min..=10_000).contains(&value) && value != old);
+                assert_eq!(
+                    single
+                        .with_fan_point_temperature(model, 3, 1, 16, value)
+                        .is_ok(),
+                    allowed
+                );
+                assert_eq!(
+                    shared
+                        .with_shared_point_temperature(model, outputs, 1, 16, value)
+                        .is_ok(),
+                    allowed
+                );
+            }
+        }
+    }
+
+    #[test]
     fn shared_curve_edits_and_undo_change_only_the_numbered_word_among_identical_curves() {
         for model in [Model::Aquaero5, Model::Aquaero6] {
             for mask in (0u8..16).filter(|mask| mask.count_ones() >= 2) {
@@ -2069,7 +2197,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_reversible_interior_point_with_one_local_fan_can_change() {
+    fn a_point_change_for_one_local_fan_requires_a_valid_curve_and_assignment() {
         let bytes = fan_curve_report();
         let settings = Settings::from_report(&bytes).unwrap();
         let model = Model::Aquaero5;
@@ -2095,9 +2223,11 @@ mod tests {
                 settings.with_fan_point(model, 3, 1, point, 601),
                 Err(SettingsError::PointNumber)
             );
+        }
+        for point in [0, 1, 17, u16::MAX] {
             assert_eq!(
                 settings.with_fan_point_temperature(model, 3, 1, point, 2401),
-                Err(SettingsError::PointNumber)
+                Err(SettingsError::PointTemperatureNumber)
             );
         }
         for (point, value) in [(2, 0), (2, 1201), (3, 599), (15, 10_001), (15, u16::MAX)] {

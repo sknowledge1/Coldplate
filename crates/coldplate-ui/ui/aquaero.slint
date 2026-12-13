@@ -89,7 +89,7 @@ component CurveChart inherits Rectangle {
     plot := Rectangle {
         x: 50px;
         y: 10px;
-        width: parent.width - 84px;
+        width: parent.width - 100px;
         height: parent.height - 40px;
         background: Theme.field;
         for power in [0, 25, 50, 75, 100]: Rectangle {
@@ -131,6 +131,12 @@ component CurveChart inherits Rectangle {
                 background: self.active ? Theme.field : Theme.accent-line;
             }
             touch := TouchArea {
+                property <length> left: i == 0 || Math.abs(point.y - root.curve.points[i - 1].y) * plot.height >= 10px
+                    ? 10px : Math.min(10px, (point.x - root.curve.points[i - 1].x) * plot.width / 2);
+                property <length> right: i == 15 || Math.abs(root.curve.points[i + 1].y - point.y) * plot.height >= 10px
+                    ? 10px : Math.min(10px, (root.curve.points[i + 1].x - point.x) * plot.width / 2);
+                x: 10px - self.left;
+                width: self.left + self.right;
                 enabled: !root.reviewing && parent.slot >= 0;
                 mouse-cursor: self.enabled ? pointer : default;
                 clicked => { root.choose(parent.slot); }
@@ -148,10 +154,17 @@ component CurveChart inherits Rectangle {
             accessible-role: image;
             accessible-label: App.aquaero-setup.review-temperature ? @tr("Proposed temperature") : @tr("Proposed output");
         }
+        Text {
+            x: parent.width - self.width / 2;
+            y: parent.height + 8px;
+            text: root.curve.axis-end;
+            color: Theme.text-dim;
+        }
         for index in [0, 5, 10, 15]: Text {
             property <length> at: root.curve.points[index].x * parent.width;
-            visible: index == 0 || index == 15 || (self.at > 90px && parent.width - self.at > 90px
-                && (root.curve.points[10].x - root.curve.points[5].x) * parent.width > 90px);
+            visible: index == 0 || (self.at > 90px && parent.width - self.at > 90px
+                && (index == 15 || ((root.curve.points[15].x - root.curve.points[index].x) * parent.width > 90px
+                    && (root.curve.points[10].x - root.curve.points[5].x) * parent.width > 90px)));
             x: self.at - self.width / 2;
             y: parent.height + 8px;
             text: root.curve.rows[index].values[0];
@@ -181,6 +194,10 @@ component ChangeReview inherits VerticalLayout {
         font-weight: 600;
     }
     if root.point: Label { text: App.aquaero-setup.review-neighbours; }
+    if App.aquaero-setup.review-point == 16: Label {
+        color: Theme.warning;
+        text: @tr("Raising the temperature at point 16 can delay the curve reaching 100 % output.");
+    }
     if root.target || root.point: Label {
         text: root.shared && !root.missing-input
             ? @tr("{0}    Live reading · {1}", App.aquaero-setup.review-source, App.aquaero-live-input)
@@ -315,6 +332,11 @@ component StoredCurve inherits VerticalLayout {
         color: Theme.text-dim;
         text: @tr("Update the Coldplate service to change point temperatures.");
     }
+    if (root.temperature || root.curve.output-points.point-choices.length == 0)
+        && root.curve.temperature-points.last-needs-update: Label {
+        color: Theme.text-dim;
+        text: @tr("Update the Coldplate service to change the temperature at point 16.");
+    }
     if !root.reviewing && (root.curve.output-points.point-choices.length > 0 || root.curve.temperature-points.point-choices.length > 0): HorizontalLayout {
         spacing: 8px;
         alignment: start;
@@ -328,7 +350,7 @@ component StoredCurve inherits VerticalLayout {
             chosen(index) => { root.select-field(index == 1); }
         }
         if root.options.point-choices.length > 0: Picker {
-            width: 230px;
+            width: 252px;
             label: @tr("Curve point");
             choices: root.options.point-choices;
             choice: root.selected;

@@ -1359,6 +1359,10 @@ msgid "Both temperatures"
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
+msgid "Both temperatures for point 16 must be between 28 °C and 100 °C, above Start and at least 0.40 °C warmer than point 15."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
 msgid "Both temperatures must be between 20 °C and 100 °C, at least 0.40 °C from each neighbour and on the same side of Start. Neither may equal Start."
 msgstr ""
 
@@ -2028,6 +2032,10 @@ msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "Choose a curve point from 2 to 15."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Choose a curve point from 2 to 16."
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
@@ -7215,10 +7223,6 @@ msgstr ""
 msgid "No point between 2 and 15 can change while keeping the curve rising and each edited output above zero."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/aquaero.rs
-msgid "No point between 2 and 15 can move. Points need positive output, room between neighbours and a temperature on one side of Start."
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 #: crates/coldplate-ui/src/controller/leakshield.rs
 #: crates/coldplate-ui/src/controller/pump.rs
@@ -7265,6 +7269,10 @@ msgstr ""
 #. shown while the start boost holds a fan output at full power and the device has seen no speed signal for 5 seconds; "Full power until it turns" is the name of the start boost's switch on this page
 #: crates/coldplate-ui/ui/fans-page.slint
 msgid "No speed signal for 5 seconds: the start boost keeps this output at full power. For a fan without a speed wire, switch off \"Full power until it turns\"."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "No temperature can change. Check the point spacing, output and Start temperature. Point 16 requires 100 % output."
 msgstr ""
 
 #. a choice for "While it cannot be read"
@@ -8316,6 +8324,10 @@ msgstr ""
 msgid "Point"
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Point 16 must already have an output of 100 %."
+msgstr ""
+
 #: crates/coldplate-ipc/src/rgbpx.rs
 msgid "Point colour"
 msgstr ""
@@ -8354,6 +8366,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Point {0} temperature"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Point {0} · {1}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -8934,7 +8950,15 @@ msgid "Raising the target can slow or stop the fan. Check the wiring and every a
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
+msgid "Raising the temperature at point 16 can delay the curve reaching 100 % output."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "Raising the temperature can reduce cooling or stall any of these fans. Check the wiring and every assignment. Never use this for a pump, relay or other load."
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
+msgid "Raising this temperature can delay 100 % curve output."
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -13986,6 +14010,10 @@ msgstr ""
 msgid "Update the Coldplate service to change the settings of this high flow NEXT."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Update the Coldplate service to change the temperature at point 16."
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Update the Coldplate service to check readings and change alarms on this high flow NEXT."
 msgstr ""
@@ -15956,6 +15984,10 @@ msgstr ""
 msgid "update the Coldplate service to change shared aquaero presets"
 msgstr ""
 
+#: crates/coldplatectl/src/aquaero/edits.rs
+msgid "update the Coldplate service to change the temperature of aquaero curve point 16"
+msgstr ""
+
 #. printed by coldplatectl before it reads a device; {0} says what the device showed
 #: crates/coldplatectl/src/listen.rs
 msgid "warning: {0}; reading it all the same"
@@ -16376,6 +16408,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "{0} · Enter {1} to {2} between points {3} and {4}."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "{0} · Enter {1} to {2} for point 16. Its output stays at 100 %."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
