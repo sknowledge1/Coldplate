@@ -700,6 +700,10 @@ impl Controller {
             .edit_channel(index, name));
         connect!(c, app, on_read_setup, |this| this.read_quadro());
         connect!(c, app, on_read_flow, |this| this.read_flow());
+        connect!(c, app, on_preview_flow_page, |this, view| this
+            .preview_flow_page(view));
+        connect!(c, app, on_close_flow_backup, |this| this
+            .close_flow_backup());
         connect!(c, app, on_edit_flow, |this, key, raw| this
             .edit_flow(&key, &raw));
         connect!(c, app, on_restore_flow, |this, previous| this

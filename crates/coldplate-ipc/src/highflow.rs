@@ -1,4 +1,5 @@
 mod alarms;
+pub mod backup;
 pub mod lighting;
 pub mod names;
 
@@ -67,6 +68,7 @@ impl Snapshot {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
+    Backup,
     Calibration,
     Display,
     Alarms,
@@ -217,6 +219,90 @@ mod tests {
         bytes[0x298] = 0xa5;
         seal_report(&mut bytes);
         Settings::from_report(&bytes).unwrap()
+    }
+
+    #[test]
+    fn a_meter_backup_stages_one_page_and_preserves_other_settings_and_names() {
+        use coldplate_proto::highflow::{NAMES_REPORT_ID, NAMES_REPORT_LEN, NameSlot, Names};
+        let target = backup::Target {
+            serial: "00000-00009".into(),
+            firmware: 1017,
+            demo: true,
+        };
+        let mut before = original();
+        let page = Setting::Page(coldplate_proto::highflow::Page::new(0).unwrap());
+        before.set(page, 1).unwrap();
+        let mut saved = before.clone();
+        saved.set(Setting::AquabusAddress, 60).unwrap();
+        saved.set(Setting::FlowUnit, 2).unwrap();
+        saved.set(Setting::InternalOffset, 50).unwrap();
+        let mut bytes = saved.as_report().to_vec();
+        bytes[0x297] ^= 0x80;
+        seal_report(&mut bytes);
+        let mut saved = Settings::from_report(&bytes).unwrap();
+        let mut bytes = vec![0; NAMES_REPORT_LEN];
+        bytes[0] = NAMES_REPORT_ID;
+        seal_report(&mut bytes);
+        let names = Names::from_report(&bytes).unwrap();
+        bytes[3] = b'Q';
+        seal_report(&mut bytes);
+        let mut saved_names = Names::from_report(&bytes).unwrap();
+        saved_names.set(NameSlot::Flow, "Return").unwrap();
+        let data = target.backup(&saved, &saved_names).unwrap();
+        let file = target.open(&data).unwrap();
+        assert!(file.keeps_other_values(&before, &names));
+        saved.set(page, 0).unwrap();
+        let off = target
+            .open(&target.backup(&saved, &names).unwrap())
+            .unwrap();
+        assert!(off.settings(&before, Section::Display).is_err());
+        let mut expected = before.clone();
+        expected.set(Setting::InternalOffset, 50).unwrap();
+        assert_eq!(
+            file.settings(&before, Section::Calibration).unwrap(),
+            Some(expected.clone())
+        );
+        assert_eq!(
+            file.settings(&expected, Section::Calibration).unwrap(),
+            None
+        );
+        expected.set(Setting::FlowUnit, 2).unwrap();
+        let mut display = before.clone();
+        display.set(Setting::FlowUnit, 2).unwrap();
+        assert_eq!(
+            file.settings(&before, Section::Display).unwrap(),
+            Some(display.clone())
+        );
+        assert_eq!(
+            file.settings(&display, Section::Calibration).unwrap(),
+            Some(expected)
+        );
+        let mut renamed = names.clone();
+        renamed.set(NameSlot::Flow, "Return").unwrap();
+        assert_eq!(file.names(&names).unwrap(), Some(renamed));
+        for other in [
+            backup::Target {
+                demo: false,
+                ..target.clone()
+            },
+            backup::Target {
+                serial: "00000-00010".into(),
+                ..target.clone()
+            },
+            backup::Target {
+                firmware: 1018,
+                ..target.clone()
+            },
+        ] {
+            assert!(other.open(&data).is_err());
+        }
+        for key in ["settings", "names"] {
+            let mut bad: serde_json::Value = serde_json::from_slice(&data).unwrap();
+            let mut bytes = crate::hex::decode(bad[key].as_str().unwrap()).unwrap();
+            bytes[33] ^= 1;
+            bad[key] = crate::hex::encode(&bytes).into();
+            assert!(target.open(&serde_json::to_vec(&bad).unwrap()).is_err());
+        }
     }
 
     fn lit() -> Settings {

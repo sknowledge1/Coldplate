@@ -1,6 +1,8 @@
 // Parts of this file are derived from aqdctl (https://github.com/detrophy/aqdctl,
 // commit 7283d18), Copyright (C) 2026 detrophy, licensed GPL-3.0-or-later.
 
+mod backup;
+
 use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
@@ -63,31 +65,33 @@ pub enum Command {
         #[arg(long)]
         no_keep: bool,
     },
-    /// Save the raw status, settings and names reports to a folder
+    /// Save the raw reports and a Coldplate backup to a folder
     Dump {
         /// Folder to write the reports into; created if missing
         dir: PathBuf,
     },
-    /// Write a saved settings report back to the high flow NEXT
+    /// Preview or apply a Coldplate backup or a raw settings report
     Restore {
-        /// Settings report as saved by `dump` (feature-03.bin)
+        /// Coldplate backup (highflow-settings.json) or raw settings report (feature-03.bin)
         file: PathBuf,
+        /// Select one page from a Coldplate backup. Required with --apply for JSON
+        #[arg(long, value_enum)]
+        page: Option<backup::Page>,
         /// Actually write; without this the changes are only listed
         #[arg(long)]
         apply: bool,
         /// Do not make the device keep the change across a power loss
         #[arg(long)]
         no_save: bool,
-        /// Write a change that can cut the computer's power, draw more than
-        /// 500 mA from USB, raise an alarm at once, leave the flow alarm
-        /// watched with the computer off, or allow standby without aquabus
+        /// Confirm alarm actions and signal wiring for a JSON backup.
+        /// With raw reports, accept power, standby and immediate alarm risks
         #[arg(long)]
         force: bool,
         /// Write bytes Coldplate does not know from a file that is not this
         /// high flow NEXT's own dump
         #[arg(long)]
         unknown_bytes: bool,
-        /// Write without first keeping a copy of the settings read from
+        /// Write without first keeping a copy of the settings or names read from
         /// the device in Coldplate's folder
         #[arg(long)]
         no_keep: bool,
@@ -124,6 +128,7 @@ pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
         Command::Dump { dir } => dump(serial, &dir),
         Command::Restore {
             file,
+            page,
             apply,
             no_save,
             force,
@@ -132,6 +137,7 @@ pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
         } => restore(
             serial,
             &file,
+            page,
             RestoreFlags {
                 apply,
                 save: !no_save,
@@ -146,18 +152,23 @@ pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
 
 fn open(serial: Option<&str>, access: Access) -> Result<HighFlow, Box<dyn Error>> {
     let found = HighFlow::selected(serial)?;
+    let mut device = open_found(&found, access)?;
+    if serial.is_some() || access == Access::ReadWrite {
+        device.verified_status(&found, STATUS_TIMEOUT)?;
+    }
+    Ok(device)
+}
+
+fn open_found(found: &hidraw::Found, access: Access) -> Result<HighFlow, Box<dyn Error>> {
     let node = found
         .node
         .as_ref()
         .ok_or("the selected high flow NEXT has no hidraw device file")?;
-    let mut device = match access {
+    let device = match access {
         Access::ReadOnly => HighFlow::open_read_only(node),
         Access::ReadWrite => HighFlow::open_read_write(node),
     }
     .map_err(|error| hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install))?;
-    if serial.is_some() || access == Access::ReadWrite {
-        device.verified_status(&found, STATUS_TIMEOUT)?;
-    }
     Ok(device)
 }
 
@@ -517,7 +528,11 @@ fn name(serial: Option<&str>, names: &[String], keep: Keep) -> CommandResult {
 }
 
 fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {
-    let mut device = open(serial, Access::ReadOnly)?;
+    let found = HighFlow::selected(serial)?;
+    let mut device = open_found(&found, Access::ReadOnly)?;
+    if serial.is_some() {
+        device.verified_status(&found, STATUS_TIMEOUT)?;
+    }
     fs::create_dir_all(dir).map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
 
     let mut summary = String::new();
@@ -527,12 +542,36 @@ fn dump(serial: Option<&str>, dir: &Path) -> CommandResult {
     save_file(dir, "feature-03.bin", settings.as_report(), &mut summary)?;
     let names = device.read_names()?;
     save_file(dir, "feature-08.bin", names.as_report(), &mut summary)?;
+    let start = Status::parse(&status)?;
+    let end = device.verified_status(&found, STATUS_TIMEOUT)?;
+    if start.serial != end.serial || start.firmware != end.firmware {
+        return Err("the high flow NEXT changed during the backup".into());
+    }
+    let bytes =
+        coldplate_ipc::highflow::backup::Target::from_status(&end).backup(&settings, &names)?;
+    save_file(
+        dir,
+        coldplate_ipc::highflow::backup::FILE_NAME,
+        &bytes,
+        &mut summary,
+    )?;
     print(&summary)
 }
 
-fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandResult {
-    let report =
-        fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+fn restore(
+    serial: Option<&str>,
+    file: &Path,
+    page: Option<backup::Page>,
+    flags: RestoreFlags,
+) -> CommandResult {
+    let report = coldplate_ipc::highflow::backup::read_file(file)
+        .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+    if report.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{') {
+        return backup::restore(serial, &report, page, flags);
+    }
+    if page.is_some() {
+        return Err("--page needs a Coldplate JSON backup".into());
+    }
     let wanted =
         Settings::from_report(&report).map_err(|error| format!("{}: {error}", file.display()))?;
     let mut device = open(

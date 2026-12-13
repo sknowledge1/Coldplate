@@ -18,21 +18,29 @@ pub fn install(window: &AppWindow, controller: &Rc<RefCell<Controller>>) {
     app.on_save_setup_file({
         let controller = Rc::downgrade(controller);
         move || {
-            if let Some((session, backup)) =
-                controller.upgrade().and_then(|c| c.borrow().setup_backup())
-            {
-                let _ = slint::spawn_local(save_quadro(controller.clone(), session, backup));
+            if let Some((session, backup)) = controller.upgrade().and_then(|c| {
+                let c = c.borrow();
+                c.flow_backup()
+                    .map(|(id, bytes)| (Session::Meter(id), bytes))
+                    .or_else(|| {
+                        c.setup_backup()
+                            .map(|(id, bytes)| (Session::Quadro(id), bytes))
+                    })
+            }) {
+                let _ = slint::spawn_local(save_setup(controller.clone(), session, backup));
             }
         }
     });
     app.on_open_setup_file({
         let controller = Rc::downgrade(controller);
         move || {
-            if let Some(session) = controller
-                .upgrade()
-                .and_then(|c| c.borrow().setup_file_session())
-            {
-                let _ = slint::spawn_local(open_quadro(controller.clone(), session));
+            if let Some(session) = controller.upgrade().and_then(|c| {
+                let c = c.borrow();
+                c.flow_file_session()
+                    .map(Session::Meter)
+                    .or_else(|| c.setup_file_session().map(Session::Quadro))
+            }) {
+                let _ = slint::spawn_local(open_setup(controller.clone(), session));
             }
         }
     });
@@ -533,31 +541,52 @@ fn report(controller: &Weak<RefCell<Controller>>, message: &str) {
     }
 }
 
-async fn save_quadro(
+enum Session {
+    Quadro(u32),
+    Meter(u32),
+}
+
+impl Session {
+    fn dialog(&self) -> rfd::AsyncFileDialog {
+        let filter = match self {
+            Self::Quadro(_) => tr("QUADRO settings"),
+            Self::Meter(_) => tr("high flow NEXT settings and names"),
+        };
+        rfd::AsyncFileDialog::new().add_filter(filter, &["json"])
+    }
+}
+
+async fn save_setup(
     controller: Weak<RefCell<Controller>>,
-    session: u32,
+    session: Session,
     backup: Result<Vec<u8>, String>,
 ) {
     let bytes = match backup {
         Ok(bytes) => bytes,
         Err(message) => return report(&controller, &message),
     };
-    let chosen = rfd::AsyncFileDialog::new()
-        .set_title(tr("Save QUADRO Settings"))
+    let (title, prefix) = match session {
+        Session::Quadro(_) => (tr("Save QUADRO Settings"), "quadro"),
+        Session::Meter(_) => (tr("Save high flow NEXT Backup"), "highflow"),
+    };
+    let chosen = session
+        .dialog()
+        .set_title(title)
         .set_file_name(format!(
-            "quadro-{}.json",
+            "{prefix}-{}.json",
             chrono::Local::now().format("%Y-%m-%d_%H-%M-%S")
         ))
-        .add_filter(tr("QUADRO settings"), &["json"])
         .save_file()
         .await;
     let Some(file) = chosen else { return };
     match file.write(&bytes).await {
         Ok(()) => {
             if let Some(controller) = controller.upgrade() {
-                controller
-                    .borrow()
-                    .setup_backup_saved(session, &file.file_name());
+                let controller = controller.borrow();
+                match session {
+                    Session::Quadro(id) => controller.setup_backup_saved(id, &file.file_name()),
+                    Session::Meter(id) => controller.flow_backup_saved(id, &file.file_name()),
+                }
             }
         }
         Err(error) => report(
@@ -567,15 +596,22 @@ async fn save_quadro(
     }
 }
 
-async fn open_quadro(controller: Weak<RefCell<Controller>>, session: u32) {
-    let chosen = rfd::AsyncFileDialog::new()
-        .set_title(tr("Preview QUADRO Settings"))
-        .add_filter(tr("QUADRO settings"), &["json"])
+async fn open_setup(controller: Weak<RefCell<Controller>>, session: Session) {
+    let chosen = session
+        .dialog()
+        .set_title(match session {
+            Session::Quadro(_) => tr("Preview QUADRO Settings"),
+            Session::Meter(_) => tr("Preview high flow NEXT Backup"),
+        })
         .pick_file()
         .await;
     if let (Some(file), Some(controller)) = (chosen, controller.upgrade()) {
         let mut controller = controller.borrow_mut();
-        if let Err(error) = controller.offer_setup_file(session, file.path()) {
+        let preview = match session {
+            Session::Quadro(id) => controller.offer_setup_file(id, file.path()),
+            Session::Meter(id) => controller.offer_flow_file(id, file.path()),
+        };
+        if let Err(error) = preview {
             controller.problem(&trf("Cannot import {0}: {1}", &[&file.file_name(), &error]));
         }
     }

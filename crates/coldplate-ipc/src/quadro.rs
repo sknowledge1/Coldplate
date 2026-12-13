@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use coldplate_proto::quadro::{
@@ -134,30 +133,9 @@ pub struct Restore {
 
 pub const BACKUP_NAME: &str = "quadro-settings.json";
 const FORMAT: &str = "coldplate-quadro-1";
-const BACKUP_LIMIT: u64 = 8192;
 
 pub fn read_file(path: &Path) -> Result<Vec<u8>, String> {
-    if !std::fs::metadata(path)
-        .map_err(|e| e.to_string())?
-        .is_file()
-    {
-        return Err(tr("Choose a small QUADRO settings file."));
-    }
-    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-    if !file
-        .metadata()
-        .is_ok_and(|info| info.is_file() && info.len() <= BACKUP_LIMIT)
-    {
-        return Err(tr("Choose a small QUADRO settings file."));
-    }
-    let mut bytes = Vec::new();
-    file.take(BACKUP_LIMIT + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > BACKUP_LIMIT {
-        return Err(tr("The QUADRO settings file is too large."));
-    }
-    Ok(bytes)
+    crate::folders::read_backup(path, || tr("Choose a small QUADRO settings file."))
 }
 
 impl Target {

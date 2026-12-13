@@ -449,7 +449,18 @@ export struct MeterAlarm {
     reported: bool,
 }
 
+export struct FlowBackupPage {
+    view: DeviceView,
+    label: string,
+    summary: string,
+    available: bool,
+}
+
 export struct FlowSetup {
+    backup-ready: bool,
+    backup-name: string,
+    backup-note: string,
+    backup-pages: [FlowBackupPage],
     names: [ChannelName],
     light-index: int,
     lights: [QuadroLight],
@@ -497,6 +508,8 @@ export global App {
     in property <bool> can-name-flow;
     in property <FlowSetup> flow-setup;
     callback read-flow();
+    callback preview-flow-page(view: DeviceView);
+    callback close-flow-backup();
     callback edit-flow(key: string, raw: string);
     callback restore-flow(previous: bool);
     callback apply-flow();

@@ -1,6 +1,6 @@
 use std::env;
 use std::fs::{self, File, TryLockError};
-use std::io;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 pub const NAMED: &str = "COLDPLATE_FOLDER";
@@ -8,6 +8,27 @@ const SHARED: &str = "Coldplate";
 const TAKING: &str = "taking";
 const COPIED: &str = "copied";
 const NOTE: &str = "folder.toml";
+
+pub(crate) const BACKUP_LIMIT: u64 = 8192;
+
+pub(crate) fn read_backup(path: &Path, invalid: impl Fn() -> String) -> Result<Vec<u8>, String> {
+    if !path.metadata().map_err(|e| e.to_string())?.is_file() {
+        return Err(invalid());
+    }
+    let file = File::open(path).map_err(|e| e.to_string())?;
+    let info = file.metadata().map_err(|e| e.to_string())?;
+    if !info.is_file() || info.len() > BACKUP_LIMIT {
+        return Err(invalid());
+    }
+    let mut bytes = Vec::new();
+    file.take(BACKUP_LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > BACKUP_LIMIT {
+        return Err(invalid());
+    }
+    Ok(bytes)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
