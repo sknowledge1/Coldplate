@@ -12,8 +12,8 @@ import { QuickViewPage } from "quick-view-page.slint";
 import { LogSettingsPage, AnalyzePage, ExportPage } from "log-pages.slint";
 import { VirtualSensorsPage, InputValuesPage, OutputActionsPage, GlobalProfilesPage, HotkeysPage } from "play-pages.slint";
 import { SettingsPage, ServicePage, RemotePage, AudioVideoPage, AccountsPage, HelpPage, OtherDevicePage, SortingPage } from "app-pages.slint";
-import { AquaeroRow, AquaeroSetup } from "state.slint";
-export { AquaeroRow, AquaeroSetup }
+import { AquaeroCurve, AquaeroRow, AquaeroSetup } from "state.slint";
+export { AquaeroCurve, AquaeroRow, AquaeroSetup }
 import { RingStretch, RingFace, Updates, Choice } from "state.slint";
 import { SpeedDisplay, DeviceView, DeviceReading, FanInput, FanSetup, SensorSetup, ChannelName, QuadroLight } from "state.slint";
 export { SpeedDisplay, DeviceView, DeviceReading, FanInput, FanSetup, SensorSetup, ChannelName, QuadroLight }
@@ -311,6 +311,7 @@ export component AppWindow inherits Window {
             let device = App.other-devices[App.other-selected];
             if App.other-view == DeviceView.pump { return device.name + " · " + @tr("Pump"); }
             if App.other-view == DeviceView.fans { return device.name + " · " + (device.d5next ? @tr("Fan") : device.quadro ? @tr("Fans") : @tr("Outputs")); }
+            if App.other-view == DeviceView.controllers { return device.name + " · " + @tr("Controllers"); }
             if App.other-view == DeviceView.sensors { return device.name + " · " + @tr("Sensors"); }
             if App.other-view == DeviceView.display { return device.name + " · " + @tr("Display"); }
             if App.other-view == DeviceView.alarms { return device.name + " · " + @tr("Alarms"); }
@@ -622,6 +623,12 @@ export component AppWindow inherits Window {
                                             icon: Icons.fan;
                                             selected: other.selected && App.other-view == DeviceView.fans;
                                             clicked => { root.show-device(device-place, DeviceView.fans); }
+                                        }
+                                        if other.device.aquaero: NavItem {
+                                            text: @tr("Controllers");
+                                            icon: Icons.mode-curve;
+                                            selected: other.selected && App.other-view == DeviceView.controllers;
+                                            clicked => { root.show-device(device-place, DeviceView.controllers); }
                                         }
                                         if other.device.quadro || other.device.highflow || other.device.farbwerk || other.device.d5next: NavItem {
                                             text: "RGBpx";

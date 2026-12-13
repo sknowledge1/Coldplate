@@ -5,6 +5,7 @@ import { DeviceView } from "state.slint";
 import { FarbwerkBackups, FarbwerkSettings } from "farbwerk.slint";
 import { CoolantCalibration, PumpBackups, PumpReadingsPage, PumpSettingsPage } from "d5next.slint";
 import { LeakReadingsPage } from "leakshield.slint";
+import { StoredControllers } from "aquaero.slint";
 import { QuadroSetup } from "quadro-fans.slint";
 import { HighFlowSetup, MeterBackups } from "highflow.slint";
 import { App, Octo, Play, OtherDevice, FanReadings, PropRow, Updates } from "state.slint";
@@ -1122,7 +1123,9 @@ export component OtherDevicePage inherits Rectangle {
     property <bool> pump-settings: root.device.d5next && App.service-connected && (App.other-view == DeviceView.pump || App.other-view == DeviceView.fans || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx);
     property <bool> pump: root.device.d5next && App.other-view == DeviceView.sensors && App.service-connected && App.d5-readings.ready;
     property <bool> shield: root.device.leakshield && App.other-view == DeviceView.sensors && App.service-connected && App.leak-readings.ready;
-    property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (App.other-view == DeviceView.fans ? App.other-fans.length > 0 : App.other-readings.length > 0);
+    property <bool> controllers: root.device.aquaero && App.other-view == DeviceView.controllers;
+    property <bool> old-service: !App.can-read-aquaero || (root.controllers && App.aquaero-setup.read-at != "" && App.aquaero-setup.curves.length == 0);
+    property <bool> showing: App.service-connected && root.readable && root.device.reading == "" && (root.controllers || (App.other-view == DeviceView.fans ? App.other-fans.length > 0 : App.other-readings.length > 0));
     clip: true;
     init => {
         App.other-device-shown();
@@ -1173,26 +1176,27 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
-        if root.device.aquaero && App.other-view == DeviceView.fans && App.service-connected && root.device.reading == "": Panel {
-            title: @tr("Local Output Settings");
+        if root.device.aquaero && (App.other-view == DeviceView.fans || root.controllers) && App.service-connected && root.device.reading == "": Panel {
+            title: root.controllers ? @tr("Controller Settings") : @tr("Local Output Settings");
             HorizontalLayout {
                 spacing: 8px;
                 Label {
                     horizontal-stretch: 1;
-                    text: !App.can-read-aquaero ? @tr("Update the Coldplate service to read the aquaero settings.")
+                    text: root.old-service ? @tr("Update the Coldplate service to read the aquaero settings.")
                         : App.aquaero-setup.reading ? @tr("Reading the aquaero settings…")
                         : App.aquaero-setup.problem != "" ? App.aquaero-setup.problem
                         : App.aquaero-setup.read-at == "" ? @tr("Coldplate has no current status report from this aquaero.")
                         : @tr("Read at {}. Read again after changing settings or switching profiles.", App.aquaero-setup.read-at);
                 }
-                if App.can-read-aquaero && root.device.hardware != "": Button {
+                if !root.old-service && root.device.hardware != "": Button {
                     text: @tr("Read Again");
                     enabled: !App.aquaero-setup.reading;
                     clicked => { App.read-aquaero(); }
                 }
             }
             if App.aquaero-setup.firmware-note != "": Label { text: App.aquaero-setup.firmware-note; }
-            if App.aquaero-setup.outputs.length > 0: VerticalLayout {
+            if root.controllers: StoredControllers { }
+            if !root.controllers && App.aquaero-setup.outputs.length > 0: VerticalLayout {
                 spacing: 4px;
                 OutputRow {
                     heading: true;
@@ -1276,7 +1280,7 @@ export component OtherDevicePage inherits Rectangle {
             }
             if root.device.aquaero && Units.fahrenheit: Label {
                 color: Theme.text-dim;
-                text: @tr("Virtual sensors stay in °C because the aquaero does not say whether a value is a temperature or a temperature difference.");
+                text: @tr("Software and virtual sensors stay in °C because the aquaero does not say whether a value is a temperature or a temperature difference.");
             }
             Label {
                 color: Theme.text-dim;

@@ -350,7 +350,7 @@ export struct FanReadings {
     power: string,
 }
 
-export enum DeviceView { details, sensors, pump, fans, names, rgbpx, display, alarms }
+export enum DeviceView { details, sensors, pump, fans, controllers, names, rgbpx, display, alarms }
 
 export struct QuadroLight {
     name: string,
@@ -568,6 +568,14 @@ export struct AquaeroRow {
     values: [string],
 }
 
+export struct AquaeroCurve {
+    source: string,
+    start: string,
+    outputs: string,
+    points: [PlotPoint],
+    rows: [AquaeroRow],
+}
+
 export struct AquaeroSetup {
     reading: bool,
     problem: string,
@@ -575,6 +583,12 @@ export struct AquaeroSetup {
     firmware-note: string,
     outputs: [AquaeroRow],
     controllers: [AquaeroRow],
+    first-curve: int,
+    curves: [AquaeroCurve],
+    targets: [AquaeroRow],
+    two-point: [AquaeroRow],
+    presets: [AquaeroRow],
+    software: [AquaeroRow],
 }
 
 export struct OtherDevice {
