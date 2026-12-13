@@ -3,6 +3,7 @@
 
 pub mod aquaero;
 pub mod aquastream;
+pub mod aquastream_xt;
 pub mod checksum;
 pub mod d5next;
 pub mod devices;

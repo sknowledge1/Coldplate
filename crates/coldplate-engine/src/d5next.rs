@@ -15,17 +15,25 @@ use coldplate_proto::d5next::{
 
 use crate::readings::{Slot, Source, SpeedInput};
 use crate::reviews::{Requests, Review};
-use crate::usb_readings::{self, Report};
+use crate::usb_readings::{self, InputReport, Report};
 
 impl Report for Status {
     type Feeder = ();
     const NAME: &'static str = "D5 NEXT";
     const PRODUCT: u16 = USB_PRODUCT_ID;
-    const ID: u8 = STATUS_REPORT_ID;
+    type Input = coldplate_device::hidraw::Hidraw;
 
     fn select<'a>(nodes: &'a [Found], serial: &str) -> Result<&'a Found, String> {
         D5Next::select(nodes, Some(serial))
     }
+
+    fn firmware(&self) -> u16 {
+        self.firmware
+    }
+}
+
+impl InputReport for Status {
+    const ID: u8 = STATUS_REPORT_ID;
 
     fn decode(report: &[u8], serial: &str) -> Result<Self, String> {
         let status = Status::parse(report).map_err(|e| e.to_string())?;
@@ -34,10 +42,6 @@ impl Report for Status {
             return Err(tr("Wait for the D5 NEXT to finish starting."));
         }
         Ok(status)
-    }
-
-    fn firmware(&self) -> u16 {
-        self.firmware
     }
 }
 

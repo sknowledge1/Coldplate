@@ -5,24 +5,28 @@ use coldplate_ipc::{HostSensorInfo, Unit};
 use coldplate_proto::aquastream::{STATUS_REPORT_ID, Status, USB_PRODUCT_ID};
 
 use crate::readings::{Source, SpeedInput, serial_id};
-use crate::usb_readings::{self, Report};
+use crate::usb_readings::{self, InputReport, Report};
 
 impl Report for Status {
     type Feeder = ();
     const NAME: &'static str = "aquastream ULTIMATE";
     const PRODUCT: u16 = USB_PRODUCT_ID;
-    const ID: u8 = STATUS_REPORT_ID;
+    type Input = coldplate_device::hidraw::Hidraw;
 
     fn select<'a>(nodes: &'a [Found], serial: &str) -> Result<&'a Found, String> {
         Aquastream::select(nodes, Some(serial))
     }
 
-    fn decode(report: &[u8], serial: &str) -> Result<Self, String> {
-        Aquastream::decode(report, serial)
-    }
-
     fn firmware(&self) -> u16 {
         self.firmware
+    }
+}
+
+impl InputReport for Status {
+    const ID: u8 = STATUS_REPORT_ID;
+
+    fn decode(report: &[u8], serial: &str) -> Result<Self, String> {
+        Aquastream::decode(report, serial)
     }
 }
 

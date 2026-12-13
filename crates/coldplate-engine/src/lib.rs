@@ -3,6 +3,7 @@
 
 pub mod aquaero;
 pub mod aquastream;
+pub mod aquastream_xt;
 pub mod audio;
 mod capture;
 pub mod config;

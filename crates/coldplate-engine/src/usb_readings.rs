@@ -5,22 +5,31 @@ use std::time::{Duration, Instant};
 use coldplate_device::hidraw::{self, Found, Hidraw};
 use coldplate_ipc::i18n::trf;
 
-const STALE: Duration = Duration::from_secs(10);
+pub(crate) const STALE: Duration = Duration::from_secs(10);
 
 pub(crate) trait Report: Sized {
     type Feeder: Default;
+    type Input: Input<Self>;
     const PRODUCT: u16;
     const NAME: &'static str;
-    const ID: u8;
 
     fn select<'a>(nodes: &'a [Found], serial: &str) -> Result<&'a Found, String>;
-    fn decode(report: &[u8], serial: &str) -> Result<Self, String>;
     fn firmware(&self) -> u16;
+}
+
+pub(crate) trait InputReport: Report<Input = Hidraw> {
+    const ID: u8;
+    fn decode(report: &[u8], serial: &str) -> Result<Self, String>;
+}
+
+pub(crate) trait Input<R: Report>: Sized {
+    fn open(found: &Found) -> Result<Self, String>;
+    fn read(reader: &mut Reader<R>, now: Instant) -> Result<(), String>;
 }
 
 pub(crate) struct Reader<R: Report> {
     pub found: Found,
-    hid: Option<Hidraw>,
+    pub input: Option<R::Input>,
     pub status: Option<R>,
     pub last: Instant,
     pub fresh: bool,
@@ -39,7 +48,7 @@ impl<R: Report> Reader<R> {
     fn new(found: &Found) -> Self {
         Self {
             found: found.clone(),
-            hid: None,
+            input: None,
             status: None,
             last: Instant::now(),
             problem: trf("Waiting for the first status report from {0}.", &[&R::NAME]),
@@ -50,62 +59,79 @@ impl<R: Report> Reader<R> {
     }
 
     fn open(&mut self) {
-        if self.hid.is_some() {
+        if self.input.is_some() {
             return;
         }
-        let Some(node) = &self.found.node else {
-            self.problem = trf("{0} has no hidraw device file.", &[&R::NAME]);
-            return;
-        };
-        match Hidraw::open_read_only_nonblocking(node) {
-            Ok(hid) => {
-                self.hid = Some(hid);
+        match R::Input::open(&self.found) {
+            Ok(input) => {
+                self.input = Some(input);
                 self.last = Instant::now();
             }
-            Err(error) => {
-                self.problem =
-                    hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install_briefly)
-            }
+            Err(error) => self.problem = error,
         }
     }
 
+    pub fn accept(&mut self, status: R, now: Instant) {
+        if self
+            .status
+            .as_ref()
+            .is_some_and(|s| s.firmware() != status.firmware())
+        {
+            self.feeder = R::Feeder::default();
+        }
+        self.status = Some(status);
+        self.last = now;
+        self.listed = true;
+        self.fresh = true;
+        self.problem.clear();
+    }
+
     fn read(&mut self, now: Instant) -> Result<(), String> {
-        let Some(hid) = self.hid.as_ref() else {
+        if self.input.is_none() {
             return Ok(());
-        };
+        }
+        R::Input::read(self, now)?;
+        if now.saturating_duration_since(self.last) > STALE {
+            return Err(trf("{0} has stopped sending status reports.", &[&R::NAME]));
+        }
+        Ok(())
+    }
+}
+
+impl<R: InputReport> Input<R> for Hidraw {
+    fn open(found: &Found) -> Result<Self, String> {
+        let node = found
+            .node
+            .as_deref()
+            .ok_or_else(|| trf("{0} has no hidraw device file.", &[&R::NAME]))?;
+        Hidraw::open_read_only_nonblocking(node).map_err(|e| {
+            hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly)
+        })
+    }
+
+    fn read(reader: &mut Reader<R>, now: Instant) -> Result<(), String> {
         for _ in 0..64 {
+            let Some(hid) = reader.input.as_ref() else {
+                break;
+            };
             let report = match hid.read_input_report(Duration::ZERO) {
                 Ok(Some(report)) if !report.is_empty() => report,
                 Ok(Some(_)) => {
-                    self.hid = None;
+                    reader.input = None;
                     return Err(trf("{0} disconnected.", &[&R::NAME]));
                 }
                 Ok(None) => break,
                 Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
                 Err(error) => {
-                    self.hid = None;
+                    reader.input = None;
                     return Err(trf("Cannot read {0}. {1}", &[&R::NAME, &error]));
                 }
             };
             if report.first() != Some(&R::ID) {
                 continue;
             }
-            let status = R::decode(&report, &self.found.serial)?;
-            if self
-                .status
-                .as_ref()
-                .is_some_and(|s| s.firmware() != status.firmware())
-            {
-                self.feeder = R::Feeder::default();
-            }
-            self.status = Some(status);
-            self.last = now;
-            self.listed = true;
-            self.fresh = true;
-            self.problem.clear();
-        }
-        if now.saturating_duration_since(self.last) > STALE {
-            return Err(trf("{0} has stopped sending status reports.", &[&R::NAME]));
+            let status = R::decode(&report, &reader.found.serial)?;
+            reader.accept(status, now);
         }
         Ok(())
     }
