@@ -621,10 +621,10 @@ AppImage (`$APPIMAGE`, with the program inside `$APPDIR`) or the Flatpak.
 
 | Step | How |
 |---|---|
-| Checking | a thread asks the GitHub releases API 15 seconds after the start and every four hours, or when asked from Settings. The newest release that is not a draft counts, beta or not. For the AppImage it must carry `Coldplate-x86_64.AppImage` and `SHA256SUMS` |
+| Checking | a thread asks the GitHub releases API 15 seconds after the start and every four hours, or when asked from Settings. The newest release that is not a draft counts, beta or not. For the AppImage it must carry `Coldplate-<version>-x86_64.AppImage` and `Coldplate-<version>-SHA256SUMS`, with the version of its tag, as releases after 0.6.1 do |
 | States | off, idle, checking, up to date, available, downloading (in per cent), downloaded, restarting and failed (at the check, the download or the install, each with Try Again) |
 | Showing | Settings → Updates shows the state with one button. The navigation shows a button while there is something to do; a note appears when a download is done |
-| Downloading | only after a click. First `SHA256SUMS` and `SHA256SUMS.minisig`; without a valid signature the update is refused. Then the AppImage goes beside the old one and is compared with `SHA256SUMS` |
+| Downloading | only after a click. First the checksums and their `.minisig`; without a valid signature the update is refused. Then the AppImage goes beside the old one and is compared with the checksums |
 | Signing | `tools/sign-release.sh` signs `SHA256SUMS` with minisign. The public key, `packaging/release-key.pub`, is built into the program. The trusted comment must be `Coldplate <version>` of the release found, so an older signed `SHA256SUMS` cannot pass in a newer release. `SHA256SUMS` also lists the `.zsync` file and the Flatpak, though AppImageUpdate does not check the signature |
 | Installing | only after the user confirms the restart: the download is renamed over the AppImage. A small `sh` waits for the window to exit and starts the new file, without the old mount's libraries in `LD_LIBRARY_PATH`. The new window finds the older service and asks it to quit, as at any start, and starts its own |
 | Checking the swap | before it, `update-installed.json` notes the versions. If the next start is still the old version, Settings says the update did not take effect |
@@ -632,7 +632,7 @@ AppImage (`$APPIMAGE`, with the program inside `$APPDIR`) or the Flatpak.
 | Turning it off | `COLDPLATE_DISABLE_AUTO_UPDATE` |
 
 The AppImage also carries update information for AppImageUpdate,
-`gh-releases-zsync|sknowledge1|Coldplate|latest-all|Coldplate-x86_64.AppImage.zsync`.
+`gh-releases-zsync|sknowledge1|Coldplate|latest-all|Coldplate-*x86_64.AppImage.zsync`.
 `tools/build-appimage.sh` writes the `.zsync` file to go with each release.
 
 ## One installation at a time

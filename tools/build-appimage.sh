@@ -106,7 +106,7 @@ podman run --rm --userns=keep-id --security-opt label=disable \
 
         ARCH=x86_64 appimagetool --no-appstream --runtime-file /opt/appimage-runtime-x86_64 \
             --mksquashfs-opt=-no-xattrs \
-            --updateinformation "gh-releases-zsync|sknowledge1|Coldplate|latest-all|Coldplate-x86_64.AppImage.zsync" \
+            --updateinformation "gh-releases-zsync|sknowledge1|Coldplate|latest-all|Coldplate-*x86_64.AppImage.zsync" \
             "$appdir" dist/Coldplate-x86_64.AppImage
         rm Coldplate-x86_64.AppImage.zsync
         touch --date="@$SOURCE_DATE_EPOCH" dist/Coldplate-x86_64.AppImage
