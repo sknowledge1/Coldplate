@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText } from "widgets.slint";
+import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText, Units } from "widgets.slint";
 import { PropList } from "props.slint";
 import { DeviceView } from "state.slint";
 import { FarbwerkBackups, FarbwerkSettings } from "farbwerk.slint";
@@ -1156,8 +1156,8 @@ export component OtherDevicePage inherits Rectangle {
         if root.shield: LeakReadingsPage { }
 
         if App.other-view == DeviceView.sensors && root.showing && !root.pump && !root.shield: Panel {
-            title: root.device.hwmon ? @tr("Live Readings") : @tr("Readings");
-            if root.device.hwmon: VerticalLayout {
+            title: root.device.hwmon || root.device.aquaero ? @tr("Live Readings") : @tr("Readings");
+            if root.device.hwmon || root.device.aquaero: VerticalLayout {
                 spacing: 2px;
                 for row in App.other-readings: VerticalLayout {
                     if row.heading != "": Label {
@@ -1186,7 +1186,7 @@ export component OtherDevicePage inherits Rectangle {
                     }
                 }
             }
-            if !root.device.hwmon: VerticalLayout {
+            if !root.device.hwmon && !root.device.aquaero: VerticalLayout {
                 spacing: 4px;
                 for row in App.other-readings: Fact {
                     name: row.name;
@@ -1194,6 +1194,14 @@ export component OtherDevicePage inherits Rectangle {
                 }
             }
 
+            if root.device.aquaero: Label {
+                color: Theme.text-dim;
+                text: @tr("The aquaero can show a fallback temperature when a software sensor stops updating. It calculates virtual sensors from other readings. An aquabus slot does not identify the connected device.");
+            }
+            if root.device.aquaero && Units.fahrenheit: Label {
+                color: Theme.text-dim;
+                text: @tr("Virtual sensors stay in °C because the aquaero does not say whether a value is a temperature or a temperature difference.");
+            }
             Label {
                 color: Theme.text-dim;
                 text: root.device.location;
@@ -1224,7 +1232,7 @@ export component OtherDevicePage inherits Rectangle {
         if root.device.highflow && App.other-view == DeviceView.details && App.service-connected: MeterBackups { }
 
         if App.other-view == DeviceView.details: Panel {
-            title: root.device.quadro ? @tr("Device Details") : root.device.name;
+            title: root.device.quadro || root.device.aquaero ? @tr("Device Details") : root.device.name;
             if root.device.highflow: Label {
                 text: !App.can-calibrate-flow ? @tr("Update the Coldplate service to change the settings of this high flow NEXT.") :
                     @tr("Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, RGBpx for lighting and Names for channel labels.");
@@ -1243,6 +1251,16 @@ export component OtherDevicePage inherits Rectangle {
                 name: @tr("Kind of device");
                 // i18n: said of the kind of a device
                 value: root.device.kind == "" ? @tr("not known yet") : root.device.kind;
+            }
+
+            if root.device.aquaero && App.service-connected && root.device.firmware != "": VerticalLayout {
+                spacing: 8px;
+                Fact { name: @tr("Firmware"); value: root.device.firmware; }
+                Fact { name: @tr("Hardware version"); value: root.device.hardware; }
+                Fact { name: @tr("Report structure"); value: root.device.structure; }
+            }
+            if root.device.aquaero && App.service-connected && root.device.reading != "": Label {
+                text: root.device.reading;
             }
 
             Fact {

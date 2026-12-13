@@ -440,6 +440,12 @@ pub struct Device {
     reversed: bool,
 }
 
+const AQUAERO_STATUS: coldplate_proto::aquaero::Status = coldplate_proto::aquaero::Status {
+    structure: coldplate_proto::aquaero::STRUCTURE_VERSION,
+    firmware: 2009,
+    hardware: 6000,
+};
+
 fn aquaero_readings(drift: f32, noise: &mut Noise) -> Readings {
     let mut wobble = |base: f32, spread: f32| base + drift * spread + noise.next() * spread * 0.2;
     let fan = |rpm: f32, power_centipercent, voltage_centivolts, current_milliamps: f32, watts| {
@@ -452,7 +458,9 @@ fn aquaero_readings(drift: f32, noise: &mut Noise) -> Readings {
         })
     };
     let mut readings = Readings {
+        status: AQUAERO_STATUS,
         temperatures: [None; 8],
+        expansion_temperatures: [None; 8],
         software_sensors: [None; 8],
         virtual_sensors: [None; 4],
         aquabus_sensors: [None; 16],
@@ -461,6 +469,12 @@ fn aquaero_readings(drift: f32, noise: &mut Noise) -> Readings {
         fans: [None; 12],
     };
     readings.temperatures[0] = Some(wobble(2031.0, 30.0) as i16);
+    readings.expansion_temperatures[2] = Some(wobble(2412.0, 25.0) as i16);
+    readings.software_sensors[0] = Some(wobble(4520.0, 200.0) as i16);
+    readings.virtual_sensors[0] = readings.temperatures[0]
+        .zip(readings.expansion_temperatures[2])
+        .map(|(a, b)| a - b);
+    readings.aquabus_sensors[0] = Some(wobble(2780.0, 35.0) as i16);
     let warm = wobble(0.0, 20.0) as i16;
     for (index, centidegrees) in [(0, 2211), (1, 2211), (2, 2091), (3, 2091), (6, 2760)] {
         readings.amplifiers[index] = Some(centidegrees + warm);
@@ -799,6 +813,9 @@ fn speed_slots(sensors: &[HostSensorInfo]) -> Vec<(usize, String)> {
 fn other_devices(aquaero: &State, quadros: u8, monitor: coldplate_ipc::Monitor) -> Vec<SeenDevice> {
     let seen = |product: u16, serial: &str, reading: String| SeenDevice {
         feed_problem: String::new(),
+        aquaero: (product == coldplate_proto::aquaero::USB_PRODUCT_ID
+            && *aquaero == State::Reading)
+            .then(|| AQUAERO_STATUS.into()),
         quadro_target: None,
         leak_feed: None,
         product,
@@ -1572,8 +1589,10 @@ impl Device {
         self.aquaero_drift =
             (self.aquaero_drift + noise.next() * 0.2 - self.aquaero_drift * 0.05).clamp(-1.0, 1.0);
         let made_up = aquaero_readings(self.aquaero_drift, noise);
-        let readings = Readings::from_report(&made_up.to_report(2009, 6000))
-            .expect("the made-up aquaero report reads back");
+        let readings = Readings::from_report(
+            &made_up.to_report(made_up.status.firmware, made_up.status.hardware),
+        )
+        .expect("the made-up aquaero report reads back");
         aquaero_layout()
             .into_iter()
             .map(|slot| aquaero::hundredths(&readings, slot))

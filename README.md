@@ -75,7 +75,7 @@ or in **Settings → Privacy**.
 | high flow NEXT | Live readings, volume counter, sensor calibration, alarms, signal output, display, RGBpx, channel names and backups in the window. Other settings from the command line. Writes still need a hardware test. |
 | farbwerk 360 | Read sensors, adjust four temperature offsets, edit existing RGBpx controllers and back up settings in the window. Based on [other projects' work](CREDITS.md) |
 | D5 NEXT | An overview page for each pump. Set the fan controller, power limits and RGBpx lighting. Calibrate the coolant sensor. Back up and restore these settings. Read USB values, the pump curve and alarm settings |
-| aquaero 5 and 6 | PWM or DC per output from the command line; its direct speed command changed no output on firmware 2104. Its own temperatures, flows and fans show in the window. |
+| aquaero 5 and 6 | The window shows one controller’s temperatures, flows and fans. These include readings from software, virtual and aquabus sensors. Choose PWM or DC per output from the command line. The direct speed command changed no output on firmware 2104. |
 | LEAKSHIELD | An overview page for each device. Pressure, limits, reservoir fill and rates of change over USB. Send live pump speed and flow |
 | aquastream ULTIMATE and XT, farbwerk, high flow USB and mps, poweradjust 3 | Live sensors in the window when the Linux driver supplies them |
 | aquaero 4.00, VISION | Recognised |

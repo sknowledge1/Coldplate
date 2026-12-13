@@ -767,6 +767,10 @@ impl Controller {
         self.conversions.clear();
         for index in 0..self.catalogue.len() {
             let info = &self.catalogue[index];
+            let may_be_temperature_difference = info.id.starts_with("host/aquaero/virtual");
+            if may_be_temperature_difference {
+                continue;
+            }
             let (factor, offset, unit, decimals) = self.shown_as(info.unit, info.decimals);
             if unit != info.unit {
                 let id = info.id.clone();
@@ -1317,7 +1321,17 @@ impl Controller {
                 let source = coldplate_engine::readings::Source::of(seen.product, &seen.serial);
                 let copies = self.seen.iter().filter(|device| device.product == seen.product).count();
                 let identity = device_key(seen);
-                let mut name = seen.name.clone();
+                let aquaero = seen.product == coldplate_proto::aquaero::USB_PRODUCT_ID;
+                let status = seen.aquaero.filter(|_| aquaero);
+                let mut name = if aquaero {
+                    status.and_then(|s| coldplate_proto::aquaero::Model::from_hardware(s.hardware))
+                        .map_or("aquaero", |model| model.name()).to_owned()
+                } else {
+                    seen.name.clone()
+                };
+                if aquaero && copies > 1 && !seen.serial.is_empty() {
+                    name = format!("{name} {:08x}", coldplate_ipc::short_hash(&seen.serial));
+                }
                 let mut prefix = String::new();
                 let mut location = String::new();
                 if let Some(source) = &source {
@@ -1351,6 +1365,10 @@ impl Controller {
                 }
                 let usb_id = format!("0c70:{:04x}", seen.product);
                 crate::OtherDevice {
+                    aquaero,
+                    firmware: status.map(|s| s.firmware.to_string()).unwrap_or_default().into(),
+                    hardware: status.map(|s| s.hardware.to_string()).unwrap_or_default().into(),
+                    structure: status.map(|s| s.structure.to_string()).unwrap_or_default().into(),
                     expanded: previous.iter().any(|d| d.expanded && d.usb_id == usb_id && d.identity == identity),
                     d5next: seen.product == coldplate_proto::d5next::USB_PRODUCT_ID,
                     leakshield: seen.product == coldplate_proto::leakshield::USB_PRODUCT_ID,
@@ -1511,6 +1529,7 @@ impl Controller {
         } else if let Some(device) =
             selected.filter(|device| !device.prefix.is_empty() && device.reading.is_empty())
         {
+            let mut last_group = "";
             for info in &self.catalogue {
                 let Some(slot) = info.id.strip_prefix(device.prefix.as_str()) else {
                     continue;
@@ -1519,7 +1538,8 @@ impl Controller {
                 {
                     continue;
                 }
-                let value = self.value_text(info, self.reading(&info.id)).into();
+                let reading = self.reading(&info.id);
+                let value = self.value_text(info, reading).into();
                 if let Some((fan, part)) = slot
                     .strip_prefix("fan")
                     .and_then(|rest| rest.split_once('/'))
@@ -1546,10 +1566,31 @@ impl Controller {
                         _ => {}
                     }
                 } else {
+                    let group = slot.trim_end_matches(|c: char| c.is_ascii_digit());
+                    let heading = if device.aquaero && group != last_group {
+                        last_group = group;
+                        match group {
+                            "temp" => tr("Temperature Inputs"),
+                            "soft" => tr("Software Sensors"),
+                            "virtual" => tr("Virtual Sensors"),
+                            "aquabus" => "aquabus".to_owned(),
+                            "amplifier" => tr("Fan Amplifiers"),
+                            "flow" => tr("Flow"),
+                            _ => String::new(),
+                        }
+                    } else {
+                        String::new()
+                    };
                     rows.push(crate::DeviceReading {
-                        name: self.channel_label(slot, &info.name).into(),
+                        heading: heading.into(),
+                        name: if device.quadro {
+                            self.channel_label(slot, &info.name)
+                        } else {
+                            info.name.clone()
+                        }
+                        .into(),
                         value,
-                        ..Default::default()
+                        missing: reading.is_none(),
                     });
                 }
             }

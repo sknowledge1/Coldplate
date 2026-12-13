@@ -5129,6 +5129,7 @@ mod tests {
             unreachable: false,
             reading: String::new(),
             feed_problem: String::new(),
+            aquaero: None,
             quadro_target: None,
             leak_feed: None,
         });

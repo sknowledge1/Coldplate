@@ -267,18 +267,24 @@ fn status() -> CommandResult {
             )
         })
     })?;
-    let status = Status::from_report(&report)?;
     let readings = Readings::from_report(&report)?;
     let centi = |raw: f64| format!("{:.2}", raw / 100.0);
 
     // i18n: printed by coldplatectl; {0} is a device file such as /dev/hidraw3
     let mut text = trf("aquaero on {0}", &[&device.path().display()]);
     text.push('\n');
-    writeln!(text, "{}", model_line(&status))?;
-    let temperatures: [(&[Option<i16>], TemperatureLine); 5] = [
+    writeln!(text, "{}", model_line(&readings.status))?;
+    let temperatures: [(&[Option<i16>], TemperatureLine); 6] = [
         (&readings.temperatures, |number, value| {
             // i18n: printed by coldplatectl aquaero status; {0} is the input's number, {1} a temperature such as 21.67
             trf("Temperature input {0}: {1} °C", &[&number, &value])
+        }),
+        (&readings.expansion_temperatures, |number, value| {
+            // i18n: printed by coldplatectl aquaero status; {0} is a sensor number from 9 to 16, {1} a temperature such as 28.81
+            trf(
+                "Expansion temperature sensor {0}: {1} °C",
+                &[&(number + 8), &value],
+            )
         }),
         (&readings.software_sensors, |number, value| {
             // i18n: printed by coldplatectl aquaero status; a software sensor holds a value the computer sends; {0} is its number, {1} a temperature such as 50.00
