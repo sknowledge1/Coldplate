@@ -3975,6 +3975,10 @@ msgstr ""
 msgid "Downloading…"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "Drag the bar to move it or either handle to resize it."
+msgstr ""
+
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Drag to move them together, or use the arrow keys. Settings are shown for one element at a time."
 msgstr ""
@@ -6409,6 +6413,10 @@ msgid "LED ranges can overlap on the same strip. Review and save changes before 
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "LED {}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-lighting.slint
 msgid "LEDs {0}–{1}"
 msgstr ""
 
@@ -6494,6 +6502,7 @@ msgid "Left"
 msgstr ""
 
 #. read out for an LED controller on the strip
+#: crates/coldplate-ui/ui/quadro-lighting.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Left and right arrow move it, with Shift they change its length."
 msgstr ""
@@ -17014,6 +17023,14 @@ msgstr ""
 msgid "{0} alarm reported. This flag may refer to an earlier alarm."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+msgid "{0} and {1} share LED {2}."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+msgid "{0} and {1} share LEDs {2}–{3}."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "{0} at last read · {1}"
 msgstr ""
@@ -17491,6 +17508,12 @@ msgstr ""
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "{0}: {1}, output {2}"
 msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-lighting.slint
+msgid "{n} LED"
+msgid_plural "{n} LEDs"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-ui/src/pages/sensor_import.rs
 msgid "{n} block is of a kind or setting Coldplate does not have and was left out; inputs wired to it get no value"
