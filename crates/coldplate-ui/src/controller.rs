@@ -1236,7 +1236,8 @@ impl Controller {
                 serial,
                 query,
                 result,
-            } => self.d5_answer(&serial, query, result),
+                no_write,
+            } => self.d5_answer(&serial, query, result, no_write),
             Event::Farbwerk360Settings {
                 serial,
                 query,
@@ -1770,7 +1771,7 @@ impl Controller {
             }
             Some(Awaiting::D5Settings(query)) => {
                 if let Some(message) = failure {
-                    self.d5_failure(query, message);
+                    self.d5_failure(query, message, true);
                 }
             }
             Some(Awaiting::Farbwerk(query)) => {

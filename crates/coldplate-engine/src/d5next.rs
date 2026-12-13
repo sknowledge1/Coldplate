@@ -211,9 +211,20 @@ fn changed() -> String {
     tr("The D5 NEXT changed or disconnected. Read its settings again.")
 }
 
+enum Failure {
+    Refused(String),
+    Unconfirmed(String),
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self::Refused(message)
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct SettingsWorker {
-    requests: Requests<Snapshot>,
+    requests: Requests<Snapshot, Failure>,
     awake: Arc<()>,
 }
 
@@ -258,10 +269,13 @@ impl SettingsWorker {
             |serial, query, result| Event::D5NextSettings {
                 serial,
                 query,
-                result,
+                no_write: matches!(result, Err(Failure::Refused(_))),
+                result: result.map_err(|error| match error {
+                    Failure::Refused(message) | Failure::Unconfirmed(message) => message,
+                }),
             },
-            changed,
-            uncertain,
+            || Failure::Refused(changed()),
+            || Failure::Unconfirmed(uncertain()),
         );
         answers
     }
@@ -406,7 +420,8 @@ fn recall(dir: &Path, current: &Settings, snapshot: &mut Snapshot) {
         .and_then(|bytes| Settings::from_report(&bytes).ok())
     {
         snapshot.original = Some(old.coolant_correction_centidegrees());
-        snapshot.original_alarm_limit = Some(old.alarm_coolant_limit_centidegrees());
+        let limit = old.alarm_coolant_limit_centidegrees();
+        snapshot.original_alarm_limit = current.restoring_alarm_limit(limit).ok().map(|_| limit);
         snapshot.original_fan = fan_changes(current, &old);
         snapshot.original_lighting = Lighting::recovery(current, &old);
     }
@@ -440,7 +455,7 @@ fn run(
     awake: Weak<()>,
     folder: &Path,
     write: Option<(Snapshot, Edit)>,
-) -> Result<Review<Snapshot>, String> {
+) -> Result<Review<Snapshot>, Failure> {
     let node = found
         .node
         .as_ref()
@@ -497,13 +512,14 @@ fn run(
         })?;
         device
             .write_settings(&after)
-            .map_err(|e| format!("{} {e}", unsure()))?;
+            .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
         fs::rename(pending, dir.join(format!("{stem}.bin")))
-            .map_err(|e| format!("{} {e}", unsure()))?;
+            .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
         thread::sleep(coldplate_device::octo::SAVE_DELAY);
         let verify = |device: &mut D5Next, before_save: bool| {
-            let (live, actual) = read(device, &found, &awake).map_err(|_| unsure())?;
-            check(&live, &actual, &after).map_err(|_| unsure())?;
+            let (live, actual) =
+                read(device, &found, &awake).map_err(|_| Failure::Unconfirmed(unsure()))?;
+            check(&live, &actual, &after).map_err(|_| Failure::Unconfirmed(unsure()))?;
             let state = Snapshot::new(&live, &actual);
             if group == Group::AlarmLimit {
                 state.check_alarm_state(&actual).and_then(|coolant| {
@@ -519,11 +535,13 @@ fn run(
             } else {
                 state.check_coolant(&actual).map(|_| ())
             }
-            .map_err(|e| format!("{} {e}", unsure()))?;
-            Ok::<_, String>((live, actual))
+            .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
+            Ok::<_, Failure>((live, actual))
         };
         verify(&mut device, true)?;
-        device.save().map_err(|e| format!("{} {e}", unsure()))?;
+        device
+            .save()
+            .map_err(|e| Failure::Unconfirmed(format!("{} {e}", unsure())))?;
         verify(&mut device, false)?
     } else {
         (status, current)
@@ -583,6 +601,13 @@ mod tests {
         snapshot.alarm_limit(5000, previous).unwrap();
         fs::remove_file(saved).unwrap();
         assert!(recalled().alarm_limit(5000, previous).is_err());
+        assert_eq!(recalled().original_alarm_limit, Some(4500));
+        bytes[0x324..0x326].copy_from_slice(&i16::MAX.to_be_bytes());
+        seal_report(&mut bytes);
+        fs::write(dir.join("original.bin"), bytes).unwrap();
+        let original = recalled();
+        assert_eq!(original.original_alarm_limit, None);
+        assert_eq!(original.original, Some(0));
     }
 
     #[test]

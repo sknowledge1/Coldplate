@@ -580,7 +580,7 @@ impl Controller {
         self.send(edit.request(serial, query), Awaiting::D5Settings(query));
     }
 
-    pub(super) fn d5_failure(&mut self, query: u32, message: String) {
+    pub(super) fn d5_failure(&mut self, query: u32, message: String, no_write: bool) {
         if self.d5.serial.is_some()
             && self.d5.query == query
             && let Some(window) = self.window.upgrade()
@@ -590,7 +590,7 @@ impl Controller {
             self.d5.limit_sent = None;
             let app = window.global::<App>();
             let setup = app.get_d5_setup();
-            let unsure = setup.saving && setup.limit_review;
+            let unsure = setup.saving && setup.limit_review && !no_write;
             app.set_d5_setup(D5Setup {
                 problem: message.into(),
                 limit_unsure: unsure,
@@ -601,7 +601,13 @@ impl Controller {
         }
     }
 
-    pub(super) fn d5_answer(&mut self, serial: &str, query: u32, result: Result<Snapshot, String>) {
+    pub(super) fn d5_answer(
+        &mut self,
+        serial: &str,
+        query: u32,
+        result: Result<Snapshot, String>,
+        no_write: bool,
+    ) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
@@ -615,13 +621,14 @@ impl Controller {
         let sent = self.d5.limit_sent.take();
         self.d5.limit_source = LimitSource::New;
         let snapshot = match result {
-            Err(message) => return self.d5_failure(query, message),
+            Err(message) => return self.d5_failure(query, message, no_write),
             Ok(value) => value,
         };
         let Some(settings) = snapshot.current() else {
             return self.d5_failure(
                 query,
                 tr("Coldplate could not verify the D5 NEXT settings. Read them again."),
+                false,
             );
         };
         let setup = app.get_d5_setup();
@@ -650,7 +657,7 @@ impl Controller {
                     "The D5 NEXT save is unconfirmed. Check cooling and read the pump again before making another change.",
                 )
             };
-            return self.d5_failure(query, message);
+            return self.d5_failure(query, message, false);
         }
         let fan_page = self.d5.view == Some(DeviceView::Fans) && app.get_can_edit_d5_fan();
         let light_page = matches!(self.d5.view, Some(DeviceView::Rgbpx | DeviceView::Details));

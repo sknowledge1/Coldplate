@@ -2313,6 +2313,7 @@ impl Device {
                 Event::D5NextSettings {
                     serial,
                     query,
+                    no_write: result.is_err(),
                     result,
                 },
             ];

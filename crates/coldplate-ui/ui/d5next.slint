@@ -455,6 +455,7 @@ component CoolantAlarmLimit inherits Panel {
             label: @tr("New limit");
             unit: Units.temperature-unit;
             value: Units.temperature(root.setup.limit-draft);
+            step-enabled: root.setup.limit-draft >= 500 && root.setup.limit-draft <= 5000;
             minimum: Units.temperature(500);
             maximum: Units.temperature(5000);
             scale: 100;

@@ -577,6 +577,8 @@ pub enum Event {
     D5NextSettings {
         serial: String,
         query: u32,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        no_write: bool,
         result: Result<d5next::Snapshot, String>,
     },
     Farbwerk360Settings {

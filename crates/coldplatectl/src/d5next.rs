@@ -378,7 +378,10 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
             _ => {}
         }
     }
-    let mut request = |query, edit: Option<Edit>| -> Result<_, Box<dyn std::error::Error>> {
+    let mut request = |query,
+                       edit: Option<Edit>,
+                       recovery: &str|
+     -> Result<_, Box<dyn std::error::Error>> {
         let serial = serial.to_owned();
         let saving = edit.is_some();
         let request = match edit {
@@ -395,15 +398,21 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
                 Ok(Event::D5NextSettings {
                     serial: target,
                     query: q,
+                    no_write,
                     result,
                 }) if target == serial && q == query => {
-                    return result.map_err(|e| crate::refusal(&e));
+                    return result.map_err(|mut message| {
+                        if !no_write {
+                            message.push_str(recovery);
+                        }
+                        crate::refusal(&message)
+                    });
                 }
                 Ok(Event::Failed { message }) => return Err(crate::refusal(&message)),
                 Ok(_) => {}
                 Err(e) if saving => {
                     return Err(format!(
-                        "D5 NEXT save unconfirmed. Check cooling and read the pump again. {e}"
+                        "D5 NEXT save unconfirmed. Check cooling and read the pump again. {e}{recovery}"
                     )
                     .into());
                 }
@@ -411,7 +420,7 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
             }
         }
     };
-    let state = request(1, None)?;
+    let state = request(1, None, "")?;
     let current = state.current().ok_or("invalid D5 NEXT settings")?;
     let mut preview = format!(
         "D5 NEXT {serial}, firmware {}{}\n",
@@ -710,7 +719,7 @@ fn change(serial: Option<&str>, command: Command) -> CommandResult {
         ),
         _ => String::new(),
     };
-    let answer = request(2, Some(edit)).map_err(|e| format!("{e}{recovery}"))?;
+    let answer = request(2, Some(edit), &recovery)?;
     if answer.firmware != state.firmware
         || answer.power_cycles != state.power_cycles
         || answer.current() != Some(next)
