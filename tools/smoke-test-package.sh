@@ -10,7 +10,7 @@ Starts a built package and fails if it cannot. The three programs must answer
 settings in an older form (tools/smoke/old-settings), which it must bring up
 to date. Everything runs with --demo, so no device is opened.
 
-  appimage  tests dist/Coldplate-x86_64.AppImage
+  appimage  tests dist/Coldplate-<version>-x86_64.AppImage
   flatpak   tests the build folder of tools/build-flatpak.sh
 
 Run it on the host, in a desktop session: the window needs a display.
@@ -42,7 +42,7 @@ cp -r tools/smoke/old-settings "$work/old-settings"
 
 case "${1:-}" in
     appimage)
-        package=dist/Coldplate-x86_64.AppImage
+        package="dist/Coldplate-$version-x86_64.AppImage"
         run() {
             env XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data" \
                 XDG_STATE_HOME="$work/state" XDG_CACHE_HOME="$work/cache" TMPDIR="$work/tmp" \
