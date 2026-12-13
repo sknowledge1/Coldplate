@@ -39,6 +39,7 @@ use coldplate_ipc::{
     Event, FAN_PROGRAMS, MOST_EVENT_LINE, Request, SettingChange, hex, is_pump, package,
     read_message, write_message,
 };
+use coldplate_proto::devices::AQUAERO_4;
 use coldplate_proto::octo::{
     Difference, Fan, NAMES_REPORT_ID, NAMES_REPORT_LEN, NameSlot, Names, SETTINGS_REPORT_ID,
     SETTINGS_REPORT_LEN, STATUS_FIRMWARE_OFFSET, STATUS_REPORT_ID, STATUS_REPORT_LEN, Setting,
@@ -2092,7 +2093,6 @@ const LEGACY: [Legacy; 3] = [
 const LEGACY_SERIAL_AND_KEY: usize = 8;
 
 const QUADRO: u16 = 0xf00d;
-const AQUAERO_4: u16 = 0xf0b0;
 
 struct AddedToLinux {
     product_id: u16,
@@ -2309,7 +2309,9 @@ fn describe_device(
         power,
     } = probed;
 
-    let known = devices::lookup(node.product_id);
+    let known = devices::lookup(node.product_id)
+        .copied()
+        .or_else(|| devices::legacy(node.product_id, &node.name));
     let bytes = serial_bytes(&node.serial);
     let mut serial = match (node.serial.is_empty(), with_serial) {
         (true, _) => "not given".to_string(),
@@ -2336,6 +2338,8 @@ fn describe_device(
                 known.kind,
                 match known.support {
                     devices::Support::Full => "supported",
+                    devices::Support::Recognised if devices::lookup(node.product_id).is_none() =>
+                        "recognised by name only",
                     devices::Support::Recognised => "recognised, not supported yet",
                 }
             )
@@ -2490,6 +2494,19 @@ fn usb_devices(report: &mut String, found: &io::Result<Vec<coldplate_device::usb
                 classes.join(" ")
             },
         );
+        if let Some(model) = devices::legacy(device.product_id, &device.product) {
+            let _ = writeln!(
+                report,
+                "  Device family: {} ({}), {}",
+                model.name,
+                model.kind,
+                if devices::lookup(device.product_id).is_some() {
+                    "identification only"
+                } else {
+                    "recognised by name only"
+                }
+            );
+        }
         let usb_id = format!("{:04x}:{:04x}", devices::USB_VENDOR_ID, device.product_id);
         match device.has_hid() {
             Some(true) => {}

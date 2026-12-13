@@ -48,6 +48,7 @@ What came from these projects counts as untested in
 | [liquidctl](https://github.com/liquidctl/liquidctl) | GPL-3.0-or-later | Report lengths; read errors when control reports come too fast; direct access writes without saving |
 | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) | MPL-2.0 | D5 NEXT voltages and flow; high flow NEXT alarms; high flow USB report; [farbwerk USB](docs/devices/farbwerk-usb-protocol.md) report size, firmware, temperatures, RGB order and scale |
 | [AIDA64 forum](https://forums.aida64.com/topic/7294-fixed-aquacomputer-farbwerk-360/#comment-31372) | none given | farbwerk USB report sizes, structure 4, firmware 1009 and sample readings |
+| Aqua Computer and AIDA64 forums | none given | [USB IDs and product names](docs/devices/adding-a-device.md) for aquaduct, tubemeter and multiswitch |
 | [HighFlowNext](https://github.com/Bergmann89/HighFlowNext) | MIT | high flow NEXT LED data sources, brightness rule, record start, damping and conductivity places |
 | [aquapx](https://github.com/hirparak/aquapx) | GPL-3.0 | D5 NEXT lighting fields and 14 effect codes, from [commit 5810f1e](https://github.com/hirparak/aquapx/blob/5810f1e/internal/aqua/d5next.go). Overlapping reads on one handle stall a device |
 | [pyquaero](https://codeberg.org/shred/pyquaero) | LGPL-3.0 | aquaero structure version, status lengths, interface 2, regulation bit; bootloader version, torque and aquabus pump records |

@@ -1227,7 +1227,10 @@ fn speed_slots(sensors: &[HostSensorInfo]) -> Vec<(usize, String)> {
 }
 
 fn other_devices(aquaero: &State, quadros: u8, monitor: coldplate_ipc::Monitor) -> Vec<SeenDevice> {
+    use coldplate_proto::devices;
+    const DEMO_MULTISWITCH_ID: u16 = 0xffff;
     let seen = |product: u16, serial: &str, reading: String| SeenDevice {
+        usb_port: String::new(),
         feed_problem: String::new(),
         aquaero: (product == coldplate_proto::aquaero::USB_PRODUCT_ID
             && *aquaero == State::Reading)
@@ -1300,6 +1303,15 @@ fn other_devices(aquaero: &State, quadros: u8, monitor: coldplate_ipc::Monitor) 
         ));
     }
     devices.extend(LINUX_DEVICES.into_iter().skip(1).map(linux));
+    for (product, name, port) in [
+        (devices::AQUAERO_4, "aqua computer", "2-1"),
+        (devices::AQUADUCT_II_III, "aquaduct", "2-2"),
+        (devices::AQUADUCT_IV_V, "aquaduct 360 XT mark IV", "2-3"),
+        (devices::TUBEMETER, "aqua computer tubemeter 1.10", "2-4"),
+        (DEMO_MULTISWITCH_ID, "multiswitch 1.41", "2-5"),
+    ] {
+        devices.extend(SeenDevice::legacy(product, name, port));
+    }
     devices
 }
 

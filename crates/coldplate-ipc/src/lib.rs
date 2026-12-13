@@ -1484,6 +1484,8 @@ impl From<coldplate_proto::aquaero::Status> for AquaeroStatus {
 #[serde(rename_all = "kebab-case")]
 pub struct SeenDevice {
     pub product: u16,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub usb_port: String,
     pub name: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub kind: String,
@@ -1506,6 +1508,28 @@ pub struct SeenDevice {
     pub quadro_target: Option<quadro::Target>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub leak_feed: Option<leakshield::Feed>,
+}
+
+impl SeenDevice {
+    pub fn legacy(product: u16, name: &str, port: &str) -> Option<Self> {
+        let model = coldplate_proto::devices::legacy(product, name)?;
+        Some(Self {
+            product,
+            name: coldplate_proto::devices::shown_name(product, name),
+            kind: i18n::tr(model.kind),
+            usb_port: port.into(),
+            serial: String::new(),
+            supported: false,
+            kernel_driver: false,
+            hwmon: None,
+            aquaero: None,
+            unreachable: false,
+            reading: String::new(),
+            feed_problem: String::new(),
+            quadro_target: None,
+            leak_feed: None,
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

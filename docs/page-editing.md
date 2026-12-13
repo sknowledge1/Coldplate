@@ -127,6 +127,9 @@ Each move saves the page order in `pages.json` or the device order in
 For high flow USB, mps and farbwerk, the key includes the product ID.
 If two models share a serial, the other model takes the old serial-only place.
 
+For aquaero 4, aquaduct, tubemeter and multiswitch the order follows the
+USB port and product ID. Set any previous order again after upgrading.
+
 ## The device's starting page
 
 | Device | When the page appears | How to make another |

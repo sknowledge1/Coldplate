@@ -81,6 +81,8 @@ For the OCTO. What each setting does on the device is measured in
 | aquastream ULTIMATE → Sensors | Compare coolant and external temperatures, flow, pressure and the speed, voltage, current and power of the pump and fan. Zero flow or speed is a reading. A missing value shows as **No reading**. Flow can be measured or calculated. |
 | aquastream XT → Sensors | Compare pump and fan speeds and voltages, estimated pump current and three temperatures. The fan controller can be warmer than the coolant. A stopped fan reads 0 rpm. Fan and temperature readings depend on the edition. |
 | poweradjust 3 → Sensors | Compare fan speed, voltage and current with flow and the external and controller temperatures. USB gives flow to two decimal places in l/h. Linux can round it to one. If flow still shows rpm, update both the window and the service. The new readings appear once the updated service runs. Coldplate cannot tell Standard from Ultra. It does not send poweradjust readings to LEAKSHIELD. |
+| aquaero 4, aquaduct and tubemeter | Choose the device to see its family, USB ID, port and any serial number. An early aquaduct can report its controller as an aquaero 4. Check the label on the unit to tell mark II from III or IV from V. |
+| multiswitch | Coldplate recognises the names multiswitch, multiswitch LT and multiswitch 1.41. It cannot change the outputs. |
 | farbwerk USB → Sensors | Compare four inputs and check the firmware. Use the temperatures only for inputs set to temperature mode. Coldplate cannot detect resistance or voltage mode. |
 | farbwerk USB → RGB Outputs | Each row shows the reported red, green and blue levels. The colour swatch is an approximation. Device Details can add another overview. Update the window and service together for these pages. |
 | high flow USB and mps flow → Sensors | Compare flow and both temperatures. Direct USB needs a name that identifies a flow meter and a unique serial number. The overview shows firmware below the charts. Update both the window and service for the new pages. |
@@ -146,6 +148,7 @@ Service page shows whether the service runs, and Stop there ends it.
 | aquaero 5 and 6 | Changing output limits, boost, fuses and speed regulation in the window. Editing shared controllers, assignments, Start, endpoints, PID tuning and two-point controllers. Alarms, device profiles, lighting and the display. Aquabus setup, restoring settings and feeding software sensors. |
 | D5 NEXT | Changing pump controls, fan source, start boost, hold minimum power, alarms, other LED controllers, effect parameters, the display and device profiles. Sending software sensor values. |
 | high flow NEXT | The window leaves sound and screen effects and software sensor sources alone. Device profiles and feeding its software sensors are missing. |
+| aquaero 4, aquaduct, tubemeter and multiswitch | Direct readings and settings. The window and `coldplatectl probe` show the USB details even if Linux has no hidraw file. |
 | farbwerk USB | Input modes, output assignments, profiles and lighting changes. Direct USB readings cannot feed OCTO or QUADRO software sensors. |
 | farbwerk 360 | Adding or removing controllers, range length, layer order, data sources, device profiles, the flow sensor and feeding software sensors. |
 | high flow USB and mps flow | Calibration, range selection, alarms and other settings. Coldplate reads no pressure or level over USB. |
@@ -279,7 +282,7 @@ driver, as `sensors` shows them, keep working beside Coldplate. Source:
 | aquastream XT | 6.4 | |
 | LEAKSHIELD | 6.5 | |
 | high flow USB, MPS | 6.7 | |
-| aquaero 4, VISION | not in it | |
+| aquaero 4, aquaduct, tubemeter, multiswitch and VISION | not in it | |
 | Any | | A distribution may leave the driver out, or bring a device to an earlier release. Source: the history of `drivers/hwmon/aquacomputer_d5next.c` in Linux |
 
 ## The service

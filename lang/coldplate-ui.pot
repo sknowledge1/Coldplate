@@ -2316,6 +2316,10 @@ msgstr ""
 msgid "Coldplate cannot write these aquaero settings."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Coldplate cannot yet read the coolant level."
+msgstr ""
+
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Coldplate checks the settings and names together. It writes the settings first, then any changed names. The second flow name stays as it is."
 msgstr ""
@@ -2402,6 +2406,10 @@ msgstr ""
 #. an answer to a request to forget an alarm
 #: crates/coldplate-engine/src/session/alarms.rs
 msgid "Coldplate has no reading from the OCTO yet."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Coldplate identifies this multiswitch by its USB name. It cannot yet control the outputs."
 msgstr ""
 
 #. why the OCTO cannot be used, after "No OCTO can be used right now:"; {0} is "AppImage" or "Flatpak"
@@ -2563,6 +2571,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Coldplate service"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Coldplate shows the USB details only. It sends no commands to this device."
 msgstr ""
 
 #: crates/coldplate-ui/src/main.rs
@@ -3492,6 +3504,10 @@ msgstr ""
 msgid "Device description"
 msgstr ""
 
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Device family"
+msgstr ""
+
 #. label; the device profile that a global profile loads when it becomes active follows
 #: crates/coldplate-engine/src/web/page.js
 msgid "Device profile it loads"
@@ -3508,6 +3524,7 @@ msgstr ""
 
 #. a device whose name is not known; {0} is its USB product ID
 #: crates/coldplate-proto/src/devices.rs
+#: crates/coldplate-ui/src/controller/settings.rs
 msgid "Device {0}"
 msgstr ""
 
@@ -6152,6 +6169,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Line width"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Linux has no hidraw device file for this device."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -12672,6 +12693,10 @@ msgstr ""
 msgid "These settings were last used on another computer; they are used here now, as chosen in the window."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "These two generations share a USB ID. Check the label on the unit for the exact model."
+msgstr ""
+
 #. below a device's readings; {0} and {1} are places in the list of values
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "These values are listed under \"{0}\". The kernel driver's values of this device, if it gives any, are listed under \"{1}\"."
@@ -13453,6 +13478,14 @@ msgstr ""
 #: crates/coldplate-engine/src/server.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "USB device"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "USB port"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "USB port {}"
 msgstr ""
 
 #. {0} is a D5 NEXT reading such as pump speed.
@@ -14611,6 +14644,11 @@ msgstr ""
 msgid "connected, serial number {0}, firmware {1}"
 msgstr ""
 
+#. a kind of device, an external water cooling system
+#: crates/coldplate-proto/src/devices.rs
+msgid "cooling system"
+msgstr ""
+
 #. printed by coldplatectl after "controller:"; {0} is a curve controller's number from 1 to 4, {1} its id such as 0x0058
 #: crates/coldplatectl/src/aquaero.rs
 msgid "curve controller {0} ({1})"
@@ -14742,6 +14780,11 @@ msgstr ""
 #. printed by coldplatectl; {0} is a device node such as /dev/hidraw3
 #: crates/coldplatectl/src/farbwerk_usb.rs
 msgid "farbwerk on {0}"
+msgstr ""
+
+#. a kind of device, a sensor for the amount of coolant in a reservoir
+#: crates/coldplate-proto/src/devices.rs
+msgid "fill level sensor"
 msgstr ""
 
 #. printed by coldplatectl after an output's mode; {0} is a byte such as 0x00
@@ -15144,6 +15187,11 @@ msgstr ""
 #. the state of the Coldplate service
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "stopped"
+msgstr ""
+
+#. a kind of device, a controller with several switching outputs
+#: crates/coldplate-proto/src/devices.rs
+msgid "switch controller"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs

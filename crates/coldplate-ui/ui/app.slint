@@ -572,6 +572,7 @@ export component AppWindow inherits Window {
                                     spacing: 5px;
                                     NavHeader {
                                         text: other.device.name;
+                                        subtitle: other.device.usb-port == "" ? "" : @tr("USB port {}", other.device.usb-port);
                                         expandable: other.device.hwmon || other.device.prefix != "" || other.device.farbwerk;
                                         expanded: other.device.expanded;
                                         selected: other.selected && !self.expanded;

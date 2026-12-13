@@ -11,6 +11,7 @@ use coldplate_ipc::{
     AccountKind, AutoRule, Compare, ControlKind, Deed, GlobalProfile, GlobalProfiles, Hotkey,
     MailAccount, MqttAccount, Request, RestartChoice, RuleCondition, Security, WhenNone,
 };
+use coldplate_proto::devices;
 use serde::{Deserialize, Serialize};
 use slint::{ComponentHandle, Model};
 
@@ -30,7 +31,6 @@ use coldplate_engine::events::Category;
 
 const APP_ID: &str = "io.github.sknowledge1.Coldplate";
 const MOST_DEEDS: usize = 16;
-const AQUAERO_4: u16 = 0xf0b0;
 
 fn hotkey_keys() -> Vec<String> {
     let mut keys: Vec<String> = ('A'..='Z').map(String::from).collect();
@@ -361,10 +361,19 @@ fn other_note(device: &coldplate_ipc::SeenDevice) -> String {
                 "Use this serial number with coldplatectl quadro --serial NUMBER. If aquabus connects this QUADRO to an aquaero, the aquaero controls the outputs.",
             )
         }
-        AQUAERO_4 => {
+        devices::AQUADUCT_II_III | devices::AQUADUCT_IV_V => tr(
+            "These two generations share a USB ID. Check the label on the unit for the exact model.",
+        ),
+        devices::AQUAERO_4 => {
             // i18n: on an aquaero's page; aquabus is the name of a connection between devices
             tr(
                 "A QUADRO connected to an aquaero by aquabus stores what is written to it over USB, but does not act on it.",
+            )
+        }
+        devices::TUBEMETER => tr("Coldplate cannot yet read the coolant level."),
+        _ if !device.kind.is_empty() && devices::legacy(device.product, &device.name).is_some() => {
+            tr(
+                "Coldplate identifies this multiswitch by its USB name. It cannot yet control the outputs.",
             )
         }
         _ => String::new(),
@@ -372,7 +381,9 @@ fn other_note(device: &coldplate_ipc::SeenDevice) -> String {
 }
 
 pub fn device_key(device: &coldplate_ipc::SeenDevice) -> String {
-    if let Some(sensors) = &device.hwmon
+    if !device.usb_port.is_empty() {
+        format!("{:04x}:port-{}", device.product, device.usb_port)
+    } else if let Some(sensors) = &device.hwmon
         && !sensors.port.is_empty()
     {
         format!("{:04x}:port-{}", device.product, sensors.port)
@@ -1371,9 +1382,17 @@ impl Controller {
                 let identity = device_key(seen);
                 let aquaero = seen.product == coldplate_proto::aquaero::USB_PRODUCT_ID;
                 let status = seen.aquaero.filter(|_| aquaero);
+                let family = devices::legacy(seen.product, &seen.name)
+                    .filter(|_| !seen.kind.is_empty() || devices::lookup(seen.product).is_some());
                 let mut name = if aquaero {
                     status.and_then(|s| coldplate_proto::aquaero::Model::from_hardware(s.hardware))
                         .map_or("aquaero", |model| model.name()).to_owned()
+                } else if let Some(model) = family && seen.usb_port.is_empty() {
+                    if seen.name == trf("Device {0}", &[&format!("{:04x}", seen.product)]) {
+                        model.name.to_owned()
+                    } else {
+                        devices::shown_name(seen.product, &seen.name)
+                    }
                 } else {
                     seen.name.clone()
                 };
@@ -1397,7 +1416,7 @@ impl Controller {
                     if !sensors.chip.is_empty() {
                         prefix = format!("host/{}/", sensors.chip);
                     }
-                    if copies > 1 {
+                    if copies > 1 && seen.usb_port.is_empty() {
                         let code = match coldplate_engine::host::chip_code(&sensors.chip) {
                             Some((_, code)) => code.to_owned(),
                             None if !sensors.port.is_empty() => sensors.port.clone(),
@@ -1437,7 +1456,9 @@ impl Controller {
                     hwmon: seen.hwmon.is_some(),
                     identity: identity.into(),
                     name: name.into(),
-                    kind: seen.kind.as_str().into(),
+                    kind: family.map_or_else(|| seen.kind.clone(), |model| tr(model.kind)).into(),
+                    usb_family: family.map_or("", |model| model.name).into(),
+                    usb_port: seen.usb_port.as_str().into(),
                     usb_id: usb_id.into(),
                     serial: seen.serial.as_str().into(),
                     kernel_driver: seen.kernel_driver,

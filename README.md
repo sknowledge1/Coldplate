@@ -83,10 +83,11 @@ or in **Settings → Privacy**.
 | poweradjust 3 | A page for each controller. Read fan speed, voltage, current, flow and both temperatures over USB. No settings yet. |
 | high flow USB and mps flow | Flow, two temperatures and an overview. Direct USB needs an explicit meter name and serial number. For devices named only MPS, use the Linux readings. No calibration yet. |
 | farbwerk | Live sensors in the window when the Linux driver supplies them |
-| aquaero 4.00, VISION | Recognised |
+| VISION | Recognised |
+| aquaero 4, aquaduct mark II to V, tubemeter and multiswitch | USB details only. Each pair of aquaduct generations shares an ID. A multiswitch needs an explicit product name. |
 
-Choose **Sensors**. OCTO, QUADRO, aquaero and LEAKSHIELD report directly.
-Other devices use the Linux driver. Add readings to pages or logs.
+Choose **Sensors** to see available readings from USB or the Linux driver.
+Add readings to pages or logs.
 Feature parity with the Windows software, and testing on real hardware,
 for each device: [TESTED.md](TESTED.md). Not built yet:
 [the user guide](docs/user-guide.md#not-there-yet).
