@@ -2,6 +2,7 @@
 #![deny(clippy::disallowed_methods)]
 
 pub mod aquaero;
+pub mod aquastream;
 pub mod audio;
 mod capture;
 pub mod config;

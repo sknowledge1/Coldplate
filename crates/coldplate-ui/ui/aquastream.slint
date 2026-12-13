@@ -1,0 +1,34 @@
+import { App, AquastreamReadings } from "state.slint";
+import { Theme } from "theme.slint";
+import { Panel } from "widgets.slint";
+import { Note, PumpChannelPanel, Reading } from "device-readings.slint";
+
+export component AquastreamReadingsPage inherits VerticalLayout {
+    property <AquastreamReadings> data: App.aquastream-readings;
+    spacing: Theme.panel-gap;
+
+    Panel {
+        title: @tr("Sensors");
+        HorizontalLayout {
+            spacing: 12px;
+            Reading { label: @tr("Coolant temperature"); value: root.data.coolant; prominent: true; }
+            Reading { label: @tr("External temperature"); value: root.data.external; prominent: true; }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            Reading { label: @tr("Flow"); value: root.data.flow; prominent: true; }
+            Reading { label: @tr("Pressure"); value: root.data.pressure; prominent: true; }
+        }
+    }
+    HorizontalLayout {
+        spacing: Theme.panel-gap;
+        PumpChannelPanel { title: @tr("Pump"); channel: root.data.pump; }
+        PumpChannelPanel { title: @tr("Fan"); channel: root.data.fan; }
+    }
+    Panel {
+        title: @tr("USB Readings");
+        Reading { label: @tr("Firmware version"); value: root.data.firmware; }
+        Note { text: @tr("Coldplate cannot tell whether the flow is measured or calculated."); }
+        Note { text: root.data.location; color: Theme.text-dim; }
+    }
+}

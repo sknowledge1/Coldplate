@@ -305,6 +305,10 @@ pub const OWN_DEVICE: &str = "device";
 
 fn other_note(product: u16) -> String {
     match product {
+        coldplate_proto::aquastream::USB_PRODUCT_ID => {
+            // i18n: coldplatectl aquastream-ultimate --serial NUMBER status is a command.
+            tr("Use coldplatectl aquastream-ultimate --serial NUMBER status for a USB reading.")
+        }
         coldplate_proto::d5next::USB_PRODUCT_ID => {
             // i18n: coldplatectl d5next --serial NUMBER is a command.
             tr(
@@ -1356,7 +1360,11 @@ impl Controller {
                             None if !sensors.port.is_empty() => sensors.port.clone(),
                             None => format!("{:08x}", coldplate_ipc::short_hash(&identity)),
                         };
-                        name = format!("{name} {code}");
+                        name = if seen.product == coldplate_proto::aquastream::USB_PRODUCT_ID {
+                            format!("ULTIMATE {code}")
+                        } else {
+                            format!("{name} {code}")
+                        };
                     }
                     // i18n: {0} is the path to a folder of sensor readings
                     location = trf(
@@ -1372,6 +1380,7 @@ impl Controller {
                     structure: status.map(|s| s.structure.to_string()).unwrap_or_default().into(),
                     expanded: previous.iter().any(|d| d.expanded && d.usb_id == usb_id && d.identity == identity),
                     d5next: seen.product == coldplate_proto::d5next::USB_PRODUCT_ID,
+                    aquastream: seen.product == coldplate_proto::aquastream::USB_PRODUCT_ID,
                     leakshield: seen.product == coldplate_proto::leakshield::USB_PRODUCT_ID,
                     usb_problem: seen.hwmon.as_ref().map(|linux| linux.usb_problem.as_str()).unwrap_or_default().into(),
                     quadro: seen.product == coldplate_proto::quadro::USB_PRODUCT_ID,
@@ -1500,6 +1509,15 @@ impl Controller {
             .row_data(app.get_other_selected() as usize);
         self.follow_aquaero(&app, selected.as_ref());
         self.follow_quadro(&app, selected.as_ref());
+        app.set_aquastream_readings(
+            selected
+                .as_ref()
+                .filter(|d| {
+                    d.aquastream && d.usb_problem.is_empty() && self.play.service.monitor.boards
+                })
+                .and_then(|d| self.aquastream_readings(&d.serial))
+                .unwrap_or_default(),
+        );
         app.set_d5_readings(
             selected
                 .as_ref()

@@ -43,7 +43,7 @@ Clients get fifteen minutes of history.
 | no hidraw node, but a device of the vendor without a HID interface | the window names its USB ID |
 | firmware below 1017 | no override packets; the event log says so once per connect |
 | another firmware number than the one kept for its serial number | an event log line; a settings notice from the same start names it. The choice on the Service page holds as set |
-| a firmware number neither tested nor known from other projects (`coldplate-proto/src/versions.rs`) | an event log line when it differs from the one kept. The System page names the tested number; `coldplatectl status` of the OCTO, QUADRO, D5 NEXT, high flow NEXT and farbwerk 360, and the aquaero's `get`, name the known ones. Nothing is refused |
+| a firmware number neither tested nor known from other projects (`coldplate-proto/src/versions.rs`) | The service logs the new number when it changes. The System page names the tested version. In `coldplatectl`, `status` lists known versions for OCTO, QUADRO, D5 NEXT, high flow NEXT, farbwerk 360 and aquastream ULTIMATE. The aquaero's `get` does the same. An unknown version alone does not block a read. |
 | a bulk interface that cannot be claimed, or a query with no answer | the window's reason names the bulk USB interface and the system's error. "Busy", a missing permission, a missing device and an odd answer keep their own words |
 | firmware below 1019 | an event log line once per service start: the maker's firmware changelog lists a fix for USB connection issues in 1018 and 1019. Nothing else changes |
 | an aquaero on USB too | an event log line once while both are connected; again only after the aquaero has gone and come back ([user guide](user-guide.md#running-alongside-other-fan-programs)). Nothing is refused |
@@ -484,10 +484,11 @@ survive a change of the correction factor.
 
 Messages (`crates/coldplate-ipc`) carry device reports as hexadecimal text,
 decoded on each side by `coldplate-proto`, so every layout has one
-definition. The service turns aquaero, QUADRO, D5 NEXT and LEAKSHIELD status reports
-into computer values such as `host/aquaero/flow5`. A setting
-change names the setting as `coldplatectl get` prints it and gives the
-device's integer, so nothing is rounded. Every request
+definition. The service turns status reports from aquaero, QUADRO,
+D5 NEXT, LEAKSHIELD and aquastream ULTIMATE into computer values such
+as `host/aquaero/flow5`. A setting change names the setting as
+`coldplatectl get` prints it and gives the device's integer, so nothing
+is rounded. Every request
 except `subscribe` gets exactly one `done` or `failed`, after the events it
 caused. Each message is one line of JSON:
 
@@ -514,7 +515,7 @@ Service page, taking effect at once:
 | Processor | load (total, per core, busiest core); clocks; power from the kernel's energy counter, else `zenergy` or `amd_energy`; its sensor chips, with per-core power |
 | Graphics cards | their sensors; for NVIDIA also clocks and memory in use |
 | Memory | RAM alone and with swap: share used, GiB used and available; each module's temperature |
-| Mainboard | sensor chips, including Aqua Computer devices the kernel driver reads, plus USB status from D5 NEXT and LEAKSHIELD |
+| Mainboard | sensor chips, including Aqua Computer devices the kernel driver reads, plus USB status from D5 NEXT, LEAKSHIELD and aquastream ULTIMATE |
 | Drives (off by default) | file system fill; temperatures, read every second like every chip. Such a read can keep some hard disks from going to sleep (the kernel's `Documentation/hwmon/drivetemp.rst`) |
 | Network (off by default) | per interface: speed and data each way since up, link utilization, card chip temperature |
 | Power supplies (off by default) | chips such as `corsairpsu`, batteries |
@@ -548,7 +549,8 @@ Service page, taking effect at once:
 | aquaero undo | Under `before-write` the service keeps `original.bin` for each serial, hardware and firmware. Before sending, it syncs both reports to `mode.pending`, `preset.pending`, `target.pending` or `point.pending`. After verification it renames the pair to `mode.bin`, `preset.bin`, `target.bin` or `point.bin`. A fresh read checks each kind separately, pending pair first. The current report must match the proposed one exactly. Reversing the single change must reproduce every byte of the old report. |
 | aquaero point history | Power and temperature share one undo. The service checks `point.bin` only if `point.pending` gives no valid undo. It compares points by curve and position. Exactly one power or temperature may differ. Only the matching undo field appears in the reply. |
 | aquaero listener state | `SeenDevice.reading` carries `State::text` when monitoring is off, another aquaero is selected, the first report is pending or reports stop. It also gives the reason for a failed read. The service logs each problem once, including an unsupported report, an open error or a missing node. A failed listener retries after 5 s, doubling the wait up to 5 minutes. |
-| D5 NEXT and LEAKSHIELD | `usb_readings.rs` polls each status interface without waiting. The first report that matches a unique USB serial adds 25 readings under `host/d5next/<id>/` or 13 under `host/leakshield/<id>/`. The ID follows the same rule as QUADRO. On invalid reports, wake or over 10 s of silence, the readings go blank. The optional `hwmon.usb-problem` names the cause. Sensors can still show Linux readings. Unplugging removes the values. |
+| D5 NEXT, LEAKSHIELD and aquastream ULTIMATE | `usb_readings::Watch` polls each status interface without waiting. The first valid report matching a unique USB serial adds the device’s values. An invalid status report, wake or over 10 s of silence clears the readings. The optional `hwmon.usb-problem` names the cause. Unplugging removes the values. Linux readings keep separate IDs. |
+| USB value IDs | D5 NEXT has 25 values under `host/d5next/<id>/` and LEAKSHIELD has 13 under `host/leakshield/<id>/`. Each [aquastream ULTIMATE](devices/aquastream-protocol.md) adds 12 readings and the firmware version under `host/aquastreamultimate/<id>/`. The ID follows the same rule as QUADRO. |
 | D5 NEXT changes | Protocol 27 adds `calibrate-d5-next` for an absolute offset. Protocol 28 adds `set-d5-next-fan` for named fan fields and confirmation of the connector. Protocol 29 adds `set-d5-next-lighting` for the LED switch, brightness, effect and base colour. Each request refers to the same client's read. The service checks the pump, firmware, power-up count and whole report again. A reported alarm or missing coolant reading blocks all three. So does reaching the coolant limit when enabled. |
 | D5 NEXT backup files | The window and CLI check the file against the serial, firmware and demo state. Both rebuild one page on the last read with the same edits as a manual change. They send the existing request for that page. Only a new review can use the next page. |
 | D5 NEXT recovery | Under `before-write/d5next-SERIAL-FIRMWARE/`, `original.bin` holds the first report. The service keeps up to 20 dated copies. It records both sides in `last.pending` for calibration, `fan.pending` for the fan or `lighting.pending` for RGBpx. After read-back it changes the suffix to `.bin`. Undo checks both reports and the current settings. It preserves any intervening changes to the other two groups. No write resumes after a restart. |

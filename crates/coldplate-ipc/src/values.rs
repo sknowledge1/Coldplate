@@ -319,9 +319,9 @@ pub fn unlisted_software_sensors(
 }
 
 pub fn measured_decimals(id: &str, unit: Unit) -> usize {
-    if id.starts_with("d5next/") {
+    if id.starts_with("d5next/") || id.starts_with("aquastreamultimate/") {
         return match unit {
-            Unit::Rpm | Unit::Number | Unit::Milliampere => 0,
+            Unit::Rpm | Unit::Number | Unit::Milliampere | Unit::Millibar => 0,
             Unit::LitrePerHour => 1,
             _ => 2,
         };

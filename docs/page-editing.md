@@ -138,6 +138,7 @@ order" in Settings starts a sort mode:
 | OCTO | On the first start with no saved pages, once an OCTO connects | Settings → Add an OCTO Overview Page. An OCTO seen before can be unplugged. |
 | QUADRO | Once per controller when its USB readings arrive. Each page shows four temperatures, flow, supply voltage, the active profile and four fans. | On that QUADRO, choose System → Add Overview Page. |
 | D5 NEXT | Once per pump when USB readings arrive. The page shows coolant temperature, flow, pump and fan speeds, both supplies, power-ups and the alarm word. | On that pump, choose Device Details → Add Overview Page. |
+| aquastream ULTIMATE | Once per pump when USB readings arrive. The page shows coolant and external temperatures, flow, pressure, pump and fan speeds and firmware. | On that pump, choose Device Details → Add Overview Page. |
 | LEAKSHIELD | Once per device when USB readings arrive. The page shows pressure, limits, fill level, volumes, rates of change, both temperatures and the speed and flow received. | On that LEAKSHIELD, choose Device Details → Add Overview Page. |
 
 A new copy goes at the end of the list. If the name is taken, Coldplate
@@ -149,10 +150,11 @@ under This computer. Cards follow the device when USB order changes.
 `pages.json` remembers which devices have had a starting page.
 Deleting a page leaves it deleted.
 
-On any page, choose Fan and then a fan speed from an OCTO, QUADRO or
-D5 NEXT. You can also choose the D5 NEXT pump speed. The card shows
-speed history, output percentage, current, voltage and power. Missing
-USB readings show dashes. If the page extends beyond the window,
+On any page, choose Fan and then a fan speed from an OCTO, QUADRO,
+D5 NEXT or aquastream ULTIMATE. You can also choose the pump speed
+on either pump. The card shows speed history, current, voltage and power.
+The card also shows output percentage unless the device is an aquastream
+ULTIMATE. Unavailable values show dashes. If the page extends beyond the window,
 zoom out with Ctrl and the mouse wheel.
 
 ## Page files

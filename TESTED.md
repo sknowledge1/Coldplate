@@ -22,7 +22,7 @@ what is not built yet: [the user guide](docs/user-guide.md#not-there-yet).
 | farbwerk 360 | In progress | No |
 | LEAKSHIELD | In progress | No |
 | aquaero 4.00 | No | No |
-| aquastream ULTIMATE | No | No |
+| aquastream ULTIMATE | In progress | No |
 | aquastream XT | No | No |
 | high flow USB and mps | No | No |
 | poweradjust 2 and 3 | No | No |
@@ -55,6 +55,7 @@ count as part of their device.
 | aquaero fan presets | USB stand-ins for both generations checked presets 1 and 32, full read-back and undo. Shared slots, a changed report and missing fan confirmation blocked the write. No hardware test. |
 | aquaero controllers | Three [settings reports](docs/devices/aquaero-protocol.md#controllers-and-presets) held 12 curves with 16 points each. Only one curve had a source. It drove fans 5 to 7 on aquabus. With a stand-in, the window and CLI read all 16 points, identified those slots and matched fan 8 to PID 2. Both still need a live hardware check. |
 | Linux sensor pages | The demo showed LEAKSHIELD, D5 NEXT and high flow NEXT. Simulated Linux files covered nine USB product IDs, two interfaces on one device, missing values and four identical pumps. Two pumps had no serial number. |
+| aquastream ULTIMATE | Two simulated pumps sent 104-byte reports. We checked all 13 fields, missing values, USB order changes, sleep, stale readings and Linux fallback. The [firmware 1011 sample](docs/devices/aquastream-protocol.md) came from another project. Serial numbers, timing, pressure and flow need a hardware check. |
 | D5 NEXT | Two USB stand-ins sent 118 and 158 bytes. We checked all 25 readings, missing values, a stopped fan, alarm bits, serial selection and both raw files. A serial mismatch cleared the USB readings and stopped a feed to a simulated LEAKSHIELD. Linux readings stayed available. |
 | D5 NEXT backups | The demo and two USB stand-ins covered file previews and separate saves for Sensors, Fan and RGBpx. The window and CLI exported the same settings. We checked the full report, a restart, mismatched files, alarms, fan confirmation and stale reviews. |
 | D5 NEXT RGBpx | The demo changed effect, colour and brightness. On two simulated pumps we switched off one set of LEDs and restored it. We checked the six bytes, reserved bits, undo after fan and calibration changes, restart, old clients, stale reads, backup failure and failed saves. |
