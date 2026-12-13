@@ -1,8 +1,9 @@
 use coldplate_ipc::aquaero::{
-    Control, Mode, ModeChange, ModeEdit, Output, PointChange, PointEdit, PointField, PresetChange,
-    PresetEdit, SharedPointChange, SharedPointEdit, SharedPresetChange, SharedPresetEdit,
-    SharedTargetChange, SharedTargetEdit, Snapshot, TargetChange, TargetEdit,
-    parse_point_temperature, parse_preset, parse_target, software_state_name, source_name,
+    AssignmentChange, AssignmentEdit, Control, Mode, ModeChange, ModeEdit, Output, PointChange,
+    PointEdit, PointField, PresetChange, PresetEdit, SharedPointChange, SharedPointEdit,
+    SharedPresetChange, SharedPresetEdit, SharedTargetChange, SharedTargetEdit, Snapshot,
+    TargetChange, TargetEdit, parse_point_temperature, parse_preset, parse_target,
+    software_state_name, source_name,
 };
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{AquaeroStatus, Request};
@@ -402,6 +403,62 @@ fn point_controls(
     }
 }
 
+fn assignment_choices(snapshot: &Snapshot, setup: &mut AquaeroSetup) {
+    let Some(bank) = snapshot.controllers.as_deref() else {
+        setup.assignment_problem =
+            tr("No controller settings available. Read the settings again.").into();
+        return;
+    };
+    let mut fans = Vec::<SharedString>::new();
+    let mut outputs = Vec::new();
+    let mut presets = Vec::<SharedString>::new();
+    let mut numbers = Vec::new();
+    let mut problems = Vec::new();
+    for (index, fan) in snapshot.outputs.iter().enumerate() {
+        if !matches!(fan.control, Control::Preset { .. }) {
+            continue;
+        }
+        let output = (index + 1) as u8;
+        let from = match snapshot.assignment_source(output) {
+            Ok(number) => number,
+            Err(reason) => {
+                if !problems.contains(&reason) {
+                    problems.push(reason);
+                }
+                continue;
+            }
+        };
+        let power = percent(bank.presets[usize::from(from - 1)]);
+        fans.push(trf("Fan {0} · Preset {1} · {2}", &[&output, &from, &power]).into());
+        outputs.push(i32::from(output));
+        if fans.len() == 1 {
+            for (to, &power) in (1..).zip(&bank.presets) {
+                let change = AssignmentChange { output, from, to };
+                if snapshot.check_assignment_change(change).is_ok() {
+                    presets.push(trf("Preset {0} · {1}", &[&to, &percent(power)]).into());
+                    numbers.push(i32::from(to));
+                }
+            }
+        }
+    }
+    if fans.is_empty() {
+        setup.assignment_problem = if problems.is_empty() {
+            tr("No local fan uses a preset.")
+        } else {
+            problems.join(" ")
+        }
+        .into();
+    }
+    setup.assignment_fans = fans.as_slice().into();
+    setup.assignment_outputs = outputs.as_slice().into();
+    setup.assignment_presets = presets.as_slice().into();
+    setup.assignment_numbers = numbers.as_slice().into();
+    setup.undo_assignment = snapshot
+        .previous_assignment
+        .filter(|change| snapshot.check_assignment_change(*change).is_ok())
+        .map_or(0, |change| i32::from(change.output));
+}
+
 fn stored_controllers(
     snapshot: &Snapshot,
     fahrenheit: bool,
@@ -660,6 +717,11 @@ fn target(change: ModeChange) -> String {
 #[derive(Clone, Copy)]
 enum Edit {
     Mode(ModeEdit),
+    Assignment {
+        edit: AssignmentEdit,
+        from_power: u16,
+        to_power: u16,
+    },
     Preset(PresetEdit),
     SharedPreset(SharedPresetEdit),
     Target(TargetEdit),
@@ -694,6 +756,9 @@ impl Edit {
         };
         match self {
             Self::Mode(_) => app.get_other_view() == DeviceView::Fans && app.get_can_edit_aquaero(),
+            Self::Assignment { .. } => {
+                app.get_other_view() == DeviceView::Fans && app.get_can_edit_aquaero_assignment()
+            }
             Self::Preset(_) | Self::SharedPreset(_) => {
                 app.get_other_view() == DeviceView::Controllers
                     && app.get_aquaero_group() == 3
@@ -718,6 +783,18 @@ impl Edit {
             Self::Mode(ModeEdit { change, .. }) => {
                 let expected = if change.pwm { Mode::Pwm } else { Mode::Power };
                 snapshot.outputs[usize::from(change.output) - 1].mode == expected
+            }
+            Self::Assignment {
+                edit,
+                from_power,
+                to_power,
+            } => {
+                let change = edit.change;
+                snapshot.check_assignment_change(change.inverse()).is_ok()
+                    && snapshot.controllers.as_ref().is_some_and(|bank| {
+                        bank.presets[usize::from(change.from - 1)] == from_power
+                            && bank.presets[usize::from(change.to - 1)] == to_power
+                    })
             }
             Self::SharedPoint {
                 field,
@@ -794,6 +871,10 @@ impl Edit {
             Self::Mode(ModeEdit { change, .. }) => trf(
                 "Fan {0} now reads back as {1}. Check the fan speed in Live Readings.",
                 &[&change.output, &target(change)],
+            ),
+            Self::Assignment { edit, to_power, .. } => trf(
+                "Fan {0} now reads back on preset {1} at {2}. Check the fan speed in Live Readings. The settings may change after a restart.",
+                &[&edit.change.output, &edit.change.to, &percent(to_power)],
             ),
             Self::Point(field, PointEdit { change, .. }) => trf(
                 "Curve {0}, point {1} reads back as {2}. Check fan {3} in Live Readings. The settings may change after a restart.",
@@ -1083,6 +1164,47 @@ impl Controller {
         self.show_aquaero();
     }
 
+    pub(super) fn review_aquaero_assignment(&mut self, output: i32, preset: i32) {
+        let (Some(window), Some((snapshot, _))) = (self.window.upgrade(), &self.aquaero.snapshot)
+        else {
+            return;
+        };
+        let app = window.global::<App>();
+        if app.get_other_view() != DeviceView::Fans || !app.get_can_edit_aquaero_assignment() {
+            return;
+        }
+        let change = if output == 0 && preset == 0 {
+            let Some(undo) = snapshot.previous_assignment else {
+                return;
+            };
+            undo
+        } else {
+            let (Ok(output), Ok(to)) = (u8::try_from(output), u16::try_from(preset)) else {
+                return;
+            };
+            let Ok(from) = snapshot.assignment_source(output) else {
+                return;
+            };
+            AssignmentChange { output, from, to }
+        };
+        let Some(bank) = snapshot.controllers.as_deref() else {
+            return;
+        };
+        if snapshot.check_assignment_change(change).is_err() {
+            return;
+        }
+        self.aquaero.review = Some(Edit::Assignment {
+            edit: AssignmentEdit {
+                review: self.aquaero.query,
+                change,
+                fan_only: false,
+            },
+            from_power: bank.presets[usize::from(change.from - 1)],
+            to_power: bank.presets[usize::from(change.to - 1)],
+        });
+        self.show_aquaero();
+    }
+
     pub(super) fn review_aquaero_point(
         &mut self,
         curve: i32,
@@ -1323,6 +1445,10 @@ impl Controller {
                 mode.fan_only = fan_only;
                 mode.review == self.aquaero.query && snapshot.check_mode(*mode).is_ok()
             }
+            Edit::Assignment { edit, .. } => {
+                edit.fan_only = fan_only;
+                edit.review == self.aquaero.query && snapshot.check_assignment(*edit).is_ok()
+            }
             Edit::Point(field, point) => {
                 point.fan_only = fan_only;
                 point.review == self.aquaero.query
@@ -1396,6 +1522,11 @@ impl Controller {
         });
         let request = match edit {
             Some(Edit::Mode(edit)) => Request::SetAquaeroMode {
+                serial,
+                query,
+                edit,
+            },
+            Some(Edit::Assignment { edit, .. }) => Request::SetAquaeroAssignment {
                 serial,
                 query,
                 edit,
@@ -1606,6 +1737,26 @@ impl Controller {
                 let (control, _, _) = control_info(snapshot.outputs[i].control, fahrenheit);
                 (change.output, 0, format!("{} · {control}", choices[i]))
             }
+            Some(Edit::Assignment {
+                edit,
+                from_power,
+                to_power,
+            }) => {
+                let change = edit.change;
+                let fan = snapshot.outputs[usize::from(change.output - 1)];
+                let title = trf(
+                    "Fan {0} · {1}    Preset {2} ({3}) → Preset {4} ({5})",
+                    &[
+                        &change.output,
+                        &mode_name(fan.mode),
+                        &change.from,
+                        &percent(from_power),
+                        &change.to,
+                        &percent(to_power),
+                    ],
+                );
+                (change.output, 0, title)
+            }
             Some(edit @ (Edit::Point(..) | Edit::SharedPoint { .. })) => {
                 let (field, number, position, hundredths, output) = match edit {
                     Edit::Point(field, PointEdit { change, .. }) => (
@@ -1801,8 +1952,13 @@ impl Controller {
         } else {
             undo_preset(snapshot).map(|c| c.preset)
         };
+        let mut setup = stored_controllers(snapshot, fahrenheit, &app, extended);
+        if app.get_can_edit_aquaero_assignment() {
+            assignment_choices(snapshot, &mut setup);
+        }
         app.set_aquaero_setup(AquaeroSetup {
             read_query: self.aquaero.query as i32,
+            review_assignment: matches!(self.aquaero.review, Some(Edit::Assignment { .. })),
             mode_choices: choices.as_slice().into(),
             mode_problems: problems.as_slice().into(),
             undo_output: undo.map_or(0, |c| i32::from(c.output)),
@@ -1832,7 +1988,7 @@ impl Controller {
                 .into(),
             outputs: outputs.as_slice().into(),
             controllers: controller_rows(snapshot, fahrenheit).as_slice().into(),
-            ..stored_controllers(snapshot, fahrenheit, &app, extended)
+            ..setup
         });
     }
 }

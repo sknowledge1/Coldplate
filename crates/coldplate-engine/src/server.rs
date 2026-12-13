@@ -1834,6 +1834,7 @@ impl Service {
                 let settings = match &request {
                     Request::ReadAquaeroSettings { .. }
                     | Request::SetAquaeroMode { .. }
+                    | Request::SetAquaeroAssignment { .. }
                     | Request::SetAquaeroPreset { .. }
                     | Request::SetAquaeroSharedPreset { .. }
                     | Request::SetAquaeroSharedTarget { .. }

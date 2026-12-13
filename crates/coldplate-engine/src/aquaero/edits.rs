@@ -7,8 +7,8 @@ pub(super) use coldplate_device::aquaero::change_unconfirmed as uncertain;
 use coldplate_device::aquaero::{Aquaero, FanChange};
 use coldplate_ipc::Request;
 use coldplate_ipc::aquaero::{
-    ModeChange, PointChange, PointField, PresetChange, SharedPointChange, SharedPresetChange,
-    SharedTargetChange, Snapshot, TargetChange,
+    AssignmentChange, ModeChange, PointChange, PointField, PresetChange, SharedPointChange,
+    SharedPresetChange, SharedTargetChange, Snapshot, TargetChange,
 };
 use coldplate_ipc::i18n::trf;
 use coldplate_proto::aquaero::{
@@ -55,6 +55,14 @@ fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 pub(super) fn checked(request: &Request, snapshot: &Snapshot) -> Result<FanChange, String> {
     match request {
+        Request::SetAquaeroAssignment { edit, .. } => {
+            snapshot.check_assignment(*edit)?;
+            Ok(FanChange::Assignment {
+                index: usize::from(edit.change.output - 1),
+                from: edit.change.from,
+                to: edit.change.to,
+            })
+        }
         Request::SetAquaeroMode { edit, .. } => {
             snapshot.check_mode(*edit)?;
             Ok(FanChange::Mode {
@@ -149,6 +157,11 @@ const MODES: History<ModeChange> = History {
     confirmed: "mode.bin",
     reverse: reverse_mode,
 };
+const ASSIGNMENTS: History<AssignmentChange> = History {
+    pending: "assignment.pending",
+    confirmed: "assignment.bin",
+    reverse: reverse_assignment,
+};
 const PRESETS: History<PresetUndo> = History {
     pending: "preset.pending",
     confirmed: "preset.bin",
@@ -164,6 +177,33 @@ const POINTS: History<PointUndo> = History {
     confirmed: "point.bin",
     reverse: reverse_point,
 };
+
+fn reverse_assignment(
+    before: &Settings,
+    current: &Settings,
+    status: Status,
+) -> Option<AssignmentChange> {
+    let model = status.writable_model().ok()?;
+    let old = before.controls()?;
+    let now = current.controls()?;
+    let index = old
+        .outputs
+        .iter()
+        .zip(&now.outputs)
+        .position(|(a, b)| a.controller != b.controller)?;
+    let Controller::Preset { number: from, .. } = now.outputs[index].controller else {
+        return None;
+    };
+    let Controller::Preset { number: to, .. } = old.outputs[index].controller else {
+        return None;
+    };
+    let restored = current.with_fan_assignment(model, index, from, to).ok()?;
+    (restored == *before).then_some(AssignmentChange {
+        output: (index + 1) as u8,
+        from,
+        to,
+    })
+}
 
 fn reverse_mode(before: &Settings, current: &Settings, status: Status) -> Option<ModeChange> {
     let index = (0..OUTPUT_COUNT).find(|&i| before.mode_byte(i) != current.mode_byte(i))?;
@@ -355,6 +395,7 @@ fn reverse_preset(before: &Settings, current: &Settings, status: Status) -> Opti
 
 pub(super) fn previous(dir: &Path, current: &Settings, status: Status, shown: &mut Snapshot) {
     shown.previous = MODES.previous(dir, current, status);
+    shown.previous_assignment = ASSIGNMENTS.previous(dir, current, status);
     (shown.previous_preset, shown.previous_shared_preset) =
         PRESETS.fan_changes(dir, current, status);
     (shown.previous_target, shown.previous_shared_target) =
@@ -436,6 +477,7 @@ pub(super) fn change(
         |after| {
             let result = match change {
                 FanChange::Mode { .. } => MODES.keep(dir, before, after, status),
+                FanChange::Assignment { .. } => ASSIGNMENTS.keep(dir, before, after, status),
                 FanChange::Preset { .. } | FanChange::SharedPreset { .. } => {
                     PRESETS.keep(dir, before, after, status)
                 }
@@ -460,6 +502,7 @@ pub(super) fn change(
     )?;
     match change {
         FanChange::Mode { .. } => MODES.confirm(dir),
+        FanChange::Assignment { .. } => ASSIGNMENTS.confirm(dir),
         FanChange::Preset { .. } | FanChange::SharedPreset { .. } => PRESETS.confirm(dir),
         FanChange::Target { .. } | FanChange::SharedTarget { .. } => TARGETS.confirm(dir),
         FanChange::Point { .. }
@@ -551,6 +594,49 @@ mod tests {
             .unwrap();
         let two = [other.as_report(), after.as_report()].concat();
         assert_eq!(MODES.undo(&two, &after, status), None);
+    }
+
+    #[test]
+    fn assignment_undo_after_restart_needs_one_changed_controller_and_the_entire_report() {
+        for hardware in [5600, 6000] {
+            let (status, blank, _) = reports(hardware, 3);
+            let mut bytes = blank.as_report().to_vec();
+            for index in 0..12 {
+                let start = 0x21C + index * 20;
+                bytes[start..start + 2].fill(0xff);
+            }
+            bytes[0x258..0x25a].copy_from_slice(&0x007bu16.to_be_bytes());
+            bytes[0x24e..0x250].copy_from_slice(&10000u16.to_be_bytes());
+            bytes[0x59a..0x59c].copy_from_slice(&7000u16.to_be_bytes());
+            bytes[0x55c..0x55e].copy_from_slice(&4000u16.to_be_bytes());
+            let before = Settings::from_report(&bytes).unwrap();
+            let model = status.model().unwrap();
+            let after = before.with_fan_assignment(model, 3, 32, 1).unwrap();
+            let root = tempfile::tempdir().unwrap();
+            let dir = folder(root.path(), "demo", status);
+            let undo = AssignmentChange {
+                output: 4,
+                from: 1,
+                to: 32,
+            };
+            ASSIGNMENTS.keep(&dir, &before, &after, status).unwrap();
+            assert_eq!(ASSIGNMENTS.previous(&dir, &before, status), None);
+            assert_eq!(ASSIGNMENTS.previous(&dir, &after, status), Some(undo));
+            ASSIGNMENTS.confirm(&dir).unwrap();
+            assert_eq!(PRESETS.previous(&dir, &after, status), None);
+            let changed = after.with_fan_preset(model, 3, 1, 6000).unwrap();
+            assert_eq!(ASSIGNMENTS.previous(&dir, &changed, status), None);
+            let pair = [before.as_report(), changed.as_report()].concat();
+            assert_eq!(ASSIGNMENTS.undo(&pair, &changed, status), None);
+            assert_eq!(ASSIGNMENTS.previous(&dir, &after, status), Some(undo));
+            ASSIGNMENTS.keep(&dir, &after, &before, status).unwrap();
+            ASSIGNMENTS.confirm(&dir).unwrap();
+            assert_eq!(
+                ASSIGNMENTS.previous(&dir, &before, status),
+                Some(undo.inverse())
+            );
+            assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
+        }
     }
 
     #[test]

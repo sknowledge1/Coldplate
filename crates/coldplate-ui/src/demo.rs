@@ -21,9 +21,9 @@ use coldplate_engine::server::host_sensor_infos;
 use coldplate_engine::session::{Port, Session};
 use coldplate_engine::web::{Asking, Web};
 use coldplate_ipc::aquaero::{
-    ModeChange, PointChange, PointField, PresetChange, SharedPointChange, SharedPointEdit,
-    SharedPresetChange, SharedPresetEdit, SharedTargetChange, SharedTargetEdit,
-    Snapshot as AquaeroSettings, TargetChange,
+    AssignmentChange, AssignmentEdit, ModeChange, PointChange, PointField, PresetChange,
+    SharedPointChange, SharedPointEdit, SharedPresetChange, SharedPresetEdit, SharedTargetChange,
+    SharedTargetEdit, Snapshot as AquaeroSettings, TargetChange,
 };
 use coldplate_ipc::folders::Folders;
 use coldplate_ipc::graph::{Block, Graph, Input, Kind};
@@ -428,6 +428,7 @@ pub struct Device {
     aquaero_drift: f32,
     aquaero_setup: AquaeroSettings,
     aquaero_mode: Option<(AquaeroSettings, ModeChange)>,
+    aquaero_assignment: Option<(AquaeroSettings, AssignmentChange)>,
     aquaero_preset: Option<(AquaeroSettings, PresetChange)>,
     aquaero_shared_preset: Option<(AquaeroSettings, SharedPresetChange)>,
     aquaero_target: Option<(AquaeroSettings, TargetChange)>,
@@ -626,6 +627,7 @@ fn aquaero_settings(demo: Option<DemoAquaero>) -> coldplate_ipc::aquaero::Snapsh
         controllers: Some(Box::new(controllers)),
         writable: true,
         previous: None,
+        previous_assignment: None,
         previous_preset: None,
         previous_shared_preset: None,
         previous_target: None,
@@ -1658,6 +1660,7 @@ impl Device {
             aquaero_drift: 0.0,
             aquaero_setup: aquaero_settings(controllers.aquaero),
             aquaero_mode: None,
+            aquaero_assignment: None,
             aquaero_preset: None,
             aquaero_shared_preset: None,
             aquaero_target: None,
@@ -1766,6 +1769,10 @@ impl Device {
         let mut snapshot = self.aquaero_setup.clone();
         snapshot.previous = self
             .aquaero_mode
+            .as_ref()
+            .and_then(|(after, undo)| (after == &self.aquaero_setup).then_some(*undo));
+        snapshot.previous_assignment = self
+            .aquaero_assignment
             .as_ref()
             .and_then(|(after, undo)| (after == &self.aquaero_setup).then_some(*undo));
         snapshot.previous_preset = self
@@ -1892,6 +1899,18 @@ impl Device {
         Ok(self.aquaero_snapshot())
     }
 
+    fn change_aquaero_assignment(
+        &mut self,
+        edit: AssignmentEdit,
+    ) -> Result<AquaeroSettings, String> {
+        if self.aquaero_read != Some(edit.review) {
+            return Err(tr("Read the aquaero settings again."));
+        }
+        let undo = self.aquaero_setup.apply_assignment(edit)?;
+        self.aquaero_assignment = Some((self.aquaero_setup.clone(), undo));
+        Ok(self.aquaero_snapshot())
+    }
+
     fn change_aquaero_preset(
         &mut self,
         edit: coldplate_ipc::aquaero::PresetEdit,
@@ -1939,6 +1958,9 @@ impl Device {
         | Request::SetAquaeroMode {
             ref serial, query, ..
         }
+        | Request::SetAquaeroAssignment {
+            ref serial, query, ..
+        }
         | Request::SetAquaeroSharedPointTemperature {
             ref serial, query, ..
         }
@@ -1971,6 +1993,8 @@ impl Device {
                 ))
             } else if let Request::SetAquaeroMode { edit, .. } = request {
                 self.change_aquaero_mode(edit)
+            } else if let Request::SetAquaeroAssignment { edit, .. } = request {
+                self.change_aquaero_assignment(edit)
             } else if let Request::SetAquaeroPreset { edit, .. } = request {
                 self.change_aquaero_preset(edit)
             } else if let Request::SetAquaeroSharedPreset { edit, .. } = request {

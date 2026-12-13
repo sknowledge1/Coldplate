@@ -265,12 +265,29 @@ fn aquaero(body: &[u8]) {
         };
         if let Ok(mut snapshot) = coldplate_ipc::aquaero::Snapshot::read(status, &settings) {
             use coldplate_ipc::aquaero::{
-                ModeChange, ModeEdit, PointChange, PointEdit, PointField, PresetChange, PresetEdit,
-                SharedPointChange, SharedPointEdit, SharedPresetChange, SharedPresetEdit,
-                SharedTargetChange, SharedTargetEdit, TargetChange, TargetEdit,
+                AssignmentChange, AssignmentEdit, ModeChange, ModeEdit, PointChange, PointEdit,
+                PointField, PresetChange, PresetEdit, SharedPointChange, SharedPointEdit,
+                SharedPresetChange, SharedPresetEdit, SharedTargetChange, SharedTargetEdit,
+                TargetChange, TargetEdit,
             };
 
             snapshot.writable = true;
+            let change = AssignmentChange {
+                output: report[3],
+                from: u16::from_be_bytes([report[4], report[5]]),
+                to: u16::from_be_bytes([report[6], report[7]]),
+            };
+            let _ = snapshot.apply_assignment(AssignmentEdit {
+                review: 1,
+                change,
+                fan_only: true,
+            });
+            let _ = settings.with_fan_assignment(
+                aquaero::Model::Aquaero6,
+                usize::from(change.output).wrapping_sub(1),
+                change.from,
+                change.to,
+            );
             let change = PresetChange {
                 output: report[3],
                 preset: u16::from_be_bytes([report[4], report[5]]),

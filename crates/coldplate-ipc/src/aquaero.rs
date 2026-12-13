@@ -19,6 +19,8 @@ pub struct Snapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous: Option<ModeChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_assignment: Option<AssignmentChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_preset: Option<PresetChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_shared_preset: Option<SharedPresetChange>,
@@ -52,6 +54,32 @@ pub struct ModeChange {
 pub struct ModeEdit {
     pub review: u32,
     pub change: ModeChange,
+    pub fan_only: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct AssignmentChange {
+    pub output: u8,
+    pub from: u16,
+    pub to: u16,
+}
+
+impl AssignmentChange {
+    pub fn inverse(self) -> Self {
+        Self {
+            output: self.output,
+            from: self.to,
+            to: self.from,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct AssignmentEdit {
+    pub review: u32,
+    pub change: AssignmentChange,
     pub fan_only: bool,
 }
 
@@ -411,6 +439,7 @@ impl Snapshot {
             controllers: Some(Box::new(Controllers::from(controls))),
             writable: false,
             previous: None,
+            previous_assignment: None,
             previous_preset: None,
             previous_shared_preset: None,
             revision: None,
@@ -986,6 +1015,66 @@ impl Snapshot {
             }
         }
         Ok(old)
+    }
+
+    pub fn assignment_source(&self, output: u8) -> Result<u16, String> {
+        let fan = usize::from(output)
+            .checked_sub(1)
+            .and_then(|index| self.outputs.get(index))
+            .ok_or_else(|| tr("Choose an aquaero output from 1 to 4."))?;
+        let Control::Preset { number, .. } = fan.control else {
+            return Err(tr("Choose a local fan that already uses a preset."));
+        };
+        if self.preset_output(number)? != output {
+            return Err(SettingsError::PresetAssignment.to_string());
+        }
+        Ok(number)
+    }
+
+    pub fn check_assignment_change(&self, change: AssignmentChange) -> Result<(), String> {
+        if self.assignment_source(change.output)? != change.from {
+            return Err(SettingsError::PresetAssignment.to_string());
+        }
+        let bus = self
+            .controllers
+            .as_ref()
+            .and_then(|bank| bank.aquabus)
+            .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
+        if self
+            .outputs
+            .iter()
+            .map(|fan| fan.control)
+            .chain(bus)
+            .any(|c| matches!(c, Control::Preset { number, .. } if number == change.to))
+        {
+            return Err(SettingsError::PresetDestination.to_string());
+        }
+        if !matches!(
+            self.preset_control(change.to)?,
+            Control::Preset {
+                hundredths: 1..=10_000,
+                ..
+            }
+        ) {
+            return Err(SettingsError::PresetValue.to_string());
+        }
+        Ok(())
+    }
+
+    pub fn check_assignment(&self, edit: AssignmentEdit) -> Result<(), String> {
+        if !edit.fan_only {
+            return Err(tr(
+                "Confirm that only this fan uses either preset and the new power is safe for it.",
+            ));
+        }
+        self.check_assignment_change(edit.change)
+    }
+
+    pub fn apply_assignment(&mut self, edit: AssignmentEdit) -> Result<AssignmentChange, String> {
+        self.check_assignment(edit)?;
+        let change = edit.change;
+        self.outputs[usize::from(change.output - 1)].control = self.preset_control(change.to)?;
+        Ok(change.inverse())
     }
 
     pub fn check_preset(&self, edit: PresetEdit) -> Result<(), String> {
@@ -1652,6 +1741,111 @@ mod tests {
             .as_mut()
             .unwrap()[7] = state.outputs[0].control;
         assert!(state.check_shared_target(edit).is_err());
+    }
+
+    #[test]
+    fn reassigning_a_fan_requires_both_presets_and_keeps_their_powers() {
+        let mut bytes = curve_report();
+        bytes[0x21c..0x21e].copy_from_slice(&0x005Cu16.to_be_bytes());
+        for at in [0x55C, 0x55E, 0x59A] {
+            bytes[at..at + 2].copy_from_slice(&3000u16.to_be_bytes());
+        }
+        let status = AquaeroStatus {
+            hardware: 5600,
+            firmware: 2009,
+            structure: STRUCTURE_VERSION,
+        };
+        let settings = Settings::from_report(&bytes).unwrap();
+        let mut state = Snapshot::read(status, &settings).unwrap();
+        let change = AssignmentChange {
+            output: 1,
+            from: 1,
+            to: 32,
+        };
+        let edit = AssignmentEdit {
+            review: 7,
+            change,
+            fan_only: true,
+        };
+        assert!(state.apply_assignment(edit).is_err());
+        state.writable = true;
+        let original = state.clone();
+        assert!(
+            state
+                .apply_assignment(AssignmentEdit {
+                    fan_only: false,
+                    ..edit
+                })
+                .is_err()
+        );
+        for (output, from, to) in [
+            (0, 1, 32),
+            (5, 1, 32),
+            (2, 1, 32),
+            (1, 2, 32),
+            (1, 1, 0),
+            (1, 1, 1),
+            (1, 1, 33),
+        ] {
+            let change = AssignmentChange { output, from, to };
+            assert!(
+                state
+                    .apply_assignment(AssignmentEdit { change, ..edit })
+                    .is_err()
+            );
+        }
+        assert_eq!(state, original);
+        let undo = state.apply_assignment(edit).unwrap();
+        let written = settings
+            .with_fan_assignment(Model::Aquaero5, 0, 1, 32)
+            .unwrap();
+        let actual = Snapshot::read(status, &written).unwrap();
+        assert_eq!(actual.outputs, state.outputs);
+        assert_eq!(actual.controllers, original.controllers);
+        assert_eq!(state.controllers, original.controllers);
+        assert!(state.apply_assignment(edit).is_err());
+        assert_eq!(
+            state
+                .apply_assignment(AssignmentEdit {
+                    change: undo,
+                    ..edit
+                })
+                .unwrap(),
+            change
+        );
+        assert_eq!(state, original);
+
+        for control in [
+            Control::Preset {
+                number: 1,
+                hundredths: 3000,
+            },
+            Control::Preset {
+                number: 32,
+                hundredths: 5000,
+            },
+            Control::Unknown(42),
+        ] {
+            let mut other = original.clone();
+            other.outputs[3].control = control;
+            assert!(other.check_assignment(edit).is_err());
+            let mut other = original.clone();
+            other
+                .controllers
+                .as_mut()
+                .unwrap()
+                .aquabus
+                .as_mut()
+                .unwrap()[7] = control;
+            assert!(other.check_assignment(edit).is_err());
+        }
+        for power in [0, 10001] {
+            let mut other = original.clone();
+            other.controllers.as_mut().unwrap().presets[31] = power;
+            assert!(other.check_assignment(edit).is_err());
+        }
+        state.controllers.as_mut().unwrap().aquabus = None;
+        assert!(state.check_assignment(edit).is_err());
     }
 
     #[test]
