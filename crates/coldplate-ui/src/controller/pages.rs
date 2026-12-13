@@ -190,6 +190,13 @@ fn device_speed(value: &str) -> Option<String> {
         ("d5next" | "aquastreamultimate" | "aquastreamxt" | "poweradjust3", "fan/speed") => {
             Some(tr("Fan"))
         }
+        ("aquaero-usb", _) => {
+            use coldplate_engine::aquaero::{FanPart, Slot, slot};
+            let Slot::Fan(index, FanPart::Speed) = slot(key)? else {
+                return None;
+            };
+            Some(trf("Fan {0}", &[&(index + 1)]))
+        }
         ("quadro", _) => {
             let number = key.strip_prefix("fan")?.strip_suffix("/speed")?;
             if number.len() != 1 {
@@ -1651,24 +1658,17 @@ impl Controller {
         }
         let (family, device, key) = device_value(id)?;
         if family == "aquaero-usb" {
-            let code = &device[..6];
-            let title = if let Some(number) = key.strip_prefix("temp") {
+            let title = if let Some(number) = key.strip_prefix("temp")
+                && AQUAERO_ROWS.into_iter().any(|row| row.contains(&key))
+            {
                 // i18n: the number of a temperature input on an aquaero
                 trf("Input {0}", &[&number])
-            } else if let Some(number) = key.strip_prefix("flow") {
-                trf("Flow {0}", &[&number])
-            } else if let Some((number, part)) =
-                key.strip_prefix("fan").and_then(|s| s.split_once('/'))
-            {
-                match part {
-                    "speed" => trf("Fan {0} speed", &[&number]),
-                    "output" => trf("Fan {0} output", &[&number]),
-                    _ => return None,
-                }
+            } else if let Some(label) = label {
+                label.to_owned()
             } else {
-                return None;
+                coldplate_engine::aquaero::label(key)?
             };
-            return Some(format!("{title} · {code}"));
+            return Some(format!("{title} · {}", &device[..6]));
         }
         let label = match (label, family, key) {
             (Some(name), _, _) => name,
@@ -1686,6 +1686,11 @@ impl Controller {
             return Some(label.to_owned());
         };
         Some(format!("{label} · {code}"))
+    }
+
+    fn missing_aquaero_title(&self, id: &str) -> Option<String> {
+        id.strip_prefix("host/aquaero-usb/")?;
+        self.device_title(id, None)
     }
 
     fn value_info(&self, id: &str) -> Option<&ValueInfo> {
@@ -1856,6 +1861,7 @@ impl Controller {
             aquaero::USB_PRODUCT_ID => {
                 let model = device
                     .aquaero
+                    .or(device.aquaero_monitor)
                     .and_then(|status| aquaero::Model::from_hardware(status.hardware));
                 (
                     DeviceSource::aquaero_usb(serial, model.map_or("aquaero", |m| m.name())),
@@ -1919,11 +1925,11 @@ impl Controller {
 
     fn available_starter(&self, device: &SeenDevice) -> Option<Starter> {
         let starter = self.starter_source(device)?;
-        if device.unreachable || !device.reading.is_empty() {
+        if device.unreachable || !device.reading_problem().is_empty() {
             return None;
         }
         if matches!(starter.kind, DeviceKind::Aquaero) {
-            let status = device.aquaero?;
+            let status = device.aquaero.or(device.aquaero_monitor)?;
             return (self.play.service.monitor.aquaero
                 && status.structure == aquaero::STRUCTURE_VERSION
                 && aquaero::Model::from_hardware(status.hardware).is_some()
@@ -2424,7 +2430,7 @@ impl Controller {
         };
         if matches!(element.look, Look::Fan { .. }) && !self.fan_source(value) {
             self.problem(&tr(
-                "Choose a fan speed from an OCTO, QUADRO or poweradjust 3, or a pump or fan speed from a D5 NEXT or aquastream.",
+                "Choose a fan speed from an OCTO, QUADRO, poweradjust 3 or aquaero with a device code, or a pump or fan speed from a D5 NEXT or aquastream.",
             ));
             return;
         }
@@ -2704,7 +2710,7 @@ impl Controller {
         };
         if matches!(element.look, Look::Fan { .. }) && !self.fan_source(id) {
             self.problem(&tr(
-                "Choose a fan speed from an OCTO, QUADRO or poweradjust 3, or a pump or fan speed from a D5 NEXT or aquastream.",
+                "Choose a fan speed from an OCTO, QUADRO, poweradjust 3 or aquaero with a device code, or a pump or fan speed from a D5 NEXT or aquastream.",
             ));
             return;
         }
@@ -2905,10 +2911,13 @@ impl Controller {
                 .map(|prim| self.pages.prim_row(prim))
                 .collect();
             let nested = &mut self.pages.nested[index];
-            if !matches!(drawn.row.kind, 1 | 3) {
+            let look = &self.pages.pages[current].elements[index].look;
+            if matches!(look, Look::Value(_) | Look::Fan { .. }) {
+                if nested.prims.iter().ne(prims.iter().cloned()) {
+                    nested.prims = Rc::new(VecModel::from(prims));
+                }
+            } else {
                 sync(&nested.prims, prims);
-            } else if nested.prims.iter().ne(prims.iter().cloned()) {
-                nested.prims = Rc::new(VecModel::from(prims));
             }
             sync(&nested.y_ticks, drawn.y_ticks);
             sync(&nested.x_ticks, drawn.x_ticks);
@@ -2965,8 +2974,12 @@ impl Controller {
                     // i18n: stands where the value an element shows is named
                     tr("nothing yet")
                 } else {
-                    // i18n: {0} is the ID of a value that nothing gives right now
-                    trf("{0} (not there now)", &[&element.value])
+                    let title = self.missing_aquaero_title(&element.value);
+                    // i18n: {0} is the name or ID of a value that nothing gives right now
+                    trf(
+                        "{0} (not there now)",
+                        &[&title.as_deref().unwrap_or(&element.value)],
+                    )
                 }
             },
             |info| info.title.clone(),
@@ -3036,7 +3049,16 @@ impl Controller {
             ring: Vec::new(),
             track: Vec::new(),
         };
-        let name = info.map_or(element.value.as_str(), |info| info.title.as_str());
+        let short = if matches!(element.look, Look::Value(_)) {
+            self.device_title(&element.value, info.map(|info| info.name.as_str()))
+        } else if info.is_none() {
+            self.missing_aquaero_title(&element.value)
+        } else {
+            None
+        };
+        let name = short
+            .as_deref()
+            .unwrap_or_else(|| info.map_or(element.value.as_str(), |info| info.title.as_str()));
         let unit = info.map_or("", |info| info.unit);
         let number = |decimals: Option<u8>| match (reading, info) {
             (Some(value), Some(info)) => {
@@ -3140,8 +3162,7 @@ impl Controller {
                 ));
             }
             Look::Value(look) => {
-                let short = self.device_title(&element.value, info.map(|info| info.name.as_str()));
-                let title = look.title.as_deref().or(short.as_deref()).unwrap_or(name);
+                let title = look.title.as_deref().unwrap_or(name);
                 let text = number(look.decimals);
                 let visible = (usize::from(look.minutes.max(1)) * 60).min(super::HISTORY_LEN);
                 let marked = look.style == Style::Gauge && look.marker;
@@ -3357,7 +3378,7 @@ impl Controller {
         if let (Some(Source::Fan(fan, FanValue::Speed)), Some(settings)) = (source, &self.shown) {
             scale = f64::from(settings.get(Setting::ChartMaximumSpeed(fan))).max(1.0);
         }
-        if self.speed_scales.contains_key(&element.value) {
+        if self.speed_scale(&element.value).is_some() {
             scale = f64::from(self.speed_display(&element.value, scale as i32).top.max(1));
         }
         row.kind = 3;

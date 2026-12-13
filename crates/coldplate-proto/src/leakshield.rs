@@ -28,6 +28,9 @@ const UNIT_DECILITRES_PER_HOUR: u8 = 0x0C;
 const PUMP_RPM_OFFSET: usize = 101;
 const FLOW_OFFSET: usize = 111;
 const TEMPERATURE_1_OFFSET: usize = 265;
+const RAW_PRESSURE_OFFSETS: [usize; 2] = [275, 279];
+const PRESSURE_AVERAGE_OFFSET: usize = 281;
+const AIR_CORRECTION_OFFSET: usize = 283;
 const PRESSURE_OFFSET: usize = 285;
 const TEMPERATURE_2_OFFSET: usize = 287;
 const PRESSURE_MIN_OFFSET: usize = 291;
@@ -69,6 +72,9 @@ impl std::error::Error for ParseError {}
 pub struct Status {
     pub serial: (u16, u16),
     pub firmware: u16,
+    pub raw_pressure_centimillibar: [u16; 2],
+    pub pressure_average_decimillibar: i16,
+    pub air_correction_decimillibar: i16,
     pub pressure_decimillibar: i16,
     pub pressure_min_decimillibar: i16,
     pub pressure_target_decimillibar: i16,
@@ -113,6 +119,9 @@ impl Status {
         Ok(Self {
             serial: (u16_at(3), u16_at(5)),
             firmware: u16_at(FIRMWARE_OFFSET),
+            raw_pressure_centimillibar: RAW_PRESSURE_OFFSETS.map(u16_at),
+            pressure_average_decimillibar: i16_at(PRESSURE_AVERAGE_OFFSET),
+            air_correction_decimillibar: i16_at(AIR_CORRECTION_OFFSET),
             pressure_decimillibar: i16_at(PRESSURE_OFFSET),
             pressure_min_decimillibar: i16_at(PRESSURE_MIN_OFFSET),
             pressure_target_decimillibar: i16_at(PRESSURE_TARGET_OFFSET),

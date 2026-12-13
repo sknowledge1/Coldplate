@@ -7,9 +7,15 @@ use coldplate_proto::quadro::{
 };
 
 fn lighting(report: &mut [u8], index: u8) {
-    use coldplate_proto::octo::{Hsv, LED_RECORD_LEN, LedRecord};
+    use coldplate_proto::octo::{Hsv, LED_RECORD_LEN};
+    use coldplate_proto::quadro::{LedController, SingleColour};
 
     report[0x18a] = 204 - index * 24;
+    for slot in LedController::all() {
+        let start = 0x18d + slot.index() * LED_RECORD_LEN;
+        report[start..start + LED_RECORD_LEN]
+            .copy_from_slice(&SingleColour::empty_slot().to_bytes());
+    }
     for (slot, (start, count, colour)) in [
         (0, 30, (32, 185, 209)),
         (30, 15, (196, 103, 224)),
@@ -20,12 +26,13 @@ fn lighting(report: &mut [u8], index: u8) {
     {
         let begin = 0x18d + slot * LED_RECORD_LEN;
         let bytes = &mut report[begin..begin + LED_RECORD_LEN];
-        let mut led = LedRecord::parse(bytes).expect("one LED record");
-        led.first_led = start;
-        led.led_count = count;
-        led.effect = 1;
-        led.source = 0xffff;
-        led.colours[0] = Hsv::from_rgb(colour.0, colour.1, colour.2);
+        let mut led = SingleColour {
+            first_led: start,
+            led_count: count,
+            colour: Hsv::from_rgb(colour.0, colour.1, colour.2),
+        }
+        .record()
+        .expect("valid demo lighting");
         if slot == 0 {
             led.effect = 0x12;
             led.flags = 1;

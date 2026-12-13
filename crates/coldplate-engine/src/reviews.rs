@@ -68,6 +68,17 @@ impl<T: Clone + Send + 'static> Requests<T> {
         changed: fn() -> String,
         unconfirmed: fn() -> String,
     ) {
+        self.answers_if(answers, event, changed, unconfirmed, |_| true);
+    }
+
+    pub fn answers_if(
+        &mut self,
+        answers: &mut Vec<(u64, Event)>,
+        event: impl Fn(String, u32, Result<T, String>) -> Event,
+        changed: fn() -> String,
+        unconfirmed: fn() -> String,
+        keep_review: impl Fn(&T) -> bool,
+    ) {
         for (serial, job) in self.jobs.extract_if(.., |_, job| job.worker.is_finished()) {
             let Some(client) = job.client else { continue };
             let query = job.query;
@@ -82,6 +93,9 @@ impl<T: Clone + Send + 'static> Requests<T> {
                     })
                 })
                 .map(|review| {
+                    if !keep_review(&review.snapshot) {
+                        return review.snapshot;
+                    }
                     let answer = review.snapshot.clone();
                     self.reviews
                         .insert((client, serial.clone()), (query, review));

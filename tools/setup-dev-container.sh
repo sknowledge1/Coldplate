@@ -5,6 +5,28 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 name=coldplate-dev
 image=registry.fedoraproject.org/fedora-toolbox:45
 
+usage() {
+    cat <<EOF
+usage: tools/setup-dev-container.sh
+
+Makes the $name container with everything needed to build
+Coldplate, or adds what is missing to the one that is there. The host stays
+untouched, which matters on image-based systems. Needs distrobox
+(https://distrobox.it).
+EOF
+}
+
+case "${1:-}" in
+    "") ;;
+    -h | --help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+if ! command -v distrobox >/dev/null; then
+    echo "setup-dev-container: distrobox is missing. Install it first: https://distrobox.it" >&2
+    exit 1
+fi
+
 if ! distrobox list | grep -qw "$name"; then
     distrobox create --name "$name" --image "$image" --no-entry --yes
 fi

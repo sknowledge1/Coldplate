@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import argparse
 import re
 import subprocess
 import sys
@@ -21,7 +22,6 @@ BUDGETS = {
     "docs/page-editing.md": 850,
     "docs/translating.md": 900,
     "docs/devices/octo-protocol.md": 2300,
-    "docs/devices/octo-behaviour.md": 2600,
     "docs/devices/highflow-protocol.md": 1150,
     "docs/devices/farbwerk360-protocol.md": 800,
     "docs/devices/quadro-protocol.md": 550,
@@ -105,7 +105,19 @@ def tracked():
 
 
 def main():
-    paths = [Path(arg) for arg in sys.argv[1:]] or tracked()
+    parser = argparse.ArgumentParser(
+        description="Keeps the Markdown files short: a word budget per file, short sentences, no history.",
+        epilog="Code blocks and tables are not counted. Prints each problem and exits with 1.",
+    )
+    parser.add_argument(
+        "files",
+        nargs="*",
+        type=Path,
+        metavar="FILE",
+        help="check only these; left out, every tracked Markdown file except the changelog "
+        "(tools/lint-changelog.py) and generated ones",
+    )
+    paths = parser.parse_args().files or tracked()
     problems = []
     for path in paths:
         found, _ = check(path)

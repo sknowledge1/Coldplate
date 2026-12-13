@@ -1652,16 +1652,8 @@ impl Service {
         }
         self.rediscover_due |= readings.moved;
         let mut values = readings.values;
-        let mut speeds = self
-            .reader
-            .speeds(&self.host, &values, self.aquaero.serial());
-        if self.aquaero.serial().is_some() {
-            for (index, slot) in crate::host::aquaero_slots(&self.host) {
-                if aquaero::local(slot) {
-                    values.push(values[index]);
-                }
-            }
-        }
+        let mut speeds = self.reader.speeds(&self.host, &values);
+        self.aquaero.sample(&mut values, &mut speeds);
         self.quadros.sample(&mut values, &mut speeds);
         self.shields.sample(&mut values);
         self.pumps.sample(&mut values, &mut speeds);
@@ -1678,10 +1670,7 @@ impl Service {
 
     fn hardware(&self) -> Vec<HostSensorInfo> {
         let mut sensors = host_sensor_infos(&self.host);
-        if let Some(serial) = self.aquaero.serial() {
-            let slots = crate::host::aquaero_slots(&self.host).map(|(_, slot)| slot);
-            sensors.extend(aquaero::local_sensors(serial, slots));
-        }
+        sensors.extend(self.aquaero.sensors());
         sensors.extend(self.quadros.sensors());
         sensors.extend(self.shields.sensors());
         sensors.extend(self.pumps.sensors());
@@ -1716,10 +1705,6 @@ impl Service {
             self.host
                 .extend(crate::host::audio_sensors(audio, &capture.levels));
         }
-        if let Some((latest, slots)) = self.aquaero.listed() {
-            self.host
-                .extend(crate::host::aquaero_sensors(&latest, &slots));
-        }
         self.reader.set(&self.host);
         let found = self.hardware();
         if tell || found != before {
@@ -1729,20 +1714,16 @@ impl Service {
         self.tell_seen();
     }
 
-    fn list_aquaero(&mut self) {
-        self.host.retain(|sensor| !crate::host::is_aquaero(sensor));
-        if let Some((latest, slots)) = self.aquaero.listed() {
-            self.host
-                .extend(crate::host::aquaero_sensors(&latest, &slots));
-        }
-        self.reader.set(&self.host);
-        self.tell_hardware();
-    }
-
     fn tell_seen(&mut self) {
         let monitor = self.session.monitor();
         let nodes = hidraw::nodes(USB_VENDOR_ID).unwrap_or_default();
-        let devices = hidraw::devices(nodes.clone());
+        let devices = hidraw::devices(
+            nodes
+                .iter()
+                .filter(|f| aquaero::for_display(&nodes, f))
+                .cloned()
+                .collect(),
+        );
         let shields_changed = self.shields.look(&nodes, &devices, monitor.boards);
         let pumps_changed = self.pumps.look(&nodes, &devices, monitor.boards);
         let aquastreams_changed = self.aquastreams.look(&nodes, &devices, monitor.boards);
@@ -1765,10 +1746,17 @@ impl Service {
         {
             self.tell_hardware();
         }
-        if self.aquaero.look(&nodes, monitor.aquaero) {
-            self.list_aquaero();
+        let owner = self.aquaero.serial().map(str::to_owned);
+        if self.aquaero.look(&nodes, &devices, monitor.aquaero) {
+            let reset = owner.is_some() && owner.as_deref() != self.aquaero.serial();
+            let events = self.session.replace_hardware(self.hardware(), reset);
+            self.hub.broadcast(&events);
         }
-        self.aquaero_shown = self.aquaero.key(monitor.aquaero);
+        let shown = self.aquaero.key(monitor.aquaero);
+        for problem in shown.problems(&self.aquaero_shown) {
+            self.session.note(&problem);
+        }
+        self.aquaero_shown = shown;
         let legacy = legacy_devices(&nodes, &self.host);
         let mut devices: Vec<_> = devices
             .into_iter()
@@ -1820,19 +1808,26 @@ impl Service {
                 }
                 let reading = match found.product_id {
                     coldplate_proto::aquaero::USB_PRODUCT_ID => {
-                        self.aquaero_shown.state(&nodes, &found.serial).text()
+                        self.aquaero_shown.state(&found.serial).text()
                     }
                     coldplate_proto::quadro::USB_PRODUCT_ID => {
                         self.quadros.problem(&found.serial, monitor.quadro)
                     }
                     _ => String::new(),
                 };
+                let aquaero = (found.product_id == coldplate_proto::aquaero::USB_PRODUCT_ID)
+                    .then_some(&self.aquaero_shown);
+                let status = aquaero.and_then(|shown| shown.status(&found.serial));
+                let monitor = aquaero.and_then(|shown| shown.monitor(&found.serial));
                 SeenDevice {
-                    aquaero: if found.product_id == coldplate_proto::aquaero::USB_PRODUCT_ID {
-                        self.aquaero_shown.status(&found.serial)
-                    } else {
-                        None
-                    },
+                    aquaero: status,
+                    aquaero_monitor: monitor,
+                    aquaero_read_only: monitor.is_some(),
+                    aquaero_source: status
+                        .map(|_| {
+                            crate::readings::Source::aquaero_usb(&found.serial, "aquaero").prefix
+                        })
+                        .unwrap_or_default(),
                     leak_feed: if found.product_id == coldplate_proto::leakshield::USB_PRODUCT_ID {
                         self.shields.feed(&found.serial)
                     } else {
@@ -2287,12 +2282,12 @@ impl Service {
                 self.audio_problem = Some(problem);
             }
         }
-        let (grown, problem) = self.aquaero.check(now);
-        if let Some(problem) = problem {
+        let (grown, problems) = self.aquaero.check(now);
+        for problem in problems {
             self.session.note(&problem);
         }
         if grown {
-            self.list_aquaero();
+            self.tell_hardware();
         }
         let shields_changed = self.shields.check(now);
         let pumps_changed = self.pumps.poll(now);

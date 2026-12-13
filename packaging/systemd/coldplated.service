@@ -1,6 +1,6 @@
 [Unit]
 Description=Coldplate background service
-Documentation=https://github.com/sknowledge1/Coldplate
+Documentation=https://github.com/sknowledge1/Coldplate/blob/main/docs/user-guide.md#the-systemd-unit
 StartLimitIntervalSec=300
 StartLimitBurst=5
 
