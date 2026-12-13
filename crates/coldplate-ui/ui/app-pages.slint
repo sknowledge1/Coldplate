@@ -3,7 +3,7 @@ import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText }
 import { PropList } from "props.slint";
 import { DeviceView } from "state.slint";
 import { FarbwerkBackups, FarbwerkSettings } from "farbwerk.slint";
-import { PumpReadingsPage, PumpSettingsPage } from "d5next.slint";
+import { CoolantCalibration, PumpReadingsPage, PumpSettingsPage } from "d5next.slint";
 import { LeakReadingsPage } from "leakshield.slint";
 import { QuadroSetup } from "quadro-fans.slint";
 import { HighFlowSetup, MeterBackups } from "highflow.slint";
@@ -1150,7 +1150,8 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
-        if root.pump: PumpReadingsPage { }
+        if root.pump: PumpReadingsPage { serial: root.device.serial; }
+        if !root.pump && root.device.d5next && App.service-connected && App.other-view == DeviceView.sensors: CoolantCalibration { serial: root.device.serial; }
         if root.pump-settings: PumpSettingsPage { serial: root.device.serial; }
         if root.shield: LeakReadingsPage { }
 

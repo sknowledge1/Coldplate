@@ -1,6 +1,6 @@
 use coldplate_engine::readings::Source;
 use coldplate_ipc::Request;
-use coldplate_ipc::d5next::Snapshot;
+use coldplate_ipc::d5next::{Calibration, Snapshot};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{Channel, Mode, SOFTWARE_SENSOR_COUNT, Settings, alarm_flags};
 use slint::{ComponentHandle, SharedString};
@@ -12,6 +12,8 @@ use crate::{App, D5Output, D5Readings, D5Setup, DeviceView, FanConfig, FanSetup,
 pub(super) struct State {
     serial: Option<String>,
     query: u32,
+    sensors: bool,
+    snapshot: Option<Snapshot>,
 }
 
 fn output(settings: &Settings, channel: Channel) -> FanSetup {
@@ -121,6 +123,7 @@ impl Controller {
 
 impl Controller {
     pub(super) fn clear_d5(&mut self) {
+        self.d5.snapshot = None;
         if self.d5.serial.take().is_some()
             && let Some(window) = self.window.upgrade()
         {
@@ -135,20 +138,26 @@ impl Controller {
                 && app.get_can_read_d5()
                 && matches!(
                     app.get_other_view(),
-                    DeviceView::Pump | DeviceView::Fans | DeviceView::Alarms
+                    DeviceView::Pump | DeviceView::Fans | DeviceView::Alarms | DeviceView::Sensors
                 )
         }) else {
             self.clear_d5();
             return;
         };
-        if self.d5.serial.as_deref() != Some(device.serial.as_str()) {
+        let sensors = app.get_other_view() == DeviceView::Sensors;
+        if self.d5.serial.as_deref() != Some(device.serial.as_str()) || self.d5.sensors != sensors {
+            self.clear_d5();
             self.d5.serial = Some(device.serial.to_string());
-            self.read_d5();
+            self.d5.sensors = sensors;
+            if !sensors {
+                self.read_d5();
+            }
         }
     }
 
     pub(super) fn read_d5(&mut self) {
         if let (Some(window), Some(serial)) = (self.window.upgrade(), self.d5.serial.clone()) {
+            self.d5.snapshot = None;
             self.d5.query = self.d5.query.wrapping_add(1);
             let query = self.d5.query;
             window.global::<App>().set_d5_setup(D5Setup {
@@ -162,11 +171,97 @@ impl Controller {
         }
     }
 
-    pub(super) fn d5_failure(&self, query: u32, message: String) {
+    pub(super) fn close_d5(&mut self) {
+        if let Some(window) = self.window.upgrade() {
+            self.d5.snapshot = None;
+            window.global::<App>().set_d5_setup(D5Setup::default());
+        }
+    }
+
+    pub(super) fn draft_d5(&mut self, value: i32) {
+        let (Some(window), Some(snapshot), Ok(offset)) = (
+            self.window.upgrade(),
+            &self.d5.snapshot,
+            i16::try_from(value),
+        ) else {
+            return;
+        };
+        let app = window.global::<App>();
+        let mut setup = app.get_d5_setup();
+        if setup.reading || setup.review {
+            return;
+        }
+        setup.draft = value;
+        setup.saved = false;
+        setup.warning = if value == setup.offset {
+            SharedString::default()
+        } else {
+            snapshot.calibrated(offset).err().unwrap_or_default().into()
+        };
+        app.set_d5_setup(setup);
+    }
+
+    pub(super) fn review_d5(&mut self, review: bool) {
+        if let Some(window) = self.window.upgrade() {
+            let app = window.global::<App>();
+            let mut setup = app.get_d5_setup();
+            setup.review =
+                review && !setup.reading && setup.draft != setup.offset && setup.warning.is_empty();
+            app.set_d5_setup(setup);
+        }
+    }
+
+    pub(super) fn save_d5(&mut self) {
+        let (Some(window), Some(snapshot), Some(serial)) = (
+            self.window.upgrade(),
+            &self.d5.snapshot,
+            self.d5.serial.clone(),
+        ) else {
+            return;
+        };
+        let app = window.global::<App>();
+        let setup = app.get_d5_setup();
+        if !self.d5.sensors
+            || !setup.review
+            || setup.reading
+            || !app.get_can_calibrate_d5()
+            || !app.get_service_connected()
+        {
+            return;
+        }
+        let Ok(offset) = i16::try_from(setup.draft) else {
+            return;
+        };
+        if snapshot.calibrated(offset).is_err() {
+            return;
+        }
+        let edit = Calibration {
+            read: self.d5.query,
+            offset,
+        };
+        let query = self.d5.query.wrapping_add(1);
+        self.d5.query = query;
+        app.set_d5_setup(D5Setup {
+            reading: true,
+            saving: true,
+            ..setup
+        });
+        self.send(
+            Request::CalibrateD5Next {
+                serial,
+                query,
+                edit,
+            },
+            Awaiting::D5Settings(query),
+        );
+    }
+
+    pub(super) fn d5_failure(&mut self, query: u32, message: String) {
         if self.d5.serial.is_some()
             && self.d5.query == query
             && let Some(window) = self.window.upgrade()
         {
+            self.d5.snapshot = None;
             window.global::<App>().set_d5_setup(D5Setup {
                 problem: message.into(),
                 ..Default::default()
@@ -174,7 +269,7 @@ impl Controller {
         }
     }
 
-    pub(super) fn d5_answer(&self, serial: &str, query: u32, result: Result<Snapshot, String>) {
+    pub(super) fn d5_answer(&mut self, serial: &str, query: u32, result: Result<Snapshot, String>) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
@@ -195,9 +290,32 @@ impl Controller {
                 tr("Coldplate could not verify the D5 NEXT settings. Read them again."),
             );
         };
+        let setup = app.get_d5_setup();
+        if setup.saving
+            && !self.d5.snapshot.as_ref().is_some_and(|old| {
+                old.firmware == snapshot.firmware
+                    && old.power_cycles == snapshot.power_cycles
+                    && old.calibrated(setup.draft as i16).as_ref() == Ok(&settings)
+            })
+        {
+            return self.d5_failure(query, tr("The D5 NEXT save is unconfirmed. Check cooling and read the pump again before making another change."));
+        }
         let mask = settings.alarm_enable();
         let bits: Vec<_> = (0..u16::BITS).map(|bit| mask & (1 << bit) != 0).collect();
         app.set_d5_setup(D5Setup {
+            saved: setup.saving,
+            draft: settings.coolant_correction_centidegrees().into(),
+            previous: snapshot.previous.unwrap_or_default().into(),
+            has_previous: snapshot.previous.is_some(),
+            original: snapshot.original.unwrap_or_default().into(),
+            has_original: snapshot.original.is_some(),
+            coolant: snapshot.coolant.unwrap_or_default().into(),
+            has_coolant: snapshot.coolant.is_some(),
+            has_alarms: snapshot.alarms.is_some(),
+            firmware_note: coldplate_proto::versions::D5_NEXT
+                .note(snapshot.firmware)
+                .unwrap_or_default()
+                .into(),
             firmware: snapshot.firmware.into(),
             offset: settings.coolant_correction_centidegrees().into(),
             limit: settings.alarm_coolant_limit_centidegrees().into(),
@@ -207,5 +325,6 @@ impl Controller {
             fan: output(&settings, Channel::Fan),
             ..Default::default()
         });
+        self.d5.snapshot = Some(snapshot);
     }
 }

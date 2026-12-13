@@ -1,16 +1,16 @@
 # D5 NEXT USB protocol
 
-How the D5 NEXT pump (USB ID `0c70:f00e`) talks over USB. Coldplate has
-never been connected to a D5 NEXT. Every fact comes from other projects:
+D5 NEXT pump (`0c70:f00e`). All evidence comes from other projects.
+Coldplate has yet to test this pump.
 
 | Source | What it gives |
 |---|---|
 | [open-aqua](https://github.com/lamba92/open-aqua) (commit `ac7ca99`; lists the D5 NEXT as "experimental"): `DeviceRegistry.kt`, `StatusReportParser.kt`, `ConfigParser.kt`, `docs/devices/SPECIFICATIONS.md` | most offsets |
-| the kernel's `aquacomputer_d5next` driver, and its out-of-tree repository ([aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon), commit `9ae7fd5`, `re-docs/PROTOCOLS.md`) | status length and supply voltages; flow in its commit `264d57c`; alarms in its open [PR 76](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/76) (commit `8522b60`), whose author tested only the limit at `0x324` |
+| the kernel's `aquacomputer_d5next` driver, and its out-of-tree repository ([aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon), commit `9ae7fd5`, `re-docs/PROTOCOLS.md`) | coolant offset and range, status length and supply voltages; flow in its commit `264d57c`; alarms in its open [PR 76](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/76) (commit `8522b60`), whose author tested only the limit at `0x324` |
 | [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (commit `9e2d677`, `D5Next.cs`), [liquidctl](https://github.com/liquidctl/liquidctl) (commit `292dc56`, `aquacomputer.py`) | status length, voltages, flow |
 | [aquapx](https://github.com/hirparak/aquapx) (commit `5810f1e`, `re/PROTOCOL.md`; read and written on a device) | lighting |
 
-Evidence levels, as in `docs/devices/octo-protocol.md`, with one more:
+## Evidence
 
 | Level | Meaning |
 |---|---|
@@ -24,9 +24,9 @@ All multi-byte numbers are big-endian. Offsets count from the report ID byte.
 
 Sensors falls back to Linux when USB reports stop.
 Pump, Fan and Alarms share report `0x03`.
-`coldplatectl d5next` takes `--serial NUMBER` before `status`, `get` or `dump`.
+`coldplatectl d5next` takes `--serial NUMBER` before the command.
 [#60](https://github.com/sknowledge1/Coldplate/issues/60) tracks readings and settings.
-Coldplate writes nothing to this pump.
+Only Sensors and `calibrate` can change the coolant offset. Both need the service.
 
 - The D5 NEXT is a pump. A wrong write can stop the coolant.
 - open-aqua first had the pump's and fan's offsets wrong (its issue #1,
@@ -36,9 +36,8 @@ Coldplate writes nothing to this pump.
 
 ## Checksum
 
-The settings report ends in the OCTO's CRC-16/USB, over everything between
-the first byte and the last two, which hold it (`docs/devices/octo-protocol.md`,
-"Checksum"). **reported**. Coldplate checks it when reading the settings.
+Coldplate verifies the [OCTO checksum](octo-protocol.md#checksum).
+CRC-16/USB covers bytes 1 to 806. The last two hold it. **reported**.
 
 ## Status report `0x01`
 
@@ -88,7 +87,7 @@ HID feature report, 809 bytes. **reported**
 
 | Offset | Size | Meaning |
 |---|---|---|
-| `0x2D` | 2 | coolant temperature offset, 0.01 °C, signed |
+| `0x2D` | 2 | coolant temperature offset, 0.01 °C, signed, −1500 to 1500. The kernel driver limits `temp1_offset` to ±15,000 millidegrees |
 | `0x2F` | 9 | fan setup, see below |
 | `0x38` | 9 | pump setup |
 | `0x41` | 85 | fan controller, see below |
@@ -129,8 +128,13 @@ counts from the byte after it, so +1 here is +0x00 there.
 
 ### Saving
 
-open-aqua and aquapx save with the OCTO's 11 bytes. **reported**. Coldplate
-does not.
+Only `0x2D` and the checksum change. Save bytes are **reported**.
+
+| Coldplate | Check |
+|---|---|
+| Send feature `0x03` | Compare all 809 bytes on read-back |
+| Wait 3.8 s as on the OCTO | Discard queued readings. Check a new status report, coolant, alarms and all settings |
+| Save with feature `0x02` | Repeat both checks |
 
 | Bytes | Sent as | Source |
 |---|---|---|

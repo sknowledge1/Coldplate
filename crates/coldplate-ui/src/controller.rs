@@ -724,6 +724,10 @@ impl Controller {
             .edit_channel(index, name));
         connect!(c, app, on_read_setup, |this| this.read_quadro());
         connect!(c, app, on_read_d5, |this| this.read_d5());
+        connect!(c, app, on_draft_d5, |this, value| this.draft_d5(value));
+        connect!(c, app, on_review_d5, |this, review| this.review_d5(review));
+        connect!(c, app, on_save_d5, |this| this.save_d5());
+        connect!(c, app, on_close_d5, |this| this.close_d5());
         connect!(c, app, on_read_farbwerk, |this| this.read_farbwerk());
         connect!(c, app, on_edit_farbwerk, |this, key, value| this
             .edit_farbwerk(&key, &value));
@@ -939,6 +943,7 @@ impl Controller {
             window.global::<App>().set_can_name_quadro(false);
             self.leak = None;
             window.global::<App>().set_can_read_d5(false);
+            window.global::<App>().set_can_calibrate_d5(false);
             window.global::<App>().set_can_feed_leak(false);
             window.global::<App>().set_can_feed_quadro(false);
             window.global::<App>().set_can_light_quadro(false);
@@ -1148,6 +1153,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_read_d5(protocol >= coldplate_ipc::D5_NEXT_SETTINGS_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_calibrate_d5(protocol >= coldplate_ipc::D5_NEXT_CALIBRATION_SINCE);
                     window
                         .global::<App>()
                         .set_can_light_quadro(protocol >= coldplate_ipc::QUADRO_RGBPX_SINCE);

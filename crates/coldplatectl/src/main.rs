@@ -293,7 +293,7 @@ enum Command {
     /// Commands for the D5 NEXT (not yet tested on real hardware)
     #[command(name = "d5next")]
     D5Next {
-        /// USB serial number from Device Details. Required with several D5 NEXT pumps
+        /// USB serial number from Device Details. Required to calibrate or select one of several D5 NEXT pumps
         #[arg(long)]
         serial: Option<String>,
         #[command(subcommand)]
@@ -590,6 +590,9 @@ fn writes(command: &Command) -> bool {
                 command,
                 aquaero::Command::Set { .. } | aquaero::Command::Speed { .. }
             )
+        }
+        Command::D5Next { command, .. } => {
+            matches!(command, d5next::Command::Calibrate { apply: Some(_), .. })
         }
         Command::Leakshield { command, .. } => matches!(
             command,
