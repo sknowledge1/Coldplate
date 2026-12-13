@@ -571,6 +571,10 @@ msgid "Add a control"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
+msgid "Add a page for this aquaero’s four fans, two flows and eight temperature inputs. Its values stay blank while Coldplate reads another controller."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
 msgid "Add a page with four temperature charts, RGB levels and firmware version."
 msgstr ""
 
@@ -4464,6 +4468,7 @@ msgstr ""
 
 #. a value a controller measures, in percent; {0} is the number of its fan
 #: crates/coldplate-engine/src/readings.rs
+#: crates/coldplate-ui/src/controller/pages.rs
 msgid "Fan {0} output"
 msgstr ""
 
@@ -4474,6 +4479,7 @@ msgstr ""
 
 #. a value a controller measures; {0} is the number of its fan
 #: crates/coldplate-engine/src/readings.rs
+#: crates/coldplate-ui/src/controller/pages.rs
 msgid "Fan {0} speed"
 msgstr ""
 
@@ -4779,6 +4785,7 @@ msgstr ""
 
 #. a value a controller measures; {0} is the number of its flow slot
 #: crates/coldplate-engine/src/readings.rs
+#: crates/coldplate-ui/src/controller/pages.rs
 msgid "Flow {0}"
 msgstr ""
 
@@ -5672,7 +5679,9 @@ msgstr ""
 msgid "Input value"
 msgstr ""
 
+#. the number of a temperature input on an aquaero
 #. the name a new input value starts with; {0} is a number
+#: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/play.rs
 msgid "Input {0}"
 msgstr ""
@@ -13068,6 +13077,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "This page is shown on the desktop. Take it off the desktop to see and arrange it here."
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "This page needs live readings from this aquaero 5 or 6. Check Sensors and make sure the Coldplate service is up to date."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint

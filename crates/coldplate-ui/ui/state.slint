@@ -846,7 +846,7 @@ export global App {
     in property <[string]> setup-sources;
     in property <int> setup-session;
     callback read-setup();
-    callback add-device-page(string, string);
+    callback add-device-page(string, string, string);
     callback add-linux-page(string, string);
     callback edit-setup(fan: int, field: string, value: int);
     callback calibrate-setup(input: int, value: int);
@@ -893,6 +893,7 @@ export global App {
     in property <FarbwerkUsbReadings> farbwerk-usb-readings;
     in property <FlowMeterReadings> flow-meter-readings;
     in property <bool> can-add-linux-page;
+    in property <bool> can-add-aquaero-page;
     in property <PoweradjustReadings> poweradjust-readings;
     in property <LeakReadings> leak-readings;
     in property <bool> can-feed-leak;

@@ -10,7 +10,7 @@ use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc_static, trf};
 use coldplate_ipc::values::{FanValue, Source, ValueInfo};
 use coldplate_ipc::{ControlKind, InputControl, PageValues, Request, SeenDevice, Unit};
 use coldplate_proto::{
-    aquastream, aquastream_xt, d5next, farbwerk_usb, farbwerk360, highflow, highflow_usb,
+    aquaero, aquastream, aquastream_xt, d5next, farbwerk_usb, farbwerk360, highflow, highflow_usb,
     leakshield, octo::Setting, poweradjust3, quadro,
 };
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -27,10 +27,11 @@ use crate::pages::drawing::{
     self, Align, Bound, Brush, Kind as NodeKind, Motion, Node, Paint, Part, Shape,
 };
 use crate::pages::model::{
-    ChartRange, ControlFace, DIAL_SWEEP, Element, Exchange, Handle, Look, NameLook, NumberLook,
-    PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_farbwerk_usb,
-    starter_farbwerk360, starter_flow_meter, starter_high_flow_next, starter_leakshield,
-    starter_octo, starter_poweradjust3, starter_pump, starter_quadro, whole_degrees,
+    AQUAERO_ROWS, ChartRange, ControlFace, DIAL_SWEEP, Element, Exchange, Handle, Look, NameLook,
+    NumberLook, PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_aquaero,
+    starter_farbwerk_usb, starter_farbwerk360, starter_flow_meter, starter_high_flow_next,
+    starter_leakshield, starter_octo, starter_poweradjust3, starter_pump, starter_quadro,
+    whole_degrees,
 };
 use crate::pages::palette::Colour;
 use crate::pages::render::{self, Shown};
@@ -51,6 +52,7 @@ enum OverviewRequest {
 }
 
 enum DeviceKind {
+    Aquaero,
     Quadro,
     D5Next,
     Aquastream,
@@ -84,6 +86,10 @@ impl Starter {
             })
         };
         match self.kind {
+            DeviceKind::Aquaero => AQUAERO_ROWS
+                .into_iter()
+                .flatten()
+                .all(|key| has(key, false)),
             DeviceKind::Quadro => {
                 quadro::Fan::all().all(|fan| has(&format!("fan{}/speed", fan.number()), true))
             }
@@ -117,6 +123,7 @@ fn device_value(value: &str) -> Option<(&str, &str, &str)> {
     if !matches!(
         family,
         "quadro"
+            | "aquaero-usb"
             | "d5next"
             | "aquastreamultimate"
             | "aquastreamxt"
@@ -1599,6 +1606,26 @@ impl Controller {
             return Some(format!("{name} · {code}"));
         }
         let (family, device, key) = device_value(id)?;
+        if family == "aquaero-usb" {
+            let code = &device[..6];
+            let title = if let Some(number) = key.strip_prefix("temp") {
+                // i18n: the number of a temperature input on an aquaero
+                trf("Input {0}", &[&number])
+            } else if let Some(number) = key.strip_prefix("flow") {
+                trf("Flow {0}", &[&number])
+            } else if let Some((number, part)) =
+                key.strip_prefix("fan").and_then(|s| s.split_once('/'))
+            {
+                match part {
+                    "speed" => trf("Fan {0} speed", &[&number]),
+                    "output" => trf("Fan {0} output", &[&number]),
+                    _ => return None,
+                }
+            } else {
+                return None;
+            };
+            return Some(format!("{title} · {code}"));
+        }
         let label = label.unwrap_or(key);
         let code = if family == "quadro" {
             &device[..6]
@@ -1740,7 +1767,7 @@ impl Controller {
     pub(super) fn resolve_device_overview(&mut self) {
         for device in &self.seen {
             if let Some(starter) = self.starter_source(device)
-                && !matches!(starter.kind, DeviceKind::Quadro)
+                && !matches!(starter.kind, DeviceKind::Quadro | DeviceKind::Aquaero)
             {
                 self.pages.device_codes.insert(
                     starter.prefix,
@@ -1775,6 +1802,15 @@ impl Controller {
         }
         let serial = &device.serial;
         let (source, kind) = match device.product {
+            aquaero::USB_PRODUCT_ID => {
+                let model = device
+                    .aquaero
+                    .and_then(|status| aquaero::Model::from_hardware(status.hardware));
+                (
+                    DeviceSource::aquaero_usb(serial, model.map_or("aquaero", |m| m.name())),
+                    DeviceKind::Aquaero,
+                )
+            }
             quadro::USB_PRODUCT_ID => (DeviceSource::quadro(serial), DeviceKind::Quadro),
             aquastream::USB_PRODUCT_ID => {
                 (DeviceSource::aquastream(serial), DeviceKind::Aquastream)
@@ -1816,6 +1852,17 @@ impl Controller {
         if device.unreachable || !device.reading.is_empty() {
             return None;
         }
+        if matches!(starter.kind, DeviceKind::Aquaero) {
+            let status = device.aquaero?;
+            return (self.play.service.monitor.aquaero
+                && status.structure == aquaero::STRUCTURE_VERSION
+                && aquaero::Model::from_hardware(status.hardware).is_some()
+                && self
+                    .host_sensors
+                    .iter()
+                    .any(|sensor| sensor.id.starts_with(&starter.prefix)))
+            .then_some(starter);
+        }
         if !matches!(starter.kind, DeviceKind::Quadro)
             && (!self.play.service.monitor.boards
                 || device
@@ -1831,6 +1878,10 @@ impl Controller {
     fn starter_live(&self, starter: &Starter) -> bool {
         let raw = |key: &str| self.reading_raw(&format!("host/{}{key}", starter.prefix));
         match starter.kind {
+            DeviceKind::Aquaero => AQUAERO_ROWS
+                .into_iter()
+                .flatten()
+                .any(|key| raw(key).is_some()),
             DeviceKind::Quadro
             | DeviceKind::D5Next
             | DeviceKind::Aquastream
@@ -1853,6 +1904,7 @@ impl Controller {
     fn append_device_page(&mut self, starter: &Starter) {
         let prefix = format!("host/{}", starter.prefix);
         let elements = match starter.kind {
+            DeviceKind::Aquaero => starter_aquaero(&prefix),
             DeviceKind::Quadro => starter_quadro(&prefix),
             DeviceKind::D5Next => starter_pump(
                 &prefix,
@@ -2063,6 +2115,13 @@ impl Controller {
         })
     }
 
+    pub(super) fn can_add_aquaero_page(&self, device: &SeenDevice) -> bool {
+        device.product == aquaero::USB_PRODUCT_ID
+            && self
+                .available_starter(device)
+                .is_some_and(|s| self.starter_live(&s))
+    }
+
     pub(super) fn can_add_linux_page(&self, device: &SeenDevice) -> bool {
         self.linux_starter(device)
             .is_some_and(|s| self.starter_live(&s))
@@ -2075,9 +2134,10 @@ impl Controller {
         });
     }
 
-    pub(super) fn add_device_page(&mut self, identity: &str, serial: &str) {
+    pub(super) fn add_device_page(&mut self, identity: &str, serial: &str, usb_id: &str) {
         self.add_selected_page(identity, |this, d| {
-            this.available_starter(d).filter(|_| d.serial == serial)
+            this.available_starter(d)
+                .filter(|_| d.serial == serial && format!("0c70:{:04x}", d.product) == usb_id)
         });
     }
 

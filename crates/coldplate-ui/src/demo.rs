@@ -1148,6 +1148,10 @@ fn host_sensors(
         folder: vec![tr("Drives"), "NVMe SSD".into()],
     }])
     .chain(aquaero.iter().map(|&slot| aquaero::info(slot)))
+    .chain(aquaero::local_sensors(
+        AQUAERO_SERIAL,
+        aquaero.iter().copied(),
+    ))
     .chain((0..quadros).flat_map(|index| quadro::sensors(&quadro_serial(index))))
     .chain(
         linux_readings()
@@ -1221,7 +1225,11 @@ fn speed_slots(sensors: &[HostSensorInfo]) -> Vec<(usize, String)> {
     sensors
         .iter()
         .enumerate()
-        .filter(|(_, sensor)| sensor.unit == Unit::Rpm && !sensor.id.starts_with("leakshield/"))
+        .filter(|(_, sensor)| {
+            sensor.unit == Unit::Rpm
+                && !sensor.id.starts_with("leakshield/")
+                && !sensor.id.starts_with("aquaero-usb/")
+        })
         .map(|(index, sensor)| (index, format!("host/{}", sensor.id)))
         .collect()
 }
@@ -2263,8 +2271,11 @@ impl Device {
             &made_up.to_report(made_up.status.firmware, made_up.status.hardware),
         )
         .expect("the made-up aquaero report reads back");
-        aquaero_layout()
-            .into_iter()
+        let slots = aquaero_layout();
+        slots
+            .iter()
+            .copied()
+            .chain(slots.iter().copied().filter(|&slot| aquaero::local(slot)))
             .map(|slot| aquaero::hundredths(&readings, slot))
             .collect()
     }

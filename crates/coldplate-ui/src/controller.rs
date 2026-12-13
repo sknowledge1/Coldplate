@@ -803,8 +803,12 @@ impl Controller {
         connect!(c, app, on_add_linux_page, |this, identity, prefix| {
             this.add_linux_page(&identity, &prefix)
         });
-        connect!(c, app, on_add_device_page, |this, identity, serial| this
-            .add_device_page(&identity, &serial));
+        connect!(
+            c,
+            app,
+            on_add_device_page,
+            |this, identity, serial, usb_id| this.add_device_page(&identity, &serial, &usb_id)
+        );
         connect!(c, app, on_edit_setup, |this, fan, field, value| this
             .edit_setup(fan, &field, value));
         connect!(c, app, on_calibrate_setup, |this, input, value| this
@@ -1377,6 +1381,12 @@ impl Controller {
                 self.refresh_live();
             }
             Event::HostSensors { sensors } => {
+                let old = self.host_sensors.iter().map(|sensor| &sensor.id);
+                if !old.eq(sensors.iter().map(|sensor| &sensor.id)) {
+                    for sample in &mut self.history {
+                        sample.host.clear();
+                    }
+                }
                 self.host_sensors = sensors;
                 self.overview_inventory_changed();
                 self.follow_renamed_sensors();

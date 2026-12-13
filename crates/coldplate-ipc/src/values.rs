@@ -345,7 +345,11 @@ pub fn measured_decimals(id: &str, unit: Unit) -> usize {
             _ => 2,
         };
     }
-    if id.starts_with("quadro/") || id.starts_with("aquaero/") || id.starts_with("leakshield/") {
+    if id.starts_with("quadro/")
+        || id.starts_with("aquaero/")
+        || id.starts_with("aquaero-usb/")
+        || id.starts_with("leakshield/")
+    {
         return match unit {
             Unit::Rpm | Unit::Number => 0,
             Unit::Volt | Unit::Ampere | Unit::Watt => 2,

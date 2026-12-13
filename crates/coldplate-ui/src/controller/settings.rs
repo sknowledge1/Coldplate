@@ -1397,7 +1397,7 @@ impl Controller {
                     seen.name.clone()
                 };
                 if aquaero && copies > 1 && !seen.serial.is_empty() {
-                    name = format!("{name} {:08x}", coldplate_ipc::short_hash(&seen.serial));
+                    name = coldplate_engine::readings::Source::aquaero_usb(&seen.serial, &name).name;
                 }
                 let mut prefix = String::new();
                 let mut location = String::new();
@@ -1582,13 +1582,13 @@ impl Controller {
             .row_data(app.get_other_selected() as usize);
         self.follow_aquaero(&app, selected.as_ref());
         self.follow_quadro(&app, selected.as_ref());
-        app.set_can_add_linux_page(
-            self.seen
-                .iter()
-                .filter(|d| !d.supported)
-                .nth(app.get_other_selected() as usize)
-                .is_some_and(|d| self.can_add_linux_page(d)),
-        );
+        let device = self
+            .seen
+            .iter()
+            .filter(|d| !d.supported)
+            .nth(app.get_other_selected() as usize);
+        app.set_can_add_linux_page(device.is_some_and(|d| self.can_add_linux_page(d)));
+        app.set_can_add_aquaero_page(device.is_some_and(|d| self.can_add_aquaero_page(d)));
         app.set_farbwerk_usb_readings(
             selected
                 .as_ref()

@@ -258,6 +258,16 @@ pub fn aquaero_sensors(latest: &Latest, slots: &[Slot]) -> Vec<HostSensor> {
         .collect()
 }
 
+pub(crate) fn aquaero_slots(sensors: &[HostSensor]) -> impl Iterator<Item = (usize, Slot)> {
+    sensors
+        .iter()
+        .enumerate()
+        .filter_map(|(index, sensor)| match &sensor.source {
+            Source::Aquaero(_, slot) => Some((index, *slot)),
+            _ => None,
+        })
+}
+
 pub fn is_aquaero(sensor: &HostSensor) -> bool {
     sensor.group == Group::Aquaero
 }
