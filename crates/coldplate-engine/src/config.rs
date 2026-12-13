@@ -9,10 +9,46 @@ use coldplate_ipc::graph::{Block, Graph, Input, Kind};
 use coldplate_ipc::settings::{self, Locked};
 use coldplate_ipc::{
     Accounts, Action, AudioFilter, ExportSet, FanOverride, GlobalProfiles, Hotkey, InputValue,
-    LogSet, OutputAction, SensorScaling, ServiceSettings, SoundSource, Unit, VirtualSensor,
+    LogSet, OutputAction, ScreenArea, SensorScaling, ServiceSettings, SoundSource, Unit,
+    VirtualSensor,
 };
 use coldplate_proto::octo::{LedController, SoftwareSensor};
 use serde::{Deserialize, Deserializer, Serialize};
+
+fn read_controllers<T>(
+    file: BTreeMap<String, BTreeMap<String, T>>,
+    valid: impl Fn(&T) -> bool,
+) -> BTreeMap<String, BTreeMap<u8, T>> {
+    file.into_iter()
+        .map(|(serial, values)| {
+            let entries = values
+                .into_iter()
+                .filter_map(|(key, value)| {
+                    let led: u8 = key.strip_prefix("led")?.parse().ok()?;
+                    (valid(&value) && (1..=LedController::COUNT as u8).contains(&led))
+                        .then_some((led, value))
+                })
+                .collect();
+            (serial, entries)
+        })
+        .collect()
+}
+
+fn write_controllers<T: Copy>(
+    values: &BTreeMap<String, BTreeMap<u8, T>>,
+) -> BTreeMap<String, BTreeMap<String, T>> {
+    values
+        .iter()
+        .filter(|(_, entries)| !entries.is_empty())
+        .map(|(serial, entries)| {
+            let entries = entries
+                .iter()
+                .map(|(led, value)| (format!("led{led}"), *value))
+                .collect();
+            (serial.clone(), entries)
+        })
+        .collect()
+}
 
 fn one_or_many<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
 where
@@ -88,6 +124,8 @@ struct File {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pump_outputs: BTreeMap<String, BTreeMap<String, bool>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    led_screen: BTreeMap<String, BTreeMap<String, ScreenArea>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     led_sound: BTreeMap<String, BTreeMap<String, SoundSource>>,
     #[serde(
         default,
@@ -109,17 +147,18 @@ struct File {
     old_rules: Vec<OldRule>,
 }
 
-const SETTINGS_VERSION: u32 = 8;
+const SETTINGS_VERSION: u32 = 9;
 
 const NEWER_COPY: &str = "newer-settings";
 
 impl File {
-    const KEYS: [&str; 10] = [
+    const KEYS: [&str; 11] = [
         "quadro_feeds",
         "software_sensors",
         "device_descriptions",
         "pump_outputs",
         "led_sound",
+        "led_screen",
         "log",
         "export",
         "service",
@@ -148,6 +187,7 @@ pub struct Config {
     pub software_scaling: [SensorScaling; SoftwareSensor::COUNT],
     pub descriptions: BTreeMap<String, String>,
     pub pump_marks: BTreeMap<String, BTreeMap<u8, bool>>,
+    pub screen_areas: BTreeMap<String, BTreeMap<u8, ScreenArea>>,
     pub sound_sources: BTreeMap<String, BTreeMap<u8, SoundSource>>,
     pub logs: Vec<LogSet>,
     pub exports: Vec<ExportSet>,
@@ -522,22 +562,8 @@ impl Config {
                     (serial, marks)
                 })
                 .collect(),
-            sound_sources: file
-                .led_sound
-                .into_iter()
-                .map(|(serial, sources)| {
-                    let sources = sources
-                        .into_iter()
-                        .filter_map(|(key, source)| {
-                            let led: u8 = key.strip_prefix("led")?.parse().ok()?;
-                            (1..=LedController::COUNT as u8)
-                                .contains(&led)
-                                .then_some((led, source))
-                        })
-                        .collect();
-                    (serial, sources)
-                })
-                .collect(),
+            screen_areas: read_controllers(file.led_screen, ScreenArea::valid),
+            sound_sources: read_controllers(file.led_sound, |_| true),
             ..Self::default()
         };
         for (key, source) in file.software_sensors {
@@ -732,18 +758,8 @@ impl Config {
                     (serial.clone(), marks)
                 })
                 .collect(),
-            led_sound: self
-                .sound_sources
-                .iter()
-                .filter(|(_, sources)| !sources.is_empty())
-                .map(|(serial, sources)| {
-                    let sources = sources
-                        .iter()
-                        .map(|(led, source)| (format!("led{led}"), *source))
-                        .collect();
-                    (serial.clone(), sources)
-                })
-                .collect(),
+            led_screen: write_controllers(&self.screen_areas),
+            led_sound: write_controllers(&self.sound_sources),
             log: self.logs.clone(),
             export: self.exports.clone(),
             service: self.service.clone(),

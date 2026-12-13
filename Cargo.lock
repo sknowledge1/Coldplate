@@ -897,6 +897,7 @@ dependencies = [
  "toml",
  "ureq",
  "webpki-roots",
+ "x11rb",
  "zbus",
 ]
 
