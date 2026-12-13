@@ -57,6 +57,7 @@ impl Meter {
         seal_report(&mut bytes);
         let mut settings = Settings::from_report(&bytes).expect("made-up high flow NEXT settings");
         for (setting, value) in [
+            (Setting::AquabusAddress, 58),
             (Setting::PageChange, 10),
             (Setting::IdleBrightness, 2),
             (Setting::AutoInvert, 1),

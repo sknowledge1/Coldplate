@@ -660,6 +660,10 @@ msgstr ""
 msgid "Address of this computer"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Address read back. Save sent. Check the readings on each connected controller."
+msgstr ""
+
 #. printed by coldplatectl homeassistant status; {0} is a list of network addresses
 #: crates/coldplatectl/src/homeassistant.rs
 msgid "Addresses: {0}"
@@ -974,6 +978,10 @@ msgstr ""
 msgid "Announce Coldplate on this network"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Another device may already use the address. Changing it can leave an aquaero without a reading it needs to control cooling."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/exports.rs
 msgid "Another export is writing this file."
 msgstr ""
@@ -1072,6 +1080,18 @@ msgstr ""
 #. a month, as a date names it
 #: crates/coldplate-ui/src/controller.rs
 msgid "April"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app.slint
+msgid "Aquabus"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Aquabus Address"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "Aquabus address"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -1952,6 +1972,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk-usb.slint
 msgid "Check that each input is set to temperature. Coldplate cannot detect voltage or resistance mode."
+msgstr ""
+
+#: crates/coldplatectl/src/highflow.rs
+msgid "Check that the new address is free and review any cooling controls that use this meter. An aquaero may lose its readings."
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next.rs
@@ -3321,6 +3345,10 @@ msgstr ""
 msgid "Current Value"
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Current address: {}"
+msgstr ""
+
 #: crates/coldplate-ui/ui/leakshield.slint
 msgid "Current pressure"
 msgstr ""
@@ -3889,6 +3917,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "Each flow rate must be higher than the one above it."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Each meter on the same bus needs a different address. USB cannot tell which devices share the bus or which addresses are free."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/play.rs
@@ -5582,6 +5614,10 @@ msgid "I have checked the alarms and affected outputs"
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
+msgid "I have checked the bus addresses and all controllers that use this meter"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "I have disconnected the meter’s signal cable"
 msgstr ""
 
@@ -7127,6 +7163,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "New Password"
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "New address"
 msgstr ""
 
 #. the name a chart is saved under until it is given another
@@ -9265,7 +9305,7 @@ msgstr ""
 msgid "Read the aquaero settings again."
 msgstr ""
 
-#: crates/coldplate-ipc/src/highflow/alarms.rs
+#: crates/coldplate-ipc/src/highflow.rs
 msgid "Read the high flow NEXT again to check its alarms."
 msgstr ""
 
@@ -9726,8 +9766,12 @@ msgstr ""
 msgid "Review the Alarm"
 msgstr ""
 
-#: crates/coldplate-ipc/src/highflow/alarms.rs
+#: crates/coldplate-ipc/src/highflow.rs
 msgid "Review the alarm actions and confirm the signal output before applying this change."
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow.rs
+msgid "Review the current and new aquabus addresses before applying this change."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
@@ -11942,6 +11986,10 @@ msgstr ""
 msgid "The cosine of A; A is an angle in radians."
 msgstr ""
 
+#: crates/coldplatectl/src/highflow.rs
+msgid "The current and new aquabus addresses must both be between 58 and 61. Nothing written."
+msgstr ""
+
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "The current and new outputs must both be above 0 % and within the range set by the two neighbouring points."
 msgstr ""
@@ -12393,8 +12441,16 @@ msgstr ""
 msgid "The message is published as one line of JSON: {\"Id\":…,\"Topic\":…,\"Title\":…,\"Message\":…,\"Data\":[…]}, with the title of the action as Id and Title, and in Data each data source with its Name, Id, Unit and Value; a value that cannot be read is \"NaN\"."
 msgstr ""
 
+#: crates/coldplatectl/src/highflow.rs
+msgid "The meter can enter standby without an aquabus connection."
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "The meter checks these limits even when Coldplate is closed. Check the signal output before changing alarms."
+msgstr ""
+
+#: crates/coldplate-ipc/src/highflow.rs
+msgid "The meter has an unknown aquabus address. Coldplate will leave it unchanged."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -14102,6 +14158,10 @@ msgstr ""
 msgid "Unknown D5 NEXT fan setting “{0}”."
 msgstr ""
 
+#: crates/coldplate-ui/ui/highflow.slint
+msgid "Unknown aquabus address {}. Coldplate will leave it unchanged."
+msgstr ""
+
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Unknown controller ({0})"
 msgstr ""
@@ -14304,6 +14364,10 @@ msgid "Update the Coldplate service to change the D5 NEXT fan settings."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
+msgid "Update the Coldplate service to change the aquabus address."
+msgstr ""
+
+#: crates/coldplate-ui/ui/highflow.slint
 msgid "Update the Coldplate service to change the display of this high flow NEXT."
 msgstr ""
 
@@ -14400,7 +14464,7 @@ msgid "Use Previous ({})"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, Standby for triggers and actions, RGBpx for lighting and Names for channel labels."
+msgid "Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, Standby for triggers and actions, Aquabus for the address, RGBpx for lighting and Names for channel labels."
 msgstr ""
 
 #. a button: use on this computer the settings last used on another one
@@ -17025,4 +17089,8 @@ msgstr ""
 #. the average value over the time looked back; ø is the sign for it
 #: crates/coldplate-ui/src/pages/render.rs
 msgid "ø {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/highflow.rs
+msgid "“Allow standby without aquabus” is on. Check the Standby page before changing the address."
 msgstr ""

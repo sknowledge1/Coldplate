@@ -221,7 +221,7 @@ alone. The names on the command line are in the [user guide](../user-guide.md).
 |---|---|---|---|
 | `0x027` | 1 | 1 = more than 500 mA may be drawn from USB; the Windows software sets it with a check box of its own | read |
 | `0x028` | 2 | USB current limit for the LEDs, mA: 500 from the factory, 2000 at the top of the Windows software's slider; aqdctl allows steps of 100 | read |
-| `0x02A` | 1 | aquabus address, 58..61 (58 from the factory). `set` and `restore` warn before it changes | read |
+| `0x02A` | 1 | aquabus address, 58..61 (58 from the factory). The window changes it separately. `set` and raw `restore` warn before a change. Both addresses must be in range | read |
 | `0x28D` | 1 | standby flags, below; `0xF3` from the factory | read |
 
 Coldplate refuses a limit above 500 mA unless `0x027` is set too, and asks

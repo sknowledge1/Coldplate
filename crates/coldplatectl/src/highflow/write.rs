@@ -157,10 +157,12 @@ impl<'a> Review<'a> {
         force: bool,
         save: bool,
     ) -> CommandResult {
-        let standby = before
-            .differences(after)
-            .iter()
-            .any(|d| highflow::section(d.setting) == Some(Section::Standby));
+        let verify = before.differences(after).iter().any(|d| {
+            matches!(
+                highflow::section(d.setting),
+                Some(Section::Standby | Section::Aquabus)
+            )
+        });
         let sensitive = before.standby_affects_alarms(after);
         if sensitive {
             standby_review(before, after, &self.status, force)?;
@@ -176,7 +178,7 @@ impl<'a> Review<'a> {
         print(UNTESTED)?;
         before_write_notice(device.path(), DriverPwm::Apart)?;
         keep_before_write(keep, "highflow", device.path(), before.as_report(), false)?;
-        if standby {
+        if verify {
             let live = self.verify(device, before, None)?;
             if sensitive
                 && alarms_firing_at_once(before, after, &live)
@@ -186,7 +188,7 @@ impl<'a> Review<'a> {
             }
         }
         device.write_settings(after)?;
-        if standby {
+        if verify {
             self.finish(device, after, None, save)
         } else {
             finish_write(device, save)

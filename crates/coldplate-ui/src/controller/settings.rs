@@ -1523,6 +1523,7 @@ impl Controller {
                     crate::DeviceView::Display
                         | crate::DeviceView::Alarms
                         | crate::DeviceView::Standby
+                        | crate::DeviceView::Aquabus
                 ) || (matches!(view, crate::DeviceView::Rgbpx | crate::DeviceView::Names)
                     && device.highflow)
                 {

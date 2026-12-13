@@ -373,13 +373,25 @@ fn noted_byte(offset: usize) -> Option<String> {
     }
 }
 
-fn address_warning(differences: &[Difference]) -> String {
-    differences
-        .iter()
-        .find(|difference| difference.setting == Setting::AquabusAddress)
-        .map_or_else(String::new, |difference| {
-            aquabus_address_warning(&difference.from, &difference.to)
-        })
+fn check_address(before: &Settings, after: &Settings) -> CommandResult {
+    let address = Setting::AquabusAddress;
+    let (from, to) = (before.get(address), after.get(address));
+    if from == to {
+        return Ok(());
+    }
+    if !address.accepts(from) || !address.accepts(to) {
+        return Err(tr("The current and new aquabus addresses must both be between 58 and 61. Nothing written.").into());
+    }
+    print(&aquabus_address_warning(&from, &to))?;
+    print(&wrapped(&tr(
+        "Check that the new address is free and review any cooling controls that use this meter. An aquaero may lose its readings.",
+    )))?;
+    if after.get(Setting::StandbyWithoutAquabus) != 0 {
+        print(&wrapped(&tr(
+            "The meter can enter standby without an aquabus connection.",
+        )))?;
+    }
+    Ok(())
 }
 
 fn check_risks(
@@ -472,7 +484,7 @@ fn set(
         return Err(format!("nothing written: {}", problems.join("; ")).into());
     }
     print(&list_differences(&differences))?;
-    print(&address_warning(&differences))?;
+    check_address(&before, &after)?;
     review.write(&mut device, &before, &after, keep, force, save)
 }
 
@@ -608,8 +620,8 @@ fn restore(
             text.push_str(&crate::dump_warning());
         }
     }
-    text.push_str(&address_warning(&differences));
     print(&text)?;
+    check_address(&current, &wanted)?;
     if !flags.apply {
         if current.standby_affects_alarms(&wanted) {
             let status = device.verified_status(&found, STATUS_TIMEOUT)?;

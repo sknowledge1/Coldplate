@@ -3,7 +3,7 @@ use coldplate_proto::highflow::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::{Edit, Section, apply, section};
+use super::{Section, section};
 use crate::i18n::{tr, trf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -182,28 +182,4 @@ pub fn check_status(before: &Settings, after: &Settings, status: &Status) -> Res
         ));
     }
     Ok(())
-}
-
-impl Edit {
-    pub fn approved(
-        &self,
-        before: &Settings,
-        readings: Option<&[AlarmSample; 4]>,
-    ) -> Result<Settings, String> {
-        let after = apply(before, &self.changes)?;
-        let required = alarm_review(before, &after);
-        if self.alarm_review != required {
-            return Err(tr(
-                "Review the alarm actions and confirm the signal output before applying this change.",
-            ));
-        }
-        if required.is_some() {
-            check_alarms(
-                before,
-                &after,
-                readings.ok_or_else(|| tr("Read the high flow NEXT again to check its alarms."))?,
-            )?;
-        }
-        Ok(after)
-    }
 }
