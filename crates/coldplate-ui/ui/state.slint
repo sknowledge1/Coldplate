@@ -550,6 +550,21 @@ export struct FarbwerkUsbReadings {
     location: string,
 }
 
+export struct HighFlowReadings {
+    ready: bool,
+    flow: DeviceReading,
+    second: DeviceReading,
+    internal: DeviceReading,
+    external: DeviceReading,
+    quality: DeviceReading,
+    conductivity: DeviceReading,
+    power: DeviceReading,
+    supply: DeviceReading,
+    usb-supply: DeviceReading,
+    firmware: DeviceReading,
+    location: string,
+}
+
 export struct FlowMeterReadings {
     ready: bool,
     flow: string,
@@ -952,6 +967,7 @@ export global App {
     in property <D5Readings> d5-readings;
     in property <AquastreamReadings> aquastream-readings;
     in property <FarbwerkUsbReadings> farbwerk-usb-readings;
+    in property <HighFlowReadings> high-flow-readings;
     in property <FlowMeterReadings> flow-meter-readings;
     in property <bool> can-add-linux-page;
     in property <bool> can-add-aquaero-page;

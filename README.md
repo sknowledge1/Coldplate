@@ -72,7 +72,7 @@ or in **Settings → Privacy**.
 |---|---|
 | **OCTO** | Fan and pump control, in the window and from the command line |
 | QUADRO | An overview page, live readings, fan control, software sensors, calibration, RGBpx single colours and colour switches, channel names and settings backups for each QUADRO in the window. Writes still need a hardware test. |
-| high flow NEXT | An overview page, live readings, volume counter, sensor calibration, alarms, signal output, display, RGBpx, channel names and backups in the window. Other settings from the command line. Writes still need a hardware test. |
+| high flow NEXT | Live USB readings, overview pages, volume counter, sensor calibration, alarms, signal output, display, RGBpx, channel names and backups in the window. Other settings from the command line. Writes still need a hardware test. |
 | farbwerk USB | Compare four temperature inputs and see red, green and blue levels on four outputs. Includes an overview for each controller. No lighting changes yet. |
 | farbwerk 360 | Chart four temperatures on an overview page, adjust four temperature offsets, edit existing RGBpx controllers and back up settings in the window. Based on [other projects' work](CREDITS.md) |
 | D5 NEXT | An overview page for each pump. Set the fan controller, power limits and RGBpx lighting. Calibrate the coolant sensor. Back up and restore these settings. Read USB values, the pump curve and alarm settings |

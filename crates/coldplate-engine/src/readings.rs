@@ -83,6 +83,13 @@ impl Source {
         )
     }
 
+    pub fn highflow_next(serial: &str) -> Self {
+        Self::new(
+            format!("highflow-next/{}/", serial_id(serial)),
+            &format!("high flow NEXT {:08x}", coldplate_ipc::short_hash(serial)),
+        )
+    }
+
     pub fn highflow_usb(serial: &str) -> Self {
         Self::new(
             format!("highflow-usb/{}/", serial_id(serial)),

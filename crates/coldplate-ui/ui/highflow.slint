@@ -1,8 +1,9 @@
+import { Reading } from "device-readings.slint";
 import { DeviceBackups } from "device-backups.slint";
 import { Lighting } from "quadro-lighting.slint";
 import { ChannelEditor } from "quadro-names.slint";
 import { Theme } from "theme.slint";
-import { App, DeviceView, FlowAddress, FlowConfirmation, FlowSetup, FlowUsb, PropRow } from "state.slint";
+import { App, DeviceReading, DeviceView, FlowAddress, FlowConfirmation, FlowSetup, FlowUsb, HighFlowReadings, PropRow } from "state.slint";
 import { Button, NumberField, Panel, SelectableText, Toggle } from "widgets.slint";
 import { Picker, PropList } from "props.slint";
 
@@ -10,6 +11,43 @@ component Label inherits SelectableText {
     font-size: 12px;
     wrap: word-wrap;
     vertical-alignment: center;
+}
+
+component MeterReading inherits Reading {
+    in property <DeviceReading> reading;
+    label: root.reading.name;
+    value: root.reading.missing ? @tr("No reading") : root.reading.value;
+}
+
+export component HighFlowLive inherits Panel {
+    property <HighFlowReadings> data: App.high-flow-readings;
+    title: @tr("USB Readings");
+    HorizontalLayout {
+        spacing: 12px;
+        MeterReading { reading: root.data.flow; prominent: true; }
+        MeterReading { reading: root.data.second; prominent: true; }
+        MeterReading { reading: root.data.internal; prominent: true; }
+        MeterReading { reading: root.data.external; prominent: true; }
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        MeterReading { reading: root.data.quality; }
+        MeterReading { reading: root.data.conductivity; }
+        MeterReading { reading: root.data.power; }
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        MeterReading { reading: root.data.supply; }
+        MeterReading { reading: root.data.usb-supply; }
+        MeterReading { reading: root.data.firmware; }
+    }
+    Label {
+        text: @tr("The meter reports flow twice. Coldplate cannot tell which reading includes flow corrections.");
+    }
+    if root.data.external.missing: Label {
+        text: @tr("Dissipated power needs an external temperature sensor.");
+    }
+    Label { text: root.data.location; color: Theme.text-dim; }
 }
 
 export component MeterBackups inherits DeviceBackups {

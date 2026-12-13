@@ -1086,6 +1086,28 @@ pub fn starter_high_flow_next(prefix: &str, keys: &[&str]) -> Vec<Element> {
     elements
 }
 
+pub fn starter_high_flow_next_usb(prefix: &str) -> Vec<Element> {
+    let mut elements = Vec::with_capacity(10);
+    for (i, (key, colour)) in [("flow", 0), ("flow2", 4), ("internal", 5), ("external", 1)]
+        .into_iter()
+        .enumerate()
+    {
+        let x = 10.0 + (i % 2) as f32 * 400.0;
+        elements.push(Element {
+            y: 10.0 + (i / 2) as f32 * 165.0,
+            h: 155.0,
+            ..history_tile(x, &format!("{prefix}{key}"), SERIES[colour])
+        });
+    }
+    for (top, keys) in [
+        (340.0, ["quality", "conductivity", "power"]),
+        (435.0, ["supply", "usb-supply", "firmware"]),
+    ] {
+        elements.extend(starter_values(prefix, &keys, 800.0, top, 85.0, 24.0));
+    }
+    elements
+}
+
 pub fn starter_poweradjust3(prefix: &str) -> Vec<Element> {
     let mut elements = vec![
         history_tile(10.0, &format!("{prefix}external"), SERIES[5]),

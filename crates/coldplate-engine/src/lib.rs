@@ -19,6 +19,7 @@ pub mod farbwerk_usb;
 mod feature_status;
 pub mod guard;
 mod highflow;
+pub mod highflow_next;
 pub mod highflow_usb;
 pub mod host;
 pub mod hotkeys;

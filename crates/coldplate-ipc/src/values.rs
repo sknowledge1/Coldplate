@@ -330,6 +330,13 @@ pub fn unlisted_software_sensors(
 }
 
 pub fn measured_decimals(id: &str, unit: Unit) -> usize {
+    if id.starts_with("highflow-next/") {
+        return match unit {
+            Unit::Number | Unit::Watt => 0,
+            Unit::LitrePerHour | Unit::Rational => 1,
+            _ => 2,
+        };
+    }
     if id.starts_with("farbwerk-usb/") && unit == Unit::Celsius {
         return 2;
     }
@@ -390,7 +397,10 @@ fn measured_symbol(id: &str, unit: Unit) -> &'static str {
     {
         return "ml";
     }
-    if unit == Unit::Rational && id.starts_with("hwmon/") && id.contains("/conductivity") {
+    if unit == Unit::Rational
+        && (id.starts_with("hwmon/") || id.starts_with("highflow-next/"))
+        && id.contains("/conductivity")
+    {
         "µS/cm"
     } else {
         unit.symbol()

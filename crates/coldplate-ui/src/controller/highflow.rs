@@ -229,12 +229,12 @@ fn parse(snapshot: Snapshot) -> Result<Draft, String> {
 impl Controller {
     pub(super) fn flow_reading_label(&self, key: &str, label: &str) -> String {
         let slot = match key {
-            "flow1" => NameSlot::Flow,
-            "quality2" => NameSlot::WaterQuality,
-            "conductivity3" => NameSlot::Conductivity,
-            "temp1" => NameSlot::Internal,
-            "temp2" => NameSlot::External,
-            "power1" => NameSlot::Power,
+            "flow1" | "flow" => NameSlot::Flow,
+            "quality2" | "quality" => NameSlot::WaterQuality,
+            "conductivity3" | "conductivity" => NameSlot::Conductivity,
+            "temp1" | "internal" => NameSlot::Internal,
+            "temp2" | "external" => NameSlot::External,
+            "power1" | "power" => NameSlot::Power,
             _ => return label.to_string(),
         };
         names::named(

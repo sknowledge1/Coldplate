@@ -134,8 +134,21 @@ impl Status {
         })
     }
 
+    pub fn internal_temperature(&self) -> Option<Temperature> {
+        self.internal.filter(|t| t.0 != i16::MIN)
+    }
+
+    pub fn external_temperature(&self) -> Option<Temperature> {
+        self.external.filter(|t| t.0 != i16::MIN)
+    }
+
+    pub fn water_quality(&self) -> Option<u16> {
+        self.water_quality_centipercent.filter(|&v| v <= 10_000)
+    }
+
     pub fn power(&self) -> Option<i16> {
-        self.external.map(|_| self.power_watts)
+        self.external_temperature()?;
+        (!matches!(self.power_watts, i16::MIN | i16::MAX)).then_some(self.power_watts)
     }
 }
 

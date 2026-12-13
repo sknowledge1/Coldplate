@@ -162,8 +162,12 @@ impl Meter {
         Ok(counters)
     }
 
-    fn status(&self) -> Status {
+    pub(super) fn status(&self) -> Status {
         Status {
+            serial: (0, 11),
+            firmware: 1017,
+            supply_centivolts: Some(502),
+            usb_supply_centivolts: Some(498),
             flow_decilitres_per_hour: Some(1245),
             second_flow_decilitres_per_hour: Some(1245),
             internal: self
