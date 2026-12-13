@@ -2,6 +2,7 @@ import { Theme } from "theme.slint";
 import { Panel, Button, DialogKeys, Toggle, PageScroll, Notice, SelectableText } from "widgets.slint";
 import { PropList } from "props.slint";
 import { DeviceView } from "state.slint";
+import { FarbwerkLighting } from "farbwerk.slint";
 import { QuadroSetup } from "quadro-fans.slint";
 import { HighFlowSetup, MeterBackups } from "highflow.slint";
 import { App, Octo, Play, OtherDevice, FanReadings, PropRow, Updates } from "state.slint";
@@ -1100,7 +1101,7 @@ export component OtherDevicePage inherits Rectangle {
     }
 
     PageScroll {
-        if (App.other-view != DeviceView.details || root.device.quadro) && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.alarms && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
+        if (App.other-view != DeviceView.details || root.device.quadro) && !root.showing && ((App.other-view != DeviceView.display && App.other-view != DeviceView.alarms && !((root.device.highflow || root.device.farbwerk) && App.other-view == DeviceView.rgbpx) && !(root.device.highflow && App.other-view == DeviceView.names)) || !App.service-connected): Panel {
             title: root.device.name;
             Label {
                 text: !App.service-connected ? @tr("Waiting for the Coldplate service.")
@@ -1192,6 +1193,10 @@ export component OtherDevicePage inherits Rectangle {
             }
         }
 
+        if root.device.farbwerk && App.other-view == DeviceView.rgbpx && App.service-connected: FarbwerkLighting {
+            narrow: root.width < 720px + 2 * Theme.page-margin;
+        }
+
         if root.device.highflow && (App.other-view == DeviceView.sensors || App.other-view == DeviceView.display || App.other-view == DeviceView.alarms || App.other-view == DeviceView.rgbpx || App.other-view == DeviceView.names) && App.service-connected: HighFlowSetup { }
 
         if root.device.highflow && App.other-view == DeviceView.details && App.service-connected: MeterBackups { }
@@ -1202,7 +1207,10 @@ export component OtherDevicePage inherits Rectangle {
                 text: !App.can-calibrate-flow ? @tr("Update the Coldplate service to change the settings of this high flow NEXT.") :
                     @tr("Use Sensors for calibration, Alarms for limits and actions, Display for pages and units, RGBpx for lighting and Names for channel labels.");
             }
-            if !root.device.quadro && !root.device.highflow: Label {
+            if root.device.farbwerk: Label {
+                text: @tr("Choose RGBpx to change the lighting on this farbwerk 360. For the command line, use coldplatectl farbwerk360 --serial NUMBER.");
+            }
+            if !root.device.quadro && !root.device.highflow && !root.device.farbwerk: Label {
                 text: root.readable ? @tr("This page is read-only.") : @tr("Coldplate recognises this device. Its pages are still to be built.");
             }
 

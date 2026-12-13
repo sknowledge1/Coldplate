@@ -668,6 +668,7 @@ pub struct Service {
     aquaero_shown: aquaero::Shown,
     quadros: crate::quadro::Watch,
     highflow: crate::highflow::Watch,
+    farbwerk: crate::farbwerk::Watch,
     work_begun: bool,
     discover: Box<dyn Fn(coldplate_ipc::Monitor) -> Vec<HostSensor>>,
     released: Box<dyn FnMut() -> Option<String>>,
@@ -787,6 +788,7 @@ impl Service {
             aquaero_shown: aquaero::Shown::default(),
             quadros: crate::quadro::Watch::default(),
             highflow: crate::highflow::Watch::default(),
+            farbwerk: crate::farbwerk::Watch::default(),
             work_begun: false,
             discover: Box::new(crate::host::discover_all),
             released: Box::new(|| None),
@@ -925,6 +927,7 @@ impl Service {
         self.notify.stopping();
         self.quadros.finish();
         self.highflow.finish();
+        self.farbwerk.finish();
         let port = self.port.as_mut().map(|port| port as &mut dyn Port);
         let exported = self.session.finish(port);
         self.storage_updates();
@@ -1630,6 +1633,7 @@ impl Service {
                 self.session.left(client);
                 self.quadros.left(client);
                 self.highflow.left(client);
+                self.farbwerk.left(client);
             }
             Command::Request { client, request } => {
                 if request != Request::Subscribe
@@ -1637,7 +1641,19 @@ impl Service {
                 {
                     entry.handled += 1;
                 }
-                let meter = match &request {
+                let settings = match &request {
+                    Request::Farbwerk360Settings {
+                        serial,
+                        query,
+                        edit,
+                    } => Some(self.farbwerk.start(
+                        client,
+                        serial.clone(),
+                        *query,
+                        edit.as_ref(),
+                        self.session.before_write(),
+                    )),
+
                     Request::HighFlowSettings {
                         serial,
                         query,
@@ -1658,7 +1674,7 @@ impl Service {
                     } => Some(self.highflow.volume(client, serial.clone(), *query, *reset)),
                     _ => None,
                 };
-                if let Some(result) = meter {
+                if let Some(result) = settings {
                     self.hub.reply(
                         client,
                         &[match result {
@@ -1788,6 +1804,7 @@ impl Service {
                 }
                 self.quadros.invalidate();
                 self.highflow.invalidate();
+                self.farbwerk.invalidate();
                 self.hub.web.sleeping();
                 self.sleep_until = Instant::now() + Duration::from_secs(crate::session::SLEEP_GAP);
                 drop(lock);
@@ -1802,6 +1819,7 @@ impl Service {
                 self.aquaero.woke();
                 self.quadros.invalidate();
                 self.highflow.invalidate();
+                self.farbwerk.invalidate();
                 self.next_look = Instant::now();
                 self.rediscover_due = true;
             }
@@ -1906,7 +1924,12 @@ impl Service {
         for (client, event) in self.quadros.settings_answers() {
             self.hub.reply(client, &[event]);
         }
-        for (client, event) in self.highflow.answers() {
+        for (client, event) in self
+            .highflow
+            .answers()
+            .into_iter()
+            .chain(self.farbwerk.answers())
+        {
             self.hub.reply(client, &[event]);
         }
         let Some(port) = &mut self.port else {

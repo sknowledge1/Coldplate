@@ -1,4 +1,5 @@
 mod controller;
+mod farbwerk;
 mod highflow;
 
 use std::collections::HashSet;
@@ -429,6 +430,7 @@ pub struct Device {
     controllers: Controllers,
     folder: PathBuf,
     quadros: Vec<controller::Quadro>,
+    farbwerk: farbwerk::Lights,
     highflow: highflow::Meter,
     reversed: bool,
 }
@@ -499,7 +501,7 @@ fn quadro_serial(index: u8) -> String {
     format!("00000-{:05}", index + 4)
 }
 
-const LINUX_DEVICES: [(u16, &str, &str); 3] = [
+const LINUX_DEVICES: [(u16, &str, &str); 4] = [
     (
         coldplate_proto::leakshield::USB_PRODUCT_ID,
         "00000-00002",
@@ -514,6 +516,11 @@ const LINUX_DEVICES: [(u16, &str, &str); 3] = [
         coldplate_proto::highflow::USB_PRODUCT_ID,
         "00000-00011",
         "hwmon/highflownext@demo",
+    ),
+    (
+        coldplate_proto::farbwerk360::USB_PRODUCT_ID,
+        "00000-00012",
+        "hwmon/farbwerk360@demo",
     ),
 ];
 
@@ -602,6 +609,22 @@ fn linux_readings() -> impl Iterator<Item = (usize, &'static str, &'static str, 
             Unit::Celsius,
             None,
         ),
+        (
+            3,
+            "temp1",
+            tr_later("Temperature 1"),
+            Unit::Celsius,
+            Some(2680),
+        ),
+        (
+            3,
+            "temp2",
+            tr_later("Temperature 2"),
+            Unit::Celsius,
+            Some(3130),
+        ),
+        (3, "temp3", tr_later("Temperature 3"), Unit::Celsius, None),
+        (3, "temp4", tr_later("Temperature 4"), Unit::Celsius, None),
     ]
     .into_iter()
 }
@@ -1031,6 +1054,7 @@ impl Device {
             quadros: (0..controllers.quadros)
                 .map(controller::Quadro::new)
                 .collect(),
+            farbwerk: farbwerk::Lights::new(),
             highflow: highflow::Meter::new(),
             reversed: false,
             folder,
@@ -1079,6 +1103,26 @@ impl Device {
     }
 
     pub fn handle(&mut self, request: Request) -> Vec<Event> {
+        if let Request::Farbwerk360Settings {
+            serial,
+            query,
+            edit,
+        } = request
+        {
+            let result = if serial == LINUX_DEVICES[3].1 {
+                self.farbwerk.answer(query, edit)
+            } else {
+                Err(tr("No matching farbwerk 360 is connected."))
+            };
+            return vec![
+                Event::Done,
+                Event::Farbwerk360Settings {
+                    serial,
+                    query,
+                    result,
+                },
+            ];
+        }
         if let Request::HighFlowVolume {
             serial,
             query,

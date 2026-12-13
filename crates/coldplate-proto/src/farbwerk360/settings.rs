@@ -16,8 +16,8 @@ pub const PALETTE_COLOURS: usize = 6;
 pub const PARAMETER_LIMIT: i32 = 100;
 pub const FIRST_LED_LIMIT: i32 = STRIP_LEDS - CONTROLLER_LEDS;
 
-const STRIP_LEDS: i32 = 90;
-const CONTROLLER_LEDS: i32 = 15;
+pub const STRIP_LEDS: i32 = 90;
+pub const CONTROLLER_LEDS: i32 = 15;
 
 const STRUCTURE_VERSION: u16 = 1;
 const STRUCTURE_VERSION_OFFSET: usize = 0x01;
@@ -502,6 +502,20 @@ impl Settings {
     pub fn in_use(&self, controller: Controller) -> bool {
         self.routes()
             .is_some_and(|routes| routes.iter().any(|route| route.controller == controller))
+    }
+
+    pub fn placements(&self) -> Option<Vec<Route>> {
+        self.routes().filter(|routes| {
+            routes.is_sorted_by_key(Route::order)
+                && routes.iter().all(|r| {
+                    i32::from(r.first_led) <= FIRST_LED_LIMIT
+                        && self.report[r.controller.record()] == 0x0f
+                })
+        })
+    }
+
+    pub fn effect(&self, controller: Controller) -> Option<Effect> {
+        effect_of(self.get(Setting::Led(controller, LedField::Effect))?)
     }
 
     pub fn temperature_offsets_centidegrees(&self) -> [i16; TEMP_SENSOR_COUNT] {

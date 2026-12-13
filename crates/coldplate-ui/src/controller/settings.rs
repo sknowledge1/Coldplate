@@ -1347,6 +1347,7 @@ impl Controller {
                 crate::OtherDevice {
                     expanded: previous.iter().any(|d| d.expanded && d.usb_id == usb_id && d.identity == identity),
                     quadro: seen.product == coldplate_proto::quadro::USB_PRODUCT_ID,
+                    farbwerk: seen.product == coldplate_proto::farbwerk360::USB_PRODUCT_ID,
                     highflow: seen.product == coldplate_proto::highflow::USB_PRODUCT_ID,
                     hwmon: seen.hwmon.is_some(),
                     identity: identity.into(),
@@ -1382,30 +1383,30 @@ impl Controller {
             if page == window.get_page() {
                 app.set_other_selected(place as i32);
                 device.expanded = device.hwmon || !device.prefix.is_empty();
-                app.set_other_view(
-                    if matches!(view, crate::DeviceView::Display | crate::DeviceView::Alarms)
-                        || (matches!(view, crate::DeviceView::Rgbpx | crate::DeviceView::Names)
-                            && device.highflow)
-                    {
-                        if device.highflow && device.expanded {
-                            view
-                        } else {
-                            crate::DeviceView::Details
-                        }
-                    } else if device.hwmon
-                        && matches!(view, crate::DeviceView::Fans | crate::DeviceView::Sensors)
-                    {
-                        crate::DeviceView::Sensors
-                    } else if device.expanded
-                        && !device.hwmon
-                        && (!matches!(view, crate::DeviceView::Names | crate::DeviceView::Rgbpx)
-                            || device.quadro)
-                    {
+                app.set_other_view(if view == crate::DeviceView::Rgbpx && device.farbwerk {
+                    view
+                } else if matches!(view, crate::DeviceView::Display | crate::DeviceView::Alarms)
+                    || (matches!(view, crate::DeviceView::Rgbpx | crate::DeviceView::Names)
+                        && device.highflow)
+                {
+                    if device.highflow && device.expanded {
                         view
                     } else {
                         crate::DeviceView::Details
-                    },
-                );
+                    }
+                } else if device.hwmon
+                    && matches!(view, crate::DeviceView::Fans | crate::DeviceView::Sensors)
+                {
+                    crate::DeviceView::Sensors
+                } else if device.expanded
+                    && !device.hwmon
+                    && (!matches!(view, crate::DeviceView::Names | crate::DeviceView::Rgbpx)
+                        || device.quadro)
+                {
+                    view
+                } else {
+                    crate::DeviceView::Details
+                });
                 window.set_page(crate::Page::OtherDevice);
             }
         }
@@ -1435,6 +1436,7 @@ impl Controller {
         };
         if window.get_page() != crate::Page::OtherDevice {
             self.clear_quadro();
+            self.clear_farbwerk();
             self.clear_flow();
             return;
         }
@@ -1443,6 +1445,7 @@ impl Controller {
             .get_other_devices()
             .row_data(app.get_other_selected() as usize);
         self.follow_quadro(&app, selected.as_ref());
+        self.follow_farbwerk(&app, selected.as_ref());
         self.follow_flow(&app, selected.as_ref());
         self.follow_volume(&app, selected.as_ref());
         self.show_quadro_feed(&app);

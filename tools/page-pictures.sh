@@ -24,6 +24,9 @@ pages="${PAGES:-$(awk '
 
 if [[ "$pages" == *other-device* ]]; then
     pages+=" aquaero"
+    if [[ "$help" == *"6 farbwerk 360"* ]]; then
+        pages+=" farbwerk360-rgbpx"
+    fi
     if [[ "$help" == *"5 high flow NEXT"* ]]; then
         pages+=" highflow-sensors highflow-alarms highflow-rgbpx highflow-names highflow-backup"
         if [[ "$pages" != *display* ]]; then
@@ -53,6 +56,7 @@ for page in $pages; do
         quadro-overview) args=(--page overview --other 3 --demo-quadros 2) ;;
         quadro-curve) args=(--page fans --other 3 --demo-quadros 2 --fan 2 --size 1350x1250) ;;
         quadro-sensors) args=(--page sensors --other 3 --demo-quadros 2 --size 1350x1450) ;;
+        farbwerk360-rgbpx) args=(--page rgbpx --other 6 --size 1350x1280) ;;
         highflow-sensors) args=(--page sensors --other 5 --size 1350x1560) ;;
         highflow-backup) args=(--page system --other 5 --size 1350x1370) ;;
         highflow-names)

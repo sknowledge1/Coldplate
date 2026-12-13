@@ -307,6 +307,9 @@ enum Command {
     /// Commands for the farbwerk 360 (not yet tested on real hardware)
     #[command(name = "farbwerk360")]
     Farbwerk360 {
+        /// USB serial number from Device Details. Required with several farbwerk 360 controllers
+        #[arg(long)]
+        serial: Option<String>,
         #[command(subcommand)]
         command: farbwerk360::Command,
     },
@@ -364,28 +367,36 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     if let Some((heard, writing)) = heard_for(&cli.command) {
-        let listened = if let Command::Highflow { serial, .. } = &mut cli.command {
-            coldplate_device::highflow::HighFlow::selected(serial.as_deref())
-                .map_err(Box::<dyn Error>::from)
-                .and_then(|selected| {
-                    if !selected.serial.is_empty() {
-                        *serial = Some(selected.serial);
-                    }
+        let selected = |serial: &mut Option<String>, found: Found| {
+            if !found.serial.is_empty() {
+                *serial = Some(found.serial);
+            }
+            let node = found
+                .node
+                .ok_or_else(|| format!("the selected {} has no hidraw device file", heard.name))?;
+            listen::on_node(&heard, &node)
+        };
+        let listened = match &mut cli.command {
+            Command::Highflow { serial, .. } => {
+                coldplate_device::highflow::HighFlow::selected(serial.as_deref())
+                    .map_err(Box::<dyn Error>::from)
+                    .and_then(|found| selected(serial, found))
+            }
+            Command::Farbwerk360 { serial, .. } => {
+                coldplate_device::farbwerk360::Farbwerk360::selected(serial.as_deref())
+                    .map_err(Box::<dyn Error>::from)
+                    .and_then(|found| selected(serial, found))
+            }
+            Command::Quadro { serial, .. } => {
+                quadro::selected(serial.as_deref()).and_then(|selected| {
+                    *serial = Some(selected.serial);
                     let node = selected
                         .node
-                        .ok_or("the selected high flow NEXT has no hidraw device file")?;
+                        .ok_or("the selected QUADRO has no hidraw device file")?;
                     listen::on_node(&heard, &node)
                 })
-        } else if let Command::Quadro { serial, .. } = &mut cli.command {
-            quadro::selected(serial.as_deref()).and_then(|selected| {
-                *serial = Some(selected.serial);
-                let node = selected
-                    .node
-                    .ok_or("the selected QUADRO has no hidraw device file")?;
-                listen::on_node(&heard, &node)
-            })
-        } else {
-            listen::listen(&heard)
+            }
+            _ => listen::listen(&heard),
         };
         let checked =
             listened
@@ -486,7 +497,7 @@ fn main() -> ExitCode {
         Command::Quadro { command, serial } => quadro::run(command, serial.as_deref()),
         Command::D5Next { command } => d5next::run(command),
         Command::Highflow { command, serial } => highflow::run(command, serial.as_deref()),
-        Command::Farbwerk360 { command } => farbwerk360::run(command),
+        Command::Farbwerk360 { serial, command } => farbwerk360::run(serial.as_deref(), command),
         Command::Aquaero { command } => aquaero::run(command),
         Command::Leakshield { command } => leakshield::run(command),
         Command::HomeAssistant { command } => homeassistant::run(command),
@@ -551,7 +562,7 @@ fn writes(command: &Command) -> bool {
                 | highflow::Command::ResetVolume { .. }
                 | highflow::Command::Restore { apply: true, .. }
         ),
-        Command::Farbwerk360 { command } => matches!(
+        Command::Farbwerk360 { command, .. } => matches!(
             command,
             farbwerk360::Command::Set { .. } | farbwerk360::Command::Restore { apply: true, .. }
         ),
@@ -662,7 +673,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
             _ if writing => highflow,
             _ => return None,
         },
-        Command::Farbwerk360 { command } => match command {
+        Command::Farbwerk360 { command, .. } => match command {
             farbwerk360::Command::Get { .. }
             | farbwerk360::Command::Dump { .. }
             | farbwerk360::Command::Restore { apply: false, .. } => farbwerk,

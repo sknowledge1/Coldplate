@@ -913,6 +913,7 @@ msgstr ""
 msgid "Application Start-Up"
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Apply and Save"
@@ -1074,6 +1075,7 @@ msgstr ""
 msgid "Axis title"
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -1272,6 +1274,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Brightness follows the source"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Brightness on all outputs"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -1697,6 +1704,10 @@ msgstr ""
 msgid "Checking the QUADRO, writing and saving…"
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Checking the farbwerk 360, writing and saving…"
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Checking the high flow NEXT, writing and saving…"
 msgstr ""
@@ -1708,6 +1719,10 @@ msgstr ""
 #. a button: goes on to choose the file the settings are exported to
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Choose File…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/app-pages.slint
+msgid "Choose RGBpx to change the lighting on this farbwerk 360. For the command line, use coldplatectl farbwerk360 --serial NUMBER."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
@@ -1808,6 +1823,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Choose an active input value or an existing global profile."
+msgstr ""
+
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Choose an existing controller to move it or change its effect. Coldplate assumes each controller lights 15 LEDs. Ranges can overlap."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -1935,6 +1954,11 @@ msgstr ""
 msgid "Coldplate cannot edit this effect, source or range yet. Its settings will stay as they are."
 msgstr ""
 
+#: crates/coldplate-ipc/src/farbwerk.rs
+#: crates/coldplate-ui/src/controller/farbwerk.rs
+msgid "Coldplate cannot make or undo this change to the farbwerk 360. Read the lighting settings again."
+msgstr ""
+
 #. coldplatectl restore. input-01.bin is the status file saved by the dump command
 #: crates/coldplatectl/src/main.rs
 msgid "Coldplate cannot match input-01.bin beside this file to the connected device. Check the report length and serial number."
@@ -1947,6 +1971,10 @@ msgstr ""
 #. a line of the event log, also shown on an aquaero's page; {0} says what went wrong
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "Coldplate cannot read the aquaero's own sensors and fans: {0}. The kernel driver's readings of it are not affected."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+msgid "Coldplate cannot read the number of colours for this effect. Its settings are read-only."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -2008,6 +2036,14 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Coldplate does not know this effect. It stays on the device as it is."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+msgid "Coldplate does not recognise this controller layout. Nothing can be changed here."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+msgid "Coldplate does not recognise this effect. Its settings are read-only."
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
@@ -2126,6 +2162,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/quadro.rs
 msgid "Coldplate needs a unique USB serial number to tell this QUADRO apart."
+msgstr ""
+
+#: crates/coldplate-device/src/farbwerk360.rs
+msgid "Coldplate needs a unique USB serial number to tell this farbwerk 360 apart."
 msgstr ""
 
 #: crates/coldplate-device/src/highflow.rs
@@ -2307,6 +2347,7 @@ msgid "Colour switch"
 msgstr ""
 
 #. one colour of a list an effect goes through; {0} counts from 1
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Colour {0}"
@@ -2463,6 +2504,7 @@ msgstr ""
 msgid "Controller speed"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/highflow/names.rs
 msgid "Controller {0}"
@@ -2612,6 +2654,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/quadro/write.rs
 msgid "Could not keep the original QUADRO data. Nothing was written. {0}"
+msgstr ""
+
+#: crates/coldplate-engine/src/farbwerk.rs
+msgid "Could not keep the original farbwerk 360 settings. Nothing was written. {0}"
 msgstr ""
 
 #. {0} is what went wrong
@@ -2963,6 +3009,7 @@ msgstr ""
 msgid "Direction"
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -3198,8 +3245,10 @@ msgstr ""
 msgid "Edit {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ui/ui/farbwerk.slint
 msgid "Effect"
 msgstr ""
 
@@ -3208,6 +3257,7 @@ msgid "Effect length"
 msgstr ""
 
 #. one part of a sound effect on an LED strip, numbered from 1
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -3787,6 +3837,7 @@ msgstr ""
 msgid "Firmware version"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -5003,6 +5054,7 @@ msgid "LEAKSHIELD on {0}"
 msgstr ""
 
 #. a screen reader's name for the strip on which the LED controllers are placed
+#: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/quadro-lighting.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "LED Controllers"
@@ -5963,11 +6015,19 @@ msgstr ""
 msgid "No connection to the Coldplate service."
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "No controllers on this output."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-engine/src/session/alarms.rs
 #: crates/coldplate-engine/src/session/apply.rs
 #: crates/coldplate-engine/src/session/asks.rs
 msgid "No device is connected."
+msgstr ""
+
+#: crates/coldplate-engine/src/session.rs
+msgid "No farbwerk 360 is available."
 msgstr ""
 
 #. printed by coldplatectl profile
@@ -5983,6 +6043,11 @@ msgstr ""
 #. printed by coldplatectl homeassistant status
 #: crates/coldplatectl/src/homeassistant.rs
 msgid "No key was made yet."
+msgstr ""
+
+#: crates/coldplate-device/src/farbwerk360.rs
+#: crates/coldplate-ui/src/demo.rs
+msgid "No matching farbwerk 360 is connected."
 msgstr ""
 
 #: crates/coldplate-device/src/highflow.rs
@@ -6255,6 +6320,10 @@ msgstr ""
 msgid "Number of LEDs"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+msgid "Number of colours"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Number shown"
 msgstr ""
@@ -6307,6 +6376,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
+#: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Off"
 msgstr ""
@@ -6345,6 +6415,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "On"
@@ -6410,6 +6481,10 @@ msgstr ""
 msgid "Only an alarm that is switched on, marked as raised earlier and not raised now can be forgotten."
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Only brightness is available until a controller is assigned to an output in the Windows software."
+msgstr ""
+
 #: crates/coldplate-ui/src/choice.rs
 msgid "Only one of them may run the service and control the device. Choose the one to keep using; the other then starts no service until it is chosen instead."
 msgstr ""
@@ -6433,6 +6508,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
 msgid "Only this simulated controller will change."
+msgstr ""
+
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Only this simulated farbwerk 360 will change."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -6544,6 +6623,7 @@ msgstr ""
 
 #. how much power a fan is given
 #: crates/coldplate-engine/src/web/page.js
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/fans-page.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -7064,6 +7144,7 @@ msgstr ""
 msgid "Preview one page at a time. Review and save it on that page, then return to Device Details to choose another."
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Preview only. Leaving this page discards unapplied changes."
@@ -7189,6 +7270,10 @@ msgstr ""
 msgid "Programs running now that can change them: {0}."
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Proposed Changes"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Protected (TLS)"
 msgstr ""
@@ -7298,6 +7383,7 @@ msgstr ""
 msgid "RGB controller"
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "RGBpx Lighting"
 msgstr ""
@@ -7306,6 +7392,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/names.rs
 msgid "RGBpx strip"
+msgstr ""
+
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "RGBpx {0} · 90 LEDs"
 msgstr ""
 
 #: crates/coldplate-ui/src/demo/highflow.rs
@@ -7368,6 +7458,7 @@ msgid "Read"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
+#: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Read Again"
@@ -7409,6 +7500,10 @@ msgstr ""
 #. on an aquaero's page, where its readings would be
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "Reading the aquaero's own sensors and fans is switched off on the Service page."
+msgstr ""
+
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Reading the farbwerk 360 settings…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -7720,6 +7815,7 @@ msgstr ""
 msgid "Restore"
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Restore Previous"
@@ -7754,6 +7850,7 @@ msgstr ""
 msgid "Review Alarms"
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Review Changes"
@@ -8261,6 +8358,10 @@ msgstr ""
 msgid "Settings bytes 0x03 to 0x06: {0}. Most likely the time of the last save from the manufacturer's software, in seconds since 2009-01-01."
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Settings read back. Save sent. Check the LEDs on each output."
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Settings read back. Save sent. Check the LEDs on the meter and the external strip."
 msgstr ""
@@ -8291,6 +8392,10 @@ msgstr[1] ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Settings saved to {0}."
+msgstr ""
+
+#: crates/coldplate-device/src/farbwerk360.rs
+msgid "Several lighting controllers are connected. Choose one with coldplatectl farbwerk360 --serial NUMBER."
 msgstr ""
 
 #: crates/coldplate-device/src/highflow.rs
@@ -8792,6 +8897,7 @@ msgstr ""
 msgid "Stopping the signal can make a mainboard report a stopped fan. Disconnect the signal cable before applying changes."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 msgid "Stored effect settings changed."
 msgstr ""
@@ -9050,6 +9156,14 @@ msgstr ""
 
 #: crates/coldplate-ui/src/demo.rs
 msgid "Temperature 2"
+msgstr ""
+
+#: crates/coldplate-ui/src/demo.rs
+msgid "Temperature 3"
+msgstr ""
+
+#: crates/coldplate-ui/src/demo.rs
+msgid "Temperature 4"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -9665,6 +9779,23 @@ msgstr ""
 msgid "The fallback value is used while the value cannot be read: at the start, and after it has been missing for the fallback time. At 0 s it is always used. Choose it on purpose: a fallback of 100 makes \"greater than 60\" hold and \"less than 30\" fail."
 msgstr ""
 
+#: crates/coldplate-device/src/farbwerk360.rs
+msgid "The farbwerk 360 did not confirm its USB serial number and running firmware."
+msgstr ""
+
+#: crates/coldplate-engine/src/farbwerk.rs
+msgid "The farbwerk 360 is busy. Wait for it to finish and read it again."
+msgstr ""
+
+#: crates/coldplate-engine/src/farbwerk.rs
+#: crates/coldplate-ui/src/demo/farbwerk.rs
+msgid "The farbwerk 360 or its settings changed. Read the device again and review the change."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk.rs
+msgid "The farbwerk 360 read-back differs from the settings you approved. Read the device again."
+msgstr ""
+
 #. {0} is what the system said went wrong
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "The file cannot be written: {0}. A folder that is not there is not made; the export is tried again at its next time."
@@ -10136,6 +10267,11 @@ msgstr ""
 msgid "The save is unconfirmed. Read the QUADRO again before making another change."
 msgstr ""
 
+#: crates/coldplate-engine/src/farbwerk.rs
+#: crates/coldplate-ui/src/controller/farbwerk.rs
+msgid "The save is unconfirmed. Read the farbwerk 360 again before making another change."
+msgstr ""
+
 #: crates/coldplate-engine/src/highflow.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
 msgid "The save is unconfirmed. Read the high flow NEXT again before making another change."
@@ -10221,6 +10357,7 @@ msgid "The service sent names this version does not understand."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller.rs
+#: crates/coldplate-ui/src/controller/farbwerk.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "The service sent settings this version does not understand."
@@ -11415,6 +11552,10 @@ msgstr ""
 msgid "Update the Coldplate service to check readings and change alarms on this high flow NEXT."
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Update the Coldplate service to edit lighting on this farbwerk 360."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Update the Coldplate service to edit names on this high flow NEXT."
@@ -11965,6 +12106,10 @@ msgstr ""
 msgid "Writing to a QUADRO has not yet been tested on real hardware. Coldplate keeps a copy before writing. Check for other fan control programs first."
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Writing to a farbwerk 360 has not yet been tested on real hardware. Coldplate keeps a copy before writing. Stop other programs that change this device first."
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Writing to a high flow NEXT has not yet been tested on real hardware. Coldplate keeps a copy before writing. Stop other programs that change this meter first."
 msgstr ""
@@ -12246,6 +12391,10 @@ msgstr ""
 #. a kind of device
 #: crates/coldplate-proto/src/devices.rs
 msgid "fan controller"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk.rs
+msgid "farbwerk 360 {0}, firmware {1}"
 msgstr ""
 
 #. printed by coldplatectl after an output's mode; {0} is a byte such as 0x00
@@ -13130,7 +13279,7 @@ msgstr ""
 msgid "writing it went wrong"
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "{0}  {1}"
 msgstr ""
 
@@ -13138,8 +13287,10 @@ msgstr ""
 msgid "{0}  {1} → removed"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/src/controller/highflow.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "{0}  {1} → {2}"
 msgstr ""
 
@@ -13301,6 +13452,10 @@ msgstr ""
 msgid "{0} has no reading. This change could trigger an alarm immediately."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+msgid "{0} intensity"
+msgstr ""
+
 #. error; {0} is an output's name such as output2
 #: crates/coldplatectl/src/aquaero.rs
 msgid "{0} is given more than once"
@@ -13358,6 +13513,10 @@ msgstr ""
 #. error reason; {0} is the value given, {1} the highest value that can be sent
 #: crates/coldplate-proto/src/leakshield.rs
 msgid "{0} is out of range: at most {1} can be sent"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+msgid "{0} is outside the known range and will stay unchanged."
 msgstr ""
 
 #. {0} and {1} are units, such as "°F" and "°C"

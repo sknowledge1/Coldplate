@@ -1,7 +1,6 @@
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Weak};
-use std::thread::{self, JoinHandle};
+use std::thread;
 use std::time::Duration;
 
 use coldplate_device::hidraw::{self, Found};
@@ -11,17 +10,14 @@ use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Event, hex};
 use coldplate_proto::highflow::{Names, Settings, Status, alarms_firing_at_once};
 
+use crate::reviews::{Requests, Review};
+
 fn changed() -> String {
     tr("The high flow NEXT or its settings changed. Read the device again and review the change.")
 }
 
 fn uncertain() -> String {
     tr("The save is unconfirmed. Read the high flow NEXT again before making another change.")
-}
-
-struct Review<T> {
-    found: Found,
-    snapshot: T,
 }
 
 enum Target {
@@ -33,108 +29,6 @@ struct Write {
     firmware: u16,
     before: Settings,
     target: Target,
-}
-
-struct Job<T> {
-    client: Option<u64>,
-    query: u32,
-    writing: bool,
-    worker: JoinHandle<Result<Review<T>, String>>,
-}
-
-struct Requests<T> {
-    jobs: BTreeMap<String, Job<T>>,
-    reviews: BTreeMap<(u64, String), (u32, Review<T>)>,
-}
-
-impl<T> Default for Requests<T> {
-    fn default() -> Self {
-        Self {
-            jobs: BTreeMap::new(),
-            reviews: BTreeMap::new(),
-        }
-    }
-}
-
-impl<T: Clone + Send + 'static> Requests<T> {
-    fn busy(&self, serial: &str) -> bool {
-        self.jobs.contains_key(serial)
-    }
-
-    fn writing(&self, serial: &str) -> bool {
-        self.jobs.get(serial).is_some_and(|job| job.writing)
-    }
-
-    fn start(
-        &mut self,
-        client: u64,
-        serial: String,
-        query: u32,
-        writing: bool,
-        work: impl FnOnce() -> Result<Review<T>, String> + Send + 'static,
-    ) -> Result<(), String> {
-        let worker = crate::threads::spawn("high flow NEXT", work)
-            .map_err(|error| crate::threads::problem(&error))?;
-        self.jobs.insert(
-            serial,
-            Job {
-                client: Some(client),
-                query,
-                writing,
-                worker,
-            },
-        );
-        Ok(())
-    }
-
-    fn answers(
-        &mut self,
-        answers: &mut Vec<(u64, Event)>,
-        event: impl Fn(String, u32, Result<T, String>) -> Event,
-        unconfirmed: fn() -> String,
-    ) {
-        for (serial, job) in self.jobs.extract_if(.., |_, job| job.worker.is_finished()) {
-            let Some(client) = job.client else { continue };
-            let query = job.query;
-            let result = job
-                .worker
-                .join()
-                .unwrap_or_else(|_| {
-                    Err(if job.writing {
-                        unconfirmed()
-                    } else {
-                        changed()
-                    })
-                })
-                .map(|review| {
-                    let answer = review.snapshot.clone();
-                    self.reviews
-                        .insert((client, serial.clone()), (query, review));
-                    answer
-                });
-            answers.push((client, event(serial, query, result)));
-        }
-    }
-
-    pub fn left(&mut self, client: u64) {
-        self.reviews.retain(|(id, _), _| *id != client);
-        for job in self
-            .jobs
-            .values_mut()
-            .filter(|job| job.client == Some(client))
-        {
-            job.client = None;
-        }
-    }
-
-    pub fn finish(&mut self) {
-        for job in std::mem::take(&mut self.jobs)
-            .into_values()
-            .filter(|j| j.writing)
-        {
-            let _ = job.worker.join();
-        }
-    }
 }
 
 #[derive(Default)]
@@ -252,6 +146,7 @@ impl Watch {
                 query,
                 result,
             },
+            changed,
             uncertain,
         );
         self.volume.answers(
@@ -261,6 +156,7 @@ impl Watch {
                 query,
                 result,
             },
+            counter_changed,
             reset_unconfirmed,
         );
         answers

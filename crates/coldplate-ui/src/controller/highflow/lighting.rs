@@ -8,11 +8,12 @@ use coldplate_proto::highflow::{
 use coldplate_proto::octo::{
     Effect, FLAG_BRIGHTNESS_BY_SOURCE, FLAG_SPEED_BY_SOURCE, LED_SOURCE_NONE, LedField, LedRecord,
 };
-use slint::{Model, VecModel};
+use slint::VecModel;
 
 use super::super::props::{heading_row, note_row, number_row, picker_row, refusing, sync_props};
 use super::super::rgbpx::{
-    effect_description, effect_edits, effect_name, effect_rows, follow_rows,
+    effect_changes, effect_description, effect_edits, effect_name, effect_rows, follow_rows,
+    row_value,
 };
 use crate::{FlowSetup, PropRow, QuadroLight};
 
@@ -93,23 +94,6 @@ fn controls(led: LedController, record: &LedRecord, names: Option<&Names>) -> Ve
     rows
 }
 
-fn row_value(row: &PropRow) -> Option<String> {
-    Some(match row.kind {
-        1 | 12 if row.scale == 10 => format!("{:.1}", f64::from(row.number) / 10.0),
-        1 | 12 => row.number.to_string(),
-        3 => {
-            if row.on {
-                tr("On")
-            } else {
-                tr("Off")
-            }
-        }
-        4 => row.text.to_string(),
-        8 => row.choices.row_data(row.choice as usize)?.to_string(),
-        _ => return None,
-    })
-}
-
 pub(super) fn summary(before: &Settings, after: &Settings) -> String {
     let mut lines = Vec::new();
     for (setting, label) in [
@@ -140,25 +124,9 @@ pub(super) fn summary(before: &Settings, after: &Settings) -> String {
         }
         let old = controls(led, &a, None);
         let new = controls(led, &b, None);
-        let mut details = Vec::new();
-        for row in &new {
-            let Some(value) = row_value(row) else {
-                continue;
-            };
-            let from = old
-                .iter()
-                .find(|r| {
-                    r.key == row.key
-                        && (a.effect == b.effect
-                            || matches!(row.key.as_str(), "effect" | "first" | "count" | "source"))
-                })
-                .and_then(row_value);
-            match from {
-                Some(was) if was == value => (),
-                Some(was) => details.push(trf("{0}  {1} → {2}", &[&row.label, &was, &value])),
-                None => details.push(trf("{0}  {1}", &[&row.label, &value])),
-            }
-        }
+        let mut details = effect_changes(&old, &new, |key| {
+            a.effect == b.effect || matches!(key, "effect" | "first" | "count" | "source")
+        });
         if a.effect == b.effect {
             for row in &old {
                 if (row.key.starts_with("colour") || row.key.starts_with('p'))

@@ -3,6 +3,7 @@ mod audio;
 mod backup;
 mod data;
 mod design;
+mod farbwerk;
 mod highflow;
 mod home_assistant;
 mod keys;
@@ -94,6 +95,7 @@ pub struct Installation {
 enum Awaiting {
     Quadro(u32),
     QuadroNames(u32),
+    Farbwerk(u32),
     HighFlow(u32),
     Volume(u32),
     Import,
@@ -224,6 +226,7 @@ pub struct Controller {
     seen: Vec<coldplate_ipc::SeenDevice>,
     other_page_waits: Option<(crate::Page, usize, crate::DeviceView)>,
     quadro: quadro::Read,
+    farbwerk: farbwerk::State,
     highflow: highflow::State,
     device_problem: Option<(String, ProblemKind)>,
     changes_desktop: bool,
@@ -390,6 +393,7 @@ impl Controller {
             seen: Vec::new(),
             other_page_waits: None,
             quadro: quadro::Read::default(),
+            farbwerk: farbwerk::State::default(),
             highflow: highflow::State::default(),
             device_problem: None,
             changes_desktop: false,
@@ -712,6 +716,12 @@ impl Controller {
         connect!(c, app, on_edit_channel, |this, index, name| this
             .edit_channel(index, name));
         connect!(c, app, on_read_setup, |this| this.read_quadro());
+        connect!(c, app, on_read_farbwerk, |this| this.read_farbwerk());
+        connect!(c, app, on_edit_farbwerk, |this, key, value| this
+            .edit_farbwerk(&key, &value));
+        connect!(c, app, on_restore_farbwerk, |this, previous| this
+            .restore_farbwerk(previous));
+        connect!(c, app, on_apply_farbwerk, |this| this.apply_farbwerk());
         connect!(c, app, on_read_flow, |this| this.read_flow());
         connect!(c, app, on_read_volume, |this| this.read_volume());
         connect!(c, app, on_review_volume, |this, review| this
@@ -915,6 +925,7 @@ impl Controller {
             window.global::<App>().set_can_name_quadro(false);
             window.global::<App>().set_can_feed_quadro(false);
             window.global::<App>().set_can_light_quadro(false);
+            window.global::<App>().set_can_edit_farbwerk(false);
             window.global::<App>().set_can_calibrate_flow(false);
             window.global::<App>().set_can_edit_flow_display(false);
             window.global::<App>().set_can_edit_flow_alarms(false);
@@ -926,6 +937,7 @@ impl Controller {
             self.problem(&message);
         }
         self.clear_quadro();
+        self.disconnect_farbwerk();
         self.disconnect_flow();
         self.can_import = false;
         self.can_share_screen = false;
@@ -999,6 +1011,11 @@ impl Controller {
                 self.refresh_device_names();
                 self.other_page_waits = None;
             }
+            Event::Farbwerk360Settings {
+                serial,
+                query,
+                result,
+            } => self.farbwerk_answer(&serial, query, result),
             Event::HighFlowSettings {
                 serial,
                 query,
@@ -1107,6 +1124,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_calibrate_flow(protocol >= coldplate_ipc::HIGH_FLOW_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_edit_farbwerk(protocol >= coldplate_ipc::FARBWERK_360_SINCE);
                     window.global::<App>().set_can_edit_flow_display(
                         protocol >= coldplate_ipc::HIGH_FLOW_DISPLAY_SINCE,
                     );
@@ -1398,6 +1418,7 @@ impl Controller {
                 Some(
                     Awaiting::Quadro(_)
                         | Awaiting::QuadroNames(_)
+                        | Awaiting::Farbwerk(_)
                         | Awaiting::HighFlow(_)
                         | Awaiting::Volume(_)
                 )
@@ -1409,6 +1430,11 @@ impl Controller {
             Some(Awaiting::Volume(query)) => {
                 if let Some(message) = failure {
                     self.volume_failure(query, message);
+                }
+            }
+            Some(Awaiting::Farbwerk(query)) => {
+                if let Some(message) = failure {
+                    self.farbwerk_failure(query, message);
                 }
             }
             Some(Awaiting::HighFlow(query)) => {

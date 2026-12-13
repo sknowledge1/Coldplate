@@ -124,7 +124,10 @@ open.
 From `0x58B` (1419), up to 20 records of 3 bytes, one per controller in use
 (**reported**). Zeros follow the last record. The records are sorted by
 strip, and within a strip by controller number from high to low. Coldplate
-refuses to change anything when the table is not in this form.
+refuses controller edits when the table is not in this form. The window
+also requires `0x0F` at the start of each placed record and a start LED
+from 0 to 75. If the layout fails these checks the window blocks all
+edits, including brightness. The command line can still set brightness.
 
 | Byte | Meaning |
 |---|---|
