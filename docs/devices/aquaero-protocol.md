@@ -192,7 +192,7 @@ Coldplate [never sends them](https://github.com/sknowledge1/Coldplate/issues/192
 
 | Read | Scope |
 |---|---|
-| `status`, service | Model, firmware, structure and [readings](#status-report-0x01) through fan electrical power. The [service](../architecture.md#what-the-computer-measures) listens on the lowest serial with interface 2 without locking or sending. |
+| `status`, service | Model, firmware, structure and [readings](#status-report-0x01) through fan electrical power. The [service](../architecture.md#what-the-computer-measures) listens on interface 2 of each identified controller without locking or sending. |
 | `get` | Model, firmware, structure, modes, raw mode bytes, flags and timestamp. Structure 1200 adds speed and power limits, boost and fuse or off, controller IDs, types, numbers, shared assignments, preset values, sources and available PID targets or curve starts. Unknown IDs stay raw. |
 | `controllers` | All [controllers](#controllers-and-presets) on structure 1200, grouped local and [aquabus slots](#devices-on-aquabus), unassigned slots and unknown IDs separately. Includes software states, fallbacks and timeouts. Hex for unknown sources, unconfirmed states and outputs above 100%. |
 | `dump` | Offset-labelled hex status and [settings](#settings-report-0x0b), serial zeroed |

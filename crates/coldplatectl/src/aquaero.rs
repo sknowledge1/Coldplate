@@ -2,7 +2,7 @@ use std::error::Error;
 use std::fmt::Write as _;
 
 use clap::Subcommand;
-use coldplate_device::aquaero::{Aquaero, Error as DeviceError, interface_number};
+use coldplate_device::aquaero::{Aquaero, Error as DeviceError, status_interface, unique_status};
 use coldplate_device::hidraw::{self, Found};
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_ipc::aquaero::{PointField, software_state_name, source_name};
@@ -541,18 +541,18 @@ impl Access<'_> {
                 ),
             });
         }
-        let mut interfaces = nodes.iter().filter(|f| {
-            f.product_id == USB_PRODUCT_ID
-                && f.usb_device() == first.usb_device()
-                && interface_number(&f.usb_interface) == Some(aquaero::USB_INTERFACE)
-        });
+        let mut interfaces = nodes
+            .iter()
+            .filter(|f| f.usb_device() == first.usb_device() && status_interface(f));
         let Some(found) = interfaces.next() else {
             // i18n: `coldplatectl probe` is a command.
             return Err(tr(
                 "The aquaero has no USB interface 2. `coldplatectl probe` lists its interfaces.",
             ));
         };
-        if interfaces.next().is_some() || serial.is_some_and(|s| s != found.serial) {
+        if interfaces.next().is_some()
+            || serial.is_some_and(|s| s != found.serial || !unique_status(nodes, found))
+        {
             return Err(tr(
                 "Coldplate cannot identify a unique status interface for this aquaero.",
             ));

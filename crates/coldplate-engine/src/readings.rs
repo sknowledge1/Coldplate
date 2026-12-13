@@ -21,11 +21,11 @@ impl SpeedInput {
         }
     }
 
-    pub fn aquaero(serial: &str, slot: &str, rpm: Option<u32>) -> Self {
+    pub fn aquaero(serial: &str, slot: &str, rpm: Option<u32>, shared: bool) -> Self {
         let id = serial_id(serial);
         let mut speed = Self::new(format!("host/aquaero-usb/{id}/{slot}"), rpm);
         speed.key = format!("host/aquaero/{id}/{slot}");
-        speed.shared = Some(format!("host/aquaero/{slot}"));
+        speed.shared = shared.then(|| format!("host/aquaero/{slot}"));
         speed
     }
 }

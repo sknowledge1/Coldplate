@@ -11,7 +11,6 @@ use std::time::{Duration, Instant};
 use coldplate_ipc::i18n::{tr, tr_static, trc, trf};
 use coldplate_ipc::{AUDIO_BANDS, Audio, Monitor, Unit};
 
-use crate::aquaero::{Latest, Slot};
 use crate::audio::{Levels, Part};
 use crate::nvidia;
 use crate::readings::SpeedInput;
@@ -77,7 +76,6 @@ enum Source {
         previous: Cell<Option<(u64, Instant)>>,
     },
     Audio(Arc<Levels>, Part),
-    Aquaero(Latest, Slot),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,7 +121,6 @@ enum Group {
     PowerSupplies,
     Time,
     Audio,
-    Aquaero,
 }
 
 fn group_of(chip: &str, device: Option<&Path>) -> Group {
@@ -168,7 +165,6 @@ fn wanted(group: Group, monitor: Monitor) -> bool {
         Group::Network => monitor.network,
         Group::Boards => monitor.boards,
         Group::PowerSupplies => monitor.power_supplies,
-        Group::Aquaero => monitor.aquaero,
         Group::Time | Group::Audio => true,
     }
 }
@@ -189,7 +185,6 @@ fn group_folder(group: Group) -> String {
         Group::Time => tr("Time"),
         // i18n: a folder of values: what the audio analysis finds in what the computer plays
         Group::Audio => tr("Audio"),
-        Group::Aquaero => crate::aquaero::folder_name(),
     }
 }
 
@@ -237,39 +232,6 @@ pub fn audio_sensors(audio: &Audio, levels: &Arc<Levels>) -> Vec<HostSensor> {
         ));
     }
     sensors
-}
-
-pub fn aquaero_sensors(latest: &Latest, slots: &[Slot]) -> Vec<HostSensor> {
-    slots
-        .iter()
-        .map(|&slot| {
-            let info = crate::aquaero::info(slot);
-            HostSensor {
-                id: info.id,
-                name: info.name,
-                unit: info.unit,
-                folder: info.folder,
-                source: Source::Aquaero(Arc::clone(latest), slot),
-                group: Group::Aquaero,
-                drive: None,
-                hwmon: None,
-            }
-        })
-        .collect()
-}
-
-pub(crate) fn aquaero_slots(sensors: &[HostSensor]) -> impl Iterator<Item = (usize, Slot)> {
-    sensors
-        .iter()
-        .enumerate()
-        .filter_map(|(index, sensor)| match &sensor.source {
-            Source::Aquaero(_, slot) => Some((index, *slot)),
-            _ => None,
-        })
-}
-
-pub fn is_aquaero(sensor: &HostSensor) -> bool {
-    sensor.group == Group::Aquaero
 }
 
 const HWMON_KINDS: [(&str, Unit, i64, i64); 6] = [
@@ -2080,11 +2042,6 @@ impl HostSensor {
                     .ok_or_else(|| io::Error::other("nothing has been heard yet"))?;
                 (percent * 100.0).round() as i64
             }
-            Source::Aquaero(latest, slot) => {
-                crate::aquaero::fresh(latest, *slot).ok_or_else(|| {
-                    io::Error::other("the aquaero sent no reading of it in the last 10 s")
-                })?
-            }
         };
         Ok(hundredths)
     }
@@ -2402,11 +2359,6 @@ impl Reader {
                         .filter(|(_, at)| fresh(at))
                         .map(|(value, _)| i64::from(value));
                 }
-                if let Source::Aquaero(latest, slot) = &sensor.source {
-                    *last = crate::aquaero::timed(latest, *slot)
-                        .map_or((None, None), |(at, value)| (Some(at), Some(value)));
-                    return last.1;
-                }
                 let Some(slot) = slot.filter(|_| threaded) else {
                     return sensor.read().ok();
                 };
@@ -2431,21 +2383,15 @@ impl Reader {
         &mut self,
         sensors: &[HostSensor],
         values: &[Option<i64>],
-        aquaero: Option<&str>,
     ) -> Vec<SpeedInput> {
         let mut speeds = Vec::new();
         let mut times = HashMap::new();
-        let aquaero = aquaero.filter(|s| !s.is_empty());
         for ((sensor, value), (at, _)) in sensors.iter().zip(values).zip(&self.last) {
             let rpm = || value.and_then(|v| u32::try_from(v / 100).ok());
             let mut speed = match &sensor.source {
                 Source::Hwmon {
                     tachometer: true, ..
                 } => SpeedInput::new(format!("host/{}", sensor.id), rpm()),
-                Source::Aquaero(_, slot) if sensor.unit == Unit::Rpm => {
-                    let Some(serial) = aquaero else { continue };
-                    SpeedInput::aquaero(serial, &slot.key(), rpm())
-                }
                 _ => continue,
             };
             if let Some(at) = at {

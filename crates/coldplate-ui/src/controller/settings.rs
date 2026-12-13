@@ -1381,7 +1381,7 @@ impl Controller {
                 let copies = self.seen.iter().filter(|device| device.product == seen.product).count();
                 let identity = device_key(seen);
                 let aquaero = seen.product == coldplate_proto::aquaero::USB_PRODUCT_ID;
-                let status = seen.aquaero.filter(|_| aquaero);
+                let status = seen.aquaero.or(seen.aquaero_monitor).filter(|_| aquaero);
                 let family = devices::legacy(seen.product, &seen.name)
                     .filter(|_| !seen.kind.is_empty() || devices::lookup(seen.product).is_some());
                 let mut name = if aquaero {
@@ -1441,6 +1441,7 @@ impl Controller {
                 let usb_id = format!("0c70:{:04x}", seen.product);
                 crate::OtherDevice {
                     aquaero,
+                    aquaero_monitor: seen.aquaero_monitor.is_some(),
                     firmware: status.map(|s| s.firmware.to_string()).unwrap_or_default().into(),
                     hardware: status.map(|s| s.hardware.to_string()).unwrap_or_default().into(),
                     structure: status.map(|s| s.structure.to_string()).unwrap_or_default().into(),
@@ -1470,7 +1471,7 @@ impl Controller {
                     note: other_note(seen).into(),
                     prefix: prefix.into(),
                     location: location.into(),
-                    reading: seen.reading.as_str().into(),
+                    reading: seen.reading_problem().into(),
                 }
             })
             .collect();

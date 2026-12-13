@@ -54,7 +54,7 @@ impl Session {
         self.scales.inputs = inputs;
     }
 
-    pub(super) fn prune_speed_inputs(&mut self, events: &mut Vec<Event>) {
+    pub(super) fn prune_speed_inputs(&mut self, events: &mut Vec<Event>, reset_aquaero: bool) {
         let before = self.scales.inputs.len();
         self.scales.inputs.retain(|input| {
             let id = input.id.strip_prefix("host/");
@@ -62,7 +62,12 @@ impl Session {
                 .iter()
                 .any(|sensor| Some(sensor.id.as_str()) == id)
         });
-        if self.scales.inputs.len() != before {
+        if reset_aquaero {
+            for input in &mut self.scales.inputs {
+                input.shared = None;
+            }
+        }
+        if self.scales.inputs.len() != before || reset_aquaero {
             self.refresh_scales();
             self.scales
                 .runs

@@ -164,10 +164,18 @@ a chip. Drive monitoring can keep disks awake.
 matching serial. Invalid reports, wake or over ten seconds of silence clear
 readings. Unplugging removes them. For requested reports, one worker per
 interface reads at most once per second and discards late results.
-The aquaero listener selects the lowest serial on interface 2.
-`host/aquaero/` follows that controller. `host/aquaero-usb/<id>/`
-follows one serial. Both share a fan's speed history.
-After a source change, match history by ID and leave new columns empty.
+
+Each [aquaero listener](../crates/coldplate-engine/src/aquaero.rs) checks
+the serial, port and status interface before and after opening. Each retries
+independently. `host/aquaero-usb/<id>/` follows one serial. Settings and
+`host/aquaero/` follow the lowest serial with a node on interface 2.
+An ambiguous choice blocks both. Both IDs share a fan’s speed scale.
+A fresh report gives the selected unit’s `aquaero` status and
+`aquaero-source` prefix. Others use `aquaero-monitor` and give older
+windows an update hint in `reading`.
+
+Match history by ID and leave new columns empty. Clear the shared history
+and speed scale links when the selected controller changes.
 Direct CLI selection verifies the chosen controller after each report.
 
 | Feed | Constraints |
