@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 #![warn(clippy::unwrap_used, clippy::expect_used)]
 
+pub mod aquaero;
 pub mod assistant;
 pub mod d5next;
 pub mod farbwerk;
@@ -62,6 +63,10 @@ pub enum Request {
         serial: String,
         query: u32,
         edit: d5next::Calibration,
+    },
+    ReadAquaeroSettings {
+        serial: String,
+        query: u32,
     },
     ReadD5NextSettings {
         serial: String,
@@ -344,7 +349,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 29;
+pub const PROTOCOL: u32 = 30;
+pub const AQUAERO_SETTINGS_SINCE: u32 = 30;
 pub const D5_NEXT_LIGHTING_SINCE: u32 = 29;
 pub const D5_NEXT_FAN_SINCE: u32 = 28;
 pub const D5_NEXT_CALIBRATION_SINCE: u32 = 27;
@@ -474,6 +480,11 @@ pub enum Event {
     },
     Devices {
         devices: Vec<SeenDevice>,
+    },
+    AquaeroSettings {
+        serial: String,
+        query: u32,
+        result: Result<aquaero::Snapshot, String>,
     },
     D5NextSettings {
         serial: String,

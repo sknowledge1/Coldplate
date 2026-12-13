@@ -115,6 +115,7 @@ impl Controller {
         self.refresh_live();
         self.refresh_profiles();
         self.refresh_changed_notice();
+        self.show_aquaero();
         self.refresh_device_names();
         self.refresh_app_settings();
         self.refresh_service_settings();

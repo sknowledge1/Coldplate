@@ -1485,6 +1485,7 @@ impl Controller {
         if window.get_page() != crate::Page::OtherDevice {
             self.leak = None;
             self.clear_quadro();
+            self.clear_aquaero();
             self.clear_d5();
             self.clear_farbwerk();
             self.clear_flow();
@@ -1494,6 +1495,7 @@ impl Controller {
         let selected = app
             .get_other_devices()
             .row_data(app.get_other_selected() as usize);
+        self.follow_aquaero(&app, selected.as_ref());
         self.follow_quadro(&app, selected.as_ref());
         app.set_d5_readings(
             selected

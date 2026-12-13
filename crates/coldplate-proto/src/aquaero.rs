@@ -66,7 +66,13 @@ const FAN_BLOCK_LEN: usize = 20;
 const MIN_POWER_OFFSET: usize = 0x04;
 const MAX_POWER_OFFSET: usize = 0x06;
 const CONTROLLER_OFFSET: usize = 0x10;
+const TWO_POINT_START: usize = 0x4FC;
+const TWO_POINT_LEN: usize = 6;
 const PRESET_START: usize = 0x55C;
+const PID_START: usize = 0x59C;
+const PID_LEN: usize = 16;
+const CURVE_START: usize = 0x61C;
+const CURVE_LEN: usize = 68;
 const CONTROLLER_PID: u16 = 0x40;
 const CONTROLLER_TWO_POINT: u16 = 0x48;
 const CONTROLLER_CURVE: u16 = 0x58;
@@ -562,20 +568,59 @@ impl Settings {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Controller {
-    Preset { number: u16, hundredths: u16 },
-    Pid { number: u16 },
-    TwoPoint { number: u16 },
-    Curve { number: u16 },
+    Preset {
+        number: u16,
+        hundredths: u16,
+    },
+    Pid {
+        number: u16,
+        source: u16,
+        target: Option<i16>,
+    },
+    TwoPoint {
+        number: u16,
+        source: u16,
+    },
+    Curve {
+        number: u16,
+        source: u16,
+        start: Option<i16>,
+    },
     None,
     Unknown,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OutputControl {
+    pub min_rpm: u16,
+    pub max_rpm: u16,
+    pub boost_power: u16,
+    pub boost_seconds: u16,
+    pub fuse_ma: u16,
     pub min_power: u16,
     pub max_power: u16,
     pub id: u16,
     pub controller: Controller,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TemperatureSource {
+    Input(u16),
+    Expansion(u16),
+    Software(u16),
+    Virtual(u16),
+}
+
+impl TemperatureSource {
+    pub fn from_raw(raw: u16) -> Option<Self> {
+        match raw {
+            0x00..=0x07 => Some(Self::Input(raw + 1)),
+            0x08..=0x0F => Some(Self::Expansion(raw + 1)),
+            0x10..=0x17 => Some(Self::Software(raw - 0x10 + 1)),
+            0x18..=0x1B => Some(Self::Virtual(raw - 0x18 + 1)),
+            _ => None,
+        }
+    }
 }
 
 impl Settings {
@@ -587,19 +632,39 @@ impl Settings {
         if self.word(SETTINGS_STRUCTURE_OFFSET) != STRUCTURE_VERSION {
             return None;
         }
+        let temperature = |at| {
+            let word = self.word(at);
+            (word != NO_SENSOR).then_some(word as i16)
+        };
         Some(std::array::from_fn(|index| {
             let block = FAN_BLOCK_START + index * FAN_BLOCK_LEN;
             let id = self.word(block + CONTROLLER_OFFSET);
             let controller = match id {
-                CONTROLLER_PID..CONTROLLER_TWO_POINT => Controller::Pid {
-                    number: id - CONTROLLER_PID + 1,
-                },
-                CONTROLLER_TWO_POINT..CONTROLLER_CURVE => Controller::TwoPoint {
-                    number: id - CONTROLLER_TWO_POINT + 1,
-                },
-                CONTROLLER_CURVE..CONTROLLER_PRESET => Controller::Curve {
-                    number: id - CONTROLLER_CURVE + 1,
-                },
+                CONTROLLER_PID..CONTROLLER_TWO_POINT => {
+                    let slot = id - CONTROLLER_PID;
+                    let offset = PID_START + PID_LEN * usize::from(slot);
+                    Controller::Pid {
+                        number: slot + 1,
+                        source: self.word(offset),
+                        target: temperature(offset + 2),
+                    }
+                }
+                CONTROLLER_TWO_POINT..CONTROLLER_CURVE => {
+                    let slot = id - CONTROLLER_TWO_POINT;
+                    Controller::TwoPoint {
+                        number: slot + 1,
+                        source: self.word(TWO_POINT_START + TWO_POINT_LEN * usize::from(slot)),
+                    }
+                }
+                CONTROLLER_CURVE..CONTROLLER_PRESET => {
+                    let slot = id - CONTROLLER_CURVE;
+                    let offset = CURVE_START + CURVE_LEN * usize::from(slot);
+                    Controller::Curve {
+                        number: slot + 1,
+                        source: self.word(offset),
+                        start: temperature(offset + 2),
+                    }
+                }
                 CONTROLLER_PRESET..CONTROLLER_END => {
                     let slot = id - CONTROLLER_PRESET;
                     Controller::Preset {
@@ -611,6 +676,11 @@ impl Settings {
                 _ => Controller::Unknown,
             };
             OutputControl {
+                min_rpm: self.word(block),
+                max_rpm: self.word(block + 2),
+                boost_power: self.word(block + 8),
+                boost_seconds: self.word(block + 10),
+                fuse_ma: self.word(block + 18),
                 min_power: self.word(block + MIN_POWER_OFFSET),
                 max_power: self.word(block + MAX_POWER_OFFSET),
                 id,
@@ -884,6 +954,34 @@ mod tests {
                 found: 1025
             })
         );
+    }
+
+    #[test]
+    fn issue_144_output_three_follows_software_sensor_one() {
+        let mut report = vec![0; SETTINGS_REPORT_LEN];
+        report[..3].copy_from_slice(&[0x0B, 0x04, 0xB0]);
+        report[0x21C..0x21E].copy_from_slice(&[0x00, 0x5C]);
+        report[0x230..0x232].copy_from_slice(&[0x00, 0x5D]);
+        report[0x244..0x246].copy_from_slice(&[0x00, 0x40]);
+        report[0x258..0x25A].copy_from_slice(&[0xFF, 0xFF]);
+        report[0x59C..0x5A0].copy_from_slice(&[0x00, 0x10, 0x03, 0x20]);
+
+        let settings = Settings::from_report(&report).unwrap();
+        let outputs = settings.output_controls().unwrap();
+        let Controller::Pid {
+            number,
+            source,
+            target,
+        } = outputs[2].controller
+        else {
+            panic!("output 3 follows a PID controller");
+        };
+        assert_eq!(number, 1);
+        assert_eq!(
+            TemperatureSource::from_raw(source),
+            Some(TemperatureSource::Software(1))
+        );
+        assert_eq!(target, Some(800));
     }
 
     #[test]

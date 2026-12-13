@@ -229,7 +229,7 @@ fn aquaero(body: &[u8]) {
         status[5..7].copy_from_slice(&aquaero::STRUCTURE_VERSION.to_be_bytes());
         let _ = aquaero::Readings::from_report(&status);
     }
-    let report = framed(
+    let mut report = framed(
         body,
         aquaero::SETTINGS_REPORT_ID,
         aquaero::SETTINGS_REPORT_LEN,
@@ -249,6 +249,15 @@ fn aquaero(body: &[u8]) {
                 }
             }
         }
+    }
+    report[1..3].copy_from_slice(&aquaero::STRUCTURE_VERSION.to_be_bytes());
+    if let Ok(settings) = aquaero::Settings::from_report(&report) {
+        let status = coldplate_ipc::AquaeroStatus {
+            hardware: 6000,
+            firmware: 2104,
+            structure: aquaero::STRUCTURE_VERSION,
+        };
+        let _ = coldplate_ipc::aquaero::Snapshot::read(status, &settings);
     }
     let _ = aquaero::described_length(body);
     let _ = aquaero::check_commands(body);

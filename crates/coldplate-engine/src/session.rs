@@ -3629,6 +3629,7 @@ impl Session {
                 reply: self.snapshot(),
             },
             Request::SetLeakshieldFeed { .. } => Outcome::failed(tr("No LEAKSHIELD is available.")),
+            Request::ReadAquaeroSettings { .. } => Outcome::failed(tr("No aquaero is available.")),
             Request::ReadD5NextSettings { .. }
             | Request::CalibrateD5Next { .. }
             | Request::SetD5NextLighting { .. }

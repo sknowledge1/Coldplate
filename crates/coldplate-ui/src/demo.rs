@@ -440,6 +440,7 @@ pub struct Device {
     reversed: bool,
 }
 
+const AQUAERO_SERIAL: &str = "00000-00003";
 const AQUAERO_STATUS: coldplate_proto::aquaero::Status = coldplate_proto::aquaero::Status {
     structure: coldplate_proto::aquaero::STRUCTURE_VERSION,
     firmware: 2009,
@@ -490,6 +491,57 @@ fn aquaero_readings(drift: f32, noise: &mut Noise) -> Readings {
     readings.fans[3] = fan(wobble(1947.0, 30.0), 3000, 1184, 0.0, 0.0);
     readings.fans[6] = fan(wobble(1105.0, 20.0), 6800, 817, seventh, seventh * 0.817);
     readings
+}
+
+fn aquaero_settings() -> coldplate_ipc::aquaero::Snapshot {
+    use coldplate_ipc::aquaero::{Control, Mode, Output, Snapshot};
+    use coldplate_proto::aquaero::{FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST};
+
+    let pair = Output {
+        mode: Mode::Pwm,
+        flags: FLAG_START_BOOST,
+        min_rpm: 400,
+        max_rpm: 2800,
+        min_power: 0,
+        max_power: 10000,
+        boost_power: 10000,
+        boost_seconds: 2,
+        fuse_ma: 1000,
+        control: Control::Preset {
+            number: 3,
+            hundredths: 3000,
+        },
+    };
+    Snapshot {
+        status: AQUAERO_STATUS.into(),
+        outputs: [
+            Output {
+                mode: Mode::Power,
+                flags: FLAG_HOLD_MINIMUM_POWER | FLAG_START_BOOST,
+                min_power: 2000,
+                control: Control::Curve {
+                    number: 2,
+                    source: 0,
+                    start: Some(1850),
+                },
+                ..pair
+            },
+            Output {
+                mode: Mode::Speed,
+                flags: 0,
+                min_rpm: 600,
+                max_rpm: 1850,
+                control: Control::Pid {
+                    number: 1,
+                    source: 0x10,
+                    target: Some(4500),
+                },
+                ..pair
+            },
+            pair,
+            pair,
+        ],
+    }
 }
 
 fn aquaero_layout() -> Vec<Slot> {
@@ -845,7 +897,7 @@ fn other_devices(aquaero: &State, quadros: u8, monitor: coldplate_ipc::Monitor) 
         linux(LINUX_DEVICES[0]),
         seen(
             coldplate_proto::aquaero::USB_PRODUCT_ID,
-            "00000-00003",
+            AQUAERO_SERIAL,
             aquaero.text(),
         ),
     ];
@@ -1277,6 +1329,23 @@ impl Device {
     }
 
     pub fn handle(&mut self, request: Request) -> Vec<Event> {
+        if let Request::ReadAquaeroSettings { serial, query } = request {
+            let result = if serial == AQUAERO_SERIAL && self.aquaero_state() == State::Reading {
+                Ok(aquaero_settings())
+            } else {
+                Err(tr(
+                    "Coldplate has no current status report from this aquaero.",
+                ))
+            };
+            return vec![
+                Event::Done,
+                Event::AquaeroSettings {
+                    serial,
+                    query,
+                    result,
+                },
+            ];
+        }
         if let Request::ReadD5NextSettings { ref serial, query }
         | Request::SetD5NextLighting {
             ref serial, query, ..
