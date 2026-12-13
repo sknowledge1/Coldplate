@@ -234,6 +234,73 @@ component Confirmation inherits VerticalLayout {
     }
 }
 
+component CounterValue inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: 3px;
+    Label { text: root.label; color: Theme.text-dim; }
+    Label { text: root.value; font-weight: 600; font-size: 15px; }
+}
+
+component VolumeCounter inherits Panel {
+    title: @tr("Volume Counter");
+    property <bool> ready: App.flow-volume.litres != "" && !(App.flow-volume.reviewing && App.flow-volume.refreshing);
+    if !App.can-check-volume: Label {
+        text: @tr("Update the Coldplate service to see the volume counter.");
+    }
+    if App.can-check-volume && !root.ready: HorizontalLayout {
+        spacing: 8px;
+        Label {
+            horizontal-stretch: 1;
+            text: App.flow-volume.resetting ? @tr("Resetting the counter and checking the next readings…") :
+                App.flow-volume.problem != "" ? App.flow-volume.problem : @tr("Reading the volume counter…");
+        }
+        if App.flow-volume.problem != "": Button {
+            text: @tr("Read Again");
+            enabled: !App.flow-setup.saving;
+            clicked => { App.read-volume(); }
+        }
+    }
+    if root.ready: HorizontalLayout {
+        spacing: 16px;
+        CounterValue { label: @tr("Volume (l)"); value: App.flow-volume.litres; }
+        CounterValue { label: @tr("Impulses"); value: App.flow-volume.impulses; }
+        CounterValue { label: @tr("Since last reset"); value: App.flow-volume.elapsed; }
+        if !App.flow-volume.reviewing: VerticalLayout {
+            alignment: center;
+            Button {
+                text: @tr("Reset Counter…");
+                enabled: !App.flow-volume.empty && !App.flow-setup.saving && App.flow-setup.changes == "";
+                clicked => { App.review-volume(true); }
+            }
+        }
+    }
+    if App.flow-volume.confirmed && !App.flow-volume.reviewing: Label {
+        text: @tr("Reset confirmed. The meter has started counting again.");
+    }
+    if root.ready && App.flow-volume.reviewing: VerticalLayout {
+        spacing: 8px;
+        Label { text: App.flow-volume.device; font-weight: 600; }
+        Label {
+            color: Theme.warning;
+            text: @tr("Reset the volume, impulses and elapsed time on this meter? This cannot be undone. Backups do not include the counter.");
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            Button {
+                text: @tr("Cancel");
+                init => { self.show-focus(); }
+                clicked => { App.review-volume(false); }
+            }
+            Button {
+                text: @tr("Reset Counter");
+                clicked => { App.reset-volume(App.flow-volume.session); }
+            }
+        }
+    }
+}
+
 export component HighFlowSetup inherits VerticalLayout {
     property <FlowSetup> setup: App.flow-setup;
     property <string> approved;
@@ -245,13 +312,14 @@ export component HighFlowSetup inherits VerticalLayout {
     property <bool> alarms: App.other-view == DeviceView.alarms;
     property <bool> names: App.other-view == DeviceView.names;
     property <int> name-group;
-    property <bool> editable: !root.reviewing && (!root.names || App.can-name-flow) && (!root.lighting || App.can-edit-flow-rgbpx) && (!root.display || App.can-edit-flow-display) && (!root.alarms || (App.can-edit-flow-alarms && root.setup.signal-known));
+    property <bool> editable: !root.reviewing && !App.flow-volume.reviewing && !App.flow-volume.resetting && (!root.names || App.can-name-flow) && (!root.lighting || App.can-edit-flow-rgbpx) && (!root.display || App.can-edit-flow-display) && (!root.alarms || (App.can-edit-flow-alarms && root.setup.signal-known));
     changed names => { root.approved = ""; }
     changed lighting => { root.approved = ""; }
     changed display => { root.approved = ""; }
     changed alarms => { root.approved = ""; }
     spacing: Theme.panel-gap;
 
+    if App.other-view == DeviceView.sensors: VolumeCounter { }
     Panel {
         title: root.names ? @tr("Meter Names") : root.lighting ? @tr("Meter Lighting") : root.display ? @tr("Meter Display") : root.alarms ? @tr("Alarm Limits") : @tr("Sensor Calibration");
         if root.setup.device != "": Label { text: root.setup.device; font-weight: 600; }
@@ -285,7 +353,7 @@ export component HighFlowSetup inherits VerticalLayout {
             }
             if App.can-calibrate-flow && !root.dirty && !root.setup.saving: Button {
                 text: @tr("Read Again");
-                enabled: !root.setup.reading;
+                enabled: !root.setup.reading && !App.flow-volume.reviewing && !App.flow-volume.resetting;
                 clicked => { App.read-flow(); }
             }
         }

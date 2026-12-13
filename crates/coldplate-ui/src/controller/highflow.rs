@@ -3,6 +3,7 @@ mod backup;
 mod display;
 mod lighting;
 mod names;
+mod volume;
 
 use std::collections::HashMap;
 
@@ -47,6 +48,7 @@ enum Expected {
 
 #[derive(Default)]
 pub(super) struct State {
+    volume: volume::Counter,
     serial: Option<String>,
     section: Option<Section>,
     query: u32,
@@ -177,6 +179,7 @@ impl Controller {
     }
 
     pub(super) fn clear_flow(&mut self) {
+        self.clear_volume();
         if self.highflow.serial.take().is_some() {
             self.highflow.draft = None;
             self.highflow.backup = None;
@@ -189,6 +192,7 @@ impl Controller {
 
     pub(super) fn disconnect_flow(&mut self) {
         self.clear_flow();
+        self.disconnect_volume();
         if !self.highflow.pending.is_empty() {
             self.highflow.pending.clear();
             self.problem(&tr("The save is unconfirmed. Read the high flow NEXT again before making another change."));

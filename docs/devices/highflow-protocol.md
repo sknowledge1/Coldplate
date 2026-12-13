@@ -335,9 +335,9 @@ checksum over bytes 1 to 8.
 | `0x02` | `02 00 00 00 02 00 00 00 00 34 C6` | save (see Saving) |
 | `0x64` | `02 00 00 00 64 00 00 00 00 3C CE` | reset the volume counter |
 
-**reported**, *recorded*. After `0x64` the next status report, 0.26 s
-later, read 0 l, 10 impulses and 1 s since the reset. It cannot be undone,
-so Coldplate sends it only with `--yes`.
+**reported**, *recorded*. The next report, 0.26 s after `0x64`, showed
+0 l, 10 impulses and 1 s. This irreversible command needs confirmation
+in Sensors or `reset-volume --yes`.
 
 ## Display picture: report `0x0C`
 

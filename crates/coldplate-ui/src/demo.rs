@@ -1072,6 +1072,26 @@ impl Device {
     }
 
     pub fn handle(&mut self, request: Request) -> Vec<Event> {
+        if let Request::HighFlowVolume {
+            serial,
+            query,
+            reset,
+        } = request
+        {
+            let result = if serial == LINUX_DEVICES[2].1 {
+                self.highflow.volume(query, reset)
+            } else {
+                Err(tr("No high flow NEXT is available."))
+            };
+            return vec![
+                Event::Done,
+                Event::HighFlowVolume {
+                    serial,
+                    query,
+                    result,
+                },
+            ];
+        }
         if let Request::HighFlowSettings {
             serial,
             query,

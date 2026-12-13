@@ -95,6 +95,7 @@ enum Awaiting {
     Quadro(u32),
     QuadroNames(u32),
     HighFlow(u32),
+    Volume(u32),
     Import,
     Settings,
     Name,
@@ -700,6 +701,11 @@ impl Controller {
             .edit_channel(index, name));
         connect!(c, app, on_read_setup, |this| this.read_quadro());
         connect!(c, app, on_read_flow, |this| this.read_flow());
+        connect!(c, app, on_read_volume, |this| this.read_volume());
+        connect!(c, app, on_review_volume, |this, review| this
+            .review_volume(review));
+        connect!(c, app, on_reset_volume, |this, read| this
+            .reset_volume(read));
         connect!(c, app, on_preview_flow_page, |this, view| this
             .preview_flow_page(view));
         connect!(c, app, on_close_flow_backup, |this| this
@@ -902,6 +908,7 @@ impl Controller {
             window.global::<App>().set_can_edit_flow_alarms(false);
             window.global::<App>().set_can_edit_flow_rgbpx(false);
             window.global::<App>().set_can_name_flow(false);
+            window.global::<App>().set_can_check_volume(false);
         }
         if let Some(message) = self.quadro.disconnected() {
             self.problem(&message);
@@ -979,6 +986,13 @@ impl Controller {
                 query,
                 result,
             } => self.flow_answer(&serial, query, result),
+            Event::HighFlowVolume {
+                serial,
+                query,
+                result,
+            } => {
+                self.volume_answer(&serial, query, result);
+            }
             Event::QuadroNames {
                 serial,
                 query,
@@ -1087,6 +1101,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_name_flow(protocol >= coldplate_ipc::HIGH_FLOW_NAMES_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_check_volume(protocol >= coldplate_ipc::HIGH_FLOW_VOLUME_SINCE);
                     window
                         .global::<Play>()
                         .set_service_version(version.as_str().into());
@@ -1338,12 +1355,22 @@ impl Controller {
         if let Some(message) = &failure
             && !matches!(
                 awaiting,
-                Some(Awaiting::Quadro(_) | Awaiting::QuadroNames(_) | Awaiting::HighFlow(_))
+                Some(
+                    Awaiting::Quadro(_)
+                        | Awaiting::QuadroNames(_)
+                        | Awaiting::HighFlow(_)
+                        | Awaiting::Volume(_)
+                )
             )
         {
             self.problem(message);
         }
         match awaiting {
+            Some(Awaiting::Volume(query)) => {
+                if let Some(message) = failure {
+                    self.volume_failure(query, message);
+                }
+            }
             Some(Awaiting::HighFlow(query)) => {
                 if let Some(message) = failure {
                     self.flow_failure(query, message);

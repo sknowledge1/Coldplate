@@ -7,12 +7,12 @@ use std::error::Error;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 
 use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::highflow::{HighFlow, SAVE_DELAY};
 use coldplate_i18n::{tr, trf};
+use coldplate_ipc::highflow::Volume;
 use coldplate_proto::highflow::{
     Alarms, Difference, NameSlot, Names, Setting, Settings, Status, alarms_firing_at_once,
 };
@@ -27,7 +27,6 @@ use crate::{
 const UNTESTED: &str = "Note: Coldplate's high flow NEXT support is not yet tested on real \
                         hardware; it follows aqdctl, which checked these writes only against \
                         recordings of the Windows software.\n";
-const RESET_CHECK_TIME: Duration = Duration::from_secs(4);
 
 #[derive(Subcommand)]
 pub enum Command {
@@ -629,15 +628,16 @@ fn restore(
 }
 
 fn reset_volume(serial: Option<&str>, yes: bool) -> CommandResult {
-    let mut device = open(
-        serial,
+    let found = HighFlow::selected(serial)?;
+    let mut device = open_found(
+        &found,
         if yes {
             Access::ReadWrite
         } else {
             Access::ReadOnly
         },
     )?;
-    let before = device.read_status(STATUS_TIMEOUT)?;
+    let before = device.verified_status(&found, STATUS_TIMEOUT)?;
     print(&format!(
         "Volume counter: {}.\nA reset sets all three to 0. It cannot be undone.\n",
         counters(&before)
@@ -647,15 +647,10 @@ fn reset_volume(serial: Option<&str>, yes: bool) -> CommandResult {
     }
     print(UNTESTED)?;
     before_write_notice(device.path(), DriverPwm::Apart)?;
-    device.reset_volume()?;
-    let until = Instant::now() + RESET_CHECK_TIME;
-    while Instant::now() < until {
-        let after = device.read_status(STATUS_TIMEOUT).map_err(|error| {
-            format!("the reset was sent, but the status could not be read after it: {error}")
-        })?;
-        if after.volume_litres == 0 && after.since_reset_seconds < 10 {
-            return print(&format!("Reset. Volume counter: {}.\n", counters(&after)));
-        }
+    let live = device.verified_status(&found, STATUS_TIMEOUT)?;
+    if !Volume::from(&live).follows(Volume::from(&before)) || HighFlow::selected(serial)? != found {
+        return Err("the high flow NEXT or its volume counter changed. Nothing was written".into());
     }
-    Err("the reset was sent, but no status report since shows the counter at 0".into())
+    let after = device.reset_and_check_volume(&found, &live)?;
+    print(&format!("Reset. Volume counter: {}.\n", counters(&after)))
 }

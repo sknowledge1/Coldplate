@@ -2,6 +2,7 @@ mod alarms;
 pub mod backup;
 pub mod lighting;
 pub mod names;
+mod volume;
 
 use std::collections::HashSet;
 
@@ -12,6 +13,7 @@ use crate::i18n::tr;
 use crate::{SettingChange, hex};
 
 pub use alarms::{AlarmReview, AlarmSample, alarm_name, alarm_review, check_alarms, samples};
+pub use volume::{ResetVolume, Volume};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]

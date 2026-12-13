@@ -45,6 +45,11 @@ pub use play::{
 )]
 pub enum Request {
     Subscribe,
+    HighFlowVolume {
+        serial: String,
+        query: u32,
+        reset: Option<highflow::ResetVolume>,
+    },
     HighFlowSettings {
         serial: String,
         query: u32,
@@ -295,7 +300,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 19;
+pub const PROTOCOL: u32 = 20;
+pub const HIGH_FLOW_VOLUME_SINCE: u32 = 20;
 pub const HIGH_FLOW_NAMES_SINCE: u32 = 19;
 pub const HIGH_FLOW_RGBPX_SINCE: u32 = 18;
 pub const OCTO_SOUND_SINCE: u32 = 17;
@@ -415,6 +421,11 @@ pub enum Event {
     },
     Devices {
         devices: Vec<SeenDevice>,
+    },
+    HighFlowVolume {
+        serial: String,
+        query: u32,
+        result: Result<highflow::Volume, String>,
     },
     HighFlowSettings {
         serial: String,

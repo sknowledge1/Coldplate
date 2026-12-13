@@ -1444,6 +1444,7 @@ impl Controller {
             .row_data(app.get_other_selected() as usize);
         self.follow_quadro(&app, selected.as_ref());
         self.follow_flow(&app, selected.as_ref());
+        self.follow_volume(&app, selected.as_ref());
         self.show_quadro_feed(&app);
         let mut rows = Vec::new();
         let mut fans = BTreeMap::<usize, crate::FanReadings>::new();

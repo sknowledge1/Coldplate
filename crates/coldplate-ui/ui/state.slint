@@ -456,6 +456,20 @@ export struct FlowBackupPage {
     available: bool,
 }
 
+export struct FlowVolume {
+    session: int,
+    device: string,
+    litres: string,
+    impulses: string,
+    elapsed: string,
+    problem: string,
+    refreshing: bool,
+    empty: bool,
+    reviewing: bool,
+    resetting: bool,
+    confirmed: bool,
+}
+
 export struct FlowSetup {
     backup-ready: bool,
     backup-name: string,
@@ -506,6 +520,11 @@ export global App {
     in property <bool> can-edit-flow-alarms;
     in property <bool> can-edit-flow-rgbpx;
     in property <bool> can-name-flow;
+    in property <bool> can-check-volume;
+    in property <FlowVolume> flow-volume;
+    callback read-volume();
+    callback review-volume(bool);
+    callback reset-volume(int);
     in property <FlowSetup> flow-setup;
     callback read-flow();
     callback preview-flow-page(view: DeviceView);
