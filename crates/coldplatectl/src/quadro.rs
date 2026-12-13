@@ -80,6 +80,17 @@ pub enum Command {
         apply: bool,
     },
     #[command(
+        about = "Preview copying a single-colour RGBpx controller to an empty slot through the service"
+    )]
+    DuplicateSingleColour {
+        #[arg(value_parser = led_slot, help = "Single-colour controller number (1 to 8)")]
+        source: LedController,
+        #[arg(value_parser = led_slot, help = "Empty controller number (1 to 8)")]
+        destination: LedController,
+        #[arg(long, help = "Write and save the copy after a fresh review")]
+        apply: bool,
+    },
+    #[command(
         about = "Change settings, for example: fan4.mode=power-preset fan4.power=25 Change aquabus.address to 28 or 29 separately, after checking the bus and dependent outputs"
     )]
     Set {
@@ -194,8 +205,13 @@ pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
                 }
                 _ => return Err("on requires --first, --count and --colour '#RRGGBB'".into()),
             };
-            single_colour(serial, SlotChange { led: slot, single }, apply)
+            single_colour(serial, slot, ColourEdit::Set(single), apply)
         }
+        Command::DuplicateSingleColour {
+            source,
+            destination,
+            apply,
+        } => single_colour(serial, destination, ColourEdit::Duplicate(source), apply),
         Command::Set {
             changes,
             no_save,
@@ -922,7 +938,17 @@ fn selected_target(
         .ok_or_else(|| "wait for live readings from this QUADRO".into())
 }
 
-fn single_colour(serial: Option<&str>, change: SlotChange, apply: bool) -> CommandResult {
+enum ColourEdit {
+    Set(Option<SingleColour>),
+    Duplicate(LedController),
+}
+
+fn single_colour(
+    serial: Option<&str>,
+    led: LedController,
+    edit: ColourEdit,
+    apply: bool,
+) -> CommandResult {
     let mut service = writer(true, coldplate_ipc::QUADRO_SINGLE_COLOUR_SINCE)?.ok_or(
         "start or update the Coldplate service and enable QUADRO monitoring to change RGBpx slots",
     )?;
@@ -939,6 +965,10 @@ fn single_colour(serial: Option<&str>, change: SlotChange, apply: bool) -> Comma
         query: 1,
     };
     let before = Settings::from_report(&report(&mut service, &read, Some(&target))?)?;
+    let change = match edit {
+        ColourEdit::Set(single) => SlotChange { led, single },
+        ColourEdit::Duplicate(source) => SlotChange::duplicate(&before, source, led)?,
+    };
     let after = change.apply(&before)?;
     let (active, transition) = if change.single.is_some() {
         (&after, "unused -> single-colour")
@@ -968,10 +998,23 @@ fn single_colour(serial: Option<&str>, change: SlotChange, apply: bool) -> Comma
         ),
         f64::from(brightness) * 100.0 / 255.0
     );
+    if let ColourEdit::Duplicate(source) = edit {
+        let colour = record.colours[0];
+        writeln!(
+            text,
+            "Copy rgbpx.led{} to rgbpx.led{} with the same range and HSV ({}, {}, {}).",
+            source.number(),
+            led.number(),
+            colour.hue,
+            colour.saturation,
+            colour.value
+        )?;
+    }
     text.push_str(&overlap_notes(quadro::overlaps(active, [change.led])));
-    text.push_str(
-        "Off clears the slot. Use Restore Previous on the RGBpx page to undo the last change.\n",
-    );
+    if matches!(edit, ColourEdit::Set(_)) {
+        text.push_str("Off clears the slot. ");
+    }
+    text.push_str("Use Restore Previous on the RGBpx page to undo the last change.\n");
     if !apply {
         text.push_str("Preview only. Add --apply to write and save this change.\n");
         return print(&text);

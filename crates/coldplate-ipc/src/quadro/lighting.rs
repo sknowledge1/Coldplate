@@ -11,6 +11,29 @@ pub struct SlotChange {
 }
 
 impl SlotChange {
+    pub fn duplicate(
+        settings: &Settings,
+        source: LedController,
+        destination: LedController,
+    ) -> Result<Self, String> {
+        let single = SingleColour::from_record(&settings.led(source)).ok_or_else(|| {
+            trf(
+                "LED controller {0} does not hold a single colour that Coldplate can duplicate.",
+                &[&source.number()],
+            )
+        })?;
+        if settings.led(destination) != SingleColour::empty_slot() {
+            return Err(trf(
+                "LED controller {0} is not an empty slot. Choose a slot without stored settings.",
+                &[&destination.number()],
+            ));
+        }
+        Ok(Self {
+            led: destination,
+            single: Some(single),
+        })
+    }
+
     pub fn changes(self) -> Vec<SettingChange> {
         let field = |key: &str, value: i32| SettingChange {
             name: format!("rgbpx.led{}.{key}", self.led.number()),

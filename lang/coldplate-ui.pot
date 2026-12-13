@@ -4069,6 +4069,7 @@ msgid "Duplicate the Controller"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Duplicate to Controller {0}"
 msgstr ""
 
@@ -6393,12 +6394,20 @@ msgstr ""
 msgid "LED controller {0}"
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/lighting.rs
+msgid "LED controller {0} does not hold a single colour that Coldplate can duplicate."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow/lighting.rs
 msgid "LED controller {0} extends past LED {1}. Reduce the number of LEDs or move the first LED."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/lighting.rs
 msgid "LED controller {0} has an unsupported effect, source or setting. Coldplate will leave it unchanged."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/lighting.rs
+msgid "LED controller {0} is not an empty slot. Choose a slot without stored settings."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/lighting.rs
@@ -7588,6 +7597,10 @@ msgstr ""
 msgid "No device is connected."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "No empty slot is available for a copy."
+msgstr ""
+
 #: crates/coldplate-ipc/src/aquaero.rs
 msgid "No fan assigned"
 msgstr ""
@@ -8371,7 +8384,7 @@ msgid "Other programs find the file at {0}."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
-msgid "Other settings in this slot prevent removal."
+msgid "Other settings in this slot prevent duplication and removal."
 msgstr ""
 
 #. the head of the block that takes the result of a graph; keep it short
@@ -10318,7 +10331,7 @@ msgid "Save or discard the change to LED controller {0} first."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
-msgid "Save or discard the current edits before adding or removing a single colour."
+msgid "Save or discard your edits before adding, duplicating or removing a single colour."
 msgstr ""
 
 #: crates/coldplate-ui/ui/log-pages.slint
@@ -14801,7 +14814,7 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
-msgid "Update the Coldplate service to add or remove a single colour."
+msgid "Update the Coldplate service to add, duplicate or remove a single colour."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint

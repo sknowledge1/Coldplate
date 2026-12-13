@@ -79,6 +79,14 @@ fn can_place(app: &App, edit: &Edit, led: LedController) -> bool {
         && check_led(&edit.after, led).is_ok()
 }
 
+fn free_slot(settings: &Settings) -> Option<LedController> {
+    LedController::all().find(|&led| settings.led(led) == SingleColour::empty_slot())
+}
+
+fn duplicate_key(session: i32, from: LedController, to: LedController) -> String {
+    format!("duplicate-{session}-{}-{}", from.number(), to.number())
+}
+
 fn new_colour(settings: &Settings) -> SingleColour {
     let first_led = (0..90)
         .find(|&n| {
@@ -115,13 +123,13 @@ fn editor(app: &App, edit: &Edit, led: LedController, record: &LedRecord) -> Vec
     let slot_action = |key, label: String| {
         if !app.get_can_change_quadro_slot() {
             note_row(&tr(
-                "Update the Coldplate service to add or remove a single colour.",
+                "Update the Coldplate service to add, duplicate or remove a single colour.",
             ))
         } else if clean {
             button_row(key, &label)
         } else {
             note_row(&tr(
-                "Save or discard the current edits before adding or removing a single colour.",
+                "Save or discard your edits before adding, duplicating or removing a single colour.",
             ))
         }
     };
@@ -222,10 +230,19 @@ fn editor(app: &App, edit: &Edit, led: LedController, record: &LedRecord) -> Vec
     }
     if effect == Lighting::Single && pending.is_none() {
         if SingleColour::from_record(record).is_some() {
+            if clean && app.get_can_change_quadro_slot() {
+                rows.push(match free_slot(settings) {
+                    Some(target) => button_row(
+                        &duplicate_key(app.get_setup_session(), led, target),
+                        &trf("Duplicate to Controller {0}", &[&target.number()]),
+                    ),
+                    None => note_row(&tr("No empty slot is available for a copy.")),
+                });
+            }
             rows.push(slot_action("remove", tr("Remove Single Colour")));
         } else {
             rows.push(note_row(&tr(
-                "Other settings in this slot prevent removal.",
+                "Other settings in this slot prevent duplication and removal.",
             )));
         }
     }
@@ -401,22 +418,39 @@ impl Controller {
             self.show_lighting(&app);
             return;
         }
-        if !app.get_can_light_quadro() || app.get_light_index() != index {
+        if !app.get_can_edit_setup()
+            || !app.get_can_light_quadro()
+            || app.get_light_index() != index
+        {
             return;
         }
         let Some(edit) = &mut self.quadro.edit else {
             return;
         };
-        if matches!(field, "add" | "remove") {
+        if matches!(field, "add" | "remove") || field.starts_with("duplicate-") {
             if !app.get_can_change_quadro_slot() || edit.before != edit.after {
                 return;
             }
-            let slot = SlotChange {
-                led,
-                single: (field == "add").then(|| new_colour(&edit.before)),
+            let slot = if field.starts_with("duplicate-") {
+                let Some(target) = free_slot(&edit.before) else {
+                    return;
+                };
+                if field != duplicate_key(self.quadro.query as i32, led, target) {
+                    return;
+                }
+                let Ok(copy) = SlotChange::duplicate(&edit.before, led, target) else {
+                    return;
+                };
+                copy
+            } else {
+                SlotChange {
+                    led,
+                    single: (field == "add").then(|| new_colour(&edit.before)),
+                }
             };
             if let Ok(after) = slot.apply(&edit.before) {
                 edit.after = after;
+                app.set_light_index(slot.led.index() as i32);
                 self.show_setup(&app);
             }
             return;

@@ -516,7 +516,8 @@ impl Controller {
             app.set_setup_review(lighting::slot_summary(edit, led).join("\n").into());
             if !app.get_can_change_quadro_slot() {
                 app.set_setup_error(
-                    tr("Update the Coldplate service to add or remove a single colour.").into(),
+                    tr("Update the Coldplate service to add, duplicate or remove a single colour.")
+                        .into(),
                 );
             } else if SlotChange::between(&edit.before, &edit.after).is_none() {
                 app.set_setup_error(
