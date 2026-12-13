@@ -179,6 +179,12 @@ pub enum SettingsError {
     SpeedRegulated {
         index: usize,
     },
+    UnknownAssignment,
+    PresetAssignment,
+    PresetMode,
+    PresetLimits,
+    PresetValue,
+    PresetUnchanged,
     ShortStatus {
         found: usize,
     },
@@ -266,6 +272,22 @@ impl fmt::Display for SettingsError {
                 "output{0} regulates speed (mode byte 0x01), and Coldplate knows no mode byte for PWM with speed regulation. Choose power control for it on the aquaero first",
                 &[&(index + 1)],
             ),
+            Self::UnknownAssignment => {
+                tr("Coldplate cannot identify all 12 aquaero fan controller assignments.")
+            }
+            Self::PresetAssignment => tr(
+                "The selected fan must be the only output assigned to this preset, including aquabus slots.",
+            ),
+            Self::PresetMode => tr(
+                "The selected output must use power or PWM control. On an aquaero 5 only output 4 supports PWM.",
+            ),
+            Self::PresetLimits => {
+                tr("The fan’s minimum power must be below its maximum, which can be at most 100 %.")
+            }
+            Self::PresetValue => {
+                tr("Both the current and new preset values must be between 0.01 % and 100 %.")
+            }
+            Self::PresetUnchanged => tr("This aquaero preset already has that value."),
             // i18n: error reason
             Self::ShortStatus { found } => trn(
                 "the aquaero sent a status report of {n} byte, shorter than the 871 Coldplate reads",
@@ -539,6 +561,59 @@ impl Settings {
             .mode_byte(index)
             .ok_or(SettingsError::NoSuchOutput { index })?;
         OutputMode::from_byte(found).ok_or(SettingsError::UnknownMode { index, found })
+    }
+
+    pub fn with_fan_preset(
+        &self,
+        model: Model,
+        output: usize,
+        preset: u16,
+        hundredths: u16,
+    ) -> Result<Self, SettingsError> {
+        let controls = self.controls().ok_or(SettingsError::Structure {
+            found: self.word(SETTINGS_STRUCTURE_OFFSET),
+        })?;
+        let fan = controls
+            .outputs
+            .get(output)
+            .ok_or(SettingsError::PresetAssignment)?;
+        let before = match fan.controller {
+            Controller::Preset { number, hundredths } if number == preset => hundredths,
+            _ => return Err(SettingsError::PresetAssignment),
+        };
+        let assignments = controls.outputs.iter().map(|fan| fan.controller);
+        for (index, controller) in assignments.chain(controls.aquabus).enumerate() {
+            if matches!(controller, Controller::Unknown(_)) {
+                return Err(SettingsError::UnknownAssignment);
+            }
+            if index != output
+                && matches!(controller, Controller::Preset { number, .. } if number == preset)
+            {
+                return Err(SettingsError::PresetAssignment);
+            }
+        }
+        for index in 0..OUTPUT_COUNT {
+            if self.mode(index)? == OutputMode::Pwm && !model.can_pwm(index) {
+                return Err(SettingsError::PresetMode);
+            }
+        }
+        if self.regulates_speed(output)? {
+            return Err(SettingsError::PresetMode);
+        }
+        if fan.min_power >= fan.max_power || fan.max_power > 10_000 {
+            return Err(SettingsError::PresetLimits);
+        }
+        if !(1..=10_000).contains(&before) || !(1..=10_000).contains(&hundredths) {
+            return Err(SettingsError::PresetValue);
+        }
+        if before == hundredths {
+            return Err(SettingsError::PresetUnchanged);
+        }
+
+        let offset = PRESET_START + 2 * usize::from(preset - 1);
+        let mut after = self.clone();
+        after.report[offset..offset + 2].copy_from_slice(&hundredths.to_be_bytes());
+        Ok(after)
     }
 
     pub fn with_modes(
@@ -884,6 +959,105 @@ mod tests {
             .filter(|(_, (a, b))| a != b)
             .map(|(offset, (_, &b))| (offset, b))
             .collect()
+    }
+
+    fn fan_preset_report() -> Vec<u8> {
+        let mut bytes = report();
+        bytes[1..3].copy_from_slice(&1200u16.to_be_bytes());
+        for index in 0..12 {
+            let block = 0x20C + 20 * index;
+            bytes[block + 4..block + 8].copy_from_slice(&[0, 0, 0x27, 0x10]);
+            bytes[block + 16..block + 18].copy_from_slice(&[0xFF, 0xFF]);
+        }
+        bytes[0x22F] = MODE_POWER;
+        bytes[0x230..0x232].copy_from_slice(&[0, 0x7B]);
+        bytes[0x24C..0x24E].copy_from_slice(&2000u16.to_be_bytes());
+        bytes[0x257] = MODE_PWM;
+        bytes[0x258..0x25A].copy_from_slice(&[0, 0x5C]);
+        bytes[0x26C..0x26E].copy_from_slice(&[0, 0x59]);
+        bytes[0x55C..0x55E].copy_from_slice(&[0x13, 0x88]);
+        bytes[0x59A..0x59C].copy_from_slice(&[0x13, 0x88]);
+        bytes
+    }
+
+    #[test]
+    fn a_fan_preset_and_its_undo_change_only_the_selected_word() {
+        for (model, second_mode, output, preset, offset, value) in [
+            (Model::Aquaero5, MODE_POWER, 3, 1, 0x55C, 1),
+            (Model::Aquaero5, MODE_POWER, 1, 32, 0x59A, 10_000),
+            (Model::Aquaero6, MODE_PWM, 1, 32, 0x59A, 6789),
+        ] {
+            let mut bytes = fan_preset_report();
+            bytes[0x22F] = second_mode;
+            let before = Settings::from_report(&bytes).unwrap();
+            let after = before
+                .with_fan_preset(model, output, preset, value)
+                .unwrap();
+            bytes[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
+            assert_eq!(after.as_report(), bytes.as_slice());
+            assert_eq!(
+                after.with_fan_preset(model, output, preset, 5000),
+                Ok(before)
+            );
+        }
+    }
+
+    #[test]
+    fn a_preset_write_needs_one_known_local_follower_and_a_reversible_value() {
+        let bytes = fan_preset_report();
+        let settings = Settings::from_report(&bytes).unwrap();
+        for (output, preset, value) in [
+            (4, 1, 6000),
+            (1, 1, 6000),
+            (3, 0, 6000),
+            (3, 33, 6000),
+            (3, 1, 0),
+            (3, 1, 10_001),
+            (3, 1, 5000),
+        ] {
+            assert!(
+                settings
+                    .with_fan_preset(Model::Aquaero5, output, preset, value)
+                    .is_err()
+            );
+        }
+        for (offset, word) in [
+            (0x001, 1013u16),
+            (0x21C, 0x5C),
+            (0x2F8, 0x5C),
+            (0x21C, 0x7C),
+            (0x2F8, 0x7C),
+            (0x258, 0xFFFF),
+            (0x24C, 10_000),
+            (0x24E, 1999),
+            (0x24E, 10_001),
+            (0x55C, 0),
+            (0x55C, 10_001),
+        ] {
+            let mut altered = bytes.clone();
+            altered[offset..offset + 2].copy_from_slice(&word.to_be_bytes());
+            let settings = Settings::from_report(&altered).unwrap();
+            assert!(
+                settings
+                    .with_fan_preset(Model::Aquaero5, 3, 1, 6000)
+                    .is_err()
+            );
+        }
+        for (offset, mode, output, preset) in [
+            (0x257, MODE_SPEED, 3, 1),
+            (0x243, 3, 3, 1),
+            (0x22F, MODE_PWM, 1, 32),
+            (0x22F, MODE_PWM, 3, 1),
+        ] {
+            let mut altered = bytes.clone();
+            altered[offset] = mode;
+            let settings = Settings::from_report(&altered).unwrap();
+            assert!(
+                settings
+                    .with_fan_preset(Model::Aquaero5, output, preset, 6000)
+                    .is_err()
+            );
+        }
     }
 
     #[test]

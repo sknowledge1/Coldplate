@@ -1184,7 +1184,7 @@ export component OtherDevicePage inherits Rectangle {
                 Label {
                     horizontal-stretch: 1;
                     text: root.old-service ? @tr("Update the Coldplate service to read the aquaero settings.")
-                        : App.aquaero-setup.writing ? @tr("Changing the fan mode and checking the settings…")
+                        : App.aquaero-setup.writing ? @tr("Changing the aquaero settings and checking the result…")
                         : App.aquaero-setup.reading ? @tr("Reading the aquaero settings…")
                         : App.aquaero-setup.problem != "" ? App.aquaero-setup.problem
                         : App.aquaero-setup.read-at == "" ? @tr("Coldplate has no current status report from this aquaero.")
@@ -1197,10 +1197,10 @@ export component OtherDevicePage inherits Rectangle {
                 }
             }
             if App.aquaero-setup.firmware-note != "": Label { text: App.aquaero-setup.firmware-note; }
-            if App.aquaero-setup.mode-result != "": Label {
-                text: App.aquaero-setup.mode-result;
+            if App.aquaero-setup.change-result != "": Label {
+                text: App.aquaero-setup.change-result;
             }
-            if root.controllers: StoredControllers { }
+            if root.controllers: StoredControllers { device: root.device; }
             if !root.controllers && App.aquaero-setup.outputs.length > 0: VerticalLayout {
                 spacing: 4px;
                 OutputRow {

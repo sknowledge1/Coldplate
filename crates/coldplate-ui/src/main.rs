@@ -88,7 +88,7 @@ struct Cli {
         long,
         value_name = "N",
         value_parser = clap::value_parser!(u8).range(1..),
-        help = "Select device N for --page other-device, overview, pump, fans, controllers, sensors, names, rgbpx, display, alarms or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT, 5 high flow NEXT and 6 farbwerk 360. Use --page rgbpx --other 4 for D5 NEXT lighting. The overview can show a QUADRO, D5 NEXT or LEAKSHIELD"
+        help = "Select device N for --page other-device, overview, pump, fans, controllers, presets, sensors, names, rgbpx, display, alarms or system. By default the demo shows 1 LEAKSHIELD, 2 aquaero, 3 QUADRO, 4 D5 NEXT, 5 high flow NEXT and 6 farbwerk 360. Use --page rgbpx --other 4 for D5 NEXT lighting. The overview can show a QUADRO, D5 NEXT or LEAKSHIELD"
     )]
     other: Option<u8>,
     #[arg(
@@ -283,6 +283,8 @@ enum StartPage {
     Fans,
     #[value(help = "Show the stored controllers on the aquaero selected by --other")]
     Controllers,
+    #[value(help = "Show stored presets on the aquaero selected by --other")]
+    Presets,
     Sensors,
     #[value(
         help = "Set RGBpx on a high flow NEXT, farbwerk 360 or QUADRO selected by --other, or on the OCTO"
@@ -710,6 +712,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 | StartPage::Display
                 | StartPage::Pump
                 | StartPage::Controllers
+                | StartPage::Presets
         )
     ) || (cli.other.is_some()
         && matches!(
@@ -989,6 +992,7 @@ fn main() -> Result<(), slint::PlatformError> {
             StartPage::Fans
             | StartPage::Pump
             | StartPage::Controllers
+            | StartPage::Presets
             | StartPage::Sensors
             | StartPage::Rgbpx
             | StartPage::System
@@ -1000,7 +1004,12 @@ fn main() -> Result<(), slint::PlatformError> {
             let place = cli.other.map_or(0, |other| usize::from(other) - 1);
             let view = match cli.page {
                 Some(StartPage::Pump) => DeviceView::Pump,
-                Some(StartPage::Controllers) => DeviceView::Controllers,
+                Some(StartPage::Controllers | StartPage::Presets) => {
+                    if matches!(cli.page, Some(StartPage::Presets)) {
+                        window.global::<App>().set_aquaero_group(3);
+                    }
+                    DeviceView::Controllers
+                }
                 Some(StartPage::Sensors) => DeviceView::Sensors,
                 Some(StartPage::System) => DeviceView::Details,
                 Some(StartPage::Names) => DeviceView::Names,
@@ -1050,7 +1059,8 @@ fn main() -> Result<(), slint::PlatformError> {
             | StartPage::Names
             | StartPage::Display
             | StartPage::Pump
-            | StartPage::Controllers,
+            | StartPage::Controllers
+            | StartPage::Presets,
         ) => {}
         None => {}
     }

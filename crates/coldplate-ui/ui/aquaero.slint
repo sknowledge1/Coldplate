@@ -1,5 +1,5 @@
 import { App, AquaeroCurve, AquaeroRow, OtherDevice, ChartData } from "state.slint";
-import { AreaChart, Button, KeyFocus, SelectableText, Toggle, Units } from "widgets.slint";
+import { AreaChart, Button, KeyFocus, SelectableText, TextField, Toggle, Units } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
 
@@ -14,15 +14,17 @@ component Row inherits HorizontalLayout {
     in property <string> name;
     in property <[string]> values;
     in property <bool> point;
+    in property <bool> preset;
     min-height: 24px;
     Label {
-        width: root.point ? 18% : 25%;
+        width: root.point || root.preset ? 18% : 25%;
         text: root.name;
         font-weight: root.heading ? 400 : 600;
         color: root.heading ? Theme.text-dim : Theme.text;
     }
-    for value in root.values: HorizontalLayout {
-        width: root.point ? 41% : root.values.length == 3 ? 25% : 37.5%;
+    for value[i] in root.values: HorizontalLayout {
+        width: root.preset ? (i == 0 ? 13% : i == 1 ? 25% : 44%)
+            : root.point ? 41% : root.values.length == 3 ? 25% : 37.5%;
         padding-left: 6px;
         Label {
             text: value;
@@ -160,8 +162,110 @@ component StoredCurve inherits VerticalLayout {
     }
 }
 
+component ChangeReview inherits VerticalLayout {
+    in property <OtherDevice> device;
+    property <bool> preset: App.aquaero-setup.review-preset != 0;
+    property <bool> confirmed;
+    spacing: 8px;
+    Label {
+        text: @tr("{0} · {1} · Firmware {2}", root.device.name, root.device.serial, root.device.firmware);
+        font-weight: 600;
+    }
+    Label {
+        text: App.aquaero-setup.review-title;
+        font-weight: 600;
+    }
+    if root.preset: Label {
+        text: @tr("Power limits · {}", App.aquaero-setup.outputs[App.aquaero-setup.review-output - 1].values[1]);
+    }
+    Label {
+        text: App.aquaero-feedback[App.aquaero-setup.review-output - 1];
+    }
+    Label {
+        text: App.demo ? (root.preset ? @tr("Only the simulated preset will change.") : @tr("Only the simulated fan mode will change.")) :
+            @tr("This change is untested on hardware. Coldplate backs up the settings and checks the result. It sends no save command. The device may keep the change after a restart.");
+    }
+    Label {
+        color: Theme.warning;
+        text: root.preset ? @tr("Even above 0 %, a fan can stall. Check the wiring and fan specifications. Never use this for a pump or a shared preset.")
+            : @tr("DC can stop a PWM fan or pump. Check the wiring and fan specifications. Avoid changes from other programs.");
+    }
+    HorizontalLayout {
+        alignment: start;
+        Toggle {
+            text: root.preset ? @tr("This preset controls only this fan and the new power is safe for it")
+                : @tr("I have checked that only a compatible fan is connected to this output");
+            on: root.confirmed;
+            toggled(on) => { root.confirmed = on; }
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        Button {
+            text: @tr("Cancel");
+            clicked => { App.review-aquaero(0); }
+        }
+        Button {
+            text: root.preset ? @tr("Apply Preset") : @tr("Apply Mode");
+            enabled: root.confirmed;
+            clicked => { App.apply-aquaero(root.confirmed); }
+        }
+    }
+}
+
+component PresetEditor inherits VerticalLayout {
+    in-out property <int> selected;
+    property <string> draft;
+    spacing: 8px;
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Label { text: @tr("Preset"); }
+        Picker {
+            width: 220px;
+            label: @tr("Preset");
+            choices: App.aquaero-setup.preset-choices;
+            choice: root.selected;
+            chosen(index) => {
+                root.selected = index;
+                root.draft = "";
+            }
+        }
+        if App.aquaero-setup.undo-preset > 0: Button {
+            text: @tr("Undo Preset {}…", App.aquaero-setup.undo-preset);
+            clicked => { App.review-aquaero-preset(0, ""); }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Label { text: @tr("New power"); }
+        TextField {
+            width: 85px;
+            label: @tr("New power (%)");
+            value: root.draft;
+            scope: root.selected;
+            live: true;
+            edited(value) => { root.draft = value; }
+        }
+        Label { text: "%"; }
+        Button {
+            text: @tr("Review Change…");
+            enabled: root.draft != "";
+            clicked => { App.review-aquaero-preset(App.aquaero-setup.preset-numbers[root.selected], root.draft); }
+        }
+    }
+    Label {
+        color: Theme.text-dim;
+        text: @tr("Enter 0.01 to 100 %. Change only a preset that controls one local fan. Leave pump outputs alone.");
+    }
+}
+
 export component StoredControllers inherits VerticalLayout {
-    property <int> group;
+    in property <OtherDevice> device;
+    property <int> group <=> App.aquaero-group;
+    property <bool> editing: root.group == 3 && App.can-edit-aquaero-preset;
     property <int> chosen: -1;
     property <int> current: root.chosen < 0 ? App.aquaero-setup.first-curve : root.chosen;
     property <bool> with-bus: App.aquaero-setup.aquabus.length == 8;
@@ -181,7 +285,10 @@ export component StoredControllers inherits VerticalLayout {
                 label: @tr("Show");
                 choices: [@tr("Curves"), @tr("PID controllers"), @tr("Two-point controllers"), @tr("Presets"), @tr("Software sensors"), @tr("aquabus fan slots")];
                 choice: root.group;
-                chosen(index) => { root.group = index; }
+                chosen(index) => {
+                    if App.aquaero-setup.review-preset != 0 { App.review-aquaero(0); }
+                    root.group = index;
+                }
             }
         }
         if root.group == 0: HorizontalLayout {
@@ -196,18 +303,30 @@ export component StoredControllers inherits VerticalLayout {
         if root.group == 0: StoredCurve {
             curve: App.aquaero-setup.curves[root.current];
         }
+        if root.group == 3 && !App.can-edit-aquaero-preset: Label {
+            color: Theme.text-dim;
+            text: @tr("Update the Coldplate service to change an aquaero preset.");
+        }
+        if root.editing && App.aquaero-setup.preset-choices.length > 0: VerticalLayout {
+            property <int> selected;
+            if App.aquaero-setup.review-preset == 0: PresetEditor { selected <=> parent.selected; }
+            if App.aquaero-setup.review-preset != 0: ChangeReview { device: root.device; }
+        }
         if root.group != 0 && root.rows.length > 0: VerticalLayout {
             spacing: 4px;
             Row {
                 heading: true;
+                preset: root.editing;
                 name: root.group == 4 ? @tr("Sensor") : root.group == 5 ? @tr("Fan Slot") : @tr("Controller");
                 values: root.group == 1 ? [@tr("Temperature Source"), @tr("Target"), root.outputs]
                     : root.group == 2 ? [@tr("Temperature Source"), root.outputs]
+                    : root.editing ? [@tr("Power"), root.outputs, @tr("Editing")]
                     : root.group == 3 ? [@tr("Output"), root.outputs]
                     : root.group == 5 ? [@tr("Controller"), @tr("Temperature Source"), @tr("Setting")]
                     : [@tr("State"), @tr("Fallback"), @tr("Timeout")];
             }
             for entry in root.rows: Row {
+                preset: root.editing;
                 name: entry.name;
                 values: entry.values;
             }
@@ -229,62 +348,10 @@ export component StoredControllers inherits VerticalLayout {
     }
 }
 
-component ModeReview inherits VerticalLayout {
-    in property <OtherDevice> device;
-    property <bool> confirmed;
-    spacing: 8px;
-    Label {
-        text: @tr("{0} · {1} · Firmware {2}", root.device.name, root.device.serial, root.device.firmware);
-        font-weight: 600;
-    }
-    HorizontalLayout {
-        spacing: 10px;
-        alignment: start;
-        Label {
-            text: App.aquaero-setup.review-title;
-            font-weight: 600;
-        }
-        for fan in App.other-fans: HorizontalLayout {
-            if fan.number == App.aquaero-setup.review-output: Label {
-                text: fan.speed;
-            }
-        }
-    }
-    Label {
-        text: App.demo ? @tr("Only the simulated fan mode will change.") :
-            @tr("This change is untested on hardware. Coldplate backs up the settings and checks the result. It sends no save command. The device may keep the change after a restart.");
-    }
-    Label {
-        color: Theme.warning;
-        text: @tr("DC can stop a PWM fan or pump. Check the wiring and fan specifications. Avoid changes from other programs.");
-    }
-    HorizontalLayout {
-        alignment: start;
-        Toggle {
-            text: @tr("I have checked that only a compatible fan is connected to this output");
-            on: root.confirmed;
-            toggled(on) => { root.confirmed = on; }
-        }
-    }
-    HorizontalLayout {
-        alignment: start;
-        spacing: 8px;
-        Button {
-            text: @tr("Cancel");
-            clicked => { App.review-aquaero(0); }
-        }
-        Button {
-            text: @tr("Apply Mode");
-            enabled: root.confirmed;
-            clicked => { App.apply-aquaero(root.confirmed); }
-        }
-    }
-}
-
 export component OutputMode inherits VerticalLayout {
     in property <OtherDevice> device;
     property <int> selected;
-    property <bool> reviewing: App.aquaero-setup.review-output != 0;
+    property <bool> reviewing: App.aquaero-setup.review-output != 0 && App.aquaero-setup.review-preset == 0;
     property <string> reason: App.aquaero-setup.mode-problems[root.selected];
     spacing: 8px;
     padding-top: 8px;
@@ -320,7 +387,7 @@ export component OutputMode inherits VerticalLayout {
             text: root.reason != "" ? root.reason : @tr("Change one local fan between DC and PWM. Leave pump outputs alone.");
         }
     }
-    if App.can-edit-aquaero && root.reviewing: ModeReview {
+    if App.can-edit-aquaero && root.reviewing: ChangeReview {
         device: root.device;
     }
 }

@@ -1,4 +1,5 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, hash_map::RandomState};
+use std::hash::BuildHasher;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -19,7 +20,7 @@ use crate::readings::Source;
 pub use crate::readings::{FanPart, Slot};
 use crate::reviews::{Requests, Review};
 
-mod modes;
+mod edits;
 
 const READ_WAIT: Duration = Duration::from_millis(200);
 const STALE: Duration = Duration::from_secs(10);
@@ -30,7 +31,7 @@ const LONGEST_RETRY: Duration = Duration::from_secs(300);
 pub struct Report {
     at: Instant,
     readings: Readings,
-    connection: Arc<()>,
+    connection: Arc<RandomState>,
 }
 
 impl Report {
@@ -247,7 +248,7 @@ fn listen(found: &hidraw::Found, stop: &AtomicBool, latest: &Latest, problem: &P
                     let connection = latest
                         .take()
                         .filter(|r| r.fresh() && r.readings.status == readings.status)
-                        .map_or_else(|| Arc::new(()), |r| r.connection);
+                        .map_or_else(|| Arc::new(RandomState::new()), |r| r.connection);
                     *latest = Some(Report {
                         at: Instant::now(),
                         readings,
@@ -319,7 +320,7 @@ impl Default for Shown {
 struct SettingsRead {
     shown: Snapshot,
     settings: Settings,
-    connection: Arc<()>,
+    connection: Arc<RandomState>,
     wrote: bool,
 }
 
@@ -368,7 +369,7 @@ fn changed() -> String {
 fn check_connection(
     found: &hidraw::Found,
     latest: &Latest,
-    connection: &Arc<()>,
+    connection: &Arc<RandomState>,
 ) -> Result<(), String> {
     if still_selected(found)
         && lock(latest)
@@ -537,13 +538,18 @@ impl Watch {
         stop: &Arc<AtomicBool>,
         connected: Arc<AtomicBool>,
     ) -> Result<(), String> {
-        let (serial, query, edit) = match request {
+        let (serial, query, reviewed) = match request {
             Request::ReadAquaeroSettings { serial, query } => (serial, *query, None),
             Request::SetAquaeroMode {
                 serial,
                 query,
                 edit,
-            } => (serial, *query, Some(*edit)),
+            } => (serial, *query, Some(edit.review)),
+            Request::SetAquaeroPreset {
+                serial,
+                query,
+                edit,
+            } => (serial, *query, Some(edit.review)),
             _ => return Err(changed()),
         };
         let status = shown.status(serial).ok_or_else(changed)?;
@@ -566,28 +572,28 @@ impl Watch {
         let found = followed.found.clone();
         let latest = Arc::clone(&followed.latest);
         let review = self.settings.reviews.remove(&(client, serial.clone()));
-        let write = if let Some(edit) = edit {
+        let write = if let Some(reviewed) = reviewed {
             if !connected.load(Ordering::Acquire) {
                 return Err(changed());
             }
             let (_, old) = review
                 .filter(|(query, old)| {
-                    *query == edit.review
+                    *query == reviewed
                         && old.found == found
                         && old.snapshot.shown.status == status.into()
                         && Arc::ptr_eq(&old.snapshot.connection, &connection)
                 })
                 .ok_or_else(changed)?;
-            old.snapshot.shown.check_mode(edit)?;
+            let change = edits::checked(request, &old.snapshot.shown)?;
             self.settings.reviews.clear();
             let active = Arc::new(());
             let writer = Arc::downgrade(&active);
             self.writer = Some((client, active));
-            Some((old.snapshot.settings, edit.change, writer))
+            Some((old.snapshot.settings, change, writer))
         } else {
             None
         };
-        let folder = modes::folder(folder, serial, status);
+        let folder = edits::folder(folder, serial, status);
         let stop = Arc::clone(stop);
         let wrote = write.is_some();
         self.settings
@@ -606,7 +612,7 @@ impl Watch {
                 check()?;
                 let (settings, writable) = if let Some((before, change, writer)) = write {
                     let stored =
-                        modes::change(&mut device, status, &before, change, &folder, || {
+                        edits::change(&mut device, status, &before, change, &folder, || {
                             check()?;
                             if writer.strong_count() == 0
                                 || stop.load(Ordering::Relaxed)
@@ -622,8 +628,9 @@ impl Watch {
                 };
                 let mut snapshot = Snapshot::read(status.into(), &settings)?;
                 snapshot.writable = writable;
+                snapshot.revision = Some(connection.hash_one(settings.as_report()));
                 if writable {
-                    snapshot.previous = modes::previous(&folder, &settings, status);
+                    edits::previous(&folder, &settings, status, &mut snapshot);
                 }
                 Ok(Review {
                     found,
@@ -651,7 +658,7 @@ impl Watch {
                     {
                         Ok(read.shown)
                     } else if read.wrote {
-                        Err(modes::uncertain())
+                        Err(edits::uncertain())
                     } else {
                         Err(changed())
                     }
@@ -663,7 +670,7 @@ impl Watch {
                 }
             },
             changed,
-            modes::uncertain,
+            edits::uncertain,
         );
         for (client, event) in &answers {
             if let Event::AquaeroSettings {

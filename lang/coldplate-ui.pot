@@ -759,6 +759,10 @@ msgstr ""
 msgid "All the colours of the rainbow run along the LEDs."
 msgstr ""
 
+#: crates/coldplatectl/src/aquaero/preset.rs
+msgid "All {0} settings bytes matched on read-back. No save sent."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app.slint
 msgid "Allow Access"
 msgstr ""
@@ -960,6 +964,10 @@ msgstr ""
 msgid "Apply Mode"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Apply Preset"
+msgstr ""
+
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -1108,6 +1116,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Automation Settings"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Available"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -1271,6 +1283,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Both temperatures"
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Both the current and new preset values must be between 0.01 % and 100 %."
 msgstr ""
 
 #. {0} is a folder
@@ -1717,7 +1733,7 @@ msgid "Changing a reading can trigger an alarm or change a fan or pump speed. Ch
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
-msgid "Changing the fan mode and checking the settings…"
+msgid "Changing the aquaero settings and checking the result…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -1812,6 +1828,15 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
 msgid "Check the colours on LED controller {0}."
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/preset.rs
+msgid "Check the fan now. The service could not verify a previous preset to restore."
+msgstr ""
+
+#. {0} is the preset number. Keep previous as written.
+#: crates/coldplatectl/src/aquaero/preset.rs
+msgid "Check the fan now. To review undo, repeat the command with {0} previous and no confirmation flags."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow/lighting.rs
@@ -1984,6 +2009,10 @@ msgstr ""
 msgid "Choose an aquaero output from 1 to 4."
 msgstr ""
 
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Choose an aquaero preset from 1 to 32."
+msgstr ""
+
 #: crates/coldplate-ui/ui/farbwerk.slint
 msgid "Choose an existing controller to move it or change its effect. Coldplate assumes each controller lights 15 LEDs. Ranges can overlap."
 msgstr ""
@@ -2134,6 +2163,10 @@ msgstr ""
 msgid "Coldplate cannot edit this effect, source or range yet. Its settings will stay as they are."
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Coldplate cannot identify all 12 aquaero fan controller assignments."
+msgstr ""
+
 #: crates/coldplate-ipc/src/farbwerk.rs
 #: crates/coldplate-ui/src/controller/farbwerk.rs
 msgid "Coldplate cannot make or undo this change to the farbwerk 360. Read the settings again."
@@ -2186,6 +2219,10 @@ msgstr ""
 #. {0} is a folder, {1} what the system said went wrong
 #: crates/coldplate-ui/src/update.rs
 msgid "Coldplate cannot write into the folder the AppImage is in, {0}: {1}"
+msgstr ""
+
+#: crates/coldplate-device/src/aquaero.rs
+msgid "Coldplate cannot write these aquaero settings."
 msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
@@ -2647,6 +2684,10 @@ msgstr ""
 msgid "Confirm that this aquaero output drives only a fan."
 msgstr ""
 
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Confirm that this preset controls only this fan and the power is safe for it."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/leakshield.rs
 msgid "Confirmed by the LEAKSHIELD · {0} · sent {1} s ago"
 msgstr ""
@@ -2900,7 +2941,7 @@ msgstr ""
 msgid "Could not back up the D5 NEXT settings. Nothing was written. {0}"
 msgstr ""
 
-#: crates/coldplate-engine/src/aquaero/modes.rs
+#: crates/coldplate-engine/src/aquaero/edits.rs
 msgid "Could not back up the aquaero settings. Nothing was written. {0}"
 msgstr ""
 
@@ -3571,6 +3612,10 @@ msgstr ""
 msgid "Edit {0}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Editing"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -3661,8 +3706,16 @@ msgstr ""
 msgid "Ends"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Enter 0.01 to 100 %. Change only a preset that controls one local fan. Leave pump outputs alone."
+msgstr ""
+
 #: crates/coldplatectl/src/through.rs
 msgid "Enter a percentage from 0 to 100."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Enter a power from 0.01 to 100 % with at most two decimal places."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
@@ -3685,6 +3738,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Estimated after calibration"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Even above 0 %, a fan can stall. Check the wiring and fan specifications. Never use this for a pump or a shared preset."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -4098,6 +4155,10 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/settings.rs
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Fan {0}"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/preset.rs
+msgid "Fan {0} ({1}), power limits {2} to {3}"
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -5641,6 +5702,10 @@ msgstr ""
 msgid "Latest data"
 msgstr ""
 
+#: crates/coldplatectl/src/aquaero/preset.rs
+msgid "Latest fan readings: {0}"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app.slint
 msgid "Leave It Off"
 msgstr ""
@@ -5827,6 +5892,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Live output"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+msgid "Live readings · {0} · {1} · {2} · {3} · {4}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -6519,6 +6588,14 @@ msgstr ""
 msgid "New password"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "New power"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "New power (%)"
+msgstr ""
+
 #: crates/coldplate-ui/src/update.rs
 msgid "New versions of Coldplate come through the software centre it was installed from, together with your other applications."
 msgstr ""
@@ -6618,6 +6695,10 @@ msgstr ""
 msgid "No device is connected."
 msgstr ""
 
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "No fan assigned"
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "No farbwerk 360 is available."
 msgstr ""
@@ -6683,6 +6764,11 @@ msgstr ""
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "No reading"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplatectl/src/aquaero/preset.rs
+msgid "No recent fan readings."
 msgstr ""
 
 #. the first choice of the sound an output action plays
@@ -6896,6 +6982,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/data.rs
 msgid "Nothing was logged in this stretch."
+msgstr ""
+
+#. {0} is a review code. Keep --apply and --confirm-fan as written.
+#: crates/coldplatectl/src/aquaero/preset.rs
+msgid "Nothing written. To apply, repeat the command with --apply {0} --confirm-fan."
 msgstr ""
 
 #: crates/coldplate-ipc/src/play.rs
@@ -7153,6 +7244,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Only the simulated fan mode will change."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Only the simulated preset will change."
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -7747,6 +7842,7 @@ msgstr ""
 #. a kind of block: A to the power of B
 #: crates/coldplate-ipc/src/graph.rs
 #: crates/coldplate-ui/ui/app-pages.slint
+#: crates/coldplate-ui/ui/aquaero.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Power"
 msgstr ""
@@ -7795,6 +7891,10 @@ msgstr ""
 msgid "Power consumption"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Power limits · {}"
+msgstr ""
+
 #. label; the power that all fan outputs of the device draw together follows, in watts
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "Power of all fans"
@@ -7830,9 +7930,29 @@ msgstr ""
 msgid "Precision"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Preset"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplatectl/src/aquaero.rs
 msgid "Preset {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Preset {0} reads back as {1}. Check fan {2} in Live Readings. The settings may change after a restart."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Preset {0} · Fan {1} · {2}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Preset {0} · {1} → {2} · Fan {3} · {4}"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/preset.rs
+msgid "Preset {0}: {1} → {2}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -8662,6 +8782,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Restore Previous"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/preset.rs
+msgid "Restore preset {0}: {1} → {2}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -10708,6 +10832,10 @@ msgstr ""
 msgid "The aquaero can show a fallback temperature when a software sensor stops updating. It calculates virtual sensors from other readings. An aquabus slot does not identify the connected device."
 msgstr ""
 
+#: crates/coldplate-device/src/aquaero.rs
+msgid "The aquaero change is unconfirmed. Check cooling and read the settings again."
+msgstr ""
+
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "The aquaero changed or stopped reporting. Wait for live readings and try again."
 msgstr ""
@@ -10717,11 +10845,7 @@ msgid "The aquaero changed. Read the settings again."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
-msgid "The aquaero did not confirm the new mode. Check the fan and read the settings again."
-msgstr ""
-
-#: crates/coldplate-device/src/aquaero.rs
-msgid "The aquaero mode change is unconfirmed. Check cooling and read the settings again."
+msgid "The aquaero did not confirm the change. Check the fan and read the settings again."
 msgstr ""
 
 #: crates/coldplate-device/src/aquaero.rs
@@ -10981,6 +11105,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "The fan can slow down or stop. Check cooling after saving."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "The fan’s minimum power must be below its maximum, which can be at most 100 %."
 msgstr ""
 
 #: crates/coldplate-device/src/farbwerk360.rs
@@ -11502,6 +11630,14 @@ msgstr ""
 msgid "The selected QUADRO or its settings changed. Open the backup again."
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "The selected fan must be the only output assigned to this preset, including aquabus slots."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "The selected output must use power or PWM control. On an aquaero 5 only output 4 supports PWM."
+msgstr ""
+
 #. a line of the event log; {0} is the name of a sensor chip of the computer, such as
 #. drivetemp, {1} a number of seconds
 #: crates/coldplate-engine/src/server.rs
@@ -11529,12 +11665,16 @@ msgstr ""
 msgid "The service"
 msgstr ""
 
+#: crates/coldplatectl/src/aquaero/preset.rs
+msgid "The service checks every settings byte after writing. It sends no save command. Fan response and persistence after power loss are unknown."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "The service could not match a Linux sensor chip to this device. Check the driver and USB connection, then allow a few seconds for the service to scan again."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
-msgid "The service disconnected during a mode change. Check the fan and read the settings again."
+msgid "The service disconnected during an aquaero change. Check the fan and read the settings again."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -12084,6 +12224,10 @@ msgstr ""
 msgid "This aquaero output already uses that mode."
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "This aquaero preset already has that value."
+msgstr ""
+
 #: crates/coldplate-ipc/src/d5next/backup.rs
 msgid "This backup belongs to another D5 NEXT. Select that pump and try again."
 msgstr ""
@@ -12288,6 +12432,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "This page is shown on the desktop. Take it off the desktop to see and arrange it here."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "This preset controls only this fan and the new power is safe for it"
 msgstr ""
 
 #: crates/coldplate-engine/src/session/assistant.rs
@@ -12743,6 +12891,10 @@ msgstr ""
 msgid "Undo Fan {}…"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Undo Preset {}…"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 #: crates/coldplate-ui/src/controller/play.rs
@@ -12840,6 +12992,10 @@ msgstr ""
 msgid "Untested on hardware. Check that each reading comes from this loop. Stop other programs sending readings. The pump speed unit is unconfirmed."
 msgstr ""
 
+#: crates/coldplatectl/src/aquaero/preset.rs
+msgid "Untested on hardware. The fan can stop even above 0 %. Confirm this preset controls only this fan, no pump, and the new value is safe."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Unused"
@@ -12908,6 +13064,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Update the Coldplate service to change a fan’s mode."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Update the Coldplate service to change an aquaero preset."
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
@@ -14869,9 +15029,9 @@ msgstr ""
 msgid "{0} cannot be set to {1}"
 msgstr ""
 
-#. error; {0} is what was typed, such as preset3; `aquaero set` is a command; output1, output4, PWM and DC are typed as written
+#. {0} is a key such as preset3. Keep both commands in backticks as written.
 #: crates/coldplatectl/src/aquaero.rs
-msgid "{0} cannot be set: `aquaero set` only switches output1 to output4 between PWM and DC. Coldplate has no recording of how the Windows software writes presets, power limits, calibration or offsets. Nothing was written"
+msgid "{0} cannot be set: `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset` to review a preset for one local fan through the service. Power limits, calibration and offsets are read-only. Nothing was written"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -15199,6 +15359,10 @@ msgstr ""
 #. a folder of values; {0} is a device name, such as aquaero or QUADRO
 #: crates/coldplate-engine/src/readings.rs
 msgid "{0}, read by Coldplate"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/preset.rs
+msgid "{0}, serial {1}, firmware {2}"
 msgstr ""
 
 #. printed by coldplatectl before a change; {0} says what the device showed
