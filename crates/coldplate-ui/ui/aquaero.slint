@@ -1,4 +1,4 @@
-import { App, AquaeroCurve, AquaeroRow, OtherDevice, ChartData } from "state.slint";
+import { App, AquaeroCurve, AquaeroPointOptions, AquaeroRow, OtherDevice, ChartData } from "state.slint";
 import { AreaChart, Button, KeyFocus, SelectableText, TextField, Toggle, Units } from "widgets.slint";
 import { Picker } from "props.slint";
 import { Theme } from "theme.slint";
@@ -82,6 +82,7 @@ component CurveCard inherits Rectangle {
 component CurveChart inherits Rectangle {
     in property <AquaeroCurve> curve;
     in property <int> selected-point;
+    in property <[int]> slots;
     in property <bool> reviewing;
     callback choose(slot: int);
     height: 222px;
@@ -119,7 +120,7 @@ component CurveChart inherits Rectangle {
             y: point.y * parent.height - self.height / 2;
             width: 20px;
             height: 20px;
-            property <int> slot: root.curve.point-slots.length == 16 ? root.curve.point-slots[i] : -1;
+            property <int> slot: root.slots.length == 16 ? root.slots[i] : -1;
             Rectangle {
                 property <bool> active: root.selected-point == i + 1;
                 width: self.active || touch.has-hover ? 14px : 8px;
@@ -136,7 +137,8 @@ component CurveChart inherits Rectangle {
             }
         }
         if root.reviewing: Rectangle {
-            x: root.curve.points[root.selected-point - 1].x * parent.width - self.width / 2;
+            x: (App.aquaero-setup.review-temperature ? App.aquaero-setup.review-position
+                : root.curve.points[root.selected-point - 1].x) * parent.width - self.width / 2;
             y: (1 - App.aquaero-setup.review-power) * parent.height - self.height / 2;
             width: 8px;
             height: 8px;
@@ -144,7 +146,7 @@ component CurveChart inherits Rectangle {
             border-width: 1px;
             border-color: Theme.text;
             accessible-role: image;
-            accessible-label: @tr("Proposed output");
+            accessible-label: App.aquaero-setup.review-temperature ? @tr("Proposed temperature") : @tr("Proposed output");
         }
         for index in [0, 5, 10, 15]: Text {
             property <length> at: root.curve.points[index].x * parent.width;
@@ -188,7 +190,8 @@ component ChangeReview inherits VerticalLayout {
     }
     Label {
         color: Theme.warning;
-        text: root.point ? @tr("Even above 0 %, a fan can stall. Check the wiring and every assignment. Never use this for a pump, relay or shared curve.")
+        text: App.aquaero-setup.review-temperature ? @tr("Moving a point to a higher temperature can reduce cooling or stall a fan. Never use this for a pump, relay or shared curve.")
+            : root.point ? @tr("Even above 0 %, a fan can stall. Check the wiring and every assignment. Never use this for a pump, relay or shared curve.")
             : root.target ? @tr("Raising the target can slow or stop the fan. Check the wiring and every assignment. Never use this for a pump, relay or shared controller.")
             : root.preset ? @tr("Even above 0 %, a fan can stall. Check the wiring and fan specifications. Never use this for a pump or a shared preset.")
             : @tr("DC can stop a PWM fan or pump. Check the wiring and fan specifications. Avoid changes from other programs.");
@@ -196,7 +199,8 @@ component ChangeReview inherits VerticalLayout {
     HorizontalLayout {
         alignment: start;
         Toggle {
-            text: root.point ? @tr("This curve controls only this fan and the new output is safe for it")
+            text: App.aquaero-setup.review-temperature ? @tr("This curve controls only this fan and the new temperature is safe for it")
+                : root.point ? @tr("This curve controls only this fan and the new output is safe for it")
                 : root.target ? @tr("This PID controls only this fan and the new target is safe for it")
                 : root.preset ? @tr("This preset controls only this fan and the new power is safe for it")
                 : @tr("I have checked that only a compatible fan is connected to this output");
@@ -212,7 +216,7 @@ component ChangeReview inherits VerticalLayout {
             clicked => { App.review-aquaero(0); }
         }
         Button {
-            text: root.point ? @tr("Apply Point") : root.target ? @tr("Apply Target") : root.preset ? @tr("Apply Preset") : @tr("Apply Mode");
+            text: App.aquaero-setup.review-temperature ? @tr("Apply Temperature") : root.point ? @tr("Apply Point") : root.target ? @tr("Apply Target") : root.preset ? @tr("Apply Preset") : @tr("Apply Mode");
             enabled: root.confirmed;
             clicked => { App.apply-aquaero(root.confirmed); }
         }
@@ -224,17 +228,38 @@ component StoredCurve inherits VerticalLayout {
     in property <int> number;
     in property <OtherDevice> device;
     property <bool> reviewing: App.aquaero-setup.review-curve == root.number;
-    property <int> initial: root.curve.undo-point > 0 ? root.curve.point-slots[root.curve.undo-point - 1] : 0;
+    property <bool> start-temperature: root.curve.temperature-points.undo-point > 0
+        || (root.curve.output-points.point-choices.length == 0 && root.curve.temperature-points.point-choices.length > 0);
+    property <bool> temperature: root.start-temperature;
+    property <bool> fahrenheit: Units.fahrenheit;
+    property <AquaeroPointOptions> options: root.temperature ? root.curve.temperature-points : root.curve.output-points;
+    property <int> initial: root.options.undo-point > 0 ? root.options.point-slots[root.options.undo-point - 1] : 0;
+    property <string> unit: root.temperature ? (root.fahrenheit ? "°F" : "°C") : "%";
     property <int> selected: root.initial;
     property <string> draft;
+    property <string> entry-problem;
+    changed draft => { root.entry-problem = ""; }
     property <int> point: root.reviewing ? App.aquaero-setup.review-point
-        : root.selected < root.curve.point-numbers.length ? root.curve.point-numbers[root.selected] : 0;
+        : root.selected < root.options.point-numbers.length ? root.options.point-numbers[root.selected] : 0;
 
     function select-point(slot: int) {
         root.selected = slot;
         root.draft = "";
     }
-    changed number => { root.select-point(root.initial); }
+    function select-field(temperature: bool) {
+        let point = root.point;
+        root.temperature = temperature;
+        let slot = point > 0 && root.options.point-slots.length == 16 ? root.options.point-slots[point - 1] : -1;
+        root.select-point(slot >= 0 ? slot : root.initial);
+    }
+    changed number => {
+        root.temperature = root.start-temperature;
+        root.select-point(root.initial);
+    }
+    changed fahrenheit => {
+        root.draft = "";
+        if root.reviewing { App.review-aquaero(0); }
+    }
     changed reviewing => { root.draft = ""; }
 
     spacing: 10px;
@@ -251,49 +276,77 @@ component StoredCurve inherits VerticalLayout {
         color: Theme.text-dim;
         text: @tr("Update the Coldplate service to change aquaero curve points.");
     }
-    if root.curve.point-problem != "": Label {
+    if App.can-edit-aquaero-point && !App.can-edit-aquaero-point-temperature: Label {
         color: Theme.text-dim;
-        text: root.curve.point-problem;
+        text: @tr("Update the Coldplate service to change point temperatures.");
     }
-    if !root.reviewing && root.curve.point-choices.length > 0: VerticalLayout {
+    if !root.reviewing && (root.curve.output-points.point-choices.length > 0 || root.curve.temperature-points.point-choices.length > 0): HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Label { text: @tr("Edit"); }
+        Picker {
+            width: 132px;
+            label: @tr("Value to change");
+            choices: [@tr("Output"), @tr("Temperature")];
+            enabled: App.can-edit-aquaero-point-temperature;
+            choice: root.temperature ? 1 : 0;
+            chosen(index) => { root.select-field(index == 1); }
+        }
+        if root.options.point-choices.length > 0: Picker {
+            width: 230px;
+            label: @tr("Curve point");
+            choices: root.options.point-choices;
+            choice: root.selected;
+            chosen(index) => { root.select-point(index); }
+        }
+    }
+    if root.options.point-problem != "": Label {
+        color: Theme.text-dim;
+        text: root.options.point-problem;
+    }
+    if !root.reviewing && root.options.point-choices.length > 0: VerticalLayout {
         spacing: 8px;
         HorizontalLayout {
-            spacing: 7px;
+            spacing: 8px;
             alignment: start;
-            Picker {
-                min-width: 174px;
-                preferred-width: 210px;
-                max-width: 210px;
-                label: @tr("Curve point");
-                choices: root.curve.point-choices;
-                choice: root.selected;
-                chosen(index) => { root.select-point(index); }
-            }
-            Label { text: @tr("New output"); min-width: 66px; }
+            Label { text: root.temperature ? @tr("New temperature") : @tr("New output"); }
             TextField {
-                label: @tr("New output (%)");
-                width: 68px;
+                label: root.temperature ? @tr("New temperature ({})", root.unit) : @tr("New output (%)");
+                width: 85px;
                 value: root.draft;
-                scope: root.number * 16 + root.selected;
+                scope: root.number * 64 + root.selected + (root.temperature ? (root.fahrenheit ? 32 : 16) : 0);
                 live: true;
                 edited(value) => { root.draft = value; }
             }
-            Label { text: "%"; width: 13px; }
+            Label { text: root.unit; }
             Button {
                 text: @tr("Review Change…");
                 enabled: root.point > 0 && root.draft != "";
-                clicked => { App.review-aquaero-point(root.number, root.point, root.draft); }
+                clicked => { root.entry-problem = App.review-aquaero-point(root.number, root.point, root.temperature, root.draft); }
             }
         }
+        if root.entry-problem != "": Label {
+            text: root.entry-problem;
+            color: Theme.warning;
+        }
         Label {
-            text: root.curve.point-ranges[root.selected];
+            text: root.options.point-ranges[root.selected];
             color: Theme.text-dim;
         }
-        if root.curve.undo-point > 0: HorizontalLayout {
-            alignment: start;
-            Button {
-                text: @tr("Undo Point {}…", root.curve.undo-point);
-                clicked => { App.review-aquaero-point(root.number, 0, ""); }
+        if root.temperature && root.fahrenheit: Label {
+            text: @tr("Coldplate rounds to the nearest 0.01 °C. Check the stored value in the review.");
+            color: Theme.text-dim;
+        }
+    }
+    if !root.reviewing && (root.curve.temperature-points.undo-point > 0 || root.curve.output-points.undo-point > 0): HorizontalLayout {
+        alignment: start;
+        Button {
+            property <bool> undo-temperature: root.curve.temperature-points.undo-point > 0;
+            text: self.undo-temperature ? @tr("Undo Point {} Temperature…", root.curve.temperature-points.undo-point)
+                : @tr("Undo Point {} Output…", root.curve.output-points.undo-point);
+            clicked => {
+                root.select-field(self.undo-temperature);
+                App.review-aquaero-point(root.number, 0, root.temperature, "");
             }
         }
     }
@@ -301,6 +354,7 @@ component StoredCurve inherits VerticalLayout {
     if root.curve.points.length == 16: CurveChart {
         curve: root.curve;
         selected-point: root.point;
+        slots: root.options.point-slots;
         reviewing: root.reviewing;
         choose(slot) => { root.select-point(slot); }
     }

@@ -314,10 +314,20 @@ fn aquaero(body: &[u8]) {
             if let Some(controls) = settings.controls() {
                 let curve = &controls.curves[usize::from(report[4] & 3)];
                 let _ = curve.check_fan_point(change.point, change.hundredths);
+                let _ = curve.check_fan_point_temperature(change.point, change.hundredths);
             }
             let _ = snapshot.check_point(edit);
             let _ = snapshot.apply_point(edit);
             let _ = settings.with_fan_point(
+                aquaero::Model::Aquaero6,
+                usize::from(change.output).wrapping_sub(1),
+                change.curve,
+                change.point,
+                change.hundredths,
+            );
+            let _ = snapshot.check_point_temperature(edit);
+            let _ = snapshot.apply_point_temperature(edit);
+            let _ = settings.with_fan_point_temperature(
                 aquaero::Model::Aquaero6,
                 usize::from(change.output).wrapping_sub(1),
                 change.curve,

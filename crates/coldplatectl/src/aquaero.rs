@@ -6,7 +6,7 @@ use clap::Subcommand;
 use coldplate_device::aquaero::{Aquaero, Error as DeviceError};
 use coldplate_device::hidraw;
 use coldplate_i18n::{tr, trf, trn};
-use coldplate_ipc::aquaero::{software_state_name, source_name};
+use coldplate_ipc::aquaero::{PointField, software_state_name, source_name};
 use coldplate_ipc::package;
 use coldplate_proto::aquaero::{
     self, Controller, FLAG_FUSE, FLAG_HOLD_MINIMUM_POWER, FLAG_START_BOOST, FanSpeed, OUTPUT_COUNT,
@@ -22,6 +22,19 @@ use crate::{
 mod edits;
 
 const SHOWN_OFFSETS: usize = 16;
+
+#[derive(clap::Args)]
+pub struct CurvePoint {
+    /// USB serial number from Device Details
+    #[arg(long, value_name = "NUMBER")]
+    serial: String,
+    /// Curve number from 1 to 4
+    #[arg(value_parser = clap::value_parser!(u16).range(1..=4))]
+    curve: u16,
+    /// Point number from 2 to 15. Both endpoints stay fixed
+    #[arg(value_parser = clap::value_parser!(u16).range(2..=15))]
+    point: u16,
+}
 
 #[derive(Subcommand)]
 pub enum Command {
@@ -77,17 +90,11 @@ pub enum Command {
     /// Review one curve point's power for one local temperature input
     /// and one local fan. Requires the Coldplate service
     Point {
-        /// USB serial number from Device Details
-        #[arg(long, value_name = "NUMBER")]
-        serial: String,
-        /// Curve number from 1 to 4
-        #[arg(value_parser = clap::value_parser!(u16).range(1..=4))]
-        curve: u16,
-        /// Point number from 2 to 15. Both endpoints stay fixed
-        #[arg(value_parser = clap::value_parser!(u16).range(2..=15))]
-        point: u16,
+        #[command(flatten)]
+        selection: CurvePoint,
         /// Controller output from 0.01 to 100 % with up to two decimal places,
-        /// or previous to undo the last change. Stay within the neighbouring values
+        /// or previous if the last point change was this power.
+        /// Stay within the neighbouring values
         #[arg(value_name = "PERCENT|previous")]
         value: String,
         /// Apply the reviewed change without sending a save command
@@ -95,6 +102,24 @@ pub enum Command {
         apply: Option<String>,
         /// Confirm this curve controls only this fan, no pump or other load,
         /// and the power is safe
+        #[arg(long, requires = "apply")]
+        confirm_fan: bool,
+    },
+    /// Review one curve point's temperature for one local temperature input
+    /// and one local fan. Requires the Coldplate service
+    PointTemperature {
+        #[command(flatten)]
+        selection: CurvePoint,
+        /// Temperature from 20 to 100 °C with up to two decimal places (point or comma),
+        /// or previous if the last point change was this temperature.
+        /// Keep at least 0.40 °C from both neighbours and stay on the same side of Start
+        #[arg(value_name = "CELSIUS|previous")]
+        value: String,
+        /// Apply the reviewed change without sending a save command
+        #[arg(long, value_name = "CODE", requires = "confirm_fan")]
+        apply: Option<String>,
+        /// Confirm this curve controls only this fan, no pump or other load,
+        /// and the temperature is safe
         #[arg(long, requires = "apply")]
         confirm_fan: bool,
     },
@@ -159,13 +184,29 @@ pub fn run(command: Command) -> CommandResult {
             confirm_fan,
         } => edits::target(&serial, pid, &value, apply.as_deref(), confirm_fan),
         Command::Point {
-            serial,
-            curve,
-            point,
+            selection,
             value,
             apply,
             confirm_fan,
-        } => edits::point(&serial, curve, point, &value, apply.as_deref(), confirm_fan),
+        } => edits::point(
+            selection,
+            PointField::Output,
+            &value,
+            apply.as_deref(),
+            confirm_fan,
+        ),
+        Command::PointTemperature {
+            selection,
+            value,
+            apply,
+            confirm_fan,
+        } => edits::point(
+            selection,
+            PointField::Temperature,
+            &value,
+            apply.as_deref(),
+            confirm_fan,
+        ),
         Command::Dump => dump(),
         Command::Set {
             changes,
@@ -770,7 +811,7 @@ fn parse_changes(changes: &[String]) -> Result<Vec<(usize, OutputMode)>, Box<dyn
         {
             // i18n: {0} is a key such as preset3. Keep commands in backticks as written.
             return Err(trf(
-                "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset`, `aquaero target` or `aquaero point` to review a change for one local fan through the service. Power limits, calibration and offsets are read-only. Nothing was written",
+                "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset`, `aquaero target`, `aquaero point` or `aquaero point-temperature` to review a change for one local fan through the service. Power limits, calibration and offsets are read-only. Nothing was written",
                 &[&key],
             )
             .into());

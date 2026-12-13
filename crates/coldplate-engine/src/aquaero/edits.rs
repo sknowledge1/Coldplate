@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 pub(super) use coldplate_device::aquaero::change_unconfirmed as uncertain;
 use coldplate_device::aquaero::{Aquaero, FanChange};
 use coldplate_ipc::Request;
-use coldplate_ipc::aquaero::{ModeChange, PointChange, PresetChange, Snapshot, TargetChange};
+use coldplate_ipc::aquaero::{
+    ModeChange, PointChange, PointField, PresetChange, Snapshot, TargetChange,
+};
 use coldplate_ipc::i18n::trf;
 use coldplate_proto::aquaero::{
     Controller, OUTPUT_COUNT, OutputMode, SETTINGS_REPORT_LEN, Settings, Status,
@@ -79,6 +81,15 @@ pub(super) fn checked(request: &Request, snapshot: &Snapshot) -> Result<FanChang
                 hundredths: edit.change.hundredths,
             })
         }
+        Request::SetAquaeroPointTemperature { edit, .. } => {
+            snapshot.check_point_temperature(*edit)?;
+            Ok(FanChange::PointTemperature {
+                index: usize::from(edit.change.output - 1),
+                curve: edit.change.curve,
+                point: edit.change.point,
+                hundredths: edit.change.hundredths,
+            })
+        }
         Request::SetAquaeroPoint { edit, .. } => {
             snapshot.check_point(*edit)?;
             Ok(FanChange::Point {
@@ -113,7 +124,7 @@ const TARGETS: History<TargetChange> = History {
     confirmed: "target.bin",
     reverse: reverse_target,
 };
-const POINTS: History<PointChange> = History {
+const POINTS: History<(PointField, PointChange)> = History {
     pending: "point.pending",
     confirmed: "point.bin",
     reverse: reverse_point,
@@ -132,7 +143,11 @@ fn reverse_mode(before: &Settings, current: &Settings, status: Status) -> Option
     })
 }
 
-fn reverse_point(before: &Settings, current: &Settings, status: Status) -> Option<PointChange> {
+fn reverse_point(
+    before: &Settings,
+    current: &Settings,
+    status: Status,
+) -> Option<(PointField, PointChange)> {
     let model = status.writable_model().ok()?;
     let old = before.controls()?;
     let now = current.controls()?;
@@ -145,27 +160,41 @@ fn reverse_point(before: &Settings, current: &Settings, status: Status) -> Optio
         .points
         .iter()
         .zip(&now.curves[slot].points)
-        .position(|(a, b)| a.power != b.power)?;
+        .position(|(a, b)| a != b)?;
     let curve = (slot + 1) as u16;
     let point = (index + 1) as u16;
-    let hundredths = old.curves[slot].points[index].power;
+    let previous = old.curves[slot].points[index];
     let fan = now
         .outputs
         .iter()
         .position(|o| matches!(o.controller, Controller::Curve {number, ..} if number == curve))?;
-    if current
-        .with_fan_point(model, fan, curve, point, hundredths)
-        .ok()?
-        != *before
-    {
-        return None;
-    }
-    Some(PointChange {
-        output: (fan + 1) as u8,
-        curve,
-        point,
-        hundredths,
-    })
+    let (field, hundredths, restored) = if previous.power != now.curves[slot].points[index].power {
+        (
+            PointField::Output,
+            previous.power,
+            current
+                .with_fan_point(model, fan, curve, point, previous.power)
+                .ok()?,
+        )
+    } else {
+        let value = u16::try_from(previous.temperature?).ok()?;
+        (
+            PointField::Temperature,
+            value,
+            current
+                .with_fan_point_temperature(model, fan, curve, point, value)
+                .ok()?,
+        )
+    };
+    (restored == *before).then_some((
+        field,
+        PointChange {
+            output: (fan + 1) as u8,
+            curve,
+            point,
+            hundredths,
+        },
+    ))
 }
 
 fn changed_controller(before: &Settings, current: &Settings) -> Option<(usize, Controller)> {
@@ -236,7 +265,7 @@ pub(super) fn previous(dir: &Path, current: &Settings, status: Status, shown: &m
     shown.previous = MODES.previous(dir, current, status);
     shown.previous_preset = PRESETS.previous(dir, current, status);
     shown.previous_target = TARGETS.previous(dir, current, status);
-    shown.previous_point = POINTS.previous(dir, current, status);
+    shown.set_previous_point(POINTS.previous(dir, current, status));
 }
 
 impl<C> History<C> {
@@ -313,7 +342,9 @@ pub(super) fn change(
                 FanChange::Mode { .. } => MODES.keep(dir, before, after, status),
                 FanChange::Preset { .. } => PRESETS.keep(dir, before, after, status),
                 FanChange::Target { .. } => TARGETS.keep(dir, before, after, status),
-                FanChange::Point { .. } => POINTS.keep(dir, before, after, status),
+                FanChange::Point { .. } | FanChange::PointTemperature { .. } => {
+                    POINTS.keep(dir, before, after, status)
+                }
             };
             result.map_err(|error| {
                 trf(
@@ -328,7 +359,7 @@ pub(super) fn change(
         FanChange::Mode { .. } => MODES.confirm(dir),
         FanChange::Preset { .. } => PRESETS.confirm(dir),
         FanChange::Target { .. } => TARGETS.confirm(dir),
-        FanChange::Point { .. } => POINTS.confirm(dir),
+        FanChange::Point { .. } | FanChange::PointTemperature { .. } => POINTS.confirm(dir),
     }
     .map_err(|error| format!("{} {error}", uncertain()))?;
     Ok(stored)
@@ -492,12 +523,15 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let dir = folder(root.path(), "demo", status);
         POINTS.keep(&dir, &before, &after, status).unwrap();
-        let undo = PointChange {
-            output: 4,
-            curve: 4,
-            point: 15,
-            hundredths: 9400,
-        };
+        let undo = (
+            PointField::Output,
+            PointChange {
+                output: 4,
+                curve: 4,
+                point: 15,
+                hundredths: 9400,
+            },
+        );
         assert_eq!(POINTS.previous(&dir, &after, status), Some(undo));
         assert_eq!(POINTS.previous(&dir, &before, status), None);
         POINTS.confirm(&dir).unwrap();
@@ -511,6 +545,32 @@ mod tests {
             changed[offset] ^= 1;
             assert_eq!(POINTS.undo(&changed, &after, status), None);
         }
+        let other = after
+            .with_fan_point_temperature(status.model().unwrap(), 3, 4, 15, 4321)
+            .unwrap();
+        assert_eq!(reverse_point(&before, &other, status), None);
+        assert_eq!(reverse_point(&other, &before, status), None);
+        let restore = (
+            PointField::Temperature,
+            PointChange {
+                output: 4,
+                curve: 4,
+                point: 15,
+                hundredths: 4321,
+            },
+        );
+        POINTS.keep(&dir, &other, &after, status).unwrap();
+        assert_eq!(POINTS.previous(&dir, &after, status), Some(restore));
+        let mut shown = Snapshot::read(status.into(), &after).unwrap();
+        shown.previous_point = Some(undo.1);
+        previous(&dir, &after, status, &mut shown);
+        assert_eq!(shown.previous_point, None);
+        assert_eq!(shown.previous_point_temperature, Some(restore.1));
+        POINTS.keep(&dir, &after, &before, status).unwrap();
+        assert_eq!(POINTS.previous(&dir, &after, status), Some(restore));
+        previous(&dir, &before, status, &mut shown);
+        assert_eq!(shown.previous_point_temperature, None);
+        assert_eq!(shown.previous_point.unwrap().hundredths, 9401);
         assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
     }
 

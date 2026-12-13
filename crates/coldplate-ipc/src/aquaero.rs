@@ -28,6 +28,8 @@ pub struct Snapshot {
     pub temperatures: Option<[Option<i16>; 8]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_point: Option<PointChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_point_temperature: Option<PointChange>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +96,12 @@ pub struct PointEdit {
     pub fan_only: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PointField {
+    Output,
+    Temperature,
+}
+
 fn hundredths(input: &str) -> Option<u16> {
     let input = input.trim();
     let (whole, fraction) = match input.split_once(['.', ',']) {
@@ -119,6 +127,34 @@ pub fn parse_preset(input: &str) -> Result<u16, String> {
         .ok_or_else(|| tr("Enter a power from 0.01 to 100 % with at most two decimal places."))
 }
 
+fn temperature_hundredths(input: &str, fahrenheit: bool, min: i16, max: i16) -> Option<i16> {
+    let value = i32::from(hundredths(input)?);
+    let celsius = if fahrenheit {
+        let scaled = (value - 3200) * 5;
+        if !(i32::from(min) * 9..=i32::from(max) * 9).contains(&scaled) {
+            return None;
+        }
+        (scaled + 4) / 9
+    } else {
+        value
+    };
+    i16::try_from(celsius)
+        .ok()
+        .filter(|c| (min..=max).contains(c))
+}
+
+pub fn parse_point_temperature(input: &str, fahrenheit: bool) -> Result<u16, String> {
+    temperature_hundredths(input, fahrenheit, 2000, 10000)
+        .map(|v| v as u16)
+        .ok_or_else(|| {
+            if fahrenheit {
+                tr("Enter a point temperature from 68 to 212 °F with at most two decimal places.")
+            } else {
+                tr("Enter a point temperature from 20 to 100 °C with at most two decimal places.")
+            }
+        })
+}
+
 pub fn parse_target(input: &str, fahrenheit: bool) -> Result<i16, String> {
     let invalid = || {
         if fahrenheit {
@@ -127,19 +163,7 @@ pub fn parse_target(input: &str, fahrenheit: bool) -> Result<i16, String> {
             tr("Enter a target from 1 to 80 °C with at most two decimal places.")
         }
     };
-    let value = i32::from(hundredths(input).ok_or_else(invalid)?);
-    let celsius = if fahrenheit {
-        if !(3380..=17600).contains(&value) {
-            return Err(invalid());
-        }
-        ((value - 3200) * 5 + 4) / 9
-    } else {
-        value
-    };
-    i16::try_from(celsius)
-        .ok()
-        .filter(|c| (TARGET_MIN..=TARGET_MAX).contains(c))
-        .ok_or_else(invalid)
+    temperature_hundredths(input, fahrenheit, TARGET_MIN, TARGET_MAX).ok_or_else(invalid)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -334,6 +358,7 @@ impl Snapshot {
             revision: None,
             previous_target: None,
             previous_point: None,
+            previous_point_temperature: None,
             temperatures: None,
         })
     }
@@ -493,15 +518,59 @@ impl Snapshot {
         Ok(output)
     }
 
-    pub fn check_point_change(&self, change: PointChange) -> Result<(), String> {
+    pub fn previous_for(&self, field: PointField) -> Option<PointChange> {
+        match field {
+            PointField::Output => self.previous_point,
+            PointField::Temperature => self.previous_point_temperature,
+        }
+    }
+
+    pub fn set_previous_point(&mut self, undo: Option<(PointField, PointChange)>) {
+        (self.previous_point, self.previous_point_temperature) = match undo {
+            Some((PointField::Output, change)) => (Some(change), None),
+            Some((PointField::Temperature, change)) => (None, Some(change)),
+            None => (None, None),
+        };
+    }
+
+    pub fn point_temperature_range(&self, curve: u16, point: u16) -> Result<(u16, u16), String> {
+        let (_, profile) = self.fan_curve(curve)?;
+        self.check_input(profile.source)?;
+        profile
+            .point_temperature_range(point)
+            .map_err(|e| e.to_string())
+    }
+
+    fn check_coordinate(&self, field: PointField, change: PointChange) -> Result<(), String> {
         let (output, profile) = self.fan_curve(change.curve)?;
         if change.output != output {
             return Err(SettingsError::CurveAssignment.to_string());
         }
-        profile
-            .check_fan_point(change.point, change.hundredths)
-            .map_err(|e| e.to_string())?;
+        match field {
+            PointField::Output => profile.check_fan_point(change.point, change.hundredths),
+            PointField::Temperature => {
+                profile.check_fan_point_temperature(change.point, change.hundredths)
+            }
+        }
+        .map_err(|e| e.to_string())?;
         self.check_input(profile.source)
+    }
+
+    pub fn check_point_change(&self, change: PointChange) -> Result<(), String> {
+        self.check_coordinate(PointField::Output, change)
+    }
+
+    pub fn check_point_temperature_change(&self, change: PointChange) -> Result<(), String> {
+        self.check_coordinate(PointField::Temperature, change)
+    }
+
+    pub fn check_point_temperature(&self, edit: PointEdit) -> Result<(), String> {
+        if !edit.fan_only {
+            return Err(tr(
+                "Confirm that this curve controls only this fan and the new point temperature is safe for it.",
+            ));
+        }
+        self.check_point_temperature_change(edit.change)
     }
 
     pub fn check_point(&self, edit: PointEdit) -> Result<(), String> {
@@ -513,16 +582,37 @@ impl Snapshot {
         self.check_point_change(edit.change)
     }
 
+    pub fn apply_point_temperature(&mut self, edit: PointEdit) -> Result<PointChange, String> {
+        self.check_point_temperature(edit)?;
+        self.move_point(PointField::Temperature, edit.change)
+    }
+
     pub fn apply_point(&mut self, edit: PointEdit) -> Result<PointChange, String> {
         self.check_point(edit)?;
-        let change = edit.change;
+        self.move_point(PointField::Output, edit.change)
+    }
+
+    fn move_point(
+        &mut self,
+        field: PointField,
+        change: PointChange,
+    ) -> Result<PointChange, String> {
         let bank = self
             .controllers
             .as_mut()
             .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
         let point =
             &mut bank.curves[usize::from(change.curve - 1)].points[usize::from(change.point - 1)];
-        let hundredths = std::mem::replace(&mut point.power, change.hundredths);
+        let hundredths = match field {
+            PointField::Output => std::mem::replace(&mut point.power, change.hundredths),
+            PointField::Temperature => {
+                let old = point
+                    .temperature
+                    .ok_or_else(|| SettingsError::CurveTemperatures.to_string())?;
+                point.temperature = Some(change.hundredths as i16);
+                old as u16
+            }
+        };
         Ok(PointChange {
             hundredths,
             ..change
@@ -761,6 +851,69 @@ mod tests {
             })
             .unwrap();
         assert_eq!(snapshot, before);
+        let temperature = PointEdit {
+            change: PointChange {
+                hundredths: parse_point_temperature("72,95", true).unwrap(),
+                ..change
+            },
+            ..edit
+        };
+        assert_eq!(temperature.change.hundredths, 2275);
+        assert_eq!(snapshot.point_temperature_range(1, 2), Ok((2040, 2360)));
+        assert!(
+            snapshot
+                .check_point_temperature(PointEdit {
+                    fan_only: false,
+                    ..temperature
+                })
+                .is_err()
+        );
+        for raw in [0, 2039, 2200, 2361, u16::MAX] {
+            assert!(
+                snapshot
+                    .check_point_temperature_change(PointChange {
+                        hundredths: raw,
+                        ..change
+                    })
+                    .is_err()
+            );
+        }
+        let inverse = snapshot.apply_point_temperature(temperature).unwrap();
+        let after = settings
+            .with_fan_point_temperature(Model::Aquaero5, 0, 1, 2, 2275)
+            .unwrap();
+        assert_eq!(
+            snapshot.controllers,
+            Snapshot::read(snapshot.status, &after).unwrap().controllers
+        );
+        assert_eq!(inverse.hundredths, 2200);
+        snapshot
+            .apply_point_temperature(PointEdit {
+                change: inverse,
+                ..temperature
+            })
+            .unwrap();
+        assert_eq!(snapshot, before);
+        for (text, unit, expected) in [
+            ("68", true, 2000),
+            ("212", true, 10000),
+            ("90.51", true, 3251),
+            ("99,99", false, 9999),
+        ] {
+            assert_eq!(parse_point_temperature(text, unit), Ok(expected));
+        }
+        for (text, unit) in [
+            ("67.99", true),
+            ("212.01", true),
+            ("19.99", false),
+            ("100.01", false),
+            ("20.001", false),
+        ] {
+            assert!(parse_point_temperature(text, unit).is_err());
+        }
+        snapshot.temperatures = None;
+        assert!(snapshot.check_point_temperature(temperature).is_err());
+        snapshot.temperatures = before.temperatures;
         snapshot
             .controllers
             .as_mut()
@@ -769,6 +922,7 @@ mod tests {
             .as_mut()
             .unwrap()[7] = snapshot.outputs[0].control;
         assert!(snapshot.check_point(edit).is_err());
+        assert!(snapshot.check_point_temperature(temperature).is_err());
     }
 
     #[test]

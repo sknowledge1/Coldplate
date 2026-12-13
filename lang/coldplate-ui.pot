@@ -976,6 +976,10 @@ msgstr ""
 msgid "Apply Target"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Apply Temperature"
+msgstr ""
+
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -1291,6 +1295,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Both temperatures"
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Both temperatures must be between 20 °C and 100 °C, at least 0.40 °C from each neighbour and on the same side of Start. Neither may equal Start."
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
@@ -1934,6 +1942,10 @@ msgstr ""
 msgid "Choose a curve point from 2 to 15."
 msgstr ""
 
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "Choose a curve point with an output above 0 %."
+msgstr ""
+
 #: crates/coldplate-engine/src/session/assistant.rs
 msgid "Choose a global profile with at most one OCTO profile and no button or profile actions."
 msgstr ""
@@ -2471,6 +2483,10 @@ msgstr ""
 msgid "Coldplate recognises this device. Its pages are still to be built."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Coldplate rounds to the nearest 0.01 °C. Check the stored value in the review."
+msgstr ""
+
 #. printed by coldplatectl status; {0} says why Coldplate sends the device nothing
 #: crates/coldplatectl/src/main.rs
 msgid "Coldplate sends nothing to this OCTO: {0}."
@@ -2714,6 +2730,10 @@ msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
 msgid "Confirm that this curve controls only this fan and the new output is safe for it."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Confirm that this curve controls only this fan and the new point temperature is safe for it."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
@@ -3116,8 +3136,15 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 #: crates/coldplatectl/src/aquaero.rs
-#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Curve {0}"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
+msgid "Curve {0} power"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
+msgid "Curve {0} temperature"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -3648,6 +3675,10 @@ msgstr ""
 msgid "Edge"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Edit"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Edit Menu Order"
 msgstr ""
@@ -3769,6 +3800,14 @@ msgstr ""
 
 #: crates/coldplatectl/src/through.rs
 msgid "Enter a percentage from 0 to 100."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Enter a point temperature from 20 to 100 °C with at most two decimal places."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
+msgid "Enter a point temperature from 68 to 212 °F with at most two decimal places."
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
@@ -6526,6 +6565,10 @@ msgstr ""
 msgid "Moved the settings, profiles and logs to {0}; the folders they were in hold none any more."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Moving a point to a higher temperature can reduce cooling or stall a fan. Never use this for a pump, relay or shared curve."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Multiplication"
 msgstr ""
@@ -6685,6 +6728,14 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "New target ({})"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "New temperature"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "New temperature ({})"
 msgstr ""
 
 #: crates/coldplate-ui/src/update.rs
@@ -6851,6 +6902,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "No point between 2 and 15 can change while keeping the curve rising and each edited output above zero."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "No point between 2 and 15 can move. Points need positive output, room between neighbours and a temperature on one side of Start."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/d5next.rs
@@ -8290,6 +8345,10 @@ msgstr ""
 msgid "Proposed output"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Proposed temperature"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Protected (TLS)"
 msgstr ""
@@ -8934,6 +8993,10 @@ msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Restore preset {0}: {1} → {2}"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
+msgid "Restore temperature on curve {0}"
 msgstr ""
 
 #: crates/coldplate-ui/ui/app-pages.slint
@@ -12492,8 +12555,16 @@ msgstr ""
 msgid "This curve controls only this fan and the new output is safe for it"
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "This curve controls only this fan and the new temperature is safe for it"
+msgstr ""
+
 #: crates/coldplate-proto/src/aquaero.rs
 msgid "This curve point already has that output."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
+msgid "This curve point already has that temperature."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -13089,7 +13160,11 @@ msgid "Undo PID {} Target…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
-msgid "Undo Point {}…"
+msgid "Undo Point {} Output…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Undo Point {} Temperature…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -13198,6 +13273,10 @@ msgid "Untested on hardware. Check that each reading comes from this loop. Stop 
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
+msgid "Untested on hardware. Raising the temperature can reduce cooling even with the same power at this point. Confirm this curve controls only this fan, no pump or other load, and the new temperature is safe."
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Untested on hardware. The fan can stop even above 0 %. Confirm this curve controls only this fan, no pump or other load, and the new power is safe."
 msgstr ""
 
@@ -13285,6 +13364,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Update the Coldplate service to change aquaero curve points."
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Update the Coldplate service to change point temperatures."
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
@@ -13488,6 +13571,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages/looks.rs
 msgid "Value font size"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Value to change"
 msgstr ""
 
 #. the label of one of the values an output action sends; {0} counts from 1
@@ -14406,6 +14493,10 @@ msgstr ""
 msgid "no previous target for this PID controller matches the current aquaero settings"
 msgstr ""
 
+#: crates/coldplatectl/src/aquaero/edits.rs
+msgid "no previous temperature for this curve point matches the current aquaero settings"
+msgstr ""
+
 #. shown in place of a reading the LEAKSHIELD has not been given
 #: crates/coldplatectl/src/leakshield.rs
 msgid "no value"
@@ -15136,6 +15227,10 @@ msgid "update the Coldplate service to change aquaero PID targets"
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
+msgid "update the Coldplate service to change aquaero curve point temperatures"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "update the Coldplate service to change aquaero curve points"
 msgstr ""
 
@@ -15276,7 +15371,7 @@ msgstr ""
 
 #. {0} is a key such as preset3. Keep commands in backticks as written.
 #: crates/coldplatectl/src/aquaero.rs
-msgid "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset`, `aquaero target` or `aquaero point` to review a change for one local fan through the service. Power limits, calibration and offsets are read-only. Nothing was written"
+msgid "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset`, `aquaero target`, `aquaero point` or `aquaero point-temperature` to review a change for one local fan through the service. Power limits, calibration and offsets are read-only. Nothing was written"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
