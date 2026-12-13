@@ -38,7 +38,9 @@ the rules below.
 
 | OCTO state | Service response |
 |---|---|
-| New hidraw node | Listen read-only. Require a status of at least 327 bytes and firmware ≥1000 before claiming bulk USB, querying firmware and reading settings. |
+| New hidraw node | Check the selected serial on HID interface 1. Listen read-only for a full running status. Check again on the writable handle before claiming bulk USB. Match the query before reading settings or restoring alarms. |
+| Several OCTOs | Use the requested serial or wait for a single unit. Keep the first verified serial for the service run. An open handle survives another unit arriving. A new open needs a unique match. |
+| Identity changes | Close on a conflicting running status or a failed profile query. Check the USB paths again when reopening. |
 | Invalid status | Suspend sampling, edits and saves immediately. Release after three consecutive failures. Resume only on running firmware. |
 | Silence | Stop sending after 2.5 seconds. Notify after 7.5 seconds. |
 | Query reports firmware below 1000 | Wait for reconnect, changed firmware or a retry after one minute. Double successive delays up to 15 minutes. |

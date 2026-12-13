@@ -51,6 +51,8 @@ enum Command {
             help = "Switch the hardware monitor, the automation and the audio analysis off in the configuration before starting, to find what keeps the service from running; they are switched on again one by one"
         )]
         safe_mode: bool,
+        #[arg(long, value_name = "SERIAL", value_parser = coldplate_device::octo::parse_serial, help = "Use only the OCTO with this USB serial number for this service run")]
+        octo: Option<String>,
     },
     #[command(about = "List what this computer can measure")]
     Sensors,
@@ -73,9 +75,10 @@ fn main() -> ExitCode {
             config,
             socket,
             safe_mode,
+            octo,
         } => {
             package::leave_mount();
-            run(config, socket, safe_mode)
+            run(config, socket, safe_mode, octo)
         }
         Command::Sensors => sensors(),
     };
@@ -245,6 +248,7 @@ fn run(
     config_path: Option<PathBuf>,
     socket: Option<PathBuf>,
     safe_mode: bool,
+    octo: Option<String>,
 ) -> Result<(), Box<dyn Error>> {
     const NO_HOME: &str = "cannot tell where to keep settings: HOME is not set";
     let mut folders = Folders::current().ok_or(NO_HOME)?;
@@ -483,6 +487,7 @@ fn run(
     let desktop = Desktop::start(&ask, finish);
     telemetry::start(Arc::clone(&stop));
     Service::new(session, sensors, stop)
+        .with_octo(octo)
         .with_hotkeys(keys)
         .with_desktop(desktop)
         .with_notify(notify)

@@ -12134,8 +12134,16 @@ msgstr ""
 msgid "The OCTO does not take software sensor values"
 msgstr ""
 
+#: crates/coldplate-engine/src/server.rs
+msgid "The OCTO firmware changed while opening the device."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO had other settings"
+msgstr ""
+
+#: crates/coldplate-device/src/octo/target.rs
+msgid "The OCTO has no hidraw device file."
 msgstr ""
 
 #. a line of the event log; {0} is the number the device gives as its active profile
@@ -12159,6 +12167,14 @@ msgid_plural "The OCTO holds {n} settings Coldplate did not write; the window sh
 msgstr[0] ""
 msgstr[1] ""
 
+#: crates/coldplate-device/src/octo/target.rs
+msgid "The OCTO identity changed. Check the connected devices and try again."
+msgstr ""
+
+#: crates/coldplate-engine/src/server.rs
+msgid "The OCTO identity could not be verified."
+msgstr ""
+
 #. {0} is the device profile number
 #: crates/coldplate-engine/src/session/scheduling.rs
 msgid "The OCTO is on profile {0}."
@@ -12167,11 +12183,6 @@ msgstr ""
 #. a line of the event log; {0} says why the device is gone, as after "Lost the OCTO:"
 #: crates/coldplate-engine/src/server.rs
 msgid "The OCTO keeps dropping out: {0}. Coldplate keeps trying, and notes it connected again once it stays for a minute."
-msgstr ""
-
-#. a line of the event log
-#: crates/coldplate-engine/src/server.rs
-msgid "The OCTO keeps sending status reports with another serial number or firmware; until the service restarts, Coldplate no longer leaves them out."
 msgstr ""
 
 #. a line of the event log
@@ -12185,6 +12196,18 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "The OCTO may lose changes at power off. Check the current settings and names. Retry Save keeps both without repeating the changes."
+msgstr ""
+
+#: crates/coldplate-device/src/octo/target.rs
+msgid "The OCTO needs USB interface 1 for status reports."
+msgstr ""
+
+#: crates/coldplate-device/src/octo/target.rs
+msgid "The OCTO needs a USB serial number in the form 12345-00042."
+msgstr ""
+
+#: crates/coldplate-engine/src/server.rs
+msgid "The OCTO reported a different serial number or firmware."
 msgstr ""
 
 #. the title of a notification
@@ -12212,11 +12235,6 @@ msgstr[1] ""
 #. the title of a notification
 #: crates/coldplate-engine/src/session.rs
 msgid "The OCTO sends no status reports"
-msgstr ""
-
-#. a line of the event log
-#: crates/coldplate-engine/src/server.rs
-msgid "The OCTO sent a status report with another serial number or firmware than the first since it was opened; such reports are left out."
 msgstr ""
 
 #. a line of the event log; {0} is how many times the device has started in its life
@@ -16802,6 +16820,10 @@ msgstr ""
 msgid "the screen is too large: {0} × {1} pixels"
 msgstr ""
 
+#: crates/coldplate-engine/src/server.rs
+msgid "the selected OCTO is not connected"
+msgstr ""
+
 #: crates/coldplate-engine/src/aquaero.rs
 msgid "the selected aquaero changed while its status interface was opening"
 msgstr ""
@@ -17156,7 +17178,7 @@ msgstr ""
 msgid "{0} (No Keys)"
 msgstr ""
 
-#. why the device cannot be used; {0} says what is wrong with a report it sent, {1} the firmware version it reports
+#. why the device cannot be used; {0} is what is wrong with a report, {1} the firmware version
 #: crates/coldplate-engine/src/server.rs
 msgid "{0} (firmware {1})"
 msgstr ""

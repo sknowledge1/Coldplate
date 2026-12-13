@@ -199,7 +199,7 @@ impl Session {
             .device
             .as_mut()
             .ok_or_else(|| tr("No OCTO is connected."))?;
-        Self::look_before_switching(port, false);
+        Self::look_before_switching(port, false)?;
         let events = Self::write_settings(device, port, next)?;
         device.save_at = Some(now + SAVE_DELAY);
         self.warn_profile_alarms(profile, &risks);

@@ -4172,7 +4172,12 @@ impl Session {
                 if switches {
                     self.pending_profiles.remove(&device.info.serial);
                     self.pending_profiles.remove("");
-                    Self::look_before_switching(port, true);
+                    if let Err(message) = Self::look_before_switching(port, true) {
+                        return Outcome {
+                            broadcast: back,
+                            ..Outcome::failed(message)
+                        };
+                    }
                 }
                 let answer = match request {
                     Request::SwitchProfile { profile, .. } if asked == Some(profile) => {
@@ -6127,6 +6132,27 @@ mod tests {
         assert_eq!(marked(&outcome), Some(Some(true)));
         let outcome = rename(&mut f, "Loop");
         assert_eq!(marked(&outcome), None, "the mark stays as it is");
+    }
+
+    #[test]
+    fn a_failed_query_prevents_manual_and_scheduled_profile_writes() {
+        let mut f = fixture();
+        f.port.fail_reads = true;
+        let profile = if f.port.settings.get(Setting::ActiveProfile) == 1 {
+            2
+        } else {
+            1
+        };
+        let request = Request::SwitchProfile {
+            profile,
+            alarm_now: false,
+        };
+        let outcome = handle(&mut f, request);
+        assert!(matches!(outcome.reply.as_slice(), [Event::Failed { .. }]));
+        f.session.config.play.profiles.profiles[0].actions = vec![device_profile(profile)];
+        sample_report(&mut f, 1, &status_report());
+        assert_eq!(f.port.looked.iter().filter(|s| *s == "query").count(), 2);
+        assert!(f.port.log.is_empty());
     }
 
     #[test]

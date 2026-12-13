@@ -31,7 +31,7 @@ sudo packaging/udev/install-udev-rule.sh --group coldplate
 
 | Controller | Which device is in use |
 |---|---|
-| OCTO | The service and direct OCTO commands each open the first matching `hidraw` path in sorted order. There is no serial selector. The order can change. Verify the serial before writing. After a reconnect the window clears unfinished edits. Check the serial and settings before retrying. With an older window, reopen it to edit the reconnected OCTO. |
+| OCTO | With several controllers, start the service with `coldplated run --octo SERIAL`. Use the full USB serial, for example `12345-00042`. The window and service commands use that one OCTO. Without a choice the service waits for a single OCTO. It keeps the serial until the service stops, even after an unplug. Direct writes need a single OCTO. |
 | aquaero 5 or 6 | Monitor several controllers at once. Each needs a unique serial and USB interface 2. Coded readings go blank when that unit stops reporting. Edits and the folder without a code follow the lowest serial with a node on interface 2. Unplugging a unit can change that choice. A blank or ambiguous serial there blocks both. Update the window first. Older windows can misread differences in °F. |
 | Other devices | Match the sidebar code under **This computer** for pages, logs and automation. Linux readings under **Mainboard** have separate IDs. Without a serial, a page can follow the USB port. |
 
@@ -80,7 +80,15 @@ Enabling both can start competing services. Copy the unit into
 | AppImage | Set `ExecStart=/path/to/Coldplate-x86_64.AppImage coldplated run`. |
 | Flatpak | Set `ExecStart=flatpak run --command=coldplated io.github.sknowledge1.Coldplate run` and `Type=simple`. Remove `WatchdogSec`. The sandbox blocks notifications, so hangs cannot trigger restarts. |
 
+Append `--octo SERIAL` to the unit’s `run` command to keep the selection
+across starts. Remove the option to return to automatic selection.
+Check the serial in the window. Two units with the same serial cannot
+be told apart if only one is present.
+
 ### Restart and recovery
+
+The window clears unfinished OCTO edits on reconnect. Check the settings
+before retrying. Reopen older windows to edit the reconnected OCTO.
 
 After an OCTO restart the service rereads settings and names and resends
 overrides and software readings. A pending save resumes only if both
@@ -249,10 +257,11 @@ An unknown firmware can still allow reads.
 
 | Task | Protection |
 |---|---|
-| `set`, `name`, `restore --apply` | Use the service when running. It saves changes and refuses `--no-save`. Otherwise writes are direct. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
+| `status`, `get`, `diff`, `dump` | Follow the open OCTO by serial. If the service has none open, these commands can read a single connected OCTO directly. |
+| `set`, `name`, `restore` | Use the service when running, including restore previews. It saves changes and refuses `--no-save`. Otherwise writes are direct. Outside speed signal mode, immediate signal action needs `--alarm-now`. |
 | Pump marks | Unless given `--force`, `set`, `restore --apply` and `override` protect pumps and fans whose settings they use. The service marks unmarked outputs whose names contain “pump”. Direct renaming keeps that word unless forced. Verify marks if names were lost. |
 | Profiles | `set profile=2` changes only the number. Use **Profiles** to load stored settings. `profile` selects a global profile. Like `input` and `hotkey`, it needs the service and bypasses pump marks. |
-| `feed`, `override`, `info` | Require the service stopped. Check fallback first. Overrides need firmware 1017 or later. |
+| `feed`, `override`, `info` | Require a single OCTO and the service stopped. Check fallback first. Overrides need firmware 1017 or later. |
 
 Offsets accept ±100 K or percentage points. Scales run from 0 to 10.
 By default the command sends every second and restores starting values
@@ -260,7 +269,8 @@ after 10 s or Ctrl+C. `--once` sends the change once. `--seconds 0`
 sends nothing. **`--keep` leaves the change in place.**
 
 Restoration requires the same OCTO still holding the change.
-Check `status` after a disconnect. `override --clear-all` resets all fan
+A duplicate serial can prevent restoration or a delayed save. The change
+can remain active. Check `status` with only the intended OCTO connected. `override --clear-all` resets all fan
 offsets and fan and strip scales together unless a protected change
 blocks it. The service reapplies its own overrides on startup.
 

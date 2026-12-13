@@ -31,7 +31,7 @@ mod through;
 
 use clap::{Parser, Subcommand};
 use coldplate_device::hidraw::{self, Found};
-use coldplate_device::octo::{Octo, OctoBulk, SAVE_DELAY};
+use coldplate_device::octo::{Error as OctoError, Octo, OctoBulk, SAVE_DELAY, Target};
 use coldplate_i18n::{tr, trf, trn};
 use coldplate_ipc::folders::{self, Folders};
 use coldplate_ipc::octo::{Change, Review, touched};
@@ -771,7 +771,6 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         known_len,
         firmware_offset_confirmed: true,
     };
-    let octo = family("OCTO", Octo::find, STATUS_REPORT_ID, STATUS_REPORT_LEN);
     let quadro = family(
         "QUADRO",
         Quadro::find,
@@ -792,24 +791,6 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
     );
     let writing = writes(command);
     let heard = match command {
-        Command::Info
-        | Command::Get { .. }
-        | Command::Dump { .. }
-        | Command::Diff { other: None, .. }
-        | Command::Restore { apply: false, .. } => octo,
-        Command::Set { .. }
-        | Command::Name { .. }
-        | Command::RetrySave
-        | Command::Feed { .. }
-        | Command::Override(_)
-        | Command::Restore { apply: true, .. }
-        | Command::AlarmRecovery {
-            choice: Some(_),
-            confirm: true,
-        }
-        | Command::Profile { number: Some(_) }
-        | Command::Hotkey { .. } => octo,
-        Command::Input { input } if input.contains('=') => octo,
         Command::Quadro { command, .. } => match command {
             quadro::Command::Feed { .. }
             | quadro::Command::SingleColour { .. }
@@ -883,11 +864,80 @@ enum Access {
     ReadWrite,
 }
 
-fn open_octo(access: Access) -> Result<Octo, Box<dyn Error>> {
-    let nodes = Octo::find()?;
-    let Some(node) = nodes.first() else {
-        return Err("no OCTO is connected".into());
+fn service_octo() -> Result<Option<String>, Box<dyn Error>> {
+    let Some(mut service) = service()? else {
+        return Ok(None);
     };
+    let selected = service.held(|event| match event {
+        Event::Device { device, .. } => Some(device.map(|info| info.serial)),
+        _ => None,
+    })?;
+    if selected.is_none() {
+        eprintln!(
+            "coldplatectl: the service has no OCTO open. Direct readings may come from another controller."
+        );
+    }
+    Ok(selected)
+}
+
+struct OctoRead {
+    device: Octo,
+    report: Option<Vec<u8>>,
+}
+
+fn open_octo(serial: Option<&str>, features: bool) -> Result<OctoRead, Box<dyn Error>> {
+    if serial.is_some() {
+        let target = Target::find(serial)?.ok_or("the OCTO selected by the service is missing")?;
+        let mut device = open_octo_at(target.node(), Access::ReadOnly)?;
+        let report = device.read_status_report(STATUS_TIMEOUT)?;
+        target.check_status(&Status::parse(&report)?)?;
+        target.recheck()?;
+        return Ok(OctoRead {
+            device,
+            report: Some(report),
+        });
+    }
+    let nodes = Octo::find()?;
+    let node = match nodes.as_slice() {
+        [] => return Err("no OCTO is connected".into()),
+        [node] => node,
+        _ => {
+            return Err(
+                "several OCTOs are connected. Choose one with coldplated run --octo SERIAL".into(),
+            );
+        }
+    };
+    let mut device = open_octo_at(node, Access::ReadOnly)?;
+    let report = match device.read_status_report(STATUS_TIMEOUT) {
+        Ok(report) => Some(report),
+        Err(OctoError::NoStatus) => None,
+        Err(error) => return Err(error.into()),
+    };
+    if features {
+        let heard = listen::Heard {
+            name: "OCTO",
+            find: Octo::find,
+            report_id: STATUS_REPORT_ID,
+            firmware_offset: STATUS_FIRMWARE_OFFSET,
+            known_len: STATUS_REPORT_LEN,
+            firmware_offset_confirmed: true,
+        };
+        let look = report.as_ref().map(|bytes| {
+            versions::look(
+                bytes,
+                STATUS_REPORT_ID,
+                STATUS_FIRMWARE_OFFSET,
+                STATUS_REPORT_LEN,
+            )
+        });
+        if let Some(warning) = listen::refuse_firmware_1(&heard, look)? {
+            eprintln!("coldplatectl: {warning}");
+        }
+    }
+    Ok(OctoRead { device, report })
+}
+
+fn open_octo_at(node: &Path, access: Access) -> Result<Octo, Box<dyn Error>> {
     let opened = match access {
         Access::ReadOnly => Octo::open_read_only(node),
         Access::ReadWrite => Octo::open_read_write(node),
@@ -899,6 +949,90 @@ fn open_octo(access: Access) -> Result<Octo, Box<dyn Error>> {
             hidraw::open_refused(node, &error, coldplate_ipc::udev::how_to_install).into()
         }
     })
+}
+
+struct OctoGuard {
+    target: Target,
+    last: Status,
+    report: Vec<u8>,
+}
+
+impl OctoGuard {
+    fn require_stopped() -> CommandResult {
+        if coldplate_ipc::connect().is_some() {
+            return Err("The Coldplate service is running. This direct OCTO command requires it to be stopped.".into());
+        }
+        Ok(())
+    }
+
+    fn open(access: Access) -> Result<(Octo, Self), Box<dyn Error>> {
+        Self::require_stopped()?;
+        let target = Target::find(None)?.ok_or("no OCTO is connected")?;
+        let mut device = open_octo_at(target.node(), access)?;
+        let report = device.read_status_report(STATUS_TIMEOUT)?;
+        let last = Status::parse(&report)?;
+        target.check_status(&last)?;
+        target.recheck()?;
+        Ok((
+            device,
+            Self {
+                target,
+                last,
+                report,
+            },
+        ))
+    }
+
+    fn bulk(
+        &self,
+        device: &Octo,
+    ) -> Result<(OctoBulk, coldplate_proto::octo::DeviceInfo), Box<dyn Error>> {
+        Self::require_stopped()?;
+        let bulk = open_bulk(device)?;
+        self.target.recheck()?;
+        let info = bulk.query()?;
+        self.target.check_query(&self.last, &info)?;
+        Ok((bulk, info))
+    }
+
+    fn read(&mut self, device: &mut Octo, timeout: Duration) -> Result<Status, OctoError> {
+        let status = device.read_status(timeout)?;
+        self.target.check_status(&status)?;
+        if !same_run(&self.last, &status) {
+            return Err(io::Error::other("the OCTO changed or restarted").into());
+        }
+        self.last.uptime_deciseconds = status.uptime_deciseconds;
+        Ok(status)
+    }
+
+    fn before_write(&mut self, device: &mut Octo) -> CommandResult {
+        let until = Instant::now() + STATUS_TIMEOUT;
+        loop {
+            match self.read(device, Duration::ZERO) {
+                Err(OctoError::NoStatus) => break,
+                Err(error) => return Err(error.into()),
+                Ok(_) if Instant::now() >= until => return Err(OctoError::NoStatus.into()),
+                Ok(_) => {}
+            }
+        }
+        self.target.recheck()?;
+        self.target.pin();
+        Ok(())
+    }
+
+    fn save(&mut self, device: &mut Octo) -> CommandResult {
+        self.before_write(device)?;
+        device.save()?;
+        Ok(())
+    }
+}
+
+fn same_run(last: &Status, now: &Status) -> bool {
+    last.serial == now.serial
+        && last.hardware == now.hardware
+        && last.firmware == now.firmware
+        && last.starts == now.starts
+        && last.uptime_deciseconds <= now.uptime_deciseconds
 }
 
 fn open_bulk(device: &Octo) -> Result<OctoBulk, Box<dyn Error>> {
@@ -987,11 +1121,10 @@ impl<R: BufRead, W: io::Write> Service<R, W> {
         let until = Instant::now() + SERVICE_TIMEOUT;
         loop {
             match self.next(until)? {
-                Event::Device { device: None, .. } => {
-                    return Err(
-                        "the Coldplate service is running and has no OCTO open at the moment"
-                            .into(),
-                    );
+                event @ Event::Device { device: None, .. } => {
+                    return pick(event).ok_or_else(|| {
+                        "the Coldplate service is running and has no OCTO open at the moment".into()
+                    });
                 }
                 Event::Failed { message } => return Err(refusal(&message)),
                 event => {
@@ -1194,8 +1327,9 @@ fn check_alarm_file(path: &Path, serial: &str) -> CommandResult {
     Ok(())
 }
 
-fn check_direct_alarm(device: &mut Octo) -> CommandResult {
-    let serial = device.read_status(STATUS_TIMEOUT)?.serial_text();
+fn check_direct_alarm(device: &mut Octo, guard: &mut OctoGuard) -> CommandResult {
+    guard.read(device, STATUS_TIMEOUT)?;
+    let serial = guard.target.serial();
     let named = folders::named().map(|root| Folders::under(&root));
     let own = Folders::own();
     let shared = Folders::shared();
@@ -1222,14 +1356,14 @@ fn check_direct_alarm(device: &mut Octo) -> CommandResult {
         .map(|folders| folders.state)
         .chain(flatpak)
     {
-        check_alarm_file(&path, &serial)?;
+        check_alarm_file(&path, serial)?;
     }
     Ok(())
 }
 
 fn status() -> CommandResult {
-    let mut device = open_octo(Access::ReadOnly)?;
-    let report = device.read_status_report(STATUS_TIMEOUT)?;
+    let OctoRead { device, report } = open_octo(service_octo()?.as_deref(), false)?;
+    let report = report.ok_or(OctoError::NoStatus)?;
     let look = versions::look(
         &report,
         STATUS_REPORT_ID,
@@ -1325,7 +1459,7 @@ pub(crate) fn unknown_setup_bits(fan: usize, bits: u8) -> Option<String> {
 }
 
 fn get(filter: Option<&str>) -> CommandResult {
-    let device = open_octo(Access::ReadOnly)?;
+    let device = open_octo(service_octo()?.as_deref(), true)?.device;
     let settings = device.read_settings()?;
     let names = device.read_names()?;
     let wanted = |key: &str| filter.is_none_or(|filter| key.contains(filter));
@@ -1366,7 +1500,7 @@ fn list_differences(differences: &[Difference]) -> String {
     text
 }
 
-fn finish_write(device: &mut Octo, save: bool) -> CommandResult {
+fn finish_write(device: &mut Octo, guard: &mut OctoGuard, save: bool) -> CommandResult {
     if !save {
         return print("Written and read back. Not saved: a power loss will undo this.\n");
     }
@@ -1374,7 +1508,13 @@ fn finish_write(device: &mut Octo, save: bool) -> CommandResult {
         "Written and read back. Saving in {:.1} s.\n",
         SAVE_DELAY.as_secs_f32()
     ));
-    save_after(SAVE_DELAY, told, || Ok(device.save()?))
+    save_after(SAVE_DELAY, told, || {
+        guard.read(device, STATUS_TIMEOUT)
+            .map_err(Box::<dyn Error>::from)
+            .and_then(|_| guard.before_write(device))
+            .map_err(|why| format!("The change may still be active. It was not saved because the OCTO could not be verified. {why}"))?;
+        Ok(device.save()?)
+    })
 }
 
 fn save_after(
@@ -1419,21 +1559,27 @@ fn set(changes: &[String], save: bool, force: bool, alarm_now: bool, keep: Keep)
         saved_by_service(save)?;
         return set_through(&mut service, &wanted, pumps.as_ref(), alarm_now);
     }
-    let mut device = open_octo(Access::ReadWrite)?;
+    let (mut device, mut guard) = OctoGuard::open(Access::ReadWrite)?;
     let before = device.read_settings()?;
     let Some(after) = changed(&before, &wanted)? else {
         return Ok(());
     };
     if let Some(pumps) = &pumps {
-        pumps.check_on(&mut device, &before, &touched(&before, &after))?;
+        pumps.check_on(
+            &device,
+            guard.target.serial(),
+            &before,
+            &touched(&before, &after),
+        )?;
     }
     check_alarms(&before, &after, alarm_now, || {
-        Ok(device.read_status(STATUS_TIMEOUT)?)
+        Ok(guard.read(&mut device, STATUS_TIMEOUT)?)
     })?;
-    check_direct_alarm(&mut device)?;
+    check_direct_alarm(&mut device, &mut guard)?;
     keep_before_write(keep, "octo", device.path(), before.as_report(), false)?;
+    guard.before_write(&mut device)?;
     device.write_settings(&after)?;
-    finish_write(&mut device, save)
+    finish_write(&mut device, &mut guard, save)
 }
 
 fn changed(
@@ -1523,16 +1669,17 @@ fn name(names: &[String], save: bool, force: bool, keep: Keep) -> CommandResult 
         return written_by_service();
     }
     let pumps = Pumps::read(force, &engine_files(force)?)?;
-    let mut device = open_octo(Access::ReadWrite)?;
+    let (mut device, mut guard) = OctoGuard::open(Access::ReadWrite)?;
     let before = device.read_names()?;
     let Some(after) = renamed(&before, &wanted)? else {
         return Ok(());
     };
     if let Some(pumps) = &pumps {
-        pumps.check_names_on(&mut device, &before, &after)?;
+        pumps.check_names(guard.target.serial(), &before, &after)?;
     }
-    check_direct_alarm(&mut device)?;
+    check_direct_alarm(&mut device, &mut guard)?;
     keep_before_write(keep, "octo", device.path(), before.as_report(), true)?;
+    guard.before_write(&mut device)?;
     if let Err(error) = device.write_names(&after) {
         let settings = device.read_settings();
         let names = device.read_names();
@@ -1553,9 +1700,9 @@ fn name(names: &[String], save: bool, force: bool, keep: Keep) -> CommandResult 
         );
     }
     if !save {
-        return finish_write(&mut device, false);
+        return finish_write(&mut device, &mut guard, false);
     }
-    if let Err(error) = device.save() {
+    if let Err(error) = guard.save(&mut device) {
         let settings = device.read_settings();
         let names = device.read_names();
         let check = if settings.is_ok() && names.as_ref().is_ok_and(|names| names == &after) {
@@ -1750,23 +1897,12 @@ impl Pumps {
             .collect()
     }
 
-    fn check_names_on(&self, device: &mut Octo, before: &Names, after: &Names) -> CommandResult {
-        let serial = || Ok(device.read_status(STATUS_TIMEOUT)?.serial_text());
-        self.check_names(serial, before, after)
-    }
-
-    fn check_names(
-        &self,
-        serial: impl FnOnce() -> Result<String, Box<dyn Error>>,
-        before: &Names,
-        after: &Names,
-    ) -> CommandResult {
+    fn check_names(&self, serial: &str, before: &Names, after: &Names) -> CommandResult {
         if !Fan::all().any(|fan| loses_pump_name(fan, None, before, after)) {
             return Ok(());
         }
-        let serial = serial()?;
         for fan in Fan::all() {
-            let marks = self.marks(&serial, fan);
+            let marks = self.marks(serial, fan);
             if marks
                 .into_iter()
                 .any(|mark| loses_pump_name(fan, mark, before, after))
@@ -1782,12 +1918,17 @@ impl Pumps {
         Ok(())
     }
 
-    fn check_on(&self, device: &mut Octo, settings: &Settings, touched: &[Fan]) -> CommandResult {
+    fn check_on(
+        &self,
+        device: &Octo,
+        serial: &str,
+        settings: &Settings,
+        touched: &[Fan],
+    ) -> CommandResult {
         if touched.is_empty() {
             return Ok(());
         }
-        let serial = device.read_status(STATUS_TIMEOUT)?.serial_text();
-        self.check(&serial, settings, &device.read_names()?, touched)
+        self.check(serial, settings, &device.read_names()?, touched)
     }
 
     fn check(
@@ -1857,7 +1998,9 @@ fn diff(file: &Path, other: Option<&Path>) -> CommandResult {
     let from = load_settings(file)?;
     let to = match other {
         Some(other) => load_settings(other)?,
-        None => open_octo(Access::ReadOnly)?.read_settings()?,
+        None => open_octo(service_octo()?.as_deref(), true)?
+            .device
+            .read_settings()?,
     };
     let (count, text) = describe_differences(&from, &to);
     if count == 0 {
@@ -1926,8 +2069,10 @@ fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> 
         lifted.pumps || !apply,
         &engine_files(lifted.pumps || !apply)?,
     )?;
-    if apply && let Some(mut service) = service()? {
-        saved_by_service(save)?;
+    if let Some(mut service) = service()? {
+        if apply {
+            saved_by_service(save)?;
+        }
         let (review, current, names) = service.reviewed()?;
         let serial = &review.device.serial;
         let (count, mut text) = describe_differences(&current, &wanted);
@@ -1938,6 +2083,9 @@ fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> 
         let (own, line) = own_octo_dump(file, unknown, || service.status_report().ok());
         text.push_str(&line);
         print(&text)?;
+        if !apply {
+            return preview_restore(count, own, lifted.unknown_bytes);
+        }
         warn_octo_if_aquaero_present()?;
         check_limits(&wanted, &current)?;
         refuse_foreign_bytes(own, unknown, lifted.unknown_bytes)?;
@@ -1955,11 +2103,13 @@ fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> 
         })?;
         return written_by_service();
     }
-    let mut device = open_octo(if apply {
-        Access::ReadWrite
+    let (mut device, guard, preview_report) = if apply {
+        let (device, guard) = OctoGuard::open(Access::ReadWrite)?;
+        (device, Some(guard), None)
     } else {
-        Access::ReadOnly
-    })?;
+        let OctoRead { device, report } = open_octo(None, true)?;
+        (device, None, report)
+    };
     let current = device.read_settings()?;
 
     let (count, mut text) = describe_differences(&current, &wanted);
@@ -1967,27 +2117,34 @@ fn restore(file: &Path, apply: bool, save: bool, lifted: Lifted, keep: Keep) -> 
         return print("The device already matches this file. Nothing written.\n");
     }
     let unknown = current.unexplained_differences(&wanted).len();
-    let (own, line) = own_octo_dump(file, unknown, || {
-        device.read_status_report(STATUS_TIMEOUT).ok()
+    let (own, line) = own_octo_dump(file, unknown, || match &guard {
+        Some(guard) => Some(guard.report.clone()),
+        None => preview_report,
     });
     text.push_str(&line);
     print(&text)?;
-    if !apply {
+    let Some(mut guard) = guard else {
         return preview_restore(count, own, lifted.unknown_bytes);
-    }
+    };
     warn_octo_if_aquaero_present()?;
     check_limits(&wanted, &current)?;
     refuse_foreign_bytes(own, unknown, lifted.unknown_bytes)?;
     if let Some(pumps) = &pumps {
-        pumps.check_on(&mut device, &current, &touched(&current, &wanted))?;
+        pumps.check_on(
+            &device,
+            guard.target.serial(),
+            &current,
+            &touched(&current, &wanted),
+        )?;
     }
     check_alarms(&current, &wanted, lifted.alarms, || {
-        Ok(device.read_status(STATUS_TIMEOUT)?)
+        Ok(guard.read(&mut device, STATUS_TIMEOUT)?)
     })?;
-    check_direct_alarm(&mut device)?;
+    check_direct_alarm(&mut device, &mut guard)?;
     keep_before_write(keep, "octo", device.path(), current.as_report(), false)?;
+    guard.before_write(&mut device)?;
     device.write_settings(&wanted)?;
-    finish_write(&mut device, save)
+    finish_write(&mut device, &mut guard, save)
 }
 
 fn check_limits(wanted: &Settings, current: &Settings) -> CommandResult {
@@ -2004,9 +2161,8 @@ fn check_limits(wanted: &Settings, current: &Settings) -> CommandResult {
 }
 
 fn info() -> CommandResult {
-    let device = open_octo(Access::ReadOnly)?;
-    let bulk = open_bulk(&device)?;
-    let info = bulk.query()?;
+    let (device, guard) = OctoGuard::open(Access::ReadOnly)?;
+    let (_, info) = guard.bulk(&device)?;
     print(&format!(
         "Serial number:    {}\nHardware version: {}\nFirmware:         {}\nActive profile:   {}\n",
         info.serial_text(),
@@ -3244,14 +3400,15 @@ fn feed(entries: &[String], seconds: u32, watch_after: u32) -> CommandResult {
         );
     }
 
-    let mut device = open_octo(Access::ReadOnly)?;
-    let bulk = open_bulk(&device)?;
+    let (mut device, mut guard) = OctoGuard::open(Access::ReadOnly)?;
+    let (bulk, _) = guard.bulk(&device)?;
     for second in 1..=seconds + watch_after {
         let sending = second <= seconds;
         if sending {
+            guard.before_write(&mut device)?;
             bulk.send_software_sensors(&values)?;
         }
-        let status = device.read_status(STATUS_TIMEOUT)?;
+        let status = guard.read(&mut device, STATUS_TIMEOUT)?;
         let seen: Vec<String> = status
             .software_sensors
             .iter()
@@ -3274,11 +3431,11 @@ fn feed(entries: &[String], seconds: u32, watch_after: u32) -> CommandResult {
 }
 
 fn dump(dir: &Path) -> CommandResult {
-    let mut device = open_octo(Access::ReadOnly)?;
+    let OctoRead { device, report } = open_octo(service_octo()?.as_deref(), true)?;
     fs::create_dir_all(dir).map_err(|error| format!("cannot create {}: {error}", dir.display()))?;
 
     let mut summary = String::new();
-    let status = device.read_status_report(STATUS_TIMEOUT)?;
+    let status = report.ok_or(OctoError::NoStatus)?;
     save_file(dir, "input-01.bin", &status, &mut summary)?;
     let mut unread = Vec::new();
     let settings = feature_bytes(&device, SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN, |bytes| {
@@ -3728,7 +3885,7 @@ mod tests {
         };
         let check = |pumps: &Pumps, text: &str| {
             pumps
-                .check_names(|| Ok("12345-00042".into()), &before, &rename(text))
+                .check_names("12345-00042", &before, &rename(text))
                 .map_err(|error| error.to_string())
         };
         let freed = "[pump_outputs.\"12345-00042\"]\nfan3 = false\n";
@@ -3906,7 +4063,7 @@ mod tests {
     }
 
     #[test]
-    fn commands_with_a_separate_firmware_check_use_the_write_rule_for_changes() {
+    fn octo_changes_never_check_an_unrelated_device() {
         for line in [
             "set fan1.mode=pwm",
             "alarm-recovery switch-on --confirm",
@@ -3916,6 +4073,17 @@ mod tests {
             "override fan1.output=50",
             "override --clear-all",
             "restore settings.bin --apply",
+        ] {
+            let cli = Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))
+                .unwrap();
+            assert!(writes(&cli.command), "{line}");
+            assert!(heard_for(&cli.command).is_none(), "{line}");
+        }
+    }
+
+    #[test]
+    fn commands_with_a_separate_firmware_check_use_the_write_rule_for_changes() {
+        for line in [
             "quadro set fan1.mode=pwm",
             "quadro name fan1=Front",
             "quadro restore settings.bin --apply",
