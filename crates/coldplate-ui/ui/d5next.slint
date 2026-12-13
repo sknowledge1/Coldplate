@@ -1,6 +1,7 @@
-import { App, D5Output, D5Readings } from "state.slint";
+import { App, D5Output, D5Readings, D5Setup, DeviceView, FanConfig, FanSetup } from "state.slint";
 import { Theme } from "theme.slint";
-import { Panel } from "widgets.slint";
+import { Button, Panel, Units } from "widgets.slint";
+import { Curve } from "quadro-fans.slint";
 import { Reading, Gauge, Note } from "device-readings.slint";
 
 component OutputPanel inherits Panel {
@@ -66,5 +67,134 @@ export component PumpReadingsPage inherits VerticalLayout {
             text: @tr("Possible alarms (unconfirmed) — {}", root.data.possible);
         }
         Note { text: root.data.location; color: Theme.text-dim; }
+    }
+}
+
+component PumpControl inherits VerticalLayout {
+    in property <FanSetup> setup;
+    property <FanConfig> config: root.setup.fan;
+    property <D5Output> live: root.config.pump ? App.d5-readings.pump : App.d5-readings.fan;
+    spacing: Theme.panel-gap;
+
+    Panel {
+        title: @tr("Controller");
+        HorizontalLayout {
+            spacing: 16px;
+            Reading {
+                label: @tr("Saved mode");
+                prominent: true;
+                value: root.config.mode == 0 ? @tr("Power preset")
+                    : root.config.mode == 1 ? @tr("Target temperature")
+                    : root.config.mode == 2 ? @tr("Curve")
+                    : @tr("Unknown mode {}", root.config.mode);
+            }
+            if App.d5-readings.ready: Reading { label: @tr("Live speed"); value: root.live.speed; prominent: true; }
+            if App.d5-readings.ready: Reading { label: @tr("Live output"); value: root.live.output; prominent: true; }
+        }
+        if App.d5-readings.ready && root.live.fraction >= 0: Gauge { fraction: root.live.fraction; }
+        HorizontalLayout {
+            spacing: 16px;
+            Reading { label: @tr("Power preset"); value: "\{(root.config.power / 100).to-fixed(2)} %"; }
+            Reading { label: @tr("Target temperature"); value: "\{(Units.temperature(root.config.target) / 100).to-fixed(2)} \{Units.temperature-unit}"; }
+            Reading { label: @tr("Source (unconfirmed)"); value: "\{root.config.source-name} (\{root.config.source})"; }
+        }
+    }
+    Panel {
+        title: root.config.mode == 2 ? @tr("Controller Curve") : @tr("Stored Curve");
+        if root.setup.points.length == 0: Note {
+            color: Theme.warning;
+            text: @tr("The temperatures do not increase at every point or a power exceeds 100 %. Only the stored values are shown.");
+        }
+        Curve { setup: root.setup; }
+        Reading { label: @tr("Curve start temperature"); value: "\{(Units.temperature(root.config.startup) / 100).to-fixed(2)} \{Units.temperature-unit}"; }
+    }
+    Panel {
+        title: @tr("Output Limits");
+        HorizontalLayout {
+            spacing: 16px;
+            Reading { label: @tr("Minimum power"); value: "\{(root.config.min-power / 100).to-fixed(2)} %"; }
+            Reading { label: @tr("Maximum power"); value: "\{(root.config.max-power / 100).to-fixed(2)} %"; }
+            Reading { label: @tr("Fallback power"); value: "\{(root.config.fallback / 100).to-fixed(2)} %"; }
+            Reading { label: @tr("Chart maximum"); value: @tr("{} rpm", root.config.chart-max); }
+        }
+        if !root.config.pump: HorizontalLayout {
+            spacing: 16px;
+            Reading { label: @tr("Hold minimum power"); value: root.config.hold-min ? @tr("On") : @tr("Off"); }
+            Reading { label: @tr("Start boost"); value: root.config.start-boost ? @tr("On") : @tr("Off"); }
+        }
+    }
+}
+
+component AlarmBit inherits Reading {
+    in property <int> bit;
+    in property <string> name;
+    // i18n: {0} is the possible meaning of bit {1} in the alarm settings.
+    label: @tr("{0} · Bit {1}", root.name, root.bit);
+    value: App.d5-setup.bits[root.bit] ? @tr("Bit set") : @tr("Bit clear");
+}
+
+export component PumpSettingsPage inherits VerticalLayout {
+    in property <string> serial;
+    property <D5Setup> setup: App.d5-setup;
+    property <bool> alarms: App.other-view == DeviceView.alarms;
+    spacing: Theme.panel-gap;
+
+    Panel {
+        title: @tr("Saved Settings");
+        HorizontalLayout {
+            spacing: 12px;
+            Note {
+                horizontal-stretch: 1;
+                color: root.setup.problem != "" ? Theme.warning : Theme.text;
+                text: !App.can-read-d5 ? @tr("Update the Coldplate service to read the D5 NEXT settings.")
+                    : root.setup.problem != "" ? root.setup.problem
+                    : root.setup.firmware == 0 ? @tr("Reading the D5 NEXT settings…")
+                    : @tr("D5 NEXT {0} · Firmware {1} · Read only", root.serial, root.setup.firmware);
+            }
+            if App.can-read-d5: Button {
+                text: @tr("Read Again");
+                enabled: !root.setup.reading;
+                clicked => { App.read-d5(); }
+            }
+        }
+    }
+    if root.setup.firmware > 0 && !root.alarms: PumpControl {
+        setup: App.other-view == DeviceView.pump ? root.setup.pump : root.setup.fan;
+    }
+    if root.alarms && App.d5-readings.ready: Panel {
+        title: @tr("Live Readings");
+        HorizontalLayout {
+            spacing: 16px;
+            Reading { label: @tr("Coolant temperature"); value: App.d5-readings.coolant; prominent: true; }
+            Reading { label: @tr("Alarm word"); value: App.d5-readings.alarms; prominent: true; }
+        }
+        if App.d5-readings.possible != "": Note {
+            text: @tr("Possible alarms (unconfirmed) — {}", App.d5-readings.possible);
+        }
+    }
+    if root.alarms && root.setup.firmware > 0: Panel {
+        title: @tr("Coolant and Alarms");
+        HorizontalLayout {
+            spacing: 16px;
+            Reading { label: @tr("Coolant offset"); value: "\{((Units.temperature(root.setup.offset) - Units.temperature(0)) / 100).to-fixed(2)} \{Units.temperature-unit}"; }
+            Reading { label: @tr("Coolant alarm limit"); value: "\{(Units.temperature(root.setup.limit) / 100).to-fixed(2)} \{Units.temperature-unit}"; }
+            Reading { label: @tr("Alarm enable mask"); value: root.setup.mask; }
+        }
+    }
+    if root.alarms && root.setup.firmware > 0: Panel {
+        title: @tr("Alarm Choices (Unconfirmed)");
+        Note { text: @tr("These are possible meanings of the saved bits. The live alarm word uses different bits."); }
+        HorizontalLayout {
+            spacing: 16px;
+            AlarmBit { bit: 0; name: @tr("Flow"); }
+            AlarmBit { bit: 1; name: @tr("Flow"); }
+            AlarmBit { bit: 2; name: @tr("Coolant temperature"); }
+        }
+        HorizontalLayout {
+            spacing: 16px;
+            AlarmBit { bit: 3; name: @tr("Fan speed"); }
+            AlarmBit { bit: 14; name: @tr("Blink LEDs"); }
+            AlarmBit { bit: 15; name: @tr("Buzzer"); }
+        }
     }
 }

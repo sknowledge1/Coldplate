@@ -2,6 +2,7 @@
 #![warn(clippy::unwrap_used, clippy::expect_used)]
 
 pub mod assistant;
+pub mod d5next;
 pub mod farbwerk;
 pub mod folders;
 pub mod graph;
@@ -47,6 +48,10 @@ pub use play::{
 )]
 pub enum Request {
     Subscribe,
+    ReadD5NextSettings {
+        serial: String,
+        query: u32,
+    },
     Farbwerk360Settings {
         serial: String,
         query: u32,
@@ -324,7 +329,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 25;
+pub const PROTOCOL: u32 = 26;
+pub const D5_NEXT_SETTINGS_SINCE: u32 = 26;
 pub const LEAKSHIELD_FEED_SINCE: u32 = 25;
 pub const FARBWERK_360_OFFSETS_SINCE: u32 = 24;
 pub const FARBWERK_360_SINCE: u32 = 23;
@@ -450,6 +456,11 @@ pub enum Event {
     },
     Devices {
         devices: Vec<SeenDevice>,
+    },
+    D5NextSettings {
+        serial: String,
+        query: u32,
+        result: Result<d5next::Snapshot, String>,
     },
     Farbwerk360Settings {
         serial: String,

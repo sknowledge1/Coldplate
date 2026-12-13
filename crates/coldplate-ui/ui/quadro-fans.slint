@@ -135,9 +135,9 @@ component InputStatus inherits VerticalLayout {
     }
 }
 
-component Curve inherits HorizontalLayout {
+export component Curve inherits HorizontalLayout {
     in property <FanSetup> setup;
-    property <FanInput> reading: App.fan-inputs[App.other-fan];
+    in property <FanInput> reading;
     in property <bool> editing;
     in-out property <int> selected;
     property <int> left-edge;
@@ -145,7 +145,7 @@ component Curve inherits HorizontalLayout {
     height: 190px;
     spacing: 18px;
 
-    Rectangle {
+    if root.setup.points.length > 0: Rectangle {
         horizontal-stretch: 1;
         plot := Rectangle {
             x: 48px;
@@ -171,7 +171,7 @@ component Curve inherits HorizontalLayout {
             }
             AreaChart {
                 property <ChartData> data: App.setup-chart(root.setup.points, plot.width / 1px, plot.height / 1px);
-                label: @tr("Fan curve: controller output over the temperature of the source");
+                label: root.setup.fan.pump ? @tr("Pump curve by source temperature") : @tr("Fan curve: controller output over the temperature of the source");
                 area: self.data.area;
                 line: self.data.line;
                 made-width: self.data.width;
@@ -384,7 +384,7 @@ component Editor inherits Panel {
         Field { label: @tr("I"); key: "factor-i"; value: root.fan.i; unit: ""; maximum: 65535; decimals: 0; }
         Field { label: @tr("D"); key: "factor-d"; value: root.fan.d; unit: ""; maximum: 65535; decimals: 0; }
     }
-    if root.mode == 2: Curve { setup: root.setup; editing: true; selected <=> root.point; }
+    if root.mode == 2: Curve { setup: root.setup; reading: App.fan-inputs[App.other-fan]; editing: true; selected <=> root.point; }
     if root.mode == 2: HorizontalLayout {
         spacing: 14px;
         alignment: start;
@@ -519,7 +519,7 @@ export component QuadroSetup inherits VerticalLayout {
         if root.fan.mode == 2: Label {
             text: @tr("Startup temperature: {0} {1}", (Units.temperature(root.fan.startup) / 100).to-fixed(2), Units.temperature-unit);
         }
-        if root.fan.mode == 2: Curve { setup: root.setup; }
+        if root.fan.mode == 2: Curve { setup: root.setup; reading: App.fan-inputs[App.other-fan]; }
         if root.fan.mode >= 3 && root.fan.mode <= 6: Label {
             text: @tr("This output follows the controller of fan {}.", root.fan.mode - 2);
         }

@@ -777,6 +777,10 @@ fn setup(settings: &Settings, fan: Fan) -> FanSetup {
     let powers: Vec<_> = CurvePoint::all()
         .map(|p| get(Setting::CurvePower(fan, p)))
         .collect();
+    with_curve(config, temperatures, powers)
+}
+
+pub(super) fn with_curve(config: FanConfig, temperatures: Vec<i32>, powers: Vec<i32>) -> FanSetup {
     let low = temperatures.iter().copied().min().unwrap_or_default();
     let high = temperatures.iter().copied().max().unwrap_or_default();
     let points: Vec<_> = temperatures

@@ -97,6 +97,7 @@ pub struct Installation {
 enum Awaiting {
     Quadro(u32),
     QuadroNames(u32),
+    D5Settings(u32),
     Farbwerk(u32),
     HighFlow(u32),
     Volume(u32),
@@ -229,6 +230,7 @@ pub struct Controller {
     other_page_waits: Option<(crate::Page, usize, crate::DeviceView)>,
     leak: Option<leakshield::Draft>,
     quadro: quadro::Read,
+    d5: d5next::State,
     farbwerk: farbwerk::State,
     highflow: highflow::State,
     device_problem: Option<(String, ProblemKind)>,
@@ -397,6 +399,7 @@ impl Controller {
             other_page_waits: None,
             leak: None,
             quadro: quadro::Read::default(),
+            d5: d5next::State::default(),
             farbwerk: farbwerk::State::default(),
             highflow: highflow::State::default(),
             device_problem: None,
@@ -720,6 +723,7 @@ impl Controller {
         connect!(c, app, on_edit_channel, |this, index, name| this
             .edit_channel(index, name));
         connect!(c, app, on_read_setup, |this| this.read_quadro());
+        connect!(c, app, on_read_d5, |this| this.read_d5());
         connect!(c, app, on_read_farbwerk, |this| this.read_farbwerk());
         connect!(c, app, on_edit_farbwerk, |this, key, value| this
             .edit_farbwerk(&key, &value));
@@ -934,6 +938,7 @@ impl Controller {
             window.global::<App>().set_can_edit_setup(false);
             window.global::<App>().set_can_name_quadro(false);
             self.leak = None;
+            window.global::<App>().set_can_read_d5(false);
             window.global::<App>().set_can_feed_leak(false);
             window.global::<App>().set_can_feed_quadro(false);
             window.global::<App>().set_can_light_quadro(false);
@@ -950,6 +955,7 @@ impl Controller {
             self.problem(&message);
         }
         self.clear_quadro();
+        self.clear_d5();
         self.disconnect_farbwerk();
         self.disconnect_flow();
         self.can_import = false;
@@ -1024,6 +1030,11 @@ impl Controller {
                 self.refresh_device_names();
                 self.other_page_waits = None;
             }
+            Event::D5NextSettings {
+                serial,
+                query,
+                result,
+            } => self.d5_answer(&serial, query, result),
             Event::Farbwerk360Settings {
                 serial,
                 query,
@@ -1134,6 +1145,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_feed_leak(protocol >= coldplate_ipc::LEAKSHIELD_FEED_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_read_d5(protocol >= coldplate_ipc::D5_NEXT_SETTINGS_SINCE);
                     window
                         .global::<App>()
                         .set_can_light_quadro(protocol >= coldplate_ipc::QUADRO_RGBPX_SINCE);
@@ -1437,6 +1451,7 @@ impl Controller {
                 Some(
                     Awaiting::Quadro(_)
                         | Awaiting::QuadroNames(_)
+                        | Awaiting::D5Settings(_)
                         | Awaiting::Farbwerk(_)
                         | Awaiting::HighFlow(_)
                         | Awaiting::Volume(_)
@@ -1449,6 +1464,11 @@ impl Controller {
             Some(Awaiting::Volume(query)) => {
                 if let Some(message) = failure {
                     self.volume_failure(query, message);
+                }
+            }
+            Some(Awaiting::D5Settings(query)) => {
+                if let Some(message) = failure {
+                    self.d5_failure(query, message);
                 }
             }
             Some(Awaiting::Farbwerk(query)) => {

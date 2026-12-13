@@ -1,12 +1,15 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use coldplate_device::d5next::D5Next;
-use coldplate_device::hidraw::Found;
+use coldplate_device::hidraw::{self, Found};
+use coldplate_ipc::d5next::Snapshot;
 use coldplate_ipc::i18n::{tr, tr_later};
-use coldplate_ipc::{HostSensorInfo, Unit};
+use coldplate_ipc::{Event, HostSensorInfo, Unit};
 use coldplate_proto::d5next::{SOFTWARE_SENSOR_COUNT, STATUS_REPORT_ID, Status, USB_PRODUCT_ID};
 
 use crate::readings::{Slot, Source, SpeedInput};
+use crate::reviews::{Requests, Review};
 use crate::usb_readings::{self, Report};
 
 impl Report for Status {
@@ -201,5 +204,79 @@ impl Watch {
                 ));
             }
         }
+    }
+}
+
+fn changed() -> String {
+    tr("The D5 NEXT changed or disconnected. Read its settings again.")
+}
+
+#[derive(Default)]
+pub(crate) struct SettingsReader {
+    requests: Requests<Snapshot>,
+    awake: Arc<()>,
+}
+
+impl SettingsReader {
+    pub fn read(&mut self, client: u64, serial: String, query: u32) -> Result<(), String> {
+        if self.requests.busy(&serial) {
+            return Err(tr(
+                "Coldplate is already reading this D5 NEXT. Try again shortly.",
+            ));
+        }
+        let found = D5Next::selected(Some(&serial))?;
+        let awake = Arc::downgrade(&self.awake);
+        self.requests.start(client, serial, query, false, move || {
+            let node = found
+                .node
+                .as_ref()
+                .ok_or_else(|| tr("The D5 NEXT has no hidraw device file."))?;
+            let mut device = D5Next::open_read_only(node).map_err(|e| {
+                hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly)
+            })?;
+            let report = device
+                .read_status_report(Duration::from_secs(3))
+                .map_err(|e| e.to_string())?;
+            let status = Status::decode(&report, &found.serial)?;
+            let same = || {
+                awake.strong_count() > 0
+                    && D5Next::selected(Some(&found.serial)).as_ref() == Ok(&found)
+            };
+            if !same() {
+                return Err(changed());
+            }
+            let settings = device.read_settings().map_err(|e| e.to_string())?;
+            if !same() {
+                return Err(changed());
+            }
+            Ok(Review {
+                found,
+                snapshot: Snapshot::new(status.firmware, &settings),
+            })
+        })
+    }
+
+    pub fn answers(&mut self) -> Vec<(u64, Event)> {
+        let mut answers = Vec::new();
+        self.requests.answers(
+            &mut answers,
+            |serial, query, result| Event::D5NextSettings {
+                serial,
+                query,
+                result,
+            },
+            changed,
+            changed,
+        );
+        self.requests.reviews.clear();
+        answers
+    }
+
+    pub fn left(&mut self, client: u64) {
+        self.requests.left(client);
+    }
+
+    pub fn invalidate(&mut self) {
+        self.awake = Arc::new(());
     }
 }

@@ -1392,36 +1392,50 @@ impl Controller {
             if page == window.get_page() {
                 app.set_other_selected(place as i32);
                 device.expanded = device.hwmon || !device.prefix.is_empty() || device.farbwerk;
-                app.set_other_view(if device.farbwerk {
-                    match view {
-                        crate::DeviceView::Rgbpx => view,
-                        crate::DeviceView::Fans | crate::DeviceView::Sensors => {
-                            crate::DeviceView::Sensors
+                app.set_other_view(
+                    if device.d5next
+                        && device.expanded
+                        && matches!(
+                            view,
+                            crate::DeviceView::Pump
+                                | crate::DeviceView::Fans
+                                | crate::DeviceView::Alarms
+                        )
+                    {
+                        view
+                    } else if view == crate::DeviceView::Pump {
+                        crate::DeviceView::Details
+                    } else if device.farbwerk {
+                        match view {
+                            crate::DeviceView::Rgbpx => view,
+                            crate::DeviceView::Fans | crate::DeviceView::Sensors => {
+                                crate::DeviceView::Sensors
+                            }
+                            _ => crate::DeviceView::Details,
                         }
-                        _ => crate::DeviceView::Details,
-                    }
-                } else if matches!(view, crate::DeviceView::Display | crate::DeviceView::Alarms)
-                    || (matches!(view, crate::DeviceView::Rgbpx | crate::DeviceView::Names)
-                        && device.highflow)
-                {
-                    if device.highflow && device.expanded {
+                    } else if matches!(view, crate::DeviceView::Display | crate::DeviceView::Alarms)
+                        || (matches!(view, crate::DeviceView::Rgbpx | crate::DeviceView::Names)
+                            && device.highflow)
+                    {
+                        if device.highflow && device.expanded {
+                            view
+                        } else {
+                            crate::DeviceView::Details
+                        }
+                    } else if device.hwmon
+                        && matches!(view, crate::DeviceView::Fans | crate::DeviceView::Sensors)
+                    {
+                        crate::DeviceView::Sensors
+                    } else if device.expanded
+                        && !device.hwmon
+                        && (!matches!(view, crate::DeviceView::Names | crate::DeviceView::Rgbpx)
+                            || device.quadro)
+                    {
                         view
                     } else {
                         crate::DeviceView::Details
-                    }
-                } else if device.hwmon
-                    && matches!(view, crate::DeviceView::Fans | crate::DeviceView::Sensors)
-                {
-                    crate::DeviceView::Sensors
-                } else if device.expanded
-                    && !device.hwmon
-                    && (!matches!(view, crate::DeviceView::Names | crate::DeviceView::Rgbpx)
-                        || device.quadro)
-                {
-                    view
-                } else {
-                    crate::DeviceView::Details
-                });
+                    },
+                );
                 window.set_page(crate::Page::OtherDevice);
             }
         }
@@ -1452,6 +1466,7 @@ impl Controller {
         if window.get_page() != crate::Page::OtherDevice {
             self.leak = None;
             self.clear_quadro();
+            self.clear_d5();
             self.clear_farbwerk();
             self.clear_flow();
             return;
@@ -1480,6 +1495,7 @@ impl Controller {
                 .unwrap_or_default(),
         );
         self.show_leak_feed(&app, selected.as_ref());
+        self.follow_d5(&app, selected.as_ref());
         self.follow_farbwerk(&app, selected.as_ref());
         self.follow_flow(&app, selected.as_ref());
         self.follow_volume(&app, selected.as_ref());
