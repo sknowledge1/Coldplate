@@ -4,14 +4,16 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use coldplate_i18n::{tr, trf};
 use coldplate_ipc::aquaero::{
-    Control, Mode, PointChange, PointEdit, PointField, PresetChange, PresetEdit,
-    SharedPresetChange, SharedPresetEdit, SharedTargetChange, SharedTargetEdit, Snapshot,
-    TargetChange, TargetEdit, parse_point_temperature, parse_preset, parse_target, source_name,
+    Control, Curve, Mode, PointChange, PointEdit, PointField, PresetChange, PresetEdit,
+    SharedPointChange, SharedPointEdit, SharedPresetChange, SharedPresetEdit, SharedTargetChange,
+    SharedTargetEdit, Snapshot, TargetChange, TargetEdit, parse_point_temperature, parse_preset,
+    parse_target, source_name,
 };
 use coldplate_ipc::{
     AQUAERO_POINT_SINCE, AQUAERO_POINT_TEMPERATURE_SINCE, AQUAERO_PRESET_SINCE,
-    AQUAERO_SHARED_PRESET_SINCE, AQUAERO_SHARED_TARGET_SINCE, AQUAERO_TARGET_SINCE, AquaeroStatus,
-    Event, HostSensorInfo, Request, Sample, short_hash, values, write_message,
+    AQUAERO_SHARED_POINT_SINCE, AQUAERO_SHARED_PRESET_SINCE, AQUAERO_SHARED_TARGET_SINCE,
+    AQUAERO_TARGET_SINCE, AquaeroStatus, Event, HostSensorInfo, Request, Sample, short_hash,
+    values, write_message,
 };
 use coldplate_proto::aquaero::{
     FLAG_HOLD_MINIMUM_POWER, Model, SETTINGS_REPORT_LEN, SettingsError, USB_PRODUCT_ID,
@@ -62,6 +64,7 @@ enum Edit {
     Target(TargetEdit),
     SharedTarget(SharedTargetEdit),
     Point(PointField, PointEdit),
+    SharedPoint(PointField, SharedPointEdit),
 }
 
 fn request(
@@ -73,6 +76,18 @@ fn request(
     let serial = serial.to_owned();
     let query = if edit.is_some() { 2 } else { 1 };
     let request = match edit {
+        Some(Edit::SharedPoint(PointField::Temperature, edit)) => {
+            Request::SetAquaeroSharedPointTemperature {
+                serial: serial.clone(),
+                query,
+                edit,
+            }
+        }
+        Some(Edit::SharedPoint(PointField::Output, edit)) => Request::SetAquaeroSharedPoint {
+            serial: serial.clone(),
+            query,
+            edit,
+        },
         Some(Edit::Point(PointField::Temperature, edit)) => Request::SetAquaeroPointTemperature {
             serial: serial.clone(),
             query,
@@ -172,6 +187,9 @@ impl<'a> Review<'a> {
             match service.next(until)? {
                 Event::Hello { protocol, .. } if protocol < since => {
                     return Err(match since {
+                        AQUAERO_SHARED_POINT_SINCE => {
+                            tr("update the Coldplate service to change shared aquaero curve points")
+                        }
                         AQUAERO_SHARED_TARGET_SINCE => {
                             tr("update the Coldplate service to change shared aquaero PID targets")
                         }
@@ -332,7 +350,7 @@ fn done(numbers: impl std::fmt::Display, can_undo: bool, shared: bool) -> Comman
         &[&SETTINGS_REPORT_LEN],
     );
     let hint = if shared && can_undo {
-        // i18n: {0} is the shared preset or PID number. Keep previous as written.
+        // i18n: {0} is the shared preset, PID or curve and point numbers. Keep previous as written.
         trf(
             "Check every listed fan now. To review undo, repeat the command with {0} previous and no confirmation flags.",
             &[&numbers],
@@ -600,58 +618,35 @@ pub(super) fn target(
     done(pid, answer.previous_target == Some(inverse), false)
 }
 
-pub(super) fn point(
-    CurvePoint {
-        serial,
-        curve,
-        point,
-    }: CurvePoint,
-    field: PointField,
-    value: &str,
-    apply: Option<&str>,
-    confirm_fan: bool,
-) -> CommandResult {
-    let undo = value == "previous";
-    let (since, operation) = match field {
-        PointField::Output => (AQUAERO_POINT_SINCE, "aquaero point"),
-        PointField::Temperature => (AQUAERO_POINT_TEMPERATURE_SINCE, "aquaero point-temperature"),
-    };
-    let wanted = (!undo)
+fn point_value(field: PointField, value: &str, undo: bool) -> Result<Option<u16>, String> {
+    (!undo)
         .then(|| match field {
             PointField::Output => parse_preset(value),
             PointField::Temperature => parse_point_temperature(value, false),
         })
-        .transpose()?;
-    let mut review = Review::read(&serial, since)?;
-    let state = &review.state;
-    let output = state.curve_output(curve)?;
-    let hundredths = match wanted {
-        Some(value) => value,
-        None => state
-            .previous_for(field)
-            .filter(|c| c.curve == curve && c.point == point && c.output == output)
-            .ok_or_else(|| match field {
-                PointField::Output => tr("no previous power for this curve point matches the current aquaero settings"),
-                PointField::Temperature => tr("no previous temperature for this curve point matches the current aquaero settings"),
-            })?
-            .hundredths,
-    };
-    let change = PointChange {
-        output,
-        curve,
-        point,
-        hundredths,
-    };
+        .transpose()
+}
+
+fn no_previous_point(field: PointField) -> String {
     match field {
-        PointField::Output => state.check_point_change(change)?,
-        PointField::Temperature => state.check_point_temperature_change(change)?,
+        PointField::Output => {
+            tr("no previous power for this curve point matches the current aquaero settings")
+        }
+        PointField::Temperature => {
+            tr("no previous temperature for this curve point matches the current aquaero settings")
+        }
     }
-    let bank = state
-        .controllers
-        .as_ref()
-        .ok_or(SettingsError::UnknownAssignment)?;
-    let selected = &bank.curves[usize::from(curve - 1)];
-    let input = review.input(output, selected.source)?;
+}
+
+fn point_action(
+    field: PointField,
+    undo: bool,
+    selected: &Curve,
+    curve: u16,
+    point: u16,
+    hundredths: u16,
+    input: String,
+) -> Result<String, Box<dyn Error>> {
     let name = match (field, undo) {
         (PointField::Output, true) => trf("Restore power on curve {0}", &[&curve]),
         (PointField::Output, false) => trf("Curve {0} power", &[&curve]),
@@ -675,6 +670,126 @@ pub(super) fn point(
             write!(action, " → {}", power(hundredths))?;
         }
     }
+    Ok(action)
+}
+
+pub(super) fn shared_point(
+    CurvePoint {
+        serial,
+        curve,
+        point,
+    }: CurvePoint,
+    field: PointField,
+    value: &str,
+    apply: Option<&str>,
+    confirm_fans: bool,
+) -> CommandResult {
+    let undo = value == "previous";
+    let operation = match field {
+        PointField::Output => "aquaero shared-point",
+        PointField::Temperature => "aquaero shared-point-temperature",
+    };
+    let wanted = point_value(field, value, undo)?;
+    let mut review = Review::read(&serial, AQUAERO_SHARED_POINT_SINCE)?;
+    let state = &review.state;
+    let outputs = state.shared_curve_outputs(curve)?;
+    let hundredths = match wanted {
+        Some(value) => value,
+        None => {
+            state
+                .shared_previous_for(field)
+                .filter(|c| c.curve == curve && c.point == point && c.outputs == outputs)
+                .ok_or_else(|| no_previous_point(field))?
+                .hundredths
+        }
+    };
+    let change = SharedPointChange {
+        outputs,
+        curve,
+        point,
+        hundredths,
+    };
+    state.check_shared_point_change(field, change)?;
+    let selected = &state.controllers.as_ref().ok_or(UNCONFIRMED)?.curves[usize::from(curve - 1)];
+    let source = selected.source;
+    let input = review.reading(source)?;
+    let action = point_action(field, undo, selected, curve, point, hundredths, input)?;
+    let risk = match field {
+        PointField::Output => tr(
+            "Untested on hardware. Any listed fan can stop even above 0 %. Confirm this curve controls only these fans, no pump or other load, and the new power is safe for every fan.",
+        ),
+        PointField::Temperature => tr(
+            "Untested on hardware. Raising the temperature can reduce cooling on every listed fan. Confirm this curve controls only these fans, no pump or other load, and the new temperature is safe for every fan.",
+        ),
+    };
+    let code = review.code(operation, change, undo)?;
+    if !review.confirm(&fan_numbers(&outputs), &action, &risk, &code, apply)? {
+        return Ok(());
+    }
+    let edit = SharedPointEdit {
+        review: 1,
+        change,
+        fans_only: confirm_fans,
+    };
+    let inverse = review.state.apply_shared_point(field, edit)?;
+    let answer = review.write(Edit::SharedPoint(field, edit))?;
+    if let Err(missing) = answer.check_input(source) {
+        print(&format!("{missing}\n"))?;
+    }
+    done(
+        format!("{curve} {point}"),
+        answer.shared_previous_for(field) == Some(inverse),
+        true,
+    )
+}
+
+pub(super) fn point(
+    CurvePoint {
+        serial,
+        curve,
+        point,
+    }: CurvePoint,
+    field: PointField,
+    value: &str,
+    apply: Option<&str>,
+    confirm_fan: bool,
+) -> CommandResult {
+    let undo = value == "previous";
+    let (since, operation) = match field {
+        PointField::Output => (AQUAERO_POINT_SINCE, "aquaero point"),
+        PointField::Temperature => (AQUAERO_POINT_TEMPERATURE_SINCE, "aquaero point-temperature"),
+    };
+    let wanted = point_value(field, value, undo)?;
+    let mut review = Review::read(&serial, since)?;
+    let state = &review.state;
+    let output = state.curve_output(curve)?;
+    let hundredths = match wanted {
+        Some(value) => value,
+        None => {
+            state
+                .previous_for(field)
+                .filter(|c| c.curve == curve && c.point == point && c.output == output)
+                .ok_or_else(|| no_previous_point(field))?
+                .hundredths
+        }
+    };
+    let change = PointChange {
+        output,
+        curve,
+        point,
+        hundredths,
+    };
+    match field {
+        PointField::Output => state.check_point_change(change)?,
+        PointField::Temperature => state.check_point_temperature_change(change)?,
+    }
+    let bank = state
+        .controllers
+        .as_ref()
+        .ok_or(SettingsError::UnknownAssignment)?;
+    let selected = &bank.curves[usize::from(curve - 1)];
+    let input = review.input(output, selected.source)?;
+    let action = point_action(field, undo, selected, curve, point, hundredths, input)?;
     let risk = match field {
         PointField::Output => tr(
             "Untested on hardware. The fan can stop even above 0 %. Confirm this curve controls only this fan, no pump or other load, and the new power is safe.",

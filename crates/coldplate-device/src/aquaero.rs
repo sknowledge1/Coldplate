@@ -331,8 +331,20 @@ pub enum FanChange {
         point: u16,
         hundredths: u16,
     },
+    SharedPoint {
+        outputs: [bool; OUTPUT_COUNT],
+        curve: u16,
+        point: u16,
+        hundredths: u16,
+    },
     PointTemperature {
         index: usize,
+        curve: u16,
+        point: u16,
+        hundredths: u16,
+    },
+    SharedPointTemperature {
+        outputs: [bool; OUTPUT_COUNT],
         curve: u16,
         point: u16,
         hundredths: u16,
@@ -452,6 +464,14 @@ fn change_fan(
         } => before
             .with_fan_point(model, index, curve, point, hundredths)
             .map_err(|e| e.to_string())?,
+        FanChange::SharedPoint {
+            outputs,
+            curve,
+            point,
+            hundredths,
+        } => before
+            .with_shared_point(model, outputs, curve, point, hundredths)
+            .map_err(|e| e.to_string())?,
         FanChange::PointTemperature {
             index,
             curve,
@@ -460,12 +480,23 @@ fn change_fan(
         } => before
             .with_fan_point_temperature(model, index, curve, point, hundredths)
             .map_err(|e| e.to_string())?,
+        FanChange::SharedPointTemperature {
+            outputs,
+            curve,
+            point,
+            hundredths,
+        } => before
+            .with_shared_point_temperature(model, outputs, curve, point, hundredths)
+            .map_err(|e| e.to_string())?,
     };
     let input = match change {
         FanChange::Target { pid, .. } | FanChange::SharedTarget { pid, .. } => {
             Some(usize::from(controls.targets[usize::from(pid - 1)].source))
         }
-        FanChange::Point { curve, .. } | FanChange::PointTemperature { curve, .. } => {
+        FanChange::Point { curve, .. }
+        | FanChange::SharedPoint { curve, .. }
+        | FanChange::PointTemperature { curve, .. }
+        | FanChange::SharedPointTemperature { curve, .. } => {
             Some(usize::from(controls.curves[usize::from(curve - 1)].source))
         }
         FanChange::Mode { .. } | FanChange::Preset { .. } | FanChange::SharedPreset { .. } => None,
@@ -684,7 +715,7 @@ mod tests {
     }
 
     #[test]
-    fn a_curve_point_and_its_undo_require_a_live_input_through_the_write() {
+    fn single_and_shared_curve_edits_and_undo_require_a_live_input_through_the_write() {
         for hardware in [5600, 6000] {
             let (status, settings, mut port) = reviewed(hardware, 1);
             let mut raw = settings.as_report().to_vec();
@@ -722,6 +753,36 @@ mod tests {
             };
             check_input(status, &mut port, &before, &after, temperature(8529));
             check_input(status, &mut port, &after, &before, temperature(8400));
+
+            let mut raw = before.as_report().to_vec();
+            raw[0x258..0x25A].copy_from_slice(&[0, 0x5B]);
+            raw[0x24C..0x250].copy_from_slice(&[0, 0, 0x27, 0x10]);
+            let before = Settings::from_report(&raw).unwrap();
+            let outputs = [false, true, false, true];
+            let power = |hundredths| FanChange::SharedPoint {
+                outputs,
+                curve: 4,
+                point: 15,
+                hundredths,
+            };
+            let temperature = |hundredths| FanChange::SharedPointTemperature {
+                outputs,
+                curve: 4,
+                point: 15,
+                hundredths,
+            };
+            for (offset, value, apply, undo) in [
+                (0x728, 8401u16, power(8401), power(8400)),
+                (0x708, 8529, temperature(8529), temperature(8400)),
+            ] {
+                let mut raw = before.as_report().to_vec();
+                raw[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
+                let after = Settings::from_report(&raw).unwrap();
+                for (from, to, change) in [(&before, &after, apply), (&after, &before, undo)] {
+                    check_input(status, &mut port, from, to, change);
+                    check_report(status, &mut port, from, to, change);
+                }
+            }
         }
     }
 

@@ -265,9 +265,9 @@ fn aquaero(body: &[u8]) {
         };
         if let Ok(mut snapshot) = coldplate_ipc::aquaero::Snapshot::read(status, &settings) {
             use coldplate_ipc::aquaero::{
-                ModeChange, ModeEdit, PointChange, PointEdit, PresetChange, PresetEdit,
-                SharedPresetChange, SharedPresetEdit, SharedTargetChange, SharedTargetEdit,
-                TargetChange, TargetEdit,
+                ModeChange, ModeEdit, PointChange, PointEdit, PointField, PresetChange, PresetEdit,
+                SharedPointChange, SharedPointEdit, SharedPresetChange, SharedPresetEdit,
+                SharedTargetChange, SharedTargetEdit, TargetChange, TargetEdit,
             };
 
             snapshot.writable = true;
@@ -371,6 +371,37 @@ fn aquaero(body: &[u8]) {
                 change.point,
                 change.hundredths,
             );
+            let group = SharedPointChange {
+                outputs: shared.outputs,
+                curve: change.curve,
+                point: change.point,
+                hundredths: change.hundredths,
+            };
+            for field in [PointField::Output, PointField::Temperature] {
+                let _ = snapshot.apply_shared_point(
+                    field,
+                    SharedPointEdit {
+                        review: 1,
+                        change: group,
+                        fans_only: true,
+                    },
+                );
+                let _ = snapshot.matches_shared_point(field, group, 0, Some(2500));
+            }
+            let _ = snapshot.shared_point_temperature_range(group.curve, group.point);
+            for write in [
+                aquaero::Settings::with_shared_point,
+                aquaero::Settings::with_shared_point_temperature,
+            ] {
+                let _ = write(
+                    &settings,
+                    aquaero::Model::Aquaero6,
+                    group.outputs,
+                    group.curve,
+                    group.point,
+                    group.hundredths,
+                );
+            }
             let _ = snapshot.check_mode(ModeEdit {
                 review: 1,
                 change: ModeChange {

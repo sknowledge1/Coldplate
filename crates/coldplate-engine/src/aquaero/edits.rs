@@ -7,8 +7,8 @@ pub(super) use coldplate_device::aquaero::change_unconfirmed as uncertain;
 use coldplate_device::aquaero::{Aquaero, FanChange};
 use coldplate_ipc::Request;
 use coldplate_ipc::aquaero::{
-    ModeChange, PointChange, PointField, PresetChange, SharedPresetChange, SharedTargetChange,
-    Snapshot, TargetChange,
+    ModeChange, PointChange, PointField, PresetChange, SharedPointChange, SharedPresetChange,
+    SharedTargetChange, Snapshot, TargetChange,
 };
 use coldplate_ipc::i18n::trf;
 use coldplate_proto::aquaero::{
@@ -98,6 +98,24 @@ pub(super) fn checked(request: &Request, snapshot: &Snapshot) -> Result<FanChang
                 hundredths: edit.change.hundredths,
             })
         }
+        Request::SetAquaeroSharedPointTemperature { edit, .. } => {
+            snapshot.check_shared_point(PointField::Temperature, *edit)?;
+            Ok(FanChange::SharedPointTemperature {
+                outputs: edit.change.outputs,
+                curve: edit.change.curve,
+                point: edit.change.point,
+                hundredths: edit.change.hundredths,
+            })
+        }
+        Request::SetAquaeroSharedPoint { edit, .. } => {
+            snapshot.check_shared_point(PointField::Output, *edit)?;
+            Ok(FanChange::SharedPoint {
+                outputs: edit.change.outputs,
+                curve: edit.change.curve,
+                point: edit.change.point,
+                hundredths: edit.change.hundredths,
+            })
+        }
         Request::SetAquaeroPointTemperature { edit, .. } => {
             snapshot.check_point_temperature(*edit)?;
             Ok(FanChange::PointTemperature {
@@ -141,7 +159,7 @@ const TARGETS: History<TargetUndo> = History {
     confirmed: "target.bin",
     reverse: reverse_target,
 };
-const POINTS: History<(PointField, PointChange)> = History {
+const POINTS: History<PointUndo> = History {
     pending: "point.pending",
     confirmed: "point.bin",
     reverse: reverse_point,
@@ -160,11 +178,7 @@ fn reverse_mode(before: &Settings, current: &Settings, status: Status) -> Option
     })
 }
 
-fn reverse_point(
-    before: &Settings,
-    current: &Settings,
-    status: Status,
-) -> Option<(PointField, PointChange)> {
+fn reverse_point(before: &Settings, current: &Settings, status: Status) -> Option<PointUndo> {
     let model = status.writable_model().ok()?;
     let old = before.controls()?;
     let now = current.controls()?;
@@ -181,37 +195,55 @@ fn reverse_point(
     let curve = (slot + 1) as u16;
     let point = (index + 1) as u16;
     let previous = old.curves[slot].points[index];
-    let fan = now
+    let outputs = now
         .outputs
-        .iter()
-        .position(|o| matches!(o.controller, Controller::Curve {number, ..} if number == curve))?;
-    let (field, hundredths, restored) = if previous.power != now.curves[slot].points[index].power {
-        (
-            PointField::Output,
-            previous.power,
-            current
-                .with_fan_point(model, fan, curve, point, previous.power)
-                .ok()?,
-        )
+        .map(|o| matches!(o.controller, Controller::Curve {number, ..} if number == curve));
+    let (field, hundredths) = if previous.power != now.curves[slot].points[index].power {
+        (PointField::Output, previous.power)
     } else {
-        let value = u16::try_from(previous.temperature?).ok()?;
         (
             PointField::Temperature,
-            value,
-            current
-                .with_fan_point_temperature(model, fan, curve, point, value)
-                .ok()?,
+            u16::try_from(previous.temperature?).ok()?,
         )
     };
-    (restored == *before).then_some((
-        field,
-        PointChange {
-            output: (fan + 1) as u8,
-            curve,
-            point,
-            hundredths,
-        },
-    ))
+    let mut fans = outputs.iter().enumerate().filter(|(_, used)| **used);
+    let (fan, _) = fans.next()?;
+    let (restored, undo) = if fans.next().is_some() {
+        let restore = match field {
+            PointField::Output => Settings::with_shared_point,
+            PointField::Temperature => Settings::with_shared_point_temperature,
+        };
+        (
+            restore(current, model, outputs, curve, point, hundredths).ok()?,
+            PointUndo::Shared((
+                field,
+                SharedPointChange {
+                    outputs,
+                    curve,
+                    point,
+                    hundredths,
+                },
+            )),
+        )
+    } else {
+        let restore = match field {
+            PointField::Output => Settings::with_fan_point,
+            PointField::Temperature => Settings::with_fan_point_temperature,
+        };
+        (
+            restore(current, model, fan, curve, point, hundredths).ok()?,
+            PointUndo::Single((
+                field,
+                PointChange {
+                    output: (fan + 1) as u8,
+                    curve,
+                    point,
+                    hundredths,
+                },
+            )),
+        )
+    };
+    (restored == *before).then_some(undo)
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -235,6 +267,7 @@ impl<S, G> History<FanUndo<S, G>> {
     }
 }
 
+type PointUndo = FanUndo<(PointField, PointChange), (PointField, SharedPointChange)>;
 type TargetUndo = FanUndo<TargetChange, SharedTargetChange>;
 type PresetUndo = FanUndo<PresetChange, SharedPresetChange>;
 
@@ -326,7 +359,9 @@ pub(super) fn previous(dir: &Path, current: &Settings, status: Status, shown: &m
         PRESETS.fan_changes(dir, current, status);
     (shown.previous_target, shown.previous_shared_target) =
         TARGETS.fan_changes(dir, current, status);
-    shown.set_previous_point(POINTS.previous(dir, current, status));
+    let (single, shared) = POINTS.fan_changes(dir, current, status);
+    shown.set_previous_point(single);
+    shown.set_previous_shared_point(shared);
 }
 
 impl<C> History<C> {
@@ -407,7 +442,10 @@ pub(super) fn change(
                 FanChange::Target { .. } | FanChange::SharedTarget { .. } => {
                     TARGETS.keep(dir, before, after, status)
                 }
-                FanChange::Point { .. } | FanChange::PointTemperature { .. } => {
+                FanChange::Point { .. }
+                | FanChange::PointTemperature { .. }
+                | FanChange::SharedPoint { .. }
+                | FanChange::SharedPointTemperature { .. } => {
                     POINTS.keep(dir, before, after, status)
                 }
             };
@@ -424,7 +462,10 @@ pub(super) fn change(
         FanChange::Mode { .. } => MODES.confirm(dir),
         FanChange::Preset { .. } | FanChange::SharedPreset { .. } => PRESETS.confirm(dir),
         FanChange::Target { .. } | FanChange::SharedTarget { .. } => TARGETS.confirm(dir),
-        FanChange::Point { .. } | FanChange::PointTemperature { .. } => POINTS.confirm(dir),
+        FanChange::Point { .. }
+        | FanChange::PointTemperature { .. }
+        | FanChange::SharedPoint { .. }
+        | FanChange::SharedPointTemperature { .. } => POINTS.confirm(dir),
     }
     .map_err(|error| format!("{} {error}", uncertain()))?;
     Ok(stored)
@@ -628,8 +669,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn point_undo_after_restart_matches_the_curve_and_point_even_with_identical_curves() {
+    fn identical_curves() -> (Status, Vec<u8>) {
         let (status, blank, _) = reports(6000, 3);
         let mut bytes = blank.as_report().to_vec();
         for index in 0..12 {
@@ -647,6 +687,68 @@ mod tests {
                 bytes[pos + 32..pos + 34].copy_from_slice(&(1000 + 600 * i as u16).to_be_bytes());
             }
         }
+        (status, bytes)
+    }
+
+    #[test]
+    fn shared_point_undo_matches_the_exact_report_across_fields_and_pending_writes() {
+        let (status, mut bytes) = identical_curves();
+        bytes[0x230..0x232].copy_from_slice(&0x005bu16.to_be_bytes());
+        bytes[0x226..0x228].copy_from_slice(&10000u16.to_be_bytes());
+        bytes[0x212..0x214].copy_from_slice(&10000u16.to_be_bytes());
+        let outputs = [false, true, false, true];
+        let before = Settings::from_report(&bytes).unwrap();
+        let model = status.model().unwrap();
+        let after = before
+            .with_shared_point(model, outputs, 4, 15, 9401)
+            .unwrap();
+        let moved = after
+            .with_shared_point_temperature(model, outputs, 4, 15, 4321)
+            .unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let dir = folder(root.path(), "shared", status);
+        POINTS.keep(&dir, &before, &after, status).unwrap();
+        POINTS.confirm(&dir).unwrap();
+        POINTS.keep(&dir, &after, &moved, status).unwrap();
+        let undo = SharedPointChange {
+            outputs,
+            curve: 4,
+            point: 15,
+            hundredths: 9400,
+        };
+        let mut shown = Snapshot::read(status.into(), &after).unwrap();
+        previous(&dir, &after, status, &mut shown);
+        assert_eq!(shown.previous_shared_point, Some(undo));
+        assert_eq!(shown.previous_point, None);
+        previous(&dir, &moved, status, &mut shown);
+        assert_eq!(
+            shown.previous_shared_point_temperature,
+            Some(SharedPointChange {
+                hundredths: 4300,
+                ..undo
+            })
+        );
+        assert_eq!(shown.previous_shared_point, None);
+        assert_eq!(shown.previous_point_temperature, None);
+        assert_eq!(reverse_point(&before, &moved, status), None);
+        let mut pair = fs::read(dir.join("point.pending")).unwrap();
+        for offset in [6, 0x231, 0x643, 0x727, SETTINGS_REPORT_LEN - 1] {
+            pair[offset] ^= 1;
+            assert_eq!(POINTS.undo(&pair, &moved, status), None);
+            pair[offset] ^= 1;
+        }
+        POINTS.confirm(&dir).unwrap();
+        let single = moved.with_fan_point(model, 0, 1, 15, 9401).unwrap();
+        POINTS.keep(&dir, &moved, &single, status).unwrap();
+        previous(&dir, &single, status, &mut shown);
+        assert_eq!(shown.previous_point.unwrap().output, 1);
+        assert_eq!(shown.previous_shared_point_temperature, None);
+        assert_eq!(fs::read(dir.join("original.bin")).unwrap(), bytes);
+    }
+
+    #[test]
+    fn point_undo_after_restart_matches_the_curve_and_point_even_with_identical_curves() {
+        let (status, bytes) = identical_curves();
         let before = Settings::from_report(&bytes).unwrap();
         let after = before
             .with_fan_point(status.model().unwrap(), 3, 4, 15, 9401)
@@ -664,10 +766,16 @@ mod tests {
                 hundredths: 9400,
             },
         );
-        assert_eq!(POINTS.previous(&dir, &after, status), Some(undo));
+        assert_eq!(
+            POINTS.previous(&dir, &after, status),
+            Some(PointUndo::Single(undo))
+        );
         assert_eq!(POINTS.previous(&dir, &before, status), None);
         POINTS.confirm(&dir).unwrap();
-        assert_eq!(POINTS.previous(&dir, &after, status), Some(undo));
+        assert_eq!(
+            POINTS.previous(&dir, &after, status),
+            Some(PointUndo::Single(undo))
+        );
         let pair = fs::read(dir.join("point.bin")).unwrap();
         assert_eq!(TARGETS.undo(&pair, &after, status), None);
         assert_eq!(PRESETS.undo(&pair, &after, status), None);
@@ -692,14 +800,20 @@ mod tests {
             },
         );
         POINTS.keep(&dir, &other, &after, status).unwrap();
-        assert_eq!(POINTS.previous(&dir, &after, status), Some(restore));
+        assert_eq!(
+            POINTS.previous(&dir, &after, status),
+            Some(PointUndo::Single(restore))
+        );
         let mut shown = Snapshot::read(status.into(), &after).unwrap();
         shown.previous_point = Some(undo.1);
         previous(&dir, &after, status, &mut shown);
         assert_eq!(shown.previous_point, None);
         assert_eq!(shown.previous_point_temperature, Some(restore.1));
         POINTS.keep(&dir, &after, &before, status).unwrap();
-        assert_eq!(POINTS.previous(&dir, &after, status), Some(restore));
+        assert_eq!(
+            POINTS.previous(&dir, &after, status),
+            Some(PointUndo::Single(restore))
+        );
         previous(&dir, &before, status, &mut shown);
         assert_eq!(shown.previous_point_temperature, None);
         assert_eq!(shown.previous_point.unwrap().hundredths, 9401);

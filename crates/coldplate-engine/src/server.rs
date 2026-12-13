@@ -1838,6 +1838,8 @@ impl Service {
                     | Request::SetAquaeroSharedPreset { .. }
                     | Request::SetAquaeroSharedTarget { .. }
                     | Request::SetAquaeroTarget { .. }
+                    | Request::SetAquaeroSharedPoint { .. }
+                    | Request::SetAquaeroSharedPointTemperature { .. }
                     | Request::SetAquaeroPointTemperature { .. }
                     | Request::SetAquaeroPoint { .. } => {
                         let Some(entry) = self.hub.clients.get(&client) else {

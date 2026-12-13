@@ -587,6 +587,16 @@ impl Watch {
                 query,
                 edit,
             } => (serial, *query, Some(edit.review)),
+            Request::SetAquaeroSharedPointTemperature {
+                serial,
+                query,
+                edit,
+            }
+            | Request::SetAquaeroSharedPoint {
+                serial,
+                query,
+                edit,
+            } => (serial, *query, Some(edit.review)),
             Request::SetAquaeroPointTemperature {
                 serial,
                 query,

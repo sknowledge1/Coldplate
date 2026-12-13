@@ -93,6 +93,16 @@ pub enum Request {
         query: u32,
         edit: aquaero::TargetEdit,
     },
+    SetAquaeroSharedPointTemperature {
+        serial: String,
+        query: u32,
+        edit: aquaero::SharedPointEdit,
+    },
+    SetAquaeroSharedPoint {
+        serial: String,
+        query: u32,
+        edit: aquaero::SharedPointEdit,
+    },
     SetAquaeroPointTemperature {
         serial: String,
         query: u32,
@@ -384,7 +394,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 37;
+pub const PROTOCOL: u32 = 38;
+pub const AQUAERO_SHARED_POINT_SINCE: u32 = 38;
 pub const AQUAERO_SHARED_TARGET_SINCE: u32 = 37;
 pub const AQUAERO_SHARED_PRESET_SINCE: u32 = 36;
 pub const AQUAERO_POINT_TEMPERATURE_SINCE: u32 = 35;

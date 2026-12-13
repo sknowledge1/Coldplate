@@ -198,6 +198,7 @@ pub enum SettingsError {
     TargetValue,
     TargetUnchanged,
     CurveAssignment,
+    SharedCurveAssignment,
     CurveSource,
     CurveTemperatures,
     CurvePower,
@@ -329,6 +330,9 @@ impl fmt::Display for SettingsError {
             Self::TargetUnchanged => tr("This PID controller already has that target temperature."),
             Self::CurveAssignment => tr(
                 "The selected fan must be the only output assigned to this curve, including aquabus slots.",
+            ),
+            Self::SharedCurveAssignment => tr(
+                "Select all local fans assigned to this curve. At least two must be assigned, and no aquabus slot may use it.",
             ),
             Self::CurveSource => tr("The curve must use a local temperature input from 1 to 8."),
             Self::CurveTemperatures => tr(
@@ -571,6 +575,11 @@ pub struct Settings {
     report: Vec<u8>,
 }
 
+enum CurveFans {
+    Single(usize),
+    Shared([bool; OUTPUT_COUNT]),
+}
+
 impl Settings {
     pub fn from_report(report: &[u8]) -> Result<Self, SettingsError> {
         if report.len() != SETTINGS_REPORT_LEN {
@@ -811,14 +820,31 @@ impl Settings {
         Ok(after)
     }
 
-    fn fan_curve(&self, model: Model, output: usize, curve: u16) -> Result<Curve, SettingsError> {
+    fn fan_curve(&self, model: Model, fans: CurveFans, curve: u16) -> Result<Curve, SettingsError> {
+        let (outputs, assignment) = match fans {
+            CurveFans::Single(output) => (
+                std::array::from_fn(|i| i == output),
+                SettingsError::CurveAssignment,
+            ),
+            CurveFans::Shared(outputs) => {
+                if outputs.into_iter().filter(|&selected| selected).count() < 2 {
+                    return Err(SettingsError::SharedCurveAssignment);
+                }
+                (outputs, SettingsError::SharedCurveAssignment)
+            }
+        };
         self.fan_controller(
             model,
-            std::array::from_fn(|i| i == output),
-            SettingsError::CurveAssignment,
+            outputs,
+            assignment,
             |controller, controls| match controller {
-                Controller::Curve { number, .. } if number == curve => {
-                    Some(controls.curves[usize::from(number - 1)])
+                Controller::Curve {
+                    number,
+                    source,
+                    start,
+                } if number == curve => {
+                    let bank = controls.curves[usize::from(number - 1)];
+                    (bank.source == source && bank.start == start).then_some(bank)
                 }
                 _ => None,
             },
@@ -833,7 +859,20 @@ impl Settings {
         point: u16,
         hundredths: u16,
     ) -> Result<Self, SettingsError> {
-        self.fan_curve(model, output, curve)?
+        self.fan_curve(model, CurveFans::Single(output), curve)?
+            .check_fan_point(point, hundredths)?;
+        Ok(self.with_point_word(curve, point, CURVE_POWER_OFFSET, hundredths))
+    }
+
+    pub fn with_shared_point(
+        &self,
+        model: Model,
+        outputs: [bool; OUTPUT_COUNT],
+        curve: u16,
+        point: u16,
+        hundredths: u16,
+    ) -> Result<Self, SettingsError> {
+        self.fan_curve(model, CurveFans::Shared(outputs), curve)?
             .check_fan_point(point, hundredths)?;
         Ok(self.with_point_word(curve, point, CURVE_POWER_OFFSET, hundredths))
     }
@@ -846,7 +885,20 @@ impl Settings {
         point: u16,
         hundredths: u16,
     ) -> Result<Self, SettingsError> {
-        self.fan_curve(model, output, curve)?
+        self.fan_curve(model, CurveFans::Single(output), curve)?
+            .check_fan_point_temperature(point, hundredths)?;
+        Ok(self.with_point_word(curve, point, CURVE_TEMPERATURE_OFFSET, hundredths))
+    }
+
+    pub fn with_shared_point_temperature(
+        &self,
+        model: Model,
+        outputs: [bool; OUTPUT_COUNT],
+        curve: u16,
+        point: u16,
+        hundredths: u16,
+    ) -> Result<Self, SettingsError> {
+        self.fan_curve(model, CurveFans::Shared(outputs), curve)?
             .check_fan_point_temperature(point, hundredths)?;
         Ok(self.with_point_word(curve, point, CURVE_TEMPERATURE_OFFSET, hundredths))
     }
@@ -1797,6 +1849,168 @@ mod tests {
     }
 
     #[test]
+    fn shared_curve_edits_and_undo_change_only_the_numbered_word_among_identical_curves() {
+        for model in [Model::Aquaero5, Model::Aquaero6] {
+            for mask in (0u8..16).filter(|mask| mask.count_ones() >= 2) {
+                let outputs: [bool; 4] = std::array::from_fn(|i| mask & (1 << i) != 0);
+                for (curve, base) in (1u16..=4).zip([0x61C, 0x660, 0x6A4, 0x6E8]) {
+                    let mut bytes = fan_curve_report();
+                    bytes[0x26C..0x26E].fill(0xff);
+                    for (i, selected) in outputs.into_iter().enumerate() {
+                        bytes[0x21B + 20 * i] = if !selected {
+                            MODE_SPEED
+                        } else if model.can_pwm(i) {
+                            MODE_PWM
+                        } else {
+                            MODE_POWER
+                        };
+                        let at = 0x21C + 20 * i;
+                        let id = if selected { 0x57 + curve } else { 0xffff };
+                        bytes[at..at + 2].copy_from_slice(&id.to_be_bytes());
+                    }
+                    let before = Settings::from_report(&bytes).unwrap();
+                    for point in 2u16..=15 {
+                        let temperature = base + 4 + 2 * usize::from(point - 1);
+                        let power = temperature + 32;
+                        let value = before.word(power + 2);
+                        let after = before
+                            .with_shared_point(model, outputs, curve, point, value)
+                            .unwrap();
+                        let mut expected = bytes.clone();
+                        expected[power..power + 2].copy_from_slice(&value.to_be_bytes());
+                        assert_eq!(after.as_report(), expected.as_slice());
+                        assert_eq!(
+                            after.with_shared_point(
+                                model,
+                                outputs,
+                                curve,
+                                point,
+                                before.word(power)
+                            ),
+                            Ok(before.clone())
+                        );
+
+                        let value = before.word(temperature + 2) - 40;
+                        let after = before
+                            .with_shared_point_temperature(model, outputs, curve, point, value)
+                            .unwrap();
+                        let mut expected = bytes.clone();
+                        expected[temperature..temperature + 2]
+                            .copy_from_slice(&value.to_be_bytes());
+                        assert_eq!(after.as_report(), expected.as_slice());
+                        assert_eq!(
+                            after.with_shared_point_temperature(
+                                model,
+                                outputs,
+                                curve,
+                                point,
+                                before.word(temperature)
+                            ),
+                            Ok(before.clone())
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn shared_points_require_the_exact_local_fans_and_reversible_values() {
+        let model = Model::Aquaero5;
+        let mut bytes = fan_curve_report();
+        let refuse_group = |settings: &Settings, selected, curve| {
+            assert_eq!(
+                settings.with_shared_point(model, selected, curve, 2, 601),
+                Err(SettingsError::SharedCurveAssignment)
+            );
+            assert_eq!(
+                settings.with_shared_point_temperature(model, selected, curve, 2, 2401),
+                Err(SettingsError::SharedCurveAssignment)
+            );
+        };
+        refuse_group(
+            &Settings::from_report(&bytes).unwrap(),
+            [false, false, false, true],
+            1,
+        );
+        bytes[0x231] = 0x58;
+        let pair = Settings::from_report(&bytes).unwrap();
+        let outputs = [false, true, false, true];
+        for (selected, curve) in [
+            ([false; 4], 1),
+            ([false, true, true, false], 1),
+            ([false, true, true, true], 1),
+            (outputs, 0),
+            (outputs, 4),
+            (outputs, 5),
+        ] {
+            refuse_group(&pair, selected, curve);
+        }
+        assert_eq!(
+            pair.with_fan_point(model, 1, 1, 2, 601),
+            Err(SettingsError::CurveAssignment)
+        );
+        assert_eq!(
+            pair.with_fan_point_temperature(model, 1, 1, 2, 2401),
+            Err(SettingsError::CurveAssignment)
+        );
+        for (point, power, temperature) in [
+            (1, 1, 2000),
+            (2, 0, 1999),
+            (2, 600, 2400),
+            (2, 1201, 2861),
+            (16, 9999, 9900),
+        ] {
+            assert!(
+                pair.with_shared_point(model, outputs, 1, point, power)
+                    .is_err()
+            );
+            assert!(
+                pair.with_shared_point_temperature(model, outputs, 1, point, temperature)
+                    .is_err()
+            );
+        }
+        let refuse = |bytes: &[u8]| {
+            let settings = Settings::from_report(bytes).unwrap();
+            assert!(
+                settings
+                    .with_shared_point(model, outputs, 1, 2, 601)
+                    .is_err()
+            );
+            assert!(
+                settings
+                    .with_shared_point_temperature(model, outputs, 1, 2, 2401)
+                    .is_err()
+            );
+        };
+        for (offset, word) in [
+            (0x244, 0x58u16),
+            (0x2F8, 0x58),
+            (0x244, 0x7C),
+            (0x2F8, 0x7C),
+            (0x224, 10_000),
+            (0x24E, 10_001),
+            (0x61C, 8),
+            (0x61E, 0x7FFF),
+            (0x642, 0),
+        ] {
+            let mut altered = bytes.clone();
+            altered[offset..offset + 2].copy_from_slice(&word.to_be_bytes());
+            refuse(&altered);
+        }
+        for (offset, mode) in [
+            (0x22F, MODE_SPEED),
+            (0x257, MODE_SPEED),
+            (0x22F, MODE_PWM),
+            (0x243, 3),
+        ] {
+            let mut altered = bytes.clone();
+            altered[offset] = mode;
+            refuse(&altered);
+        }
+    }
+
+    #[test]
     fn a_temperature_change_leaves_room_for_undo_without_touching_or_crossing_start() {
         let model = Model::Aquaero6;
         let settings = Settings::from_report(&fan_curve_report()).unwrap();
@@ -1832,8 +2046,13 @@ mod tests {
             let before = Settings::from_report(&bytes).unwrap();
             let curve = before.controls().unwrap().curves[0];
             assert_eq!(curve.point_temperature_range(2).ok(), range);
+            bytes[0x231] = 0x58;
+            let pair = Settings::from_report(&bytes).unwrap();
+            let outputs = [false, true, false, true];
             for value in [2200, 2300, 2301, 2401, 2499, 2500, 2600] {
                 let after = before.with_fan_point_temperature(model, 3, 1, 2, value);
+                let shared = pair.with_shared_point_temperature(model, outputs, 1, 2, value);
+                assert_eq!(shared.is_ok(), after.is_ok());
                 assert_eq!(
                     after.is_ok(),
                     range.is_some_and(|(min, max)| (min..=max).contains(&value))

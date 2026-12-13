@@ -1,8 +1,8 @@
 use coldplate_ipc::aquaero::{
     Control, Mode, ModeChange, ModeEdit, Output, PointChange, PointEdit, PointField, PresetChange,
-    PresetEdit, SharedPresetChange, SharedPresetEdit, SharedTargetChange, SharedTargetEdit,
-    Snapshot, TargetChange, TargetEdit, parse_point_temperature, parse_preset, parse_target,
-    software_state_name, source_name,
+    PresetEdit, SharedPointChange, SharedPointEdit, SharedPresetChange, SharedPresetEdit,
+    SharedTargetChange, SharedTargetEdit, Snapshot, TargetChange, TargetEdit,
+    parse_point_temperature, parse_preset, parse_target, software_state_name, source_name,
 };
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{AquaeroStatus, Request};
@@ -261,15 +261,40 @@ fn shared_fans(outputs: [bool; 4]) -> impl Iterator<Item = i32> {
         .filter_map(|(used, number)| used.then_some(number))
 }
 
+fn shared_curve(snapshot: &Snapshot, curve: u16) -> bool {
+    snapshot
+        .outputs
+        .iter()
+        .filter(|o| matches!(o.control, Control::Curve { number, .. } if number == curve))
+        .count()
+        > 1
+}
+
 fn point_controls(
     snapshot: &Snapshot,
     number: u16,
     fahrenheit: bool,
     curve: &coldplate_ipc::aquaero::Curve,
     field: PointField,
+    app: &App,
 ) -> AquaeroPointOptions {
-    let output = match snapshot.curve_output(number) {
-        Ok(output) => output,
+    let shared = shared_curve(snapshot, number);
+    let fans = if shared {
+        snapshot.shared_curve_outputs(number).and_then(|outputs| {
+            if !app.get_can_edit_aquaero_shared_point() {
+                return Err(tr(
+                    "Update the Coldplate service to change a shared aquaero curve.",
+                ));
+            }
+            Ok(shared_fan_names(outputs))
+        })
+    } else {
+        snapshot
+            .curve_output(number)
+            .map(|output| trf("Fan {0}", &[&output]))
+    };
+    let fans = match fans {
+        Ok(fans) => fans,
         Err(reason) => {
             return AquaeroPointOptions {
                 point_problem: reason.into(),
@@ -293,7 +318,12 @@ fn point_controls(
                 (percent(low), percent(high))
             }
             PointField::Temperature => {
-                let Ok((low, high)) = snapshot.point_temperature_range(number, point as u16) else {
+                let range = if shared {
+                    snapshot.shared_point_temperature_range(number, point as u16)
+                } else {
+                    snapshot.point_temperature_range(number, point as u16)
+                };
+                let Ok((low, high)) = range else {
                     continue;
                 };
                 (
@@ -316,8 +346,8 @@ fn point_controls(
         );
         ranges.push(
             trf(
-                "Fan {0} · Enter {1} to {2} between points {3} and {4}.",
-                &[&output, &low, &high, &(point - 1), &(point + 1)],
+                "{0} · Enter {1} to {2} between points {3} and {4}.",
+                &[&fans, &low, &high, &(point - 1), &(point + 1)],
             )
             .into(),
         );
@@ -342,7 +372,11 @@ fn point_controls(
         point_ranges: ranges.as_slice().into(),
         point_numbers: numbers.as_slice().into(),
         point_slots: slots.as_slice().into(),
-        undo_point: undo_point(snapshot, number, field).map_or(0, |c| i32::from(c.point)),
+        undo_point: if shared {
+            undo_shared_point(snapshot, number, field).map_or(0, |c| i32::from(c.point))
+        } else {
+            undo_point(snapshot, number, field).map_or(0, |c| i32::from(c.point))
+        },
         ..Default::default()
     }
 }
@@ -387,6 +421,7 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool, app: &App) -> Aquae
                         fahrenheit,
                         curve,
                         PointField::Output,
+                        app,
                     )
                 } else {
                     AquaeroPointOptions::default()
@@ -398,6 +433,7 @@ fn stored_controllers(snapshot: &Snapshot, fahrenheit: bool, app: &App) -> Aquae
                         fahrenheit,
                         curve,
                         PointField::Temperature,
+                        app,
                     )
                 } else {
                     AquaeroPointOptions::default()
@@ -596,11 +632,27 @@ enum Edit {
     Preset(PresetEdit),
     SharedPreset(SharedPresetEdit),
     Target(TargetEdit),
-    SharedTarget { edit: SharedTargetEdit, source: u16 },
+    SharedTarget {
+        edit: SharedTargetEdit,
+        source: u16,
+    },
     Point(PointField, PointEdit),
+    SharedPoint {
+        field: PointField,
+        edit: SharedPointEdit,
+        source: u16,
+        start: Option<i16>,
+    },
 }
 
 impl Edit {
+    fn live_source(self) -> Option<u16> {
+        match self {
+            Self::SharedTarget { source, .. } | Self::SharedPoint { source, .. } => Some(source),
+            _ => None,
+        }
+    }
+
     fn available(self, app: &App) -> bool {
         match self {
             Self::Mode(_) => app.get_other_view() == DeviceView::Fans && app.get_can_edit_aquaero(),
@@ -610,10 +662,11 @@ impl Edit {
                     && app.get_can_edit_aquaero_preset()
                     && (matches!(self, Self::Preset(_)) || app.get_can_edit_aquaero_shared_preset())
             }
-            Self::Point(field, _) => {
+            Self::Point(field, _) | Self::SharedPoint { field, .. } => {
                 app.get_other_view() == DeviceView::Controllers
                     && app.get_aquaero_group() == 0
                     && app.get_can_edit_aquaero_point()
+                    && (matches!(self, Self::Point(..)) || app.get_can_edit_aquaero_shared_point())
                     && (field == PointField::Output || app.get_can_edit_aquaero_point_temperature())
             }
             Self::Target(_) | Self::SharedTarget { .. } => {
@@ -631,6 +684,12 @@ impl Edit {
                 let expected = if change.pwm { Mode::Pwm } else { Mode::Power };
                 snapshot.outputs[usize::from(change.output) - 1].mode == expected
             }
+            Self::SharedPoint {
+                field,
+                edit,
+                source,
+                start,
+            } => snapshot.matches_shared_point(field, edit.change, source, start),
             Self::Point(field, PointEdit { change, .. }) => {
                 let Some(bank) = snapshot.controllers.as_deref() else {
                     return false;
@@ -686,6 +745,7 @@ impl Edit {
         let outputs = match self {
             Self::SharedPreset(edit) => edit.change.outputs,
             Self::SharedTarget { edit, .. } => edit.change.outputs,
+            Self::SharedPoint { edit, .. } => edit.change.outputs,
             _ => return problem,
         };
         trf(
@@ -695,7 +755,7 @@ impl Edit {
     }
 
     fn result(self, snapshot: &Snapshot, fahrenheit: bool) -> String {
-        match self {
+        let result = match self {
             Self::Mode(ModeEdit { change, .. }) => trf(
                 "Fan {0} now reads back as {1}. Check the fan speed in Live Readings.",
                 &[&change.output, &target(change)],
@@ -712,6 +772,28 @@ impl Edit {
                     &change.output,
                 ],
             ),
+            Self::SharedPoint {
+                field,
+                edit,
+                source,
+                ..
+            } => {
+                let change = edit.change;
+                trf(
+                    "Curve {0}, point {1} reads back as {2}. Check {3} in Live Readings. The settings may change after a restart.",
+                    &[
+                        &change.curve,
+                        &change.point,
+                        &match field {
+                            PointField::Output => percent(change.hundredths),
+                            PointField::Temperature => {
+                                degrees(source, change.hundredths as i16, fahrenheit)
+                            }
+                        },
+                        &shared_fan_names(change.outputs),
+                    ],
+                )
+            }
             Self::Target(TargetEdit { change, .. }) => trf(
                 "PID {0} reads back as {1}. Check fan {2} in Live Readings. The settings may change after a restart.",
                 &[
@@ -722,19 +804,14 @@ impl Edit {
             ),
             Self::SharedTarget { edit, source } => {
                 let change = edit.change;
-                let result = trf(
+                trf(
                     "PID {0} reads back as {1}. Check {2} in Live Readings. The settings may change after a restart.",
                     &[
                         &change.pid,
                         &degrees(source, change.hundredths, fahrenheit),
                         &shared_fan_names(change.outputs),
                     ],
-                );
-                if let Err(missing) = snapshot.check_input(source) {
-                    format!("{missing} {result}")
-                } else {
-                    result
-                }
+                )
             }
             Self::Preset(PresetEdit { change, .. }) => trf(
                 "Preset {0} reads back as {1}. Check fan {2} in Live Readings. The settings may change after a restart.",
@@ -747,6 +824,13 @@ impl Edit {
                     &[&change.preset, &percent(change.hundredths), &fans],
                 )
             }
+        };
+        if let Some(source) = self.live_source()
+            && let Err(missing) = snapshot.check_input(source)
+        {
+            format!("{missing} {result}")
+        } else {
+            result
         }
     }
 }
@@ -764,25 +848,14 @@ fn undo_point(snapshot: &Snapshot, curve: u16, field: PointField) -> Option<Poin
         .filter(|c| c.curve == curve && check_point(snapshot, field, *c).is_ok())
 }
 
-fn point_change(
+fn undo_shared_point(
     snapshot: &Snapshot,
     curve: u16,
-    point: u16,
     field: PointField,
-    value: &str,
-    fahrenheit: bool,
-) -> Result<PointChange, String> {
-    let change = PointChange {
-        output: snapshot.curve_output(curve)?,
-        curve,
-        point,
-        hundredths: match field {
-            PointField::Output => parse_preset(value)?,
-            PointField::Temperature => parse_point_temperature(value, fahrenheit)?,
-        },
-    };
-    check_point(snapshot, field, change)?;
-    Ok(change)
+) -> Option<SharedPointChange> {
+    snapshot
+        .shared_previous_for(field)
+        .filter(|c| c.curve == curve && snapshot.check_shared_point_change(field, *c).is_ok())
 }
 
 fn undo_target(snapshot: &Snapshot) -> Option<TargetChange> {
@@ -866,7 +939,11 @@ fn preset_change(snapshot: &Snapshot, preset: u16, value: &str) -> Result<Preset
 impl Controller {
     pub(super) fn disconnect_aquaero(&mut self) {
         if let Some((_, edit)) = self.aquaero.writing.take() {
-            let message = if matches!(edit, Edit::SharedTarget { .. }) {
+            let message = if matches!(edit, Edit::SharedPoint { .. }) {
+                edit.failure(tr(
+                    "The service disconnected during a shared curve change. Read the settings again.",
+                ))
+            } else if matches!(edit, Edit::SharedTarget { .. }) {
                 edit.failure(tr(
                     "The service disconnected during a shared PID target change. Read the settings again.",
                 ))
@@ -923,7 +1000,7 @@ impl Controller {
         } else if self.aquaero.review.is_some_and(|edit| !edit.available(app)) {
             self.aquaero.review = None;
             self.show_aquaero();
-        } else if let Some(Edit::SharedTarget { source, .. }) = self.aquaero.review {
+        } else if let Some(source) = self.aquaero.review.and_then(Edit::live_source) {
             app.set_aquaero_live_input(self.live_aquaero_input(source).unwrap_or_default().into());
         }
     }
@@ -992,30 +1069,85 @@ impl Controller {
         } else {
             PointField::Output
         };
-        let change = if point == 0 {
-            let Some(undo) = undo_point(snapshot, curve, field) else {
+        let fahrenheit = self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
+        let hundredths = || match field {
+            PointField::Output => parse_preset(value),
+            PointField::Temperature => parse_point_temperature(value, fahrenheit),
+        };
+        let review = self.aquaero.query;
+        let edit = if shared_curve(snapshot, curve) {
+            if !app.get_can_edit_aquaero_shared_point() {
+                return SharedString::default();
+            }
+            let Some(bank) = snapshot.controllers.as_deref() else {
                 return SharedString::default();
             };
-            undo
-        } else {
-            let fahrenheit =
-                self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
-            match point_change(snapshot, curve, point, field, value, fahrenheit) {
-                Ok(change) => change,
-                Err(reason) => {
-                    self.note(&reason);
-                    return reason.into();
+            let change = if point == 0 {
+                let Some(undo) = undo_shared_point(snapshot, curve, field) else {
+                    return SharedString::default();
+                };
+                Ok(undo)
+            } else {
+                snapshot.shared_curve_outputs(curve).and_then(|outputs| {
+                    let change = SharedPointChange {
+                        outputs,
+                        curve,
+                        point,
+                        hundredths: hundredths()?,
+                    };
+                    snapshot.check_shared_point_change(field, change)?;
+                    Ok(change)
+                })
+            };
+            change.map(|change| {
+                let profile = &bank.curves[usize::from(curve - 1)];
+                Edit::SharedPoint {
+                    field,
+                    source: profile.source,
+                    start: profile.start,
+                    edit: SharedPointEdit {
+                        review,
+                        change,
+                        fans_only: false,
+                    },
                 }
+            })
+        } else {
+            let change = if point == 0 {
+                let Some(undo) = undo_point(snapshot, curve, field) else {
+                    return SharedString::default();
+                };
+                Ok(undo)
+            } else {
+                snapshot.curve_output(curve).and_then(|output| {
+                    let change = PointChange {
+                        output,
+                        curve,
+                        point,
+                        hundredths: hundredths()?,
+                    };
+                    check_point(snapshot, field, change)?;
+                    Ok(change)
+                })
+            };
+            change.map(|change| {
+                Edit::Point(
+                    field,
+                    PointEdit {
+                        review,
+                        change,
+                        fan_only: false,
+                    },
+                )
+            })
+        };
+        self.aquaero.review = match edit {
+            Ok(edit) => Some(edit),
+            Err(reason) => {
+                self.note(&reason);
+                return reason.into();
             }
         };
-        self.aquaero.review = Some(Edit::Point(
-            field,
-            PointEdit {
-                review: self.aquaero.query,
-                change,
-                fan_only: false,
-            },
-        ));
         self.show_aquaero();
         SharedString::default()
     }
@@ -1153,6 +1285,17 @@ impl Controller {
                         PointField::Temperature => snapshot.check_point_temperature(*point).is_ok(),
                     }
             }
+            Edit::SharedPoint {
+                field,
+                edit,
+                source,
+                ..
+            } => {
+                edit.fans_only = fan_only;
+                edit.review == self.aquaero.query
+                    && snapshot.check_shared_point(*field, *edit).is_ok()
+                    && self.live_aquaero_input(*source).is_some()
+            }
             Edit::Target(target) => {
                 target.fan_only = fan_only;
                 target.review == self.aquaero.query && snapshot.check_target(*target).is_ok()
@@ -1219,6 +1362,24 @@ impl Controller {
                 }
             }
             Some(Edit::Point(PointField::Output, edit)) => Request::SetAquaeroPoint {
+                serial,
+                query,
+                edit,
+            },
+            Some(Edit::SharedPoint {
+                field: PointField::Temperature,
+                edit,
+                ..
+            }) => Request::SetAquaeroSharedPointTemperature {
+                serial,
+                query,
+                edit,
+            },
+            Some(Edit::SharedPoint {
+                field: PointField::Output,
+                edit,
+                ..
+            }) => Request::SetAquaeroSharedPoint {
                 serial,
                 query,
                 edit,
@@ -1298,7 +1459,11 @@ impl Controller {
             Ok(snapshot) if snapshot.status == *status => {
                 if let Some((unit, change)) = &self.aquaero.writing {
                     if !change.matches(&snapshot) {
-                        let problem = if matches!(change, Edit::SharedTarget { .. }) {
+                        let problem = if matches!(change, Edit::SharedPoint { .. }) {
+                            tr(
+                                "The aquaero did not confirm the shared curve change. Read the settings again.",
+                            )
+                        } else if matches!(change, Edit::SharedTarget { .. }) {
                             tr(
                                 "The aquaero did not confirm the shared PID target change. Read the settings again.",
                             )
@@ -1394,20 +1559,34 @@ impl Controller {
                 let (control, _, _) = control_info(snapshot.outputs[i].control, fahrenheit);
                 (change.output, 0, format!("{} · {control}", choices[i]))
             }
-            Some(Edit::Point(field, PointEdit { change, .. })) => {
+            Some(edit @ (Edit::Point(..) | Edit::SharedPoint { .. })) => {
+                let (field, number, position, hundredths, output) = match edit {
+                    Edit::Point(field, PointEdit { change, .. }) => (
+                        field,
+                        change.curve,
+                        change.point,
+                        change.hundredths,
+                        change.output,
+                    ),
+                    Edit::SharedPoint { field, edit, .. } => {
+                        let change = edit.change;
+                        review_fans.extend(shared_fans(change.outputs));
+                        (field, change.curve, change.point, change.hundredths, 0)
+                    }
+                    _ => return,
+                };
                 let Some(bank) = snapshot.controllers.as_deref() else {
                     return;
                 };
-                let curve = &bank.curves[usize::from(change.curve - 1)];
-                let fan = snapshot.outputs[usize::from(change.output - 1)];
-                let index = usize::from(change.point - 1);
+                let curve = &bank.curves[usize::from(number - 1)];
+                let index = usize::from(position - 1);
                 let point = curve.points[index];
                 let (Some(temp), Some(input)) = (point.temperature, reading(curve.source)) else {
                     return;
                 };
                 review_source = input;
-                review_curve = i32::from(change.curve);
-                review_point = i32::from(change.point);
+                review_curve = i32::from(number);
+                review_point = i32::from(position);
                 let format_point = |i: usize| match field {
                     PointField::Output => percent(curve.points[i].power),
                     PointField::Temperature => curve.points[i]
@@ -1417,20 +1596,17 @@ impl Controller {
                 review_neighbours = trf(
                     "Point {0} · {1}    Point {2} · {3}",
                     &[
-                        &(change.point - 1),
+                        &(position - 1),
                         &format_point(index - 1),
-                        &(change.point + 1),
+                        &(position + 1),
                         &format_point(index + 1),
                     ],
                 );
                 review_temperature = field == PointField::Temperature;
                 let (fixed, proposed) = match field {
                     PointField::Output => {
-                        review_power = f32::from(change.hundredths) / 10000.0;
-                        (
-                            degrees(curve.source, temp, fahrenheit),
-                            percent(change.hundredths),
-                        )
+                        review_power = f32::from(hundredths) / 10000.0;
+                        (degrees(curve.source, temp, fahrenheit), percent(hundredths))
                     }
                     PointField::Temperature => {
                         let (Some(low), Some(high)) =
@@ -1438,7 +1614,7 @@ impl Controller {
                         else {
                             return;
                         };
-                        let value = change.hundredths as i16;
+                        let value = hundredths as i16;
                         review_position = f32::from(value - low) / f32::from(high - low);
                         review_power = f32::from(point.power) / 10000.0;
                         let mut proposed = degrees(curve.source, value, fahrenheit);
@@ -1448,19 +1624,27 @@ impl Controller {
                         (percent(point.power), proposed)
                     }
                 };
-                let title = trf(
-                    "Curve {0}, point {1} at {2} · {3} → {4} · Fan {5} · {6}",
-                    &[
-                        &change.curve,
-                        &change.point,
-                        &fixed,
-                        &format_point(index),
-                        &proposed,
-                        &change.output,
-                        &mode_name(fan.mode),
-                    ],
-                );
-                (change.output, 0, title)
+                let title = if output == 0 {
+                    trf(
+                        "Shared Curve {0}, point {1} at {2} · {3} → {4}",
+                        &[&number, &position, &fixed, &format_point(index), &proposed],
+                    )
+                } else {
+                    let fan = snapshot.outputs[usize::from(output - 1)];
+                    trf(
+                        "Curve {0}, point {1} at {2} · {3} → {4} · Fan {5} · {6}",
+                        &[
+                            &number,
+                            &position,
+                            &fixed,
+                            &format_point(index),
+                            &proposed,
+                            &output,
+                            &mode_name(fan.mode),
+                        ],
+                    )
+                };
+                (output, 0, title)
             }
             Some(Edit::Target(TargetEdit { change, .. })) => {
                 let fan = snapshot.outputs[usize::from(change.output - 1)];
@@ -1543,7 +1727,7 @@ impl Controller {
             None => (0, 0, String::new()),
         };
         let app = window.global::<App>();
-        if let Some(Edit::SharedTarget { source, .. }) = self.aquaero.review {
+        if let Some(source) = self.aquaero.review.and_then(Edit::live_source) {
             app.set_aquaero_live_input(self.live_aquaero_input(source).unwrap_or_default().into());
         }
         let undo_pid = if app.get_can_edit_aquaero_shared_target()

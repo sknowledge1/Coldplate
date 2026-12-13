@@ -1010,11 +1010,19 @@ msgid "Apply Preset"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
+msgid "Apply Shared Output"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "Apply Shared Preset"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Apply Shared Target"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Apply Shared Temperature"
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -1889,7 +1897,7 @@ msgstr ""
 msgid "Check every listed fan now. The service could not verify a previous value to restore."
 msgstr ""
 
-#. {0} is the shared preset or PID number. Keep previous as written.
+#. {0} is the shared preset, PID or curve and point numbers. Keep previous as written.
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Check every listed fan now. To review undo, repeat the command with {0} previous and no confirmation flags."
 msgstr ""
@@ -2843,6 +2851,10 @@ msgid "Confirm that only the listed fans use this PID controller and the target 
 msgstr ""
 
 #: crates/coldplate-ipc/src/aquaero.rs
+msgid "Confirm that only the listed fans use this curve and that the change is safe for every fan."
+msgstr ""
+
+#: crates/coldplate-ipc/src/aquaero.rs
 msgid "Confirm that only the listed fans use this preset and the power is safe for all of them."
 msgstr ""
 
@@ -3289,6 +3301,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "Curve {0}, point {1} reads back as {2}. Check fan {3} in Live Readings. The settings may change after a restart."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Curve {0}, point {1} reads back as {2}. Check {3} in Live Readings. The settings may change after a restart."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -4019,6 +4035,10 @@ msgstr ""
 msgid "Even above 0 %, a fan can stall. Check the wiring and fan specifications. Never use this for a pump or a shared preset."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Even above 0 %, any of these fans can stall. Check the wiring and every assignment. Never use this for a pump, relay or other load."
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Event Log"
 msgstr ""
@@ -4535,10 +4555,6 @@ msgstr ""
 #. a value a controller measures; {0} is the number of its fan
 #: crates/coldplate-engine/src/readings.rs
 msgid "Fan {0} voltage"
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/aquaero.rs
-msgid "Fan {0} · Enter {1} to {2} between points {3} and {4}."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -7717,6 +7733,14 @@ msgid "Only the simulated target will change."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
+msgid "Only these fans use the curve. The output is safe for all"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Only these fans use the curve. The temperature is safe for all"
+msgstr ""
+
+#: crates/coldplate-ui/ui/aquaero.slint
 msgid "Only these fans use this PID controller. The target is safe for all of them"
 msgstr ""
 
@@ -8909,6 +8933,10 @@ msgstr ""
 msgid "Raising the target can slow or stop the fan. Check the wiring and every assignment. Never use this for a pump, relay or shared controller."
 msgstr ""
 
+#: crates/coldplate-ui/ui/aquaero.slint
+msgid "Raising the temperature can reduce cooling or stall any of these fans. Check the wiring and every assignment. Never use this for a pump, relay or other load."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Ramp"
 msgstr ""
@@ -9789,6 +9817,10 @@ msgid "Select all local fans assigned to this PID controller. At least two must 
 msgstr ""
 
 #: crates/coldplate-proto/src/aquaero.rs
+msgid "Select all local fans assigned to this curve. At least two must be assigned, and no aquabus slot may use it."
+msgstr ""
+
+#: crates/coldplate-proto/src/aquaero.rs
 msgid "Select all local fans assigned to this preset. At least two must be assigned, and no aquabus slot may use it."
 msgstr ""
 
@@ -10116,6 +10148,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Share Screen"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Shared Curve {0}, point {1} at {2} · {3} → {4}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -11495,6 +11531,10 @@ msgid "The aquaero did not confirm the shared PID target change. Read the settin
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "The aquaero did not confirm the shared curve change. Read the settings again."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "The aquaero did not confirm the shared preset change. Read the settings again."
 msgstr ""
 
@@ -12385,6 +12425,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "The service disconnected during a shared PID target change. Read the settings again."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "The service disconnected during a shared curve change. Read the settings again."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -13797,6 +13841,10 @@ msgid "Untested on hardware. A higher target can slow or stop the fan. Confirm t
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
+msgid "Untested on hardware. Any listed fan can stop even above 0 %. Confirm this curve controls only these fans, no pump or other load, and the new power is safe for every fan."
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Untested on hardware. Changing this preset affects all listed fans at once. They can stop even above 0 %. Confirm that only these fans use the preset, no pump or other load, and the new value is safe for every fan."
 msgstr ""
 
@@ -13806,6 +13854,10 @@ msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Untested on hardware. Raising the temperature can reduce cooling even with the same power at this point. Confirm this curve controls only this fan, no pump or other load, and the new temperature is safe."
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
+msgid "Untested on hardware. Raising the temperature can reduce cooling on every listed fan. Confirm this curve controls only these fans, no pump or other load, and the new temperature is safe for every fan."
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
@@ -13888,6 +13940,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "Update the Coldplate service to change a shared aquaero PID target."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "Update the Coldplate service to change a shared aquaero curve."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -15893,6 +15949,10 @@ msgid "update the Coldplate service to change shared aquaero PID targets"
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
+msgid "update the Coldplate service to change shared aquaero curve points"
+msgstr ""
+
+#: crates/coldplatectl/src/aquaero/edits.rs
 msgid "update the Coldplate service to change shared aquaero presets"
 msgstr ""
 
@@ -16033,7 +16093,7 @@ msgstr ""
 
 #. {0} is a key such as preset3. Keep commands in backticks as written.
 #: crates/coldplatectl/src/aquaero.rs
-msgid "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset`, `aquaero target`, `aquaero point` or `aquaero point-temperature` to review a change for one local fan through the service. For several local fans, use `aquaero shared-preset` or `aquaero shared-target`. Power limits, calibration and offsets are read-only. Nothing was written"
+msgid "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset`, `aquaero target`, `aquaero point` or `aquaero point-temperature` to review a change for one local fan through the service. For several local fans, use `aquaero shared-preset`, `aquaero shared-target`, `aquaero shared-point` or `aquaero shared-point-temperature`. Power limits, calibration and offsets are read-only. Nothing was written"
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
@@ -16312,6 +16372,10 @@ msgstr ""
 #. {0} is the possible meaning of bit {1} in the alarm settings.
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "{0} · Bit {1}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/aquaero.rs
+msgid "{0} · Enter {1} to {2} between points {3} and {4}."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
