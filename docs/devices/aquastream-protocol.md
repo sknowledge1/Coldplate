@@ -1,18 +1,14 @@
 # aquastream ULTIMATE USB protocol
 
-Coldplate listens to the aquastream ULTIMATE (`0c70:f00b`) through
-hidraw. It sends nothing to the pump. The [aquastream XT](aquastream-xt-protocol.md)
-uses a different report.
+Coldplate listens on hidraw (`0c70:f00b`) and sends nothing.
+The [XT](aquastream-xt-protocol.md) uses another report.
+The [driver](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/aquacomputer_d5next.c) reports these fields.
+Its [layout and sample](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/tree/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/re-docs/aquastream-ultimate) cover firmware 1011 only.
+Coldplate has no hardware check yet.
 
 ## Status report `0x01`
 
-The offsets and units are **reported** by
-[aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/blob/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/aquacomputer_d5next.c).
-The [layout and sample](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/tree/9ae7fd514d635f2d8bc5cdfefbbeecd4198641e9/re-docs/aquastream-ultimate)
-cover one firmware version. Coldplate has yet to read a real aquastream ULTIMATE.
-
-Only the sample length of 104 bytes is accepted. Offsets count from the
-report ID at byte zero. Each word is two bytes, big-endian.
+Exactly 104 bytes including ID at zero, with big-endian 16-bit words.
 
 | Offset | Field | Unit per step | Sample |
 |---|---|---|---|
@@ -31,26 +27,22 @@ report ID at byte zero. Each word is two bytes, big-endian.
 | `0x55` | Pump electrical power | 0.01 W | 8.35 W |
 | `0x57` | Pressure | 1 mbar | 306 mbar |
 
-The driver exposes pressure as `fan3_input` and flow as `fan4_input`,
-both as sent. [Issue 50](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/50)
-reports 0.305 bar for a raw pressure of 305.
+The driver passes pressure and flow unchanged to `fan3_input` and
+`fan4_input` respectively. [Issue 50](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/issues/50) reports 305 as 0.305 bar.
 
 ## How Coldplate checks a report
 
 Sensors and `coldplatectl aquastream-ultimate --serial NUMBER status`
-need one matching status interface and a unique, non-empty USB serial number.
-Coldplate formats each serial word as five decimal digits and joins them
-with a hyphen, as the driver does. The result must match the USB serial.
-Coldplate rejects startup reports.
+reject startup reports and require one matching interface.
+The unique, non-empty USB serial must match the driver's format of
+two five-digit decimal words joined by a hyphen.
 
-Zero flow and zero fan speed are readings. The driver treats `0x7FFF`
-as a missing temperature. Coldplate also treats `0x8000` as a missing
-temperature and `0x7FFF` as missing flow. These two codes are **assumed**
-from other devices.
+Zero flow and fan speed count. The driver marks temperature `0x7FFF`
+missing. From other devices, Coldplate **assumes** missing temperature
+at `0x8000` and missing flow at `0x7FFF`.
 
 ## Open questions
 
-The USB serial format, report interval, flow and pressure need checking
-on a pump. The flow could come from an external sensor or a calculation.
-The layout names fan torque at `0x49` and fan output at `0x4B`.
-Their scales and the settings layout remain **open**.
+Check the USB serial format, interval, pressure and flow on hardware.
+Flow could be calculated or external. Fan torque (`0x49`) and output
+(`0x4B`) lack scales in the layout. Settings remain unknown.

@@ -13,8 +13,8 @@ use coldplate_ipc::{
     AQUAERO_ASSIGNMENT_SINCE, AQUAERO_LAST_TEMPERATURE_SINCE, AQUAERO_POINT_SINCE,
     AQUAERO_POINT_TEMPERATURE_SINCE, AQUAERO_PRESET_SINCE, AQUAERO_SHARED_ASSIGNMENT_SINCE,
     AQUAERO_SHARED_POINT_SINCE, AQUAERO_SHARED_PRESET_SINCE, AQUAERO_SHARED_TARGET_SINCE,
-    AQUAERO_TARGET_SINCE, AquaeroStatus, Event, HostSensorInfo, Request, Sample, short_hash,
-    values, write_message,
+    AQUAERO_TARGET_SINCE, AquaeroStatus, Event, HostSensorInfo, Request, Sample, SeenDevice,
+    short_hash, values, write_message,
 };
 use coldplate_proto::aquaero::{
     FLAG_HOLD_MINIMUM_POWER, Model, SETTINGS_REPORT_LEN, SettingsError, USB_PRODUCT_ID,
@@ -28,21 +28,41 @@ const UNCONFIRMED: &str = "aquaero change unconfirmed. Check cooling and read th
 
 #[derive(Default)]
 struct Live {
-    status: Option<AquaeroStatus>,
+    source: Option<(AquaeroStatus, String)>,
     sensors: Vec<HostSensorInfo>,
     sample: Option<Sample>,
 }
 
 impl Live {
+    fn source(devices: &[SeenDevice], serial: &str) -> Option<(AquaeroStatus, String)> {
+        let aquaeros = devices.iter().filter(|d| d.product == USB_PRODUCT_ID);
+        let mut matching = aquaeros.clone().filter(|d| d.serial == serial);
+        let device = matching.next()?;
+        let status = device.aquaero?;
+        if matching.next().is_some() || device.unreachable || !device.reading.is_empty() {
+            return None;
+        }
+        let source = &device.aquaero_source;
+        if !source.is_empty() {
+            return (source.starts_with("aquaero-usb/") && source.ends_with('/'))
+                .then(|| (status, source.clone()));
+        }
+        let owners =
+            aquaeros.filter(|d| d.aquaero.is_some() && !d.unreachable && d.reading.is_empty());
+        (owners.count() == 1).then(|| (status, "aquaero/".into()))
+    }
+
     fn readings(&self, status: AquaeroStatus, output: u8) -> String {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).ok();
-        let Some(sample) = self.sample.as_ref().filter(|sample| {
-            self.status == Some(status)
-                && now.is_some_and(|t| t.as_secs().abs_diff(sample.time) <= 10)
-        }) else {
+        let source = self.source.as_ref().filter(|(seen, _)| *seen == status);
+        let sample = self
+            .sample
+            .as_ref()
+            .filter(|s| now.is_some_and(|t| t.as_secs().abs_diff(s.time) <= 10));
+        let Some(((_, source), sample)) = source.zip(sample) else {
             return tr("No recent fan readings.");
         };
-        let prefix = format!("aquaero/fan{output}/");
+        let prefix = format!("{source}fan{output}/");
         let readings = self
             .sensors
             .iter()
@@ -160,10 +180,7 @@ fn request(
                 live.sample = None;
             }
             Event::Devices { devices } => {
-                live.status = devices
-                    .iter()
-                    .find(|d| d.product == USB_PRODUCT_ID && d.serial == serial)
-                    .and_then(|d| d.aquaero);
+                live.source = Live::source(&devices, &serial);
                 live.sample = None;
             }
             Event::History { mut samples } => live.sample = samples.pop(),
@@ -238,6 +255,9 @@ impl<'a> Review<'a> {
         }
         let mut live = Live::default();
         let state = request(&mut service, serial, None, &mut live)?;
+        if !state.writable {
+            return Err(tr("Coldplate can only read these aquaero settings.").into());
+        }
         state.revision.ok_or("missing aquaero settings revision")?;
         Ok(Self {
             serial,

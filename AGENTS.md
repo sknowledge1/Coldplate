@@ -26,7 +26,7 @@ another rule fights the task, say so and ask before breaking it.
 |---|---|
 | Any crate | [docs/architecture.md](docs/architecture.md) |
 | A device's reports | `docs/devices/<device>-protocol.md` |
-| What the OCTO does with a setting | [docs/devices/octo-behaviour.md](docs/devices/octo-behaviour.md) |
+| What the OCTO does with a setting | [Measured behaviour](docs/devices/octo-protocol.md#measured-behaviour) |
 | A device without support yet | [docs/devices/adding-a-device.md](docs/devices/adding-a-device.md) |
 | Automation, logs and exports | [docs/automation-behaviour.md](docs/automation-behaviour.md) |
 | Overview pages and page files | [docs/page-editing.md](docs/page-editing.md) |

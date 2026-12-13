@@ -1,9 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+usage() {
+    cat <<'EOF'
+usage: tools/page-pictures.sh <coldplate> <folder>
+
+Saves a picture of every page of the window, light and dark, drawn with the
+demo device. Needs a display.
+
+  <coldplate>  the program, such as target/release/coldplate
+  <folder>     where the pictures go, as <page>-<design>.png
+  PAGES        draws only the pages this variable names: PAGES="fans alarms"
+EOF
+}
+
+case "${1:-}" in
+    -h | --help) usage; exit 0 ;;
+esac
 if [ "$#" -ne 2 ]; then
-    echo "usage: tools/page-pictures.sh <coldplate> <folder>" >&2
+    usage >&2
     exit 2
+fi
+if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+    echo "page-pictures: no display; run it in a desktop session" >&2
+    exit 1
 fi
 bin="$1"
 out="$2"
@@ -20,6 +40,9 @@ pages="${PAGES:-$(awk '
 
 if [[ "$pages" == *other-device* ]]; then
     pages+=" aquaero"
+    if [[ "$help" == *"read-only aquaero 5 at --other 3"* ]]; then
+        pages+=" aquaero-pair-overview aquaero-pair-outputs aquaero-pair-controllers"
+    fi
     if [[ "$help" == *"--demo-aquaero shared-preset"* ]]; then
         pages+=" aquaero-shared-preset aquaero-shared-assignment"
     fi
@@ -100,6 +123,9 @@ for page in $pages; do
         tubemeter) args=(--page other-device --other 16 --size 1350x880) ;;
         multiswitch) args=(--page other-device --other 17 --size 1350x880) ;;
         aquaero) args=(--page other-device --other 2 --size 1350x1130) ;;
+        aquaero-pair-overview) args=(--demo-aquaero pair --page overview --other 3 --size 1350x910) ;;
+        aquaero-pair-outputs) args=(--demo-aquaero pair --page fans --other 3 --size 1350x1060) ;;
+        aquaero-pair-controllers) args=(--demo-aquaero pair --page controllers --other 3 --size 1350x1230) ;;
         controllers) page=aquaero-controllers; args=(--page controllers --other 2 --size 1350x1230) ;;
         targets) page=aquaero-targets; args=(--page targets --other 2 --size 1350x1160) ;;
         aquaero-shared-assignment) args=(--page fans --other 2 --demo-aquaero shared-preset --size 1350x1130) ;;
@@ -144,7 +170,7 @@ for page in $pages; do
             fi
             args=(--page "$view" --other 4 --size 1350x1030)
             ;;
-        leakshield-sensors) args=(--page sensors --other 1 --size 1350x1030) ;;
+        leakshield-sensors) args=(--page sensors --other 1 --size 1350x1250) ;;
         quadro) args=(--page other-device --other 3 --demo-quadros 2) ;;
         d5next-overview) args=(--page overview --other 4 --size 1350x910) ;;
         leakshield-overview) args=(--page overview --other 1 --size 1350x910) ;;

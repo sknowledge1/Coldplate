@@ -423,7 +423,7 @@ impl Controller {
                 ],
             )
         } else if area == Section::Lighting {
-            lighting::summary(&draft.before, &draft.after)
+            lighting::summary(&draft.before, &draft.after, draft.saved_names())
         } else {
             draft
                 .before

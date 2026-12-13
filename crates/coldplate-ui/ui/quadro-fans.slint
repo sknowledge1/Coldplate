@@ -495,7 +495,7 @@ export component QuadroSetup inherits VerticalLayout {
                     root.sensors ? @tr("Calibration changes can affect fans. Review the affected outputs before saving.") :
                     @tr("Read again after changes elsewhere. A backup contains the last settings read and the device serial number.");
             }
-            if App.can-restore-setup && App.setup-review == "" && !App.saving-setup: Button {
+            if App.can-restore-setup && App.setup-comparison == "" && App.setup-review == "" && !App.saving-setup: Button {
                 text: @tr("Restore Previous");
                 clicked => { App.restore-setup(true); }
             }
@@ -541,7 +541,24 @@ export component QuadroSetup inherits VerticalLayout {
                 fan: setup.fan;
             }
         }
-        if App.other-view == DeviceView.details && App.fan-setups.length > 0: Backups { }
+        if App.other-view == DeviceView.details && App.fan-setups.length > 0 && App.setup-comparison == "": Backups { }
+    }
+    if App.other-view == DeviceView.details && App.setup-comparison != "": Panel {
+        title: @tr("Windows Backup Comparison");
+        HorizontalLayout {
+            spacing: 12px;
+            Label {
+                horizontal-stretch: 1;
+                font-weight: 600;
+                text: @tr("Read only · QUADRO → Backup");
+            }
+            Button {
+                text: @tr("Dismiss");
+                clicked => { App.restore-setup(false); }
+            }
+        }
+        Label { text: App.setup-comparison; color: Theme.text-dim; }
+        if App.setup-differences != "": Label { text: App.setup-differences; }
     }
     if root.names && root.editing && App.channel-names.length > 0: ChannelEditor { group <=> root.name-group; }
     if root.lighting && App.fan-setups.length > 0 && !root.reviewing && App.light-rows.length > 0: Lighting {

@@ -1,5 +1,5 @@
 import { App, QuadroLight } from "state.slint";
-import { KeyFocus, Panel, SelectableText, Slider, Toggle } from "widgets.slint";
+import { FocusRing, KeyFocus, Panel, SelectableText, Slider, Toggle } from "widgets.slint";
 import { PropList } from "props.slint";
 import { Theme } from "theme.slint";
 
@@ -67,11 +67,154 @@ export component Slot inherits Rectangle {
     }
 }
 
+enum RangePart { idle, left, middle, right }
+
+component MeterRange inherits VerticalLayout {
+    in property <QuadroLight> light;
+    in property <int> capacity;
+    in property <int> scope;
+    property <int> end: root.light.first + root.light.count;
+    property <RangePart> drag;
+    property <length> unit: max(1px, track.width) / max(1, root.capacity);
+    property <int> by;
+    property <int> shift: root.drag == RangePart.middle ?
+        clamp(root.by, -root.light.first, root.capacity - root.end) : 0;
+    property <int> first: root.drag == RangePart.left ?
+        clamp(root.light.first + root.by, 0, root.end - 1) : root.light.first + root.shift;
+    property <int> last: root.drag == RangePart.right ?
+        clamp(root.end + root.by, root.light.first + 1, root.capacity) : root.end + root.shift;
+    property <length> padding-x: max(0px, (16px - (root.last - root.first) * root.unit) / 2);
+    property <length> left: track.x + root.first * root.unit - root.padding-x;
+    property <length> right: track.x + root.last * root.unit + root.padding-x;
+    property <string> span: root.last == root.first + 1 ? @tr("LED {}", root.last) :
+        @tr("LEDs {0}–{1}", root.first + 1, root.last);
+    spacing: 4px;
+
+    changed scope => { root.drag = RangePart.idle; }
+    pure function part(x: length) -> RangePart {
+        if x < root.left - 15px || x > root.right + 15px { return RangePart.idle; }
+        if x < root.left { return RangePart.left; }
+        if x > root.right { return RangePart.right; }
+        return RangePart.middle;
+    }
+    function place(first: int, last: int) {
+        if first != root.light.first || last != root.end {
+            App.edit-flow("range", "\{first},\{last - first}");
+        }
+    }
+    function move(by: int) {
+        let start = clamp(root.light.first + by, 0, root.capacity - root.light.count);
+        root.place(start, start + root.light.count);
+    }
+
+    HorizontalLayout {
+        Label { text: root.span; font-weight: 600; horizontal-stretch: 1; }
+        Label { text: @tr("{n} LED" | "{n} LEDs" % (root.last - root.first)); color: Theme.text-dim; }
+    }
+    Rectangle {
+        height: 28px;
+        accessible-role: slider;
+        accessible-label: root.light.name;
+        accessible-value: root.span;
+        accessible-value-minimum: 1;
+        accessible-value-maximum: root.capacity - root.light.count + 1;
+        accessible-value-step: 1;
+        accessible-description: @tr("Left and right arrow move it, with Shift they change its length.");
+        accessible-action-increment => { root.move(1); }
+        accessible-action-decrement => { root.move(-1); }
+        track := Rectangle {
+            x: 22px;
+            y: 6px;
+            width: parent.width - 44px;
+            height: 16px;
+            background: Theme.tile;
+            border-radius: 2px;
+            Rectangle {
+                x: root.first * root.unit;
+                width: (root.last - root.first) * root.unit;
+                background: Theme.accent-area;
+                border-width: 1px;
+                border-color: Theme.accent-line;
+            }
+            for i in 9: Rectangle {
+                x: round((i + 1) * parent.width / 10 / 1px) * 1px;
+                width: 1px;
+                background: Theme.line;
+                opacity: 0.55;
+            }
+        }
+        for edge[i] in [root.left - 12px, root.right]: Rectangle {
+            x: edge;
+            y: 2px;
+            width: 12px;
+            height: 24px;
+            border-radius: 3px;
+            background: (i == 0 ? touch.active == RangePart.left : touch.active == RangePart.right) ?
+                Theme.handle-hover : Theme.accent-line;
+            Rectangle {
+                x: 5px;
+                y: 6px;
+                width: 2px;
+                height: 12px;
+                background: Theme.panel;
+            }
+        }
+        touch := TouchArea {
+            property <RangePart> active: root.drag != RangePart.idle ? root.drag :
+                self.has-hover ? root.part(self.mouse-x) : RangePart.idle;
+            mouse-cursor: self.active == RangePart.idle ? default :
+                self.active == RangePart.middle ? (self.pressed ? grabbing : grab) : ew-resize;
+            moved => {
+                if self.pressed && root.drag != RangePart.idle {
+                    root.by = round((self.mouse-x - self.pressed-x) / root.unit);
+                }
+            }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.cancel { root.drag = RangePart.idle; }
+                if event.button == PointerEventButton.left {
+                    if event.kind == PointerEventKind.down {
+                        keys.focus();
+                        root.by = 0;
+                        root.drag = root.part(self.mouse-x);
+                    } else if event.kind == PointerEventKind.up && root.drag != RangePart.idle {
+                        let first = root.first;
+                        let last = root.last;
+                        root.drag = RangePart.idle;
+                        root.place(first, last);
+                    }
+                }
+            }
+        }
+        keys := FocusScope {
+            focus-on-click: false;
+            key-pressed(event) => {
+                if event.modifiers.control || event.modifiers.alt || event.modifiers.meta || root.drag != RangePart.idle {
+                    return reject;
+                }
+                let by = event.text == Key.LeftArrow ? -1 : event.text == Key.RightArrow ? 1 : 0;
+                if by == 0 { return reject; }
+                if event.modifiers.shift {
+                    root.place(root.light.first, clamp(root.end + by, root.light.first + 1, root.capacity));
+                } else {
+                    root.move(by);
+                }
+                accept
+            }
+        }
+        if keys.has-focus: FocusRing { }
+    }
+    Label {
+        text: @tr("Drag the bar to move it or either handle to resize it.");
+        color: Theme.text-dim;
+    }
+}
+
 export component Lighting inherits VerticalLayout {
     in property <bool> editing;
     in property <bool> meter;
     property <[QuadroLight]> lights: root.meter ? App.flow-setup.lights : App.light-rows;
     property <int> index: root.meter ? App.flow-setup.light-index : App.light-index;
+    property <bool> edit-strip: root.editing && (root.meter || !App.changing-quadro-slot);
     property <bool> on: root.meter ? App.flow-setup.leds-on : App.strip-on;
     property <int> brightness: root.meter ? App.flow-setup.brightness : App.strip-brightness;
     function edit(key: string, value: string) {
@@ -87,7 +230,7 @@ export component Lighting inherits VerticalLayout {
             spacing: 14px;
             Toggle {
                 text: root.meter ? @tr("Enable LEDs") : @tr("Enable strip");
-                enabled: root.editing;
+                enabled: root.edit-strip;
                 on: root.on;
                 toggled(on) => { root.edit("strips", on ? "1" : "0"); }
             }
@@ -95,7 +238,7 @@ export component Lighting inherits VerticalLayout {
             Slider {
                 label: @tr("Brightness");
                 value-text: root.level;
-                enabled: root.editing;
+                enabled: root.edit-strip;
                 maximum: 255;
                 value: root.brightness;
                 horizontal-stretch: 1;
@@ -148,6 +291,11 @@ export component Lighting inherits VerticalLayout {
                     horizontal-stretch: 1;
                 }
             }
+            if root.meter && root.editing && App.flow-setup.led-capacity > 0: MeterRange {
+                light: root.current;
+                capacity: App.flow-setup.led-capacity;
+                scope: App.flow-setup.session * 10 + root.index;
+            }
             PropList {
                 scope: (root.meter ? App.flow-setup.session : App.setup-session) * 10 + root.index;
                 height: self.needed;
@@ -155,6 +303,10 @@ export component Lighting inherits VerticalLayout {
                 enabled: root.editing;
                 settings: root.meter ? App.flow-setup.fields : App.light-controls;
                 set(key, value) => { root.edit(key, value); }
+            }
+            if root.meter && App.flow-setup.light-overlaps != "": Label {
+                text: App.flow-setup.light-overlaps;
+                color: Theme.warning;
             }
             Rectangle { vertical-stretch: 1; }
         }
