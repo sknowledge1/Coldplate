@@ -96,6 +96,16 @@ Alarms (**seen**: raised on purpose, see `docs/devices/octo-behaviour.md`):
 | `0x137` | 2 | alarms raised now, in the bits of the alarm switches at `0x650` of the settings: bit n fan n+1, bit 8+n temperature sensor n+1, bit 12 flow (**assumed** for the flow: the word was not read during a flow alarm) |
 | `0x13B` | 2 | the same bits for alarms raised at least once since the device started; one stays set until its switch is turned off |
 
+The tests read two recorded status reports from
+`crates/coldplate-proto/testdata`. Each is as an OCTO with firmware 1021
+sent it: 327 bytes, in hexadecimal, the serial number replaced by
+12345-00042.
+
+| Recording | What it holds |
+|---|---|
+| `status-firmware-1021.hex` | fans 1 to 6 ran at about 30 %, the pump (fan 7) at 30 % and 800 rpm, fan 8 was off |
+| `status-after-restart.hex` | five minutes after the device had started again with the computer. It counts 4192 starts and 299.0 s since this one. Its settings checksum at `0x0F` is `32 E3`: older settings than it had been given and had kept before |
+
 ## Settings report `0x03`
 
 HID feature report, 1631 bytes. Read with GET_REPORT, written whole with

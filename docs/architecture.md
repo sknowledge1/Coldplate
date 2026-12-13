@@ -666,6 +666,7 @@ is shown.
 | Charts | path commands made in Rust for the plot's exact pixel size, because Slint keeps a path's proportions when fitting it |
 | An overview page's value element | `crates/coldplate-ui/src/pages/render.rs`. Its statistics and chart use the readings the window keeps (at most fifteen minutes, handed over on connect) and say how long a stretch they cover |
 | Drawing | Vello on the GPU (Vulkan), falling back to FemtoVG (OpenGL) where Vello cannot start |
+| The `all-renderers` feature of `coldplate-ui` | only for `tools/bench-renderers.sh`, never for a release build: it pulls in Skia and a second wgpu |
 
 `coldplate --bench` measures frame times on a 240 Hz 4K display. The Fans
 page holds 240 fps, and so does an overview page with the sample dashboard

@@ -1,9 +1,29 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+usage() {
+    cat <<'EOF'
+usage: tools/page-pictures.sh <coldplate> <folder>
+
+Saves a picture of every page of the window, light and dark, drawn with the
+demo device. Needs a display.
+
+  <coldplate>  the program, such as target/release/coldplate
+  <folder>     where the pictures go, as <page>-<design>.png
+  PAGES        draws only the pages this variable names: PAGES="fans alarms"
+EOF
+}
+
+case "${1:-}" in
+    -h | --help) usage; exit 0 ;;
+esac
 if [ "$#" -ne 2 ]; then
-    echo "usage: tools/page-pictures.sh <coldplate> <folder>" >&2
+    usage >&2
     exit 2
+fi
+if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+    echo "page-pictures: no display; run it in a desktop session" >&2
+    exit 1
 fi
 bin="$1"
 out="$2"
