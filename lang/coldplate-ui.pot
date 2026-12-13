@@ -367,11 +367,11 @@ msgid "A pump on any affected output could slow down or stop. Check the limits a
 msgstr ""
 
 #: crates/coldplate-engine/src/session.rs
-msgid "A raw aquaero output reading cannot drive an override."
+msgid "A raw output or torque reading cannot drive an override."
 msgstr ""
 
 #: crates/coldplate-ipc/src/values.rs
-msgid "A raw aquaero output reading cannot feed a software sensor."
+msgid "A raw output or torque reading cannot feed a software sensor."
 msgstr ""
 
 #. "Log chart" is the element the editor of an overview page offers for it
@@ -4750,6 +4750,12 @@ msgstr ""
 msgid "Fan output"
 msgstr ""
 
+#: crates/coldplate-engine/src/aquastream.rs
+#: crates/coldplate-ui/ui/aquastream.slint
+#: crates/coldplatectl/src/aquastream.rs
+msgid "Fan output (raw)"
+msgstr ""
+
 #. {0} is the number of a fan output
 #: crates/coldplate-proto/src/octo/alarm.rs
 msgid "Fan output {0} gets power but shows no speed, so its speed alarm would be raised at once."
@@ -4808,6 +4814,12 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
 msgid "Fan speed signal"
+msgstr ""
+
+#: crates/coldplate-engine/src/aquastream.rs
+#: crates/coldplate-ui/ui/aquastream.slint
+#: crates/coldplatectl/src/aquastream.rs
+msgid "Fan torque (raw)"
 msgstr ""
 
 #: crates/coldplate-engine/src/aquastream.rs
