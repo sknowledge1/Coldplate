@@ -2,11 +2,13 @@ pub mod backup;
 
 use std::collections::HashSet;
 
-use coldplate_proto::farbwerk360::{Controller, LedField, PALETTE_COLOURS, Setting, Settings};
+use coldplate_proto::farbwerk360::{
+    CONTROLLER_LEDS, Controller, LedField, PALETTE_COLOURS, Setting, Settings,
+};
 use coldplate_proto::octo::Effect;
 use serde::{Deserialize, Serialize};
 
-use crate::i18n::tr;
+use crate::i18n::{tr, trf};
 use crate::rgbpx::{Control, controls};
 use crate::{SettingChange, hex};
 
@@ -163,6 +165,37 @@ pub fn copy_effect(
             copy(LedField::Intensity(index))?;
         }
     }
+    reversible(before, after)
+}
+
+pub fn can_move(settings: &Settings, led: Controller) -> bool {
+    settings
+        .placements()
+        .is_some_and(|routes| routes.iter().any(|r| r.controller == led))
+        && settings.effect(led).is_some_and(|effect| {
+            effect.colour_list().is_none() || number_of_colours(settings, led, effect).is_some()
+        })
+}
+
+pub fn move_controller(
+    before: &Settings,
+    led: Controller,
+    strip: u8,
+    first_led: u8,
+) -> Result<Settings, String> {
+    if !can_move(before, led) {
+        return Err(invalid());
+    }
+    let mut after = before.clone();
+    for (field, value) in [(LedField::Strip, strip), (LedField::FirstLed, first_led)] {
+        after
+            .set(Setting::Led(led, field), value.into())
+            .map_err(|_| invalid())?;
+    }
+    reversible(before, after)
+}
+
+fn reversible(before: &Settings, after: Settings) -> Result<Settings, String> {
     if &after != before
         && (apply(before, &changes(before, &after))? != after
             || &apply(&after, &changes(&after, before))? != before)
@@ -170,6 +203,45 @@ pub fn copy_effect(
         return Err(invalid());
     }
     Ok(after)
+}
+
+pub fn overlaps(settings: &Settings, leds: impl IntoIterator<Item = Controller>) -> Vec<String> {
+    let selected: HashSet<_> = leds.into_iter().collect();
+    let mut routes = settings.placements().unwrap_or_default();
+    routes.sort_by_key(|r| (r.strip, r.controller));
+    let mut notes = Vec::new();
+    for (index, a) in routes.iter().enumerate() {
+        for b in &routes[index + 1..] {
+            if a.strip != b.strip
+                || !(selected.contains(&a.controller) || selected.contains(&b.controller))
+            {
+                continue;
+            }
+            let first = i32::from(a.first_led.max(b.first_led)) + 1;
+            let last = i32::from(a.first_led.min(b.first_led)) + CONTROLLER_LEDS;
+            if first > last {
+                continue;
+            }
+            let span = if first == last {
+                trf("LED {0}", &[&first])
+            } else {
+                trf("LEDs {0}–{1}", &[&first, &last])
+            };
+            notes.push(trf(
+                "RGBpx {0} · Controllers {1} and {2} share {3}.",
+                &[
+                    &(a.strip + 1),
+                    &a.controller.number(),
+                    &b.controller.number(),
+                    &span,
+                ],
+            ));
+        }
+    }
+    if !notes.is_empty() {
+        notes.push(tr("Which effect takes priority is unknown."));
+    }
+    notes
 }
 
 fn permits(settings: &Settings, led: Controller, effect: Effect, field: LedField) -> bool {
@@ -263,6 +335,44 @@ mod tests {
         SettingChange {
             name: name.into(),
             value,
+        }
+    }
+
+    #[test]
+    fn moving_a_controller_reorders_only_the_placement_table_and_undoes_exactly() {
+        let mut bytes = original();
+        bytes[16] = 127;
+        bytes[158] = 251;
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        let led = Controller::from_number(1).unwrap();
+        for (strip, first) in [(2, 0), (2, 12), (3, 75)] {
+            let after = move_controller(&before, led, strip, first).unwrap();
+            let mut expected = bytes.clone();
+            expected[1419..1425].copy_from_slice(&[2, 2, 12, 1, strip, first]);
+            seal_report(&mut expected);
+            assert_eq!(after.as_report(), expected);
+            assert_eq!(move_controller(&after, led, 0, 30).as_ref(), Ok(&before));
+            assert_eq!(
+                Snapshot::new(1025, &after, Some(&before))
+                    .restore(&after)
+                    .as_ref(),
+                Some(&before)
+            );
+        }
+        assert_eq!(move_controller(&before, led, 0, 30).as_ref(), Ok(&before));
+        assert!(move_controller(&before, led, 4, 0).is_err());
+        assert!(move_controller(&before, led, 0, 76).is_err());
+        assert!(move_controller(&before, Controller::from_number(2).unwrap(), 0, 0).is_err());
+        for (offset, value) in [(19, 0), (20, 4), (1422, 1), (1424, 76), (1426, 1)] {
+            let mut bad = bytes.clone();
+            bad[offset] = value;
+            seal_report(&mut bad);
+            let settings = Settings::from_report(&bad).unwrap();
+            assert!(
+                move_controller(&settings, led, 1, 0).is_err(),
+                "offset {offset}"
+            );
         }
     }
 

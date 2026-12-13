@@ -158,7 +158,8 @@ profile changes and leave device settings alone.
 | Duplicate an effect on QUADRO or high flow NEXT | **Duplicate to Controller** shows the first free slot on the same strip. On QUADRO, save or discard any edits first and select a single colour. On high flow NEXT, save any removals first. The copy keeps the destination’s name and starts on the same LEDs as the original. Move the copy or review the shared LEDs before saving. |
 | Alarms and standby | The window refuses changes that risk immediate alarms or lack required readings. It checks both flow readings. The window refuses flow calibration with its alarm enabled. Linux can suspend USB while running. Paused monitoring hides alarms. Active monitoring can trigger when the pump stops at shutdown. Check wiring before changing standby triggers or monitoring. |
 | Current and counters | Above 500 mA the USB header can suffer damage. Check its rating first. Reset Counter irreversibly clears volume, impulses and elapsed time. If uncertain, read again. |
-| [farbwerk 360](devices/farbwerk360-protocol.md) | Check software readings against their sources. They cannot directly feed OCTO or QUADRO. Edit existing controllers only. The assumed 15-LED ranges can overlap. Brightness affects all outputs. |
+| [farbwerk 360](devices/farbwerk360-protocol.md) | Check software readings against their sources. They cannot directly feed OCTO or QUADRO. Brightness affects all outputs. |
+| farbwerk 360 RGBpx | Select an existing controller. Drag its bar along a strip or across outputs. Left and Right move one LED. Up and Down change output. Check shared LEDs before saving. Coldplate assumes 15 LEDs per controller. |
 
 ### Sending to LEAKSHIELD
 
@@ -280,6 +281,7 @@ and `farbwerk` for farbwerk USB.
 | `highflow` (NEXT) | Signal changes, standby triggers and monitoring, exceeding 500 mA and accepting immediate alarm risk need `--force` for `set` or raw restore. JSON restore still blocks missing required readings and immediate alarms. Raw restores check USB current and can change the address. `reset-volume` needs `--yes`. |
 | high flow NEXT RGBpx | `rgbpx.led1.source` accepts `none`, `flow`, `internal-temperature`, `external-temperature`, `conductivity`, `water-quality` or `power`. |
 | `farbwerk360` | The `first-led` setting starts at 0 here, on QUADRO and on high flow NEXT. The window and `single-colour --first` start at 1. Outputs here also start at 0. `copy-effect` takes source then destination controller, 1–20. Preview before applying. |
+| farbwerk 360 placement | `farbwerk360 --serial NUMBER move-controller 2 --strip 2 --first-led 9` previews controller 2 on RGBpx 3 at LEDs 10–24. Check overlaps. Add `--apply` to write directly and save. Keep the backup for recovery. |
 | `d5next` | Preview calibration, lighting, fan changes or a one-page restore with the serial. Repeat with `--apply CODE` from the preview. Fan changes also need `--confirm-fan`. |
 | `aquaero` | Review each controller or assignment change by serial. Use `assign-shared-preset` for group moves and `shared-` commands for shared controllers. Repeat with `--apply CODE` and `--confirm-fan` or `--confirm-fans`. Reconnects or changed settings require fresh review. Use `previous` to preview undo. |
 | Direct aquaero commands | `set` and `speed` require exactly one aquaero and accept no serial. Direct `set` has no window undo. DC needs `--force`. Speed needs `--unrecorded` and below 100 % also `--force`. An output may drive a pump. |

@@ -775,6 +775,8 @@ impl Controller {
         connect!(c, app, on_read_farbwerk, |this| this.read_farbwerk());
         connect!(c, app, on_edit_farbwerk, |this, key, value| this
             .edit_farbwerk(&key, &value));
+        connect!(c, app, on_place_farbwerk, |this, start, strip, first| this
+            .place_farbwerk(start, strip, first));
         connect!(c, app, on_copy_farbwerk_effect, |this, session, index| this
             .copy_farbwerk_effect(session, index));
         connect!(c, app, on_restore_farbwerk, |this, previous| this
