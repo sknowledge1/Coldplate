@@ -469,7 +469,7 @@ fn run(
     let keys = Keys::start({
         let sender = sender.clone();
         move |report| {
-            let _ = sender.send(server::Command::Hotkeys(report));
+            let _ = sender.send(server::Command::Hotkeys(report, Instant::now()));
         }
     });
     coldplate_engine::sleep::watch({
@@ -478,7 +478,7 @@ fn run(
     });
     let web = sender.clone();
     let ask: Ask = Arc::new(move |asked| {
-        let _ = sender.send(server::Command::Desktop(asked));
+        let _ = sender.send(server::Command::Desktop(asked, Instant::now()));
     });
     let desktop = Desktop::start(&ask, finish);
     telemetry::start(Arc::clone(&stop));

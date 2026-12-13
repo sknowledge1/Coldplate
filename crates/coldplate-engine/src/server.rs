@@ -71,6 +71,7 @@ pub enum Command {
     Request {
         client: u64,
         request: Request,
+        queued: Instant,
     },
     Left {
         client: u64,
@@ -80,9 +81,9 @@ pub enum Command {
         sender: SyncSender<Arc<str>>,
         submitted: usize,
     },
-    Hotkeys(Report),
+    Hotkeys(Report, Instant),
     Sleep(Sleep),
-    Desktop(Asked),
+    Desktop(Asked, Instant),
     Web(Asking),
 }
 
@@ -123,7 +124,7 @@ impl Command {
     fn urgent(&self) -> bool {
         matches!(
             self,
-            Self::Quit { .. } | Self::Sleep(_) | Self::Desktop(Asked::Stop(_))
+            Self::Quit { .. } | Self::Sleep(_) | Self::Desktop(Asked::Stop(_), _)
         )
     }
 }
@@ -209,6 +210,7 @@ pub fn hold_back(
             Command::Request {
                 client,
                 request: Request::Subscribe,
+                ..
             } => {
                 if let Some(sender) = senders.get(client) {
                     let _ = sender.try_send(Arc::clone(&told));
@@ -312,6 +314,7 @@ fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Resu
         let mut waiting = false;
         loop {
             let next = read_message::<Request>(&mut reader, MOST_REQUEST_LINE);
+            let queued = Instant::now();
             if matches!(next, Ok(None | Some(Request::Quit)))
                 || matches!(&next, Err(e) if e.kind() != io::ErrorKind::InvalidData)
             {
@@ -340,7 +343,11 @@ fn serve_client(client: u64, stream: UnixStream, commands: Commands) -> io::Resu
                         submitted += 1;
                     }
                     waiting = changes_log(&request);
-                    if !commands.send(Command::Request { client, request }) {
+                    if !commands.send(Command::Request {
+                        client,
+                        request,
+                        queued,
+                    }) {
                         break;
                     }
                 }
@@ -1077,7 +1084,7 @@ impl Service {
         desktop.set_status(&status);
     }
 
-    fn asked(&mut self, asked: Asked) {
+    fn asked(&mut self, asked: Asked, queued: Instant) {
         let request = match asked {
             Asked::Stop(why) => {
                 self.aquaero.invalidate();
@@ -1113,10 +1120,16 @@ impl Service {
             Asked::Input { id, value } => Request::SetInput { id, value },
             Asked::Press { input, control } => Request::PressControl { input, control },
         };
-        let port = self.port.as_mut().map(|port| port as &mut dyn Port);
-        let outcome = self.session.handle(request, port, Instant::now());
-        self.hub.broadcast(&outcome.broadcast);
+        self.local_request(request, queued);
         self.next_desktop = Instant::now();
+    }
+
+    fn local_request(&mut self, request: Request, queued: Instant) {
+        let port = self.port.as_mut().map(|port| port as &mut dyn Port);
+        let outcome = self
+            .session
+            .handle_from(0, request, port, Some(queued), Instant::now());
+        self.hub.broadcast(&outcome.broadcast);
     }
 
     fn connect(&mut self, now: Instant) {
@@ -1861,7 +1874,11 @@ impl Service {
                 self.farbwerk.left(client);
                 self.pump_settings.left(client);
             }
-            Command::Request { client, request } => {
+            Command::Request {
+                client,
+                request,
+                queued,
+            } => {
                 if request != Request::Subscribe
                     && let Some(entry) = self.hub.clients.get_mut(&client)
                 {
@@ -2062,9 +2079,9 @@ impl Service {
                 };
                 let port = self.port.as_mut().map(|port| port as &mut dyn Port);
                 let editing = changes_log(&request);
-                let outcome = self
-                    .session
-                    .handle_from(client, request, port, Instant::now());
+                let outcome =
+                    self.session
+                        .handle_from(client, request, port, Some(queued), Instant::now());
                 self.hub.broadcast(&outcome.broadcast);
                 self.hub.reply(client, &outcome.reply);
                 if editing && !self.session.changing_log(client) {
@@ -2113,17 +2130,14 @@ impl Service {
                 }
                 let _ = sender.try_send(line_of(&Event::Done));
             }
-            Command::Hotkeys(Report::Bound(bound)) => {
+            Command::Hotkeys(Report::Bound(bound), _) => {
                 let events = self.session.set_hotkeys_bound(bound);
                 self.hub.broadcast(&events);
             }
-            Command::Hotkeys(Report::Pressed(hotkey)) => {
-                let port = self.port.as_mut().map(|port| port as &mut dyn Port);
-                let request = Request::PressHotkey { hotkey };
-                let outcome = self.session.handle(request, port, Instant::now());
-                self.hub.broadcast(&outcome.broadcast);
+            Command::Hotkeys(Report::Pressed(hotkey), queued) => {
+                self.local_request(Request::PressHotkey { hotkey }, queued);
             }
-            Command::Hotkeys(Report::Note(text)) => self.session.note(&text),
+            Command::Hotkeys(Report::Note(text), _) => self.session.note(&text),
             Command::Sleep(Sleep::Going(lock)) => {
                 self.aquaero.invalidate();
                 let port = self.port.as_mut().map(|port| port as &mut dyn Port);
@@ -2172,7 +2186,7 @@ impl Service {
                 self.next_look = Instant::now();
                 self.rediscover_due = true;
             }
-            Command::Desktop(asked) => self.asked(asked),
+            Command::Desktop(asked, queued) => self.asked(asked, queued),
             Command::Web(Asking { ask, reply }) => {
                 let port = self.port.as_mut().map(|port| port as &mut dyn Port);
                 let (events, answer) =

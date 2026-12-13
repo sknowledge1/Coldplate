@@ -31,7 +31,7 @@ sudo packaging/udev/install-udev-rule.sh --group coldplate
 
 | Controller | Which device is in use |
 |---|---|
-| OCTO | The service and direct OCTO commands each open the first matching `hidraw` path in sorted order. There is no serial selector. The order can change. Verify the serial before writing. |
+| OCTO | The service and direct OCTO commands each open the first matching `hidraw` path in sorted order. There is no serial selector. The order can change. Verify the serial before writing. If the service refuses a queued change after a reconnect, check the serial and settings again before retrying. |
 | aquaero 5 or 6 | Monitor several controllers at once. Each needs a unique serial and USB interface 2. Coded readings go blank when that unit stops reporting. Edits and the folder without a code follow the lowest serial with a node on interface 2. Unplugging a unit can change that choice. A blank or ambiguous serial there blocks both. Update the window first. Older windows can misread differences in °F. |
 | Other devices | Match the sidebar code under **This computer** for pages, logs and automation. Linux readings under **Mainboard** have separate IDs. Without a serial, a page can follow the USB port. |
 

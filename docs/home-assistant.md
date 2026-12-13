@@ -202,7 +202,7 @@ stream received within 30 seconds as `seen`.
 | `set-input` | Requires `control`. Value persists after disconnect. |
 | `feed-value` | Requires `values`. Reject the entire batch on a bad unit or range. Expire at `age`, restart, wake, sampling gap, key change or switch-off. The OCTO may retain the last value another 15 seconds. |
 | Rate | One change per input or reading per second |
-| Result | Recheck permissions and stream before acting. HTTP 200 carries `ok` and, on refusal, `code` and `message`. After a lost reply wait for fresh state before acting again. |
+| Result | Recheck permissions and stream before acting. If the OCTO connection changed while the command waited, return `stale`. HTTP 200 carries `ok` and, on refusal, `code` and `message`. After a lost reply wait for fresh state before acting again. |
 
 ### Checks on the PC
 
