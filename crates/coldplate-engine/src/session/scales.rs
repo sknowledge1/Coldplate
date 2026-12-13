@@ -54,7 +54,7 @@ impl Session {
         self.scales.inputs = inputs;
     }
 
-    pub(super) fn prune_speed_inputs(&mut self, events: &mut Vec<Event>) {
+    pub(super) fn prune_speed_inputs(&mut self, events: &mut Vec<Event>, reset_aquaero: bool) {
         let before = self.scales.inputs.len();
         self.scales.inputs.retain(|input| {
             let id = input.id.strip_prefix("host/");
@@ -62,7 +62,12 @@ impl Session {
                 .iter()
                 .any(|sensor| Some(sensor.id.as_str()) == id)
         });
-        if self.scales.inputs.len() != before {
+        if reset_aquaero {
+            for input in &mut self.scales.inputs {
+                input.shared = None;
+            }
+        }
+        if self.scales.inputs.len() != before || reset_aquaero {
             self.refresh_scales();
             self.scales
                 .runs
@@ -112,15 +117,16 @@ impl Session {
             }
             let history = self.state.stored.speed_scales.get(&key);
             let peak = history.map_or(0, |h| h.current.max(h.previous));
-            shown.insert(
-                input.id,
-                SpeedScale {
-                    key,
-                    automatic: !history.is_some_and(|h| h.manual),
-                    peak,
-                    top: top(peak),
-                },
-            );
+            let scale = SpeedScale {
+                key,
+                automatic: !history.is_some_and(|h| h.manual),
+                peak,
+                top: top(peak),
+            };
+            if let Some(shared) = input.shared {
+                shown.insert(shared, scale.clone());
+            }
+            shown.insert(input.id, scale);
         }
         if now.is_some() {
             self.scales.runs = runs;

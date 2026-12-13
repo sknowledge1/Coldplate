@@ -887,7 +887,14 @@ def self_test():
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Collects the texts Coldplate shows and keeps the catalogues in step."
+        description="Collects the texts Coldplate shows and keeps the catalogues in step.",
+        epilog=(
+            "Reads every @tr(...) in crates/coldplate-ui/ui/*.slint and every call of tr, trf, trn, trc, "
+            "tr_static, trc_static and tr_later with the text written out as its first argument in "
+            "crates/*/src/**/*.rs. Tests are left out. The web page's script is read for tr, trf and trc "
+            "with a text in double quotes. Writes the template; with --sync also the catalogues, where a "
+            "reworded text keeps its old translation as a guess. docs/translating.md has the rest."
+        ),
     )
     parser.add_argument(
         "--check",

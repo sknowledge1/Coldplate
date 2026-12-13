@@ -2,9 +2,9 @@ use std::fmt;
 
 use super::setting::Layout;
 use super::{Kind, LedColour, LedController, LedThreshold, Setting, Settings};
-use crate::octo::{HUE_STEPS, LED_RECORD_LEN, LedRecord, STRIP_LEDS, numbered};
+use crate::octo::{HUE_STEPS, Hsv, LED_RECORD_LEN, LedRecord, STRIP_LEDS, numbered};
 
-fn base(led: LedController) -> usize {
+pub(super) fn base(led: LedController) -> usize {
     0x18d + LED_RECORD_LEN * led.index()
 }
 
@@ -163,6 +163,48 @@ impl Lighting {
                 c.index() <= self.thresholds()
             }
         }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SingleColour {
+    pub first_led: u8,
+    pub led_count: u8,
+    pub colour: Hsv,
+}
+
+impl SingleColour {
+    pub fn from_record(record: &LedRecord) -> Option<Self> {
+        let single = Self {
+            first_led: record.first_led,
+            led_count: record.led_count,
+            colour: record.colours[0],
+        };
+        (single.record()? == *record).then_some(single)
+    }
+
+    pub fn record(self) -> Option<LedRecord> {
+        if self.led_count == 0
+            || i32::from(self.first_led) + i32::from(self.led_count) > STRIP_LEDS
+            || i32::from(self.colour.hue) >= HUE_STEPS
+        {
+            return None;
+        }
+        let mut record = Self::empty_slot();
+        record.effect = 1;
+        record.first_led = self.first_led;
+        record.led_count = self.led_count;
+        record.speed.at_from = 0;
+        record.speed.at_to = 255;
+        record.brightness.at_to = 255;
+        record.colours[0] = self.colour;
+        Some(record)
+    }
+
+    pub fn empty_slot() -> LedRecord {
+        let mut record = LedRecord::removed(0);
+        record.brightness.at_to = 100;
+        record
     }
 }
 

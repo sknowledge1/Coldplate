@@ -41,6 +41,15 @@ with the collector.
 | ❌ **Not allowed** | No licence at all (that means all rights reserved, even on GitHub), GPL-2.0-only, non-commercial or no-derivatives (CC-BY-NC, CC-BY-ND), source-available (BUSL, SSPL), proprietary. |
 | ❓ **Not sure?** | Ask in the issue or pull request before you build on it. |
 
+| A crate Coldplate builds on | What holds |
+|---|---|
+| The check | `tools/dev cargo deny check advisories bans licenses sources` reads `deny.toml`. CI's Dependencies job runs the same. |
+| Its licence | Every licence `deny.toml` allows can be combined with [Coldplate's own](#licence). |
+| `about.toml` | The licences cargo-about may pick, for `tools/third-party-notices.sh`, where a crate offers a choice. Keep the list in step with `deny.toml`. |
+| The order in `about.toml` | Of the licences a crate offers, cargo-about takes the first listed. So MPL-2.0, the LGPL versions and GPL-2.0-or-later stay last. |
+| After dependencies change | Run `tools/third-party-notices.sh`. It writes `THIRD-PARTY-NOTICES.md`: every crate the packages are built from, with the text of its licence. |
+| The advisory `deny.toml` ignores | `RUSTSEC-2026-0543`: chrono is flagged as unmaintained, with no fixed version. Slint depends on it as well. |
+
 ### When you take code, pictures or texts
 
 - Add it to [`CREDITS.md`](CREDITS.md) with its project, commit,
@@ -122,6 +131,22 @@ tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you chan
   line per change, with its pull request or commit.
   `python3 tools/lint-changelog.py` checks it.
 
+## What runs on GitHub
+
+| Workflow or job | What it does |
+|---|---|
+| CI | Checks pushes to `main` and pull requests. Its Changes job asks `tools/check-changed.py --jobs` which jobs the change can affect. The others are skipped. |
+| What Changes compares | A pull request with its base. A push to `main` with the commit of the last run on `main` that passed. So nothing a failed or cancelled run left unchecked is skipped. |
+| When every job runs | A job runs unless Changes says "false". So a run on `main` started again, or a Changes without an answer, runs them all. |
+| Workflows | Runs `tools/zizmor.sh`. On a push to `main` it runs even when no workflow changed: zizmor also asks GitHub about the pinned actions. |
+| Check | Passes when every other job passed or was skipped. It is the one check the ruleset for `main` requires. |
+| Minimum Rust | Runs `cargo check` with the `rust-version` in `Cargo.toml`. The other jobs use `rust-toolchain.toml`. |
+| The build cache | Only pushes to `main` save it. Pull requests restore main's and never evict it. |
+| Advisories | Looks for new advisories against the locked crates every week, also when nothing was pushed. It can be run by hand from the Actions tab. |
+| CodeQL | Looks for security problems once a day, in the workflows, Python and Rust. Pull requests and pushes do not wait for it. It can also be started by hand. It stands in for GitHub's default setup, which must stay off in the settings. |
+| Reproduce | [Builds a release's AppImage again](docs/releasing.md#how-the-packages-are-built). |
+| Dependabot | One pull request a week per ecosystem, with all its updates together. The workflows pin each action by commit. `git ls-remote --tags https://github.com/<owner>/<repository>` lists each version beside its commit. |
+
 ## Looks, words and keys
 
 Coldplate follows the [KDE Human Interface
@@ -133,8 +158,8 @@ KDE wins.
 | Capitalisation | Title case for buttons, headings, navigation, page titles and menu items. Sentence case for sentences, notes, tooltips, check boxes and switches, radio buttons, choices in a list, and labels in front of a field. |
 | Typeface | Noto Sans only, Plasma's own, at the desktop's font size. Sizes in the `.slint` files are for 12 px text; the window is scaled to the desktop's text size and the zoom. |
 | Colours | The theme's tokens in `ui/theme.slint`, never a colour of your own. With "Follow the system", they come from the Plasma colour scheme. |
-| Keys | KDE's standard shortcuts. New ones go into `src/shortcuts.rs`, where Settings can change them. |
-| Every control | Reached with Tab, used with the keyboard. Screen readers are not supported ([docs/screen-readers.md](docs/screen-readers.md)). |
+| Keys | KDE's standard shortcuts. New ones go into `src/shortcuts.rs`, where Settings can change them. A numpad key is matched by what it types. Its key without modifiers ignores NumLock, so 0 would be Insert. |
+| Every control | Reached with Tab, used with the keyboard. See [screen reader limitations](docs/user-guide.md#accessibility). Selectable text is no Tab stop: `SelectableText` enables its read-only `TextInput` only under the pointer or while focused. |
 
 Against KDE's guidelines on purpose:
 

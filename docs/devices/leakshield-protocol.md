@@ -1,99 +1,74 @@
 # LEAKSHIELD USB protocol
 
-How the LEAKSHIELD (USB ID `0c70:f014`) talks over USB. Coldplate has never
-been connected to one. The facts come from other projects:
+USB `0c70:f014`. All hardware evidence **reported**, untested by Coldplate.
+[Issue #67](https://github.com/sknowledge1/Coldplate/issues/67) tracks status and communication with the Windows software.
 
-| Source | Licence | What |
-|---|---|---|
-| the kernel's `aquacomputer_d5next` driver | GPL-2.0-or-later | status report layout, the choice of interface, the values it shows |
-| [aquacomputer_d5next-hwmon](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon), the out-of-tree driver | GPL-2.0-or-later | the feed packet and its flow unit byte, the target pressure, the feeders |
-| [lnleakshield](https://github.com/looncraz/lnleakshield) | none, so facts only | report length, the two pressure sensors and the correction, pressure and volume change; read from its author's device |
-| [aquacomputer_leakshield-update](https://github.com/alexth4ef9/aquacomputer_leakshield-update) | MIT | how often a feed is sent |
-
-Evidence levels as in `docs/devices/d5next-protocol.md`. Everything here
-is **reported**. Numbers are big-endian; offsets count from the report ID
-byte.
-
-## What Coldplate does with it
-
-| Command | What it does |
+| Source | Evidence |
 |---|---|
-| `coldplatectl leakshield status` | reads the status report and calculates the fill percentage |
-| `coldplatectl record --node N --changes` | prints which bytes of the status reports change, serial number set to zero; `N` is the node `probe` names |
-| Sensors or `coldplatectl leakshield --serial NUMBER live` | the service sends selected live readings every 10 s after confirmation. It needs matching status within 3 s and a reported firmware of at least 1000 |
-| `coldplatectl leakshield feed --rpm N --flow L` | checks the device before each feed packet, once or every 10 s |
-| `feed` refuses when | the USB serial is missing or ambiguous, the report names another device, `--rpm` is below 1000 without `--force`, or a report is missing, short or shows firmware version 1 |
-| `feed` only warns when | the firmware version is another number below 1000: offset 13 is not confirmed on a LEAKSHIELD |
-| `feed` warns after a packet when | the status report 1.5 s later does not show the pump speed or flow sent. It keeps sending |
-
-With several devices, put `--serial NUMBER` before `status` or `feed`.
-The service stops a live feed if the next reports fail to confirm the
-values within 3 s. A match confirms the numbers alone. The unit byte
-for pump speed still needs a recording.
-
-The service keeps USB and Linux readings separate. A volume above capacity or a
-capacity of zero leaves the fill percentage blank.
-[#67](https://github.com/sknowledge1/Coldplate/issues/67) tracks status fields and Windows communication.
+| Kernel `aquacomputer_d5next`, [out-of-tree driver](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon) (GPL-2.0-or-later) | Kernel status and interface. External driver feed, units and pressure target. |
+| [lnleakshield](https://github.com/looncraz/lnleakshield) (unlicensed, facts only) | Author’s device, report length, raw pressures, correction and changes |
+| [aquacomputer_leakshield-update](https://github.com/alexth4ef9/aquacomputer_leakshield-update) (MIT) | Alternates pump and flow every 10 s |
 
 ## Interfaces
 
-The device shows two HID interfaces. One acts as a keyboard. The kernel
-driver takes the other, whose interface protocol is 0; Coldplate does the
-same.
+Of two HID interfaces, Coldplate and the kernel use protocol 0.
+The other acts as a keyboard. Feed uses USB bulk OUT endpoint 2.
+Its interface is unknown. Coldplate sends nothing without that endpoint
+in the descriptors.
 
 ## Status report `0x01`
 
-Interrupt IN, 820 bytes (lnleakshield). The kernel needs at least 315.
+Interrupt IN, 820 bytes per lnleakshield (kernel minimum 315).
+Offsets include ID at zero. Words are two bytes, big-endian.
 
-| Offset | Size | Meaning | Source | Kernel driver |
-|---|---|---|---|---|
-| 3 | 4 | serial number | kernel | |
-| 13 | 2 | firmware version | kernel | |
-| 101 | 2 | pump speed the computer sent, rpm; `0x7FFF` = none | kernel | `fan2_input` "User-Provided Pump Speed", as sent; no data for `0x7FFF` |
-| 111 | 2 | flow the computer sent, 0.1 l/h; `0x7FFF` = none | kernel | `fan3_input` "User-Provided Flow [dL/h]", as sent; no data for `0x7FFF` |
-| 265 | 2 | temperature 1, measured on the electronics, 0.01 °C | kernel; the electronics: the maker's product page | `temp1_input`, × 10 (m°C) |
-| 275 | 2 | pressure sensor 1, 0.01 mbar | lnleakshield | |
-| 279 | 2 | pressure sensor 2, 0.01 mbar | lnleakshield | |
-| 281 | 2 | average of the two sensors, 0.1 mbar | lnleakshield | |
-| 283 | 2 | correction for air pressure, 0.1 mbar, signed | lnleakshield | |
-| 285 | 2 | pressure, corrected for air pressure, 0.1 mbar, signed | both | `fan1_input` "Pressure [ubar]", × 100: µbar, as the label says; signed |
-| 287 | 2 | temperature 2, measured on the electronics, 0.01 °C | both; the electronics: the maker's product page | `temp2_input`, × 10 (m°C) |
-| 291, 293, 295 | 2 each | pressure minimum, target, maximum, 0.1 mbar | kernel | `fan1_min`, `fan1_target`, `fan1_max`, × 100 (µbar) |
-| 305 | 2 | pressure change, 0.1 mbar/min, signed | lnleakshield | |
-| 307 | 2 | volume change, ml/h, signed | lnleakshield | |
-| 311 | 2 | reservoir filled, ml | both | `fan5_input` "Reservoir Filled [ml]", as sent |
-| 313 | 2 | reservoir volume, ml | both | `fan4_input` "Reservoir Volume [ml]", as sent |
+| Offset | Field | Linux |
+|---|---|---|
+| 3, 13 | Serial (4 bytes), firmware (unconfirmed offset) | Kernel layout |
+| 101, 111 | Supplied pump rpm, flow 0.1 l/h. Missing `0x7FFF` | `fan2_input`, `fan3_input` unchanged |
+| 265, 287 | Electronics temperatures 1, 2 (maker’s product page), 0.01 °C | `temp1_input`, `temp2_input` ×10 m°C |
+| 275, 279 | Unsigned raw pressures 1, 2 in 0.01 mbar | USB only |
+| 281, 283, 285 | Signed average, air pressure correction and corrected gauge pressure in 0.1 mbar | Corrected `fan1_input` ×100 µbar |
+| 291, 293, 295 | Minimum, target, maximum in 0.1 mbar. Coldplate reads signed, kernel unsigned. They agree below 3276.7 mbar. | `fan1_min`, `fan1_target`, `fan1_max` ×100 µbar |
+| 305, 307 | Signed changes, 0.1 mbar/min and ml/h | USB only |
+| 311, 313 | Filled volume and capacity, ml | `fan5_input`, `fan4_input` unchanged |
 
-The kernel reads minimum, target and maximum unsigned. Coldplate reads them
-signed: the two agree below 3276.7 mbar.
+The [decoder](https://github.com/looncraz/lnleakshield/blob/5494a12773f3488adc130b0beea90f9ec8f13ee8/LeakshieldData.h) skips 277–278. The [author](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/41#issuecomment-1270451746) reports raw
+380.20 and 380.15 mbar, average 380.1 and correction −19.8 mbar.
+Both raw readings exceed signed range. No missing code is known.
+Raw `0x7FFF` gives 327.67 mbar. All four diagnostics come directly from USB.
+
+The service separates USB and Linux readings.
+`coldplatectl leakshield status` calculates fill percentage.
+Zero capacity or overfill leaves it blank.
+`coldplatectl record --node N --changes` shows changing bytes with
+serial zeroed. Get N from `probe`.
 
 ## Feed packet
 
-The computer can tell the LEAKSHIELD the pump speed and flow. It sends
-them as USB bulk OUT to endpoint 2, not through hidraw. 51 bytes:
+Use **one sender**. Each external driver write to `fan2_input` or
+`fan3_input` resends the other value regardless of age.
+The driver reports five minutes’ retention after sending missing `0x7FFF`.
 
-| Offset | Size | Meaning |
-|---|---|---|
-| 0 | 1 | `0x04` |
-| 1 | 2 | pump speed, rpm |
-| 3 | 2 | flow, 0.1 l/h |
-| 5 to 32 | 2 each | further values, always `0x7FFF` |
-| 33 | 1 | unit of the pump speed: `0x03` rpm, `0x00` when none is sent |
-| 34 | 1 | unit of the flow: `0x0C` dl/h, `0x00` when none is sent |
-| 35 to 48 | 1 each | `0x00` |
-| 49 | 2 | CRC-16/USB over bytes 0 to 48 |
-
-| Behaviour | Source |
+| Offset in 51 bytes | Value |
 |---|---|
-| A value sent as `0x7FFF` means none; the device keeps the last real one for 5 minutes | out-of-tree driver |
-| aquacomputer_leakshield-update sends pump speed and flow alternately every 10 s | its script |
-| Byte 34 is `0x0C` whenever a flow is sent, else `0x00`: seen in a recording of the Windows software, then confirmed on a LEAKSHIELD. Fed a flow without it, that device showed the number without a unit, and its target pressure did not move. With the byte set, its owner said this fixed it | out-of-tree driver, [pull request 41](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/41) and [44](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/44) |
-| Byte 33 `0x03` for a pump speed is in the out-of-tree driver and in the example packet of pull request 41. That packet sends a flow with byte 34 `0x00`, so it is not a clean recording. No device has confirmed byte 33. Whether the LEAKSHIELD reads it is **open** | out-of-tree driver, [pull request 41](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/41) |
-| The OCTO's unit codes for a packet of the same shape, 4 for rpm and 6 for 0.1 l/h (**seen**, [octo-protocol.md](octo-protocol.md)), do not carry over | the two rows above |
-| The target pressure seems to be for information only: unlike the minimum and maximum, it triggered nothing for the driver's author | [pull request 41](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/41) |
-| A Python feeder wrote to endpoint 2 without detaching the kernel driver. That hints, weakly, that no kernel driver holds the interface of endpoint 2 | [pull request 41](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/41) |
-| Each write to the out-of-tree driver's `fan2_input` or `fan3_input` sends one packet. It also resends the other value as last written, however old. Use only one of the driver, the service or `feed` at a time | out-of-tree driver |
+| 0, 1, 3 | ID `0x04`, pump rpm word, flow word in 0.1 l/h |
+| 5..32 | Words `0x7FFF` |
+| 33, 34 | Unit bytes `0x03` rpm, `0x0C` dL/h. Use zero for each absent value’s unit. |
+| 35..48 | Zero |
+| 49..50 | CRC-16/USB over 0..48 including ID |
 
-The checksum includes byte 0, unlike the OCTO's reports. Neither source
-names the USB interface that holds endpoint 2. Coldplate looks it up in the
-device's descriptors and sends nothing if no bulk OUT endpoint 2 is listed.
+| Evidence | Limits |
+|---|---|
+| [PR 41](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/41) and [PR 44](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/44) | A recording of the Windows software and the owner confirm byte 34. Without it flow lacked units and target pressure stayed fixed. The owner reported success with it. |
+| PR 41 and driver | Byte 33 unverified. The example sends flow with byte 34 zero. Whether the device reads byte 33 remains open. [OCTO](octo-protocol.md) codes 4 and 6 do not apply. |
+| PR 41 | Target appeared informational. Only minimum and maximum triggered action. A Python feeder needed no kernel detach, weak evidence the interface was free. |
+
+## Checks
+
+Put `--serial NUMBER` before `status` or `feed` with multiple devices.
+
+| Sender | Requirements |
+|---|---|
+| Sensors or `coldplatectl leakshield --serial NUMBER live` | Confirm selected readings. Service sends every 10 s with matching status within 3 s and firmware ≥1000. Stops unless subsequent reports confirm values within 3 s. |
+| `coldplatectl leakshield feed --rpm N --flow L` | Once or every 10 s. Before each packet reject missing or ambiguous USB serial, mismatched device, missing or short report, firmware 1 or rpm below 1000 without `--force`. Other firmware below 1000 only warns. |
+| `feed` after sending | A mismatch at 1.5 s warns but continues. Matching numbers alone cannot confirm units. |

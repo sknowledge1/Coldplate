@@ -7,10 +7,20 @@ ROOT = "coldplate-appimage"
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Merges the SBOMs of the programs in the AppImage.")
-    parser.add_argument("output", type=Path)
-    parser.add_argument("sboms", nargs="+", type=Path)
-    parser.add_argument("--deb", action="append", default=[], metavar="PACKAGE=VERSION")
+    parser = argparse.ArgumentParser(
+        description="Merges the CycloneDX SBOMs of the programs in the AppImage into one, "
+        "with the Ubuntu packages whose libraries it carries.",
+        epilog="tools/build-appimage.sh runs it in the build container.",
+    )
+    parser.add_argument("output", type=Path, help="the merged SBOM to write")
+    parser.add_argument("sboms", nargs="+", type=Path, metavar="SBOM", help="the SBOM of one program")
+    parser.add_argument(
+        "--deb",
+        action="append",
+        default=[],
+        metavar="PACKAGE=VERSION",
+        help="an Ubuntu package the AppImage carries a library of; may be given more than once",
+    )
     arguments = parser.parse_args()
 
     boms = [json.loads(path.read_text("utf-8")) for path in arguments.sboms]

@@ -2,6 +2,28 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+usage() {
+    cat <<'EOF'
+usage: tools/sign-release.sh
+
+Writes dist/SHA256SUMS for the packages in dist/ and signs it into
+dist/SHA256SUMS.minisig. Then it checks the signature with
+packaging/release-key.pub. Run it on the host, or as
+tools/dev tools/sign-release.sh.
+
+The key is $COLDPLATE_SIGNING_KEY, or else internal_use/release/minisign.key
+in the main checkout. The trusted comment is "Coldplate <version>", with the
+version from Cargo.toml; the updater accepts nothing else for that release.
+EOF
+}
+
+case "${1:-}" in
+    "") ;;
+    -h | --help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+esac
+
 cd "$root"
 
 key="${COLDPLATE_SIGNING_KEY:-}"

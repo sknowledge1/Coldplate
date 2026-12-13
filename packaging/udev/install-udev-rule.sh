@@ -2,10 +2,31 @@
 set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"
+rule_dst=/etc/udev/rules.d/70-coldplate.rules
+
+usage() {
+    cat <<EOF
+usage: install-udev-rule.sh [--group NAME] [path to 70-coldplate.rules]
+
+Installs the Coldplate udev rule as $rule_dst and
+applies it to devices that are already plugged in. Must run as root.
+
+Without --group, the logged-in desktop user gets access (uaccess). With
+--group, members of that group get it too (GROUP=, MODE=0660): for
+headless machines, lingering services and switched users.
+
+Without a path, it installs the rule that lies beside this script.
+EOF
+}
+
 group=""
 rule_src=""
 while [ "$#" -gt 0 ]; do
     case "$1" in
+        -h | --help)
+            usage
+            exit 0
+            ;;
         --group)
             if [ "$#" -lt 2 ] || [ -z "$2" ]; then
                 echo "--group needs a group name" >&2
@@ -19,6 +40,10 @@ while [ "$#" -gt 0 ]; do
             [ -n "$group" ] || { echo "--group needs a group name" >&2; exit 2; }
             shift
             ;;
+        -*)
+            usage >&2
+            exit 2
+            ;;
         *)
             rule_src="$1"
             shift
@@ -26,7 +51,6 @@ while [ "$#" -gt 0 ]; do
     esac
 done
 rule_src="${rule_src:-$here/70-coldplate.rules}"
-rule_dst=/etc/udev/rules.d/70-coldplate.rules
 
 if [ "$(id -u)" -ne 0 ]; then
     echo "This script must run as root, for example: sudo $0" >&2
