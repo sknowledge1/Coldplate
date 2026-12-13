@@ -115,6 +115,7 @@ For the OCTO. What each setting does on the device is measured in
 | farbwerk 360 backup | Choose Sensors or RGBpx. Restoring lighting needs the same active LED controllers. Unused controllers stay as they are. You can restore the temperature offsets even if the lighting layout differs. |
 | farbwerk 360 → Sensors | The device adds an offset to each of four temperature inputs. Enter the difference from a reference thermometer, from −15.00 to 15.00 °C. If the reading is 0.25 °C too high, subtract 0.25 from the current offset. Set it to zero to remove the correction. |
 | farbwerk 360 → RGBpx | Select an existing controller on one of the four outputs. Choose the output, first LED and effect. Coldplate assumes each range spans 15 LEDs. The last possible start is LED 76. Ranges can overlap. Brightness affects all four outputs. |
+| Copying an effect | Select the destination on the farbwerk 360. Under its settings, choose **Copy effect from…** and a source on the same device. **Preview Copy** keeps the output and first LED. Only sources that would change the visible settings and allow an exact undo appear. Save or discard other edits first. |
 | farbwerk 360 effects | Choosing an effect sets its starting values and keeps the palette. For a list, set the number of colours first. Select a swatch or enter a colour such as `#00bbff`. Each colour has an intensity from 0 to 255. An unknown effect stays read-only. |
 | QUADRO → Sensors | Adjust each temperature input by up to ±15 K. For flow, enter 10 to 1000 pulses per litre and a correction of up to ±10 %. The named presets use OCTO rates. Check the rate for your sensor, coolant and fittings. |
 | Software Sensors on a QUADRO | Choose a sensor and a local temperature in °C. Set the multiplier and offset, then review the preview and fallback power. Save and Send replaces all 16 values. Stop other senders first. Check Received against the preview on the next sample. Only sensors 1 to 8 are confirmed for fan curves. |
@@ -543,7 +544,7 @@ connection. The service applies its own overrides at start.
 
 | How `coldplatectl` writes | What it keeps first |
 |---|---|
-| Directly, with `set`, `name` or `restore`: to the OCTO with the service stopped, and to every other device | The settings or names report it read, in `before-write` in Coldplate's folder, a folder per device. The newest 20 of each stay. `restore` of the OCTO, QUADRO, high flow NEXT or farbwerk 360 takes a settings copy. A copy that cannot be written stops the change; `--no-keep` writes without one. |
+| Directly, with `set`, `name`, `copy-effect` or `restore`: to the OCTO with the service stopped, and to every other device | The settings or names report it read, in `before-write` in Coldplate's folder, a folder per device. The newest 20 of each stay. `restore` of the OCTO, QUADRO, high flow NEXT or farbwerk 360 takes a settings copy. A copy that cannot be written stops the change; `--no-keep` writes without one. |
 | Through the service | For a QUADRO, high flow NEXT or farbwerk 360, the same raw reports as above. The service keeps a JSON copy of the last settings change for this device and firmware. On a QUADRO it keeps one per profile. On a high flow NEXT it also keeps the last change to names separately. For the OCTO, the service keeps the profiles. |
 
 `set`, `restore --apply` and `override` leave alone the fans Coldplate
@@ -575,7 +576,7 @@ so before it writes anything.
 coldplatectl quadro [--serial NUMBER] status|get|set|name|feed|dump|restore
 coldplatectl highflow [--serial NUMBER] status|get|set|name|dump|restore|reset-volume
 coldplatectl farbwerk [--serial NUMBER] status
-coldplatectl farbwerk360 [--serial NUMBER] status|get|set|dump|restore
+coldplatectl farbwerk360 [--serial NUMBER] status|get|set|copy-effect|dump|restore
 coldplatectl d5next [--serial NUMBER] status|get|dump  # only reads
 coldplatectl d5next --serial NUMBER calibrate OFFSET|previous|original [--apply CODE]
 coldplatectl d5next --serial NUMBER fan FIELD=VALUE...|previous|original [--apply CODE --confirm-fan]
@@ -618,7 +619,8 @@ coldplatectl leakshield [--serial NUMBER] status|feed|live
 | high flow NEXT alarms and standby in a backup | Check the signal wiring and alarm actions before adding `--force`. A missing reading or an alarm that would fire at once still blocks the change. Both flow readings must meet the lower limit when the flow alarm needs checking. Only a raw settings report accepts `--unknown-bytes`. |
 | high flow NEXT lighting | `highflow get rgbpx` lists the settings. The first LED is 0 on the command line and 1 in the window. `rgbpx.led1.source` accepts `none`, `flow`, `internal-temperature`, `external-temperature`, `conductivity`, `water-quality` or `power`. See the [meter’s LED settings](devices/highflow-protocol.md#rgbpx). |
 | farbwerk USB | `farbwerk status` listens for the four temperatures, RGB levels and firmware. For the 360, use `farbwerk360`. |
-| farbwerk 360 | Choose the serial from Device Details when several are connected. `farbwerk360 get rgbpx` lists the settings. The first output and LED are 0 on the command line and 1 in the window. See the [effect parameters](devices/farbwerk360-protocol.md#effects). |
+| farbwerk 360 | Choose the serial from Device Details when several are connected. `farbwerk360 get rgbpx` lists the settings. In `get` and `set`, the first output and LED are 0. The window counts from 1. See the [effect parameters](devices/farbwerk360-protocol.md#effects). |
+| farbwerk 360 effect copy | `farbwerk360 copy-effect 4 1` previews a copy from controller 4 to controller 1. Controller numbers run from 1 to 20. The preview labels outputs as in the window. Add `--apply` to read the current settings again and write directly. Use `--no-save` to skip the save. |
 | farbwerk 360 backups | `farbwerk360 dump FOLDER` saves the raw reports and `farbwerk360-settings.json`. Preview this file or one from Device Details with `farbwerk360 restore FILE`. Choose `--page sensors` or `--page rgbpx`. Add `--apply` to write that page. A raw `feature-03.bin` restores the whole report. |
 | farbwerk 360 offsets | `farbwerk360 get sensor` lists the four offsets in °C. Use `farbwerk360 set sensor1.offset=-0.25` to change just the first. To change an offset with `set` or `restore`, the old and new values must both be within ±15 °C. |
 | D5 NEXT lighting | Use `d5next --serial NUMBER get lighting` to read. Preview with `d5next --serial NUMBER lighting enabled=on effect=single-colour colour=0099FF brightness=128`. An explicit brightness wins over the colour. For a restore, replace the fields with `previous` or `original`. Repeat with `--apply CODE` to save. |

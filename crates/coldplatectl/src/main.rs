@@ -636,7 +636,9 @@ fn writes(command: &Command) -> bool {
         ),
         Command::Farbwerk360 { command, .. } => matches!(
             command,
-            farbwerk360::Command::Set { .. } | farbwerk360::Command::Restore { apply: true, .. }
+            farbwerk360::Command::Set { .. }
+                | farbwerk360::Command::CopyEffect { apply: true, .. }
+                | farbwerk360::Command::Restore { apply: true, .. }
         ),
         Command::Aquaero { command } => {
             matches!(
@@ -759,6 +761,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         Command::Farbwerk360 { command, .. } => match command {
             farbwerk360::Command::Get { .. }
             | farbwerk360::Command::Dump { .. }
+            | farbwerk360::Command::CopyEffect { apply: false, .. }
             | farbwerk360::Command::Restore { apply: false, .. } => farbwerk,
             _ if writing => farbwerk,
             _ => return None,
@@ -3856,6 +3859,7 @@ mod tests {
             "highflow reset-volume --yes",
             "highflow restore settings.bin --apply",
             "farbwerk360 set led1=on",
+            "farbwerk360 copy-effect 1 2 --apply",
             "farbwerk360 restore settings.bin --apply",
             "aquaero set output1=pwm",
             "aquaero speed 1 50",

@@ -2,7 +2,7 @@ import { DeviceBackups } from "device-backups.slint";
 import { Theme } from "theme.slint";
 import { App, FarbwerkSetup } from "state.slint";
 import { Button, Panel, SelectableText, Slider } from "widgets.slint";
-import { PropList } from "props.slint";
+import { Picker, PropList } from "props.slint";
 import { Slot } from "quadro-lighting.slint";
 
 component Label inherits SelectableText {
@@ -49,6 +49,36 @@ component ControllerRanges inherits Panel {
     Rectangle { vertical-stretch: 1; }
 }
 
+component CopyEffect inherits VerticalLayout {
+    in property <FarbwerkSetup> setup;
+    property <int> session;
+    property <int> source;
+    property <int> choice: root.session == root.setup.session ? root.source : 0;
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 8px;
+        Picker {
+            horizontal-stretch: 1;
+            choices: root.setup.copy-sources;
+            choice: root.choice;
+            label: @tr("Copy effect from");
+            chosen(index) => {
+                root.session = root.setup.session;
+                root.source = index;
+            }
+        }
+        Button {
+            text: @tr("Preview Copy");
+            enabled: root.choice > 0;
+            clicked => { App.copy-farbwerk-effect(root.session, root.source); }
+        }
+    }
+    Label {
+        color: Theme.text-dim;
+        text: @tr("Copy the visible settings and colours. The output and first LED stay the same.");
+    }
+}
+
 component EffectEditor inherits Panel {
     property <FarbwerkSetup> setup: App.farbwerk;
     title: root.setup.current.name == "" ? @tr("Effect") : root.setup.current.name;
@@ -73,6 +103,7 @@ component EffectEditor inherits Panel {
         settings: root.setup.fields;
         set(key, value) => { App.edit-farbwerk(key, value); }
     }
+    if root.setup.copy-sources.length > 1: CopyEffect { setup: root.setup; }
     Rectangle { vertical-stretch: 1; }
 }
 

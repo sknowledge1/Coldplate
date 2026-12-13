@@ -2304,6 +2304,10 @@ msgstr ""
 msgid "Choose the value this part of the override follows"
 msgstr ""
 
+#: crates/coldplate-ipc/src/farbwerk.rs
+msgid "Choose two different LED controllers."
+msgstr ""
+
 #: crates/coldplate-engine/src/session.rs
 msgid "Choose what feeds the software sensor before its multiplier and offset."
 msgstr ""
@@ -3203,9 +3207,25 @@ msgstr ""
 msgid "Copy Page"
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Copy effect from"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+msgid "Copy effect from…"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+msgid "Copy from controller {0} on RGBpx {1} to controller {2} on RGBpx {3}"
+msgstr ""
+
 #. a button; the pairing string is the text pasted in Home Assistant to connect it to Coldplate
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Copy the Pairing String"
+msgstr ""
+
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Copy the visible settings and colours. The output and first LED stay the same."
 msgstr ""
 
 #. the heading of a question before a fan output's settings are stored into other device profiles; what changes follows
@@ -8904,6 +8924,10 @@ msgstr ""
 msgid "Preview Changes"
 msgstr ""
 
+#: crates/coldplate-ui/ui/farbwerk.slint
+msgid "Preview Copy"
+msgstr ""
+
 #: crates/coldplate-ui/src/files.rs
 msgid "Preview D5 NEXT Backup"
 msgstr ""
@@ -8926,6 +8950,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/device-backups.slint
 msgid "Preview one page at a time. Review and save it on that page, then return to Device Details to choose another."
+msgstr ""
+
+#: crates/coldplatectl/src/farbwerk360.rs
+msgid "Preview only. Add --apply to copy the effect."
 msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
@@ -12196,6 +12224,7 @@ msgid "The device already holds these values."
 msgstr ""
 
 #: crates/coldplate-ipc/src/highflow.rs
+#: crates/coldplatectl/src/farbwerk360.rs
 msgid "The device already holds these values. Nothing written."
 msgstr ""
 
@@ -16967,6 +16996,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "{0} · Enter {1} to {2} for point 16. Its output stays at 100 %."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/farbwerk/editor.rs
+msgid "{0} · RGBpx {1} · {2}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/alarms.rs
