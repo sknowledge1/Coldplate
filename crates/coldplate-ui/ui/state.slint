@@ -628,6 +628,7 @@ export struct AquaeroPointOptions {
     point-ranges: [string],
     point-slots: [int],
     point-problem: string,
+    last-needs-update: bool,
     undo-point: int,
 }
 
@@ -639,6 +640,7 @@ export struct AquaeroCurve {
     rows: [AquaeroRow],
     output-points: AquaeroPointOptions,
     temperature-points: AquaeroPointOptions,
+    axis-end: string,
 }
 
 export struct AquaeroSetup {
@@ -871,6 +873,7 @@ export global App {
     in property <bool> can-edit-aquaero;
     in property <bool> can-edit-aquaero-point;
     in property <bool> can-edit-aquaero-shared-point;
+    in property <bool> can-edit-aquaero-last-temperature;
     in property <bool> can-edit-aquaero-point-temperature;
     in property <bool> can-edit-aquaero-target;
     in property <bool> can-edit-aquaero-shared-target;

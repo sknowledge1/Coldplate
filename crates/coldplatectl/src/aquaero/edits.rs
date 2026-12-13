@@ -10,10 +10,10 @@ use coldplate_ipc::aquaero::{
     parse_target, source_name,
 };
 use coldplate_ipc::{
-    AQUAERO_POINT_SINCE, AQUAERO_POINT_TEMPERATURE_SINCE, AQUAERO_PRESET_SINCE,
-    AQUAERO_SHARED_POINT_SINCE, AQUAERO_SHARED_PRESET_SINCE, AQUAERO_SHARED_TARGET_SINCE,
-    AQUAERO_TARGET_SINCE, AquaeroStatus, Event, HostSensorInfo, Request, Sample, short_hash,
-    values, write_message,
+    AQUAERO_LAST_TEMPERATURE_SINCE, AQUAERO_POINT_SINCE, AQUAERO_POINT_TEMPERATURE_SINCE,
+    AQUAERO_PRESET_SINCE, AQUAERO_SHARED_POINT_SINCE, AQUAERO_SHARED_PRESET_SINCE,
+    AQUAERO_SHARED_TARGET_SINCE, AQUAERO_TARGET_SINCE, AquaeroStatus, Event, HostSensorInfo,
+    Request, Sample, short_hash, values, write_message,
 };
 use coldplate_proto::aquaero::{
     FLAG_HOLD_MINIMUM_POWER, Model, SETTINGS_REPORT_LEN, SettingsError, USB_PRODUCT_ID,
@@ -187,6 +187,9 @@ impl<'a> Review<'a> {
             match service.next(until)? {
                 Event::Hello { protocol, .. } if protocol < since => {
                     return Err(match since {
+                        AQUAERO_LAST_TEMPERATURE_SINCE => {
+                            tr("update the Coldplate service to change the temperature of aquaero curve point 16")
+                        }
                         AQUAERO_SHARED_POINT_SINCE => {
                             tr("update the Coldplate service to change shared aquaero curve points")
                         }
@@ -656,7 +659,7 @@ fn point_action(
     let start = degrees(selected.start.ok_or(SettingsError::CurveTemperatures)?);
     let start = trf("Start {0}", &[&start]);
     let mut action = format!("{input}\n{name}  {start}");
-    for n in point - 1..=point + 1 {
+    for n in point - 1..=(point + 1).min(16) {
         let row = selected.points[usize::from(n - 1)];
         let label = trf("Point {0}", &[&n]);
         let temperature = degrees(row.temperature.ok_or(SettingsError::CurveTemperatures)?);
@@ -670,15 +673,22 @@ fn point_action(
             write!(action, " → {}", power(hundredths))?;
         }
     }
+    if point == 16 {
+        write!(
+            action,
+            "\n{}",
+            tr("Raising this temperature can delay 100 % curve output.")
+        )?;
+    }
     Ok(action)
 }
 
-pub(super) fn shared_point(
+pub(super) fn shared_point<const LAST: i64>(
     CurvePoint {
         serial,
         curve,
         point,
-    }: CurvePoint,
+    }: CurvePoint<LAST>,
     field: PointField,
     value: &str,
     apply: Option<&str>,
@@ -690,7 +700,12 @@ pub(super) fn shared_point(
         PointField::Temperature => "aquaero shared-point-temperature",
     };
     let wanted = point_value(field, value, undo)?;
-    let mut review = Review::read(&serial, AQUAERO_SHARED_POINT_SINCE)?;
+    let since = if point == 16 {
+        AQUAERO_LAST_TEMPERATURE_SINCE
+    } else {
+        AQUAERO_SHARED_POINT_SINCE
+    };
+    let mut review = Review::read(&serial, since)?;
     let state = &review.state;
     let outputs = state.shared_curve_outputs(curve)?;
     let hundredths = match wanted {
@@ -743,12 +758,12 @@ pub(super) fn shared_point(
     )
 }
 
-pub(super) fn point(
+pub(super) fn point<const LAST: i64>(
     CurvePoint {
         serial,
         curve,
         point,
-    }: CurvePoint,
+    }: CurvePoint<LAST>,
     field: PointField,
     value: &str,
     apply: Option<&str>,
@@ -757,6 +772,9 @@ pub(super) fn point(
     let undo = value == "previous";
     let (since, operation) = match field {
         PointField::Output => (AQUAERO_POINT_SINCE, "aquaero point"),
+        PointField::Temperature if point == 16 => {
+            (AQUAERO_LAST_TEMPERATURE_SINCE, "aquaero point-temperature")
+        }
         PointField::Temperature => (AQUAERO_POINT_TEMPERATURE_SINCE, "aquaero point-temperature"),
     };
     let wanted = point_value(field, value, undo)?;

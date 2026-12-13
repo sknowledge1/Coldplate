@@ -24,15 +24,18 @@ mod edits;
 const SHOWN_OFFSETS: usize = 16;
 
 #[derive(clap::Args)]
-pub struct CurvePoint {
+pub struct CurvePoint<const LAST: i64> {
     /// USB serial number from Device Details
     #[arg(long, value_name = "NUMBER")]
     serial: String,
     /// Curve number from 1 to 4
     #[arg(value_parser = clap::value_parser!(u16).range(1..=4))]
     curve: u16,
-    /// Point number from 2 to 15. Both endpoints stay fixed
-    #[arg(value_parser = clap::value_parser!(u16).range(2..=15))]
+    #[arg(value_parser = clap::value_parser!(u16).range(2..=LAST), help = if LAST == 16 {
+        "Point number from 2 to 16. Point 16 requires 100 % output and service protocol 39"
+    } else {
+        "Point number from 2 to 15. Both endpoint outputs stay fixed"
+    })]
     point: u16,
 }
 
@@ -130,7 +133,7 @@ pub enum Command {
     /// and one local fan. Requires the Coldplate service
     Point {
         #[command(flatten)]
-        selection: CurvePoint,
+        selection: CurvePoint<15>,
         /// Controller output from 0.01 to 100 % with up to two decimal places,
         /// or previous if the last point change was this power.
         /// Stay within the neighbouring values
@@ -148,10 +151,11 @@ pub enum Command {
     /// and one local fan. Requires the Coldplate service
     PointTemperature {
         #[command(flatten)]
-        selection: CurvePoint,
+        selection: CurvePoint<16>,
         /// Temperature from 20 to 100 °C with up to two decimal places (point or comma),
         /// or previous if the last point change was this temperature.
-        /// Keep at least 0.40 °C from both neighbours and stay on the same side of Start
+        /// Stay at least 0.40 °C from each neighbour and on the same side of Start.
+        /// Point 16 must stay above Start and at or above 28 °C
         #[arg(value_name = "CELSIUS|previous")]
         value: String,
         /// Apply the reviewed change without sending a save command
@@ -166,7 +170,7 @@ pub enum Command {
     /// and two to four local fans. Requires the Coldplate service
     SharedPoint {
         #[command(flatten)]
-        selection: CurvePoint,
+        selection: CurvePoint<15>,
         /// Controller output from 0.01 to 100 % with up to two decimal places,
         /// or previous if the last point change was this power.
         /// Stay within the neighbouring values
@@ -184,10 +188,11 @@ pub enum Command {
     /// and two to four local fans. Requires the Coldplate service
     SharedPointTemperature {
         #[command(flatten)]
-        selection: CurvePoint,
+        selection: CurvePoint<16>,
         /// Temperature from 20 to 100 °C with up to two decimal places (point or comma),
         /// or previous if the last point change was this temperature.
-        /// Keep at least 0.40 °C from both neighbours and stay on the same side of Start
+        /// Stay at least 0.40 °C from each neighbour and on the same side of Start.
+        /// Point 16 must stay above Start and at or above 28 °C
         #[arg(value_name = "CELSIUS|previous")]
         value: String,
         /// Apply the reviewed change without sending a save command

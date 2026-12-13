@@ -1004,6 +1004,9 @@ impl Controller {
                 .set_can_edit_aquaero_shared_point(false);
             window
                 .global::<App>()
+                .set_can_edit_aquaero_last_temperature(false);
+            window
+                .global::<App>()
                 .set_can_edit_aquaero_point_temperature(false);
             window.global::<App>().set_can_read_d5(false);
             window.global::<App>().set_can_calibrate_d5(false);
@@ -1238,6 +1241,11 @@ impl Controller {
                     window.global::<App>().set_can_edit_aquaero_shared_point(
                         protocol >= coldplate_ipc::AQUAERO_SHARED_POINT_SINCE,
                     );
+                    window
+                        .global::<App>()
+                        .set_can_edit_aquaero_last_temperature(
+                            protocol >= coldplate_ipc::AQUAERO_LAST_TEMPERATURE_SINCE,
+                        );
                     window.global::<App>().set_can_edit_aquaero_target(
                         protocol >= coldplate_ipc::AQUAERO_TARGET_SINCE,
                     );
