@@ -245,7 +245,14 @@ fn leakshield_key(id: &str) -> Option<&str> {
     Some(key)
 }
 
-fn aquaero_raw_output(id: &str) -> bool {
+fn raw_output(id: &str) -> bool {
+    let id = id.strip_prefix("host/").unwrap_or(id);
+    if let Some(device) = id.strip_prefix("aquastreamultimate/") {
+        return matches!(
+            device.split_once('/'),
+            Some((serial, "fan/torque-raw" | "fan/output-raw")) if !serial.is_empty()
+        );
+    }
     let key = id.strip_prefix("aquaero/").or_else(|| {
         let (serial, key) = id.strip_prefix("aquaero-usb/")?.split_once('/')?;
         (!serial.is_empty()).then_some(key)
@@ -257,13 +264,13 @@ fn aquaero_raw_output(id: &str) -> bool {
 }
 
 pub fn can_drive_override(id: &str) -> bool {
-    !aquaero_raw_output(id.strip_prefix("host/").unwrap_or(id))
+    !raw_output(id)
 }
 
 pub fn feed_problem(id: &str) -> Option<&'static str> {
-    if aquaero_raw_output(id) {
+    if raw_output(id) {
         Some(tr_static(
-            "A raw aquaero output reading cannot feed a software sensor.",
+            "A raw output or torque reading cannot feed a software sensor.",
         ))
     } else if matches!(
         leakshield_key(id),
@@ -478,7 +485,7 @@ pub fn catalogue(
             continue;
         }
         let (mut decimals, mut scale) = presentation(sensor.unit);
-        if aquaero_raw_output(&sensor.id) {
+        if raw_output(&sensor.id) {
             scale = f64::from(u16::MAX);
         }
         let made_here = sensor.id.starts_with("remote/")

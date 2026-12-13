@@ -209,12 +209,18 @@ impl Controller {
         } else {
             data.channel("fan")
         };
+        let fan_raw = |key| match data.raw(key) {
+            Some(value) if !xt => format!("{value:.0}").into(),
+            _ => SharedString::default(),
+        };
         Some(AquastreamReadings {
             ready: true,
             xt,
             controller: data.value("controller"),
             pump,
             fan,
+            fan_torque_raw: fan_raw("fan/torque-raw"),
+            fan_output_raw: fan_raw("fan/output-raw"),
             coolant: data.value("coolant"),
             external: data.value("external"),
             flow: data.value("flow"),

@@ -968,6 +968,8 @@ fn demo_aquastream() -> coldplate_proto::aquastream::Status {
             current_milliamps: 120,
             power_centiwatts: 135,
         },
+        fan_torque_raw: 342,
+        fan_output_raw: 4128,
     }
 }
 

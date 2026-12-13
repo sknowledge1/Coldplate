@@ -2557,7 +2557,9 @@ impl Session {
             .iter()
             .any(|id| !values::can_drive_override(id))
         {
-            return Outcome::failed(tr("A raw aquaero output reading cannot drive an override."));
+            return Outcome::failed(tr(
+                "A raw output or torque reading cannot drive an override.",
+            ));
         }
         let mut changed = self.config.clone();
         let length = changed
@@ -8022,34 +8024,47 @@ mod tests {
     }
 
     #[test]
-    fn raw_aquaero_outputs_cannot_change_an_octo_override() {
-        let mut f = fixture();
-        let settings = FanOverride {
-            linked: true,
-            input_source: "host/aquaero/aux/led3".into(),
-            output_source: "host/aquaero-usb/abc/aux/power2".into(),
-            scale_source: "host/aquaero/aux/relay".into(),
-            ..FanOverride::default()
-        };
-        for request in [
-            Request::SetOverride {
-                fan: 8,
-                settings: settings.clone(),
+    fn raw_outputs_cannot_change_an_octo_override() {
+        for settings in [
+            FanOverride {
+                linked: true,
+                input_source: "host/aquaero/aux/led3".into(),
+                output_source: "host/aquaero-usb/abc/aux/power2".into(),
+                scale_source: "host/aquaero/aux/relay".into(),
+                ..FanOverride::default()
             },
-            Request::SetStripOverride {
-                strip: 1,
-                settings: settings.clone(),
+            FanOverride {
+                linked: true,
+                scale_source: "host/aquastreamultimate/abc/fan/torque-raw".into(),
+                ..FanOverride::default()
+            },
+            FanOverride {
+                linked: true,
+                scale_source: "host/aquastreamultimate/abc/fan/output-raw".into(),
+                ..FanOverride::default()
             },
         ] {
-            let refused = handle(&mut f, request);
-            assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
+            let mut f = fixture();
+            for request in [
+                Request::SetOverride {
+                    fan: 8,
+                    settings: settings.clone(),
+                },
+                Request::SetStripOverride {
+                    strip: 1,
+                    settings: settings.clone(),
+                },
+            ] {
+                let refused = handle(&mut f, request);
+                assert!(matches!(&refused.reply[..], [Event::Failed { .. }]));
+            }
+            assert!(f.session.config.play.overrides.is_empty());
+            f.session.config.play.overrides = vec![settings; OVERRIDE_CHANNELS];
+            let held = f
+                .session
+                .overrides_now(&|id| Some(if id.ends_with("relay") { 0.0 } else { 5882.0 }));
+            assert_eq!(held, [Override::NONE; OVERRIDE_CHANNELS]);
         }
-        assert!(f.session.config.play.overrides.is_empty());
-        f.session.config.play.overrides = vec![settings; OVERRIDE_CHANNELS];
-        let held = f
-            .session
-            .overrides_now(&|id| Some(if id.ends_with("relay") { 0.0 } else { 5882.0 }));
-        assert_eq!(held, [Override::NONE; OVERRIDE_CHANNELS]);
     }
 
     #[test]
