@@ -9,11 +9,12 @@ use clap::Subcommand;
 use coldplate_device::hidraw;
 use coldplate_device::quadro::{Quadro, SAVE_DELAY};
 use coldplate_i18n::{tr, trf};
-use coldplate_ipc::quadro::{self, AquabusReview, Target};
-use coldplate_ipc::{Event, Request, write_message};
+use coldplate_ipc::quadro::{self, AquabusReview, SlotChange, Target};
+use coldplate_ipc::{Event, Request, SeenDevice, write_message};
+use coldplate_proto::octo::Hsv;
 use coldplate_proto::quadro::{
     Coolant, Difference, FACTORY_FLOW_PULSES, Fan, FlowSensorChoice, LedController, NameSlot,
-    Names, PumpRisk, Setting, Settings, Status, pump_risk,
+    Names, PumpRisk, Setting, Settings, SingleColour, Status, pump_risk,
 };
 use coldplate_proto::versions;
 
@@ -62,6 +63,23 @@ pub enum Command {
         filter: Option<String>,
     },
     #[command(
+        about = "Preview adding or removing a single-colour RGBpx controller through the service"
+    )]
+    SingleColour {
+        #[arg(value_parser = led_slot, help = "RGBpx controller number (1 to 8)")]
+        slot: LedController,
+        #[arg(value_parser = ["on", "off"], help = "Add to an empty slot or clear a single colour")]
+        state: String,
+        #[arg(long, value_parser = clap::value_parser!(u8).range(1..=90), help = "First LED (1 to 90), for on only")]
+        first: Option<u8>,
+        #[arg(long, value_parser = clap::value_parser!(u8).range(1..=90), help = "Number of LEDs (1 to 90), for on only")]
+        count: Option<u8>,
+        #[arg(long, value_parser = parse_colour, help = "Quoted '#RRGGBB', for on only")]
+        colour: Option<Hsv>,
+        #[arg(long, help = "Write and save the change after a fresh review")]
+        apply: bool,
+    },
+    #[command(
         about = "Change settings, for example: fan4.mode=power-preset fan4.power=25 Change aquabus.address to 28 or 29 separately, after checking the bus and dependent outputs"
     )]
     Set {
@@ -97,10 +115,10 @@ pub enum Command {
         #[arg(help = "Folder to write the reports into; created if missing")]
         dir: PathBuf,
     },
-    #[command(about = "Write a saved settings report back to the QUADRO")]
+    #[command(about = "Compare a QUADRO backup or restore a Coldplate backup or raw report")]
     Restore {
         #[arg(
-            help = "Coldplate backup (quadro-settings.json) or raw settings report (feature-03.bin)"
+            help = "Coldplate JSON, raw settings (feature-03.bin) or Windows XML (comparison only)"
         )]
         file: PathBuf,
         #[arg(
@@ -153,6 +171,31 @@ pub fn run(command: Command, serial: Option<&str>) -> CommandResult {
             apply,
         } => feed(serial, assignment.as_deref(), scale, offset, apply),
         Command::Get { filter } => get(serial, filter.as_deref()),
+        Command::SingleColour {
+            slot,
+            state,
+            first,
+            count,
+            colour,
+            apply,
+        } => {
+            let single = match (state.as_str(), first, count, colour) {
+                ("off", None, None, None) => None,
+                ("off", ..) => return Err("off takes no --first, --count or --colour".into()),
+                ("on", Some(first), Some(count), Some(colour)) => {
+                    if first - 1 + count > 90 {
+                        return Err("the range must fit within LEDs 1 to 90".into());
+                    }
+                    Some(SingleColour {
+                        first_led: first - 1,
+                        led_count: count,
+                        colour,
+                    })
+                }
+                _ => return Err("on requires --first, --count and --colour '#RRGGBB'".into()),
+            };
+            single_colour(serial, SlotChange { led: slot, single }, apply)
+        }
         Command::Set {
             changes,
             no_save,
@@ -392,11 +435,20 @@ fn note_unknown_flow_rate(differences: &[Difference]) -> CommandResult {
     print(&format!("{text}\n"))
 }
 
+fn overlap_notes(notes: Vec<String>) -> String {
+    let mut text = String::new();
+    for line in notes {
+        let _ = writeln!(text, "{line}");
+    }
+    text
+}
+
 fn get(serial: Option<&str>, filter: Option<&str>) -> CommandResult {
     let device = open(serial, Access::ReadOnly)?;
     let settings = device.read_settings()?;
     let wanted = |key: &str| filter.is_none_or(|filter| key.contains(filter));
     let mut text = String::new();
+    let mut ranges = Vec::new();
     for led in LedController::all() {
         let key = format!("rgbpx.led{}", led.number());
         let record = settings.led(led);
@@ -409,6 +461,13 @@ fn get(serial: Option<&str>, filter: Option<&str>) -> CommandResult {
             };
             writeln!(text, "{key}.effect = {name}")?;
         }
+        if record.effect != 0
+            && ["effect", "first-led", "led-count"]
+                .iter()
+                .any(|field| wanted(&format!("{key}.{field}")))
+        {
+            ranges.push(led);
+        }
         if record.effect == 0x12 && wanted(&format!("{key}.range")) {
             writeln!(
                 text,
@@ -420,6 +479,7 @@ fn get(serial: Option<&str>, filter: Option<&str>) -> CommandResult {
             writeln!(text, "{key}.source = flow")?;
         }
     }
+    text.push_str(&overlap_notes(quadro::overlaps(&settings, ranges)));
     for setting in Setting::all().into_iter().filter(|s| settings.supports(*s)) {
         let key = setting.to_string();
         if wanted(&key) {
@@ -758,10 +818,15 @@ fn writer(enabled: bool, since: u32) -> Result<Option<crate::through::Socket>, B
     };
     write_message(&mut service.writer, &Request::Subscribe)?;
     let until = Instant::now() + crate::SERVICE_TIMEOUT;
+    let mut hello = false;
     loop {
         match service.next(until)? {
             Event::Hello { protocol, .. } if protocol < since => {
                 return Ok(None);
+            }
+            Event::Hello { .. } => hello = true,
+            Event::Service { .. } if !hello => {
+                return Err("the Coldplate service did not report its protocol version".into());
             }
             Event::Service { settings, .. } => {
                 return Ok(settings.monitor.quadro.then_some(service));
@@ -775,13 +840,15 @@ fn writer(enabled: bool, since: u32) -> Result<Option<crate::through::Socket>, B
 fn report(
     service: &mut crate::Service<impl BufRead, impl Write>,
     request: &Request,
-    serial: &str,
-    query: u32,
+    target: Option<&Target>,
 ) -> Result<Vec<u8>, Box<dyn Error>> {
-    let names = matches!(
-        request,
-        Request::ReadQuadroNames { .. } | Request::ApplyQuadroNames { .. }
-    );
+    let (serial, query, names) = match request {
+        Request::ReadQuadroSettings { serial, query }
+        | Request::ApplyQuadroSettings { serial, query, .. } => (serial, *query, false),
+        Request::ReadQuadroNames { serial, query }
+        | Request::ApplyQuadroNames { serial, query, .. } => (serial, *query, true),
+        _ => return Err("expected a QUADRO request".into()),
+    };
     write_message(&mut service.writer, request)?;
     let until = Instant::now() + Duration::from_secs(25);
     loop {
@@ -801,15 +868,142 @@ fn report(
                     query: answer,
                     report,
                 },
-            ) if id == serial && query == answer => {
+            ) if id == *serial && query == answer => {
                 let data = report.map_err(|message| crate::refusal(&message))?;
                 return coldplate_ipc::hex::decode(&data)
                     .ok_or_else(|| "invalid QUADRO report".into());
+            }
+            (_, Event::Devices { devices }) => {
+                if let Some(target) = target
+                    && selected_target(devices, Some(serial))? != *target
+                {
+                    return Err("the QUADRO or its profile changed. Review the change again".into());
+                }
             }
             (_, Event::Failed { message }) => return Err(crate::refusal(&message)),
             _ => {}
         }
     }
+}
+
+fn led_slot(text: &str) -> Result<LedController, &'static str> {
+    text.parse()
+        .ok()
+        .and_then(LedController::from_number)
+        .ok_or("choose a slot from 1 to 8")
+}
+
+fn parse_colour(text: &str) -> Result<Hsv, &'static str> {
+    let bytes = text.strip_prefix('#').and_then(coldplate_ipc::hex::decode);
+    match bytes.as_deref() {
+        Some(&[r, g, b]) => Ok(Hsv::from_rgb(r, g, b)),
+        _ => Err("use a colour such as '#FF8000'"),
+    }
+}
+
+fn selected_target(
+    devices: Vec<SeenDevice>,
+    serial: Option<&str>,
+) -> Result<Target, Box<dyn Error>> {
+    let mut matches = devices.into_iter().filter(|d| {
+        d.product == coldplate_proto::quadro::USB_PRODUCT_ID
+            && serial.is_none_or(|id| id == d.serial)
+    });
+    let device = matches
+        .next()
+        .ok_or("the service sees no matching QUADRO")?;
+    if matches.next().is_some() {
+        return Err("select a unique QUADRO with coldplatectl quadro --serial NUMBER".into());
+    }
+    device
+        .quadro_target
+        .filter(|t| {
+            !t.demo
+                && !t.serial.is_empty()
+                && t.serial == device.serial
+                && matches!(
+                    versions::of_firmware(t.firmware),
+                    versions::Look::Running(_)
+                )
+        })
+        .ok_or_else(|| "wait for live readings from this QUADRO".into())
+}
+
+fn single_colour(serial: Option<&str>, change: SlotChange, apply: bool) -> CommandResult {
+    let mut service = writer(true, coldplate_ipc::QUADRO_SINGLE_COLOUR_SINCE)?.ok_or(
+        "start or update the Coldplate service and enable QUADRO monitoring to change RGBpx slots",
+    )?;
+    let until = Instant::now() + crate::SERVICE_TIMEOUT;
+    let target = loop {
+        match service.next(until)? {
+            Event::Devices { devices } => break selected_target(devices, serial)?,
+            Event::Failed { message } => return Err(crate::refusal(&message)),
+            _ => {}
+        }
+    };
+    let read = Request::ReadQuadroSettings {
+        serial: target.serial.clone(),
+        query: 1,
+    };
+    let before = Settings::from_report(&report(&mut service, &read, Some(&target))?)?;
+    let after = change.apply(&before)?;
+    let (active, transition) = if change.single.is_some() {
+        (&after, "unused -> single-colour")
+    } else {
+        (&before, "single-colour -> unused")
+    };
+    let record = active.led(change.led);
+    let (r, g, b) = record.colours[0].to_rgb();
+    let brightness = active.get(Setting::LedBrightness);
+    let mut text = format!(
+        "{UNTESTED}QUADRO {}  firmware {}{}  profile {}\n\
+         rgbpx.led{}.effect: {transition}\n\
+         LEDs {} to {} (numbered from 1), colour #{r:02X}{g:02X}{b:02X}\n\
+         Strip {}, brightness {brightness}/255 ({:.1} %)\n",
+        target.serial,
+        target.firmware,
+        firmware_note(&versions::QUADRO, target.firmware),
+        target
+            .profile
+            .map_or_else(|| "—".to_owned(), |p| p.to_string()),
+        change.led.number(),
+        record.first_led + 1,
+        record.first_led + record.led_count,
+        shown(
+            Setting::LedStripsEnabled,
+            active.get(Setting::LedStripsEnabled)
+        ),
+        f64::from(brightness) * 100.0 / 255.0
+    );
+    text.push_str(&overlap_notes(quadro::overlaps(active, [change.led])));
+    text.push_str(
+        "Off clears the slot. Use Restore Previous on the RGBpx page to undo the last change.\n",
+    );
+    if !apply {
+        text.push_str("Preview only. Add --apply to write and save this change.\n");
+        return print(&text);
+    }
+    print(&text)?;
+    if let Ok(found) = selected(Some(&target.serial))
+        && let Some(node) = found.node
+    {
+        before_write_notice(&node, DriverPwm::Outputs)?;
+    }
+    warn_if_aquaero_present()?;
+    let request = Request::ApplyQuadroSettings {
+        serial: target.serial.clone(),
+        read: 1,
+        query: 2,
+        changes: change.changes(),
+        allow_low: false,
+        aquabus_review: None,
+    };
+    let stored = report(&mut service, &request, Some(&target))
+        .map_err(|error| format!("{error}\nCheck the QUADRO settings before trying again."))?;
+    if stored != after.as_report() {
+        return Err("the QUADRO read-back differs. Check the settings before trying again".into());
+    }
+    crate::written_by_service()
 }
 
 fn requested_address(changes: &[String]) -> Result<Option<u8>, String> {
@@ -943,8 +1137,7 @@ fn set(
                 serial: serial.clone(),
                 query: 1,
             },
-            serial,
-            1,
+            None,
         )?)?
     } else {
         device.read_settings()?
@@ -974,6 +1167,9 @@ fn set(
             }
             let differences = before.differences(&after);
             print(&list_differences(&differences))?;
+            if lighting {
+                print(&overlap_notes(quadro::changed_overlaps(&before, &after)))?;
+            }
             note_unknown_flow_rate(&differences)?;
             changes
         }
@@ -996,7 +1192,7 @@ fn set(
             allow_low: force && aquabus_review.is_none(),
             aquabus_review,
         };
-        let stored = report(service, &request, serial, 2)
+        let stored = report(service, &request, None)
             .map_err(|error| format!("{error}\nCheck the QUADRO settings before trying again."))?;
         if stored != after.as_report() {
             return Err("the QUADRO read-back differs from the requested settings".into());
@@ -1060,7 +1256,7 @@ fn name(serial: Option<&str>, names: &[String], keep: Keep) -> CommandResult {
             serial: serial.clone(),
             query: 1,
         };
-        Names::from_report(&report(service, &request, serial, 1)?)?
+        Names::from_report(&report(service, &request, None)?)?
     } else {
         device.read_names()?
     };
@@ -1089,7 +1285,7 @@ fn name(serial: Option<&str>, names: &[String], keep: Keep) -> CommandResult {
             query: 2,
             changes,
         };
-        let stored = report(service, &request, serial, 2)
+        let stored = report(service, &request, None)
             .map_err(|error| format!("{error}. Check the QUADRO names before trying again."))?;
         if stored != after.as_report() {
             return Err("the QUADRO read-back differs from the requested names".into());
@@ -1189,6 +1385,33 @@ fn refuse_out_of_range(wanted: &Settings, current: &Settings) -> CommandResult {
 fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandResult {
     let report = quadro::read_file(file)
         .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+    if quadro::is_windows_xml(&report) {
+        if flags.apply
+            || flags.file_address
+            || flags.unknown_bytes
+            || flags.force
+            || !flags.save
+            || matches!(flags.keep, Keep::Nothing)
+        {
+            return Err(
+                "Windows XML backups are read-only. Omit all write options to compare settings."
+                    .into(),
+            );
+        }
+        let found = selected(serial)?;
+        let mut device = open_selected(&found, Access::ReadOnly)?;
+        let status = verify(&mut device, &found)?;
+        let backup = Target::from_status(&status).windows_backup(&report)?;
+        let current = device.read_settings()?;
+        if !device.still_connected(&status)? {
+            return Err("the QUADRO or its profile changed during the comparison".into());
+        }
+        let summary = backup.summary(&current)?;
+        let details = list_differences(&current.differences(&backup.settings));
+        return print(&format!(
+            "Read-only comparison: QUADRO -> Windows backup\n{summary}\n{details}"
+        ));
+    }
     let portable = report.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{');
     if portable && (flags.file_address || flags.unknown_bytes) {
         return Err(
@@ -1225,13 +1448,14 @@ fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandRes
     let address = usize::from(current.aquabus_address() != wanted.aquabus_address());
     if differences.is_empty() && unexplained.is_empty() && address == 0 {
         if text.is_empty() {
-            return print("The device already matches this file. Nothing written.\n");
+            return print("All settings selected for restore already match. Nothing written.\n");
         }
         // i18n: coldplatectl quadro restore, after the line that the device keeps its aquabus address
         let line = tr("Nothing else differs. Nothing written.");
         return print(&format!("{text}{line}\n"));
     }
     text.push_str(&list_differences(&differences));
+    text.push_str(&overlap_notes(quadro::changed_overlaps(&current, &wanted)));
     let mut own = true;
     if !unexplained.is_empty() {
         text.push_str(&unknown_bytes(
@@ -1254,7 +1478,10 @@ fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandRes
     if !flags.apply {
         return crate::preview_restore(count, own, flags.unknown_bytes);
     }
-    if !flags.save && differences.iter().any(|d| d.setting.is_lighting()) {
+    if !flags.save
+        && (differences.iter().any(|d| d.setting.is_lighting())
+            || LedController::all().any(|led| current.led(led) != wanted.led(led)))
+    {
         print("Without a save the lighting may stay unchanged until the next save.\n")?;
     }
     refuse_out_of_range(&wanted, &current)?;

@@ -136,6 +136,21 @@ export component LeakReadingsPage inherits VerticalLayout {
 
     FeedPanel { }
 
+    if root.data.diagnostics: Panel {
+        title: @tr("Pressure Diagnostics");
+        HorizontalLayout {
+            spacing: 16px;
+            Reading { label: @tr("Raw pressure 1"); value: root.data.raw-pressure1; }
+            Reading { label: @tr("Raw pressure 2"); value: root.data.raw-pressure2; }
+            Reading { label: @tr("Average pressure"); value: root.data.average; }
+            Reading { label: @tr("Air pressure correction"); value: root.data.correction; }
+        }
+        Note {
+            text: @tr("These four USB readings still need a hardware check. The gauge uses the corrected pressure from the device.");
+            color: Theme.text-dim;
+        }
+    }
+
     Panel {
         title: @tr("Other Readings");
         HorizontalLayout {

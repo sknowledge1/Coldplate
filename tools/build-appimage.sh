@@ -7,12 +7,41 @@ image=localhost/coldplate-appimage-build:22.04
 glibc_ceiling=2.35
 cd "$root"
 
+usage() {
+    cat <<'EOF'
+usage: tools/build-appimage.sh [--no-smoke-test]
+
+Builds the AppImage and writes dist/Coldplate-x86_64.AppImage, with its
+.zsync file and its CycloneDX SBOM (.cdx.json) beside it: upload all three
+to the release. Run it on the host. Needs podman, and git unless
+SOURCE_DATE_EPOCH is set.
+
+The same commit gives the same bytes; times come from the commit, or from
+SOURCE_DATE_EPOCH. A tree with uncommitted or untracked files builds only
+with SOURCE_DATE_EPOCH set.
+
+Last, tools/smoke-test-package.sh starts the result in demo mode, unless
+--no-smoke-test is given.
+EOF
+}
+
 smoke_test=yes
+[ "$#" -le 1 ] || { usage >&2; exit 2; }
 case "${1:-}" in
     "") ;;
     --no-smoke-test) smoke_test=no ;;
-    *) echo "usage: tools/build-appimage.sh [--no-smoke-test]" >&2; exit 2 ;;
+    -h | --help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
 esac
+
+needs=(podman)
+[ -n "${SOURCE_DATE_EPOCH:-}" ] || needs+=(git)
+for tool in "${needs[@]}"; do
+    if ! command -v "$tool" >/dev/null; then
+        echo "build-appimage: $tool is missing. Run this on the host, with $tool installed." >&2
+        exit 1
+    fi
+done
 
 rust="$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)"
 if ! grep -qx "ARG RUST_VERSION=$rust" packaging/appimage/Containerfile; then

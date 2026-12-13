@@ -695,6 +695,7 @@ fn writes(command: &Command) -> bool {
             command,
             quadro::Command::Set { .. }
                 | quadro::Command::Feed { apply: true, .. }
+                | quadro::Command::SingleColour { apply: true, .. }
                 | quadro::Command::Name { .. }
                 | quadro::Command::Restore { apply: true, .. }
         ),
@@ -750,10 +751,8 @@ fn writes(command: &Command) -> bool {
 }
 
 fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
-    use coldplate_device::{
-        aquaero::Aquaero, farbwerk360::Farbwerk360, highflow::HighFlow, quadro::Quadro,
-    };
-    use coldplate_proto::{aquaero as aq, farbwerk360 as fw, highflow as hf, quadro as qd};
+    use coldplate_device::{farbwerk360::Farbwerk360, highflow::HighFlow, quadro::Quadro};
+    use coldplate_proto::{farbwerk360 as fw, highflow as hf, quadro as qd};
 
     let family = |name: &'static str,
                   find: fn() -> io::Result<Vec<PathBuf>>,
@@ -785,15 +784,6 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         fw::STATUS_REPORT_ID,
         fw::STATUS_REPORT_MIN_LEN,
     );
-    let aquaero = listen::Heard {
-        firmware_offset: aq::FIRMWARE_OFFSET,
-        ..family(
-            "aquaero",
-            Aquaero::find,
-            aq::STATUS_REPORT_ID,
-            aq::STATUS_MIN_LEN,
-        )
-    };
     let writing = writes(command);
     let heard = match command {
         Command::Info
@@ -815,7 +805,7 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
         | Command::Hotkey { .. } => octo,
         Command::Input { input } if input.contains('=') => octo,
         Command::Quadro { command, .. } => match command {
-            quadro::Command::Feed { .. } => return None,
+            quadro::Command::Feed { .. } | quadro::Command::SingleColour { .. } => return None,
             quadro::Command::Get { .. }
             | quadro::Command::Dump { .. }
             | quadro::Command::Restore { apply: false, .. } => quadro,
@@ -835,23 +825,6 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
             | farbwerk360::Command::CopyEffect { apply: false, .. }
             | farbwerk360::Command::Restore { apply: false, .. } => farbwerk,
             _ if writing => farbwerk,
-            _ => return None,
-        },
-        Command::Aquaero { command } => match command {
-            aquaero::Command::AssignPreset { .. }
-            | aquaero::Command::AssignSharedPreset { .. }
-            | aquaero::Command::Preset { .. }
-            | aquaero::Command::SharedPreset { .. }
-            | aquaero::Command::Target { .. }
-            | aquaero::Command::SharedTarget { .. }
-            | aquaero::Command::SharedPoint { .. }
-            | aquaero::Command::SharedPointTemperature { .. }
-            | aquaero::Command::Point { .. }
-            | aquaero::Command::PointTemperature { .. } => return None,
-            aquaero::Command::Get | aquaero::Command::Controllers | aquaero::Command::Dump => {
-                aquaero
-            }
-            _ if writing => aquaero,
             _ => return None,
         },
         Command::Leakshield {
@@ -957,7 +930,17 @@ mod tests {
     }
 
     #[test]
-    fn every_command_that_writes_listens_first_with_the_write_rule() {
+    fn direct_aquaero_changes_are_writes_without_a_separate_device_lookup() {
+        for line in ["aquaero set output1=pwm", "aquaero speed 1 50"] {
+            let cli = Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))
+                .unwrap();
+            assert!(writes(&cli.command), "{line}");
+            assert!(heard_for(&cli.command).is_none(), "{line}");
+        }
+    }
+
+    #[test]
+    fn commands_with_a_separate_firmware_check_use_the_write_rule_for_changes() {
         for line in [
             "set fan1.mode=pwm",
             "alarm-recovery switch-on --confirm",
@@ -977,8 +960,6 @@ mod tests {
             "farbwerk360 set led1=on",
             "farbwerk360 copy-effect 1 2 --apply",
             "farbwerk360 restore settings.bin --apply",
-            "aquaero set output1=pwm",
-            "aquaero speed 1 50",
             "leakshield feed --rpm 1000",
         ] {
             let cli = Cli::try_parse_from(std::iter::once("coldplatectl").chain(line.split(' ')))

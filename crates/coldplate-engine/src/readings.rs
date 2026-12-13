@@ -7,6 +7,7 @@ use ring::digest::{SHA256, digest};
 pub struct SpeedInput {
     pub id: String,
     pub key: String,
+    pub(crate) shared: Option<String>,
     pub rpm: Option<u32>,
 }
 
@@ -14,9 +15,18 @@ impl SpeedInput {
     pub fn new(id: String, rpm: Option<u32>) -> Self {
         Self {
             key: id.clone(),
+            shared: None,
             id,
             rpm: rpm.filter(|rpm| (1..u32::from(u16::MAX)).contains(rpm)),
         }
+    }
+
+    pub fn aquaero(serial: &str, slot: &str, rpm: Option<u32>, shared: bool) -> Self {
+        let id = serial_id(serial);
+        let mut speed = Self::new(format!("host/aquaero-usb/{id}/{slot}"), rpm);
+        speed.key = format!("host/aquaero/{id}/{slot}");
+        speed.shared = shared.then(|| format!("host/aquaero/{slot}"));
+        speed
     }
 }
 
@@ -130,7 +140,7 @@ impl Source {
 
     pub fn of(product: u16, serial: &str) -> Option<Self> {
         match product {
-            aquaero::USB_PRODUCT_ID => Some(Self::aquaero()),
+            aquaero::USB_PRODUCT_ID => Some(Self::aquaero_usb(serial, "aquaero")),
             quadro::USB_PRODUCT_ID => Some(Self::quadro(serial)),
             _ => None,
         }

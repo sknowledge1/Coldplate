@@ -61,7 +61,11 @@ def warnings(body):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Check a pull request description from standard input.")
+    parser = argparse.ArgumentParser(
+        usage="python3 tools/lint-pr.py < description.md",
+        description="Checks a pull request description, read from standard input, against the template.",
+        epilog="GitHub Actions gets warnings. Locally, any warning gives exit status 1.",
+    )
     parser.parse_args()
     problems = list(warnings(sys.stdin.read()))
     if os.environ.get("GITHUB_ACTIONS") == "true":
