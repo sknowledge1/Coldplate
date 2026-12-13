@@ -20,14 +20,18 @@ byte.
 |---|---|
 | `coldplatectl leakshield status` | reads the status report and calculates the fill percentage |
 | `coldplatectl record --node N --changes` | prints which bytes of the status reports change, serial number set to zero; `N` is the node `probe` names |
+| Sensors or `coldplatectl leakshield --serial NUMBER live` | the service sends selected live readings every 10 s after confirmation. It needs matching status within 3 s and a reported firmware of at least 1000 |
 | `coldplatectl leakshield feed --rpm N --flow L` | checks the device before each feed packet, once or every 10 s |
 | `feed` refuses when | the USB serial is missing or ambiguous, the report names another device, `--rpm` is below 1000 without `--force`, or a report is missing, short or shows firmware version 1 |
 | `feed` only warns when | the firmware version is another number below 1000: offset 13 is not confirmed on a LEAKSHIELD |
 | `feed` warns after a packet when | the status report 1.5 s later does not show the pump speed or flow sent. It keeps sending |
 
 With several devices, put `--serial NUMBER` before `status` or `feed`.
-Only the command line sends a feed. The service reads status over USB.
-It keeps the Linux readings separate. A volume above capacity or a
+The service stops a live feed if the next reports fail to confirm the
+values within 3 s. A match confirms the numbers alone. The unit byte
+for pump speed still needs a recording.
+
+The service keeps USB and Linux readings separate. A volume above capacity or a
 capacity of zero leaves the fill percentage blank.
 [#67](https://github.com/sknowledge1/Coldplate/issues/67) tracks status fields and Windows communication.
 
@@ -88,7 +92,7 @@ them as USB bulk OUT to endpoint 2, not through hidraw. 51 bytes:
 | The OCTO's unit codes for a packet of the same shape, 4 for rpm and 6 for 0.1 l/h (**seen**, [octo-protocol.md](octo-protocol.md)), do not carry over | the two rows above |
 | The target pressure seems to be for information only: unlike the minimum and maximum, it triggered nothing for the driver's author | [pull request 41](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/41) |
 | A Python feeder wrote to endpoint 2 without detaching the kernel driver. That hints, weakly, that no kernel driver holds the interface of endpoint 2 | [pull request 41](https://github.com/aleksamagicka/aquacomputer_d5next-hwmon/pull/41) |
-| Each write to the out-of-tree driver's `fan2_input` or `fan3_input` sends one packet. It also resends the other value as last written, however old. Run one feeder: that driver or `feed`, not both | out-of-tree driver |
+| Each write to the out-of-tree driver's `fan2_input` or `fan3_input` sends one packet. It also resends the other value as last written, however old. Use only one of the driver, the service or `feed` at a time | out-of-tree driver |
 
 The checksum includes byte 0, unlike the OCTO's reports. Neither source
 names the USB interface that holds endpoint 2. Coldplate looks it up in the

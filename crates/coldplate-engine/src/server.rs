@@ -1479,7 +1479,11 @@ impl Service {
         match self.session.sample(time, report, host, port) {
             Ok(events) => {
                 self.hub.broadcast(&events);
-                if self.quadros.feed(&mut self.session) {
+                let fed = matches!(events.first(), Some(Event::Sample(_)))
+                    && self
+                        .shields
+                        .feed_sample(&self.session, time, &self.quadros, &self.host);
+                if self.quadros.feed(&mut self.session) || fed {
                     self.tell_seen();
                 }
             }
@@ -1603,6 +1607,11 @@ impl Service {
                     _ => String::new(),
                 };
                 SeenDevice {
+                    leak_feed: if found.product_id == coldplate_proto::leakshield::USB_PRODUCT_ID {
+                        self.shields.feed(&found.serial)
+                    } else {
+                        None
+                    },
                     quadro_target: if found.product_id == coldplate_proto::quadro::USB_PRODUCT_ID {
                         self.quadros.target(&found.serial)
                     } else {
@@ -1721,6 +1730,25 @@ impl Service {
                     );
                     return;
                 }
+                if let Request::SetLeakshieldFeed {
+                    serial,
+                    revision,
+                    sources,
+                } = request
+                {
+                    let reply = match self
+                        .shields
+                        .change(&self.session, &serial, revision, sources)
+                    {
+                        Ok(()) => {
+                            self.tell_seen();
+                            Event::Done
+                        }
+                        Err(message) => Event::Failed { message },
+                    };
+                    self.hub.reply(client, &[reply]);
+                    return;
+                }
                 if let Request::SetQuadroFeeds {
                     target,
                     before,
@@ -1750,6 +1778,7 @@ impl Service {
                     self.next_desktop = Instant::now();
                 }
                 let monitoring = self.session.monitor().quadro;
+                let feeding = self.session.leak_enabled();
                 let about_hotkeys = match request {
                     Request::SetHotkeys { .. } => Some(false),
                     Request::BindHotkeys => Some(true),
@@ -1764,6 +1793,10 @@ impl Service {
                 self.hub.reply(client, &outcome.reply);
                 if editing && !self.session.changing_log(client) {
                     self.log_answered(client);
+                }
+                if feeding && !self.session.leak_enabled() {
+                    self.shields.invalidate();
+                    self.tell_seen();
                 }
                 if monitoring && !self.session.monitor().quadro {
                     self.quadros.invalidate();

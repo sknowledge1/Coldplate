@@ -3628,6 +3628,7 @@ impl Session {
                 broadcast: Vec::new(),
                 reply: self.snapshot(),
             },
+            Request::SetLeakshieldFeed { .. } => Outcome::failed(tr("No LEAKSHIELD is available.")),
             Request::Farbwerk360Settings { .. } => {
                 Outcome::failed(tr("No farbwerk 360 is available."))
             }
@@ -5104,6 +5105,77 @@ mod tests {
     fn fan8_power(port: &FakePort) -> i32 {
         port.settings
             .get(Setting::PowerPreset(Fan::from_number(8).unwrap()))
+    }
+
+    #[test]
+    fn a_leakshield_feed_needs_fresh_readings_and_a_new_start_after_sleep() {
+        use coldplate_ipc::leakshield::{Sources, Values};
+
+        let mut f = fixture();
+        let mut feed = crate::leakshield::Feeder::default();
+        let mut shield = coldplate_proto::leakshield::Status {
+            firmware: 1018,
+            ..Default::default()
+        };
+        let mut status = Status::parse(&status_report()).unwrap();
+        status.serial = (12345, 42);
+        status.flow_decilitres_per_hour = 1265;
+        f.session.reading.0 = Some(status);
+        let sources = Sources {
+            flow: Some("octo/flow".into()),
+            pump: None,
+        };
+        feed.demo(&f.session, &mut shield, 100);
+        let rev = feed.state().unwrap().revision;
+        assert_eq!(shield.flow_decilitres_per_hour, None);
+        let bad = Sources {
+            pump: Some("host/hwmon/board/fan1".into()),
+            ..sources.clone()
+        };
+        assert!(feed.change(&f.session, rev, Some(bad)).is_err());
+        feed.change(&f.session, rev, Some(sources.clone())).unwrap();
+        feed.demo(&f.session, &mut shield, 101);
+        let sent = feed.state().unwrap().sent.unwrap();
+        assert_eq!(
+            sent.values,
+            Values {
+                rpm: None,
+                flow: Some(1265)
+            }
+        );
+        assert!(!sent.confirmed);
+        assert!(feed.change(&f.session, rev, None).is_err());
+        feed.demo(&f.session, &mut shield, 102);
+        assert!(feed.state().unwrap().sent.unwrap().confirmed);
+        f.session
+            .reading
+            .0
+            .as_mut()
+            .unwrap()
+            .flow_decilitres_per_hour = 1187;
+        for time in 103..=110 {
+            feed.demo(&f.session, &mut shield, time);
+        }
+        assert_eq!(shield.flow_decilitres_per_hour, Some(1265));
+        feed.demo(&f.session, &mut shield, 111);
+        assert_eq!(shield.flow_decilitres_per_hour, Some(1187));
+        f.session.going_to_sleep(None).unwrap();
+        feed.demo(&f.session, &mut shield, 112);
+        assert!(feed.state().is_none());
+        f.session.woke();
+        feed.demo(&f.session, &mut shield, 113);
+        assert!(feed.state().unwrap().active.is_none());
+        assert!(feed.change(&f.session, rev, Some(sources.clone())).is_err());
+        let rev = feed.state().unwrap().revision;
+        feed.change(&f.session, rev, Some(sources.clone())).unwrap();
+        feed.demo(&f.session, &mut shield, 123);
+        assert!(feed.state().unwrap().active.is_none());
+        let rev = feed.state().unwrap().revision;
+        feed.change(&f.session, rev, Some(sources)).unwrap();
+        f.session.reading.0 = None;
+        feed.demo(&f.session, &mut shield, 124);
+        assert!(feed.state().unwrap().active.is_none());
+        assert!(feed.state().unwrap().sent.is_none());
     }
 
     #[test]

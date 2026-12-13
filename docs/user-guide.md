@@ -50,8 +50,11 @@ For the OCTO. What each setting does on the device is measured in
 | Desktop mode | The monitor symbol shows a page on the desktop behind other windows: kept there on KDE Plasma, a frameless window elsewhere. |
 | Quick View | Search for a device or reading. Select a value to chart the last ten minutes. The chart extends below zero for negative readings such as a drop in pressure. |
 | QUADRO and aquaero | Expand a QUADRO for Sensors, Fans, RGBpx, Names and System. An aquaero has Sensors, Outputs and Device Details. A short code tells several QUADROs apart. Find the same codes under “This computer”. Each family has a switch under Service → Hardware Monitoring. The kernel driver’s readings appear separately under Mainboard. |
-| LEAKSHIELD → Sensors | The bar runs from minimum to maximum pressure. The line marks the target. If the limits do not fit the readings, only the numbers appear. Reservoir fill is the amount divided by capacity. Pump speed and flow are values the computer sent. They can stay on the device for about five minutes. |
+| LEAKSHIELD → Sensors | The bar runs from minimum to maximum pressure. The line marks the target. If the limits do not fit the readings, only the numbers appear. Reservoir fill is the amount divided by capacity. The received pump speed and flow come from the computer. |
 | LEAKSHIELD sources | Under This computer, choose the LEAKSHIELD with the same code for pages, logs and automation. The Linux readings stay under Mainboard. Sensors falls back to those readings when USB reports stop. Mainboard and other sensor chips switches both sources on or off. |
+| Sending to LEAKSHIELD | In Sensors, choose a pump speed, a flow reading or both. Choose **Review Feed**. Check the serial and use only readings from the same loop. They can affect how the device judges pressure. Stop other programs sending readings. **Start Sending** sends every 10 s, even after closing the window. Untested on hardware. The pump speed unit needs confirmation. |
+| Which readings | Pump speed comes from an OCTO output marked as a pump, D5 NEXT, aquastream XT or ULTIMATE. Flow comes from OCTO, QUADRO or a labelled Linux flow reading on D5 NEXT, aquastream ULTIMATE, high flow NEXT, high flow USB or MPS Flow. Each source needs a serial number. Use 1000 to 32766 rpm and 0 to 3276.6 l/h. |
+| Stopping a feed | Choose **Stop Sending**. Sleep, restart, a missing reading or a failed check also stops the feed. Each value can stay on the device for about five minutes. Check the readings and start again by hand. |
 | Sensors on other devices | Expand the device and choose Sensors. For two of the same model, match the code in the sidebar with the one under Mainboard. Without a serial number it follows the USB port. The values come from the Linux driver. Find them under This computer → Mainboard for pages, logs and automation. To turn them on or off, use Service → Hardware Monitoring → Mainboard and other sensor chips. This affects every chip in that group. |
 | high flow NEXT → Sensors | Set the two temperature offsets in °C, the conductivity at 100% and 0% water quality, coolant and connector bore. Enter ten rising rates in l/h. Corrections use the scale in `coldplatectl`. Their unit is uncertain. Calibration uses USB even when Mainboard is off. The window refuses changes to flow calibration while the flow alarm is on. |
 | high flow NEXT → Sensors → Volume Counter | See litres, impulses and time since the last reset over USB. Reset Counter pauses the display for review. Check the serial number, then confirm or cancel. A reset clears all three counts and cannot be undone. If the reset is unconfirmed, choose Read Again. |
@@ -109,7 +112,7 @@ Service page shows whether the service runs, and Stop there ends it.
 | D5 NEXT | Any write. Settings in the window, lighting, the display, device profiles and feeding its software sensors. |
 | high flow NEXT | The window leaves sound and screen effects and software sensor sources alone. Device profiles and feeding its software sensors are missing. |
 | farbwerk 360 | Adding or removing controllers, range length, layer order, data sources, device profiles, the flow sensor and feeding software sensors. |
-| LEAKSHIELD | Sending pump speed and flow from the window. Use the command line for that. The bytes for its mode, actions, alarms, display, lighting and backups are unknown. |
+| LEAKSHIELD | The bytes for its mode, actions, alarms, display, lighting and backups are unknown. |
 | Every other device in [TESTED.md](../TESTED.md) | Everything beyond what the Linux kernel reads, and what an aquaero reads of a poweradjust on its aquabus. [Share a read-only device report](../collect_devices/README.md) on Linux or Windows. |
 
 Only the OCTO imports Windows backups. [Backup outlines](https://github.com/sknowledge1/Coldplate/issues/66)
@@ -357,6 +360,7 @@ The sandbox changes a few things:
 
 | What | In the Flatpak |
 |---|---|
+| LEAKSHIELD | Sending needs access to the USB device as well as hidraw. Check the [udev rule](#access-to-the-device) on the host. If the sandbox still blocks USB, use the AppImage. |
 | Drive space | Read only for the drive that holds the home folder. |
 | Automatic exports | Written to `exports` in Coldplate's folder, or to a folder chosen in the file dialog. |
 | Screenshots | Saved in `screenshots` in Coldplate's folder until another folder is chosen in Settings. |
@@ -521,7 +525,7 @@ coldplatectl highflow [--serial NUMBER] status|get|set|name|dump|restore|reset-v
 coldplatectl farbwerk360 [--serial NUMBER] status|get|set|dump|restore
 coldplatectl d5next status|get|dump          # only reads
 coldplatectl aquaero status|get|set|speed    # status reads sensors and fans; set switches PWM or DC; speed is not stored
-coldplatectl leakshield [--serial NUMBER] status|feed
+coldplatectl leakshield [--serial NUMBER] status|feed|live
 ```
 
 | Device | Safety |
@@ -542,7 +546,8 @@ coldplatectl leakshield [--serial NUMBER] status|feed
 | farbwerk 360 offsets | `farbwerk360 get sensor` lists the four offsets in °C. Use `farbwerk360 set sensor1.offset=-0.25` to change just the first. To change an offset with `set` or `restore`, the old and new values must both be within ±15 °C. |
 | D5 NEXT | It drives a pump, so Coldplate only reads it for now. |
 | aquaero | Switching an output to DC needs `--force`, since a pump or fan that needs PWM can stop. `speed` needs `--unrecorded`, since Coldplate has no recording of the command. Below 100 % it also needs `--force`: an output may drive a pump. |
-| LEAKSHIELD | `feed` sends pump speed and flow. It needs a unique USB serial number that matches the status report. Coldplate cannot check the values against the pump. Give the pump's real speed. A speed below 1000 rpm needs `--force`. |
+| LEAKSHIELD live readings | `leakshield --serial NUMBER live` lists the sources and shows the last send. Preview with `live --pump ID --flow ID` or just one source. Add `--apply` to start. Use `live --stop --apply` to stop. This needs service protocol 25 and a reported firmware of 1000 or later. |
+| LEAKSHIELD by hand | `feed` sends pump speed and flow. It needs a unique USB serial number that matches the status report. Coldplate cannot check the values against the pump. Give the pump's real speed. A speed below 1000 rpm needs `--force`. |
 
 Settings these commands do not cover are set in the manufacturer's
 software, on Windows or in a virtual machine the device is passed to. While

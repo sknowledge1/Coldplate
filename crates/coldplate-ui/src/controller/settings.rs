@@ -308,7 +308,7 @@ fn other_note(product: u16) -> String {
         coldplate_proto::leakshield::USB_PRODUCT_ID => {
             // i18n: coldplatectl leakshield --serial NUMBER is a command.
             tr(
-                "The two temperatures are measured on the electronics. Use coldplatectl leakshield --serial NUMBER with status to read the device or feed to send pump speed and flow.",
+                "The two temperatures are measured on the electronics. Open Sensors to send live pump speed and flow. Use coldplatectl leakshield --serial NUMBER with status for a reading or feed to send values by hand.",
             )
         }
         coldplate_proto::aquaero::USB_PRODUCT_ID => {
@@ -1443,6 +1443,7 @@ impl Controller {
             return;
         };
         if window.get_page() != crate::Page::OtherDevice {
+            self.leak = None;
             self.clear_quadro();
             self.clear_farbwerk();
             self.clear_flow();
@@ -1462,6 +1463,7 @@ impl Controller {
                 .and_then(|d| self.leak_readings(&d.serial))
                 .unwrap_or_default(),
         );
+        self.show_leak_feed(&app, selected.as_ref());
         self.follow_farbwerk(&app, selected.as_ref());
         self.follow_flow(&app, selected.as_ref());
         self.follow_volume(&app, selected.as_ref());

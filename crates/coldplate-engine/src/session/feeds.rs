@@ -1,4 +1,6 @@
+use coldplate_ipc::Unit;
 use coldplate_ipc::i18n::tr;
+use coldplate_ipc::leakshield::{Input, Sources, Values};
 use coldplate_ipc::quadro::{Feed, Feeds, Target};
 use coldplate_proto::quadro::{SoftwareSensor, SoftwareValues, Temperature};
 
@@ -95,5 +97,96 @@ impl Session {
         self.quadro_packets
             .iter()
             .find_map(|(saved, values)| (saved == target).then_some(values))
+    }
+
+    pub(crate) fn leak_enabled(&self) -> bool {
+        self.monitor().boards && !self.config.service.safe_mode && !self.asleep && !self.standing_by
+    }
+
+    pub(crate) fn leak_inputs(&self, fresh_quadro: impl Fn(&str) -> bool) -> Vec<Input> {
+        let mut inputs = Vec::new();
+        if let (Some(device), Some(status)) = (&self.device, &self.reading.0)
+            && status.serial_text() == device.info.serial
+            && status.firmware == device.info.firmware
+            && status.firmware >= 1000
+        {
+            let serial = &device.info.serial;
+            inputs.push(Input {
+                id: "octo/flow".into(),
+                serial: serial.clone(),
+                pump: false,
+            });
+            if let Some(marks) = self.config.pump_marks.get(serial) {
+                for (&number, &marked) in marks {
+                    if marked {
+                        inputs.push(Input {
+                            id: format!("octo/fan{number}/speed"),
+                            serial: serial.clone(),
+                            pump: true,
+                        });
+                    }
+                }
+            }
+        }
+        for device in &self.seen {
+            if device.serial.is_empty() {
+                continue;
+            }
+            if device.product == coldplate_proto::quadro::USB_PRODUCT_ID
+                && self.monitor().quadro
+                && fresh_quadro(&device.serial)
+            {
+                let source = crate::readings::Source::quadro(&device.serial);
+                inputs.push(Input {
+                    id: format!("host/{}flow1", source.prefix),
+                    serial: device.serial.clone(),
+                    pump: false,
+                });
+                continue;
+            }
+            let Some(chip) = device
+                .hwmon
+                .as_ref()
+                .map(|s| &s.chip)
+                .filter(|s| !s.is_empty())
+            else {
+                continue;
+            };
+            let pump = match device.product {
+                coldplate_proto::d5next::USB_PRODUCT_ID | 0xf0b6 => "fan1",
+                0xf00b => "fan2",
+                coldplate_proto::highflow::USB_PRODUCT_ID | 0xf003 => "",
+                _ => continue,
+            };
+            for sensor in &self.hardware {
+                let Some((prefix, slot)) = sensor.id.rsplit_once('/') else {
+                    continue;
+                };
+                if prefix != chip {
+                    continue;
+                }
+                let speed = sensor.unit == Unit::Rpm && slot == pump;
+                if speed || (sensor.unit == Unit::LitrePerHour && slot.starts_with("flow")) {
+                    inputs.push(Input {
+                        id: format!("host/{}", sensor.id),
+                        serial: device.serial.clone(),
+                        pump: speed,
+                    });
+                }
+            }
+        }
+        inputs.sort_by(|a, b| a.id.cmp(&b.id));
+        inputs
+    }
+
+    pub(crate) fn leak_values(
+        &self,
+        sources: &Sources,
+        inputs: &[Input],
+    ) -> Result<Values, String> {
+        sources.values(inputs, |id| {
+            super::Source::parse(id, &self.host_sensors, &[])?
+                .read(self.reading.0.as_ref(), &self.reading.1)
+        })
     }
 }

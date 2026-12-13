@@ -9,6 +9,11 @@ use coldplate_ipc::{HostSensorInfo, Unit};
 use coldplate_proto::leakshield::{STATUS_REPORT_ID, Status, USB_PRODUCT_ID};
 
 use crate::readings::Source;
+use crate::session::Session;
+use coldplate_ipc::leakshield::{Feed, Sources};
+
+mod feed;
+pub use feed::Feeder;
 
 const STALE: Duration = Duration::from_secs(10);
 
@@ -121,6 +126,7 @@ struct Reader {
     last: Instant,
     problem: String,
     listed: bool,
+    feeder: Feeder,
 }
 
 impl Reader {
@@ -132,6 +138,7 @@ impl Reader {
             last: Instant::now(),
             problem: tr("Waiting for the first LEAKSHIELD status report."),
             listed: false,
+            feeder: Feeder::default(),
         }
     }
 
@@ -178,6 +185,13 @@ impl Reader {
             }
             let status = Status::parse(&report).map_err(|e| e.to_string())?;
             LeakShield::confirm(Some(&self.found.serial), &status)?;
+            if self
+                .status
+                .as_ref()
+                .is_some_and(|s| s.firmware != status.firmware)
+            {
+                self.feeder = Feeder::default();
+            }
             self.status = Some(status);
             self.last = now;
             self.listed = true;
@@ -242,10 +256,69 @@ impl Watch {
             .unwrap_or_default()
     }
 
+    pub fn feed(&self, serial: &str) -> Option<Feed> {
+        self.readers.get(serial)?.feeder.state()
+    }
+
+    pub fn change(
+        &mut self,
+        session: &Session,
+        serial: &str,
+        revision: u64,
+        sources: Option<Sources>,
+    ) -> Result<(), String> {
+        let reader = self.readers.get_mut(serial).ok_or_else(feed::changed)?;
+        if sources.is_some() {
+            reader
+                .feeder
+                .invalidate(reader.status.as_ref(), reader.last);
+        }
+        reader.feeder.change(session, revision, sources)
+    }
+
+    pub fn feed_sample(
+        &mut self,
+        session: &Session,
+        time: u64,
+        quadros: &crate::quadro::Watch,
+        host: &[crate::host::HostSensor],
+    ) -> bool {
+        if self.readers.is_empty() {
+            return false;
+        }
+        let mut inputs = session.leak_inputs(|serial| quadros.target(serial).is_some());
+        inputs.retain(|input| {
+            !input.id.starts_with("host/hwmon/")
+                || host.iter().any(|sensor| {
+                    input.id.strip_prefix("host/") == Some(&sensor.id)
+                        && sensor.still_on_usb(&input.serial)
+                })
+        });
+        let mut changed = false;
+        for reader in self.readers.values_mut() {
+            let before = reader.feeder.state();
+            if !session.leak_enabled() {
+                reader.feeder = Feeder::default();
+            } else if let Err(message) = reader.feeder.step(
+                session,
+                &inputs,
+                &reader.found,
+                reader.status.as_ref(),
+                reader.last,
+                time,
+            ) {
+                reader.feeder.stop(session, message);
+            }
+            changed |= before != reader.feeder.state();
+        }
+        changed
+    }
+
     pub fn invalidate(&mut self) {
         for reader in self.readers.values_mut() {
             reader.status = None;
             reader.hid = None;
+            reader.feeder = Feeder::default();
             reader.problem = tr("Waiting for the first LEAKSHIELD status report.");
         }
     }
@@ -254,11 +327,15 @@ impl Watch {
         let mut changed = false;
         for reader in self.readers.values_mut() {
             let previous = reader.problem.clone();
+            let revision = reader.feeder.revision();
             if let Err(message) = reader.read(now) {
                 reader.status = None;
                 reader.problem = message;
             }
-            changed |= previous != reader.problem;
+            reader
+                .feeder
+                .invalidate(reader.status.as_ref(), reader.last);
+            changed |= previous != reader.problem || revision != reader.feeder.revision();
         }
         changed
     }

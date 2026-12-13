@@ -226,6 +226,7 @@ pub struct Controller {
     desktop: Option<Box<dyn Fn(Option<String>)>>,
     seen: Vec<coldplate_ipc::SeenDevice>,
     other_page_waits: Option<(crate::Page, usize, crate::DeviceView)>,
+    leak: Option<leakshield::Draft>,
     quadro: quadro::Read,
     farbwerk: farbwerk::State,
     highflow: highflow::State,
@@ -393,6 +394,7 @@ impl Controller {
             desktop: None,
             seen: Vec::new(),
             other_page_waits: None,
+            leak: None,
             quadro: quadro::Read::default(),
             farbwerk: farbwerk::State::default(),
             highflow: highflow::State::default(),
@@ -744,6 +746,8 @@ impl Controller {
         connect!(c, app, on_apply_flow, |this| this.apply_flow());
         connect!(c, app, on_edit_light, |this, index, field, value| this
             .edit_light(index, &field, &value));
+        connect!(c, app, on_edit_leak_feed, |this, field, value| this
+            .edit_leak_feed(&field, value));
         connect!(c, app, on_edit_quadro_feed, |this, field, value| this
             .edit_quadro_feed(&field, value));
         connect!(c, app, on_apply_quadro_feed, |this| this
@@ -928,6 +932,8 @@ impl Controller {
             window.global::<App>().set_can_read_setup(false);
             window.global::<App>().set_can_edit_setup(false);
             window.global::<App>().set_can_name_quadro(false);
+            self.leak = None;
+            window.global::<App>().set_can_feed_leak(false);
             window.global::<App>().set_can_feed_quadro(false);
             window.global::<App>().set_can_light_quadro(false);
             window.global::<App>().set_can_edit_farbwerk(false);
@@ -1124,6 +1130,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_feed_quadro(protocol >= coldplate_ipc::QUADRO_FEEDS_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_feed_leak(protocol >= coldplate_ipc::LEAKSHIELD_FEED_SINCE);
                     window
                         .global::<App>()
                         .set_can_light_quadro(protocol >= coldplate_ipc::QUADRO_RGBPX_SINCE);

@@ -7,6 +7,7 @@ pub mod folders;
 pub mod graph;
 pub mod highflow;
 pub mod i18n;
+pub mod leakshield;
 pub mod logfile;
 pub mod octo;
 pub mod package;
@@ -97,6 +98,11 @@ pub enum Request {
     SetName {
         slot: String,
         name: String,
+    },
+    SetLeakshieldFeed {
+        serial: String,
+        revision: u64,
+        sources: Option<leakshield::Sources>,
     },
     SetQuadroFeeds {
         target: quadro::Target,
@@ -318,7 +324,8 @@ pub enum Request {
     Quit,
 }
 
-pub const PROTOCOL: u32 = 24;
+pub const PROTOCOL: u32 = 25;
+pub const LEAKSHIELD_FEED_SINCE: u32 = 25;
 pub const FARBWERK_360_OFFSETS_SINCE: u32 = 24;
 pub const FARBWERK_360_SINCE: u32 = 23;
 pub const OCTO_SOUND_INPUTS_SINCE: u32 = 22;
@@ -1408,6 +1415,8 @@ pub struct SeenDevice {
     pub feed_problem: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub quadro_target: Option<quadro::Target>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leak_feed: Option<leakshield::Feed>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

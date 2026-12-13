@@ -1,6 +1,7 @@
-import { App, LeakReadings } from "state.slint";
+import { App, LeakReadings, LeakFeed } from "state.slint";
 import { Theme } from "theme.slint";
-import { Panel, SelectableText } from "widgets.slint";
+import { Button, Panel, SelectableText } from "widgets.slint";
+import { Picker } from "props.slint";
 
 component Reading inherits VerticalLayout {
     in property <string> label;
@@ -49,6 +50,96 @@ component Gauge inherits Rectangle {
     }
 }
 
+component Note inherits SelectableText {
+    wrap: word-wrap;
+    font-size: 12px;
+    vertical-alignment: center;
+}
+
+component FeedPanel inherits Panel {
+    title: @tr("Pump Speed and Flow");
+    property <LeakFeed> feed: App.leak-feed;
+    property <bool> editing: !root.feed.review && !root.feed.running;
+    if !root.feed.available: Note {
+        text: !App.can-feed-leak ? @tr("Update the service to send live readings.")
+            : App.safe-mode ? @tr("Leave safe mode to send live readings.")
+            : @tr("Sending needs recent USB readings and a reported firmware version of 1000 or later.");
+    }
+    if root.feed.available: VerticalLayout {
+        spacing: 9px;
+        Note {
+            text: !root.editing ? @tr("The service sends readings every 10 seconds, even with the window closed.")
+                : @tr("The LEAKSHIELD uses these readings to judge pressure. Sending them leaves pump speed unchanged.");
+        }
+        if App.leak-pumps.length == 1 && App.leak-flows.length == 1: Note {
+            text: @tr("No source found. Check the pump or flow sensor in Sensors. For an OCTO pump, mark its output as a pump.");
+            color: Theme.warning;
+        }
+        for channel in 2: HorizontalLayout {
+            spacing: 12px;
+            caption := Note { width: 132px; text: channel == 0 ? @tr("Pump speed") : @tr("Flow"); }
+            if root.editing: Picker {
+                horizontal-stretch: 1;
+                label: caption.text;
+                choices: channel == 0 ? App.leak-pumps : App.leak-flows;
+                choice: channel == 0 ? root.feed.pump : root.feed.flow;
+                enabled: self.choices.length > 1;
+                chosen(index) => { App.edit-leak-feed(channel == 0 ? "pump" : "flow", index); }
+            }
+            if !root.editing: Note {
+                min-height: 24px;
+                horizontal-stretch: 1;
+                text: channel == 0 ? App.leak-pumps[root.feed.pump] : App.leak-flows[root.feed.flow];
+            }
+            Note {
+                width: 120px;
+                text: channel == 0 ? root.feed.speed : root.feed.rate;
+                font-weight: 600;
+                horizontal-alignment: right;
+            }
+        }
+        if root.feed.sent != "": Note {
+            text: root.feed.sent;
+            color: root.feed.confirmed ? Theme.text : Theme.warning;
+        }
+        if root.feed.problem != "": Note { text: root.feed.problem; color: Theme.warning; }
+        if root.feed.review || root.feed.running: Note {
+            text: root.feed.device;
+            font-weight: 600;
+        }
+        if root.feed.review: Note {
+            color: Theme.warning;
+            text: App.demo ? @tr("This sends readings only to the simulated device.")
+                : @tr("Untested on hardware. Check that each reading comes from this loop. Stop other programs sending readings. The pump speed unit is unconfirmed.");
+        }
+        if root.feed.review || root.feed.running: Note {
+            text: @tr("Sending stops on sleep, restart, a missing reading or a failed check. The device can keep each value for about five minutes.");
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            if root.editing: Button {
+                text: @tr("Review Feed");
+                enabled: root.feed.ready;
+                clicked => { App.edit-leak-feed("review", 0); }
+            }
+            if root.feed.review: Button {
+                text: @tr("Back to Editing");
+                clicked => { App.edit-leak-feed("back", 0); }
+            }
+            if root.feed.review: Button {
+                text: @tr("Start Sending");
+                enabled: root.feed.ready;
+                clicked => { App.edit-leak-feed("start", 0); }
+            }
+            if root.feed.running: Button {
+                text: @tr("Stop Sending");
+                clicked => { App.edit-leak-feed("stop", 0); }
+            }
+        }
+    }
+}
+
 export component LeakReadingsPage inherits VerticalLayout {
     property <LeakReadings> data: App.leak-readings;
     spacing: Theme.panel-gap;
@@ -88,6 +179,8 @@ export component LeakReadingsPage inherits VerticalLayout {
             Reading { label: @tr("Capacity"); value: root.data.capacity; }
         }
     }
+
+    FeedPanel { }
 
     Panel {
         title: @tr("Other Readings");
