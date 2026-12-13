@@ -26,6 +26,8 @@ pub struct Snapshot {
     pub previous_target: Option<TargetChange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub temperatures: Option<[Option<i16>; 8]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_point: Option<PointChange>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +74,23 @@ pub struct TargetChange {
 pub struct TargetEdit {
     pub review: u32,
     pub change: TargetChange,
+    pub fan_only: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct PointChange {
+    pub output: u8,
+    pub curve: u16,
+    pub point: u16,
+    pub hundredths: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub struct PointEdit {
+    pub review: u32,
+    pub change: PointChange,
     pub fan_only: bool,
 }
 
@@ -314,6 +333,7 @@ impl Snapshot {
             previous_preset: None,
             revision: None,
             previous_target: None,
+            previous_point: None,
             temperatures: None,
         })
     }
@@ -339,6 +359,9 @@ impl Snapshot {
             let conflict = match (expected, control) {
                 (_, Control::Unknown(_)) => {
                     return Err(SettingsError::UnknownAssignment.to_string());
+                }
+                (Control::Curve { number: a, .. }, Control::Curve { number: b, .. }) if a == b => {
+                    SettingsError::CurveAssignment
                 }
                 (Control::Pid { number: a, .. }, Control::Pid { number: b, .. }) if a == b => {
                     SettingsError::TargetAssignment
@@ -420,6 +443,11 @@ impl Snapshot {
         ) {
             return Err(SettingsError::TargetSource.to_string());
         }
+        self.check_input(source)?;
+        Ok(output)
+    }
+
+    fn check_input(&self, source: u16) -> Result<(), String> {
         if !self
             .temperatures
             .as_ref()
@@ -430,7 +458,75 @@ impl Snapshot {
         {
             return Err(SettingsError::TargetMissing.to_string());
         }
+        Ok(())
+    }
+
+    fn fan_curve(&self, number: u16) -> Result<(u8, coldplate_proto::aquaero::Curve), String> {
+        let bank = self
+            .controllers
+            .as_ref()
+            .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
+        let curve = usize::from(number)
+            .checked_sub(1)
+            .and_then(|i| bank.curves.get(i))
+            .ok_or_else(|| tr("Choose an aquaero curve from 1 to 4."))?;
+        let output = self.single_fan(Control::Curve {
+            number,
+            source: curve.source,
+            start: curve.start,
+        })?;
+        let profile = coldplate_proto::aquaero::Curve {
+            source: curve.source,
+            start: curve.start,
+            points: curve.points.map(|p| coldplate_proto::aquaero::Point {
+                temperature: p.temperature,
+                power: p.power,
+            }),
+        };
+        Ok((output, profile))
+    }
+
+    pub fn curve_output(&self, curve: u16) -> Result<u8, String> {
+        let (output, profile) = self.fan_curve(curve)?;
+        profile.check_fan_curve().map_err(|e| e.to_string())?;
+        self.check_input(profile.source)?;
         Ok(output)
+    }
+
+    pub fn check_point_change(&self, change: PointChange) -> Result<(), String> {
+        let (output, profile) = self.fan_curve(change.curve)?;
+        if change.output != output {
+            return Err(SettingsError::CurveAssignment.to_string());
+        }
+        profile
+            .check_fan_point(change.point, change.hundredths)
+            .map_err(|e| e.to_string())?;
+        self.check_input(profile.source)
+    }
+
+    pub fn check_point(&self, edit: PointEdit) -> Result<(), String> {
+        if !edit.fan_only {
+            return Err(tr(
+                "Confirm that this curve controls only this fan and the new output is safe for it.",
+            ));
+        }
+        self.check_point_change(edit.change)
+    }
+
+    pub fn apply_point(&mut self, edit: PointEdit) -> Result<PointChange, String> {
+        self.check_point(edit)?;
+        let change = edit.change;
+        let bank = self
+            .controllers
+            .as_mut()
+            .ok_or_else(|| SettingsError::UnknownAssignment.to_string())?;
+        let point =
+            &mut bank.curves[usize::from(change.curve - 1)].points[usize::from(change.point - 1)];
+        let hundredths = std::mem::replace(&mut point.power, change.hundredths);
+        Ok(PointChange {
+            hundredths,
+            ..change
+        })
     }
 
     pub fn check_target(&self, edit: TargetEdit) -> Result<(), String> {
@@ -573,6 +669,107 @@ pub fn software_state_name(state: u8) -> String {
 mod tests {
     use super::*;
     use coldplate_proto::aquaero::{SETTINGS_REPORT_ID, SETTINGS_REPORT_LEN};
+
+    #[test]
+    fn curve_edits_bind_one_point_and_a_fresh_local_input_to_one_fan() {
+        let mut report = [0; SETTINGS_REPORT_LEN];
+        report[0] = SETTINGS_REPORT_ID;
+        report[1..3].copy_from_slice(&STRUCTURE_VERSION.to_be_bytes());
+        for index in 0..12 {
+            let start = 0x21C + index * 20;
+            report[start..start + 2].fill(0xff);
+        }
+        report[0x21c..0x21e].copy_from_slice(&0x0058u16.to_be_bytes());
+        report[0x212..0x214].copy_from_slice(&10_000u16.to_be_bytes());
+        report[0x61c..0x620].copy_from_slice(&[0, 7, 0x07, 0xd0]);
+        for i in 0..16 {
+            let t = 0x620 + 2 * i;
+            report[t..t + 2].copy_from_slice(&(2000 + 200 * i as u16).to_be_bytes());
+            report[t + 32..t + 34].copy_from_slice(&(600 * i as u16).to_be_bytes());
+        }
+        let settings = Settings::from_report(&report).unwrap();
+        let mut snapshot = Snapshot::read(
+            AquaeroStatus {
+                structure: STRUCTURE_VERSION,
+                firmware: 2104,
+                hardware: 5600,
+            },
+            &settings,
+        )
+        .unwrap();
+        let change = PointChange {
+            output: 1,
+            curve: 1,
+            point: 2,
+            hundredths: 601,
+        };
+        let edit = PointEdit {
+            review: 1,
+            change,
+            fan_only: true,
+        };
+        snapshot.writable = true;
+        assert!(snapshot.check_point(edit).is_err());
+        snapshot.temperatures = Some([Some(3000); 8]);
+        snapshot.temperatures.as_mut().unwrap()[7] = None;
+        assert!(snapshot.check_point(edit).is_err());
+        snapshot.temperatures.as_mut().unwrap()[7] = Some(3100);
+        assert!(
+            snapshot
+                .check_point(PointEdit {
+                    fan_only: false,
+                    ..edit
+                })
+                .is_err()
+        );
+        for (output, curve, point, hundredths) in [
+            (0, 1, 2, 601),
+            (2, 1, 2, 601),
+            (1, 0, 2, 601),
+            (1, 5, 2, 601),
+            (1, 1, 0, 601),
+            (1, 1, 1, 601),
+            (1, 1, 16, 601),
+            (1, 1, 2, 0),
+            (1, 1, 2, 600),
+            (1, 1, 2, 1201),
+        ] {
+            assert!(
+                snapshot
+                    .check_point_change(PointChange {
+                        output,
+                        curve,
+                        point,
+                        hundredths
+                    })
+                    .is_err()
+            );
+        }
+        let before = snapshot.clone();
+        let undo = snapshot.apply_point(edit).unwrap();
+        let after = settings
+            .with_fan_point(Model::Aquaero5, 0, 1, 2, change.hundredths)
+            .unwrap();
+        let expected = Snapshot::read(snapshot.status, &after).unwrap();
+        assert_eq!(snapshot.outputs, expected.outputs);
+        assert_eq!(snapshot.controllers, expected.controllers);
+        assert_eq!(undo.hundredths, 600);
+        snapshot
+            .apply_point(PointEdit {
+                change: undo,
+                ..edit
+            })
+            .unwrap();
+        assert_eq!(snapshot, before);
+        snapshot
+            .controllers
+            .as_mut()
+            .unwrap()
+            .aquabus
+            .as_mut()
+            .unwrap()[7] = snapshot.outputs[0].control;
+        assert!(snapshot.check_point(edit).is_err());
+    }
 
     #[test]
     fn target_changes_bind_the_sensor_pid_and_fan_and_preserve_the_undo_temperature() {

@@ -74,6 +74,30 @@ pub enum Command {
         #[arg(long, requires = "apply")]
         confirm_fan: bool,
     },
+    /// Review one curve point's power for one local temperature input
+    /// and one local fan. Requires the Coldplate service
+    Point {
+        /// USB serial number from Device Details
+        #[arg(long, value_name = "NUMBER")]
+        serial: String,
+        /// Curve number from 1 to 4
+        #[arg(value_parser = clap::value_parser!(u16).range(1..=4))]
+        curve: u16,
+        /// Point number from 2 to 15. Both endpoints stay fixed
+        #[arg(value_parser = clap::value_parser!(u16).range(2..=15))]
+        point: u16,
+        /// Controller output from 0.01 to 100 % with up to two decimal places,
+        /// or previous to undo the last change. Stay within the neighbouring values
+        #[arg(value_name = "PERCENT|previous")]
+        value: String,
+        /// Apply the reviewed change without sending a save command
+        #[arg(long, value_name = "CODE", requires = "confirm_fan")]
+        apply: Option<String>,
+        /// Confirm this curve controls only this fan, no pump or other load,
+        /// and the power is safe
+        #[arg(long, requires = "apply")]
+        confirm_fan: bool,
+    },
     /// Print the status and settings reports of the connected aquaero as
     /// hex, each line with its offset, and the serial number set to zero.
     /// Only reads
@@ -134,6 +158,14 @@ pub fn run(command: Command) -> CommandResult {
             apply,
             confirm_fan,
         } => edits::target(&serial, pid, &value, apply.as_deref(), confirm_fan),
+        Command::Point {
+            serial,
+            curve,
+            point,
+            value,
+            apply,
+            confirm_fan,
+        } => edits::point(&serial, curve, point, &value, apply.as_deref(), confirm_fan),
         Command::Dump => dump(),
         Command::Set {
             changes,
@@ -738,7 +770,7 @@ fn parse_changes(changes: &[String]) -> Result<Vec<(usize, OutputMode)>, Box<dyn
         {
             // i18n: {0} is a key such as preset3. Keep commands in backticks as written.
             return Err(trf(
-                "{0} cannot be set: `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset` or `aquaero target` to review a change for one local fan through the service. Power limits, calibration and offsets are read-only. Nothing was written",
+                "{0} cannot be set. `aquaero set` only switches output1 to output4 between PWM and DC. Use `aquaero preset`, `aquaero target` or `aquaero point` to review a change for one local fan through the service. Power limits, calibration and offsets are read-only. Nothing was written",
                 &[&key],
             )
             .into());

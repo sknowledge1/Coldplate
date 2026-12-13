@@ -77,6 +77,7 @@ const PID_START: usize = 0x59C;
 const PID_LEN: usize = 16;
 const CURVE_START: usize = 0x61C;
 const CURVE_LEN: usize = 68;
+const CURVE_POWER_OFFSET: usize = 36;
 const CONTROLLER_PID: u16 = 0x40;
 const CONTROLLER_TWO_POINT: u16 = 0x48;
 const CONTROLLER_CURVE: u16 = 0x58;
@@ -192,6 +193,13 @@ pub enum SettingsError {
     TargetMissing,
     TargetValue,
     TargetUnchanged,
+    CurveAssignment,
+    CurveSource,
+    CurveTemperatures,
+    CurvePower,
+    PointNumber,
+    PointPower,
+    PointUnchanged,
     ShortStatus {
         found: usize,
     },
@@ -306,6 +314,21 @@ impl fmt::Display for SettingsError {
                 "Both the current and new target temperatures must be between 1.00 °C and 80.00 °C.",
             ),
             Self::TargetUnchanged => tr("This PID controller already has that target temperature."),
+            Self::CurveAssignment => tr(
+                "The selected fan must be the only output assigned to this curve, including aquabus slots.",
+            ),
+            Self::CurveSource => tr("The curve must use a local temperature input from 1 to 8."),
+            Self::CurveTemperatures => tr(
+                "The start and all point temperatures must be between 0 °C and 100 °C. Each point must be warmer than the last.",
+            ),
+            Self::CurvePower => tr(
+                "Curve outputs must stay between 0 % and 100 % and must never decrease as the temperature rises.",
+            ),
+            Self::PointNumber => tr("Choose a curve point from 2 to 15."),
+            Self::PointPower => tr(
+                "The current and new outputs must both be above 0 % and within the range set by the two neighbouring points.",
+            ),
+            Self::PointUnchanged => tr("This curve point already has that output."),
             // i18n: error reason
             Self::ShortStatus { found } => trn(
                 "the aquaero sent a status report of {n} byte, shorter than the 871 Coldplate reads",
@@ -586,19 +609,19 @@ impl Settings {
         model: Model,
         output: usize,
         assignment: SettingsError,
-        select: impl Fn(Controller) -> Option<T>,
+        select: impl Fn(Controller, &Controls) -> Option<T>,
     ) -> Result<T, SettingsError> {
         let controls = self.controls().ok_or(SettingsError::Structure {
             found: self.word(SETTINGS_STRUCTURE_OFFSET),
         })?;
         let fan = controls.outputs.get(output).ok_or(assignment)?;
-        let before = select(fan.controller).ok_or(assignment)?;
+        let before = select(fan.controller, &controls).ok_or(assignment)?;
         let assignments = controls.outputs.iter().map(|fan| fan.controller);
         for (index, controller) in assignments.chain(controls.aquabus).enumerate() {
             if matches!(controller, Controller::Unknown(_)) {
                 return Err(SettingsError::UnknownAssignment);
             }
-            if index != output && select(controller).is_some() {
+            if index != output && select(controller, &controls).is_some() {
                 return Err(assignment);
             }
         }
@@ -627,7 +650,7 @@ impl Settings {
             model,
             output,
             SettingsError::PresetAssignment,
-            |controller| match controller {
+            |controller, _| match controller {
                 Controller::Preset { number, hundredths } if number == preset => Some(hundredths),
                 _ => None,
             },
@@ -656,7 +679,7 @@ impl Settings {
             model,
             output,
             SettingsError::TargetAssignment,
-            |controller| match controller {
+            |controller, _| match controller {
                 Controller::Pid {
                     number,
                     source,
@@ -679,6 +702,33 @@ impl Settings {
             return Err(SettingsError::TargetUnchanged);
         }
         let offset = PID_START + PID_LEN * usize::from(pid - 1) + 2;
+        let mut after = self.clone();
+        after.report[offset..offset + 2].copy_from_slice(&hundredths.to_be_bytes());
+        Ok(after)
+    }
+
+    pub fn with_fan_point(
+        &self,
+        model: Model,
+        output: usize,
+        curve: u16,
+        point: u16,
+        hundredths: u16,
+    ) -> Result<Self, SettingsError> {
+        let before = self.single_fan(
+            model,
+            output,
+            SettingsError::CurveAssignment,
+            |controller, controls| match controller {
+                Controller::Curve { number, .. } if number == curve => {
+                    Some(controls.curves[usize::from(number - 1)])
+                }
+                _ => None,
+            },
+        )?;
+        before.check_fan_point(point, hundredths)?;
+        let block = CURVE_START + CURVE_LEN * usize::from(curve - 1);
+        let offset = block + CURVE_POWER_OFFSET + 2 * usize::from(point - 1);
         let mut after = self.clone();
         after.report[offset..offset + 2].copy_from_slice(&hundredths.to_be_bytes());
         Ok(after)
@@ -727,6 +777,51 @@ pub struct Curve {
     pub source: u16,
     pub start: Option<i16>,
     pub points: [Point; 16],
+}
+
+impl Curve {
+    pub fn check_fan_curve(&self) -> Result<(), SettingsError> {
+        if !matches!(
+            TemperatureSource::from_raw(self.source),
+            Some(TemperatureSource::Input(_))
+        ) {
+            return Err(SettingsError::CurveSource);
+        }
+        if !matches!(self.start, Some(0..=10_000))
+            || !self
+                .points
+                .iter()
+                .all(|p| matches!(p.temperature, Some(0..=10_000)))
+            || !self
+                .points
+                .is_sorted_by(|a, b| a.temperature < b.temperature)
+        {
+            return Err(SettingsError::CurveTemperatures);
+        }
+        if self.points.iter().any(|p| p.power > 10_000)
+            || !self.points.is_sorted_by_key(|p| p.power)
+        {
+            return Err(SettingsError::CurvePower);
+        }
+        Ok(())
+    }
+
+    pub fn check_fan_point(&self, point: u16, hundredths: u16) -> Result<(), SettingsError> {
+        self.check_fan_curve()?;
+        if !(2..=15).contains(&point) {
+            return Err(SettingsError::PointNumber);
+        }
+        let index = usize::from(point - 1);
+        let before = self.points[index].power;
+        let range = self.points[index - 1].power..=self.points[index + 1].power;
+        if before == 0 || hundredths == 0 || !range.contains(&hundredths) {
+            return Err(SettingsError::PointPower);
+        }
+        if before == hundredths {
+            return Err(SettingsError::PointUnchanged);
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -825,7 +920,7 @@ impl Settings {
                 start: temperature(block + 2),
                 points: std::array::from_fn(|i| Point {
                     temperature: temperature(block + 4 + 2 * i),
-                    power: self.word(block + 36 + 2 * i),
+                    power: self.word(block + CURVE_POWER_OFFSET + 2 * i),
                 }),
             }
         });
@@ -1221,6 +1316,118 @@ mod tests {
             altered[offset] = mode;
             let settings = Settings::from_report(&altered).unwrap();
             assert!(settings.with_fan_target(model, 3, 1, 3600).is_err());
+        }
+    }
+
+    fn fan_curve_report() -> Vec<u8> {
+        let mut bytes = fan_preset_report();
+        bytes[0x230..0x232].copy_from_slice(&[0, 0x5B]);
+        bytes[0x258..0x25A].copy_from_slice(&[0, 0x58]);
+        for base in [0x61C, 0x660, 0x6A4, 0x6E8] {
+            bytes[base..base + 4].copy_from_slice(&[0, 7, 0x27, 0x10]);
+            for i in 0..16 {
+                let value = if i == 15 { 10_000 } else { i as u16 * 600 };
+                for at in [base + 4 + 2 * i, base + 36 + 2 * i] {
+                    bytes[at..at + 2].copy_from_slice(&value.to_be_bytes());
+                }
+            }
+        }
+        bytes
+    }
+
+    #[test]
+    fn a_curve_edit_and_undo_change_only_the_selected_power_word_among_identical_curves() {
+        for model in [Model::Aquaero5, Model::Aquaero6] {
+            for (output, curve, point, offset, value) in [
+                (3, 1, 2, 0x642, 1),
+                (3, 1, 2, 0x642, 601),
+                (3, 1, 2, 0x642, 1200),
+                (1, 4, 15, 0x728, 7800),
+                (1, 4, 15, 0x728, 10_000),
+            ] {
+                let mut bytes = fan_curve_report();
+                let before = Settings::from_report(&bytes).unwrap();
+                let after = before
+                    .with_fan_point(model, output, curve, point, value)
+                    .unwrap();
+                bytes[offset..offset + 2].copy_from_slice(&value.to_be_bytes());
+                assert_eq!(after.as_report(), bytes.as_slice());
+                let old = before.word(offset);
+                assert_eq!(
+                    after.with_fan_point(model, output, curve, point, old),
+                    Ok(before)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_reversible_interior_point_with_one_local_fan_can_change() {
+        let bytes = fan_curve_report();
+        let settings = Settings::from_report(&bytes).unwrap();
+        let model = Model::Aquaero5;
+        for (output, curve) in [
+            (4, 1),
+            (usize::MAX, 1),
+            (1, 1),
+            (3, 0),
+            (3, 5),
+            (3, u16::MAX),
+        ] {
+            assert_eq!(
+                settings.with_fan_point(model, output, curve, 2, 601),
+                Err(SettingsError::CurveAssignment)
+            );
+        }
+        for point in [0, 1, 16, 17, u16::MAX] {
+            assert_eq!(
+                settings.with_fan_point(model, 3, 1, point, 601),
+                Err(SettingsError::PointNumber)
+            );
+        }
+        for (point, value) in [(2, 0), (2, 1201), (3, 599), (15, 10_001), (15, u16::MAX)] {
+            assert_eq!(
+                settings.with_fan_point(model, 3, 1, point, value),
+                Err(SettingsError::PointPower)
+            );
+        }
+        assert_eq!(
+            settings.with_fan_point(model, 3, 1, 2, 600),
+            Err(SettingsError::PointUnchanged)
+        );
+        for (offset, word) in [
+            (0x001, 1013u16),
+            (0x21C, 0x58),
+            (0x2F8, 0x58),
+            (0x2F8, 0x7C),
+            (0x258, 0xFFFF),
+            (0x24C, 10_000),
+            (0x24E, 10_001),
+            (0x61C, 8),
+            (0x61C, 0x10),
+            (0x61C, 0xFFFF),
+            (0x61E, 0x7FFF),
+            (0x61E, 10_001),
+            (0x61E, 0xFFFF),
+            (0x620, 0xFFFF),
+            (0x622, 0),
+            (0x63E, 8399),
+            (0x63E, 10_001),
+            (0x63E, 0x7FFF),
+            (0x642, 0),
+            (0x65E, 8399),
+            (0x65E, 10_001),
+        ] {
+            let mut altered = bytes.clone();
+            altered[offset..offset + 2].copy_from_slice(&word.to_be_bytes());
+            let settings = Settings::from_report(&altered).unwrap();
+            assert!(settings.with_fan_point(model, 3, 1, 2, 601).is_err());
+        }
+        for (offset, mode) in [(0x257, MODE_SPEED), (0x243, 3), (0x22F, MODE_PWM)] {
+            let mut altered = bytes.clone();
+            altered[offset] = mode;
+            let settings = Settings::from_report(&altered).unwrap();
+            assert!(settings.with_fan_point(model, 3, 1, 2, 601).is_err());
         }
     }
 

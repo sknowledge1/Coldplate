@@ -1711,7 +1711,8 @@ impl Service {
                     Request::ReadAquaeroSettings { .. }
                     | Request::SetAquaeroMode { .. }
                     | Request::SetAquaeroPreset { .. }
-                    | Request::SetAquaeroTarget { .. } => {
+                    | Request::SetAquaeroTarget { .. }
+                    | Request::SetAquaeroPoint { .. } => {
                         let Some(entry) = self.hub.clients.get(&client) else {
                             return;
                         };

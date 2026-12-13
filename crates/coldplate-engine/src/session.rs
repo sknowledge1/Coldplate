@@ -3632,7 +3632,8 @@ impl Session {
             Request::ReadAquaeroSettings { .. }
             | Request::SetAquaeroMode { .. }
             | Request::SetAquaeroPreset { .. }
-            | Request::SetAquaeroTarget { .. } => Outcome::failed(tr("No aquaero is available.")),
+            | Request::SetAquaeroTarget { .. }
+            | Request::SetAquaeroPoint { .. } => Outcome::failed(tr("No aquaero is available.")),
             Request::ReadD5NextSettings { .. }
             | Request::CalibrateD5Next { .. }
             | Request::SetD5NextLighting { .. }

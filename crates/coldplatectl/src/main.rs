@@ -592,6 +592,7 @@ fn writes(command: &Command) -> bool {
                     | aquaero::Command::Speed { .. }
                     | aquaero::Command::Preset { apply: Some(_), .. }
                     | aquaero::Command::Target { apply: Some(_), .. }
+                    | aquaero::Command::Point { apply: Some(_), .. }
             )
         }
         Command::D5Next { command, .. } => {
@@ -703,7 +704,9 @@ fn heard_for(command: &Command) -> Option<(listen::Heard, bool)> {
             _ => return None,
         },
         Command::Aquaero { command } => match command {
-            aquaero::Command::Preset { .. } | aquaero::Command::Target { .. } => return None,
+            aquaero::Command::Preset { .. }
+            | aquaero::Command::Target { .. }
+            | aquaero::Command::Point { .. } => return None,
             aquaero::Command::Get | aquaero::Command::Controllers | aquaero::Command::Dump => {
                 aquaero
             }

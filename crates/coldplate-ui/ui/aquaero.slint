@@ -14,6 +14,7 @@ component Row inherits HorizontalLayout {
     in property <string> name;
     in property <[string]> values;
     in property <bool> point;
+    in property <bool> selected;
     in property <bool> preset;
     in property <bool> target;
     min-height: 24px;
@@ -30,6 +31,7 @@ component Row inherits HorizontalLayout {
         padding-left: 6px;
         Label {
             text: value;
+            font-weight: root.selected ? 600 : 400;
             horizontal-alignment: right;
             color: root.heading ? Theme.text-dim : Theme.text;
         }
@@ -79,6 +81,9 @@ component CurveCard inherits Rectangle {
 
 component CurveChart inherits Rectangle {
     in property <AquaeroCurve> curve;
+    in property <int> selected-point;
+    in property <bool> reviewing;
+    callback choose(slot: int);
     height: 222px;
     plot := Rectangle {
         x: 50px;
@@ -109,13 +114,37 @@ component CurveChart inherits Rectangle {
             made-width: self.data.width;
             made-height: self.data.height;
         }
-        for point in root.curve.points: Rectangle {
+        for point[i] in root.curve.points: Rectangle {
             x: point.x * parent.width - self.width / 2;
             y: point.y * parent.height - self.height / 2;
+            width: 20px;
+            height: 20px;
+            property <int> slot: root.curve.point-slots.length == 16 ? root.curve.point-slots[i] : -1;
+            Rectangle {
+                property <bool> active: root.selected-point == i + 1;
+                width: self.active || touch.has-hover ? 14px : 8px;
+                height: self.width;
+                border-radius: self.width / 2;
+                border-width: self.active ? 3px : 0px;
+                border-color: Theme.text;
+                background: self.active ? Theme.field : Theme.accent-line;
+            }
+            touch := TouchArea {
+                enabled: !root.reviewing && parent.slot >= 0;
+                mouse-cursor: self.enabled ? pointer : default;
+                clicked => { root.choose(parent.slot); }
+            }
+        }
+        if root.reviewing: Rectangle {
+            x: root.curve.points[root.selected-point - 1].x * parent.width - self.width / 2;
+            y: (1 - App.aquaero-setup.review-power) * parent.height - self.height / 2;
             width: 8px;
             height: 8px;
-            border-radius: 4px;
-            background: Theme.accent-line;
+            background: Theme.warning;
+            border-width: 1px;
+            border-color: Theme.text;
+            accessible-role: image;
+            accessible-label: @tr("Proposed output");
         }
         for index in [0, 5, 10, 15]: Text {
             property <length> at: root.curve.points[index].x * parent.width;
@@ -129,8 +158,85 @@ component CurveChart inherits Rectangle {
     }
 }
 
+component ChangeReview inherits VerticalLayout {
+    in property <OtherDevice> device;
+    property <bool> preset: App.aquaero-setup.review-preset != 0;
+    property <bool> point: App.aquaero-setup.review-point != 0;
+    property <bool> target: !root.point && App.aquaero-setup.review-source != "";
+    property <bool> confirmed;
+    spacing: 8px;
+    Label {
+        text: @tr("{0} · {1} · Firmware {2}", root.device.name, root.device.serial, root.device.firmware);
+        font-weight: 600;
+    }
+    Label {
+        text: App.aquaero-setup.review-title;
+        font-weight: 600;
+    }
+    if root.point: Label { text: App.aquaero-setup.review-neighbours; }
+    if root.target || root.point: Label { text: App.aquaero-setup.review-source; }
+    if root.preset || root.target || root.point: Label {
+        property <[string]> settings: App.aquaero-setup.outputs[App.aquaero-setup.review-output - 1].values;
+        text: @tr("Power limits · {0}    Hold minimum · {1}", self.settings[1], self.settings[3]);
+    }
+    Label {
+        text: App.aquaero-feedback[App.aquaero-setup.review-output - 1];
+    }
+    Label {
+        text: App.demo ? (root.point ? @tr("Only the simulated curve point will change.") : root.target ? @tr("Only the simulated target will change.") : root.preset ? @tr("Only the simulated preset will change.") : @tr("Only the simulated fan mode will change.")) :
+            @tr("This change is untested on hardware. Coldplate backs up the settings and checks the result. It sends no save command. The device may keep the change after a restart.");
+    }
+    Label {
+        color: Theme.warning;
+        text: root.point ? @tr("Even above 0 %, a fan can stall. Check the wiring and every assignment. Never use this for a pump, relay or shared curve.")
+            : root.target ? @tr("Raising the target can slow or stop the fan. Check the wiring and every assignment. Never use this for a pump, relay or shared controller.")
+            : root.preset ? @tr("Even above 0 %, a fan can stall. Check the wiring and fan specifications. Never use this for a pump or a shared preset.")
+            : @tr("DC can stop a PWM fan or pump. Check the wiring and fan specifications. Avoid changes from other programs.");
+    }
+    HorizontalLayout {
+        alignment: start;
+        Toggle {
+            text: root.point ? @tr("This curve controls only this fan and the new output is safe for it")
+                : root.target ? @tr("This PID controls only this fan and the new target is safe for it")
+                : root.preset ? @tr("This preset controls only this fan and the new power is safe for it")
+                : @tr("I have checked that only a compatible fan is connected to this output");
+            on: root.confirmed;
+            toggled(on) => { root.confirmed = on; }
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        Button {
+            text: @tr("Cancel");
+            clicked => { App.review-aquaero(0); }
+        }
+        Button {
+            text: root.point ? @tr("Apply Point") : root.target ? @tr("Apply Target") : root.preset ? @tr("Apply Preset") : @tr("Apply Mode");
+            enabled: root.confirmed;
+            clicked => { App.apply-aquaero(root.confirmed); }
+        }
+    }
+}
+
 component StoredCurve inherits VerticalLayout {
     in property <AquaeroCurve> curve;
+    in property <int> number;
+    in property <OtherDevice> device;
+    property <bool> reviewing: App.aquaero-setup.review-curve == root.number;
+    property <int> initial: root.curve.undo-point > 0 ? root.curve.point-slots[root.curve.undo-point - 1] : 0;
+    property <int> selected: root.initial;
+    property <string> draft;
+    property <int> point: root.reviewing ? App.aquaero-setup.review-point
+        : root.selected < root.curve.point-numbers.length ? root.curve.point-numbers[root.selected] : 0;
+
+    function select-point(slot: int) {
+        root.selected = slot;
+        root.draft = "";
+    }
+    changed number => { root.select-point(root.initial); }
+    changed reviewing => { root.draft = ""; }
+
     spacing: 10px;
     HorizontalLayout {
         spacing: 20px;
@@ -141,7 +247,63 @@ component StoredCurve inherits VerticalLayout {
             horizontal-alignment: right;
         }
     }
-    if root.curve.points.length == 16: CurveChart { curve: root.curve; }
+    if !App.can-edit-aquaero-point: Label {
+        color: Theme.text-dim;
+        text: @tr("Update the Coldplate service to change aquaero curve points.");
+    }
+    if root.curve.point-problem != "": Label {
+        color: Theme.text-dim;
+        text: root.curve.point-problem;
+    }
+    if !root.reviewing && root.curve.point-choices.length > 0: VerticalLayout {
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 7px;
+            alignment: start;
+            Picker {
+                min-width: 174px;
+                preferred-width: 210px;
+                max-width: 210px;
+                label: @tr("Curve point");
+                choices: root.curve.point-choices;
+                choice: root.selected;
+                chosen(index) => { root.select-point(index); }
+            }
+            Label { text: @tr("New output"); min-width: 66px; }
+            TextField {
+                label: @tr("New output (%)");
+                width: 68px;
+                value: root.draft;
+                scope: root.number * 16 + root.selected;
+                live: true;
+                edited(value) => { root.draft = value; }
+            }
+            Label { text: "%"; width: 13px; }
+            Button {
+                text: @tr("Review Change…");
+                enabled: root.point > 0 && root.draft != "";
+                clicked => { App.review-aquaero-point(root.number, root.point, root.draft); }
+            }
+        }
+        Label {
+            text: root.curve.point-ranges[root.selected];
+            color: Theme.text-dim;
+        }
+        if root.curve.undo-point > 0: HorizontalLayout {
+            alignment: start;
+            Button {
+                text: @tr("Undo Point {}…", root.curve.undo-point);
+                clicked => { App.review-aquaero-point(root.number, 0, ""); }
+            }
+        }
+    }
+    if root.reviewing: ChangeReview { device: root.device; }
+    if root.curve.points.length == 16: CurveChart {
+        curve: root.curve;
+        selected-point: root.point;
+        reviewing: root.reviewing;
+        choose(slot) => { root.select-point(slot); }
+    }
     if root.curve.points.length != 16: Label {
         text: @tr("Coldplate can draw a curve only when all 16 temperatures rise in order and every output is between 0 and 100 %.");
     }
@@ -157,66 +319,10 @@ component StoredCurve inherits VerticalLayout {
             }
             for i in [0, 1, 2, 3, 4, 5, 6, 7]: Row {
                 point: true;
-                name: root.curve.rows[offset + i].name;
+                selected: root.point == offset + i + 1;
+                name: (self.selected ? "› " : "") + root.curve.rows[offset + i].name;
                 values: root.curve.rows[offset + i].values;
             }
-        }
-    }
-}
-
-component ChangeReview inherits VerticalLayout {
-    in property <OtherDevice> device;
-    property <bool> preset: App.aquaero-setup.review-preset != 0;
-    property <bool> target: App.aquaero-setup.review-source != "";
-    property <bool> confirmed;
-    spacing: 8px;
-    Label {
-        text: @tr("{0} · {1} · Firmware {2}", root.device.name, root.device.serial, root.device.firmware);
-        font-weight: 600;
-    }
-    Label {
-        text: App.aquaero-setup.review-title;
-        font-weight: 600;
-    }
-    if root.target: Label { text: App.aquaero-setup.review-source; }
-    if root.preset || root.target: Label {
-        property <[string]> settings: App.aquaero-setup.outputs[App.aquaero-setup.review-output - 1].values;
-        text: @tr("Power limits · {0}    Hold minimum · {1}", self.settings[1], self.settings[3]);
-    }
-    Label {
-        text: App.aquaero-feedback[App.aquaero-setup.review-output - 1];
-    }
-    Label {
-        text: App.demo ? (root.target ? @tr("Only the simulated target will change.") : root.preset ? @tr("Only the simulated preset will change.") : @tr("Only the simulated fan mode will change.")) :
-            @tr("This change is untested on hardware. Coldplate backs up the settings and checks the result. It sends no save command. The device may keep the change after a restart.");
-    }
-    Label {
-        color: Theme.warning;
-        text: root.target ? @tr("Raising the target can slow or stop the fan. Check the wiring and every assignment. Never use this for a pump, relay or shared controller.")
-            : root.preset ? @tr("Even above 0 %, a fan can stall. Check the wiring and fan specifications. Never use this for a pump or a shared preset.")
-            : @tr("DC can stop a PWM fan or pump. Check the wiring and fan specifications. Avoid changes from other programs.");
-    }
-    HorizontalLayout {
-        alignment: start;
-        Toggle {
-            text: root.target ? @tr("This PID controls only this fan and the new target is safe for it")
-                : root.preset ? @tr("This preset controls only this fan and the new power is safe for it")
-                : @tr("I have checked that only a compatible fan is connected to this output");
-            on: root.confirmed;
-            toggled(on) => { root.confirmed = on; }
-        }
-    }
-    HorizontalLayout {
-        alignment: start;
-        spacing: 8px;
-        Button {
-            text: @tr("Cancel");
-            clicked => { App.review-aquaero(0); }
-        }
-        Button {
-            text: root.target ? @tr("Apply Target") : root.preset ? @tr("Apply Preset") : @tr("Apply Mode");
-            enabled: root.confirmed;
-            clicked => { App.apply-aquaero(root.confirmed); }
         }
     }
 }
@@ -313,11 +419,16 @@ export component StoredControllers inherits VerticalLayout {
                 name: @tr("Curve {}", i + 1);
                 curve: curve;
                 selected: root.current == i;
-                choose => { root.chosen = i; }
+                choose => {
+                    if root.current != i && App.aquaero-setup.review-output != 0 { App.review-aquaero(0); }
+                    root.chosen = i;
+                }
             }
         }
         if root.group == 0: StoredCurve {
             curve: App.aquaero-setup.curves[root.current];
+            number: root.current + 1;
+            device: root.device;
         }
         if root.group == 3 && !App.can-edit-aquaero-preset: Label {
             color: Theme.text-dim;

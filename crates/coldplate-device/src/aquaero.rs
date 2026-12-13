@@ -315,6 +315,12 @@ pub enum FanChange {
         pid: u16,
         hundredths: i16,
     },
+    Point {
+        index: usize,
+        curve: u16,
+        point: u16,
+        hundredths: u16,
+    },
 }
 
 pub fn change_unconfirmed() -> String {
@@ -411,6 +417,18 @@ fn change_fan(
                 .with_fan_target(model, index, pid, hundredths)
                 .map_err(|e| e.to_string())?;
             input = Some(usize::from(controls.targets[usize::from(pid - 1)].source));
+            after
+        }
+        FanChange::Point {
+            index,
+            curve,
+            point,
+            hundredths,
+        } => {
+            let after = before
+                .with_fan_point(model, index, curve, point, hundredths)
+                .map_err(|e| e.to_string())?;
+            input = Some(usize::from(controls.curves[usize::from(curve - 1)].source));
             after
         }
     };
@@ -603,48 +621,90 @@ mod tests {
             let before = Settings::from_report(&raw).unwrap();
             raw[0x60E..0x610].copy_from_slice(&3759i16.to_be_bytes());
             let after = Settings::from_report(&raw).unwrap();
-            for missing in [Some(0), Some(1), Some(2), None] {
-                port.writes.clear();
-                port.statuses = [readings(hardware); 2].into();
-                if let Some(i @ 0..=1) = missing {
-                    let mut report = readings(hardware).to_report(status.firmware, hardware);
-                    report[0x6B..0x6D].copy_from_slice(&[0x7F, 0xFF]);
-                    port.statuses[i] = Readings::from_report(&report).unwrap();
-                }
-                port.reads = [before.clone(), before.clone(), after.clone()].into();
-                let mut backed_up = false;
-                let result = change_fan(
-                    &mut port,
-                    status,
-                    &before,
-                    FanChange::Target {
-                        index: 1,
-                        pid: 8,
-                        hundredths: 3759,
-                    },
-                    |target| {
-                        assert_eq!(target, &after);
-                        backed_up = true;
-                        Ok(())
-                    },
-                    |input| {
-                        if let Some(index) = input {
-                            assert_eq!(index, 3);
-                            if missing == Some(2) {
-                                return Err(SettingsError::TargetMissing.to_string());
-                            }
+            let change = FanChange::Target {
+                index: 1,
+                pid: 8,
+                hundredths: 3759,
+            };
+            check_input(status, &mut port, &before, &after, change);
+        }
+    }
+
+    #[test]
+    fn a_curve_point_and_its_undo_require_a_live_input_through_the_write() {
+        for hardware in [5600, 6000] {
+            let (status, settings, mut port) = reviewed(hardware, 1);
+            let mut raw = settings.as_report().to_vec();
+            for i in 0..12 {
+                raw[0x21C + 20 * i..0x21E + 20 * i].fill(0xff);
+            }
+            raw[0x230..0x232].copy_from_slice(&[0, 0x5B]);
+            raw[0x224..0x228].copy_from_slice(&[0, 0, 0x27, 0x10]);
+            raw[0x6E8..0x6EC].copy_from_slice(&[0, 3, 0, 0]);
+            for i in 0..16 {
+                let word = (i as u16 * 600).to_be_bytes();
+                raw[0x6EC + 2 * i..0x6EE + 2 * i].copy_from_slice(&word);
+                raw[0x70C + 2 * i..0x70E + 2 * i].copy_from_slice(&word);
+            }
+            let before = Settings::from_report(&raw).unwrap();
+            raw[0x728..0x72A].copy_from_slice(&8401u16.to_be_bytes());
+            let after = Settings::from_report(&raw).unwrap();
+            let change = |hundredths| FanChange::Point {
+                index: 1,
+                curve: 4,
+                point: 15,
+                hundredths,
+            };
+            check_input(status, &mut port, &before, &after, change(8401));
+            check_input(status, &mut port, &after, &before, change(8400));
+        }
+    }
+
+    fn check_input(
+        status: Status,
+        port: &mut StandIn,
+        before: &Settings,
+        after: &Settings,
+        change: FanChange,
+    ) {
+        let hardware = status.hardware;
+        for missing in [Some(0), Some(1), Some(2), None] {
+            port.writes.clear();
+            port.statuses = [readings(hardware); 2].into();
+            if let Some(i @ 0..=1) = missing {
+                let mut report = readings(hardware).to_report(status.firmware, hardware);
+                report[0x6B..0x6D].copy_from_slice(&[0x7F, 0xFF]);
+                port.statuses[i] = Readings::from_report(&report).unwrap();
+            }
+            port.reads = [before.clone(), before.clone(), after.clone()].into();
+            let mut backed_up = false;
+            let result = change_fan(
+                port,
+                status,
+                before,
+                change,
+                |target| {
+                    assert_eq!(target, after);
+                    backed_up = true;
+                    Ok(())
+                },
+                |input| {
+                    if let Some(index) = input {
+                        assert_eq!(index, 3);
+                        if missing == Some(2) {
+                            return Err(SettingsError::TargetMissing.to_string());
                         }
-                        Ok(())
-                    },
-                );
-                assert_eq!(backed_up, missing != Some(0));
-                if missing.is_some() {
-                    assert_eq!(result, Err(SettingsError::TargetMissing.to_string()));
-                    assert!(port.writes.is_empty());
-                } else {
-                    assert_eq!(result, Ok(after.clone()));
-                    assert_eq!(port.writes, [after.as_report()]);
-                }
+                    }
+                    Ok(())
+                },
+            );
+            assert_eq!(backed_up, missing != Some(0));
+            if missing.is_some() {
+                assert_eq!(result, Err(SettingsError::TargetMissing.to_string()));
+                assert!(port.writes.is_empty());
+            } else {
+                assert_eq!(result, Ok(after.clone()));
+                assert_eq!(port.writes, [after.as_report()]);
             }
         }
     }

@@ -736,6 +736,12 @@ impl Controller {
             on_review_aquaero_controller,
             |this, number, value| this.review_aquaero_controller(number, &value)
         );
+        connect!(
+            c,
+            app,
+            on_review_aquaero_point,
+            |this, curve, point, value| this.review_aquaero_point(curve, point, &value)
+        );
         connect!(c, app, on_apply_aquaero, |this, fan_only| this
             .apply_aquaero(fan_only));
         connect!(c, app, on_read_d5, |this| this.read_d5());
@@ -971,6 +977,7 @@ impl Controller {
             window.global::<App>().set_can_edit_aquaero(false);
             window.global::<App>().set_can_edit_aquaero_preset(false);
             window.global::<App>().set_can_edit_aquaero_target(false);
+            window.global::<App>().set_can_edit_aquaero_point(false);
             window.global::<App>().set_can_read_d5(false);
             window.global::<App>().set_can_calibrate_d5(false);
             window.global::<App>().set_can_edit_d5_fan(false);
@@ -1193,6 +1200,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_edit_aquaero(protocol >= coldplate_ipc::AQUAERO_MODE_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_edit_aquaero_point(protocol >= coldplate_ipc::AQUAERO_POINT_SINCE);
                     window.global::<App>().set_can_edit_aquaero_target(
                         protocol >= coldplate_ipc::AQUAERO_TARGET_SINCE,
                     );

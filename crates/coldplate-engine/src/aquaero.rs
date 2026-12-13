@@ -558,6 +558,11 @@ impl Watch {
                 query,
                 edit,
             } => (serial, *query, Some(edit.review)),
+            Request::SetAquaeroPoint {
+                serial,
+                query,
+                edit,
+            } => (serial, *query, Some(edit.review)),
             _ => return Err(changed()),
         };
         let status = shown.status(serial).ok_or_else(changed)?;
