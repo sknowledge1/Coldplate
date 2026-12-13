@@ -264,7 +264,9 @@ Choosing a data source sets the curves' source values by its unit:
 | Colour switch | `0x12` | number of limits 1..5 (1; **seen**: the field stopped at 5, with the limits in parameters 2 to 6 and the highest value in 7), lowest value (0), limits (25, …), highest value (100) | `0x01` fade, `0x02` blink; `0x4000` brightness by source; a colour per part |
 | Swiping rainbow | `0x13` | point speed, point smoothness, point size, colour change speed, colour range, all 1..100 (35, 10, 5, 90, 25) | `0x01` reverse |
 | Sound bars | `0x15` | as the bar graph's: lowest value (0), highest value (100), number of limits (1), limits (25, …); the page offers neither end (**assumed**: the page's limit and colours sit where the bar graph keeps them) | `0x02` show bar, `0x04` show parts; colour 0 the background, from 2 the parts; follows its [sound level](#sound-selector-0x0a) |
-| Sound flash, slider, shift | `0x14`, `0x16`, `0x17` | **open**; each follows its [sound level](#sound-selector-0x0a) | |
+| Sound flash | `0x14` | none | colour 0 the background, 1..4 the effects |
+| Sound slider | `0x16` | 0..3 direction per effect (0 outwards, 1 or 2 inwards A or B, 3 from left, 4 from right, 5 all LEDs), 4..7 speed 1..10 (5), 8 rotation 0..100 (10) | colours as for Sound flash. Colour 5 has no control |
+| Sound shift | `0x17` | 0 rotation 0..100 (10), 1 and 2 length 1..10 (2), 3 idle and 4 activity speed 0..100 (10 and 50) | `0x01` reverse, `0x02` and `0x04` random colour per effect. Colour 0 the background, 1 and 2 the effects |
 | AMBIENTpx | `0x18` | follows the computer's screen; its settings stay on the computer | |
 | Colour gradient | `0x21` | lowest value (0), highest value (1000) (these two fixed: **reported**, see below), rotation 0..100, number of limits (3), limits (250, 500, 750) | `0x08` reverse, `0x10` reverse rotation |
 | none known | `0x06`, `0x19` to `0x20` | stored and read back unchanged, the LEDs dark (**reported**: aqdctl wrote them to its OCTO; `0x06` never seen here). Coldplate does not offer them; it shows a record holding one as an effect it does not know, kept as it is | |
@@ -604,7 +606,7 @@ Stated as each project states it; neither has been checked here yet.
 [#62](https://github.com/sknowledge1/Coldplate/issues/62) tracks flow as a controller source,
 the signal output and RGBpx during an alarm. Other open questions follow.
 
-- how the LEDs answer the sound levels, and the settings of Sound flash, slider and shift
+- how the LEDs answer the sound levels
 - the brightness a strip reports with a scale laid over it
 - how the backup file's hash is computed
 - a status report from firmware 1019 or 1020 taken after a save, to show what `0x0F` holds there

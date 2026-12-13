@@ -95,7 +95,7 @@ Service page shows whether the service runs, and Stop there ends it.
 
 | Device | Not built yet |
 |---|---|
-| OCTO | AMBIENTpx, which follows the screen (shown, not set up). The settings of Sound flash, slider and shift. Backup files the Windows software accepts: their hash is of unknown derivation. |
+| OCTO | AMBIENTpx, which follows the screen (shown, not set up). Backup files the Windows software accepts: their hash is of unknown derivation. |
 | QUADRO | Adding LED controllers, changing effects or the number of thresholds, device profile switching, non-temperature feeds and manual aquabus addressing. |
 | aquaero 5 and 6 | Pages for its settings. Setting an output's power. Controllers, alarms, device profiles, lighting, the display, the aquabus setup, restoring its settings, feeding its software sensors. |
 | D5 NEXT | Any write. Settings in the window, lighting, the display, device profiles and feeding its software sensors. |
