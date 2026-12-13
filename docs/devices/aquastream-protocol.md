@@ -1,7 +1,7 @@
 # aquastream ULTIMATE USB protocol
 
 Coldplate listens to the aquastream ULTIMATE (`0c70:f00b`) through
-hidraw. It sends nothing to the pump. The [aquastream XT](adding-a-device.md#devices-without-support-yet)
+hidraw. It sends nothing to the pump. The [aquastream XT](aquastream-xt-protocol.md)
 uses a different report.
 
 ## Status report `0x01`

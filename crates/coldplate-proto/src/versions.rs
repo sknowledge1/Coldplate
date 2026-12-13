@@ -23,6 +23,10 @@ pub const AQUASTREAM_ULTIMATE: Known = Known {
     tested: &[],
     reported: &[1011],
 };
+pub const AQUASTREAM_XT: Known = Known {
+    tested: &[],
+    reported: &[1017],
+};
 pub const D5_NEXT: Known = Known {
     tested: &[],
     reported: &[1019],

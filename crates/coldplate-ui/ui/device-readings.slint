@@ -57,6 +57,7 @@ export component Note inherits SelectableText {
 
 export component PumpChannelPanel inherits Panel {
     in property <PumpChannel> channel;
+    in property <bool> estimated-current;
     horizontal-stretch: 1;
     preferred-width: 1px;
     HorizontalLayout {
@@ -68,7 +69,10 @@ export component PumpChannelPanel inherits Panel {
     HorizontalLayout {
         spacing: 12px;
         Reading { label: @tr("Voltage"); value: root.channel.voltage; }
-        Reading { label: @tr("Current"); value: root.channel.current; }
-        Reading { label: @tr("Power"); value: root.channel.power; }
+        if root.channel.current != "": Reading {
+            label: root.estimated-current ? @tr("Estimated current") : @tr("Current");
+            value: root.channel.current;
+        }
+        if root.channel.power != "": Reading { label: @tr("Power"); value: root.channel.power; }
     }
 }

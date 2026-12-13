@@ -9,7 +9,7 @@ use coldplate_proto::leakshield::{STATUS_REPORT_ID, Status, USB_PRODUCT_ID};
 
 use crate::readings::Source;
 use crate::session::Session;
-use crate::usb_readings::{self, Report};
+use crate::usb_readings::{self, InputReport, Report};
 
 mod feed;
 pub use feed::Feeder;
@@ -120,20 +120,24 @@ impl Report for Status {
     type Feeder = Feeder;
     const NAME: &'static str = "LEAKSHIELD";
     const PRODUCT: u16 = USB_PRODUCT_ID;
-    const ID: u8 = STATUS_REPORT_ID;
+    type Input = coldplate_device::hidraw::Hidraw;
 
     fn select<'a>(nodes: &'a [Found], serial: &str) -> Result<&'a Found, String> {
         LeakShield::select(nodes, Some(serial))
     }
 
+    fn firmware(&self) -> u16 {
+        self.firmware
+    }
+}
+
+impl InputReport for Status {
+    const ID: u8 = STATUS_REPORT_ID;
+
     fn decode(report: &[u8], serial: &str) -> Result<Self, String> {
         let status = Status::parse(report).map_err(|e| e.to_string())?;
         LeakShield::confirm(Some(serial), &status)?;
         Ok(status)
-    }
-
-    fn firmware(&self) -> u16 {
-        self.firmware
     }
 }
 

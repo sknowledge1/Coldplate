@@ -60,16 +60,29 @@ impl Readings<'_> {
 }
 
 impl Controller {
-    pub(super) fn aquastream_readings(&self, serial: &str) -> Option<AquastreamReadings> {
+    pub(super) fn aquastream_readings(&self, serial: &str, xt: bool) -> Option<AquastreamReadings> {
         let data = Readings {
             controller: self,
-            source: Source::aquastream(serial),
+            source: if xt {
+                Source::aquastream_xt(serial)
+            } else {
+                Source::aquastream(serial)
+            },
         };
         data.raw("firmware")?;
+        let mut pump = data.channel("pump");
+        let mut fan = data.channel("fan");
+        if xt {
+            pump.power = SharedString::default();
+            fan.power = SharedString::default();
+            fan.current = SharedString::default();
+        }
         Some(AquastreamReadings {
             ready: true,
-            pump: data.channel("pump"),
-            fan: data.channel("fan"),
+            xt,
+            controller: data.value("controller"),
+            pump,
+            fan,
             coolant: data.value("coolant"),
             external: data.value("external"),
             flow: data.value("flow"),

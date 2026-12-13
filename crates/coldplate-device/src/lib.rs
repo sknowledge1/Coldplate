@@ -2,6 +2,7 @@
 
 pub mod aquaero;
 pub mod aquastream;
+pub mod aquastream_xt;
 pub mod d5next;
 pub mod farbwerk360;
 pub mod hidraw;

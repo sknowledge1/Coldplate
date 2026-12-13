@@ -984,10 +984,10 @@ fn starter_values<'a>(
     })
 }
 
-pub fn starter_pump(prefix: &str, keys: &[&str]) -> Vec<Element> {
+pub fn starter_pump(prefix: &str, second_chart: &str, keys: &[&str]) -> Vec<Element> {
     let mut elements = vec![
         history_tile(10.0, &format!("{prefix}coolant"), SERIES[5]),
-        history_tile(410.0, &format!("{prefix}flow"), SERIES[0]),
+        history_tile(410.0, &format!("{prefix}{second_chart}"), SERIES[0]),
     ];
     for (x, channel, colour) in [(10.0, "pump", SERIES[5]), (410.0, "fan", SERIES[0])] {
         elements.push(Element::new(

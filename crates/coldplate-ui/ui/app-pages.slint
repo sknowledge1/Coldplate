@@ -1391,6 +1391,7 @@ export component OtherDevicePage inherits Rectangle {
                 Label {
                     horizontal-stretch: 1;
                     text: root.device.d5next ? @tr("Add a page with this D5 NEXT’s pump, fan, coolant temperature and flow.")
+                        : root.device.xt ? @tr("Add a page with this pump’s speeds, temperatures and firmware version.")
                         : root.device.aquastream ? @tr("Add a page with this pump’s speeds, temperatures, flow and pressure.")
                         : root.device.leakshield ? @tr("Add a page with this LEAKSHIELD’s pressure, fill level and rates of change.")
                         : @tr("Add a page with this QUADRO’s temperatures, flow and fans. Your other pages stay as they are.");

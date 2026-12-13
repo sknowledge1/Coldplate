@@ -52,8 +52,10 @@ IDs and lengths.
 
 The session runs against a stand-in through the `Port` trait. The service
 writes to an OCTO, QUADROs and high flow NEXT meters. It reads one aquaero.
-For read-only USB status, see how the service uses `usb_readings::Watch`
-to follow each [aquastream ULTIMATE](aquastream-protocol.md) by serial number.
+For read-only USB status, see `usb_readings::Watch`.
+The [aquastream ULTIMATE](aquastream-protocol.md) sends input reports.
+The [aquastream XT](aquastream-xt-protocol.md) needs a feature request.
+Follow each device by serial number.
 Plan another writable device in an issue first. See
 [the service design](https://github.com/sknowledge1/Coldplate/issues/224).
 
@@ -76,8 +78,6 @@ tried on.
 |---|---|---|---|
 | the devices below | send no input reports: the computer asks for a feature report | values little-endian; sizes and offsets count the report ID byte | kernel driver |
 | high flow USB, also sold as MPS (`f003`) | feature `0x02`, 118 bytes; the one capture holds 50 | firmware `0x03`; serial number `0x09`; pressure words, unit **open**: raw `0x11`, signed offset `0x19`, normalised `0x1B` = raw + offset; flow `0x23`, 0.1 l/h; temperatures external `0x2B`, internal `0x2D`, 0.01 °C | kernel driver; its own repository (pressure, capture); LibreHardwareMonitor `MPS.cs` (MPL-2.0) |
-| aquastream XT (`f0b6`) | feature `0x04`, 66 bytes | fan voltage `0x07`, V = raw / 63; pump voltage `0x09`, V = raw / 61; pump current `0x0B`, mA = raw × 176 / 100 − 52, a fit; temperatures from `0x0D`: fan IC, external, coolant; pump speed `0x13`, rpm = 45 000 000 / raw; fan speed `0x1B`, rpm = 5 646 000 / raw, sometimes above 100 000 rpm when the fan barely turns or has just stopped; fan status `0x1D`, 4 = stopped; firmware `0x32`; serial number `0x3A`; device key `0x3C`–`0x41` | kernel driver; its own repository (PR 49: the slow fan; device key) |
-| aquastream XT settings | feature `0x06`, 52 bytes, no checksum; then `02 05 00 00` | pump mode `0x03`: for manual the kernel driver writes `0x14`, bits the repository's layout file leaves unnamed; pump speed `0x08`, raw = 45 000 000 / rpm; fan mode `0x1A`, 1 = manual; fan PWM `0x1B`, one byte; the pump must stay between 3000 and 6000 rpm | openstreamcontrol (GPL-3.0); kernel driver; its own repository (layout file) |
 | poweradjust 3 (`f0bd`) | feature `0x03`, 50 bytes | temperatures fan IC `0x01`, external `0x03`, 0.01 °C; fan current `0x05`, mA; fan voltage `0x07`, 0.01 V; flow `0x09`, 0.01 l/h; fan speed `0x0B`, rpm; fan PWM `0x0D`, one byte; firmware `0x21`; serial number `0x27`; device key `0x29`, six bytes. How to set the output is **open** (issue 109) | kernel driver (`0x03`); its own repository (the rest) |
 
 | Device | What is known | Source |

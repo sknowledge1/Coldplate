@@ -54,6 +54,13 @@ impl Source {
         )
     }
 
+    pub fn aquastream_xt(serial: &str) -> Self {
+        Self::new(
+            format!("aquastreamxt/{}/", serial_id(serial)),
+            &format!("aquastream XT {:08x}", coldplate_ipc::short_hash(serial)),
+        )
+    }
+
     pub fn d5next(serial: &str) -> Self {
         Self::new(
             format!("d5next/{}/", serial_id(serial)),

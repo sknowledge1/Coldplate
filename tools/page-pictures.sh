@@ -24,6 +24,9 @@ pages="${PAGES:-$(awk '
 
 if [[ "$pages" == *other-device* ]]; then
     pages+=" aquaero"
+    if [[ "$help" == *"8 aquastream XT"* ]]; then
+        pages+=" aquastream-xt-sensors aquastream-xt-details aquastream-xt-overview"
+    fi
     if [[ "$help" == *"7 aquastream ULTIMATE"* ]]; then
         pages+=" aquastream-sensors aquastream-details aquastream-overview"
     fi
@@ -65,6 +68,9 @@ for page in $pages; do
         presets) page=aquaero-presets; args=(--page presets --other 2 --size 1350x1710) ;;
         aquaero-sensors) args=(--page sensors --other 2 --size 1350x1080) ;;
         aquaero-details) args=(--page system --other 2 --size 1350x850) ;;
+        aquastream-xt-sensors) args=(--page sensors --other 8 --size 1350x850) ;;
+        aquastream-xt-details) args=(--page system --other 8 --size 1350x980) ;;
+        aquastream-xt-overview) args=(--page overview --other 8 --size 1350x910) ;;
         aquastream-sensors) args=(--page sensors --other 7 --size 1350x850) ;;
         aquastream-details) args=(--page system --other 7 --size 1350x980) ;;
         aquastream-overview) args=(--page overview --other 7 --size 1350x910) ;;

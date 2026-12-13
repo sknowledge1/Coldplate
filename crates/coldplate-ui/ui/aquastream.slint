@@ -14,7 +14,12 @@ export component AquastreamReadingsPage inherits VerticalLayout {
             Reading { label: @tr("Coolant temperature"); value: root.data.coolant; prominent: true; }
             Reading { label: @tr("External temperature"); value: root.data.external; prominent: true; }
         }
-        HorizontalLayout {
+        if root.data.xt: Reading {
+            label: @tr("Fan controller temperature");
+            value: root.data.controller;
+            prominent: true;
+        }
+        if !root.data.xt: HorizontalLayout {
             spacing: 12px;
             Reading { label: @tr("Flow"); value: root.data.flow; prominent: true; }
             Reading { label: @tr("Pressure"); value: root.data.pressure; prominent: true; }
@@ -22,13 +27,16 @@ export component AquastreamReadingsPage inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: Theme.panel-gap;
-        PumpChannelPanel { title: @tr("Pump"); channel: root.data.pump; }
+        PumpChannelPanel { title: @tr("Pump"); channel: root.data.pump; estimated-current: root.data.xt; }
         PumpChannelPanel { title: @tr("Fan"); channel: root.data.fan; }
     }
     Panel {
         title: @tr("USB Readings");
         Reading { label: @tr("Firmware version"); value: root.data.firmware; }
-        Note { text: @tr("Coldplate cannot tell whether the flow is measured or calculated."); }
+        if root.data.xt: Note {
+            text: @tr("Fan and temperature readings depend on the edition of the pump. Coldplate cannot identify the edition.");
+        }
+        if !root.data.xt: Note { text: @tr("Coldplate cannot tell whether the flow is measured or calculated."); }
         Note { text: root.data.location; color: Theme.text-dim; }
     }
 }
