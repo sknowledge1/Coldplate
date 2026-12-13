@@ -151,6 +151,73 @@ fn brightness_raw(percent: f64) -> i32 {
     (percent * 2.55 + 1e-9).floor().clamp(0.0, 255.0) as i32
 }
 
+fn sound_parts(record: &LedRecord, effect: Effect, rows: &mut Vec<PropRow>) {
+    let count = match effect {
+        Effect::SoundFlash | Effect::SoundSlider => 4,
+        Effect::SoundShift => 2,
+        _ => return,
+    };
+    let parameter = |i: usize, name: &str, bounds| {
+        slider_row(
+            &format!("p{i}"),
+            name,
+            i32::from(record.parameters[i]),
+            bounds,
+        )
+    };
+    rows.push(colour_row(
+        "colour0",
+        &tr("Background"),
+        shown_colour(record.colours[0]),
+    ));
+    if effect == Effect::SoundSlider {
+        rows.push(parameter(8, &tr("Rotation"), (0, 100)));
+    } else if effect == Effect::SoundShift {
+        rows.push(parameter(0, &tr("Rotation"), (0, 100)));
+        rows.push(parameter(3, &tr("Idle speed"), (0, 100)));
+        rows.push(parameter(4, &tr("Activity speed"), (0, 100)));
+        rows.push(switch_row(
+            "flag1",
+            &tr("Reverse direction"),
+            record.flag(1),
+        ));
+    }
+    for part in 1..=count {
+        // i18n: one part of a sound effect on an LED strip, numbered from 1
+        rows.push(heading_row(&trf("Effect {0}", &[&part])));
+        rows.push(colour_row(
+            &format!("colour{part}"),
+            &tr("Colour"),
+            shown_colour(record.colours[part]),
+        ));
+        if effect == Effect::SoundSlider {
+            let directions = [
+                tr("Outwards from the centre"),
+                tr("Inwards to the centre (A)"),
+                tr("Inwards to the centre (B)"),
+                tr("From the left"),
+                tr("From the right"),
+                tr("All LEDs"),
+            ];
+            rows.push(picker_row(
+                &format!("p{}", part - 1),
+                &tr("Direction"),
+                &directions.each_ref().map(String::as_str),
+                record.parameters[part - 1].clamp(0, 5) as usize,
+            ));
+            rows.push(parameter(part + 3, &tr("Speed"), (1, 10)));
+        } else if effect == Effect::SoundShift {
+            let bit = 1 << part;
+            rows.push(switch_row(
+                &format!("flag{bit}"),
+                &tr("Random colour"),
+                record.flag(bit),
+            ));
+            rows.push(parameter(part, &tr("Effect length"), (1, 10)));
+        }
+    }
+}
+
 pub(super) fn effect_rows(record: &LedRecord, effect: Effect, rows: &mut Vec<PropRow>) {
     for control in controls(effect) {
         match control {
@@ -713,6 +780,7 @@ impl Controller {
         effect: Effect,
         rows: &mut Vec<PropRow>,
     ) {
+        sound_parts(record, effect, rows);
         // i18n: a heading on the LED controller of a sound effect
         rows.push(heading_row(&tr("Sound")));
         if !self.can_send_sound {
@@ -763,11 +831,6 @@ impl Controller {
                 i32::from(record.falling),
                 (1, 100),
             ));
-        } else {
-            rows.push(note_row(&tr(
-                "Coldplate does not know the other settings of this effect yet. They keep the \
-                 values the effect starts with.",
-            )));
         }
     }
 

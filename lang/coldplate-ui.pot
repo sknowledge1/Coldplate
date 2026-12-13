@@ -447,6 +447,10 @@ msgstr ""
 msgid "Active profile:    {0}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Activity speed"
+msgstr ""
+
 #. a keyboard shortcut's action: zoom back to 100 %
 #: crates/coldplate-ui/src/controller/keys.rs
 #: crates/coldplate-ui/src/shortcuts.rs
@@ -682,6 +686,7 @@ msgstr ""
 msgid "All"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/ui/quadro-lighting.slint
 msgid "All LEDs"
 msgstr ""
@@ -1083,6 +1088,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/rgbpx.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/pages/looks.rs
+#: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Background"
 msgstr ""
 
@@ -1992,10 +1998,6 @@ msgid "Coldplate could not save the shutdown count. The computer will stay on."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
-msgid "Coldplate does not know the other settings of this effect yet. They keep the values the effect starts with."
-msgstr ""
-
-#: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Coldplate does not know this effect. It stays on the device as it is."
 msgstr ""
 
@@ -2248,6 +2250,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/data.rs
 #: crates/coldplate-ui/src/controller/pages.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
+#: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Colour"
 msgstr ""
@@ -2943,6 +2946,10 @@ msgstr ""
 msgid "Dial"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Direction"
+msgstr ""
+
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 #: crates/coldplate-ui/ui/quadro-sensors.slint
@@ -3179,6 +3186,11 @@ msgstr ""
 msgid "Effect"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Effect length"
+msgstr ""
+
+#. one part of a sound effect on an LED strip, numbered from 1
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
@@ -3988,6 +4000,14 @@ msgid "From inside the Flatpak, fan programs outside it cannot be seen."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "From the left"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "From the right"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "From the value"
 msgstr ""
 
@@ -4465,6 +4485,10 @@ msgstr ""
 msgid "Idle brightness"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Idle speed"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "If Something Is Wrong"
 msgstr ""
@@ -4736,6 +4760,14 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Invert colours"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Inwards to the centre (A)"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Inwards to the centre (B)"
 msgstr ""
 
 #: crates/coldplate-ipc/src/graph.rs
@@ -6650,6 +6682,10 @@ msgstr ""
 msgid "Outputs"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Outwards from the centre"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/highflow.rs
 msgid "Over 7 mm"
 msgstr ""
@@ -7253,6 +7289,7 @@ msgid "Ramp"
 msgstr ""
 
 #: crates/coldplate-ipc/src/rgbpx.rs
+#: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Random colour"
 msgstr ""
 
@@ -7669,6 +7706,7 @@ msgid "Return {0} to its startup value"
 msgstr ""
 
 #: crates/coldplate-ipc/src/rgbpx.rs
+#: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Reverse direction"
 msgstr ""
 
@@ -7749,6 +7787,7 @@ msgid "Rotating rainbow"
 msgstr ""
 
 #: crates/coldplate-ipc/src/rgbpx.rs
+#: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Rotation"
 msgstr ""
 
@@ -8495,6 +8534,7 @@ msgstr ""
 
 #. a value of a fan
 #: crates/coldplate-ipc/src/values.rs
+#: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/ui/app-pages.slint
 #: crates/coldplate-ui/ui/widgets.slint
 msgid "Speed"
