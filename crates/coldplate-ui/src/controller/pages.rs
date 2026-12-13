@@ -9,7 +9,7 @@ use coldplate_engine::readings::Source as DeviceSource;
 use coldplate_ipc::i18n::{self, tr, tr_later, tr_static, trc_static, trf};
 use coldplate_ipc::values::{FanValue, Source, ValueInfo};
 use coldplate_ipc::{ControlKind, InputControl, PageValues, Request};
-use coldplate_proto::{octo::Setting, quadro};
+use coldplate_proto::{d5next, leakshield, octo::Setting, quadro};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 mod looks;
@@ -25,8 +25,8 @@ use crate::pages::drawing::{
 };
 use crate::pages::model::{
     ChartRange, ControlFace, DIAL_SWEEP, Element, Exchange, Handle, Look, NameLook, NumberLook,
-    PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_octo, starter_quadro,
-    whole_degrees,
+    PageDef, PagesFile, RingLook, StatisticsPlace, Style, ValueLook, starter_d5next,
+    starter_leakshield, starter_octo, starter_quadro, whole_degrees,
 };
 use crate::pages::palette::Colour;
 use crate::pages::render::{self, Shown};
@@ -41,21 +41,69 @@ const FAN_MARGINS: (f32, f32) = (150.0, 54.0);
 const FAN_SAMPLES: usize = 300;
 const NO_VALUE: &str = "- - -";
 
-fn quadro_value(value: &str) -> Option<(&str, &str)> {
-    let (device, key) = value.strip_prefix("host/quadro/")?.split_once('/')?;
-    if device.len() != 16 || !device.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    Some((&device[..6], key))
+enum DeviceKind {
+    Quadro,
+    D5Next,
+    Leakshield,
 }
 
-fn quadro_fan(value: &str) -> Option<(&str, quadro::Fan)> {
-    let (device, key) = quadro_value(value)?;
-    let number = key.strip_prefix("fan")?.strip_suffix("/speed")?;
-    if number.len() != 1 {
+struct Starter {
+    source: DeviceSource,
+    kind: DeviceKind,
+}
+
+impl Starter {
+    fn already_on(&self, page: &PageDef) -> bool {
+        let prefix = format!("host/{}", self.source.prefix);
+        let has = |key: &str, fan: bool| {
+            page.elements.iter().any(|e| {
+                e.value.strip_prefix(&prefix) == Some(key)
+                    && if fan {
+                        matches!(e.look, Look::Fan { .. })
+                    } else {
+                        matches!(e.look, Look::Value(_))
+                    }
+            })
+        };
+        match self.kind {
+            DeviceKind::Quadro => {
+                quadro::Fan::all().all(|fan| has(&format!("fan{}/speed", fan.number()), true))
+            }
+            DeviceKind::D5Next => has("pump/speed", true) && has("fan/speed", true),
+            DeviceKind::Leakshield => ["pressure", "target", "level", "filled"]
+                .iter()
+                .all(|key| has(key, false)),
+        }
+    }
+}
+
+fn device_value(value: &str) -> Option<(&str, &str, &str)> {
+    let (family, rest) = value.strip_prefix("host/")?.split_once('/')?;
+    let (device, key) = rest.split_once('/')?;
+    if !matches!(family, "quadro" | "d5next" | "leakshield")
+        || device.len() != 16
+        || !device.bytes().all(|b| b.is_ascii_hexdigit())
+    {
         return None;
     }
-    Some((device, quadro::Fan::from_number(number.parse().ok()?)?))
+    Some((family, device, key))
+}
+
+fn device_speed(value: &str) -> Option<String> {
+    let (family, _, key) = device_value(value)?;
+    match (family, key) {
+        ("d5next", "pump/speed") => Some(tr("Pump")),
+        ("d5next", "fan/speed") => Some(tr("Fan")),
+        ("quadro", _) => {
+            let number = key.strip_prefix("fan")?.strip_suffix("/speed")?;
+            if number.len() != 1 {
+                return None;
+            }
+            let fan = quadro::Fan::from_number(number.parse().ok()?)?;
+            Some(trf("Fan {0}", &[&fan.number()]))
+        }
+        _ => None,
+    }
 }
 
 struct Nested {
@@ -83,11 +131,12 @@ pub(super) struct PagesState {
     read_at: Option<std::time::SystemTime>,
     pages: Vec<PageDef>,
     starter_pending: bool,
-    quadro_starters: BTreeSet<String>,
-    auto_quadro: bool,
-    check_quadros: bool,
-    requested_quadro: Option<usize>,
-    open_quadro: Option<DeviceSource>,
+    device_starters: BTreeSet<String>,
+    device_codes: HashMap<String, String>,
+    auto_starters: bool,
+    check_starters: bool,
+    requested_overview: Option<usize>,
+    open_overview: Option<DeviceSource>,
     newer_notice: Option<String>,
     starter_blocks: usize,
     unsaved: bool,
@@ -246,11 +295,12 @@ impl PagesState {
                 stored.pages
             },
             starter_pending,
-            quadro_starters: stored.quadro_starters,
-            auto_quadro: can_start,
-            check_quadros: false,
-            open_quadro: None,
-            requested_quadro: None,
+            device_starters: stored.device_starters,
+            device_codes: HashMap::new(),
+            auto_starters: can_start,
+            check_starters: false,
+            open_overview: None,
+            requested_overview: None,
             newer_notice,
             starter_blocks: 1,
             unsaved: false,
@@ -302,7 +352,7 @@ impl PagesState {
         if fs::read_to_string(path).is_ok_and(|text| PagesFile::is_newer(&text)) {
             Config::keep_newer_file(path)?;
         }
-        let file = PagesFile::new(self.pages.clone(), self.quadro_starters.clone());
+        let file = PagesFile::new(self.pages.clone(), self.device_starters.clone());
         let temporary = path.with_extension("json.tmp");
         fs::write(&temporary, serde_json::to_string_pretty(&file)?)?;
         fs::rename(temporary, path)?;
@@ -1480,6 +1530,19 @@ fn new_element(kind: i32, value: &str, colour: Colour) -> Option<Element> {
 }
 
 impl Controller {
+    fn device_title(&self, id: &str, label: Option<&str>) -> Option<String> {
+        let (family, device, key) = device_value(id)?;
+        let label = label.unwrap_or(key);
+        let code = if family == "quadro" {
+            &device[..6]
+        } else if let Some(code) = self.pages.device_codes.get(&format!("{family}/{device}/")) {
+            code
+        } else {
+            return Some(label.to_owned());
+        };
+        Some(format!("{label} · {code}"))
+    }
+
     fn value_info(&self, id: &str) -> Option<&ValueInfo> {
         self.catalogue
             .iter()
@@ -1597,33 +1660,41 @@ impl Controller {
             return;
         }
         self.pages.starter_pending = false;
-        self.push_starter_page();
-    }
-
-    pub fn open_quadro_overview(&mut self, place: usize) {
-        self.pages.requested_quadro = Some(place);
-    }
-
-    pub(super) fn resolve_quadro_overview(&mut self) {
-        if let Some(place) = self.pages.requested_quadro.take() {
-            self.pages.open_quadro = self
-                .seen
-                .iter()
-                .filter(|d| !d.supported)
-                .nth(place)
-                .and_then(|device| self.quadro_source(device));
+        if self.pages.current_on_disk() {
+            let select = self.pages.pages.len() == 1 && self.pages.pages[0].elements.is_empty();
+            self.push_starter_page(select);
         }
     }
 
-    pub(super) fn quadro_inventory_changed(&mut self) {
-        self.pages.check_quadros = true;
+    pub fn open_device_overview(&mut self, place: usize) {
+        self.pages.requested_overview = Some(place);
     }
 
-    fn quadro_source(&self, device: &coldplate_ipc::SeenDevice) -> Option<DeviceSource> {
-        if device.product != quadro::USB_PRODUCT_ID
-            || device.serial.is_empty()
-            || device.unreachable
-            || !device.reading.is_empty()
+    pub(super) fn resolve_device_overview(&mut self) {
+        for device in &self.seen {
+            if let Some(starter) = self.starter_source(device)
+                && !matches!(starter.kind, DeviceKind::Quadro)
+            {
+                self.pages.device_codes.insert(
+                    starter.source.prefix,
+                    format!("{:08x}", coldplate_ipc::short_hash(&device.serial)),
+                );
+            }
+        }
+        if let Some(place) = self.pages.requested_overview
+            && let Some(device) = self.seen.iter().filter(|d| !d.supported).nth(place)
+        {
+            self.pages.requested_overview = None;
+            self.pages.open_overview = self.starter_source(device).map(|starter| starter.source);
+        }
+    }
+
+    pub(super) fn overview_inventory_changed(&mut self) {
+        self.pages.check_starters = true;
+    }
+
+    fn starter_source(&self, device: &coldplate_ipc::SeenDevice) -> Option<Starter> {
+        if device.serial.is_empty()
             || self
                 .seen
                 .iter()
@@ -1633,21 +1704,58 @@ impl Controller {
         {
             return None;
         }
-        Some(DeviceSource::quadro(&device.serial))
+        let serial = &device.serial;
+        let (source, kind) = match device.product {
+            quadro::USB_PRODUCT_ID => (DeviceSource::quadro(serial), DeviceKind::Quadro),
+            d5next::USB_PRODUCT_ID => (DeviceSource::d5next(serial), DeviceKind::D5Next),
+            leakshield::USB_PRODUCT_ID => {
+                (DeviceSource::leakshield(serial), DeviceKind::Leakshield)
+            }
+            _ => return None,
+        };
+        Some(Starter { source, kind })
     }
 
-    fn quadro_live(&self, source: &DeviceSource) -> bool {
-        self.reading_raw(&format!("host/{}firmware", source.prefix))
-            .is_some_and(|value| value > 0.0)
+    fn available_starter(&self, device: &coldplate_ipc::SeenDevice) -> Option<Starter> {
+        let starter = self.starter_source(device)?;
+        if device.unreachable || !device.reading.is_empty() {
+            return None;
+        }
+        if !matches!(starter.kind, DeviceKind::Quadro)
+            && (!self.play.service.monitor.boards
+                || device
+                    .hwmon
+                    .as_ref()
+                    .is_some_and(|s| !s.usb_problem.is_empty()))
+        {
+            return None;
+        }
+        Some(starter)
     }
 
-    fn append_quadro_page(&mut self, source: &DeviceSource) {
-        let elements = starter_quadro(&format!("host/{}", source.prefix));
+    fn starter_live(&self, starter: &Starter) -> bool {
+        let raw = |key: &str| self.reading_raw(&format!("host/{}{key}", starter.source.prefix));
+        match starter.kind {
+            DeviceKind::Quadro | DeviceKind::D5Next => raw("firmware").is_some_and(|v| v > 0.0),
+            DeviceKind::Leakshield => ["pressure", "target", "minimum", "maximum"]
+                .iter()
+                .all(|key| raw(key).is_some()),
+        }
+    }
+
+    fn append_device_page(&mut self, starter: &Starter) {
+        let source = &starter.source;
+        let prefix = format!("host/{}", source.prefix);
+        let elements = match starter.kind {
+            DeviceKind::Quadro => starter_quadro(&prefix),
+            DeviceKind::D5Next => starter_d5next(&prefix),
+            DeviceKind::Leakshield => starter_leakshield(&prefix),
+        };
         self.append_starter(&source.name, elements);
-        self.pages.quadro_starters.insert(source.prefix.clone());
+        self.pages.device_starters.insert(source.prefix.clone());
     }
 
-    fn quadro_page(&self, source: &DeviceSource) -> Option<usize> {
+    fn device_page(&self, source: &DeviceSource) -> Option<usize> {
         let prefix = format!("host/{}", source.prefix);
         self.pages
             .pages
@@ -1667,36 +1775,27 @@ impl Controller {
             .map(|(index, _)| index)
     }
 
-    pub(super) fn check_quadro_pages(&mut self) {
-        if !std::mem::take(&mut self.pages.check_quadros) || !self.pages.auto_quadro {
+    pub(super) fn check_device_pages(&mut self) {
+        if !std::mem::take(&mut self.pages.check_starters) || !self.pages.auto_starters {
             return;
         }
         let mut added = false;
         for index in 0..self.seen.len() {
-            let Some(source) = self.quadro_source(&self.seen[index]) else {
+            let Some(starter) = self.available_starter(&self.seen[index]) else {
                 continue;
             };
-            if !self.pages.quadro_starters.contains(&source.prefix) {
-                if !self.quadro_live(&source) {
-                    self.pages.check_quadros = true;
+            if !self.pages.device_starters.contains(&starter.source.prefix) {
+                if !self.starter_live(&starter) {
+                    self.pages.check_starters = true;
                     continue;
                 }
                 if !added && !self.pages.current_on_disk() {
                     return;
                 }
-                let speeds = quadro::Fan::all()
-                    .map(|fan| format!("host/{}fan{}/speed", source.prefix, fan.number()))
-                    .collect::<Vec<_>>();
-                if self.pages.pages.iter().any(|page| {
-                    speeds.iter().all(|speed| {
-                        page.elements
-                            .iter()
-                            .any(|e| &e.value == speed && matches!(e.look, Look::Fan { .. }))
-                    })
-                }) {
-                    self.pages.quadro_starters.insert(source.prefix);
+                if self.pages.pages.iter().any(|page| starter.already_on(page)) {
+                    self.pages.device_starters.insert(starter.source.prefix);
                 } else {
-                    self.append_quadro_page(&source);
+                    self.append_device_page(&starter);
                 }
                 added = true;
             }
@@ -1705,19 +1804,19 @@ impl Controller {
             self.save_pages();
             self.refresh_pages();
         }
-        if let Some(source) = self.pages.open_quadro.take()
+        if let Some(source) = self.pages.open_overview.take()
             && let Some(window) = self.window.upgrade()
             && window.get_page() == crate::Page::Overview
         {
-            if let Some(index) = self.quadro_page(&source) {
+            if let Some(index) = self.device_page(&source) {
                 self.show_page(index as i32);
-            } else if self.pages.check_quadros && !self.quadro_live(&source) {
-                self.pages.open_quadro = Some(source);
+            } else if !self.pages.device_starters.contains(&source.prefix) {
+                self.pages.open_overview = Some(source);
             }
         }
     }
 
-    pub(super) fn add_quadro_page(&mut self, serial: &str) {
+    pub(super) fn add_device_page(&mut self, identity: &str, serial: &str) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
@@ -1728,39 +1827,41 @@ impl Controller {
         {
             return;
         }
-        let Some(source) = self
+        let Some(starter) = self
             .seen
             .iter()
             .filter(|d| !d.supported)
             .nth(app.get_other_selected() as usize)
-            .filter(|d| d.serial == serial)
-            .and_then(|device| self.quadro_source(device))
-            .filter(|source| self.quadro_live(source))
+            .filter(|d| d.serial == serial && super::settings::device_key(d) == identity)
+            .and_then(|device| self.available_starter(device))
+            .filter(|starter| self.starter_live(starter))
         else {
             self.problem(&tr(
-                "Wait for readings from this QUADRO before adding an overview page.",
+                "Wait for readings from this device before adding an overview page.",
             ));
             return;
         };
-        self.append_quadro_page(&source);
+        self.append_device_page(&starter);
         self.save_pages();
         window.set_page(crate::Page::Overview);
         self.show_page(self.pages.pages.len() as i32 - 1);
     }
 
-    fn push_starter_page(&mut self) {
+    fn push_starter_page(&mut self, select: bool) {
         let mut elements = Vec::new();
         for block in 0..self.pages.starter_blocks {
             let (column, row) = ((block % 2) as f32, (block / 2) as f32);
             elements.extend(starter_octo(1670.0 * column, 890.0 * row));
         }
         self.append_starter(&self.device_name(), elements);
-        let index = self.pages.pages.len() - 1;
-        if let Some(window) = self.window.upgrade() {
-            window.global::<Pages>().set_current(index as i32);
+        if select {
+            let index = self.pages.pages.len() - 1;
+            if let Some(window) = self.window.upgrade() {
+                window.global::<Pages>().set_current(index as i32);
+            }
+            self.apply_lock();
+            self.clear_selection();
         }
-        self.apply_lock();
-        self.clear_selection();
         self.save_pages();
     }
 
@@ -1781,11 +1882,11 @@ impl Controller {
     pub(super) fn add_starter_page(&mut self) {
         if self.device.is_none() && self.play.ui.known_device.is_empty() {
             self.problem(&tr(
-                "Connect an OCTO first. For a QUADRO, add an overview page from its System page.",
+                "Connect an OCTO first. For a QUADRO, choose Add Overview Page under System. For a D5 NEXT or LEAKSHIELD, look under Device Details.",
             ));
             return;
         }
-        self.push_starter_page();
+        self.push_starter_page(true);
         self.refresh_pages();
         if let Some(window) = self.window.upgrade() {
             window.set_page(crate::Page::Overview);
@@ -1800,6 +1901,8 @@ impl Controller {
     }
 
     pub(super) fn show_page(&mut self, index: i32) {
+        self.pages.requested_overview = None;
+        self.pages.open_overview = None;
         if let Some(window) = self.window.upgrade() {
             window.global::<Pages>().set_current(index);
         }
@@ -1885,7 +1988,7 @@ impl Controller {
         match Source::parse(value, &self.host_sensors, &self.host_sources) {
             Some(Source::Fan(_, FanValue::Speed)) => true,
             Some(Source::Host(index)) => {
-                quadro_fan(value).is_some()
+                device_speed(value).is_some()
                     && self.host_sensors[index].unit == coldplate_ipc::Unit::Rpm
             }
             _ => false,
@@ -1902,7 +2005,7 @@ impl Controller {
         };
         if matches!(element.look, Look::Fan { .. }) && !self.fan_source(value) {
             self.problem(&tr(
-                "Choose a fan speed from an OCTO or QUADRO for the fan element.",
+                "Choose an OCTO or QUADRO fan speed, or a D5 NEXT pump or fan speed.",
             ));
             return;
         }
@@ -2182,7 +2285,7 @@ impl Controller {
         };
         if matches!(element.look, Look::Fan { .. }) && !self.fan_source(id) {
             self.problem(&tr(
-                "Choose a fan speed from an OCTO or QUADRO for the fan element.",
+                "Choose an OCTO or QUADRO fan speed, or a D5 NEXT pump or fan speed.",
             ));
             return;
         }
@@ -2346,7 +2449,7 @@ impl Controller {
             .get(self.current_page())
             .map(|page| page.name.clone());
         self.pages.pages = stored.pages;
-        self.pages.quadro_starters = stored.quadro_starters;
+        self.pages.device_starters = stored.device_starters;
         self.pages.selection.clear();
         let index = looked_at
             .and_then(|name| self.pages.pages.iter().position(|page| page.name == name))
@@ -2618,10 +2721,7 @@ impl Controller {
                 ));
             }
             Look::Value(look) => {
-                let short = quadro_value(&element.value).map(|(device, key)| {
-                    let label = info.map_or(key, |info| info.name.as_str());
-                    format!("{label} · {device}")
-                });
+                let short = self.device_title(&element.value, info.map(|info| info.name.as_str()));
                 let title = look.title.as_deref().or(short.as_deref()).unwrap_or(name);
                 let text = number(look.decimals);
                 let visible = (usize::from(look.minutes.max(1)) * 60).min(super::HISTORY_LEN);
@@ -2842,11 +2942,8 @@ impl Controller {
             scale = f64::from(self.speed_display(&element.value, scale as i32).top.max(1));
         }
         row.kind = 3;
-        let quadro = quadro_fan(&element.value);
-        let label = quadro.map(|(device, fan)| {
-            let fan = trf("Fan {0}", &[&fan.number()]);
-            format!("{fan} · {device}")
-        });
+        let label = device_speed(&element.value)
+            .and_then(|channel| self.device_title(&element.value, Some(&channel)));
         let title = label
             .as_deref()
             .unwrap_or_else(|| info.map_or(element.value.as_str(), |info| info.title.as_str()));
@@ -2877,7 +2974,7 @@ impl Controller {
         let mut sides = [String::new(), String::new(), String::new()];
         let prefix = match source {
             Some(Source::Fan(fan, _)) => Some(format!("octo/fan{}", fan.number())),
-            _ if quadro.is_some() => element.value.strip_suffix("/speed").map(str::to_owned),
+            _ if label.is_some() => element.value.strip_suffix("/speed").map(str::to_owned),
             _ => None,
         };
         let mut output = None;
@@ -2886,14 +2983,14 @@ impl Controller {
                 let id = format!("{prefix}/{key}");
                 if let Some(info) = self.catalogue.iter().find(|info| info.id == id) {
                     *side = info.text(self.reading(&id));
-                } else if quadro.is_some() {
+                } else if label.is_some() {
                     *side = NO_VALUE.to_owned();
                 }
             }
             output = self.reading(&format!("{prefix}/output"));
             row.fraction = output.map_or(0.0, |percent| (percent / 100.0) as f32);
         }
-        let percent = if output.is_none() && quadro.is_some() {
+        let percent = if output.is_none() && label.is_some() {
             NO_VALUE.to_owned()
         } else {
             format!("{:.0} %", row.fraction * 100.0)

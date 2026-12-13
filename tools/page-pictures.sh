@@ -39,7 +39,10 @@ if [[ "$pages" == *other-device* ]]; then
             pages+=" pump"
         fi
         if [[ "$help" == *"other-device, overview,"* ]]; then
-            pages+=" quadro-overview"
+            pages+=" quadro-overview leakshield-details"
+        fi
+        if [[ "$help" == *"The overview can show"* ]]; then
+            pages+=" d5next-overview leakshield-overview"
         fi
         if [[ "$help" == *"1 to 4 for QUADRO"* ]]; then
             pages+=" quadro-curve quadro-sensors quadro-details quadro-rgbpx"
@@ -72,6 +75,9 @@ for page in $pages; do
             ;;
         leakshield-sensors) args=(--page sensors --other 1 --size 1350x1030) ;;
         quadro) args=(--page other-device --other 3 --demo-quadros 2) ;;
+        d5next-overview) args=(--page overview --other 4 --size 1350x910) ;;
+        leakshield-overview) args=(--page overview --other 1 --size 1350x910) ;;
+        leakshield-details) args=(--page system --other 1 --size 1350x1060) ;;
         quadro-overview) args=(--page overview --other 3 --demo-quadros 2) ;;
         quadro-curve) args=(--page fans --other 3 --demo-quadros 2 --fan 2 --size 1350x1250) ;;
         quadro-sensors) args=(--page sensors --other 3 --demo-quadros 2 --size 1350x1450) ;;
