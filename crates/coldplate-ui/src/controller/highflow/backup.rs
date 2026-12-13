@@ -147,7 +147,10 @@ impl Controller {
             return;
         };
         if file.data.device != target
-            || matches!(area, Section::Backup | Section::Aquabus)
+            || matches!(
+                area,
+                Section::Backup | Section::Aquabus | Section::UsbCurrent
+            )
             || (area == Section::Standby && !window.global::<App>().get_can_edit_flow_standby())
         {
             return;

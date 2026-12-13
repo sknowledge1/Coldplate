@@ -6,7 +6,7 @@ mod volume;
 
 use std::collections::HashSet;
 
-use coldplate_proto::highflow::{Alarm, Problem, Setting, Settings};
+use coldplate_proto::highflow::{Alarm, Problem, Setting, Settings, USB_SPEC_LIMIT};
 use serde::{Deserialize, Serialize};
 
 use crate::i18n::tr;
@@ -43,6 +43,8 @@ pub struct Edit {
     pub alarm_review: Option<AlarmReview>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aquabus_review: Option<AquabusReview>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usb_review: Option<UsbReview>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,6 +64,46 @@ pub fn aquabus_review(before: &Settings, after: &Settings) -> Option<AquabusRevi
     })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UsbLimits {
+    pub over_limit: bool,
+    pub milliamps: u16,
+}
+
+impl UsbLimits {
+    pub fn changed(before: &Settings, after: &Settings) -> bool {
+        [Setting::UsbOverLimit, Setting::UsbCurrent]
+            .into_iter()
+            .any(|setting| before.get(setting) != after.get(setting))
+    }
+
+    pub fn read(settings: &Settings) -> Option<Self> {
+        let over_limit = settings.get(Setting::UsbOverLimit);
+        let milliamps = settings.get(Setting::UsbCurrent);
+        (Setting::UsbOverLimit.accepts(over_limit)
+            && Setting::UsbCurrent.accepts(milliamps)
+            && (over_limit == 1 || milliamps == USB_SPEC_LIMIT))
+            .then_some(Self {
+                over_limit: over_limit == 1,
+                milliamps: milliamps as u16,
+            })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UsbReview {
+    pub from: UsbLimits,
+    pub to: UsbLimits,
+}
+
+pub fn usb_review(before: &Settings, after: &Settings) -> Option<UsbReview> {
+    let from = UsbLimits::read(before)?;
+    let to = UsbLimits::read(after)?;
+    (from != to).then_some(UsbReview { from, to })
+}
+
 impl Edit {
     pub fn approved(
         &self,
@@ -72,6 +114,11 @@ impl Edit {
         if self.aquabus_review != aquabus_review(before, &after) {
             return Err(tr(
                 "Review the current and new aquabus addresses before applying this change.",
+            ));
+        }
+        if self.usb_review != usb_review(before, &after) {
+            return Err(tr(
+                "Review the current and new USB limits and permissions before applying this change.",
             ));
         }
         let required = alarm_review(before, &after);
@@ -127,6 +174,7 @@ pub enum Section {
     Alarms,
     Standby,
     Aquabus,
+    UsbCurrent,
     Lighting,
     Names,
 }
@@ -169,10 +217,10 @@ pub fn section(setting: Setting) -> Option<Section> {
         | Setting::StandbyLedsOff
         | Setting::StandbyVolumeStops => Some(Section::Standby),
         Setting::AquabusAddress => Some(Section::Aquabus),
+        Setting::UsbOverLimit | Setting::UsbCurrent => Some(Section::UsbCurrent),
         Setting::LedBrightness | Setting::LedStripsEnabled | Setting::Led(..) => {
             Some(Section::Lighting)
         }
-        _ => None,
     }
 }
 
@@ -238,6 +286,18 @@ pub fn apply(before: &Settings, changes: &[SettingChange]) -> Result<Settings, S
             "The device already holds these values. Nothing written.",
         ));
     }
+    if group == Some(Section::UsbCurrent) {
+        if UsbLimits::read(before).is_none() {
+            return Err(tr(
+                "The meter has an unsupported USB current setting. Coldplate will leave it unchanged.",
+            ));
+        }
+        if UsbLimits::read(&after).is_none() {
+            return Err(tr(
+                "Allow more than 500 mA from USB before choosing a higher limit.",
+            ));
+        }
+    }
     for problem in after.problems() {
         match (group, problem) {
             (Some(Section::Display), Problem::NoPage) => {
@@ -301,8 +361,11 @@ mod tests {
         let page = Setting::Page(coldplate_proto::highflow::Page::new(0).unwrap());
         before.set(page, 1).unwrap();
         before.set(Setting::AquabusAddress, 58).unwrap();
+        before.set(Setting::UsbCurrent, 500).unwrap();
         let mut saved = before.clone();
         saved.set(Setting::AquabusAddress, 60).unwrap();
+        saved.set(Setting::UsbOverLimit, 1).unwrap();
+        saved.set(Setting::UsbCurrent, 2000).unwrap();
         saved.set(Setting::FlowUnit, 2).unwrap();
         saved.set(Setting::InternalOffset, 50).unwrap();
         let mut bytes = saved.as_report().to_vec();
@@ -322,6 +385,18 @@ mod tests {
         assert!(protected.keeps_other_values(&before, &names));
         assert!(!protected.keeps_other_values(&address, &names));
         assert_eq!(protected.settings(&before, Section::Aquabus).unwrap(), None);
+        let mut usb = before.clone();
+        for (setting, value) in [(Setting::UsbOverLimit, 1), (Setting::UsbCurrent, 2000)] {
+            let current = usb.clone();
+            usb.set(setting, value).unwrap();
+            let protected = target.open(&target.backup(&usb, &names).unwrap()).unwrap();
+            assert!(protected.keeps_other_values(&current, &names));
+            assert!(!protected.keeps_other_values(&usb, &names));
+            assert_eq!(
+                protected.settings(&current, Section::UsbCurrent).unwrap(),
+                None
+            );
+        }
         bytes[3] = b'Q';
         seal_report(&mut bytes);
         let mut saved_names = Names::from_report(&bytes).unwrap();
@@ -551,6 +626,7 @@ mod tests {
                     changes: vec![change("system.aquabus-address", i32::from(to))],
                     alarm_review: None,
                     aquabus_review: Some(AquabusReview { from, to }),
+                    usb_review: None,
                 };
                 if from == to {
                     assert!(edit.approved(&before, None).is_err());
@@ -601,6 +677,7 @@ mod tests {
             changes: vec![standby],
             alarm_review: Some(AlarmReview::OutputChecked),
             aquabus_review: Some(AquabusReview { from: 58, to: 61 }),
+            usb_review: None,
         };
         assert!(edit.approved(&before, Some(&readings())).is_err());
         assert!(
@@ -613,11 +690,101 @@ mod tests {
         );
     }
 
+    fn usb_meter(flag: u8, milliamps: u16) -> Settings {
+        let mut bytes = meter().as_report().to_vec();
+        bytes[0x27] = flag;
+        bytes[0x28..0x2a].copy_from_slice(&milliamps.to_be_bytes());
+        bytes[0x2a] = 58;
+        seal_report(&mut bytes);
+        Settings::from_report(&bytes).unwrap()
+    }
+
+    #[test]
+    fn usb_write_and_undo_need_both_exact_pairs_and_preserve_every_other_byte() {
+        let pairs = std::iter::once((0, 500))
+            .chain((500..=2000).step_by(100).map(|ma| (1, ma)))
+            .map(|(flag, milliamps)| {
+                let limits = UsbLimits {
+                    over_limit: flag == 1,
+                    milliamps,
+                };
+                (limits, usb_meter(flag, milliamps))
+            })
+            .collect::<Vec<_>>();
+        for &(from, ref before) in &pairs {
+            for &(to, ref expected) in &pairs {
+                let mut edit = Edit {
+                    read: 1,
+                    changes: changes(before, expected),
+                    alarm_review: None,
+                    aquabus_review: None,
+                    usb_review: Some(UsbReview { from, to }),
+                };
+                assert_eq!(UsbLimits::changed(before, expected), from != to);
+                if from == to {
+                    assert!(edit.approved(before, None).is_err());
+                    continue;
+                }
+                let after = edit.approved(before, None).unwrap();
+                assert_eq!(after.as_report(), expected.as_report());
+                edit.changes = changes(&after, before);
+                for review in [
+                    None,
+                    Some(UsbReview { from, to }),
+                    Some(UsbReview { from, to: from }),
+                    Some(UsbReview { from: to, to }),
+                ] {
+                    edit.usb_review = review;
+                    assert!(edit.approved(&after, None).is_err());
+                }
+                edit.usb_review = usb_review(&after, before);
+                assert_eq!(&edit.approved(&after, None).unwrap(), before);
+            }
+        }
+    }
+
+    #[test]
+    fn usb_refuses_invalid_pairs_mixed_edits_and_surplus_reviews() {
+        let before = usb_meter(0, 500);
+        for (flag, milliamps) in [(0, 600), (1, 400), (1, 650), (1, 2100), (2, 500), (2, 600)] {
+            let invalid = usb_meter(flag, milliamps);
+            assert!(UsbLimits::read(&invalid).is_none());
+            assert!(apply(&before, &changes(&before, &invalid)).is_err());
+            assert!(apply(&invalid, &changes(&invalid, &before)).is_err());
+            let other = apply(&invalid, &[change("display.rotate", 1)]).unwrap();
+            assert!(!UsbLimits::changed(&invalid, &other));
+        }
+        let allow = |value| change("system.usb-over-limit", value);
+        let limit = |value| change("system.usb-current", value);
+        for edits in [
+            vec![allow(0), limit(500)],
+            vec![allow(1), allow(1)],
+            vec![allow(1), limit(600), limit(700)],
+            vec![allow(1), change("system.aquabus-address", 59)],
+            vec![change("display.rotate", 1), limit(500)],
+        ] {
+            assert!(apply(&before, &edits).is_err());
+        }
+        let after = usb_meter(1, 600);
+        assert!(apply(&after, &[allow(0)]).is_err());
+        let mut edit = Edit {
+            read: 1,
+            changes: vec![limit(600), allow(1)],
+            alarm_review: None,
+            aquabus_review: None,
+            usb_review: usb_review(&before, &after),
+        };
+        assert_eq!(edit.approved(&before, None).unwrap(), after);
+        edit.changes = vec![change("display.rotate", 1)];
+        assert!(edit.approved(&before, None).is_err());
+    }
+
     fn alarm_edit(changes: Vec<SettingChange>) -> Edit {
         Edit {
             read: 1,
             alarm_review: Some(AlarmReview::OutputChecked),
             aquabus_review: None,
+            usb_review: None,
             changes,
         }
     }

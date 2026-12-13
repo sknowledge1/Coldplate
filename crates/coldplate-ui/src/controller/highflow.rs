@@ -8,16 +8,21 @@ mod volume;
 
 use std::collections::HashMap;
 
-use coldplate_ipc::highflow::{self, AlarmReview, AquabusReview, Change, Edit, Section, Snapshot};
+use coldplate_ipc::highflow::{
+    self, AlarmReview, AquabusReview, Change, Edit, Section, Snapshot, UsbLimits, UsbReview,
+};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{Request, hex};
-use coldplate_proto::highflow::{CalibrationPoint, Kind, NameSlot, Names, Setting, Settings};
+use coldplate_proto::highflow::{
+    CalibrationPoint, Kind, NameSlot, Names, Setting, Settings, USB_SPEC_LIMIT,
+};
 use slint::{ComponentHandle, Model, ModelRc};
 
 use super::props::{choice_row, refusing, value_row};
 use super::{Awaiting, Controller};
 use crate::{
-    App, DeviceView, FlowAddress, FlowConfirmation, FlowPoint, FlowSetup, OtherDevice, PropRow,
+    App, DeviceView, FlowAddress, FlowConfirmation, FlowPoint, FlowSetup, FlowUsb, OtherDevice,
+    PropRow,
 };
 
 struct Draft {
@@ -35,17 +40,45 @@ impl Draft {
         self.names.as_ref().ok().map(|editor| &editor.before)
     }
 
+    fn usb(&self, session: i32) -> FlowUsb {
+        FlowUsb {
+            session,
+            from_permission: self.before.get(Setting::UsbOverLimit),
+            from_limit: self.before.get(Setting::UsbCurrent),
+            to_permission: self.after.get(Setting::UsbOverLimit),
+            to_limit: self.after.get(Setting::UsbCurrent),
+        }
+    }
+
+    fn edit_usb(&self, key: &str, raw: &str) -> Option<Settings> {
+        UsbLimits::read(&self.before)?;
+        let setting = key.parse().ok()?;
+        if highflow::section(setting) != Some(Section::UsbCurrent) {
+            return None;
+        }
+        let value = raw.parse().ok()?;
+        let mut after = self.after.clone();
+        after.set(setting, value).ok()?;
+        if setting == Setting::UsbOverLimit && value == 0 {
+            after.set(Setting::UsbCurrent, USB_SPEC_LIMIT).ok()?;
+        }
+        UsbLimits::read(&after)?;
+        Some(after)
+    }
+
     fn edit(
         &self,
         read: u32,
         alarm_review: Option<AlarmReview>,
         aquabus_review: Option<AquabusReview>,
+        usb_review: Option<UsbReview>,
     ) -> Edit {
         Edit {
             read,
             changes: highflow::changes(&self.before, &self.after),
             alarm_review,
             aquabus_review,
+            usb_review,
         }
     }
 }
@@ -82,6 +115,7 @@ fn section(view: DeviceView) -> Option<Section> {
     match view {
         DeviceView::Details => Some(Section::Backup),
         DeviceView::Sensors => Some(Section::Calibration),
+        DeviceView::UsbCurrent => Some(Section::UsbCurrent),
         DeviceView::Aquabus => Some(Section::Aquabus),
         DeviceView::Standby => Some(Section::Standby),
         DeviceView::Display => Some(Section::Display),
@@ -370,7 +404,25 @@ impl Controller {
             device.push(' ');
             device.push_str(&note);
         }
-        let changes = if area == Section::Lighting {
+        let usb = highflow::usb_review(&draft.before, &draft.after);
+        let changes = if let Some(UsbReview { from, to }) = usb {
+            let permission = |limits: UsbLimits| {
+                if limits.over_limit {
+                    tr("On")
+                } else {
+                    tr("Off")
+                }
+            };
+            trf(
+                "Allow more than 500 mA  {0} → {1}\nLED current limit  {2} mA → {3} mA",
+                &[
+                    &permission(from),
+                    &permission(to),
+                    &from.milliamps,
+                    &to.milliamps,
+                ],
+            )
+        } else if area == Section::Lighting {
             lighting::summary(&draft.before, &draft.after)
         } else {
             draft
@@ -396,7 +448,7 @@ impl Controller {
             String::new()
         } else {
             draft
-                .edit(self.highflow.query, review, address)
+                .edit(self.highflow.query, review, address, usb)
                 .approved(&draft.before, draft.alarms.as_ref())
                 .err()
                 .unwrap_or_default()
@@ -406,6 +458,7 @@ impl Controller {
             changes: changes.into(),
             problem: error.into(),
             confirmation: match review {
+                None if usb.is_some() => FlowConfirmation::UsbChecked,
                 None if address.is_some() => FlowConfirmation::AquabusChecked,
                 None => FlowConfirmation::None,
                 Some(AlarmReview::OutputChecked) => FlowConfirmation::OutputChecked,
@@ -426,6 +479,10 @@ impl Controller {
                 self.highflow.backup.as_ref(),
                 window.global::<App>().get_can_edit_flow_standby(),
             ),
+            Section::UsbCurrent => {
+                setup.usb = draft.usb(setup.session);
+                setup.usb_known = UsbLimits::read(&draft.before).is_some();
+            }
             Section::Aquabus => {
                 let setting = Setting::AquabusAddress;
                 setup.address = FlowAddress {
@@ -513,6 +570,15 @@ impl Controller {
                 }
                 raw.parse().ok().and_then(|value| display::edit(key, value))
             }
+            Section::UsbCurrent => {
+                if app.get_can_edit_flow_usb()
+                    && let Some(after) = draft.edit_usb(key, raw)
+                {
+                    draft.after = after;
+                    self.show_flow(false);
+                }
+                return;
+            }
             Section::Aquabus
                 if !app.get_can_edit_flow_aquabus()
                     || !Setting::AquabusAddress
@@ -545,6 +611,7 @@ impl Controller {
             let app = window.global::<App>();
             if (area == Section::Standby && !app.get_can_edit_flow_standby())
                 || (area == Section::Aquabus && !app.get_can_edit_flow_aquabus())
+                || (area == Section::UsbCurrent && !app.get_can_edit_flow_usb())
             {
                 return;
             }
@@ -569,7 +636,12 @@ impl Controller {
         self.show_flow(false);
     }
 
-    pub(super) fn apply_flow(&mut self, confirmation: FlowConfirmation, address: FlowAddress) {
+    pub(super) fn apply_flow(
+        &mut self,
+        confirmation: FlowConfirmation,
+        address: FlowAddress,
+        usb: FlowUsb,
+    ) {
         let (Some(window), Some(serial), Some(draft), Some(area)) = (
             self.window.upgrade(),
             &self.highflow.serial,
@@ -587,6 +659,7 @@ impl Controller {
             || (area == Section::Display && !app.get_can_edit_flow_display())
             || (area == Section::Standby && !app.get_can_edit_flow_standby())
             || (area == Section::Aquabus && !app.get_can_edit_flow_aquabus())
+            || (area == Section::UsbCurrent && !app.get_can_edit_flow_usb())
             || (area == Section::Lighting && !app.get_can_edit_flow_rgbpx())
             || (area == Section::Names && !app.get_can_name_flow())
             || (area == Section::Alarms && !app.get_can_edit_flow_alarms())
@@ -609,11 +682,21 @@ impl Controller {
             };
             (Change::Names(edit), Expected::Names(after))
         } else {
-            let (review, aquabus) = match confirmation {
-                FlowConfirmation::None => (None, None),
-                FlowConfirmation::OutputChecked => (Some(AlarmReview::OutputChecked), None),
+            let (review, aquabus, current) = match confirmation {
+                FlowConfirmation::UsbChecked => {
+                    if area != Section::UsbCurrent || usb != draft.usb(self.highflow.query as i32) {
+                        return;
+                    }
+                    (
+                        None,
+                        None,
+                        highflow::usb_review(&draft.before, &draft.after),
+                    )
+                }
+                FlowConfirmation::None => (None, None, None),
+                FlowConfirmation::OutputChecked => (Some(AlarmReview::OutputChecked), None, None),
                 FlowConfirmation::SignalDisconnected => {
-                    (Some(AlarmReview::SignalDisconnected), None)
+                    (Some(AlarmReview::SignalDisconnected), None, None)
                 }
                 FlowConfirmation::AquabusChecked => {
                     let (Ok(from), Ok(to)) = (u8::try_from(address.from), u8::try_from(address.to))
@@ -623,10 +706,10 @@ impl Controller {
                     if area != Section::Aquabus || address.session != self.highflow.query as i32 {
                         return;
                     }
-                    (None, Some(AquabusReview { from, to }))
+                    (None, Some(AquabusReview { from, to }), None)
                 }
             };
-            let edit = draft.edit(self.highflow.query, review, aquabus);
+            let edit = draft.edit(self.highflow.query, review, aquabus, current);
             if edit.approved(&draft.before, draft.alarms.as_ref()).as_ref() != Ok(&draft.after) {
                 return;
             }
