@@ -406,3 +406,82 @@ fn nothing_is_sent_while_no_software_sensor_has_a_source() {
         .unwrap();
     assert!(f.port.sent.is_empty());
 }
+
+#[test]
+fn a_software_sensor_fed_from_a_virtual_sensor_gets_no_value_while_virtual_sensors_are_off() {
+    let mut f = fixture();
+    let sensor = VirtualSensor {
+        id: "water".into(),
+        name: "Water".into(),
+        active: true,
+        unit: Unit::Celsius,
+        keep: false,
+        graph: graph_of(vec![reading(2, "host/hwmon/cpu/temp1")]),
+    };
+    handle(
+        &mut f,
+        Request::SetVirtualSensors {
+            sensors: vec![sensor],
+        },
+    );
+    feed(&mut f, 1, "virtual/water");
+    let send = |f: &mut Fixture, time: u64| {
+        f.session
+            .sample(
+                time,
+                Some(&status_report()),
+                vec![Some(4550), None, None, None],
+                Some(&mut f.port),
+            )
+            .unwrap();
+        f.port.sent.last().unwrap()[0]
+    };
+    let celsius = Some(SoftwareSensorValue::Temperature(Temperature(4550)));
+    assert_eq!(send(&mut f, 1), celsius);
+    f.session.config.service.modules.virtual_sensors = false;
+    assert_eq!(send(&mut f, 2), None);
+    f.session.config.service.modules.virtual_sensors = true;
+    assert_eq!(send(&mut f, 3), celsius);
+}
+
+#[test]
+fn a_software_sensor_fed_from_an_input_gets_no_value_while_inputs_are_off() {
+    let mut f = fixture();
+    let level = InputValue {
+        id: "level".into(),
+        name: "Level".into(),
+        active: true,
+        unit: Unit::Percent,
+        decimals: 0,
+        minimum: 0.0,
+        maximum: 100.0,
+        startup: 40.0,
+        restore: true,
+        controls: vec![InputControl::slider()],
+        icon: String::new(),
+    };
+    handle(
+        &mut f,
+        Request::SetInputs {
+            inputs: vec![level],
+        },
+    );
+    feed(&mut f, 1, "input/level");
+    let send = |f: &mut Fixture, time: u64| {
+        f.session
+            .sample(
+                time,
+                Some(&status_report()),
+                vec![None; 4],
+                Some(&mut f.port),
+            )
+            .unwrap();
+        f.port.sent.last().unwrap()[0]
+    };
+    let percent = Some(SoftwareSensorValue::Percent(4000));
+    assert_eq!(send(&mut f, 1), percent);
+    f.session.config.service.modules.inputs = false;
+    assert_eq!(send(&mut f, 2), None);
+    f.session.config.service.modules.inputs = true;
+    assert_eq!(send(&mut f, 3), percent);
+}

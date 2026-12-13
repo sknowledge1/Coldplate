@@ -343,3 +343,40 @@ fn at_a_start_the_rules_wait_for_a_value_not_yet_read_before_they_load_a_profile
     assert_eq!(f.port.log, ["write settings"]);
     assert_eq!(f.port.settings.get(Setting::ActiveProfile), 4);
 }
+
+#[test]
+fn the_start_profile_waits_while_global_profiles_are_off() {
+    let mut f = fixture();
+    f.session.config.play.profiles.profiles[0].actions = vec![device_profile(3)];
+    f.session.config.service.modules.profiles = false;
+    sample_report(&mut f, 1, &status_report());
+    assert!(f.port.log.is_empty());
+    f.session.config.service.modules.profiles = true;
+    sample_report(&mut f, 2, &status_report());
+    assert_eq!(f.port.log, ["write settings"]);
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
+}
+
+#[test]
+fn a_waiting_device_profile_is_loaded_only_with_a_status_report() {
+    let mut f = fixture();
+    f.session.config.play.profiles.profiles[1].actions = vec![device_profile(3)];
+    sample_report(&mut f, 1, &status_report());
+    sample_report(&mut f, 2, &status_report());
+    let outcome = f.session.handle(
+        Request::SwitchGlobalProfile {
+            profile: 2,
+            again: false,
+        },
+        None,
+        f.start,
+    );
+    assert_eq!(outcome.reply, [Event::Done]);
+    f.session
+        .sample(3, None, vec![None; 4], Some(&mut f.port))
+        .unwrap();
+    assert!(f.port.log.is_empty());
+    sample_report(&mut f, 4, &status_report());
+    assert_eq!(f.port.log, ["write settings"]);
+    assert_eq!(f.port.settings.get(Setting::ActiveProfile), 3);
+}

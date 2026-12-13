@@ -271,3 +271,79 @@ fn a_remote_profile_cannot_change_a_pump_or_an_alarm_or_keep_the_start_profile()
     assert_eq!(f.session.state.stored.profile, start);
     assert_eq!(fan8_power(&f.port), 2500);
 }
+
+#[test]
+fn an_unsafe_link_keeps_an_input_it_sets_from_every_software_sensor_and_override() {
+    let mut f = fixture();
+    f.session.set_mark(Some("demo".into()));
+    let level = InputValue {
+        id: "level".into(),
+        name: "Level".into(),
+        active: true,
+        unit: Unit::Percent,
+        decimals: 0,
+        minimum: 0.0,
+        maximum: 100.0,
+        startup: 40.0,
+        restore: true,
+        controls: vec![InputControl::slider()],
+        icon: String::new(),
+    };
+    handle(
+        &mut f,
+        Request::SetInputs {
+            inputs: vec![level],
+        },
+    );
+    let mut settings = coldplate_ipc::HomeAssistantSwitches {
+        on: true,
+        ..Default::default()
+    };
+    settings.access.control = true;
+    settings.access.inputs.insert("level".into());
+    assert_eq!(
+        handle(&mut f, Request::SetHomeAssistant { settings }).reply,
+        vec![Event::Done]
+    );
+    assert_eq!(feed(&mut f, 1, "input/level").reply, vec![Event::Done]);
+    assert_eq!(feed(&mut f, 2, "input/level").reply, vec![Event::Done]);
+    let strip = FanOverride {
+        linked: true,
+        scale_source: "host/input/level".into(),
+        ..FanOverride::default()
+    };
+    assert_eq!(
+        handle(
+            &mut f,
+            Request::SetStripOverride {
+                strip: 1,
+                settings: strip
+            }
+        )
+        .reply,
+        vec![Event::Done]
+    );
+    let take = |f: &mut Fixture, time| {
+        f.session
+            .sample(time, Some(&status_report()), vec![], Some(&mut f.port))
+            .unwrap();
+        let strip = f.port.overrides.last().map(|sent| sent[8].output_scale);
+        (f.port.sent.last().unwrap()[1], strip)
+    };
+    let percent = Some(SoftwareSensorValue::Percent(4000));
+    assert_eq!(take(&mut f, 1), (percent, Some(400)));
+    assert!(f.session.assistant.problem.is_none());
+
+    let fan = Fan::from_number(8).unwrap();
+    let mut report = f.port.settings.clone();
+    report.set_mode(fan, FanMode::Curve).unwrap();
+    report
+        .set(Setting::Source(fan), SOFTWARE_SOURCE_FIRST)
+        .unwrap();
+    report.set(Setting::MaximumPower(fan), 10000).unwrap();
+    report.set(Setting::FallbackPower(fan), 0).unwrap();
+    f.port.settings = report.clone();
+    f.session.device.as_mut().unwrap().settings = report;
+    assert_eq!(take(&mut f, 2), (None, Some(1000)));
+    assert!(f.session.assistant.problem.is_some());
+}

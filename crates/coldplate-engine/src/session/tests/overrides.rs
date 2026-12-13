@@ -319,3 +319,40 @@ fn a_linked_override_is_held_to_the_typed_ranges() {
         );
     }
 }
+
+#[test]
+fn an_override_linked_to_an_input_follows_it_while_inputs_are_off() {
+    let mut f = fixture();
+    handle(
+        &mut f,
+        Request::SetInputs {
+            inputs: vec![input("level")],
+        },
+    );
+    handle(
+        &mut f,
+        Request::SetInput {
+            id: "level".into(),
+            value: 12.0,
+        },
+    );
+    let settings = FanOverride {
+        linked: true,
+        input_source: "host/input/level".into(),
+        ..FanOverride::default()
+    };
+    handle(&mut f, Request::SetOverride { fan: 8, settings });
+    f.session.config.service.modules.inputs = false;
+    let neutral = [Override::NONE; OVERRIDE_CHANNELS];
+    f.session
+        .sample(
+            1,
+            Some(&status_holding(&neutral)),
+            vec![Some(6550); 4],
+            Some(&mut f.port),
+        )
+        .unwrap();
+    let mut wanted = neutral;
+    wanted[7].input_offset = 1200;
+    assert_eq!(f.port.overrides, [wanted]);
+}
