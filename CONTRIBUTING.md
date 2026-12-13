@@ -161,7 +161,7 @@ KDE wins.
 | Typeface | Noto Sans only, Plasma's own, at the desktop's font size. Sizes in the `.slint` files are for 12 px text; the window is scaled to the desktop's text size and the zoom. |
 | Colours | The theme's tokens in `ui/theme.slint`, never a colour of your own. With "Follow the system", they come from the Plasma colour scheme. |
 | Keys | KDE's standard shortcuts. New ones go into `src/shortcuts.rs`, where Settings can change them. |
-| Every control | Reached with Tab, used with the keyboard. Screen readers are not supported ([docs/screen-readers.md](docs/screen-readers.md)). |
+| Every control | Reached with Tab, used with the keyboard. See [screen reader limitations](docs/user-guide.md#accessibility). |
 
 Against KDE's guidelines on purpose:
 
