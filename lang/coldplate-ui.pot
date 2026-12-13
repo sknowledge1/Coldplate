@@ -2436,7 +2436,7 @@ msgid "Coldplate cannot make or undo this change to the farbwerk 360. Read the s
 msgstr ""
 
 #. coldplatectl restore. input-01.bin is the status file saved by the dump command
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/reports.rs
 msgid "Coldplate cannot match input-01.bin beside this file to the connected device. Check the report length and serial number."
 msgstr ""
 
@@ -2570,7 +2570,7 @@ msgid "Coldplate does not reset devices to factory defaults."
 msgstr ""
 
 #. coldplatectl dump, after the line naming a saved report file; {0} is the reason, which starts with a small letter
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/octo.rs
 msgid "Coldplate does not understand these bytes: {0}. They are saved as the device sent them."
 msgstr ""
 
@@ -2753,7 +2753,7 @@ msgid "Coldplate rounds to the nearest 0.01 °C. Check the stored value in the r
 msgstr ""
 
 #. printed by coldplatectl status; {0} says why Coldplate sends the device nothing
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/octo.rs
 msgid "Coldplate sends nothing to this OCTO: {0}."
 msgstr ""
 
@@ -2771,7 +2771,7 @@ msgid "Coldplate starts its service, and its window if you chose so, when you lo
 msgstr ""
 
 #. coldplatectl dump, after the line naming a saved report file
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/octo.rs
 msgid "Coldplate understands these bytes."
 msgstr ""
 
@@ -4650,7 +4650,7 @@ msgid "Fan power"
 msgstr ""
 
 #. coldplatectl, before it writes to a device; {0} is a list of programs such as "fan2go (pid 812)"
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/programs.rs
 msgid "Fan programs running: {0}."
 msgstr ""
 
@@ -5157,7 +5157,7 @@ msgid "For the test time, the block gives the test value instead of its real val
 msgstr ""
 
 #. coldplatectl restore without --apply, after the line that the file may not be the device's own dump. --apply and --unknown-bytes stay as they are
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/reports.rs
 msgid "For these bytes, --apply needs --unknown-bytes too."
 msgstr ""
 
@@ -5214,7 +5214,7 @@ msgid "From"
 msgstr ""
 
 #. coldplatectl run from the Flatpak, before it writes to a device
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/programs.rs
 msgid "From inside the Flatpak, fan programs outside it cannot be seen."
 msgstr ""
 
@@ -5434,7 +5434,7 @@ msgid "Grid size"
 msgstr ""
 
 #. reason coldplatectl gives when it cannot keep a copy; HOME stays as it is
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/before_write.rs
 msgid "HOME is not set"
 msgstr ""
 
@@ -7962,7 +7962,7 @@ msgid "On all the time, off while an alarm is raised"
 msgstr ""
 
 #. coldplatectl, before it writes to an aquaero; pwm is the name of the kernel driver's files
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/programs.rs
 msgid "On an aquaero, the driver's source shows that a write to its pwm files changes a controller preset, which may drive several outputs."
 msgstr ""
 
@@ -9543,7 +9543,7 @@ msgid "Refresh every (s)"
 msgstr ""
 
 #. coldplatectl restore --apply of an OCTO, QUADRO, high flow NEXT or farbwerk 360; follows the line that the file may not be the device's own dump. --unknown-bytes stays as it is
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/reports.rs
 msgid "Refused: nothing written. To write these bytes, add --unknown-bytes."
 msgstr ""
 
@@ -12264,7 +12264,7 @@ msgstr ""
 #: crates/coldplate-ipc/src/highflow/names.rs
 #: crates/coldplate-ipc/src/quadro.rs
 #: crates/coldplatectl/src/highflow.rs
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/octo.rs
 #: crates/coldplatectl/src/quadro.rs
 msgid "The device already holds these names. Nothing written."
 msgstr ""
@@ -12714,7 +12714,7 @@ msgid "The names are not valid hex text."
 msgstr ""
 
 #. coldplatectl, before it writes names to a device; {0} is a file
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/before_write.rs
 msgid "The names as they were are kept in {0}."
 msgstr ""
 
@@ -13073,7 +13073,7 @@ msgid "The settings are not valid hex text."
 msgstr ""
 
 #. coldplatectl, before it writes settings to a device; {0} is a file
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/before_write.rs
 msgid "The settings as they were are kept in {0}."
 msgstr ""
 
@@ -13910,7 +13910,7 @@ msgid "Threshold {0}"
 msgstr ""
 
 #. coldplatectl, after the line naming the fan programs running
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/programs.rs
 msgid "Through the kernel driver they can set this device too. Let one program own it."
 msgstr ""
 
@@ -15076,7 +15076,7 @@ msgid "Warning: an aquaero is connected too. A QUADRO connected to an aquaero by
 msgstr ""
 
 #. coldplatectl set, restore and override of the OCTO, before writing; aquabus is the name of a connection between devices
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/before_write.rs
 msgid "Warning: an aquaero is connected too. If the OCTO is connected to it by aquabus, the aquaero controls the OCTO's outputs, and what is written here has no effect on them."
 msgstr ""
 
@@ -15096,7 +15096,7 @@ msgid "Warning: the LEAKSHIELD does not show the values sent.\n"
 msgstr ""
 
 #. coldplatectl, before a write that changes the address; aquabus is the name of a connection between devices; {0} and {1} are addresses
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/before_write.rs
 msgid "Warning: the aquabus address changes from {0} to {1}."
 msgstr ""
 
@@ -15329,7 +15329,7 @@ msgid "Writing to a high flow NEXT has not yet been tested on real hardware. Col
 msgstr ""
 
 #. printed by coldplatectl after the service wrote changed settings or names to the device
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/through.rs
 msgid "Written and read back by the Coldplate service, which also saves it."
 msgstr ""
 
@@ -15492,7 +15492,7 @@ msgid "cannot be written: {0}"
 msgstr ""
 
 #. error printed by coldplatectl before a write; {0} is the reason. --no-keep stays as it is
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/before_write.rs
 msgid "cannot keep a copy of what the device holds now: {0}. Nothing written. To write without a copy, add --no-keep"
 msgstr ""
 
@@ -16733,7 +16733,7 @@ msgid "{0} (not there now)"
 msgstr ""
 
 #. coldplatectl, before it writes to a device; {0} is a program's name, {1} its process number
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/programs.rs
 msgid "{0} (pid {1}) holds this device."
 msgstr ""
 
@@ -16774,7 +16774,7 @@ msgstr ""
 
 #. error printed by coldplatectl; {0} is a name slot such as flow or led1, {1} the name asked for in quotes, {2} the reason
 #: crates/coldplatectl/src/highflow.rs
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/octo.rs
 msgid "{0} cannot be named {1}: {2}"
 msgstr ""
 
@@ -16916,7 +16916,7 @@ msgstr ""
 
 #. error printed by coldplatectl; {0} is what was typed, in quotes. SLOT=TEXT stays as it is
 #: crates/coldplatectl/src/highflow.rs
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/octo.rs
 #: crates/coldplatectl/src/quadro.rs
 msgid "{0} is not of the form SLOT=TEXT"
 msgstr ""
@@ -17206,7 +17206,7 @@ msgid "{0}: speed"
 msgstr ""
 
 #. coldplatectl get (OCTO) and coldplatectl quadro get, after an output's start-boost line; {0} is an output such as fan3, {1} bits in hex such as 0x04
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/octo.rs
 msgid "{0}: the setup byte also holds bits {1}, which Coldplate does not know. It knows 0x01 (hold-minimum-power) and 0x02 (start-boost)."
 msgstr ""
 
@@ -17255,7 +17255,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. coldplatectl restore and diff, before one line per byte such as "0x1a3: 40 -> 00"; {n} is a count of bytes
-#: crates/coldplatectl/src/main.rs
+#: crates/coldplatectl/src/reports.rs
 msgid "{n} byte outside the known settings differs:"
 msgid_plural "{n} bytes outside the known settings differ:"
 msgstr[0] ""
