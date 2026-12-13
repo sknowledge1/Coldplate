@@ -11,11 +11,13 @@ use coldplate_ipc::{
 use coldplate_proto::checksum::seal_report;
 use coldplate_proto::octo::{
     Effect, FanMode, LedField, NAMES_REPORT_ID, NAMES_REPORT_LEN, SETTINGS_REPORT_ID,
-    SETTINGS_REPORT_LEN, STATUS_REPORT_ID, STATUS_REPORT_LEN, TemperatureSensor,
+    SETTINGS_REPORT_LEN, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET, STATUS_REPORT_ID,
+    STATUS_REPORT_LEN, TemperatureSensor,
 };
 
 use super::alarms::FORGET_WITHIN;
 use super::profiles::PUT_BACK_SPAN;
+use super::sampling::{MAINTENANCE_HOLD, software_sensor_value};
 use super::*;
 use crate::play::Clock;
 use crate::{curve, fans};

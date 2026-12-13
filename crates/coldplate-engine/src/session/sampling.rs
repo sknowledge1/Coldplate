@@ -1,0 +1,590 @@
+use std::collections::HashSet;
+use std::time::Instant;
+
+use coldplate_ipc::i18n::trf;
+use coldplate_ipc::values::{self, Source};
+use coldplate_ipc::{Event, Sample, SensorScaling, Unit, hex};
+use coldplate_proto::octo::{
+    Fan, SOFTWARE_SENSOR_LIMIT, STATUS_FIRMWARE_OFFSET as FIRMWARE_OFFSET, STATUS_REPORT_ID,
+    STATUS_REPORT_LEN, Setting, Settings, SoftwareSensor, SoftwareSensorValue, Status, Temperature,
+};
+use coldplate_proto::versions::{self, Look, OCTO_OVERRIDE_FROM};
+
+use super::scheduling::Chosen;
+use super::{
+    DeviceError, Port, SHUTDOWN_GUARD, SLEEP_GAP, SOFTWARE_SOURCE_FIRST, Session, exports, lend,
+};
+use crate::play::Runtime;
+
+const HISTORY_LEN: usize = 900;
+const PRUNE_INTERVAL: u64 = 180;
+pub(super) const MAINTENANCE_HOLD: u64 = 60;
+const VIRTUAL_LIMIT: f64 = 9.0e15;
+
+pub(super) fn software_sensor_value(
+    hundredths: i64,
+    unit: Unit,
+    scaling: SensorScaling,
+) -> Option<SoftwareSensorValue> {
+    let value = values::to_held_unit(
+        hundredths as f64 / 100.0 * scaling.scale + scaling.offset,
+        unit,
+    );
+    if value.is_nan() {
+        return None;
+    }
+    let shifted = value * 10f64.powi(i32::from(values::places_sent(unit)));
+    let cut = (shifted + shifted.signum() * 1e-6).trunc();
+    let limit = f64::from(SOFTWARE_SENSOR_LIMIT);
+    let raw = cut.clamp(-limit, limit) as i16;
+    Some(match values::held_unit(unit) {
+        Unit::Celsius => SoftwareSensorValue::Temperature(Temperature(raw)),
+        Unit::Percent => SoftwareSensorValue::Percent(raw),
+        Unit::Rpm => SoftwareSensorValue::Rpm(raw),
+        Unit::LitrePerHour => SoftwareSensorValue::Flow(raw),
+        Unit::Watt => SoftwareSensorValue::Watts(raw),
+        _ => SoftwareSensorValue::Number(raw),
+    })
+}
+
+fn followed_software_sensors(settings: &Settings) -> [bool; SoftwareSensor::COUNT] {
+    let mut followed = [false; SoftwareSensor::COUNT];
+    for fan in Fan::all() {
+        let source = settings.get(Setting::Source(fan));
+        if let Some(sensor) = source
+            .checked_sub(SOFTWARE_SOURCE_FIRST)
+            .and_then(|index| usize::try_from(index).ok())
+            .and_then(|index| followed.get_mut(index))
+        {
+            *sensor = true;
+        }
+    }
+    followed
+}
+
+impl Session {
+    fn alarm_level(status: &Status) -> i32 {
+        if status.alarms_now.any() {
+            2
+        } else {
+            i32::from(status.alarms_seen.any())
+        }
+    }
+
+    pub(crate) fn keep_latest_status(
+        &mut self,
+        latest: &mut Option<Vec<u8>>,
+        report: Vec<u8>,
+    ) -> Result<(), DeviceError> {
+        if let Some(older) = latest.replace(report) {
+            self.hear_status(&older)?;
+        }
+        Ok(())
+    }
+
+    fn hear_status(&mut self, raw: &[u8]) -> Result<bool, DeviceError> {
+        let look = versions::look(raw, STATUS_REPORT_ID, FIRMWARE_OFFSET, STATUS_REPORT_LEN);
+        match self.listening.hear(look) {
+            Some(Err(not)) => Err(DeviceError::NotRunning(not)),
+            None => Ok(look == Look::NotAStatus),
+            Some(Ok(_)) => Ok(true),
+        }
+    }
+
+    pub fn sample(
+        &mut self,
+        time: u64,
+        report: Option<&[u8]>,
+        measured: Vec<Option<i64>>,
+        port: Option<&mut dyn Port>,
+    ) -> Result<Vec<Event>, DeviceError> {
+        self.quadro_packets.clear();
+        let mut port = port;
+        let now = Instant::now();
+        if let Some(raw) = report
+            && !self.hear_status(raw)?
+        {
+            return Ok(Vec::new());
+        }
+        if self.started.is_none() {
+            self.started = Some(time);
+            self.running_from = Some(time);
+            self.awake_from = Some(time);
+            let hold = self.config.service.wake_hold;
+            self.alerts_from = Some(time + u64::from(hold));
+            if hold > 0 {
+                // i18n: a line of the event log; {0} is a number of seconds
+                self.events.note(&trf(
+                    "Output actions that alert wait {0} s after the service started.",
+                    &[&hold],
+                ));
+            }
+        }
+        let status = report.and_then(|report| Status::parse(report).ok());
+        self.note_failures();
+
+        let mut host = measured;
+        host.resize(self.hardware.len(), None);
+        let alarm = status
+            .as_ref()
+            .map(|status| i64::from(Self::alarm_level(status)) * 100);
+        host.push(alarm.filter(|_| self.device.is_some()));
+        let profile = self
+            .device
+            .as_ref()
+            .map(|device| i64::from(device.settings.get(Setting::ActiveProfile)) * 100);
+        host.push(profile);
+        host.push(Some(if self.active_profile == 0 {
+            -100
+        } else {
+            i64::from(self.active_profile) * 100
+        }));
+
+        let last = self.history.back().map(|last| last.time);
+        let slept = last.is_some_and(|last| time > last + SLEEP_GAP);
+        if self.asleep && slept {
+            self.asleep = false;
+            self.woke = true;
+        }
+        if let Some(last) = last
+            && (slept || time <= last)
+        {
+            self.clear_readings();
+            let follow = |at: u64| (at + time).saturating_sub(last + 1);
+            self.alerts_from = self.alerts_from.map(follow);
+            self.hold_until = self.hold_until.map(follow);
+            if time <= last {
+                self.running_from = self.running_from.map(follow);
+                self.awake_from = self.awake_from.map(follow);
+            }
+        }
+        if std::mem::take(&mut self.hold_from_next) {
+            self.hold_until = Some(time + MAINTENANCE_HOLD);
+        }
+        if std::mem::take(&mut self.woke) {
+            self.alerts_from = Some(time + u64::from(self.config.service.wake_hold));
+            self.awake_from = Some(time);
+        }
+        let seconds_since = |from: Option<u64>| {
+            from.map(|from| {
+                i64::try_from(time.saturating_sub(from)).unwrap_or(i64::MAX / 100) * 100
+            })
+        };
+        host.push(seconds_since(self.running_from));
+        host.push(seconds_since(self.awake_from));
+        host.push(Some(if self.device.is_some() { 100 } else { 0 }));
+        let running = self.running();
+
+        let reached = self.remote_sample(&mut host, now);
+        let unsafe_link = self.assistant.problem.is_some();
+        let first_input = host.len();
+        let inputs: Vec<Option<i64>> = self
+            .config
+            .play
+            .inputs
+            .iter()
+            .zip(&self.input_values)
+            .map(|(input, value)| input.active.then_some((value * 100.0).round() as i64))
+            .collect();
+        if running.inputs {
+            host.extend(&inputs);
+        } else {
+            host.extend(inputs.iter().map(|_| None));
+        }
+
+        let first_virtual = host.len();
+        self.virtual_last
+            .resize(self.config.play.sensors.len(), None);
+        host.extend(self.virtual_last.iter().copied());
+        for (index, sensor) in self.config.play.sensors.iter().enumerate() {
+            if reached.blocks(&format!("host/{}", sensor.host_id())) {
+                host[first_virtual + index] = None;
+            }
+        }
+        let processes: HashSet<String> =
+            if (running.virtual_sensors || running.outputs || running.profiles)
+                && Runtime::needs_processes(&self.config.play)
+            {
+                self.doer.processes()
+            } else {
+                HashSet::new()
+            };
+        let mut stored_changed = false;
+        for (index, sensor) in self.config.play.sensors.iter().enumerate() {
+            let slot = first_virtual + index;
+            if !running.virtual_sensors {
+                continue;
+            }
+            if !sensor.active {
+                host[slot] = None;
+                continue;
+            }
+            let value = {
+                let read = |id: &str| {
+                    Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                        .and_then(|source| source.read(status.as_ref(), &host))
+                };
+                if reached.missing(sensor, &read) {
+                    host[slot] = None;
+                    continue;
+                }
+                self.runtime.sensor(
+                    index,
+                    sensor,
+                    &read,
+                    &processes,
+                    &mut self.state.stored.blocks,
+                    &mut stored_changed,
+                )
+            };
+            let hundredths = value
+                .map(|value| (value * 100.0).round())
+                .filter(|hundredths| hundredths.abs() < VIRTUAL_LIMIT)
+                .map(|hundredths| hundredths as i64);
+            if let (Some(hundredths), true) = (hundredths, sensor.keep) {
+                let kept = hundredths as f64 / 100.0;
+                if self.state.stored.kept.get(&sensor.id) != Some(&kept) {
+                    self.state.stored.kept.insert(sensor.id.clone(), kept);
+                    stored_changed = true;
+                }
+            }
+            host[slot] = hundredths;
+        }
+        self.virtual_last = host[first_virtual..].to_vec();
+        let device_host = if running.virtual_sensors {
+            std::borrow::Cow::Borrowed(&host)
+        } else {
+            let mut frozen = host.clone();
+            frozen[first_virtual..].fill(None);
+            std::borrow::Cow::Owned(frozen)
+        };
+
+        self.prepare_quadro_feeds(&device_host);
+        let mut watched = Vec::new();
+        if let (Some(port), Some(status)) = (port.as_deref_mut(), status.as_ref()) {
+            watched = self.watch_device(status, port, now)?;
+            watched.extend(self.watch_forgetting(status, port, now));
+        }
+        if let (Some(status), true) = (status.as_ref(), port.is_some() && self.device.is_some()) {
+            self.watch_taken(status);
+        }
+        let mut sent = [false; SoftwareSensor::COUNT];
+        if let Some(port) = port.as_deref_mut()
+            && self.feeds_software_sensors()
+        {
+            let mut values = self.software_sensor_values(&device_host);
+            if unsafe_link {
+                for (value, id) in values.iter_mut().zip(&self.config.software_sensors) {
+                    if id
+                        .as_ref()
+                        .is_some_and(|id| reached.blocks(&format!("host/{id}")))
+                    {
+                        *value = None;
+                    }
+                }
+            }
+            if let Some(status) = status.as_ref() {
+                self.protect_sensors(&reached, status, now, &mut values);
+            }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "software sensor values, sent with each sample"
+            )]
+            port.send_software_sensors(&values)?;
+            sent = values.map(|value| value.is_some());
+        }
+        self.sent_software = sent;
+        if let (Some(port), Some(status), true) =
+            (port.as_deref_mut(), status.as_ref(), self.device.is_some())
+        {
+            let wanted = {
+                let mut seen = std::borrow::Cow::Borrowed(device_host.as_ref());
+                if !running.inputs {
+                    seen.to_mut()[first_input..first_input + inputs.len()].copy_from_slice(&inputs);
+                }
+                let read = |id: &str| {
+                    if unsafe_link && reached.blocks(id) {
+                        return None;
+                    }
+                    Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                        .and_then(|source| source.read(Some(status), &seen))
+                };
+                self.overrides_now(&read)
+            };
+            let held = status.overrides();
+            let firmware = self
+                .device
+                .as_ref()
+                .map_or(0, |device| device.info.firmware);
+            if wanted != held && firmware < OCTO_OVERRIDE_FROM {
+                if !std::mem::replace(&mut self.overrides_held_noted, true) {
+                    // i18n: a line of the event log; {0} is the firmware version the OCTO reports, {1} a version number such as 1017
+                    self.events.note(&trf(
+                        "The OCTO reports firmware {0}; Coldplate sends override packets only from firmware {1} on, so none is sent.",
+                        &[&firmware, &OCTO_OVERRIDE_FROM],
+                    ));
+                }
+            } else if wanted != held {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "overrides, sent when they differ from what the OCTO holds"
+                )]
+                port.send_overrides(&wanted)?;
+            }
+        }
+        let exports_changed = self.record(time, status.as_ref(), &host);
+
+        self.reading = (status.clone(), host.clone());
+        let mut events = watched;
+        events.extend(self.deliveries());
+        if exports_changed {
+            events.push(self.exports_event());
+        }
+        if running.profiles
+            && let Some(start) = self.start_profile.take()
+            && !self.config.play.profiles.automatic
+        {
+            match self.switch_global(start, Chosen::Start, lend(&mut port), now) {
+                Ok(changed) => events.extend(changed),
+                Err(message) => self
+                    .events
+                    // i18n: a line of the event log; the profile is a global profile, {0} says what went wrong
+                    .note(&trf("Cannot switch profile: {0}", &[&message])),
+            }
+        }
+        {
+            let read = |id: &str| {
+                Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                    .and_then(|source| source.read(status.as_ref(), &host))
+            };
+            self.runtime.note_reads(&self.config.play, &read);
+        }
+        if running.outputs {
+            let held = self.hold_until.is_some_and(|until| time < until);
+            let alerts_wait = self.asleep || self.alerts_from.is_some_and(|from| time < from);
+            let due = {
+                let read = |id: &str| {
+                    Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                        .and_then(|source| source.read(status.as_ref(), &host))
+                };
+                let mut actions = std::borrow::Cow::Borrowed(self.config.play.actions.as_slice());
+                if unsafe_link {
+                    for action in actions.to_mut() {
+                        if reached.unsafe_action(action) {
+                            action.active = false;
+                        }
+                    }
+                }
+                self.runtime.actions(
+                    &actions,
+                    time,
+                    &read,
+                    &processes,
+                    &mut self.state.stored.blocks,
+                    &mut stored_changed,
+                    held,
+                    alerts_wait,
+                )
+            };
+            for (index, id) in due.unread {
+                self.note_unread(index, &id);
+            }
+            let any_ran = !due.run.is_empty();
+            for (index, value) in due.run {
+                events.extend(self.run_action(index, value, time, lend(&mut port), now));
+            }
+            if any_ran {
+                events.push(self.actions_event());
+            }
+        }
+        if running.profiles {
+            let (wanted, met) = {
+                let read = |id: &str| {
+                    Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                        .and_then(|source| source.read(status.as_ref(), &host))
+                };
+                let mut profiles = std::borrow::Cow::Borrowed(&self.config.play.profiles);
+                if unsafe_link {
+                    for rule in &mut profiles.to_mut().rules {
+                        if rule
+                            .conditions
+                            .iter()
+                            .any(|condition| reached.unsafe_condition(condition))
+                        {
+                            rule.conditions.clear();
+                        }
+                    }
+                }
+                self.runtime.profile(
+                    &profiles,
+                    time,
+                    self.doer.clock(),
+                    &read,
+                    &processes,
+                    self.active_profile,
+                )
+            };
+            if met != self.rules_met {
+                self.rules_met.clone_from(&met);
+                events.push(Event::Rules { met });
+            }
+            if let Some(profile) = wanted.filter(|profile| *profile != self.active_profile) {
+                match self.switch_global(profile, Chosen::Rule, lend(&mut port), now) {
+                    Ok(changed) => events.extend(changed),
+                    Err(message) => self
+                        .events
+                        // i18n: a line of the event log; the profile is a global profile, {0} says what went wrong
+                        .note(&trf("Cannot switch profile: {0}", &[&message])),
+                }
+            }
+        }
+        if running.profiles
+            && status.is_some()
+            && let Some(port) = port
+        {
+            events.extend(self.pending_device_profiles(port, now));
+        }
+        if last.is_some_and(|last| time != last.saturating_add(1)) {
+            self.break_speed_runs();
+        }
+        self.sample_scales(status.as_ref(), now, &mut events);
+        if let Some(read) = self.mark_read(status.as_ref(), now) {
+            events.push(read);
+        }
+        if stored_changed {
+            self.state.touch(now);
+        }
+        if self.state.stored.shutdowns > 0
+            && !self.config.service.maintenance
+            && self
+                .started
+                .is_some_and(|started| time >= started + SHUTDOWN_GUARD)
+        {
+            self.state.stored.shutdowns = 0;
+            self.state.touch(now);
+        }
+        if let Err(error) = self.state.save_if_due(now) {
+            eprintln!("cannot keep the state: {error}");
+        }
+
+        let sample = Sample {
+            time,
+            report: report.map(hex::encode),
+            host,
+        };
+        self.history.push_back(sample.clone());
+        while self.history.len() > HISTORY_LEN {
+            self.history.pop_front();
+        }
+        events.insert(0, Event::Sample(sample));
+        if !self.config.play.sensors.is_empty() || !self.config.play.actions.is_empty() {
+            let (sensors, actions) = self.runtime.block_values();
+            events.insert(
+                1,
+                Event::Blocks {
+                    sensors,
+                    actions,
+                    waiting: if running.outputs {
+                        self.runtime.waiting()
+                    } else {
+                        Vec::new()
+                    },
+                },
+            );
+        }
+        Ok(events)
+    }
+
+    fn record(&mut self, time: u64, status: Option<&Status>, host: &[Option<i64>]) -> bool {
+        let read = |id: &String| {
+            Source::parse(id, &self.host_sensors, &self.config.software_sensors)
+                .and_then(|source| source.read(status, host))
+        };
+        let prune = time >= self.prune_at || time + PRUNE_INTERVAL < self.prune_at;
+        if prune {
+            self.prune_at = time + PRUNE_INTERVAL;
+        }
+        for log in &self.config.logs {
+            self.logs.record(time, log, read, prune, &self.events);
+        }
+
+        if self.standing_by {
+            return false;
+        }
+        let mut changed = false;
+        let mut labels = None;
+        for export in self.config.exports.iter().filter(|export| export.active) {
+            let Some(target) = self.automatic.due(export, time) else {
+                continue;
+            };
+            let labels = labels.get_or_insert_with(|| self.export_labels());
+            let in_use = self
+                .exporting
+                .iter()
+                .any(|(writing, _)| writing == &target.path);
+            let snapshot = exports::Snapshot::capture(time, export, labels, read);
+            changed |= self.automatic.submit(
+                target,
+                snapshot,
+                in_use,
+                &self.folders.exports,
+                &self.events,
+            );
+        }
+        changed
+    }
+
+    fn export_labels(&self) -> exports::Labels {
+        let folder = self.device.as_ref().map(|device| {
+            let serial = &device.info.serial;
+            let description = self.config.descriptions.get(serial);
+            values::device_folder(serial, description.map_or("", String::as_str))
+        });
+        let device = self
+            .device
+            .as_ref()
+            .zip(folder.as_deref())
+            .map(|(device, folder)| (folder, &device.names));
+        values::catalogue(&self.host_sensors, device, &self.config.software_sensors)
+            .into_iter()
+            .rev()
+            .map(|info| (info.id, (info.title, info.unit)))
+            .collect()
+    }
+
+    fn software_sensor_values(
+        &self,
+        host: &[Option<i64>],
+    ) -> [Option<SoftwareSensorValue>; SoftwareSensor::COUNT] {
+        let followed = self
+            .device
+            .as_ref()
+            .map(|device| followed_software_sensors(&device.settings))
+            .unwrap_or_default();
+        let mut values = [None; SoftwareSensor::COUNT];
+        for (sensor, value) in values.iter_mut().enumerate() {
+            let Some(id) = &self.config.software_sensors[sensor] else {
+                continue;
+            };
+            if !values::can_feed_device(id) {
+                continue;
+            }
+            let Some(index) = self.host_sensors.iter().position(|host| &host.id == id) else {
+                continue;
+            };
+            let Some(hundredths) = host.get(index).copied().flatten() else {
+                continue;
+            };
+            let unit = self.host_sensors[index].unit;
+            if followed[sensor] && !values::fed_in_hundredths(unit) {
+                continue;
+            }
+            *value = software_sensor_value(
+                hundredths,
+                self.host_sensors[index].unit,
+                self.config.software_scaling[sensor],
+            );
+        }
+        values
+    }
+}
