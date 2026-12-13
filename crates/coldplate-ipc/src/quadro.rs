@@ -1,6 +1,8 @@
 mod lighting;
+mod windows;
 
 pub use lighting::{SlotChange, changed_overlaps, overlaps};
+pub use windows::{WindowsBackup, is_windows_xml};
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};

@@ -115,10 +115,10 @@ pub enum Command {
         #[arg(help = "Folder to write the reports into; created if missing")]
         dir: PathBuf,
     },
-    #[command(about = "Write a saved settings report back to the QUADRO")]
+    #[command(about = "Compare a QUADRO backup or restore a Coldplate backup or raw report")]
     Restore {
         #[arg(
-            help = "Coldplate backup (quadro-settings.json) or raw settings report (feature-03.bin)"
+            help = "Coldplate JSON, raw settings (feature-03.bin) or Windows XML (comparison only)"
         )]
         file: PathBuf,
         #[arg(
@@ -1346,6 +1346,33 @@ fn refuse_out_of_range(wanted: &Settings, current: &Settings) -> CommandResult {
 fn restore(serial: Option<&str>, file: &Path, flags: RestoreFlags) -> CommandResult {
     let report = quadro::read_file(file)
         .map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+    if quadro::is_windows_xml(&report) {
+        if flags.apply
+            || flags.file_address
+            || flags.unknown_bytes
+            || flags.force
+            || !flags.save
+            || matches!(flags.keep, Keep::Nothing)
+        {
+            return Err(
+                "Windows XML backups are read-only. Omit all write options to compare settings."
+                    .into(),
+            );
+        }
+        let found = selected(serial)?;
+        let mut device = open_selected(&found, Access::ReadOnly)?;
+        let status = verify(&mut device, &found)?;
+        let backup = Target::from_status(&status).windows_backup(&report)?;
+        let current = device.read_settings()?;
+        if !device.still_connected(&status)? {
+            return Err("the QUADRO or its profile changed during the comparison".into());
+        }
+        let summary = backup.summary(&current)?;
+        let details = list_differences(&current.differences(&backup.settings));
+        return print(&format!(
+            "Read-only comparison: QUADRO -> Windows backup\n{summary}\n{details}"
+        ));
+    }
     let portable = report.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{');
     if portable && (flags.file_address || flags.unknown_bytes) {
         return Err(

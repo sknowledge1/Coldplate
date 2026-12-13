@@ -37,6 +37,7 @@ pub(super) struct Read {
     chart_maxima: HashMap<String, (Target, i32)>,
     view: Option<DeviceView>,
     edit: Option<Edit>,
+    comparison: Option<coldplate_ipc::quadro::WindowsBackup>,
     pending: HashMap<u32, (Target, Pending)>,
     names: Option<Names>,
     previous_names: HashMap<Target, Edit<Names>>,
@@ -148,6 +149,35 @@ fn value(setting: Setting, raw: i32, fahrenheit: bool, settings: &Settings) -> S
     }
 }
 
+fn difference_lines(
+    list: &[coldplate_proto::quadro::Difference],
+    before: &Settings,
+    after: &Settings,
+    fahrenheit: bool,
+) -> Vec<String> {
+    let mut colours = HashSet::new();
+    list.iter()
+        .filter_map(|d| {
+            let change = if let Some((led, c)) = lighting::colour(d.setting) {
+                if !colours.insert((led, c)) {
+                    return None;
+                }
+                lighting::change(
+                    before.led(led).colours[c.index()],
+                    after.led(led).colours[c.index()],
+                )
+            } else {
+                format!(
+                    "{} → {}",
+                    value(d.setting, d.from, fahrenheit, before),
+                    value(d.setting, d.to, fahrenheit, after)
+                )
+            };
+            Some(format!("{}   {change}", description(d.setting)))
+        })
+        .collect()
+}
+
 impl Controller {
     pub(super) fn quadro_chart_max(&self, id: &str) -> Option<i32> {
         let (target, maximum) = self.quadro.chart_maxima.get(id)?;
@@ -166,6 +196,9 @@ impl Controller {
         {
             let app = window.global::<App>();
             self.quadro.edit = None;
+            self.quadro.comparison = None;
+            app.set_setup_comparison("".into());
+            app.set_setup_differences("".into());
             self.quadro.draft = None;
             self.quadro.lights = lighting::Lights::default();
             app.set_light_rows(ModelRc::default());
@@ -304,6 +337,7 @@ impl Controller {
         if let Some(window) = self.window.upgrade() {
             let app = window.global::<App>();
             self.quadro.edit = None;
+            self.quadro.comparison = None;
             if self.quadro.view == Some(DeviceView::Names) {
                 self.quadro.names = None;
                 app.set_channel_names(ModelRc::default());
@@ -397,6 +431,7 @@ impl Controller {
             app.set_saving_setup(false);
             app.set_setup_session(query as i32);
             self.show_setup(&app);
+            self.show_quadro_comparison();
             app.set_saved_setup(written_on.is_some());
         }
     }
@@ -498,28 +533,7 @@ impl Controller {
         let list = edit.before.differences(&edit.after);
         app.set_only_lighting(!list.is_empty() && list.iter().all(|d| d.setting.is_lighting()));
         let fahrenheit = self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
-        let mut colours = HashSet::new();
-        let mut lines: Vec<_> = list
-            .iter()
-            .filter_map(|d| {
-                let change = if let Some((led, c)) = lighting::colour(d.setting) {
-                    if !colours.insert((led, c)) {
-                        return None;
-                    }
-                    lighting::change(
-                        edit.before.led(led).colours[c.index()],
-                        edit.after.led(led).colours[c.index()],
-                    )
-                } else {
-                    format!(
-                        "{} → {}",
-                        value(d.setting, d.from, fahrenheit, &edit.before),
-                        value(d.setting, d.to, fahrenheit, &edit.after)
-                    )
-                };
-                Some(format!("{}   {change}", description(d.setting)))
-            })
-            .collect();
+        let mut lines = difference_lines(&list, &edit.before, &edit.after, fahrenheit);
         lines.extend(coldplate_ipc::quadro::changed_overlaps(
             &edit.before,
             &edit.after,
@@ -611,8 +625,10 @@ impl Controller {
 
     pub fn setup_file_session(&self) -> Option<u32> {
         let edit = self.quadro.edit.as_ref()?;
-        (self.quadro.view == Some(DeviceView::Details) && edit.before == edit.after)
-            .then_some(self.quadro.query)
+        (self.quadro.view == Some(DeviceView::Details)
+            && edit.before == edit.after
+            && self.quadro.comparison.is_none())
+        .then_some(self.quadro.query)
     }
 
     pub fn setup_backup(&self) -> Option<(u32, Result<Vec<u8>, String>)> {
@@ -637,18 +653,72 @@ impl Controller {
 
     pub(super) fn open_setup_copy(&mut self) {
         if let (Some(session), Some(path)) = (self.setup_file_session(), self.setup_copy())
-            && let Err(message) = self.offer_setup_file(session, &path)
+            && let Err(message) = coldplate_ipc::quadro::read_file(&path)
+                .and_then(|bytes| self.offer_setup_json(session, &bytes))
         {
             self.problem(&message);
         }
     }
 
     pub fn offer_setup_file(&mut self, session: u32, path: &std::path::Path) -> Result<(), String> {
+        let bytes = coldplate_ipc::quadro::read_file(path)?;
+        if !coldplate_ipc::quadro::is_windows_xml(&bytes) {
+            return self.offer_setup_json(session, &bytes);
+        }
+        let changed = || tr("The selected QUADRO or its settings changed. Open the backup again.");
+        if self.setup_file_session() != Some(session) {
+            return Err(changed());
+        }
+        let target = self.quadro.target.clone().ok_or_else(changed)?;
+        let backup = target.windows_backup(&bytes)?;
+        self.read_quadro();
+        if self.quadro.target.as_ref() != Some(&target)
+            || self.quadro.view != Some(DeviceView::Details)
+        {
+            return Err(changed());
+        }
+        self.quadro.comparison = Some(backup);
+        Ok(())
+    }
+
+    pub(super) fn show_quadro_comparison(&self) {
+        let (Some(window), Some(backup), Some(edit)) = (
+            self.window.upgrade(),
+            &self.quadro.comparison,
+            &self.quadro.edit,
+        ) else {
+            return;
+        };
+        let app = window.global::<App>();
+        let current = &edit.before;
+        let summary = match backup.summary(current) {
+            Ok(text) => text,
+            Err(error) => {
+                app.set_setup_comparison(
+                    trf("Cannot compare these settings. {0}", &[&error]).into(),
+                );
+                app.set_setup_differences("".into());
+                return;
+            }
+        };
+        let list = current.differences(&backup.settings);
+        let fahrenheit = self.play.ui.temperature == super::settings::TemperatureUnit::Fahrenheit;
+        let details = difference_lines(&list, current, &backup.settings, fahrenheit).join("\n");
+        app.set_setup_comparison(summary.into());
+        app.set_setup_differences(details.into());
+    }
+
+    fn offer_setup_json(&mut self, session: u32, bytes: &[u8]) -> Result<(), String> {
         let Some(window) = self.window.upgrade() else {
             return Ok(());
         };
         let app = window.global::<App>();
-        if self.setup_file_session() != Some(session) || !app.get_can_edit_setup() {
+        if !app.get_can_edit_setup() {
+            return Err(tr(
+                "Update the Coldplate service to restore QUADRO JSON backups.",
+            ));
+        }
+        if self.setup_file_session() != Some(session) {
             return Err(tr(
                 "The selected QUADRO or its settings changed. Open the backup again.",
             ));
@@ -656,8 +726,7 @@ impl Controller {
         let (Some(edit), Some(target)) = (&mut self.quadro.edit, &self.quadro.target) else {
             return Ok(());
         };
-        let bytes = coldplate_ipc::quadro::read_file(path)?;
-        let restored = target.restore(&bytes, &edit.before)?;
+        let restored = target.restore(bytes, &edit.before)?;
         let same = restored.settings == edit.before;
         edit.after = restored.settings;
         self.show_setup(&app);
@@ -708,6 +777,14 @@ impl Controller {
             return;
         };
         let app = window.global::<App>();
+        if self.quadro.comparison.is_some() {
+            if !undo {
+                self.quadro.comparison = None;
+                app.set_setup_comparison("".into());
+                app.set_setup_differences("".into());
+            }
+            return;
+        }
         let after = if undo {
             self.previous_setup(&app)
         } else {

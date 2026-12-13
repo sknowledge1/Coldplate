@@ -812,6 +812,10 @@ msgstr ""
 msgid "All LEDs take the colour of the part the data source is in."
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "All comparable settings match."
+msgstr ""
+
 #. a kind of file in a file dialog
 #: crates/coldplate-ui/src/files.rs
 msgid "All files"
@@ -1142,6 +1146,7 @@ msgstr ""
 msgid "Aquabus address"
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/windows.rs
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Aquabus address: {0} → {1}"
 msgstr ""
@@ -1348,6 +1353,10 @@ msgstr ""
 msgid "Backup and Restore"
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "Backup data version {0}."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/pages.rs
 msgid "Bar"
 msgstr ""
@@ -1469,6 +1478,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Both preset powers stay the same. Later changes to a preset affect every fan assigned to it."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "Both report checksums match. The backup version, file hash and profile are unverified."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
@@ -1680,6 +1693,10 @@ msgstr ""
 msgid "Cannot change {0}: {1}"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "Cannot compare these settings. {0}"
+msgstr ""
+
 #. {0} is the name of a file, {1} why it was not written, a sentence of its own
 #: crates/coldplate-ui/src/files.rs
 msgid "Cannot export {0}: {1}"
@@ -1725,6 +1742,10 @@ msgstr ""
 #. {0} is the error when opening or creating the device profiles
 #: crates/coldplate-engine/src/session/recovery.rs
 msgid "Cannot prepare the OCTO profiles: {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/files.rs
+msgid "Cannot preview this QUADRO backup. {0}"
 msgstr ""
 
 #. {0} is what went wrong
@@ -2154,6 +2175,14 @@ msgstr ""
 msgid "Choose a Picture…"
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "Choose a QUADRO XML backup encoded as UTF-8."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "Choose a QUADRO XML backup from the Windows software with one settings report and one names report."
+msgstr ""
+
 #: crates/coldplate-ui/ui/play-pages.slint
 msgid "Choose a Value"
 msgstr ""
@@ -2454,6 +2483,12 @@ msgstr ""
 #: crates/coldplate-device/src/aquaero.rs
 msgid "Coldplate cannot change the mode of this aquaero output."
 msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "Coldplate cannot compare {n} differing settings byte."
+msgid_plural "Coldplate cannot compare {n} differing settings bytes."
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/coldplate-ui/ui/highflow.slint
 msgid "Coldplate cannot detect what is connected to the signal output."
@@ -2986,6 +3021,10 @@ msgstr ""
 #. a kind of condition: a value is compared with a number
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Compare"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Compare Windows XML for this device and firmware in read-only mode."
 msgstr ""
 
 #. the label of how a value is compared: greater, less, equal
@@ -3731,10 +3770,6 @@ msgstr ""
 msgid "Delete {}"
 msgstr ""
 
-#: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "Demo backups can only be used with the same simulated QUADRO."
-msgstr ""
-
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Depth (%)"
 msgstr ""
@@ -3828,6 +3863,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/home_assistant.rs
 msgid "Discovery uses UDP port 5353. Open it only on the local network."
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Dismiss"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/backup.rs
@@ -7291,6 +7330,10 @@ msgstr ""
 msgid "Names"
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "Names are not compared. Nothing will be written."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Names read back. Save sent."
 msgstr ""
@@ -7485,6 +7528,10 @@ msgstr ""
 
 #: crates/coldplatectl/src/aquaero.rs
 msgid "No aquaero matches that USB serial number."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "No backup data version given."
 msgstr ""
 
 #: crates/coldplate-engine/src/web/page.js
@@ -9516,6 +9563,10 @@ msgstr ""
 msgid "Read at {}. Read again after changing settings or switching profiles."
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Read only · QUADRO → Backup"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Read only. You can change settings on the aquaero with the lowest USB serial number among those with a status interface."
 msgstr ""
@@ -9901,6 +9952,10 @@ msgstr ""
 msgid "Restore"
 msgstr ""
 
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Restore Coldplate JSON for the same device, firmware and profile. Compare Windows XML for this device and firmware in read-only mode."
+msgstr ""
+
 #: crates/coldplatectl/src/aquaero/edits.rs
 msgid "Restore PID {0} target: {1} → {2}"
 msgstr ""
@@ -9909,6 +9964,10 @@ msgstr ""
 #: crates/coldplate-ui/ui/highflow.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Restore Previous"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-sensors.slint
+msgid "Restore a JSON backup from this simulated QUADRO. Compare Windows XML files for the same serial number and firmware without applying them."
 msgstr ""
 
 #: crates/coldplatectl/src/aquaero/edits.rs
@@ -12064,8 +12123,20 @@ msgstr ""
 msgid "The QUADRO names differ from the ones you approved. Read the names again."
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "The QUADRO names report has an invalid layout or checksum."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/quadro.rs
 msgid "The QUADRO read-back differs from the settings you approved. Read the settings again."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "The QUADRO settings report has an invalid layout or checksum."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "The QUADRO settings report needs 961 bytes followed by 52 zero bytes."
 msgstr ""
 
 #: crates/coldplate-engine/src/session/feeds.rs
@@ -12217,6 +12288,10 @@ msgstr ""
 msgid "The automation"
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/windows.rs
+msgid "The backup contains settings outside the supported ranges or combinations."
+msgstr ""
+
 #: crates/coldplate-ui/ui/system-page.slint
 msgid "The backup gives these fans less power than they have now:"
 msgstr ""
@@ -12226,6 +12301,7 @@ msgid "The backup is for firmware {0}. This D5 NEXT reports firmware {1}."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/quadro/windows.rs
 msgid "The backup is for firmware {0}. This QUADRO reports firmware {1}."
 msgstr ""
 
@@ -13732,6 +13808,7 @@ msgid "This backup belongs to another D5 NEXT. Select that pump and try again."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ipc/src/quadro/windows.rs
 msgid "This backup belongs to another QUADRO. Select that controller and try again."
 msgstr ""
 
@@ -14832,6 +14909,10 @@ msgstr ""
 msgid "Update the Coldplate service to read the aquaero settings."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro.rs
+msgid "Update the Coldplate service to restore QUADRO JSON backups."
+msgstr ""
+
 #: crates/coldplate-ui/ui/aquaero.slint
 msgid "Update the Coldplate service to see assignments to aquabus fan slots."
 msgstr ""
@@ -14892,10 +14973,6 @@ msgstr ""
 #. a button; {0} is "AppImage" or "Flatpak"
 #: crates/coldplate-ui/src/choice.rs
 msgid "Use This {0} Instead"
-msgstr ""
-
-#: crates/coldplate-ui/ui/quadro-sensors.slint
-msgid "Use a Coldplate JSON backup for the same device, firmware and profile. Previewing it changes nothing on the device."
 msgstr ""
 
 #: crates/coldplatectl/src/highflow.rs
@@ -15433,6 +15510,10 @@ msgstr ""
 #. {0} is the name of an overview page
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Window: show page {0}"
+msgstr ""
+
+#: crates/coldplate-ui/ui/quadro-fans.slint
+msgid "Windows Backup Comparison"
 msgstr ""
 
 #: crates/coldplate-ui/src/pages/sensor_import.rs
