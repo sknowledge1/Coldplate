@@ -1,11 +1,13 @@
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::{AudioFilter, Event, SoundSource};
-use coldplate_proto::octo::LedController;
+use coldplate_proto::octo::{Effect, LedController};
 
 use super::{DeviceError, Outcome, Port, Session};
 use crate::audio::{self, Frame};
+use crate::config::SoundInputs;
 
 const SOUND_EVERY: Duration = Duration::from_millis(32);
 const QUIET_EVERY: Duration = Duration::from_millis(620);
@@ -13,7 +15,8 @@ const QUIET_AFTER: u32 = 49;
 const RETRY_AFTER: Duration = Duration::from_secs(5);
 const HEARD_FOR: Duration = Duration::from_millis(250);
 
-type Levels = [u8; LedController::COUNT];
+type Levels = [[u8; 4]; LedController::COUNT];
+type Controllers = [Option<(Effect, SoundInputs)>; LedController::COUNT];
 
 #[derive(Debug, Default)]
 pub(super) struct Sound {
@@ -21,52 +24,100 @@ pub(super) struct Sound {
     quiet: u32,
     lit: bool,
     failed: bool,
+    response: Response,
 }
 
-fn levels_of(sources: &[SoundSource], frame: Option<&Frame>, filters: &[AudioFilter]) -> Levels {
-    let mut levels = [0; LedController::COUNT];
-    let Some(frame) = frame else {
-        return levels;
-    };
-    for (level, source) in levels.iter_mut().zip(sources) {
-        *level = match source {
-            SoundSource::None => 0,
-            SoundSource::Both => audio::volume_byte(frame.both),
-            SoundSource::Left => audio::volume_byte(frame.left),
-            SoundSource::Right => audio::volume_byte(frame.right),
-            SoundSource::Filter(id) => filters
-                .iter()
-                .find(|filter| filter.id == *id)
-                .map_or(0, |filter| {
-                    audio::filter_byte(audio::filter_level(filter, &frame.bands))
-                }),
+#[derive(Debug, Default)]
+struct Response {
+    gain: f64,
+    filters: BTreeMap<u32, (u8, Instant)>,
+}
+
+impl Response {
+    fn levels(
+        &mut self,
+        controllers: &Controllers,
+        frame: Option<&Frame>,
+        filters: &[AudioFilter],
+        now: Instant,
+    ) -> Levels {
+        let mut levels = [[0; 4]; LedController::COUNT];
+        let Some(frame) = frame else {
+            *self = Self::default();
+            return levels;
         };
+        let mut heard = false;
+        let mut volume = |peak| {
+            let level = audio::volume_byte(peak);
+            heard |= level != 0;
+            [((0.65 + self.gain) * f64::from(level)).round() as u8, level]
+        };
+        self.filters
+            .retain(|id, _| filters.iter().any(|f| f.id == *id));
+        for (bytes, controller) in levels.iter_mut().zip(controllers) {
+            let Some((effect, inputs)) = controller else {
+                continue;
+            };
+            for &slot in effect.sound_slots() {
+                let [pulse, level] = match inputs.0[slot] {
+                    SoundSource::None => continue,
+                    SoundSource::Both => volume(frame.both),
+                    SoundSource::Left => volume(frame.left),
+                    SoundSource::Right => volume(frame.right),
+                    SoundSource::Filter(id) => {
+                        let Some(filter) = filters.iter().find(|filter| filter.id == id) else {
+                            continue;
+                        };
+                        let level = audio::filter_byte(audio::filter_level(filter, &frame.bands));
+                        let (previous, until) = self.filters.entry(id).or_insert((0, now));
+                        if previous.abs_diff(level) >= 20 {
+                            *until = now + Duration::from_millis(160);
+                        }
+                        *previous = level;
+                        [if now < *until { 255 } else { 0 }, level]
+                    }
+                };
+                match effect {
+                    Effect::SoundBars => bytes[slot] = level,
+                    Effect::SoundShift => bytes[slot..slot + 2].copy_from_slice(&[pulse, level]),
+                    _ => bytes[slot] = pulse,
+                }
+            }
+        }
+        if heard {
+            self.gain = (self.gain + 0.005).min(0.75);
+        } else {
+            self.gain = (self.gain - 0.001).max(0.0);
+        }
+        levels
     }
-    levels
 }
 
 impl Session {
-    pub(super) fn sound_sources(&self) -> Vec<SoundSource> {
+    fn sound_sources(&self) -> [SoundInputs; LedController::COUNT] {
         let chosen = self
             .device
             .as_ref()
             .and_then(|device| self.config.sound_sources.get(&device.info.serial));
-        LedController::all()
-            .map(|controller| {
-                chosen
-                    .and_then(|chosen| chosen.get(&(controller.number() as u8)).copied())
-                    .unwrap_or_default()
-            })
-            .collect()
+        std::array::from_fn(|i| {
+            chosen
+                .and_then(|map| map.get(&((i + 1) as u8)).copied())
+                .unwrap_or_default()
+        })
     }
 
     pub(super) fn sound_sources_event(&self) -> Event {
+        let inputs = self.sound_sources();
         Event::SoundSources {
-            sources: self.sound_sources(),
+            sources: inputs.iter().map(|i| i.0[0]).collect(),
+            extra: inputs
+                .iter()
+                .map(|SoundInputs([_, b, c, d])| [*b, *c, *d])
+                .collect(),
         }
     }
 
-    fn sound_heard(&self) -> Option<Vec<SoundSource>> {
+    fn sound_heard(&self) -> Option<Controllers> {
         let device = self.device.as_ref()?;
         if !self.config.service.audio.enabled
             || self.config.service.safe_mode
@@ -75,20 +126,19 @@ impl Session {
         {
             return None;
         }
-        let mut sources = self.sound_sources();
-        let mut any = false;
-        for (controller, source) in LedController::all().zip(&mut sources) {
+        let mut active = [None; LedController::COUNT];
+        for (controller, sources) in LedController::all().zip(self.sound_sources()) {
             let record = device.settings.led_record(controller);
-            if !record.present()
-                || !record
-                    .known_effect()
-                    .is_some_and(|effect| effect.follows_sound())
+            if let Some(effect) = record.known_effect()
+                && effect
+                    .sound_slots()
+                    .iter()
+                    .any(|&slot| sources.0[slot] != SoundSource::None)
             {
-                *source = SoundSource::None;
+                active[controller.index()] = Some((effect, sources));
             }
-            any |= *source != SoundSource::None;
         }
-        any.then_some(sources)
+        active.iter().any(Option::is_some).then_some(active)
     }
 
     pub fn sound_due(&self) -> Option<Instant> {
@@ -112,14 +162,16 @@ impl Session {
         let frame = heard
             .filter(|(_, at)| now.saturating_duration_since(*at) <= HEARD_FOR)
             .map(|(frame, _)| frame);
-        let levels = levels_of(&sources, frame, &self.config.service.audio.filters);
-        let loud = levels.iter().any(|level| *level > 0);
         let quiet = self.sound.quiet >= QUIET_AFTER;
-        if self
-            .sound
-            .next
-            .is_some_and(|next| now < next && !(loud && quiet))
-        {
+        if !quiet && self.sound.next.is_some_and(|next| now < next) {
+            return;
+        }
+        let levels =
+            self.sound
+                .response
+                .levels(&sources, frame, &self.config.service.audio.filters, now);
+        let loud = levels.as_flattened().iter().any(|level| *level > 0);
+        if self.sound.next.is_some_and(|next| now < next && !loud) {
             return;
         }
         if let Err(error) = port.send_sound(&levels) {
@@ -161,17 +213,27 @@ impl Session {
 
     pub(super) fn let_go_of_sound(&mut self, port: &mut dyn Port) {
         if std::mem::take(&mut self.sound).lit
-            && let Err(error) = port.send_sound(&[0; LedController::COUNT])
+            && let Err(error) = port.send_sound(&[[0; 4]; LedController::COUNT])
         {
             self.note_sound_error(&error);
         }
     }
 
-    pub(super) fn set_sound_source(&mut self, led: u8, source: SoundSource) -> Outcome {
+    pub(super) fn set_sound_source(&mut self, led: u8, slot: u8, source: SoundSource) -> Outcome {
         let Some(device) = &self.device else {
             return Outcome::failed(tr("No OCTO is connected."));
         };
-        if LedController::from_number(usize::from(led)).is_none() {
+        if let Some(controller) = LedController::from_number(usize::from(led)) {
+            if slot != 0
+                && !device
+                    .settings
+                    .led_record(controller)
+                    .known_effect()
+                    .is_some_and(|effect| effect.sound_slots().contains(&usize::from(slot)))
+            {
+                return Outcome::failed(tr("This sound effect has no such input."));
+            }
+        } else {
             // i18n: {0} is the number the request named
             return Outcome::failed(trf("There is no LED controller {0}.", &[&led]));
         }
@@ -191,10 +253,10 @@ impl Session {
         let serial = device.info.serial.clone();
         let mut changed = self.config.clone();
         let sources = changed.sound_sources.entry(serial.clone()).or_default();
-        if source == SoundSource::default() {
+        let inputs = sources.entry(led).or_default();
+        inputs.0[usize::from(slot)] = source;
+        if *inputs == SoundInputs::default() {
             sources.remove(&led);
-        } else {
-            sources.insert(led, source);
         }
         if sources.is_empty() {
             changed.sound_sources.remove(&serial);

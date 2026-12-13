@@ -335,7 +335,7 @@ at the plain socket or the Flatpak's (`coldplate_ipc::socket_paths`):
 | `profile N`, `input ID=VALUE`, `hotkey` | send the window's requests (`switch-global-profile`, `set-input`, `press-hotkey`). They do what the automation is set up to do | refused |
 | `profile`, `input ID`, `values`, `service` | subscribe and print what the events say, also while the service has no device open | `service` exits with 2, the others are refused |
 | `screen` | show sharing and areas, start, stop or set an area through protocol 21 | refused |
-| `sound` | print the sound sources, or send `set-sound-source`, to a service with protocol 17 and an OCTO | refused |
+| `sound` | OCTO inputs from protocol 17, extra inputs from 22 | refused |
 | `homeassistant on`, `off`, `new-key`, `other-networks` | send the window's requests (`set-home-assistant`, `new-home-assistant-key`), to a service whose `hello` names protocol 3 or later (`HOME_ASSISTANT_SINCE`). They need no device | refused |
 | `homeassistant pairing`, `status` | ask for the pairing string, or print the `home-assistant` event; neither needs a device. `status` prints no key | `status` exits with 2, `pairing` is refused |
 | `override` | needs the bulk interface free | drop queued reports and check the starting values twice. Restore them only if the same OCTO still holds the requested overrides. A restart or a drop in uptime stops all writes |
@@ -544,7 +544,7 @@ Service page, taking effect at once:
 | QUADRO changes | From protocol 9, `apply-quadro-settings` names the serial and that client's previous query. From protocol 10, `apply-quadro-names` does the same for names. Each returns `done` and the reply for that report. One worker per controller holds the device lock through backup, write, read-back and save. The report must still match the one shown. A change clears reviews for both reports across all clients. A lost connection, sleep, restart, new firmware or changed profile invalidates all reviews. No change is replayed on reconnect. |
 | QUADRO lighting | Protocol 12 adds RGBpx fields to `apply-quadro-settings`. The window can show the settings with an older service. It requires protocol 12 for changes, including a restore that affects RGBpx. |
 | QUADRO backups | The window and CLI read the same JSON file. The serial number, firmware, profile and demo flag must match. The client compares report `0x03` with the current one and submits only known changes. Before writing, the service keeps a raw copy of the report it will change. Settings writes also keep the latest JSON copy per firmware and profile. Names stay out of this file. |
-| farbwerk 360 lighting | Protocol 22 adds `farbwerk360-settings`. The window sends named edits against its last read. A worker checks the serial, firmware and full report before writing and around the save. It keeps the original report and a pair of reports for Restore Previous. The current report must match the saved result. |
+| farbwerk 360 lighting | Protocol 23 adds `farbwerk360-settings`. The window sends named edits against its last read. A worker checks the serial, firmware and full report before writing and around the save. It keeps the original report and a pair of reports for Restore Previous. The current report must match the saved result. |
 | Settings workers | `reviews.rs` tracks work by serial and reads by client for the farbwerk 360 and high flow NEXT. A write clears other clients’ reviews for those settings. Sleep invalidates reviews. Disconnect drops replies. Shutdown waits for writes. |
 | high flow NEXT settings | Sensors asks for `high-flow-settings` by serial number from protocol 13. Display can change settings from protocol 14. A worker reads status and settings over USB. Each edit covers one page and refers to the same client's last read. The service checks the connection, firmware, report and alarms before writing. It keeps the old report and checks every byte after the write, before the save and after it. Restore Previous opens on the last page saved. It needs the same meter, firmware and resulting report. |
 | high flow NEXT alarms | Protocol 15 adds readings and alarm flags to the reply. The recovery file omits them. The service checks affected limits against the reviewed readings and a fresh USB report. Alarm edits require confirmation. A signal mode change, a power mode or stopping the signal requires confirmation that the cable is disconnected. The device cannot detect the wiring. |
@@ -595,14 +595,14 @@ and video page.
 |---|---|
 | Sender | `crates/coldplate-engine/src/session/sound.rs` sends an OCTO the levels its sound effects follow, in [packet `0x0A`](devices/octo-protocol.md#sound-selector-0x0a) |
 | Which controllers | each with Sound flash, bars, slider or shift and a sound source other than none |
-| Sound source | both channels, the left, the right or a filter; both unless chosen. Kept per serial number and controller in `led_sound` of `engine.toml`. It is no device setting, so profiles, backups and imports leave it alone |
-| Level of a channel or both | 255 × (1 + peak / 45 dB) of the sample peak since the last analysis, rounded down; for both, the peak of the channels' mean |
-| Level of a filter | its percentage × 2.55, rounded |
+| Inputs | Per serial and controller in `led_sound`. First defaults to both channels, others to none. Shift uses Flash inputs 1 and 3. Only visible inputs stream. Profiles and backups leave sources alone |
+| Level | Channel or mean peak over 45 dB, or filter percentage, scaled to 255 |
+| Trigger | Approximate gain for volume, a 160 ms pulse for filter changes of at least 20 steps |
 | Sound older than 250 ms | silence |
 | Pace | every 32 ms; after 49 packets of zeros, every 620 ms until a level is above 0 again. The wait for a status report ends early when a packet is due |
 | Nothing sent | with the audio analysis off, in safe mode, while the computer sleeps, or without such a controller |
 | Letting go | one packet of zeros, if the last one held a level, when the last such controller goes, the analysis stops, the computer sleeps or the service stops |
-| Requests | `set-sound-source` from protocol 17 (`OCTO_SOUND_SINCE`); a filter must exist. `sound-sources` gives one source per controller |
+| Requests | `set-sound-source` for input 1, `set-sound-input` by slot from protocol 22. Filters must exist |
 | A failed send | Allow 32 ms per send. Log the first failure and retry in five seconds. Keep the OCTO open and save before sleep |
 
 ## The window shows changes before they are confirmed
@@ -779,7 +779,7 @@ choice keeps a second service away.
 
 | What | Where in `Documents/Coldplate` |
 |---|---|
-| Service configuration, including QUADRO sources in `quadro_feeds` from settings version 7 and sound sources in `led_sound` from version 8 and screen areas in `led_screen` from version 9 | `settings/engine.toml` |
+| Service settings. Version 7 added `quadro_feeds`, 8 `led_sound`, 9 `led_screen`. Version 10 expands each sound source to four slots | `settings/engine.toml` |
 | Automation (inputs, graphs, global profiles, hotkeys), with the settings version | `settings/automation.json` |
 | E-mail and MQTT accounts, the web page's password, and Home Assistant's key and switches per computer's mark, readable by the user only | `settings/accounts.json` |
 | An untouched copy of settings from a newer Coldplate | `settings/newer-settings/` |

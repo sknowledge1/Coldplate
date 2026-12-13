@@ -100,7 +100,7 @@ pub trait Port {
         packet: &[u8; coldplate_proto::octo::SCREEN_PACKET_LEN],
         timeout: std::time::Duration,
     ) -> Result<(), DeviceError>;
-    fn send_sound(&mut self, levels: &[u8; LedController::COUNT]) -> Result<(), DeviceError>;
+    fn send_sound(&mut self, levels: &[[u8; 4]; LedController::COUNT]) -> Result<(), DeviceError>;
     fn holders(&mut self) -> Vec<String> {
         Vec::new()
     }
@@ -3799,7 +3799,10 @@ impl Session {
             Request::MarkPump { fan, pump } => self.mark_pump(fan, pump),
             Request::SetScreenArea { led, area } => self.set_screen_area(led, area),
             Request::ShareScreen { on } => self.share_screen(on),
-            Request::SetSoundSource { led, source } => self.set_sound_source(led, source),
+            Request::SetSoundSource { led, source } => self.set_sound_source(led, 0, source),
+            Request::SetSoundInput { led, slot, source } => {
+                self.set_sound_source(led, slot, source)
+            }
             Request::KeepDeviceSettings => {
                 if let Err(message) = self.remote_settings(None, None) {
                     return Outcome::failed(message);
@@ -4877,7 +4880,7 @@ mod tests {
         sent: Vec<[Option<SoftwareSensorValue>; SoftwareSensor::COUNT]>,
         overrides: Vec<[Override; OVERRIDE_CHANNELS]>,
         screen: Vec<[u8; coldplate_proto::octo::SCREEN_PACKET_LEN]>,
-        sound: Vec<[u8; LedController::COUNT]>,
+        sound: Vec<[[u8; 4]; LedController::COUNT]>,
         fail_lighting: bool,
         fail_writes: bool,
         lose_answers: bool,
@@ -5007,7 +5010,10 @@ mod tests {
             }
             Ok(())
         }
-        fn send_sound(&mut self, levels: &[u8; LedController::COUNT]) -> Result<(), DeviceError> {
+        fn send_sound(
+            &mut self,
+            levels: &[[u8; 4]; LedController::COUNT],
+        ) -> Result<(), DeviceError> {
             self.sound.push(*levels);
             if self.fail_lighting {
                 return Err(DeviceError::Io(io::Error::other("sound stalled")));
@@ -8368,14 +8374,90 @@ mod tests {
         send_sound_at(&mut f, &frame, 0);
         send_sound_at(&mut f, &frame, 20);
         send_sound_at(&mut f, &frame, 32);
-        let mut levels = [0; LedController::COUNT];
-        levels[0] = 191;
-        levels[1] = 225;
-        levels[11] = 184;
-        assert_eq!(f.port.sound, [levels, levels]);
+        assert_eq!(f.port.sound.len(), 2);
+        for packet in &f.port.sound {
+            assert_eq!(packet[0], [191, 0, 0, 0]);
+            assert!(packet[1][0] > 0);
+            assert_eq!(packet[1][1..], [0; 3]);
+            assert_eq!(packet[2..11], [[0; 4]; 9]);
+            assert!(packet[11][0] > 0);
+            assert_eq!(packet[11][1..], [184, 0, 0]);
+        }
 
         let saved = Config::load_or_default(&f.config_path).unwrap();
         assert_eq!(saved.sound_sources, f.session.config.sound_sources);
+
+        let old = std::fs::read_to_string(&f.config_path).unwrap();
+        let legacy = old.replace(r#"["left", "none", "none", "none"]"#, r#""left""#);
+        assert_ne!(old, legacy);
+        std::fs::write(&f.config_path, legacy).unwrap();
+        f.session.config = Config::load_or_default(&f.config_path).unwrap();
+        send_sound_at(&mut f, &frame, 64);
+        assert_eq!(f.port.sound[2][1][1..], [0; 3]);
+        assert!(f.port.sound[2][1][0] > 0);
+    }
+
+    #[test]
+    fn sound_inputs_follow_the_recorded_order_and_hidden_ones_cannot_leak_into_shift_or_bars() {
+        let mut f = fixture();
+        listening(
+            &mut f,
+            &[
+                (1, Effect::SoundFlash),
+                (2, Effect::SoundSlider),
+                (3, Effect::SoundShift),
+            ],
+        );
+        use SoundSource::{Filter, Left, Right};
+        for (led, slot, source) in [
+            (1, 0, Left),
+            (1, 1, Right),
+            (1, 2, Filter(10)),
+            (1, 3, Filter(12)),
+            (2, 0, Filter(12)),
+            (2, 1, Filter(10)),
+            (2, 2, Right),
+            (2, 3, Left),
+            (3, 0, Right),
+            (3, 2, Left),
+        ] {
+            let outcome = handle(&mut f, Request::SetSoundInput { led, slot, source });
+            assert_eq!(outcome.reply, [Event::Done]);
+        }
+        let saved = Config::load_or_default(&f.config_path).unwrap();
+        assert_eq!(saved.sound_sources, f.session.config.sound_sources);
+        let mut frame = heard(-5.2034, -200.0, -11.224);
+        frame.bands[0] = -11.5;
+        for n in 0..=100 {
+            send_sound_at(&mut f, &frame, 32 * n);
+        }
+        let first = f.port.sound.first().unwrap();
+        assert_eq!(first[0][2], 255);
+        assert_eq!(first[1][1], 255);
+        let last = f.port.sound.last().unwrap();
+        assert_eq!(
+            last[..3],
+            [[255, 0, 0, 0], [0, 0, 0, 255], [0, 0, 255, 225]]
+        );
+
+        listening(&mut f, &[(1, Effect::SoundShift)]);
+        frame.right = frame.left;
+        send_sound_at(&mut f, &frame, 3232);
+        assert_eq!(f.port.sound.last().unwrap()[0], [255, 225, 0, 214]);
+        for slot in [1, 3, 255] {
+            let outcome = handle(
+                &mut f,
+                Request::SetSoundInput {
+                    led: 1,
+                    slot,
+                    source: Right,
+                },
+            );
+            assert!(matches!(&outcome.reply[..], [Event::Failed { .. }]));
+        }
+        listening(&mut f, &[(1, Effect::SoundBars)]);
+        send_sound_at(&mut f, &frame, 3264);
+        assert_eq!(f.port.sound.last().unwrap()[0], [225, 0, 0, 0]);
     }
 
     #[test]
@@ -8393,11 +8475,15 @@ mod tests {
         assert_eq!(f.port.sound.len(), 50);
         send_sound_at(&mut f, &silent, 49 * 32 + 620);
         assert_eq!(f.port.sound.len(), 51);
-        assert!(f.port.sound[1..].iter().all(|levels| *levels == [0; 12]));
+        assert!(
+            f.port.sound[1..]
+                .iter()
+                .all(|levels| *levels == [[0; 4]; 12])
+        );
 
         send_sound_at(&mut f, &loud, 49 * 32 + 700);
         assert_eq!(f.port.sound.len(), 52);
-        assert_eq!(f.port.sound[51][0], 225);
+        assert_eq!(f.port.sound[51][0][0], 225);
     }
 
     #[test]
@@ -8416,11 +8502,11 @@ mod tests {
         f.port.fail_lighting = false;
         send_sound_at(&mut f, &loud, 5000);
         assert_eq!(f.port.sound.len(), 2);
-        assert_eq!(f.port.sound[1][0], 225);
+        assert_eq!(f.port.sound[1][0][0], 225);
         f.port.fail_lighting = true;
         handle(&mut f, set("fan8.power", 500));
         f.session.going_to_sleep(Some(&mut f.port)).unwrap();
-        assert_eq!(f.port.sound[2], [0; LedController::COUNT]);
+        assert_eq!(f.port.sound[2], [[0; 4]; LedController::COUNT]);
         assert_eq!(f.port.log, ["write settings", "save"]);
     }
 
@@ -8552,7 +8638,7 @@ mod tests {
         let then = f.start;
         let now = then + Duration::from_millis(300);
         f.session.send_sound(Some((&loud, then)), &mut f.port, now);
-        assert_eq!(f.port.sound, [[0; LedController::COUNT]]);
+        assert_eq!(f.port.sound, [[[0; 4]; LedController::COUNT]]);
     }
 
     #[test]
@@ -8571,13 +8657,13 @@ mod tests {
         send_sound_at(&mut f, &loud, 32);
         send_sound_at(&mut f, &loud, 64);
         assert_eq!(f.port.sound.len(), 2);
-        assert_eq!(f.port.sound[1], [0; LedController::COUNT]);
+        assert_eq!(f.port.sound[1], [[0; 4]; LedController::COUNT]);
 
         listening(&mut f, &[(1, Effect::SoundBars)]);
         send_sound_at(&mut f, &loud, 96);
         f.session.finish(Some(&mut f.port));
         assert_eq!(f.port.sound.len(), 4);
-        assert_eq!(f.port.sound[3], [0; LedController::COUNT]);
+        assert_eq!(f.port.sound[3], [[0; 4]; LedController::COUNT]);
     }
 
     #[test]

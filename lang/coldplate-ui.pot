@@ -10626,6 +10626,7 @@ msgstr[1] ""
 
 #. {0} is the number the request named
 #: crates/coldplate-engine/src/session/sound.rs
+#: crates/coldplatectl/src/through.rs
 msgid "There is no LED controller {0}."
 msgstr ""
 
@@ -11059,6 +11060,11 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "This slot is unused. Coldplate can edit existing single colours and colour switches."
+msgstr ""
+
+#: crates/coldplate-engine/src/session/sound.rs
+#: crates/coldplatectl/src/through.rs
+msgid "This sound effect has no such input."
 msgstr ""
 
 #. on the page of a fan output whose controller reads a software sensor; {0} is the fallback power in whole percent
@@ -11497,6 +11503,10 @@ msgstr ""
 #. the heading of a note that a new version of Coldplate is downloaded
 #: crates/coldplate-ui/ui/app.slint
 msgid "Update Downloaded"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/rgbpx.rs
+msgid "Update and restart the Coldplate service to choose all sound inputs."
 msgstr ""
 
 #: crates/coldplatectl/src/through.rs
@@ -13466,9 +13476,9 @@ msgstr ""
 msgid "{0} is not a number."
 msgstr ""
 
-#. error printed by coldplatectl sound; {0} is what was typed. Leave ledN=SOURCE, none, both, left, right and filterN as they are
+#. error printed by coldplatectl sound; {0} is what was typed. Leave ledN=SOURCE, ledN.M=SOURCE, none, both, left, right and filterN as they are
 #: crates/coldplatectl/src/through.rs
-msgid "{0} is not ledN=SOURCE, with none, both, left, right or filterN as the source."
+msgid "{0} is not ledN=SOURCE or ledN.M=SOURCE, with none, both, left, right or filterN as the source."
 msgstr ""
 
 #. error printed by coldplatectl; {0} is what was typed, in quotes. SLOT=TEXT stays as it is

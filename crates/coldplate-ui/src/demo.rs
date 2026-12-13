@@ -408,7 +408,7 @@ impl Port for Hardware {
     ) -> Result<(), DeviceError> {
         Ok(())
     }
-    fn send_sound(&mut self, _: &[u8; LedController::COUNT]) -> Result<(), DeviceError> {
+    fn send_sound(&mut self, _: &[[u8; 4]; LedController::COUNT]) -> Result<(), DeviceError> {
         Ok(())
     }
 }
