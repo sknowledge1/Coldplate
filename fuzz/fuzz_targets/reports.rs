@@ -198,6 +198,12 @@ fn d5next(body: &[u8]) {
     if let Ok(settings) = d5next::Settings::from_report(&report) {
         let _ = settings.with_offset(settings.coolant_correction_centidegrees());
         let _ = settings.check_fan();
+        let copy = settings.with_lighting(
+            settings.leds_enabled(),
+            settings.led_effect(),
+            settings.led_colour(),
+        );
+        assert_eq!(copy.as_ref(), Ok(&settings));
         let mut draft = settings.clone();
         for field in d5next::FanField::all() {
             let _ = draft.set_fan(field, field.get(&settings));

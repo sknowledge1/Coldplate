@@ -730,7 +730,10 @@ impl Controller {
         connect!(c, app, on_edit_d5_fan, |this, field, value| this
             .edit_d5_fan(&field, value));
         connect!(c, app, on_save_d5_fan, |this, confirmed| this
-            .save_d5_fan(confirmed));
+            .save_d5_control(Some(confirmed)));
+        connect!(c, app, on_edit_d5_light, |this, field, value| this
+            .edit_d5_light(&field, &value));
+        connect!(c, app, on_save_d5_light, |this| this.save_d5_control(None));
         connect!(c, app, on_close_d5, |this| this.close_d5());
         connect!(c, app, on_read_farbwerk, |this| this.read_farbwerk());
         connect!(c, app, on_edit_farbwerk, |this, key, value| this
@@ -949,6 +952,7 @@ impl Controller {
             window.global::<App>().set_can_read_d5(false);
             window.global::<App>().set_can_calibrate_d5(false);
             window.global::<App>().set_can_edit_d5_fan(false);
+            window.global::<App>().set_can_light_d5(false);
             window.global::<App>().set_can_feed_leak(false);
             window.global::<App>().set_can_feed_quadro(false);
             window.global::<App>().set_can_light_quadro(false);
@@ -1164,6 +1168,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_edit_d5_fan(protocol >= coldplate_ipc::D5_NEXT_FAN_SINCE);
+                    window
+                        .global::<App>()
+                        .set_can_light_d5(protocol >= coldplate_ipc::D5_NEXT_LIGHTING_SINCE);
                     window
                         .global::<App>()
                         .set_can_light_quadro(protocol >= coldplate_ipc::QUADRO_RGBPX_SINCE);

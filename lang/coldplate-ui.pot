@@ -713,6 +713,7 @@ msgid "All"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/quadro-lighting.slint
 msgid "All LEDs"
 msgstr ""
@@ -1101,6 +1102,7 @@ msgstr ""
 msgid "Axis title"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Back"
 msgstr ""
@@ -1148,6 +1150,11 @@ msgstr ""
 #: crates/coldplate-ui/src/pages/model.rs
 #: crates/coldplate-ui/ui/overview-page.slint
 msgid "Bar graph"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/d5next.rs
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "Base colour"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -1302,6 +1309,7 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/quadro-lighting.slint
 #: crates/coldplate-ui/ui/rgbpx-page.slint
 msgid "Brightness"
@@ -1844,6 +1852,7 @@ msgstr ""
 msgid "Choose a Value"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "Choose a colour or enter it as #RRGGBB."
 msgstr ""
@@ -2261,6 +2270,10 @@ msgid ""
 "{1}\n"
 "\n"
 "To start without settings instead, delete {2} first."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "Coldplate knows one LED controller on this pump. Other controllers and effect parameters stay as read."
 msgstr ""
 
 #. error; pyaquaero is the name of a program; --unrecorded is an option and stays as it is
@@ -3207,6 +3220,7 @@ msgstr ""
 msgid "Direction"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
@@ -3451,6 +3465,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/farbwerk/editor.rs
 #: crates/coldplate-ui/src/controller/highflow/lighting.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/farbwerk.slint
 msgid "Effect"
 msgstr ""
@@ -3514,6 +3529,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/highflow/display.rs
 msgid "Enable device keys"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "Enable lighting"
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-lighting.slint
@@ -4793,6 +4812,10 @@ msgstr ""
 msgid "How fast the input rises or falls, per second, judged over the chosen stretch of time."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "Hue {0} · Saturation {1}"
+msgstr ""
+
 #. a kind of block: it switches on at one threshold and off at another
 #. how far back past its limit a comparison that counts may go and still count
 #: crates/coldplate-ipc/src/graph.rs
@@ -5354,6 +5377,10 @@ msgstr ""
 msgid "LEAKSHIELD {0} · firmware {1}"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "LED Controller"
+msgstr ""
+
 #. a screen reader's name for the strip on which the LED controllers are placed
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/quadro-lighting.slint
@@ -5533,8 +5560,26 @@ msgstr ""
 msgid "Light slides along with the sound of the computer."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+#: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-names.slint
 msgid "Lighting"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "Lighting Settings"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Lighting is untested on real hardware."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Lighting saved and read back."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "Lighting shares a settings report with the pump and fan. Stop other programs that change this pump. Check cooling after saving."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -6743,6 +6788,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/quadro/feeds.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Off"
@@ -6784,6 +6830,7 @@ msgstr ""
 #: crates/coldplate-ui/src/controller/quadro.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 #: crates/coldplate-ui/src/controller/settings.rs
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "On"
@@ -6973,6 +7020,7 @@ msgstr ""
 msgid "Or something that shows no value:"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Original Settings"
 msgstr ""
@@ -7322,6 +7370,10 @@ msgstr ""
 msgid "Pick a value above to see its last ten minutes."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "Picking a colour also sets the brightness for all LEDs. Some effects ignore the base colour."
+msgstr ""
+
 #. a kind of file in a file dialog
 #: crates/coldplate-ui/src/files.rs
 msgid "Picture"
@@ -7586,6 +7638,7 @@ msgstr ""
 msgid "Previous Point"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Previous Settings"
 msgstr ""
@@ -7702,6 +7755,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/farbwerk.slint
 msgid "Proposed Changes"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "Proposed Lighting"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/settings.rs
@@ -7950,6 +8007,7 @@ msgid "Read again after changes elsewhere. A backup contains the last settings r
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next.rs
+#: crates/coldplate-ui/src/controller/d5next.rs
 #: crates/coldplate-ui/src/demo.rs
 msgid "Read the D5 NEXT settings again."
 msgstr ""
@@ -8347,6 +8405,7 @@ msgstr ""
 msgid "Review Change"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next.slint
 #: crates/coldplate-ui/ui/farbwerk.slint
 #: crates/coldplate-ui/ui/highflow.slint
@@ -8525,6 +8584,10 @@ msgstr ""
 msgid "Save Fan Settings"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "Save Lighting"
+msgstr ""
+
 #: crates/coldplate-ui/src/files.rs
 msgid "Save QUADRO Settings"
 msgstr ""
@@ -8569,6 +8632,10 @@ msgstr ""
 msgid "Save to Pump"
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "Saved Lighting"
+msgstr ""
+
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Saved Settings"
 msgstr ""
@@ -8596,6 +8663,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Saving the fan settings and reading them back…"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Saving the lighting settings and reading them back…"
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -9936,11 +10007,20 @@ msgid "The Coldplate service {0} of the Flatpak is running."
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next.rs
+msgid "The D5 NEXT already has these lighting settings."
+msgstr ""
+
+#: crates/coldplate-ipc/src/d5next.rs
 msgid "The D5 NEXT already has this offset."
 msgstr ""
 
 #: crates/coldplate-engine/src/d5next.rs
 msgid "The D5 NEXT changed or disconnected. Read its settings again."
+msgstr ""
+
+#: crates/coldplate-proto/src/d5next/lighting.rs
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "The D5 NEXT effect or colour is unknown. Only the lighting switch and brightness can change."
 msgstr ""
 
 #: crates/coldplate-ipc/src/d5next.rs
@@ -10011,6 +10091,7 @@ msgstr ""
 msgid "The LEAKSHIELD uses these readings to judge pressure. Sending them leaves pump speed unchanged."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/quadro-lighting.slint
 msgid "The LEDs are off or their brightness is zero. You can still edit the effects."
 msgstr ""
@@ -10894,6 +10975,7 @@ msgstr ""
 msgid "The port has to be between {0} and {1}."
 msgstr ""
 
+#: crates/coldplate-ui/ui/d5next-lighting.slint
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "The pump did not report its alarm state."
 msgstr ""
@@ -12217,8 +12299,16 @@ msgstr ""
 msgid "Unknown"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/d5next.rs
+msgid "Unknown ({0})"
+msgstr ""
+
 #: crates/coldplate-proto/src/d5next/fan.rs
 msgid "Unknown D5 NEXT fan setting “{0}”."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "Unknown effect or colour. Both will stay as read."
 msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
@@ -12245,6 +12335,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Unsaved Fan Settings"
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next.slint
+msgid "Unsaved Lighting"
 msgstr ""
 
 #: crates/coldplate-ui/ui/leakshield.slint
@@ -12302,6 +12396,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/d5next.slint
 msgid "Update the Coldplate service to calibrate this pump."
+msgstr ""
+
+#: crates/coldplate-ui/ui/d5next-lighting.slint
+msgid "Update the Coldplate service to change D5 NEXT lighting."
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro.rs

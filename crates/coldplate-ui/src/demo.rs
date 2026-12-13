@@ -572,6 +572,9 @@ fn demo_pump_settings() -> coldplate_ipc::d5next::Snapshot {
     };
     let mut bytes = [0; SETTINGS_REPORT_LEN];
     bytes[0] = SETTINGS_REPORT_ID;
+    bytes[0xed] = 204;
+    bytes[0x297] = 2;
+    bytes[0x2c2..=0x2c4].copy_from_slice(&[0x03, 0x43, 0xd0]);
     bytes[0x2f] = 3;
     bytes[0x41] = 2;
     let mut put = |at: usize, value: u16| bytes[at..at + 2].copy_from_slice(&value.to_be_bytes());
@@ -1223,7 +1226,7 @@ impl Device {
         &mut self,
         edit: coldplate_ipc::d5next::Edit,
     ) -> Result<coldplate_ipc::d5next::Snapshot, String> {
-        use coldplate_ipc::d5next::{Edit, fan_changes};
+        use coldplate_ipc::d5next::{Edit, Lighting, fan_changes};
         if self.pump_read != Some(edit.read()) {
             return Err(tr("Read the D5 NEXT settings again."));
         }
@@ -1239,6 +1242,12 @@ impl Device {
                 self.pump.previous = Some(offset);
                 self.pump.coolant = self.pump.coolant.map(|c| c + edit.offset - offset);
             }
+            Edit::Lighting(_) => {
+                self.pump.previous_lighting = Lighting::recovery(&next, &before);
+                if let Some(original) = demo_pump_settings().current() {
+                    self.pump.original_lighting = Lighting::recovery(&next, &original);
+                }
+            }
             Edit::Fan(_) => {
                 self.pump.previous_fan = fan_changes(&next, &before);
                 if let Some(original) = demo_pump_settings().current() {
@@ -1252,6 +1261,9 @@ impl Device {
 
     pub fn handle(&mut self, request: Request) -> Vec<Event> {
         if let Request::ReadD5NextSettings { ref serial, query }
+        | Request::SetD5NextLighting {
+            ref serial, query, ..
+        }
         | Request::SetD5NextFan {
             ref serial, query, ..
         }
@@ -1264,6 +1276,8 @@ impl Device {
                 Err(tr("No matching D5 NEXT is connected."))
             } else if let Request::CalibrateD5Next { edit, .. } = request {
                 self.change_pump(coldplate_ipc::d5next::Edit::Calibration(edit))
+            } else if let Request::SetD5NextLighting { edit, .. } = request {
+                self.change_pump(coldplate_ipc::d5next::Edit::Lighting(edit))
             } else if let Request::SetD5NextFan { edit, .. } = request {
                 self.change_pump(coldplate_ipc::d5next::Edit::Fan(edit))
             } else {

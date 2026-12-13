@@ -454,7 +454,24 @@ export struct D5FanChange {
     after: int,
 }
 
+export struct D5Lighting {
+    enabled: bool,
+    brightness: int,
+    effects: [string],
+    effect: string,
+    selected: int,
+    colour: PropRow,
+    hue: int,
+    saturation: int,
+    known: bool,
+}
+
 export struct D5Setup {
+    lights: D5Lighting,
+    stored-lights: D5Lighting,
+    lights-changed: bool,
+    lights-previous: bool,
+    lights-original: bool,
     session: int,
     fan-changes: [D5FanChange],
     fan-previous: bool,
@@ -724,6 +741,9 @@ export global App {
     in property <bool> can-edit-d5-fan;
     callback edit-d5-fan(string, int);
     callback save-d5-fan(bool);
+    in property <bool> can-light-d5;
+    callback edit-d5-light(string, string);
+    callback save-d5-light();
     in property <D5Readings> d5-readings;
     in property <LeakReadings> leak-readings;
     in property <bool> can-feed-leak;

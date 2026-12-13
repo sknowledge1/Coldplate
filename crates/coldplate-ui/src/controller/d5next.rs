@@ -1,15 +1,19 @@
 use coldplate_engine::readings::Source;
 use coldplate_ipc::Request;
-use coldplate_ipc::d5next::{Calibration, Edit, FanEdit, Snapshot, fan_changes};
+use coldplate_ipc::d5next::{
+    Calibration, Edit, FanEdit, Lighting, LightingEdit, Snapshot, fan_changes,
+};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_proto::d5next::{
-    Channel, FanField, Mode, SOFTWARE_SENSOR_COUNT, Settings, alarm_flags,
+    Channel, FanField, LIGHT_EFFECTS, Mode, SOFTWARE_SENSOR_COUNT, Settings, alarm_flags,
 };
 use slint::{ComponentHandle, SharedString};
 
-use super::{Awaiting, Controller, quadro};
+use super::{Awaiting, Controller, props, quadro, rgbpx};
+use crate::pages::palette::Colour;
 use crate::{
-    App, D5FanChange, D5Output, D5Readings, D5Setup, DeviceView, FanConfig, FanSetup, OtherDevice,
+    App, D5FanChange, D5Lighting, D5Output, D5Readings, D5Setup, DeviceView, FanConfig, FanSetup,
+    OtherDevice,
 };
 
 #[derive(Default)]
@@ -19,6 +23,62 @@ pub(super) struct State {
     view: Option<DeviceView>,
     draft: Option<Settings>,
     snapshot: Option<Snapshot>,
+}
+
+fn lights(settings: &Settings) -> D5Lighting {
+    let led = Lighting::from(settings);
+    let choices = LIGHT_EFFECTS.map(|e| SharedString::from(rgbpx::effect_name(e)));
+    let selected = LIGHT_EFFECTS.iter().position(|e| e.code() == led.effect);
+    D5Lighting {
+        enabled: led.enabled,
+        brightness: led.brightness.into(),
+        effects: choices.as_slice().into(),
+        selected: selected.map_or(-1, |i| i as i32),
+        effect: selected.map_or_else(
+            || trf("Unknown ({0})", &[&format!("{:#04x}", led.effect)]).into(),
+            |i| choices[i].clone(),
+        ),
+        colour: props::colour_row(
+            "colour",
+            &tr("Base colour"),
+            rgbpx::shown_colour(led.colour()),
+        ),
+        hue: led.hue.into(),
+        saturation: led.saturation.into(),
+        known: settings.can_edit_led_effect(),
+    }
+}
+
+fn lighting_change(
+    snapshot: &Snapshot,
+    draft: &Settings,
+    field: &str,
+    value: &str,
+) -> Result<Settings, String> {
+    let mut led = Lighting::from(draft);
+    let invalid = || tr("Read the D5 NEXT settings again.");
+    match field {
+        "previous" => led = snapshot.previous_lighting.ok_or_else(invalid)?,
+        "original" => led = snapshot.original_lighting.ok_or_else(invalid)?,
+        "discard" => return snapshot.current().ok_or_else(invalid),
+        "back" | "review" => (),
+        "enabled" => led.enabled = value.parse().map_err(|_| invalid())?,
+        "brightness" => led.brightness = value.parse().map_err(|_| invalid())?,
+        "effect" => {
+            let index = value.parse::<usize>().map_err(|_| invalid())?;
+            led.effect = LIGHT_EFFECTS.get(index).ok_or_else(invalid)?.code();
+        }
+        "colour" => {
+            let rgb = Colour::parse(value)
+                .filter(|c| c.alpha() == 255)
+                .ok_or_else(|| tr("Choose a colour or enter it as #RRGGBB."))?;
+            if rgb != rgbpx::shown_colour(led.colour()) {
+                led.set_rgb(rgb.red(), rgb.green(), rgb.blue());
+            }
+        }
+        _ => return Err(invalid()),
+    }
+    led.apply_to(draft)
 }
 
 fn output(settings: &Settings, channel: Channel) -> FanSetup {
@@ -144,7 +204,11 @@ impl Controller {
                 && app.get_can_read_d5()
                 && matches!(
                     app.get_other_view(),
-                    DeviceView::Pump | DeviceView::Fans | DeviceView::Alarms | DeviceView::Sensors
+                    DeviceView::Pump
+                        | DeviceView::Fans
+                        | DeviceView::Alarms
+                        | DeviceView::Sensors
+                        | DeviceView::Rgbpx
                 )
         }) else {
             self.clear_d5();
@@ -341,7 +405,41 @@ impl Controller {
         app.set_d5_setup(setup);
     }
 
-    pub(super) fn save_d5_fan(&mut self, confirmed: bool) {
+    pub(super) fn edit_d5_light(&mut self, field: &str, value: &str) {
+        let (Some(window), Some(snapshot), Some(draft)) =
+            (self.window.upgrade(), &self.d5.snapshot, &mut self.d5.draft)
+        else {
+            return;
+        };
+        let app = window.global::<App>();
+        let mut setup = app.get_d5_setup();
+        if setup.reading
+            || !app.get_can_light_d5()
+            || self.d5.view != Some(DeviceView::Rgbpx)
+            || app.get_other_view() != DeviceView::Rgbpx
+            || (setup.review && field != "back")
+        {
+            return;
+        }
+        let Some(before) = snapshot.current() else {
+            return;
+        };
+        let result = lighting_change(snapshot, draft, field, value).and_then(|next| {
+            *draft = next;
+            if *draft != before {
+                snapshot.lighting(Lighting::from(&*draft))?;
+            }
+            Ok(())
+        });
+        setup.saved = false;
+        setup.lights_changed = *draft != before;
+        setup.lights = lights(draft);
+        setup.warning = result.err().unwrap_or_default().into();
+        setup.review = field == "review" && setup.lights_changed && setup.warning.is_empty();
+        app.set_d5_setup(setup);
+    }
+
+    pub(super) fn save_d5_control(&mut self, confirm_fan: Option<bool>) {
         let (Some(window), Some(snapshot), Some(draft), Some(serial)) = (
             self.window.upgrade(),
             &self.d5.snapshot,
@@ -352,9 +450,8 @@ impl Controller {
         };
         let app = window.global::<App>();
         let setup = app.get_d5_setup();
-        if !app.get_can_edit_d5_fan()
-            || !app.get_service_connected()
-            || app.get_other_view() != DeviceView::Fans
+        if !app.get_service_connected()
+            || self.d5.view != Some(app.get_other_view())
             || !setup.review
             || setup.reading
             || !setup.warning.is_empty()
@@ -364,11 +461,21 @@ impl Controller {
         let Some(before) = snapshot.current() else {
             return;
         };
-        let edit = Edit::Fan(FanEdit {
-            read: self.d5.query,
-            changes: fan_changes(&before, draft),
-            confirm_fan: confirmed,
-        });
+        let read = self.d5.query;
+        let edit = match (app.get_other_view(), confirm_fan) {
+            (DeviceView::Fans, Some(confirm_fan)) if app.get_can_edit_d5_fan() => {
+                Edit::Fan(FanEdit {
+                    read,
+                    changes: fan_changes(&before, draft),
+                    confirm_fan,
+                })
+            }
+            (DeviceView::Rgbpx, None) if app.get_can_light_d5() => Edit::Lighting(LightingEdit {
+                read,
+                lighting: Lighting::from(draft),
+            }),
+            _ => return,
+        };
         if edit.apply(snapshot).as_ref() != Ok(draft) {
             return;
         }
@@ -422,7 +529,7 @@ impl Controller {
                 old.firmware == snapshot.firmware
                     && old.power_cycles == snapshot.power_cycles
                     && match &self.d5.draft {
-                        Some(fan) => fan == &settings,
+                        Some(draft) => draft == &settings,
                         None => old.calibrated(setup.draft as i16).as_ref() == Ok(&settings),
                     }
             })
@@ -430,12 +537,23 @@ impl Controller {
             return self.d5_failure(query, tr("The D5 NEXT save is unconfirmed. Check cooling and read the pump again before making another change."));
         }
         let fan_page = self.d5.view == Some(DeviceView::Fans) && app.get_can_edit_d5_fan();
-        self.d5.draft = fan_page.then(|| settings.clone());
+        let light_page = self.d5.view == Some(DeviceView::Rgbpx);
+        self.d5.draft =
+            (fan_page || (light_page && app.get_can_light_d5())).then(|| settings.clone());
+        let lighting = if light_page {
+            lights(&settings)
+        } else {
+            D5Lighting::default()
+        };
         let mask = settings.alarm_enable();
         let bits: Vec<_> = (0..u16::BITS).map(|bit| mask & (1 << bit) != 0).collect();
         app.set_d5_setup(D5Setup {
             saved: setup.saving,
             session: query as i32,
+            lights_previous: snapshot.previous_lighting.is_some(),
+            lights_original: snapshot.original_lighting.is_some(),
+            lights: lighting.clone(),
+            stored_lights: lighting,
             fan_previous: !snapshot.previous_fan.is_empty(),
             fan_original: !snapshot.original_fan.is_empty(),
             fan_problem: if fan_page {

@@ -3,6 +3,7 @@ import { Theme } from "theme.slint";
 import { Button, NumberField, Panel, Slider, Toggle, Units } from "widgets.slint";
 import { Curve, FanValue } from "quadro-fans.slint";
 import { Picker } from "props.slint";
+import { PumpLighting } from "d5next-lighting.slint";
 import { Reading, Gauge, Note } from "device-readings.slint";
 
 component OutputPanel inherits Panel {
@@ -444,11 +445,14 @@ export component PumpSettingsPage inherits VerticalLayout {
     property <D5Setup> setup: App.d5-setup;
     property <bool> alarms: App.other-view == DeviceView.alarms;
     property <bool> fan: App.other-view == DeviceView.fans;
-    property <bool> editable: root.fan && App.can-edit-d5-fan && root.setup.fan-problem == "" && root.setup.firmware > 0;
+    property <bool> lighting: App.other-view == DeviceView.rgbpx;
+    property <bool> editable: root.lighting ? App.can-light-d5 && root.setup.firmware > 0 : root.fan && App.can-edit-d5-fan && root.setup.fan-problem == "" && root.setup.firmware > 0;
     spacing: Theme.panel-gap;
 
     Panel {
-        title: !root.editable ? @tr("Saved Settings") : root.setup.fan-changes.length > 0 ? @tr("Unsaved Fan Settings") : @tr("Fan Settings");
+        title: !root.editable ? @tr("Saved Settings")
+            : root.lighting ? (root.setup.lights-changed ? @tr("Unsaved Lighting") : @tr("Lighting"))
+            : root.setup.fan-changes.length > 0 ? @tr("Unsaved Fan Settings") : @tr("Fan Settings");
         HorizontalLayout {
             spacing: 12px;
             Note {
@@ -456,12 +460,13 @@ export component PumpSettingsPage inherits VerticalLayout {
                 color: root.setup.problem != "" ? Theme.warning : Theme.text;
                 text: !App.can-read-d5 ? @tr("Update the Coldplate service to read the D5 NEXT settings.")
                     : root.setup.problem != "" ? root.setup.problem
+                    : root.setup.saving && root.lighting ? @tr("Saving the lighting settings and reading them back…")
                     : root.setup.saving ? @tr("Saving the fan settings and reading them back…")
                     : root.setup.firmware == 0 ? @tr("Reading the D5 NEXT settings…")
                     : root.editable ? @tr("D5 NEXT {0} · Firmware {1}", root.serial, root.setup.firmware) + " " + root.setup.firmware-note
                     : @tr("D5 NEXT {0} · Firmware {1} · Read only", root.serial, root.setup.firmware);
             }
-            if App.can-read-d5 && !root.setup.review && root.setup.fan-changes.length == 0: Button {
+            if App.can-read-d5 && !root.setup.review && !root.setup.lights-changed && root.setup.fan-changes.length == 0: Button {
                 text: @tr("Read Again");
                 enabled: !root.setup.reading;
                 clicked => { App.read-d5(); }
@@ -473,14 +478,15 @@ export component PumpSettingsPage inherits VerticalLayout {
         if root.setup.fan-problem != "": Note { text: root.setup.fan-problem; color: Theme.warning; }
         if root.editable: Note {
             text: App.demo ? @tr("Only this simulated D5 NEXT will change.")
-                : @tr("Fan control is untested on real hardware.") + "  https://github.com/sknowledge1/Coldplate/issues/60";
+                : (root.lighting ? @tr("Lighting is untested on real hardware.") : @tr("Fan control is untested on real hardware.")) + "  https://github.com/sknowledge1/Coldplate/issues/60";
             color: Theme.text-dim;
         }
-        if root.setup.saved: Note { text: @tr("Fan settings saved and read back."); }
+        if root.setup.saved: Note { text: root.lighting ? @tr("Lighting saved and read back.") : @tr("Fan settings saved and read back."); }
     }
-    if root.editable && !root.setup.review: FanEditor { }
-    if root.editable && root.setup.review && !root.setup.saving: FanReview { }
-    if root.setup.firmware > 0 && !root.alarms && !root.editable: PumpControl {
+    if root.lighting && root.setup.firmware > 0 && !root.setup.saving: PumpLighting { }
+    if root.fan && root.editable && !root.setup.review: FanEditor { }
+    if root.fan && root.editable && root.setup.review && !root.setup.saving: FanReview { }
+    if root.setup.firmware > 0 && !root.alarms && !root.lighting && !root.editable: PumpControl {
         setup: App.other-view == DeviceView.pump ? root.setup.pump : root.setup.fan;
     }
     if root.alarms && App.d5-readings.ready: Panel {

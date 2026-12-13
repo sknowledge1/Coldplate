@@ -1398,6 +1398,7 @@ impl Controller {
                         && matches!(
                             view,
                             crate::DeviceView::Pump
+                                | crate::DeviceView::Rgbpx
                                 | crate::DeviceView::Fans
                                 | crate::DeviceView::Alarms
                         )
