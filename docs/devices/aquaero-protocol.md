@@ -32,9 +32,9 @@ are a keyboard/mouse and a system control.
 | Interface 2 on the aquaero 6 PRO with firmware 2104 had only interrupt IN `0x83` | [Linux USB descriptors in #144](https://github.com/sknowledge1/Coldplate/issues/144#issuecomment-7486164520) (**seen**) |
 | The kernel tells it from the other two by its HID collections | kernel |
 
-Coldplate takes the hidraw node whose USB interface number is 2. It
-refuses when there is none. `coldplatectl probe` gives each of the other
-two one line when it has no node.
+Only interface 2 needs a hidraw node. `coldplatectl probe` lists all three.
+With several aquaeros, `status`, `get`, `controllers` and `dump` require
+`--serial NUMBER`. Direct `set` and `speed` require one aquaero.
 
 ## Status report `0x01`
 
