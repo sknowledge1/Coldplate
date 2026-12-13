@@ -182,7 +182,7 @@ The pump speed unit needs confirmation.
 | Input | Sources |
 |---|---|
 | 1,000–32,766 rpm | OCTO marked pump, D5 NEXT or either aquastream |
-| 0–3,276.6 l/h | OCTO, QUADRO, D5 NEXT, aquastream ULTIMATE, high flow USB or mps flow. High flow NEXT and generic MPS need labelled Linux flow. |
+| 0–3,276.6 l/h | OCTO, QUADRO, D5 NEXT, aquastream ULTIMATE, high flow USB or mps flow. High flow NEXT and generic MPS need labelled Linux flow. Choose a generic MPS only if it is a flow meter. |
 
 **Start Sending** sends every 10 s even with the window closed.
 The service never switches between USB and Linux sources.

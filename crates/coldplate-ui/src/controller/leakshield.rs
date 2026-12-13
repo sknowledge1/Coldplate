@@ -184,6 +184,11 @@ impl Controller {
             speed: value(&draft.sources.pump),
             rate: value(&draft.sources.flow),
             aquastream_flow: draft.sources.aquastream_flow(),
+            mps_warning: draft
+                .sources
+                .mps_warning(&state.inputs)
+                .unwrap_or_default()
+                .into(),
             problem: problem.into(),
             review: draft.review,
             running: state.active.is_some(),

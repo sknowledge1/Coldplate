@@ -281,6 +281,9 @@ fn live(serial: Option<&str>, sources: Sources, stop: bool, apply: bool) -> Comm
             selected(&saved.pump),
             selected(&saved.flow)
         )?;
+        if let Some(warning) = saved.mps_warning(&state.inputs) {
+            writeln!(text, "{warning}")?;
+        }
     } else {
         text.push_str("Service feed off.\n");
     }
@@ -347,6 +350,9 @@ fn live(serial: Option<&str>, sources: Sources, stop: bool, apply: bool) -> Comm
         )?;
         if sources.aquastream_flow() {
             text.push_str("Coldplate cannot tell whether the flow is measured or calculated.\n");
+        }
+        if let Some(warning) = sources.mps_warning(&state.inputs) {
+            writeln!(text, "{warning}")?;
         }
         text.push_str("Untested on hardware. The pump speed unit is unconfirmed. Check the loop and stop other feeders. The service sends readings every 10 s with the window closed. Sleep, a restart or a failed check stops the feed. Values can stay on the device for about five minutes.\n");
     }

@@ -8255,6 +8255,10 @@ msgstr ""
 msgid "Only outputs 1–4 are listed. A controller with no local outputs may still drive an expansion device."
 msgstr ""
 
+#: crates/coldplate-ipc/src/leakshield.rs
+msgid "Only send this flow if your MPS is a flow meter. Its USB name does not say what it measures."
+msgstr ""
+
 #: crates/coldplate-ui/ui/quadro-fans.slint
 msgid "Only software sensors 1–8 are confirmed to work with fan curves."
 msgstr ""

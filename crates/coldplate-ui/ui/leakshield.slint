@@ -52,6 +52,10 @@ component FeedPanel inherits Panel {
         if root.feed.aquastream-flow: Note {
             text: @tr("Coldplate cannot tell whether the flow is measured or calculated.");
         }
+        if root.feed.mps-warning != "": Note {
+            text: root.feed.mps-warning;
+            color: Theme.warning;
+        }
         if root.feed.sent != "": Note {
             text: root.feed.sent;
             color: root.feed.confirmed ? Theme.text : Theme.warning;
