@@ -264,10 +264,6 @@ fn run(
 }
 
 impl Write {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the service's one way to write a high flow NEXT's settings and names"
-    )]
     fn save(
         self,
         device: &mut HighFlow,
@@ -317,6 +313,10 @@ impl Write {
             Target::Settings(after) => {
                 highflow::check_status(&self.before, &after, &live)?;
                 check(found, awake)?;
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the service's one way to write a high flow NEXT's settings"
+                )]
                 device
                     .write_settings(&after)
                     .map_err(|e| format!("{} {e}", uncertain()))?;
@@ -327,6 +327,10 @@ impl Write {
                     return Err(changed());
                 }
                 check(found, awake)?;
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "the service's one way to write a high flow NEXT's names"
+                )]
                 device
                     .write_names(&after)
                     .map_err(|e| format!("{} {e}", uncertain()))?;
@@ -346,6 +350,10 @@ impl Write {
             Ok(status)
         };
         confirm(device)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the save that follows a high flow NEXT write"
+        )]
         device.save().map_err(|e| format!("{} {e}", uncertain()))?;
         let status = confirm(device)?;
         Ok((settings, names, status))

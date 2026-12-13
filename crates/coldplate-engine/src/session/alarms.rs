@@ -285,10 +285,6 @@ impl Session {
         Ok(())
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a forgotten alarm is switched back on"
-    )]
     pub(super) fn reconcile_alarm(
         &mut self,
         serial: &str,
@@ -327,6 +323,10 @@ impl Session {
         }
         let back =
             alarms_switched_on(settings, record.alarms).map_err(|error| error.to_string())?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a forgotten alarm is switched back on"
+        )]
         if let Err(error) = port.write_settings(&back) {
             *settings = port.read_settings().map_err(|read| read.to_string())?;
             if *settings != back {

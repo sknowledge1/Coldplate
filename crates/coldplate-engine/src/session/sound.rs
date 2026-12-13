@@ -149,10 +149,6 @@ impl Session {
         }
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "sound levels for the LED controllers"
-    )]
     pub fn send_sound(
         &mut self,
         heard: Option<(&Frame, Instant)>,
@@ -178,6 +174,10 @@ impl Session {
         if self.sound.next.is_some_and(|next| now < next && !loud) {
             return;
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "sound levels for the LED controllers"
+        )]
         if let Err(error) = port.send_sound(&levels) {
             if !self.sound.failed {
                 self.note_sound_error(&error);
