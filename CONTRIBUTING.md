@@ -142,8 +142,6 @@ tools/dev cargo +nightly fuzz run <target> -- -max_total_time=240  # if you chan
 | Check | Passes when every other job passed or was skipped. It is the one check the ruleset for `main` requires. |
 | Minimum Rust | Runs `cargo check` with the `rust-version` in `Cargo.toml`. The other jobs use `rust-toolchain.toml`. |
 | The build cache | Only pushes to `main` save it. Pull requests restore main's and never evict it. |
-| Pictures | Draws every page of the window with the demo device, before and after (`tools/page-pictures.sh`). It runs when a pull request changes the window, the locked crates or the Rust version. The pictures are kept as an artifact. |
-| Pictures on `main` | A push that changes one of these draws the pages once and saves them in the cache. Their name is made from the files the build reads and the installed packages. A pull request whose base has that name takes them as its "before". It builds the base itself when it changes this workflow or the script, or when none are kept. |
 | Advisories | Looks for new advisories against the locked crates every week, also when nothing was pushed. It can be run by hand from the Actions tab. |
 | CodeQL | Looks for security problems once a day, in the workflows, Python and Rust. Pull requests and pushes do not wait for it. It can also be started by hand. It stands in for GitHub's default setup, which must stay off in the settings. |
 | Reproduce | [Builds a release's AppImage again](docs/releasing.md#how-the-packages-are-built). |
