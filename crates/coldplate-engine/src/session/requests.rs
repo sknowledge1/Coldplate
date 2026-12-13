@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::fs;
 use std::io;
+use std::ops::ControlFlow::{self, Break, Continue};
 use std::time::Instant;
 
 use coldplate_device::octo::SAVE_DELAY;
@@ -17,7 +18,7 @@ use coldplate_proto::octo::{MAX_NAME_LEN, NameSlot, Setting, SoftwareSensor};
 use super::scheduling::Chosen;
 use super::{
     EXPORT_THREAD, MOST_NAME_LEN, MOST_OF_A_KIND, MOST_VALUES, Outcome, Port, Session, in_quotes,
-    name_ok,
+    lend, name_ok,
 };
 use crate::datalog::LogFiles;
 use crate::effects::{Errand, Mail, Message};
@@ -365,12 +366,74 @@ impl Session {
         now: Instant,
     ) -> Outcome {
         let held = port.is_some() && self.listening.pending();
-        let port = port.filter(|_| !held);
-        match request {
+        let mut port = port.filter(|_| !held);
+        match self.answer_families(client, request, &mut port, held, now) {
+            Break(outcome) => outcome,
+            Continue(request) => self.answer_device_writes(request, port, held, now),
+        }
+    }
+
+    fn answer_families(
+        &mut self,
+        client: u64,
+        request: Request,
+        port: &mut Option<&mut dyn Port>,
+        held: bool,
+        now: Instant,
+    ) -> ControlFlow<Outcome, Request> {
+        let request = self.answer_service(client, request)?;
+        let request = Self::answer_other_devices(request)?;
+        let request = self.answer_home_assistant(request, now)?;
+        let request = self.answer_software_sensors(request, lend(port), now)?;
+        let request = self.answer_profiles(request, now)?;
+        let request = self.answer_automation(request, lend(port), now)?;
+        let request = self.answer_global_profiles(request, lend(port), now)?;
+        let request = self.answer_overrides(request)?;
+        let request = self.answer_alarms(request, lend(port), held, now)?;
+        let request = self.answer_screen_and_sound(request)?;
+        let request = self.answer_accounts_and_exports(request)?;
+        self.answer_data_logs(client, request)
+    }
+
+    fn answer_service(&mut self, client: u64, request: Request) -> ControlFlow<Outcome, Request> {
+        Break(match request {
             Request::Subscribe => Outcome {
                 broadcast: Vec::new(),
                 reply: self.snapshot(),
             },
+            Request::Quit => {
+                self.quit = true;
+                Outcome::done(Vec::new())
+            }
+            Request::SetIcon { .. } => Outcome::done(Vec::new()),
+            Request::SetPageValues { pages } => {
+                if self.page_values.get(&client) != Some(&pages) {
+                    self.page_values.insert(client, pages);
+                    self.rediscover |= self.old_scale_listing_changes();
+                    self.note_old_scale_uses();
+                }
+                let mut reply = vec![Event::Done];
+                if !self.rediscover {
+                    reply.push(Event::HostSensors {
+                        sensors: self.host_sensors.clone(),
+                    });
+                }
+                Outcome {
+                    broadcast: Vec::new(),
+                    reply,
+                }
+            }
+            Request::NewWebPassword => self.new_web_password(),
+            Request::SetDeviceDescription { description } => self.set_description(description),
+            Request::SetService { settings } => self.set_service(settings),
+            Request::SetSpeedScale { key, action } => self.set_speed_scale(key, action),
+            Request::MarkPump { fan, pump } => self.mark_pump(fan, pump),
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_other_devices(request: Request) -> ControlFlow<Outcome, Request> {
+        Break(match request {
             Request::SetLeakshieldFeed { .. } => Outcome::failed(tr("No LEAKSHIELD is available.")),
             Request::ReadAquaeroSettings { .. }
             | Request::SetAquaeroMode { .. }
@@ -398,29 +461,16 @@ impl Session {
             | Request::ApplyQuadroSettings { .. }
             | Request::ReadQuadroNames { .. }
             | Request::ApplyQuadroNames { .. } => Outcome::failed(tr("No QUADRO is available.")),
-            Request::Quit => {
-                self.quit = true;
-                Outcome::done(Vec::new())
-            }
-            Request::SetIcon { .. } => Outcome::done(Vec::new()),
-            Request::SetPageValues { pages } => {
-                if self.page_values.get(&client) != Some(&pages) {
-                    self.page_values.insert(client, pages);
-                    self.rediscover |= self.old_scale_listing_changes();
-                    self.note_old_scale_uses();
-                }
-                let mut reply = vec![Event::Done];
-                if !self.rediscover {
-                    reply.push(Event::HostSensors {
-                        sensors: self.host_sensors.clone(),
-                    });
-                }
-                Outcome {
-                    broadcast: Vec::new(),
-                    reply,
-                }
-            }
-            Request::NewWebPassword => self.new_web_password(),
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_home_assistant(
+        &mut self,
+        request: Request,
+        now: Instant,
+    ) -> ControlFlow<Outcome, Request> {
+        Break(match request {
             Request::SetHomeAssistant { settings } => self.set_home_assistant(settings),
             Request::MakeWaterDifference { room, water } => {
                 self.make_water_difference(&room, water)
@@ -431,6 +481,17 @@ impl Session {
             Request::ResetHomeAssistantInput { id } => self.reset_remote_input(&id),
             Request::NewHomeAssistantKey => self.new_home_assistant_key(),
             Request::HomeAssistantPairing => self.home_assistant_pairing(),
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_software_sensors(
+        &mut self,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> ControlFlow<Outcome, Request> {
+        Break(match request {
             Request::SetQuadroFeeds {
                 target,
                 before,
@@ -444,19 +505,55 @@ impl Session {
                 scale,
                 offset,
             } => self.set_software_scaling(sensor, SensorScaling { scale, offset }),
-            Request::SetDeviceDescription { description } => self.set_description(description),
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_profiles(&mut self, request: Request, now: Instant) -> ControlFlow<Outcome, Request> {
+        Break(match request {
             Request::RenameProfile { profile, name } => {
                 let Some(device) = self.device.as_ref() else {
-                    return Outcome::failed(tr("No device is connected."));
+                    return Break(Outcome::failed(tr("No device is connected.")));
                 };
                 if let Err(message) = Self::check_profile(profile) {
-                    return Outcome::failed(message);
+                    return Break(Outcome::failed(message));
                 }
                 match device.profiles.rename(profile, &name) {
                     Ok(()) => Outcome::done(vec![Self::profiles_event(device)]),
                     Err(error) => Outcome::failed(trf("Cannot save the profile: {0}", &[&error])),
                 }
             }
+            Request::CopyFanToProfiles { .. } if self.alarms_pending() => {
+                Outcome::failed(self.alarm_blocked())
+            }
+            Request::CopyFanToProfiles { fan, confirmed } => self.copy_fan(fan, confirmed),
+            Request::KeepDeviceSettings => {
+                if let Err(message) = self.remote_settings(None, None) {
+                    return Break(Outcome::failed(message));
+                }
+                if self.device.is_none() {
+                    return Break(Outcome::failed(tr("No OCTO is connected.")));
+                }
+                if self.changed_notice().is_some() {
+                    // i18n: a line of the event log
+                    self.events.note(&tr(
+                        "The OCTO keeps the settings it has, at the user's word.",
+                    ));
+                    self.cancel_device_profile();
+                }
+                Outcome::done(self.set_changed_notice(None, now))
+            }
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_automation(
+        &mut self,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> ControlFlow<Outcome, Request> {
+        Break(match request {
             Request::SetInputs { inputs } => self.set_inputs(inputs),
             Request::SetInput { id, value } => match self.set_input(&id, value, now) {
                 Ok(()) => Outcome::done(Vec::new()),
@@ -481,10 +578,10 @@ impl Session {
             Request::RunAction { index } => {
                 let index = index as usize;
                 if index >= self.config.play.actions.len() {
-                    return Outcome::failed(tr("There is no such output action."));
+                    return Break(Outcome::failed(tr("There is no such output action.")));
                 }
                 if !self.running().outputs {
-                    return Outcome::failed(tr("The output actions are switched off."));
+                    return Break(Outcome::failed(tr("The output actions are switched off.")));
                 }
                 let time = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -509,6 +606,17 @@ impl Session {
                     Outcome::failed(tr("There is no such data source block."))
                 }
             }
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_global_profiles(
+        &mut self,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        now: Instant,
+    ) -> ControlFlow<Outcome, Request> {
+        Break(match request {
             Request::SetGlobalProfiles { profiles } => self.set_global_profiles(profiles),
             Request::SwitchGlobalProfile { profile, again } => {
                 let chosen = if again { Chosen::Again } else { Chosen::Hand };
@@ -523,20 +631,20 @@ impl Session {
                 Ok(events) => Outcome::done(events),
                 Err(message) => Outcome::failed(message),
             },
+            Request::BindHotkeys => {
+                if self.config.play.hotkeys.is_empty() {
+                    Outcome::failed(tr("There are no hotkeys to ask the desktop for."))
+                } else {
+                    Outcome::done(Vec::new())
+                }
+            }
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_overrides(&mut self, request: Request) -> ControlFlow<Outcome, Request> {
+        Break(match request {
             Request::SetOverride { fan, settings } => self.set_override(fan, settings),
-            Request::ReadState => self.recover_state(None, port),
-            Request::ConfirmState { recovery } => self.recover_state(Some(recovery), port),
-            Request::ResolveAlarm {
-                recovery,
-                switch_on,
-            } => self.resolve_alarm(port, recovery, switch_on),
-            Request::ForgetAlarms { alarms, confirmed } => {
-                self.forget_alarms(alarms, confirmed, port, held, now)
-            }
-            Request::CopyFanToProfiles { .. } if self.alarms_pending() => {
-                Outcome::failed(self.alarm_blocked())
-            }
-            Request::CopyFanToProfiles { fan, confirmed } => self.copy_fan(fan, confirmed),
             Request::SetStripOverride { strip, settings } => {
                 self.set_strip_override(strip, settings)
             }
@@ -547,48 +655,47 @@ impl Session {
                 output_offset,
                 output_scale,
             } => self.link_override(fan, [input_offset, output_offset, output_scale]),
-            Request::BindHotkeys => {
-                if self.config.play.hotkeys.is_empty() {
-                    Outcome::failed(tr("There are no hotkeys to ask the desktop for."))
-                } else {
-                    Outcome::done(Vec::new())
-                }
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_alarms(
+        &mut self,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        held: bool,
+        now: Instant,
+    ) -> ControlFlow<Outcome, Request> {
+        Break(match request {
+            Request::ReadState => self.recover_state(None, port),
+            Request::ConfirmState { recovery } => self.recover_state(Some(recovery), port),
+            Request::ResolveAlarm {
+                recovery,
+                switch_on,
+            } => self.resolve_alarm(port, recovery, switch_on),
+            Request::ForgetAlarms { alarms, confirmed } => {
+                self.forget_alarms(alarms, confirmed, port, held, now)
             }
-            Request::SetService { settings } => self.set_service(settings),
-            Request::SetSpeedScale { key, action } => self.set_speed_scale(key, action),
-            Request::MarkPump { fan, pump } => self.mark_pump(fan, pump),
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_screen_and_sound(&mut self, request: Request) -> ControlFlow<Outcome, Request> {
+        Break(match request {
             Request::SetScreenArea { led, area } => self.set_screen_area(led, area),
             Request::ShareScreen { on } => self.share_screen(on),
             Request::SetSoundSource { led, source } => self.set_sound_source(led, 0, source),
             Request::SetSoundInput { led, slot, source } => {
                 self.set_sound_source(led, slot, source)
             }
-            Request::KeepDeviceSettings => {
-                if let Err(message) = self.remote_settings(None, None) {
-                    return Outcome::failed(message);
-                }
-                if self.device.is_none() {
-                    return Outcome::failed(tr("No OCTO is connected."));
-                }
-                if self.changed_notice().is_some() {
-                    // i18n: a line of the event log
-                    self.events.note(&tr(
-                        "The OCTO keeps the settings it has, at the user's word.",
-                    ));
-                    self.cancel_device_profile();
-                }
-                Outcome::done(self.set_changed_notice(None, now))
-            }
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_accounts_and_exports(&mut self, request: Request) -> ControlFlow<Outcome, Request> {
+        Break(match request {
             Request::SetAccounts { accounts } => self.set_accounts(accounts),
             Request::TestAccount { kind, name } => self.test_account(kind, &name),
-            Request::SetLogs { logs } => self.set_logs(client, logs),
-            Request::ClearLog { log } => self.erase(client, log, None),
-            Request::DeleteLogData {
-                log,
-                value,
-                from,
-                to,
-            } => self.erase(client, log, Some((value, from, to))),
             Request::ExportLogData {
                 log,
                 value,
@@ -602,31 +709,31 @@ impl Session {
                 offset,
             } => {
                 if !self.logs.contains(&log) {
-                    return Outcome::failed(tr("There is no such data log."));
+                    return Break(Outcome::failed(tr("There is no such data log.")));
                 };
                 if to < from {
-                    return Outcome::failed(tr("That is not a stretch of the log."));
+                    return Break(Outcome::failed(tr("That is not a stretch of the log.")));
                 }
                 if !path.is_absolute() {
-                    return Outcome::failed(trf(
+                    return Break(Outcome::failed(trf(
                         "Cannot write {0}: {1}",
                         &[
                             &path.display(),
                             &tr("the path is not a full one, beginning with /"),
                         ],
-                    ));
+                    )));
                 }
                 if self.exporting.len() >= 2
                     || self.automatic.writing(&path)
                     || self.exporting.iter().any(|(writing, _)| writing == &path)
                 {
-                    return Outcome::failed(tr(
+                    return Break(Outcome::failed(tr(
                         "An export is already writing this file or two exports are running. Try again when one finishes.",
-                    ));
+                    )));
                 }
                 let files = match self.logs.read(&log) {
                     Ok(files) => files,
-                    Err(message) => return Outcome::failed(message),
+                    Err(message) => return Break(Outcome::failed(message)),
                 };
                 let file = Exported {
                     name: if name.is_empty() { value.clone() } else { name },
@@ -655,10 +762,24 @@ impl Session {
                     )),
                 }
             }
+            Request::SetExports { exports } => self.set_exports(exports),
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_data_logs(&mut self, client: u64, request: Request) -> ControlFlow<Outcome, Request> {
+        Break(match request {
+            Request::SetLogs { logs } => self.set_logs(client, logs),
+            Request::ClearLog { log } => self.erase(client, log, None),
+            Request::DeleteLogData {
+                log,
+                value,
+                from,
+                to,
+            } => self.erase(client, log, Some((value, from, to))),
             Request::DescribeLogValue { query, log, value } => {
                 self.read_log(client, &log, Read::Held { query, value }, None)
             }
-            Request::SetExports { exports } => self.set_exports(exports),
             Request::QueryLog {
                 query,
                 log,
@@ -669,7 +790,7 @@ impl Session {
                 replaces,
             } => {
                 if values.len() > MOST_VALUES || to < from {
-                    return Outcome::failed(tr("That is not a stretch of the log."));
+                    return Break(Outcome::failed(tr("That is not a stretch of the log.")));
                 }
                 let read = Read::Series {
                     query,
@@ -680,99 +801,107 @@ impl Session {
                 };
                 self.read_log(client, &log, read, replaces)
             }
-            request => {
-                if held {
-                    // i18n: why a change to the device is refused for now
-                    return Outcome::failed(tr(
-                        "Not sent: the OCTO's last status report was short or showed firmware below 1000.",
-                    ));
-                }
-                let Some(port) = port else {
-                    return Outcome::failed(tr("No device is connected."));
+            request => return Continue(request),
+        })
+    }
+
+    fn answer_device_writes(
+        &mut self,
+        request: Request,
+        port: Option<&mut dyn Port>,
+        held: bool,
+        now: Instant,
+    ) -> Outcome {
+        if held {
+            // i18n: why a change to the device is refused for now
+            return Outcome::failed(tr(
+                "Not sent: the OCTO's last status report was short or showed firmware below 1000.",
+            ));
+        }
+        let Some(port) = port else {
+            return Outcome::failed(tr("No device is connected."));
+        };
+        let back = self.alarms_back(port);
+        if self.alarms_pending() {
+            return Outcome {
+                broadcast: back,
+                ..Outcome::failed(self.alarm_blocked())
+            };
+        }
+        let Some(device) = self.device.as_mut() else {
+            return Outcome::failed(tr("No device is connected."));
+        };
+        if matches!(request, Request::ApplyOcto { .. } | Request::SetName { .. }) {
+            let mut outcome = self.apply_octo(request, port, now);
+            outcome.broadcast.splice(..0, back);
+            return outcome;
+        }
+        let before = device.settings.clone();
+        let switches = matches!(request, Request::SwitchProfile { .. });
+        let replaces = matches!(request, Request::WriteSettings { .. });
+        let asked = self
+            .state
+            .stored
+            .devices
+            .get(&device.info.serial)
+            .and_then(|seen| seen.notice.as_ref())
+            .map(|notice| notice.profile);
+        let mut warned = None;
+        if let Request::SwitchProfile { profile, alarm_now } = request {
+            let risks = Self::profile_alarms(device, profile, self.reading.0.as_ref());
+            let active = device.settings.get(Setting::ActiveProfile) == i32::from(profile);
+            if asked == Some(profile) || alarm_now {
+                warned = Some((profile, risks));
+            } else if !risks.is_empty() && !active {
+                return Outcome {
+                    broadcast: back,
+                    reply: vec![
+                        Event::ProfileAlarms {
+                            profile,
+                            risks: risks.iter().map(ToString::to_string).collect(),
+                        },
+                        Event::Done,
+                    ],
                 };
-                let back = self.alarms_back(port);
-                if self.alarms_pending() {
-                    return Outcome {
-                        broadcast: back,
-                        ..Outcome::failed(self.alarm_blocked())
-                    };
-                }
+            }
+        }
+        if switches {
+            self.pending_profiles.remove(&device.info.serial);
+            self.pending_profiles.remove("");
+            Self::look_before_switching(port, true);
+        }
+        let answer = match request {
+            Request::SwitchProfile { profile, .. } if asked == Some(profile) => {
+                Self::load_profile(device, port, profile)
+            }
+            request => self.handle_device_request(request, port),
+        };
+        match answer {
+            Ok(answered) => {
                 let Some(device) = self.device.as_mut() else {
-                    return Outcome::failed(tr("No device is connected."));
+                    return Outcome::failed(tr("No OCTO is connected."));
                 };
-                if matches!(request, Request::ApplyOcto { .. } | Request::SetName { .. }) {
-                    let mut outcome = self.apply_octo(request, port, now);
-                    outcome.broadcast.splice(..0, back);
-                    return outcome;
+                let mut events = back;
+                events.extend(answered);
+                let wrote = device.settings != before;
+                if wrote {
+                    device.save_at = Some(now + SAVE_DELAY);
                 }
-                let before = device.settings.clone();
-                let switches = matches!(request, Request::SwitchProfile { .. });
-                let replaces = matches!(request, Request::WriteSettings { .. });
-                let asked = self
-                    .state
-                    .stored
-                    .devices
-                    .get(&device.info.serial)
-                    .and_then(|seen| seen.notice.as_ref())
-                    .map(|notice| notice.profile);
-                let mut warned = None;
-                if let Request::SwitchProfile { profile, alarm_now } = request {
-                    let risks = Self::profile_alarms(device, profile, self.reading.0.as_ref());
-                    let active = device.settings.get(Setting::ActiveProfile) == i32::from(profile);
-                    if asked == Some(profile) || alarm_now {
-                        warned = Some((profile, risks));
-                    } else if !risks.is_empty() && !active {
-                        return Outcome {
-                            broadcast: back,
-                            reply: vec![
-                                Event::ProfileAlarms {
-                                    profile,
-                                    risks: risks.iter().map(ToString::to_string).collect(),
-                                },
-                                Event::Done,
-                            ],
-                        };
-                    }
+                if let Some((profile, risks)) = warned.filter(|_| wrote) {
+                    self.warn_profile_alarms(profile, &risks);
+                }
+                if replaces {
+                    self.cancel_device_profile();
                 }
                 if switches {
-                    self.pending_profiles.remove(&device.info.serial);
-                    self.pending_profiles.remove("");
-                    Self::look_before_switching(port, true);
+                    events.extend(self.set_changed_notice(None, now));
                 }
-                let answer = match request {
-                    Request::SwitchProfile { profile, .. } if asked == Some(profile) => {
-                        Self::load_profile(device, port, profile)
-                    }
-                    request => self.handle_device_request(request, port),
-                };
-                match answer {
-                    Ok(answered) => {
-                        let Some(device) = self.device.as_mut() else {
-                            return Outcome::failed(tr("No OCTO is connected."));
-                        };
-                        let mut events = back;
-                        events.extend(answered);
-                        let wrote = device.settings != before;
-                        if wrote {
-                            device.save_at = Some(now + SAVE_DELAY);
-                        }
-                        if let Some((profile, risks)) = warned.filter(|_| wrote) {
-                            self.warn_profile_alarms(profile, &risks);
-                        }
-                        if replaces {
-                            self.cancel_device_profile();
-                        }
-                        if switches {
-                            events.extend(self.set_changed_notice(None, now));
-                        }
-                        Outcome::done(events)
-                    }
-                    Err(message) => Outcome {
-                        broadcast: back,
-                        ..Outcome::failed(message)
-                    },
-                }
+                Outcome::done(events)
             }
+            Err(message) => Outcome {
+                broadcast: back,
+                ..Outcome::failed(message)
+            },
         }
     }
 
