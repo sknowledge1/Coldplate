@@ -176,6 +176,19 @@ Codes not in the list (`0x06`, `0x0D`, `0x12`, the sound effects `0x14` to
 `0x17`, `0x18` and `0x21`) have not been seen on a farbwerk 360. So
 `coldplatectl` refuses to write them.
 
+### Copying an effect
+
+Coldplate starts with the destination record. It copies the effect code,
+the switches shown for that effect, its visible parameters and the colours
+in use with their intensities. Rotating rainbow copies no colours. Wave
+leaves parameter 4 alone and colour sequence leaves parameter 2 alone.
+Choosing an effect from the menu can set defaults for those parameters.
+
+Both controllers must be in the placement table. The table, data sources,
+curves, other flag bits and unused colours stay as they were. Coldplate
+checks that the named changes can reproduce the new report and then
+restore every byte of the old one.
+
 ## Where Coldplate differs from aquacontrol
 
 | Step | aquacontrol | Coldplate |

@@ -6,9 +6,11 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 use coldplate_device::farbwerk360::{Farbwerk360, SAVE_DELAY};
 use coldplate_device::hidraw;
+use coldplate_i18n::tr;
 use coldplate_ipc::farbwerk::backup::{self, Target};
 use coldplate_proto::farbwerk360::{
-    Controller, Difference, Setting, Settings, Status, TemperatureSensor,
+    CONTROLLER_COUNT, Controller, Difference, LedField, Setting, Settings, Status,
+    TemperatureSensor,
 };
 use coldplate_proto::versions;
 
@@ -41,6 +43,25 @@ pub enum Command {
     Set {
         #[arg(required = true, value_name = "NAME=VALUE")]
         changes: Vec<String>,
+        /// Do not make the device keep the change across a power loss
+        #[arg(long)]
+        no_save: bool,
+        /// Write without first keeping a copy of the settings read from
+        /// the device in Coldplate's folder
+        #[arg(long)]
+        no_keep: bool,
+    },
+    /// Copy the visible effect settings between two existing LED controllers
+    CopyEffect {
+        /// Source LED controller number (1 to 20)
+        #[arg(value_parser = controller)]
+        from: Controller,
+        /// Destination LED controller number (1 to 20)
+        #[arg(value_parser = controller)]
+        to: Controller,
+        /// Write the changes. Without this option, only list them
+        #[arg(long)]
+        apply: bool,
         /// Do not make the device keep the change across a power loss
         #[arg(long)]
         no_save: bool,
@@ -87,6 +108,13 @@ pub fn run(serial: Option<&str>, command: Command) -> CommandResult {
             no_save,
             no_keep,
         } => set(serial, &changes, !no_save, Keep::unless(no_keep)),
+        Command::CopyEffect {
+            from,
+            to,
+            apply,
+            no_save,
+            no_keep,
+        } => copy_effect(serial, from, to, apply, !no_save, Keep::unless(no_keep)),
         Command::Dump { dir } => dump(serial, &dir),
         Command::Restore {
             file,
@@ -316,6 +344,48 @@ fn set(serial: Option<&str>, changes: &[String], save: bool, keep: Keep) -> Comm
     }
     print(&list_differences(&differences))?;
     check_offsets(&before, &after)?;
+    write_and_save(&mut connection, &before, &after, save, keep)
+}
+
+fn controller(text: &str) -> Result<Controller, String> {
+    text.parse()
+        .ok()
+        .and_then(Controller::from_number)
+        .ok_or_else(|| format!("expected an LED controller number from 1 to {CONTROLLER_COUNT}"))
+}
+
+fn copy_effect(
+    serial: Option<&str>,
+    from: Controller,
+    to: Controller,
+    apply: bool,
+    save: bool,
+    keep: Keep,
+) -> CommandResult {
+    let access = if apply {
+        Access::ReadWrite
+    } else {
+        Access::ReadOnly
+    };
+    let mut connection = open(serial, access)?;
+    let before = connection.device.read_settings()?;
+    let after = coldplate_ipc::farbwerk::copy_effect(&before, from, to)?;
+    let label = |led: Controller| -> Result<String, &'static str> {
+        let strip = before
+            .get(Setting::Led(led, LedField::Strip))
+            .ok_or("LED controller is not in use")?;
+        Ok(format!("rgbpx.led{} (RGBpx {})", led.number(), strip + 1))
+    };
+    print(&format!("{} -> {}\n", label(from)?, label(to)?))?;
+    if before == after {
+        let message = tr("The device already holds these values. Nothing written.");
+        return print(&format!("{message}\n"));
+    }
+    print(&list_differences(&before.differences(&after)))?;
+    if !apply {
+        let message = tr("Preview only. Add --apply to copy the effect.");
+        return print(&format!("{message}\n"));
+    }
     write_and_save(&mut connection, &before, &after, save, keep)
 }
 

@@ -7,7 +7,9 @@ use std::rc::Rc;
 use coldplate_ipc::Request;
 use coldplate_ipc::farbwerk::{self, Edit, Snapshot};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::farbwerk360::{Controller as Led, Setting, Settings, TemperatureSensor};
+use coldplate_proto::farbwerk360::{
+    Controller as Led, Route, Setting, Settings, TemperatureSensor,
+};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use super::props::{refusing, sync_props, value_row};
@@ -32,6 +34,7 @@ struct Draft {
     before: Settings,
     after: Settings,
     previous: Option<Settings>,
+    copied_from: Option<Route>,
 }
 
 impl Draft {
@@ -45,6 +48,7 @@ impl Draft {
             after: before.clone(),
             before,
             previous,
+            copied_from: None,
         })
     }
 
@@ -286,7 +290,10 @@ impl Controller {
                 &state.controls,
             );
             if draft.after != draft.before {
-                setup.changes = editor::summary(&draft.before, &draft.after).into();
+                setup.changes =
+                    editor::summary(&draft.before, &draft.after, draft.copied_from).into();
+            } else if let Some(destination) = state.selected {
+                editor::show_sources(&mut setup, &draft.before, destination);
             }
         }
         if draft.after != draft.before
@@ -295,6 +302,33 @@ impl Controller {
             setup.problem = problem.into();
         }
         window.global::<App>().set_farbwerk(setup);
+    }
+
+    pub(super) fn copy_farbwerk_effect(&mut self, session: i32, index: i32) {
+        let state = &mut self.farbwerk;
+        let (Some(window), Some(draft), Some(destination)) =
+            (self.window.upgrade(), &mut state.draft, state.selected)
+        else {
+            return;
+        };
+        if state.session != session
+            || state.view != DeviceView::Rgbpx
+            || window.get_page() != crate::Page::OtherDevice
+            || !available(&window.global::<App>(), DeviceView::Rgbpx)
+            || draft.after != draft.before
+            || index < 1
+        {
+            return;
+        }
+        let Some((source, after)) =
+            editor::copies(&draft.before, destination).nth(index as usize - 1)
+        else {
+            return;
+        };
+        draft.after = after;
+        draft.copied_from = Some(source);
+        state.session = state.session.wrapping_add(1);
+        self.show_farbwerk(false);
     }
 
     pub(super) fn edit_farbwerk(&mut self, key: &str, value: &str) {
@@ -332,6 +366,7 @@ impl Controller {
             editor::edit(&draft.before, &draft.after, state.selected, key, value)
         {
             draft.after = next;
+            draft.copied_from = None;
             if key == "effect" {
                 state.session = state.session.wrapping_add(1);
             }
@@ -343,6 +378,7 @@ impl Controller {
         let Some(draft) = self.farbwerk.draft.as_mut() else {
             return;
         };
+        draft.copied_from = None;
         draft.after = if previous {
             let Some(copy) = draft.previous(self.farbwerk.view) else {
                 return;

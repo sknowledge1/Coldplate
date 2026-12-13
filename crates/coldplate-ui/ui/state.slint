@@ -391,6 +391,7 @@ export struct FarbwerkSetup {
     problem: string,
     changes: string,
     strips: [FarbwerkStrip],
+    copy-sources: [string],
     current: QuadroLight,
     brightness: int,
     fields: [PropRow],
@@ -838,6 +839,7 @@ export global App {
     in property <FarbwerkSetup> farbwerk;
     callback read-farbwerk();
     callback edit-farbwerk(key: string, value: string);
+    callback copy-farbwerk-effect(session: int, index: int);
     callback restore-farbwerk(previous: bool);
     callback apply-farbwerk();
     callback preview-farbwerk-page(view: DeviceView);

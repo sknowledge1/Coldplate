@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use coldplate_ipc::farbwerk::{number_of_colours, shows_colour, switches};
+use coldplate_ipc::farbwerk::{copy_effect, number_of_colours, shows_colour, switches};
 use coldplate_ipc::i18n::{tr, trf};
 use coldplate_ipc::rgbpx::{Control, controls};
 use coldplate_proto::farbwerk360::{
@@ -26,6 +26,43 @@ pub(super) fn routes(settings: &Settings, strip: u8) -> Vec<Route> {
     routes.retain(|r| r.strip == strip);
     routes.sort_by_key(|r| (r.first_led, r.controller));
     routes
+}
+
+pub(super) fn copies(
+    settings: &Settings,
+    destination: Controller,
+) -> impl Iterator<Item = (Route, Settings)> {
+    (0..STRIP_COUNT)
+        .flat_map(move |strip| routes(settings, strip as u8))
+        .filter(move |r| r.controller != destination)
+        .filter_map(move |route| {
+            let after = copy_effect(settings, route.controller, destination).ok()?;
+            (&after != settings).then_some((route, after))
+        })
+}
+
+pub(super) fn show_sources(
+    setup: &mut FarbwerkSetup,
+    settings: &Settings,
+    destination: Controller,
+) {
+    let mut sources = vec![tr("Copy effect from…").into()];
+    for (route, _) in copies(settings, destination) {
+        if let Some(effect) = settings.effect(route.controller) {
+            sources.push(
+                trf(
+                    "{0} · RGBpx {1} · {2}",
+                    &[
+                        &name(route.controller),
+                        &(route.strip + 1),
+                        &effect_name(effect),
+                    ],
+                )
+                .into(),
+            );
+        }
+    }
+    setup.copy_sources = sources.as_slice().into();
 }
 
 fn palette(
@@ -342,7 +379,7 @@ pub(super) fn edit(
     Some(next)
 }
 
-pub(super) fn summary(before: &Settings, after: &Settings) -> String {
+pub(super) fn summary(before: &Settings, after: &Settings, copied_from: Option<Route>) -> String {
     let mut lines = Vec::new();
     let brightness = |settings: &Settings| {
         format!(
@@ -373,7 +410,18 @@ pub(super) fn summary(before: &Settings, after: &Settings) -> String {
         let Some(original) = old.iter().find(|r| r.controller == led) else {
             continue;
         };
-        lines.push(name(led));
+        lines.push(match copied_from {
+            Some(source) => trf(
+                "Copy from controller {0} on RGBpx {1} to controller {2} on RGBpx {3}",
+                &[
+                    &source.controller.number(),
+                    &(source.strip + 1),
+                    &led.number(),
+                    &(route.strip + 1),
+                ],
+            ),
+            None => name(led),
+        });
         let same = before.effect(led) == after.effect(led);
         let details = effect_changes(&fields(before, *original), &fields(after, route), |key| {
             same || matches!(key, "strip" | "first" | "effect")

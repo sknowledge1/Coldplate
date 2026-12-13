@@ -102,19 +102,85 @@ pub fn shows_colour(settings: &Settings, led: Controller, index: u8) -> bool {
         .any(|c| matches!(c,Control::Colour(i,_) if *i==index))
 }
 
+fn visible_parameters(effect: Effect) -> impl Iterator<Item = u8> {
+    let count = effect.colour_list().map(|list| list.count as u8);
+    controls(effect)
+        .into_iter()
+        .filter_map(|control| match control {
+            Control::Slider(index, ..) => Some(index as u8),
+            _ => None,
+        })
+        .chain(count)
+}
+
+pub fn copy_effect(
+    before: &Settings,
+    source: Controller,
+    destination: Controller,
+) -> Result<Settings, String> {
+    if source == destination {
+        return Err(tr("Choose two different LED controllers."));
+    }
+    let placements = before.placements().ok_or_else(invalid)?;
+    let checked_effect = |led| {
+        let effect = before.effect(led).ok_or_else(invalid)?;
+        if !placements.iter().any(|route| route.controller == led)
+            || (effect.colour_list().is_some() && number_of_colours(before, led, effect).is_none())
+            || visible_parameters(effect).any(|index| {
+                let setting = Setting::Led(led, LedField::Parameter(index));
+                !before
+                    .get(setting)
+                    .is_some_and(|value| setting.accepts(value))
+            })
+        {
+            return Err(invalid());
+        }
+        Ok(effect)
+    };
+    let effect = checked_effect(source)?;
+    checked_effect(destination)?;
+
+    let mut after = before.clone();
+    let mut copy = |field| {
+        let target = Setting::Led(destination, field);
+        let mut value = before
+            .get(Setting::Led(source, field))
+            .ok_or_else(invalid)?;
+        if field == LedField::Flags {
+            let mask = switches(effect);
+            value = (before.get(target).ok_or_else(invalid)? & !mask) | (value & mask);
+        }
+        after.set(target, value).map_err(|_| invalid())
+    };
+    copy(LedField::Effect)?;
+    copy(LedField::Flags)?;
+    for index in visible_parameters(effect) {
+        copy(LedField::Parameter(index))?;
+    }
+    for index in 0..PALETTE_COLOURS as u8 {
+        if shows_colour(before, source, index) {
+            copy(LedField::Colour(index))?;
+            copy(LedField::Intensity(index))?;
+        }
+    }
+    if &after != before
+        && (apply(before, &changes(before, &after))? != after
+            || &apply(&after, &changes(&after, before))? != before)
+    {
+        return Err(invalid());
+    }
+    Ok(after)
+}
+
 fn permits(settings: &Settings, led: Controller, effect: Effect, field: LedField) -> bool {
     match field {
         LedField::Effect | LedField::Strip | LedField::FirstLed | LedField::Flags => true,
         LedField::Parameter(index) => {
-            let index = usize::from(index);
-            effect.colour_list().is_some_and(|l| l.count == index)
+            visible_parameters(effect).any(|i| i == index)
                 || matches!(
                     (effect, index),
                     (Effect::Wave, 4) | (Effect::ColourSequence, 2)
                 )
-                || controls(effect)
-                    .iter()
-                    .any(|c| matches!(c, Control::Slider(i,..) if *i == index))
         }
         LedField::Colour(index) | LedField::Intensity(index) => shows_colour(settings, led, index),
     }
@@ -198,6 +264,104 @@ mod tests {
             name: name.into(),
             value,
         }
+    }
+
+    #[test]
+    fn copying_each_effect_writes_only_its_visible_fields_and_undoes_exactly() {
+        use coldplate_proto::farbwerk360::EFFECTS;
+        let source = Controller::from_number(2).unwrap();
+        let destination = Controller::from_number(1).unwrap();
+        let cases: [(u8, &[usize], u8, usize); EFFECTS.len()] = [
+            (0x01, &[], 0x00, 1),
+            (0x02, &[0, 1, 2, 3], 0x00, 1),
+            (0x03, &[0, 1], 0x02, 0),
+            (0x04, &[0, 1], 0x1e, 4),
+            (0x05, &[0, 1], 0x1c, 3),
+            (0x07, &[0, 1, 2, 3, 4], 0x0e, 5),
+            (0x08, &[0, 1, 2, 3, 4, 5], 0xea, 3),
+            (0x09, &[0, 1, 2, 3, 4, 5], 0xea, 3),
+            (0x0a, &[0, 1, 2, 3, 5, 7], 0x8a, 6),
+            (0x0b, &[0, 1, 3, 4], 0x0a, 5),
+            (0x0c, &[0, 1, 2], 0x02, 1),
+            (0x0e, &[0], 0x00, 3),
+            (0x0f, &[0, 1, 2, 3, 4, 5, 6], 0x1a, 2),
+            (0x10, &[0, 1, 2, 3, 4, 5, 6], 0x1a, 2),
+            (0x11, &[0, 1, 2, 3, 4, 5, 6], 0x1a, 2),
+            (0x13, &[0, 1, 2, 3, 4], 0x01, 2),
+        ];
+        for (code, parameters, mask, colours) in cases {
+            let mut bytes = original();
+            bytes[16] = 217;
+            bytes[20] = Effect::ColourChange.code();
+            bytes[44] = 6;
+            bytes[65..89].fill(123);
+            bytes[90..111].fill(0x7e);
+            bytes[90] = code;
+            for index in 0..9 {
+                bytes[112 + 2 * index] = index as u8 + 2;
+            }
+            for (index, byte) in bytes[129..159].iter_mut().enumerate() {
+                *byte = 200 + index as u8;
+            }
+            seal_report(&mut bytes);
+            let before = Settings::from_report(&bytes).unwrap();
+            let after = copy_effect(&before, source, destination).unwrap();
+            bytes[20] = code;
+            bytes[24] ^= mask;
+            for &index in parameters {
+                bytes[42 + 2 * index] = bytes[112 + 2 * index];
+            }
+            bytes.copy_within(135..135 + 4 * colours, 65);
+            seal_report(&mut bytes);
+            assert_eq!(after.as_report(), bytes, "effect {code:#x}");
+            assert_eq!(copy_effect(&after, source, destination), Ok(after.clone()));
+            assert_eq!(
+                Snapshot::new(1025, &after, Some(&before)).restore(&after),
+                Some(before)
+            );
+        }
+    }
+
+    #[test]
+    fn copying_requires_two_placed_controllers_with_valid_and_reversible_effects() {
+        let first = Controller::from_number(1).unwrap();
+        let second = Controller::from_number(2).unwrap();
+        let mut bytes = original();
+        bytes[20] = 4;
+        bytes[44] = 1;
+        bytes[90] = 10;
+        bytes[118] = 2;
+        seal_report(&mut bytes);
+        let before = Settings::from_report(&bytes).unwrap();
+        assert!(copy_effect(&before, first, first).is_err());
+        assert!(copy_effect(&before, second, first).is_ok());
+        for (offset, value) in [
+            (19, 0),
+            (89, 0),
+            (1421, 76),
+            (1422, 1),
+            (20, 0xff),
+            (90, 0xff),
+            (44, 0),
+            (118, 6),
+            (42, 101),
+            (112, 101),
+            (52, 101),
+        ] {
+            let mut bad = bytes.clone();
+            bad[offset] = value;
+            seal_report(&mut bad);
+            let settings = Settings::from_report(&bad).unwrap();
+            assert!(
+                copy_effect(&settings, second, first).is_err(),
+                "offset {offset}"
+            );
+        }
+        bytes[1422..1425].fill(0);
+        seal_report(&mut bytes);
+        let unplaced = Settings::from_report(&bytes).unwrap();
+        assert!(copy_effect(&unplaced, first, second).is_err());
+        assert!(copy_effect(&unplaced, second, first).is_err());
     }
 
     #[test]
