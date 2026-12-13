@@ -801,6 +801,12 @@ impl Controller {
         connect!(c, app, on_apply_flow, |this, confirmation, address, usb| {
             this.apply_flow(confirmation, address, usb)
         });
+        connect!(
+            c,
+            app,
+            on_place_light,
+            |this, session, index, first, count| this.place_light(session, index, first, count)
+        );
         connect!(c, app, on_edit_light, |this, index, field, value| this
             .edit_light(index, &field, &value));
         connect!(c, app, on_edit_leak_feed, |this, field, value| this

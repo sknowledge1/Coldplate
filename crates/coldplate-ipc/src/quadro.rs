@@ -271,7 +271,7 @@ fn output(setting: Setting) -> Option<Fan> {
     }
 }
 
-fn check_led(settings: &Settings, led: LedController) -> Result<(), String> {
+pub fn check_led(settings: &Settings, led: LedController) -> Result<(), String> {
     let record = settings.led(led);
     let Some(lighting) = Lighting::of(&record) else {
         return Err(tr("This RGBpx effect or source cannot be edited."));
