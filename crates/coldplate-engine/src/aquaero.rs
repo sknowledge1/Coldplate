@@ -4,21 +4,39 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use coldplate_device::aquaero::{AquaeroListener, Error, interface_number};
+use coldplate_device::aquaero::{Aquaero, AquaeroListener, Error, interface_number};
 use coldplate_device::hidraw;
-use coldplate_ipc::HostSensorInfo;
+use coldplate_ipc::aquaero::{Snapshot, check_status};
 use coldplate_ipc::i18n::{tr, trf};
-use coldplate_proto::aquaero::{Readings, Status, USB_INTERFACE, USB_PRODUCT_ID};
+use coldplate_ipc::{AquaeroStatus, Event, HostSensorInfo};
+use coldplate_proto::aquaero::{
+    Readings, SETTINGS_REPORT_LEN, SettingsError, Status, USB_INTERFACE, USB_PRODUCT_ID,
+    USB_VENDOR_ID, described_length,
+};
 
 use crate::readings::Source;
 pub use crate::readings::{FanPart, Slot};
+use crate::reviews::{Requests, Review};
 
 const READ_WAIT: Duration = Duration::from_millis(200);
 const STALE: Duration = Duration::from_secs(10);
 const FIRST_RETRY: Duration = Duration::from_secs(5);
 const LONGEST_RETRY: Duration = Duration::from_secs(300);
 
-pub type Latest = Arc<Mutex<Option<(Instant, Readings)>>>;
+#[derive(Debug)]
+pub struct Report {
+    at: Instant,
+    readings: Readings,
+    connection: Arc<()>,
+}
+
+impl Report {
+    fn fresh(&self) -> bool {
+        self.at.elapsed() <= STALE
+    }
+}
+
+pub type Latest = Arc<Mutex<Option<Report>>>;
 type Problem = Arc<Mutex<Option<String>>>;
 
 pub fn folder_name() -> String {
@@ -93,11 +111,8 @@ pub fn fresh(latest: &Latest, slot: Slot) -> Option<i64> {
 
 pub(crate) fn timed(latest: &Latest, slot: Slot) -> Option<(Instant, i64)> {
     let latest = lock(latest);
-    let (at, readings) = latest.as_ref()?;
-    if at.elapsed() > STALE {
-        return None;
-    }
-    Some((*at, hundredths(readings, slot)?))
+    let report = latest.as_ref().filter(|r| r.fresh())?;
+    Some((report.at, hundredths(&report.readings, slot)?))
 }
 
 fn problem_line(problem: &str) -> String {
@@ -215,9 +230,7 @@ fn listen(found: &hidraw::Found, stop: &AtomicBool, latest: &Latest, problem: &P
             return;
         }
     };
-    if !hidraw::nodes(coldplate_proto::aquaero::USB_VENDOR_ID)
-        .is_ok_and(|nodes| selected(&nodes) == Ok(found))
-    {
+    if !still_selected(found) {
         say(tr(
             "the selected aquaero changed while its status interface was opening",
         ));
@@ -227,7 +240,16 @@ fn listen(found: &hidraw::Found, stop: &AtomicBool, latest: &Latest, problem: &P
         match device.read_status_report(READ_WAIT) {
             Ok(report) => match Readings::from_report(&report) {
                 Ok(readings) if !stop.load(Ordering::Relaxed) => {
-                    *lock(latest) = Some((Instant::now(), readings));
+                    let mut latest = lock(latest);
+                    let connection = latest
+                        .take()
+                        .filter(|r| r.fresh() && r.readings.status == readings.status)
+                        .map_or_else(|| Arc::new(()), |r| r.connection);
+                    *latest = Some(Report {
+                        at: Instant::now(),
+                        readings,
+                        connection,
+                    });
                 }
                 Ok(_) => return,
                 Err(error) => say(error.to_string()),
@@ -290,11 +312,18 @@ impl Default for Shown {
     }
 }
 
+#[derive(Clone)]
+struct SettingsRead {
+    snapshot: Snapshot,
+    connection: Arc<()>,
+}
+
 #[derive(Default)]
 pub struct Watch {
     followed: Option<Followed>,
     said: Option<String>,
     missing: Option<State>,
+    settings: Requests<SettingsRead>,
 }
 
 fn reachable(found: &hidraw::Found) -> bool {
@@ -309,7 +338,7 @@ fn selected(nodes: &[hidraw::Found]) -> Result<&hidraw::Found, State> {
         .filter(|f| reachable(f))
         .min_by_key(|f| &f.serial)
         .ok_or(State::NoInterface)?;
-    if first.serial.is_empty()
+    if first.serial.trim().is_empty()
         || nodes.iter().any(|other| {
             other.product_id == USB_PRODUCT_ID
                 && other.serial == first.serial
@@ -322,8 +351,72 @@ fn selected(nodes: &[hidraw::Found]) -> Result<&hidraw::Found, State> {
     Ok(first)
 }
 
+fn still_selected(found: &hidraw::Found) -> bool {
+    hidraw::nodes(USB_VENDOR_ID).is_ok_and(|nodes| selected(&nodes) == Ok(found))
+}
+
+fn changed() -> String {
+    tr("The aquaero changed or stopped reporting. Wait for live readings and try again.")
+}
+
+fn check_connection(
+    found: &hidraw::Found,
+    latest: &Latest,
+    connection: &Arc<()>,
+) -> Result<(), String> {
+    if still_selected(found)
+        && lock(latest)
+            .as_ref()
+            .is_some_and(|r| r.fresh() && Arc::ptr_eq(connection, &r.connection))
+    {
+        Ok(())
+    } else {
+        Err(changed())
+    }
+}
+
+fn read_settings(
+    found: hidraw::Found,
+    status: AquaeroStatus,
+    latest: Latest,
+    connection: Arc<()>,
+) -> Result<Review<SettingsRead>, String> {
+    let check = || check_connection(&found, &latest, &connection);
+    check()?;
+    let node = found.node.as_ref().ok_or_else(changed)?;
+    let mut device = Aquaero::open_read_only(node)
+        .map_err(|e| hidraw::open_refused(node, &e, coldplate_ipc::udev::how_to_install_briefly))?;
+    check()?;
+    let descriptor = device.report_descriptor().map_err(|e| e.to_string())?;
+    let length = described_length(&descriptor);
+    if length != Some(SETTINGS_REPORT_LEN) {
+        return Err(SettingsError::DescribedLength {
+            expected: SETTINGS_REPORT_LEN,
+            found: length,
+        }
+        .to_string());
+    }
+    let report = device
+        .read_status_report(Duration::from_secs(3))
+        .map_err(|e| e.to_string())?;
+    let live = Readings::from_report(&report).map_err(|e| e.to_string())?;
+    if AquaeroStatus::from(live.status) != status {
+        return Err(changed());
+    }
+    check()?;
+    let settings = device.read_settings().map_err(|e| e.to_string())?;
+    check()?;
+    Ok(Review {
+        found,
+        snapshot: SettingsRead {
+            snapshot: Snapshot::read(status, &settings)?,
+            connection,
+        },
+    })
+}
+
 impl Shown {
-    pub(crate) fn status(&self, serial: &str) -> Option<coldplate_ipc::AquaeroStatus> {
+    pub(crate) fn status(&self, serial: &str) -> Option<AquaeroStatus> {
         self.status
             .filter(|_| self.serial.as_deref() == Some(serial))
             .map(Into::into)
@@ -353,6 +446,7 @@ impl Watch {
             return false;
         }
         let listed = self.followed.as_ref().is_some_and(|f| !f.seen.is_empty());
+        self.invalidate();
         self.followed = first.cloned().map(Followed::new);
         self.said = None;
         listed
@@ -383,13 +477,13 @@ impl Watch {
         }
         let mut grown = false;
         let latest = lock(&followed.latest);
-        if let Some((at, readings)) = latest.as_ref()
-            && followed.checked != Some(*at)
+        if let Some(report) = latest.as_ref()
+            && followed.checked != Some(report.at)
         {
-            followed.checked = Some(*at);
+            followed.checked = Some(report.at);
             followed.failures = 0;
             followed.failing = None;
-            for slot in present(readings) {
+            for slot in present(&report.readings) {
                 grown |= followed.seen.insert(slot);
             }
         }
@@ -411,8 +505,8 @@ impl Watch {
         };
         let status = lock(&followed.latest)
             .as_ref()
-            .filter(|(at, _)| at.elapsed() <= STALE)
-            .map(|(_, readings)| readings.status);
+            .filter(|r| r.fresh())
+            .map(|r| r.readings.status);
         let state = match (status, &followed.failing) {
             (Some(_), _) => State::Reading,
             (_, Some(problem)) => State::Failed(problem.clone()),
@@ -440,7 +534,69 @@ impl Watch {
         ))
     }
 
-    pub fn woke(&mut self) {
+    pub(crate) fn read_settings(
+        &mut self,
+        client: u64,
+        serial: String,
+        query: u32,
+        shown: &Shown,
+    ) -> Result<(), String> {
+        let status = shown.status(&serial).ok_or_else(changed)?;
+        check_status(status)?;
+        if self.settings.busy(&serial) {
+            return Err(tr(
+                "Coldplate is already reading this aquaero. Try again in a moment.",
+            ));
+        }
+        let followed = self
+            .followed
+            .as_ref()
+            .filter(|f| f.found.serial == serial)
+            .ok_or_else(changed)?;
+        let connection = lock(&followed.latest)
+            .as_ref()
+            .filter(|r| r.fresh() && AquaeroStatus::from(r.readings.status) == status)
+            .map(|r| Arc::clone(&r.connection))
+            .ok_or_else(changed)?;
+        let found = followed.found.clone();
+        let latest = Arc::clone(&followed.latest);
+        self.settings.start(client, serial, query, false, move || {
+            read_settings(found, status, latest, connection)
+        })
+    }
+
+    pub(crate) fn answers(&mut self, on: bool) -> Vec<(u64, Event)> {
+        let mut answers = Vec::new();
+        self.settings.answers(
+            &mut answers,
+            |serial, query, result| {
+                let result = result.and_then(|read| {
+                    let followed = self
+                        .followed
+                        .as_ref()
+                        .filter(|f| on && f.found.serial == serial)
+                        .ok_or_else(changed)?;
+                    check_connection(&followed.found, &followed.latest, &read.connection)?;
+                    Ok(read.snapshot)
+                });
+                Event::AquaeroSettings {
+                    serial,
+                    query,
+                    result,
+                }
+            },
+            changed,
+            changed,
+        );
+        self.settings.reviews.clear();
+        answers
+    }
+
+    pub(crate) fn left(&mut self, client: u64) {
+        self.settings.left(client);
+    }
+
+    pub fn invalidate(&mut self) {
         if let Some(followed) = &mut self.followed {
             *lock(&followed.latest) = None;
             followed.checked = None;

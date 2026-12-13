@@ -17,9 +17,9 @@ flowchart LR
 thread owns it (`crates/coldplate-engine/src/server.rs`) and does
 everything in order, so requests never interleave on the wire. Its work
 with the device is in `session.rs`, written against the `Port` trait so
-tests and the demo can use a stand-in. Data log reads, writes and the
-aquaero listener have their own threads. None writes to a device. When no thread can be started, only
-the task that needs one fails, and the service runs on. So Clippy refuses
+tests and the demo can use a stand-in. Data log reads and writes, the
+aquaero listener and its settings reader run on separate threads. None
+writes to a device. If a thread cannot start, only its task fails. So Clippy refuses
 `std::thread::spawn` in its crate.
 
 Each second the service samples the newest status report and the computer's
@@ -537,6 +537,7 @@ Service page, taking effect at once:
 | An aquaero's own readings | A thread in `aquaero.rs` listens on USB interface 2. It opens the node read-only, takes no lock and sends nothing. It chooses the lowest serial number among aquaeros with a node on interface 2. A blank or duplicate serial on that controller stops the listener. The service checks the same choice again after opening. Only [report `0x01`](devices/aquaero-protocol.md#status-report-0x01) of 871 or 903 bytes with structure 1200 is decoded. The kernel driver's readings stay separate. |
 | aquaero values | Under `host/aquaero/`, `temp1` to `temp8` are local inputs and `temp9` to `temp16` are expansion sensors. Software sensors use `soft1` to `soft8`, calculated temperatures `virtual1` to `virtual4` and aquabus sensors `aquabus1` to `aquabus16`. A slot joins “aquaero, read by Coldplate” on its first value and stays listed until disconnect. Empty slots and readings older than 10 s give no value. Waking from sleep clears the last report. |
 | aquaero identity | The optional `SeenDevice.aquaero` carries hardware, firmware and structure versions while the selected aquaero has a fresh report. `Model::from_hardware` maps hardware 5600 to aquaero 5 and 6000 to aquaero 6. Other hardware keeps the generic name. |
+| aquaero output settings | Protocol 30 adds `read-aquaero-settings`. The window sends the serial number and a query number on opening Outputs or choosing Read Again. A worker checks the selected node, descriptor and a fresh status report on a read-only handle. It asks once for [report `0x0B`](devices/aquaero-protocol.md#settings-report-0x0b). Only the requesting client receives `aquaero-settings` with the decoded outputs or a reason. A break in the status stream, a different unit or sleep invalidates a pending read. |
 | aquaero listener state | `SeenDevice.reading` carries `State::text` when monitoring is off, another aquaero is selected, the first report is pending or reports stop. It also gives the reason for a failed read. The service logs each problem once, including an unsupported report, an open error or a missing node. A failed listener retries after 5 s, doubling the wait up to 5 minutes. |
 | D5 NEXT and LEAKSHIELD | `usb_readings.rs` polls each status interface without waiting. The first report that matches a unique USB serial adds 25 readings under `host/d5next/<id>/` or 13 under `host/leakshield/<id>/`. The ID follows the same rule as QUADRO. On invalid reports, wake or over 10 s of silence, the readings go blank. The optional `hwmon.usb-problem` names the cause. Sensors can still show Linux readings. Unplugging removes the values. |
 | D5 NEXT changes | Protocol 27 adds `calibrate-d5-next` for an absolute offset. Protocol 28 adds `set-d5-next-fan` for named fan fields and confirmation of the connector. Protocol 29 adds `set-d5-next-lighting` for the LED switch, brightness, effect and base colour. Each request refers to the same client's read. The service checks the pump, firmware, power-up count and whole report again. A reported alarm or missing coolant reading blocks all three. So does reaching the coolant limit when enabled. |

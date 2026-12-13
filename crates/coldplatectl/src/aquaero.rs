@@ -26,7 +26,7 @@ pub enum Command {
     /// each slot by its number and only when something is in it. Only reads
     Status,
     /// Print the model, firmware and each output's PWM or DC mode, mode byte,
-    /// flags, power limits and controller of the connected aquaero. Only
+    /// flags, limits, boost, fuse, controller and sensor source. Only
     /// reads
     Get,
     /// Print the status and settings reports of the connected aquaero as
@@ -197,7 +197,33 @@ fn get() -> CommandResult {
     for index in 0..OUTPUT_COUNT {
         writeln!(text, "{}", output_line(&settings, index))?;
         if let Some(controls) = &controls {
-            writeln!(text, "  {}", control_line(&controls[index]))?;
+            let control = &controls[index];
+            writeln!(text, "  {}", control_line(control))?;
+            let flags = settings.flags(index).unwrap_or_default();
+            let boost = if flags & FLAG_START_BOOST != 0 {
+                trf(
+                    "{0} % for {1} s",
+                    &[
+                        &(f64::from(control.boost_power) / 100.0),
+                        &control.boost_seconds,
+                    ],
+                )
+            } else {
+                tr("off")
+            };
+            let fuse = if flags & FLAG_FUSE != 0 {
+                trf("{0} mA", &[&control.fuse_ma])
+            } else {
+                tr("off")
+            };
+            let limits = trf(
+                "speed limits {0} to {1} rpm, start boost {2}, fuse {3}",
+                &[&control.min_rpm, &control.max_rpm, &boost, &fuse],
+            );
+            writeln!(text, "  {limits}")?;
+            if let Some(line) = controller_source(control.controller) {
+                writeln!(text, "  {line}")?;
+            }
         }
     }
     if let Some(controls) = &controls {
@@ -396,6 +422,26 @@ fn output_line(settings: &Settings, index: usize) -> String {
     line
 }
 
+fn controller_source(controller: Controller) -> Option<String> {
+    let (source, detail) = match controller {
+        Controller::Pid { source, target, .. } => (
+            source,
+            target.map(|v| trf("target {0} °C", &[&(f64::from(v) / 100.0)])),
+        ),
+        Controller::Curve { source, start, .. } => (
+            source,
+            start.map(|v| trf("start at {0} °C", &[&(f64::from(v) / 100.0)])),
+        ),
+        Controller::TwoPoint { source, .. } => (source, None),
+        _ => return None,
+    };
+    let name = coldplate_ipc::aquaero::source_name(source);
+    Some(match detail {
+        Some(setting) => trf("source: {0}, {1}", &[&name, &setting]),
+        None => trf("source: {0}", &[&name]),
+    })
+}
+
 fn control_line(control: &OutputControl) -> String {
     let percent = |hundredths: u16| f64::from(hundredths) / 100.0;
     let id = format!("{:#06x}", control.id);
@@ -406,11 +452,13 @@ fn control_line(control: &OutputControl) -> String {
             &[&number, &id, &percent(hundredths)],
         ),
         // i18n: printed by coldplatectl after "controller:"; {0} is a PID controller's number from 1 to 8, {1} its id such as 0x0040
-        Controller::Pid { number } => trf("PID controller {0} ({1})", &[&number, &id]),
-        // i18n: printed by coldplatectl after "controller:"; {0} is a two-point controller's number from 1 to 16, {1} its id such as 0x0048
-        Controller::TwoPoint { number } => trf("two-point controller {0} ({1})", &[&number, &id]),
+        Controller::Pid { number, .. } => trf("PID controller {0} ({1})", &[&number, &id]),
+        Controller::TwoPoint { number, .. } => {
+            // i18n: printed by coldplatectl after "controller:"; {0} is a two-point controller's number from 1 to 16, {1} its id such as 0x0048
+            trf("two-point controller {0} ({1})", &[&number, &id])
+        }
         // i18n: printed by coldplatectl after "controller:"; {0} is a curve controller's number from 1 to 4, {1} its id such as 0x0058
-        Controller::Curve { number } => trf("curve controller {0} ({1})", &[&number, &id]),
+        Controller::Curve { number, .. } => trf("curve controller {0} ({1})", &[&number, &id]),
         // i18n: printed by coldplatectl after "controller:" for an output that follows no controller; the aquaero is reported to run such an output at 100 %
         Controller::None => tr("none: runs at 100 % (reported)"),
         // i18n: printed by coldplatectl after "controller:"; {0} is an id such as 0x0012

@@ -563,6 +563,20 @@ export struct LeakReadings {
     location: string,
 }
 
+export struct AquaeroRow {
+    name: string,
+    values: [string],
+}
+
+export struct AquaeroSetup {
+    reading: bool,
+    problem: string,
+    read-at: string,
+    firmware-note: string,
+    outputs: [AquaeroRow],
+    controllers: [AquaeroRow],
+}
+
 export struct OtherDevice {
     aquaero: bool,
     firmware: string,
@@ -735,6 +749,9 @@ export global App {
     pure callback nearest-setup-point([PlotPoint], float, float) -> int;
     pure callback setup-chart([PlotPoint], float, float) -> ChartData;
     in property <[DeviceReading]> other-readings;
+    in property <bool> can-read-aquaero;
+    in property <AquaeroSetup> aquaero-setup;
+    callback read-aquaero();
     in property <bool> can-read-d5;
     in property <D5Setup> d5-setup;
     callback read-d5();

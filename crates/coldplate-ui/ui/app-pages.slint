@@ -1092,6 +1092,29 @@ component FanRow inherits HorizontalLayout {
     }
 }
 
+component OutputRow inherits HorizontalLayout {
+    in property <bool> heading;
+    in property <string> name;
+    in property <[string]> values;
+    min-height: 24px;
+    property <bool> limits: root.values.length == 6;
+    Label {
+        width: root.limits ? 9% : 25%;
+        text: root.name;
+        font-weight: root.heading ? 400 : 600;
+        color: root.heading ? Theme.text-dim : Theme.text;
+    }
+    for value[i] in root.values: HorizontalLayout {
+        width: !root.limits ? 25% : i == 0 ? 17% : i == 1 || i == 2 ? 19% : i == 3 ? 11% : i == 4 ? 16% : 9%;
+        padding-left: 6px;
+        Label {
+            text: value;
+            horizontal-alignment: right;
+            color: root.heading ? Theme.text-dim : Theme.text;
+        }
+    }
+}
+
 export component OtherDevicePage inherits Rectangle {
     property <OtherDevice> device: App.other-devices[App.other-selected];
     property <bool> scaled: root.device.quadro && App.other-fans.length > 0 && App.other-fans[0].speed-scale.key != "";
@@ -1147,6 +1170,59 @@ export component OtherDevicePage inherits Rectangle {
             if root.device.quadro: Label {
                 color: Theme.text-dim;
                 text: @tr("Controller shows the requested power. Limits, start boost and fallback can change the fan output.");
+            }
+        }
+
+        if root.device.aquaero && App.other-view == DeviceView.fans && App.service-connected && root.device.reading == "": Panel {
+            title: @tr("Local Output Settings");
+            HorizontalLayout {
+                spacing: 8px;
+                Label {
+                    horizontal-stretch: 1;
+                    text: !App.can-read-aquaero ? @tr("Update the Coldplate service to read the aquaero settings.")
+                        : App.aquaero-setup.reading ? @tr("Reading the aquaero settings…")
+                        : App.aquaero-setup.problem != "" ? App.aquaero-setup.problem
+                        : App.aquaero-setup.read-at == "" ? @tr("Coldplate has no current status report from this aquaero.")
+                        : @tr("Read at {}. Read again after changing settings or switching profiles.", App.aquaero-setup.read-at);
+                }
+                if App.can-read-aquaero && root.device.hardware != "": Button {
+                    text: @tr("Read Again");
+                    enabled: !App.aquaero-setup.reading;
+                    clicked => { App.read-aquaero(); }
+                }
+            }
+            if App.aquaero-setup.firmware-note != "": Label { text: App.aquaero-setup.firmware-note; }
+            if App.aquaero-setup.outputs.length > 0: VerticalLayout {
+                spacing: 4px;
+                OutputRow {
+                    heading: true;
+                    name: @tr("Output");
+                    values: [@tr("Mode"), @tr("Power Limits"), @tr("Speed Limits"), @tr("Hold Minimum"), @tr("Start Boost"), @tr("Fuse")];
+                }
+                for output in App.aquaero-setup.outputs: OutputRow {
+                    name: output.name;
+                    values: output.values;
+                }
+            }
+        }
+
+        if root.device.aquaero && App.other-view == DeviceView.fans && App.service-connected && App.aquaero-setup.controllers.length > 0: Panel {
+            title: @tr("Controllers");
+            VerticalLayout {
+                spacing: 4px;
+                OutputRow {
+                    heading: true;
+                    name: @tr("Outputs");
+                    values: [@tr("Controller"), @tr("Temperature Source"), @tr("Setting")];
+                }
+                for group in App.aquaero-setup.controllers: OutputRow {
+                    name: group.name;
+                    values: group.values;
+                }
+            }
+            Label {
+                color: Theme.text-dim;
+                text: @tr("Outputs in the same row share a controller. Each output has its own limits, so its live value can differ from the controller setting.");
             }
         }
 

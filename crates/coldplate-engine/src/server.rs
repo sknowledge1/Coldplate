@@ -1675,6 +1675,7 @@ impl Service {
             Command::Left { client } => {
                 self.hub.leave(client);
                 self.session.left(client);
+                self.aquaero.left(client);
                 self.quadros.left(client);
                 self.highflow.left(client);
                 self.farbwerk.left(client);
@@ -1687,6 +1688,18 @@ impl Service {
                     entry.handled += 1;
                 }
                 let settings = match &request {
+                    Request::ReadAquaeroSettings { serial, query } => {
+                        Some(if self.session.monitor().aquaero {
+                            self.aquaero.read_settings(
+                                client,
+                                serial.clone(),
+                                *query,
+                                &self.aquaero_shown,
+                            )
+                        } else {
+                            Err(aquaero::State::Off.text())
+                        })
+                    }
                     Request::ReadD5NextSettings { serial, query } => {
                         Some(self.pump_settings.start(
                             client,
@@ -1840,7 +1853,7 @@ impl Service {
                     desktop.set_finish(*finish);
                     self.next_desktop = Instant::now();
                 }
-                let monitoring = self.session.monitor().quadro;
+                let monitoring = self.session.monitor();
                 let feeding = self.session.leak_enabled();
                 let about_hotkeys = match request {
                     Request::SetHotkeys { .. } => Some(false),
@@ -1861,7 +1874,10 @@ impl Service {
                     self.shields.invalidate();
                     self.tell_seen();
                 }
-                if monitoring && !self.session.monitor().quadro {
+                if monitoring.aquaero && !self.session.monitor().aquaero {
+                    self.aquaero.invalidate();
+                }
+                if monitoring.quadro && !self.session.monitor().quadro {
                     self.quadros.invalidate();
                 }
                 let done = outcome.reply.contains(&Event::Done);
@@ -1913,6 +1929,7 @@ impl Service {
                     Ok(events) => self.hub.broadcast(&events),
                     Err(error) => self.lose_device(&error),
                 }
+                self.aquaero.invalidate();
                 self.quadros.invalidate();
                 self.shields.invalidate();
                 self.pumps.invalidate();
@@ -1930,7 +1947,7 @@ impl Service {
                 self.storage_updates();
                 self.session.resume_storage();
                 crate::nvidia::forget();
-                self.aquaero.woke();
+                self.aquaero.invalidate();
                 self.quadros.invalidate();
                 self.shields.invalidate();
                 self.pumps.invalidate();
@@ -2047,6 +2064,7 @@ impl Service {
             .into_iter()
             .chain(self.farbwerk.answers())
             .chain(self.pump_settings.answers())
+            .chain(self.aquaero.answers(self.session.monitor().aquaero))
         {
             self.hub.reply(client, &[event]);
         }

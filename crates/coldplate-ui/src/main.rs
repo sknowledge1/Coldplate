@@ -1103,11 +1103,23 @@ fn main() -> Result<(), slint::PlatformError> {
         let weak = window.as_weak();
         let told = Rc::clone(&outcome);
         slint::Timer::single_shot(SNAPSHOT_DELAY, move || {
-            *told.borrow_mut() = match weak.upgrade() {
-                Some(window) => save_snapshot(&window, &path).map_err(|error| error.to_string()),
-                None => Err("the window is gone".to_owned()),
+            let reading = weak
+                .upgrade()
+                .is_some_and(|window| window.global::<App>().get_aquaero_setup().reading);
+            let capture = move || {
+                *told.borrow_mut() = match weak.upgrade() {
+                    Some(window) => {
+                        save_snapshot(&window, &path).map_err(|error| error.to_string())
+                    }
+                    None => Err("the window is gone".to_owned()),
+                };
+                let _ = slint::quit_event_loop();
             };
-            let _ = slint::quit_event_loop();
+            if reading {
+                slint::Timer::single_shot(SNAPSHOT_DELAY, capture);
+            } else {
+                capture();
+            }
         });
         outcome
     });
