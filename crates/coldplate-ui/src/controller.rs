@@ -1034,6 +1034,7 @@ impl Controller {
             window.global::<App>().set_can_feed_leak(false);
             window.global::<App>().set_can_feed_quadro(false);
             window.global::<App>().set_can_light_quadro(false);
+            window.global::<App>().set_can_change_quadro_slot(false);
             window.global::<App>().set_can_edit_quadro_aquabus(false);
             window.global::<App>().set_can_edit_farbwerk(false);
             window.global::<App>().set_can_edit_farbwerk_offsets(false);
@@ -1305,6 +1306,9 @@ impl Controller {
                     window
                         .global::<App>()
                         .set_can_light_quadro(protocol >= coldplate_ipc::QUADRO_RGBPX_SINCE);
+                    window.global::<App>().set_can_change_quadro_slot(
+                        protocol >= coldplate_ipc::QUADRO_SINGLE_COLOUR_SINCE,
+                    );
                     window.global::<App>().set_can_edit_quadro_aquabus(
                         protocol >= coldplate_ipc::QUADRO_AQUABUS_SINCE,
                     );

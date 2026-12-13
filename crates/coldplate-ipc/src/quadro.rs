@@ -1,3 +1,7 @@
+mod lighting;
+
+pub use lighting::{SlotChange, changed_overlaps, overlaps};
+
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -207,6 +211,11 @@ impl Target {
         let saved = self.saved_settings(bytes).ok()?;
         let previous = current.with_aquabus_address(saved.aquabus_address())?;
         (previous == saved).then_some(previous)
+    }
+
+    pub fn previous_slot(&self, bytes: &[u8], current: &Settings) -> Option<Settings> {
+        let saved = self.saved_settings(bytes).ok()?;
+        SlotChange::between(current, &saved).map(|_| saved)
     }
 
     pub fn restore(&self, bytes: &[u8], current: &Settings) -> Result<Restore, String> {
@@ -473,6 +482,14 @@ pub fn checked_review(
     aquabus_review: Option<AquabusReview>,
 ) -> Result<Settings, String> {
     let Some(review) = aquabus_review else {
+        if let Some(slot) = SlotChange::parse(changes) {
+            if allow_low {
+                return Err(tr(
+                    "Review the LED controller separately from other settings.",
+                ));
+            }
+            return slot.apply(before);
+        }
         return checked(before, changes, allow_low);
     };
     if allow_low || changes != [review.change()] {
@@ -582,6 +599,114 @@ mod tests {
         bytes[0x378..0x37b].copy_from_slice(&[30, 15, 1]);
         seal_report(&mut bytes);
         Settings::from_report(&bytes).unwrap()
+    }
+
+    fn empty_last_slot() -> Settings {
+        let mut bytes = rgbpx().as_report().to_vec();
+        bytes[0x377..0x3bd].fill(0);
+        bytes[0x377..0x38d].copy_from_slice(&[
+            0, 0, 1, 0, 0, 0, 255, 255, 10, 15, 0, 0, 0, 100, 1, 100, 0, 0, 0, 100, 0, 100,
+        ]);
+        seal_report(&mut bytes);
+        Settings::from_report(&bytes).unwrap()
+    }
+
+    fn add_last_led() -> Vec<SettingChange> {
+        vec![
+            change("rgbpx.led8.single-colour", 1),
+            change("rgbpx.led8.first-led", 89),
+            change("rgbpx.led8.led-count", 1),
+            change("rgbpx.led8.colour1.hue", 1535),
+            change("rgbpx.led8.colour1.saturation", 242),
+            change("rgbpx.led8.colour1.value", 128),
+        ]
+    }
+
+    #[test]
+    fn adding_and_removing_a_single_colour_restore_every_byte() {
+        let device = Target {
+            serial: "demo".into(),
+            firmware: 1033,
+            profile: Some(1),
+            demo: true,
+        };
+        let empty = empty_last_slot();
+        let add = add_last_led();
+        let remove = [change("rgbpx.led8.single-colour", 0)];
+        let active = checked_review(&empty, &add, false, None).unwrap();
+        let mut bytes = empty.as_report().to_vec();
+        bytes[0x378..0x37b].copy_from_slice(&[89, 1, 1]);
+        bytes[0x385..0x387].copy_from_slice(&[0, 255]);
+        bytes[0x38c] = 255;
+        bytes[0x3a5..0x3a9].copy_from_slice(&[5, 255, 242, 128]);
+        seal_report(&mut bytes);
+        assert_eq!(active.as_report(), bytes);
+        assert_eq!(
+            checked_review(&active, &remove, false, None).unwrap(),
+            empty
+        );
+        assert!(checked_review(&active, &add, false, None).is_err());
+        assert!(checked_review(&empty, &remove, false, None).is_err());
+        for (from, to, edits) in [
+            (&empty, &active, add.as_slice()),
+            (&active, &empty, &remove),
+        ] {
+            let backup = device.backup(to).unwrap();
+            let restore = device.restore(&backup, from).unwrap();
+            assert_eq!(restore.settings, *from);
+            assert!(restore.skipped > 0);
+            assert_eq!(device.previous_slot(&backup, from).as_ref(), Some(to));
+            assert_eq!(SlotChange::between(from, to).unwrap().changes(), edits);
+            let mut other = device.clone();
+            other.profile = Some(2);
+            assert!(other.previous_slot(&backup, from).is_none());
+            let mut changed = from.clone();
+            changed.set(Setting::LedBrightness, 42).unwrap();
+            assert!(device.previous_slot(&backup, &changed).is_none());
+        }
+    }
+
+    #[test]
+    fn a_slot_change_refuses_hidden_data_other_effects_and_mixed_edits() {
+        let empty = empty_last_slot();
+        let add = add_last_led();
+        let active = checked_review(&empty, &add, false, None).unwrap();
+        let remove = [change("rgbpx.led8.single-colour", 0)];
+        for (from, edits) in [(&empty, add.as_slice()), (&active, &remove)] {
+            for offset in [0, 3, 4, 6, 14, 15, 21, 22, 50, 69] {
+                let mut bytes = from.as_report().to_vec();
+                bytes[0x377 + offset] ^= 0x12;
+                seal_report(&mut bytes);
+                let changed = Settings::from_report(&bytes).unwrap();
+                assert!(checked_review(&changed, edits, false, None).is_err());
+            }
+            assert!(checked_review(from, edits, true, None).is_err());
+            assert!(
+                checked_review(from, edits, false, Some(AquabusReview { from: 29, to: 28 }))
+                    .is_err()
+            );
+            let mut mixed = edits.to_vec();
+            mixed.push(change("fan1.power", 6000));
+            assert!(checked_review(from, &mixed, false, None).is_err());
+        }
+        for (field, value) in [
+            (0, 0),
+            (1, -1),
+            (1, 90),
+            (2, 0),
+            (2, 2),
+            (3, 1536),
+            (4, 256),
+            (5, -1),
+        ] {
+            let mut bad = add.clone();
+            bad[field].value = value;
+            assert!(checked_review(&empty, &bad, false, None).is_err());
+        }
+        let mut other = add.clone();
+        other[2].name = "rgbpx.led7.led-count".into();
+        assert!(checked_review(&empty, &other, false, None).is_err());
+        assert!(checked_review(&empty, &add[0..5], false, None).is_err());
     }
 
     #[test]

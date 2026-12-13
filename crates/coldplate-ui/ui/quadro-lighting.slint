@@ -72,6 +72,7 @@ export component Lighting inherits VerticalLayout {
     in property <bool> meter;
     property <[QuadroLight]> lights: root.meter ? App.flow-setup.lights : App.light-rows;
     property <int> index: root.meter ? App.flow-setup.light-index : App.light-index;
+    property <bool> edit-strip: root.editing && (root.meter || !App.changing-quadro-slot);
     property <bool> on: root.meter ? App.flow-setup.leds-on : App.strip-on;
     property <int> brightness: root.meter ? App.flow-setup.brightness : App.strip-brightness;
     function edit(key: string, value: string) {
@@ -87,7 +88,7 @@ export component Lighting inherits VerticalLayout {
             spacing: 14px;
             Toggle {
                 text: root.meter ? @tr("Enable LEDs") : @tr("Enable strip");
-                enabled: root.editing;
+                enabled: root.edit-strip;
                 on: root.on;
                 toggled(on) => { root.edit("strips", on ? "1" : "0"); }
             }
@@ -95,7 +96,7 @@ export component Lighting inherits VerticalLayout {
             Slider {
                 label: @tr("Brightness");
                 value-text: root.level;
-                enabled: root.editing;
+                enabled: root.edit-strip;
                 maximum: 255;
                 value: root.brightness;
                 horizontal-stretch: 1;

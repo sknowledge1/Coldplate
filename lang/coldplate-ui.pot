@@ -512,6 +512,10 @@ msgstr ""
 msgid "Add Overview Page"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Add Single Colour"
+msgstr ""
+
 #: crates/coldplate-ui/ui/app-pages.slint
 msgid "Add USB Overview Page"
 msgstr ""
@@ -1277,6 +1281,10 @@ msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
 msgid "Available"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Available for a single colour"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/aquaero.rs
@@ -2053,6 +2061,10 @@ msgstr ""
 
 #: crates/coldplate-engine/src/session/screen.rs
 msgid "Check the LED controller, screen range, depth and brightness."
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/lighting.rs
+msgid "Check the LED range and colour. Only a recognised empty slot or single colour can be replaced."
 msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-fans.slint
@@ -6209,6 +6221,7 @@ msgid "Keep It"
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
+#: crates/coldplate-ui/src/controller/quadro.rs
 msgid "Keep LED controller {0} within LEDs 1 to 90."
 msgstr ""
 
@@ -6329,7 +6342,19 @@ msgid "LED controller {0} needs increasing limits between its lowest and highest
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "LED controller {0} · Single colour → Unused"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "LED controller {0} · Unused → Single colour"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 msgid "LED controller {0} · {1}"
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro/lighting.rs
+msgid "LED controllers {0} and {1} share LEDs {2}–{3}."
 msgstr ""
 
 #: crates/coldplate-ui/ui/highflow.slint
@@ -6346,6 +6371,10 @@ msgstr ""
 
 #: crates/coldplate-ui/ui/quadro-lighting.slint
 msgid "LEDs {0}–{1}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "LEDs {0}–{1} · {2}"
 msgstr ""
 
 #: crates/coldplate-ui/src/controller/pages.rs
@@ -8260,6 +8289,10 @@ msgstr ""
 msgid "Other programs find the file at {0}."
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Other settings in this slot prevent removal."
+msgstr ""
+
 #. the head of the block that takes the result of a graph; keep it short
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Out"
@@ -9641,6 +9674,10 @@ msgstr ""
 msgid "Remove"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Remove Single Colour"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Remove This Account"
 msgstr ""
@@ -9963,12 +10000,20 @@ msgstr ""
 msgid "Review Shared Move…"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Review and save to clear this slot, or discard the change to keep the colour."
+msgstr ""
+
 #: crates/coldplate-ipc/src/highflow.rs
 msgid "Review changes to each high flow NEXT page separately."
 msgstr ""
 
 #: crates/coldplate-ui/ui/app.slint
 msgid "Review the Alarm"
+msgstr ""
+
+#: crates/coldplate-ipc/src/quadro.rs
+msgid "Review the LED controller separately from other settings."
 msgstr ""
 
 #: crates/coldplate-ipc/src/quadro.rs
@@ -10168,6 +10213,14 @@ msgstr ""
 
 #: crates/coldplate-ui/src/files.rs
 msgid "Save high flow NEXT Backup"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Save or discard the change to LED controller {0} first."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Save or discard the current edits before adding or removing a single colour."
 msgstr ""
 
 #: crates/coldplate-ui/ui/log-pages.slint
@@ -11151,6 +11204,10 @@ msgstr ""
 msgid "Start the service when I log in"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Start with one LED. Choose the range and colour before saving."
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/settings.rs
 msgid "Start with the profile last chosen by hand"
 msgstr ""
@@ -11299,6 +11356,10 @@ msgstr ""
 #: crates/coldplate-engine/src/session.rs
 #: crates/coldplate-ui/src/controller/rgbpx.rs
 msgid "Strip {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Strip {0} · Brightness {1} %"
 msgstr ""
 
 #. the LED strips, beside a switch that turns them on and off
@@ -13952,10 +14013,6 @@ msgstr ""
 msgid "This service waited until the settings folder {0} was back."
 msgstr ""
 
-#: crates/coldplate-ui/src/controller/quadro/lighting.rs
-msgid "This slot is unused. Coldplate can edit existing single colours and colour switches."
-msgstr ""
-
 #: crates/coldplate-engine/src/session/sound.rs
 #: crates/coldplatectl/src/through.rs
 msgid "This sound effect has no such input."
@@ -13978,6 +14035,10 @@ msgstr ""
 #. {0} is a command to type
 #: crates/coldplate-ui/src/controller/web.rs
 msgid "This system has no pkexec to ask for the password. Run this in a terminal: {0}"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "This unused slot holds other settings. Coldplate leaves it unchanged."
 msgstr ""
 
 #. {0} is the number of a pump output on the OCTO
@@ -14586,6 +14647,10 @@ msgstr ""
 msgid "Unused"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Unused · Stored settings"
+msgstr ""
+
 #: crates/coldplate-ui/src/controller/play.rs
 msgctxt "rounding"
 msgid "Up"
@@ -14616,6 +14681,11 @@ msgstr ""
 #: crates/coldplatectl/src/homeassistant.rs
 #: crates/coldplatectl/src/through.rs
 msgid "Update and restart the Coldplate service to use these controls."
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro.rs
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "Update the Coldplate service to add or remove a single colour."
 msgstr ""
 
 #: crates/coldplate-ui/ui/aquaero.slint
@@ -15312,6 +15382,10 @@ msgstr ""
 msgid "When the source is more than {0} K away from the target, the device's calculation overflows: the fan can then drop to 0 %."
 msgstr ""
 
+#: crates/coldplate-ipc/src/quadro/lighting.rs
+msgid "Which effect takes priority is unknown."
+msgstr ""
+
 #: crates/coldplate-ipc/src/graph.rs
 msgid "Whichever of A and B is higher."
 msgstr ""
@@ -16006,8 +16080,13 @@ msgstr ""
 msgid "nothing yet"
 msgstr ""
 
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
 #: crates/coldplatectl/src/aquaero.rs
 msgid "off"
+msgstr ""
+
+#: crates/coldplate-ui/src/controller/quadro/lighting.rs
+msgid "on"
 msgstr ""
 
 #: crates/coldplate-device/src/hidraw.rs
