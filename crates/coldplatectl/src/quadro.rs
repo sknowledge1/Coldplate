@@ -1007,7 +1007,7 @@ fn set(
         if aquabus_review.is_some() {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the aquabus address alone from quadro set, not through the service, after its review"
+                reason = "the aquabus address alone from quadro set, not through the service, after the 28-or-29 check and the printed warning"
             )]
             return write_address(&mut device, &found, &status, &before, &after, save);
         }
